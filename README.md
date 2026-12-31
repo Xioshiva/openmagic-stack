@@ -14,8 +14,9 @@ original cards. [docs/RULES_COVERAGE.md](docs/RULES_COVERAGE.md) says what works
 ## Try it
 
 ```sh
-cargo run -p rules-cli          # watch two bots play one game
-cargo run -p rules-cli -- 200   # play 200 games and count the results
+cargo run --release -p rules-cli -- play       # play against a bot in the terminal
+cargo run --release -p rules-cli               # watch two bots play one game
+cargo run --release -p rules-cli -- selfplay   # let bots play many games, with a report
 cargo test
 ```
 
@@ -50,6 +51,7 @@ network player all answer the same way: with the number of an option.
 - [Deck formats](docs/FORMATS.md)
 - [Card format](docs/CARD_FORMAT.md): how to write cards as JSON
 - [Card list](docs/CARDS.md): every implemented card
+- [Bots](docs/BOTS.md): how the bots work and how to plug in your own
 - [Rules coverage](docs/RULES_COVERAGE.md)
 - [Contributing](CONTRIBUTING.md)
 

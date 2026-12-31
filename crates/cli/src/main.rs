@@ -1,63 +1,189 @@
-use rules_bots::*;
+//! Play against a bot in the terminal, watch bots play, or let them play
+//! many games.
+
+mod person;
+mod report;
+mod seat;
+
 use rules_core::*;
+use seat::{bot, run, Seat};
+use std::time::Instant;
+
+pub type Deck = Vec<(String, u32)>;
+
+const HELP: &str = "\
+rules-cli                    watch two bots play one game
+rules-cli play               play against a bot
+rules-cli selfplay [GAMES]   let two bots play many games and report
+rules-cli GAMES              short report: rules and random bots, for testing
+
+Options
+  --a BOT, --b BOT    the bots; --b is your opponent in `play`
+  --deck NAME         deck of the first player (you, in `play`)
+  --against NAME      deck of the second player
+  --seed NUMBER       same seed, same game
+  --json              print the selfplay report as JSON
+
+NAME   red-green, white-black-blue, or a text file with lines such as `4 Ember Bolt`
+BOT    rules, random, or cmd:PROGRAM for your own bot in any language (docs/BOTS.md)
+";
+
+/// The decks that come with the program.
+pub fn decks() -> Vec<(&'static str, Deck)> {
+    let deck = |cards: &[(&str, u32)]| cards.iter().map(|(n, c)| (n.to_string(), *c)).collect();
+    vec![
+        (
+            "red-green",
+            deck(&[
+                ("Mountain", 16),
+                ("Forest", 8),
+                ("Ember Bolt", 4),
+                ("Rushing Raider", 4),
+                ("Forge Duelist", 4),
+                ("Wildfire Burst", 4),
+                ("Grove Mystic", 4),
+                ("Timber Bear", 4),
+                ("Trampling Boar", 4),
+                ("Sudden Growth", 4),
+                ("Iron Blade", 4),
+            ]),
+        ),
+        (
+            "white-black-blue",
+            deck(&[
+                ("Plains", 10),
+                ("Swamp", 8),
+                ("Island", 6),
+                ("Dawn Recruit", 4),
+                ("Banner Captain", 4),
+                ("Lifebinder Acolyte", 4),
+                ("Radiant Judgment", 2),
+                ("Mist Drake", 4),
+                ("Deny", 4),
+                ("Deep Study", 3),
+                ("Night Stalker", 4),
+                ("Venomous Asp", 4),
+                ("Grave Chorus", 3),
+            ]),
+        ),
+    ]
+}
+
+struct Options {
+    a: String,
+    b: String,
+    deck: String,
+    against: String,
+    seed: Option<u64>,
+    json: bool,
+    words: Vec<String>,
+}
+
+fn options() -> Result<Options, String> {
+    let mut o = Options {
+        a: "rules".into(),
+        b: "rules".into(),
+        deck: "red-green".into(),
+        against: "white-black-blue".into(),
+        seed: None,
+        json: false,
+        words: vec![],
+    };
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        let mut value = || args.next().ok_or(format!("{arg} needs a value"));
+        match arg.as_str() {
+            "--a" => o.a = value()?,
+            "--b" => o.b = value()?,
+            "--deck" => o.deck = value()?,
+            "--against" => o.against = value()?,
+            "--seed" => o.seed = Some(value()?.parse().map_err(|_| "--seed needs a number")?),
+            "--json" => o.json = true,
+            x if x.starts_with("--") && x != "--help" => return Err(format!("unknown option {x}, see --help")),
+            _ => o.words.push(arg),
+        }
+    }
+    Ok(o)
+}
+
+fn find_deck(name: &str) -> Result<Deck, String> {
+    let all = decks();
+    let names: Vec<&str> = all.iter().map(|d| d.0).collect();
+    let found = all.iter().find(|d| d.0 == name).map(|d| d.1.clone());
+    if let Some(deck) = found {
+        return Ok(deck);
+    }
+    let text = std::fs::read_to_string(name)
+        .map_err(|_| format!("no deck or file {name:?}, the decks are: {}", names.join(", ")))?;
+    text.parse::<rules_formats::Deck>()
+        .map(|d| d.main)
+        .map_err(|e| format!("{name}: {e}"))
+}
+
+fn one_game(o: &Options, person: bool) -> Result<(), String> {
+    let db = rules_cards::starter_db();
+    let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let fresh = clock.map_or(0, |t| t.subsec_nanos() as u64);
+    let seed = o.seed.unwrap_or(fresh);
+    println!("Seed {seed}");
+    let decks = [find_deck(&o.deck)?, find_deck(&o.against)?];
+    let mut game = Game::new(db.clone(), GameConfig::default(), &decks, seed)?;
+    let first = if person {
+        Seat::Person(Default::default())
+    } else {
+        bot(&o.a, &db, seed)?
+    };
+    let mut seats = [first, bot(&o.b, &db, seed + 1)?];
+    let result = run(&mut game, &mut seats, 200_000, |g, events| {
+        // The opening hands are not worth a line per card.
+        let events = events
+            .iter()
+            .filter(|e| g.turn() > 0 || !matches!(e, Event::Drew { .. }));
+        for line in events.filter_map(|e| g.describe_event(e)) {
+            println!("{line}");
+        }
+    })?;
+    if result.is_none() {
+        println!("Stopped after 200000 decisions.");
+    }
+    Ok(())
+}
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let games: u64 = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(1);
-    let db = rules_cards::starter_db();
-    let red: Vec<(String, u32)> = [
-        ("Mountain", 16),
-        ("Forest", 8),
-        ("Ember Bolt", 4),
-        ("Rushing Raider", 4),
-        ("Forge Duelist", 4),
-        ("Wildfire Burst", 4),
-        ("Grove Mystic", 4),
-        ("Timber Bear", 4),
-        ("Trampling Boar", 4),
-        ("Sudden Growth", 4),
-        ("Iron Blade", 4),
-    ]
-    .map(|(a, b)| (a.to_string(), b))
-    .to_vec();
-    let white: Vec<(String, u32)> = [
-        ("Plains", 10),
-        ("Swamp", 8),
-        ("Island", 6),
-        ("Dawn Recruit", 4),
-        ("Banner Captain", 4),
-        ("Lifebinder Acolyte", 4),
-        ("Radiant Judgment", 2),
-        ("Mist Drake", 4),
-        ("Deny", 4),
-        ("Deep Study", 3),
-        ("Night Stalker", 4),
-        ("Venomous Asp", 4),
-        ("Grave Chorus", 3),
-    ]
-    .map(|(a, b)| (a.to_string(), b))
-    .to_vec();
-    let mut tally = std::collections::BTreeMap::new();
-    let (mut decisions, mut turns) = (0, 0);
-    let t = std::time::Instant::now();
-    for seed in 0..games {
-        let mut g = Game::new(db.clone(), GameConfig::default(), &[red.clone(), white.clone()], seed).unwrap();
-        let mut a: Vec<Box<dyn Agent>> = vec![
-            Box::new(RandomBot::new(seed)),
-            Box::new(RandomBot::new(seed + 1_000_000)),
-        ];
-        let r = play(&mut g, &mut a, 200_000, |g, ev| {
-            if games == 1 {
-                for e in ev {
-                    if let Some(l) = g.describe_event(e) {
-                        println!("{l}")
-                    }
-                }
-            }
-        });
-        decisions += g.history().len();
-        turns += g.turn();
-        *tally.entry(format!("{r:?}")).or_insert(0) += 1;
+    if let Err(e) = start() {
+        eprintln!("{e}");
+        std::process::exit(1);
     }
-    println!("{tally:?} decisions {decisions} turns {turns} in {:?}", t.elapsed());
+}
+
+fn start() -> Result<(), String> {
+    let o = options()?;
+    let word = o.words.first().map(String::as_str);
+    let selfplay = |a: &str, b: &str, games: u64| {
+        let t = Instant::now();
+        let r = report::selfplay(&rules_cards::starter_db(), a, b, games, o.seed.unwrap_or(0))?;
+        if o.json {
+            println!("{}", serde_json::to_string_pretty(&r).unwrap());
+        } else {
+            report::print(&r, t);
+        }
+        Ok(())
+    };
+    match word {
+        None | Some("watch") => one_game(&o, false),
+        Some("play") => one_game(&o, true),
+        Some("selfplay") => {
+            let games = o.words.get(1).map_or(Ok(400), |n| n.parse());
+            selfplay(&o.a, &o.b, games.map_err(|_| "GAMES needs a number")?)
+        }
+        Some(n) if n.parse::<u64>().is_ok() => {
+            let games = n.parse().unwrap();
+            selfplay("rules", "random", games)?;
+            selfplay("random", "random", games)
+        }
+        _ => {
+            print!("{HELP}");
+            Ok(())
+        }
+    }
 }
