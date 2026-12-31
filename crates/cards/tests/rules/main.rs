@@ -6,6 +6,7 @@ mod asking;
 mod asking_more;
 mod commander;
 mod copying;
+mod copying_more;
 mod drawing;
 mod drawing_more;
 mod elsewhere;
