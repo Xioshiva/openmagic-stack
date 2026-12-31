@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/cards", "crates/bots", "crates/cli"]
+members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,8 @@ serde_json = "1"
 rules-core = { path = "crates/core" }
 rules-cards = { path = "crates/cards" }
 rules-bots = { path = "crates/bots" }
+rules-formats = { path = "crates/formats" }
+rules-session = { path = "crates/session" }
 
 [profile.dev]
 opt-level = 1

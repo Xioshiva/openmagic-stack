@@ -1,0 +1,103 @@
+# Sessions
+
+`crates/session` runs one game for several seats. Use it when you build an
+interface or a server; use `rules-core` directly when you only need the rules.
+
+It adds to the core: decks checked against a format, JSON messages, texts for
+every option and event, protection against late or doubled answers, and records
+for saves and replays.
+
+```rust
+let mut s = Session::start(db, &DeckRules::sixty_card(), seats, seed)?;
+let reply: String = s.handle_json(PlayerId(0), r#"{"type": "look"}"#);
+```
+
+The session trusts you about the seat. A server must decide which seat a
+connection belongs to; the messages themselves do not say it. It never pushes
+anything, so after an action, call `update` for the other seats and send it to them.
+
+## Requests
+
+| JSON | Meaning |
+|---|---|
+| `{"type": "look", "seen": 0}` | Send me the game |
+| `{"type": "choose", "revision": 12, "option": 3, "seen": 40}` | I pick this option |
+| `{"type": "take_back", "revision": 12}` | Undo the spell or ability I am announcing |
+| `{"type": "concede"}` | I give up, at any time |
+
+`revision` is the one from the update you are answering. `seen` is the number of
+events you already have, and 0 if left out.
+
+## Answers
+
+An update, for requests that worked:
+
+```json
+{
+  "type": "update",
+  "seat": 0,
+  "revision": 13,
+  "names": ["Ann", "Ben"],
+  "events": [{"text": "Player 1 draws a card", "event": {"type": "drew", "player": 0, "card": 121}}],
+  "seen": 41,
+  "view": {"turn": 1, "step": "precombat_main", "hand": [], "waiting_for": 0, "result": null},
+  "decision": {
+    "kind": "priority",
+    "options": [{"index": 0, "text": "Pass", "choice": "pass"}]
+  },
+  "can_take_back": false
+}
+```
+
+(`view` is shortened here. It is the `PlayerView` of the core.)
+
+- `decision` is `null` unless this seat has to decide. `view.waiting_for` says who does.
+- `events` are what happened since `seen`, for logs, animations and sound. Ids of
+  cards in other players' hands and libraries are `null`.
+- `view.result` is set when the game is over.
+
+An error, when nothing changed: `{"type": "error", "code": "stale", "message": "..."}`
+
+| Code | Meaning |
+|---|---|
+| `bad_request` | Not a valid message |
+| `unknown_seat` | There is no such seat |
+| `not_your_decision` | Somebody else has to decide |
+| `stale` | The game went on. Look again |
+| `illegal` | Not possible now |
+| `game_over` | The game is over |
+
+## Saves and replays
+
+`Session::record` returns the setup and every action, and `Session::from_record`
+plays it again. To save, store the record. To step through a replay, cut
+`actions` to the length you want and set `summary` to `null`.
+
+A record holds the seed and all decks, so do not show it to players during a
+game. It needs the same card data and engine version, and is refused otherwise.
+
+## In JavaScript
+
+`crates/wasm/build.sh web` writes a package to `crates/wasm/pkg`.
+
+```js
+import init, { GameSession, parseDeck } from './pkg/rules_wasm.js'
+await init()
+
+const deck = JSON.parse(parseDeck('24 Forest\n36 Mountain'))
+const game = new GameSession(JSON.stringify({
+  format: 'sixty_card',                 // the default; "open" allows any deck
+  seed: Date.now(),
+  seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'random' }],
+}))
+
+game.runBots(1000)                      // until a person has to decide
+let state = JSON.parse(game.handle(0, '{"type": "look"}'))
+state = JSON.parse(game.handle(0, JSON.stringify({
+  type: 'choose', revision: state.revision, option: 0, seen: state.seen,
+})))
+```
+
+Also there: `game.record()`, `GameSession.fromRecord(text)`, `game.waitingFor()`,
+`cards()`, `formats()`, `bots()` and `checkDeck(formatId, deckJson)`. Everything is
+JSON text, and problems with a setup are thrown as an `Error`.

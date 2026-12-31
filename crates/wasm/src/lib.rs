@@ -1,0 +1,153 @@
+//! The engine for JavaScript. Everything goes in and out as JSON text; see
+//! `docs/SESSION.md` for the messages.
+
+use rules_bots::{Agent, RandomBot};
+use rules_core::*;
+use rules_formats::{builtin, Deck, DeckRules, Format};
+use rules_session::*;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::cell::OnceCell;
+use std::sync::Arc;
+use wasm_bindgen::prelude::*;
+
+/// What [`GameSession::new`] expects.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewGame {
+    /// Id of a built-in format.
+    #[serde(default = "sixty_card")]
+    format: String,
+    /// A number, or a text for numbers JavaScript cannot hold.
+    #[serde(with = "text_number")]
+    seed: u64,
+    seats: Vec<Seat>,
+}
+fn sixty_card() -> String {
+    "sixty_card".into()
+}
+
+/// One game with its bots.
+#[wasm_bindgen]
+pub struct GameSession {
+    session: Session,
+    bots: Vec<Option<Box<dyn Agent>>>,
+}
+
+type Outcome<T> = Result<T, JsError>;
+
+fn fail(message: impl AsRef<str>) -> JsError {
+    JsError::new(message.as_ref())
+}
+fn read<T: DeserializeOwned>(json: &str) -> Outcome<T> {
+    serde_json::from_str(json).map_err(|e| fail(e.to_string()))
+}
+fn write(value: &impl Serialize) -> String {
+    serde_json::to_string(value).expect("plain data")
+}
+
+fn db() -> Arc<CardDb> {
+    thread_local!(static DB: OnceCell<Arc<CardDb>> = const { OnceCell::new() });
+    DB.with(|d| d.get_or_init(rules_cards::starter_db).clone())
+}
+
+fn format(id: &str) -> Outcome<DeckRules> {
+    let found = builtin().into_iter().find(|f| f.id() == id);
+    found.ok_or_else(|| fail(format!("unknown format {id:?}")))
+}
+
+#[wasm_bindgen]
+impl GameSession {
+    /// Starts a game from `{"format", "seed", "seats": [{"name", "deck", "bot"}]}`.
+    #[wasm_bindgen(constructor)]
+    pub fn new(setup: &str) -> Outcome<GameSession> {
+        let new: NewGame = read(setup)?;
+        let session = Session::start(db(), &format(&new.format)?, new.seats, new.seed).map_err(fail)?;
+        Self::with_bots(session)
+    }
+
+    /// Goes on with a game from [`GameSession::record`].
+    #[wasm_bindgen(js_name = fromRecord)]
+    pub fn from_record(record: &str) -> Outcome<GameSession> {
+        let record: Record = read(record)?;
+        Self::with_bots(Session::from_record(db(), &record).map_err(fail)?)
+    }
+
+    /// The game so far, for saves and replays. It gives away hidden cards.
+    pub fn record(&self) -> String {
+        write(&self.session.record())
+    }
+
+    /// Answers a request from the player in this seat.
+    pub fn handle(&mut self, seat: u8, request: &str) -> String {
+        self.session.handle_json(PlayerId(seat), request)
+    }
+
+    /// Seat that has to decide, or `undefined` when the game is over.
+    #[wasm_bindgen(js_name = waitingFor)]
+    pub fn waiting_for(&self) -> Option<u8> {
+        self.session.waiting_for().map(|p| p.0)
+    }
+
+    /// Lets bots decide until a person has to, the game is over, or `limit`
+    /// decisions were made. Returns how many were. Use a limit of 1 to show
+    /// every step.
+    #[wasm_bindgen(js_name = runBots)]
+    pub fn run_bots(&mut self, limit: u32) -> Outcome<u32> {
+        for done in 0..limit {
+            let Some(p) = self.session.waiting_for() else {
+                return Ok(done);
+            };
+            let Some(bot) = &mut self.bots[p.0 as usize] else {
+                return Ok(done);
+            };
+            self.session
+                .choose_with(p, |v, d| bot.choose(v, d))
+                .map_err(|e| fail(e.message))?;
+        }
+        Ok(limit)
+    }
+
+    fn with_bots(session: Session) -> Outcome<GameSession> {
+        let mut bots: Vec<Option<Box<dyn Agent>>> = vec![];
+        let seed = session.record().setup.seed ^ ((session.revision() as u64) << 32);
+        for (i, s) in session.seats().iter().enumerate() {
+            bots.push(match s.bot.as_deref() {
+                None => None,
+                Some("random") => Some(Box::new(RandomBot::new(seed.wrapping_add(i as u64 + 1)))),
+                Some(other) => return Err(fail(format!("unknown bot {other:?}"))),
+            });
+        }
+        Ok(GameSession { session, bots })
+    }
+}
+
+/// Every card definition. The position in the list is the `card` number in
+/// views and events.
+#[wasm_bindgen]
+pub fn cards() -> String {
+    write(&db().iter().map(|(_, c)| c.clone()).collect::<Vec<_>>())
+}
+
+/// The built-in formats.
+#[wasm_bindgen]
+pub fn formats() -> String {
+    write(&builtin())
+}
+
+/// Names of the bots a seat can have.
+#[wasm_bindgen]
+pub fn bots() -> String {
+    write(&["random"])
+}
+
+/// Turns a text deck list into the deck a seat needs.
+#[wasm_bindgen(js_name = parseDeck)]
+pub fn parse_deck(list: &str) -> Outcome<String> {
+    Ok(write(&list.parse::<Deck>().map_err(fail)?))
+}
+
+/// Everything wrong with a deck: `[{"card", "message"}]`.
+#[wasm_bindgen(js_name = checkDeck)]
+pub fn check_deck(format_id: &str, deck: &str) -> Outcome<String> {
+    Ok(write(&format(format_id)?.check(&read(deck)?, &db())))
+}
