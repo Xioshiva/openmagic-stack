@@ -387,6 +387,32 @@ fn entering_with_a_given_ability() {
     assert_eq!(t.pt("Bear"), (3, 3));
 }
 
+/// Rule 614.12: only effects that exist already count. If the creature that
+/// makes lands Mountains enters at the same time, the land enters tapped.
+#[test]
+#[ignore = "engine: permanents enter one after the other and see each other"]
+fn entering_together_with_the_moon() {
+    let gate = land("Gate", &[], json!([{"enters_with": {"tapped": true}}]));
+    let magus = with(
+        creature("Magus", 2, 2),
+        json!({"abilities": [{"static": {"affects": {"type": "land"}, "gives": [{"set_land_types": ["Mountain"]}]}}]}),
+    );
+    let blink = instant(
+        "Blink",
+        &[],
+        json!([{"exile": {"each": "any"}}, {"put_onto_battlefield": {"what": "last"}}]),
+    );
+    for order in [["Magus", "Gate"], ["Gate", "Magus"]] {
+        let mut t = game(vec![gate.clone(), magus.clone(), blink.clone()])
+            .field(A, &order)
+            .hand(A, &["Blink"])
+            .start();
+        t.cast_and_resolve(A, "Blink", &[]);
+        assert!(t.now("Gate").is_a("Mountain"));
+        assert!(t.object("Gate").tapped, "{order:?}");
+    }
+}
+
 /// Rule 603.6a: a land that is a creature as soon as it is there enters both
 /// as a land and as a creature.
 #[test]

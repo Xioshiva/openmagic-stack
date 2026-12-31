@@ -146,6 +146,67 @@ fn planeswalkers_and_shapes() {
     assert_eq!((t.on_field("Ann"), counters_on(&t, ann, "loyalty")), (ann, 5));
 }
 
+fn flip_card(name: &str, other: &str, power: i32) -> Json {
+    with(
+        creature(name, 1, 1),
+        json!({"layout": "flip", "faces": [
+            {"name": other, "types": ["creature"], "power": power, "toughness": 4}]}),
+    )
+}
+fn flip() -> Json {
+    instant("Flip", &[a_creature()], json!([{"transform": {"target": 0}}]))
+}
+
+/// Rules 707.3, 110.5c: being flipped is a status that stays. A flipped creature
+/// that becomes a copy of an unflipped flip card is what that is when flipped.
+#[test]
+#[ignore = "engine: being flipped does not matter for a copy"]
+fn a_flipped_creature_that_becomes_a_copy() {
+    let cards = vec![
+        flip_card("Student", "Master", 4),
+        flip_card("Novice", "Sage", 5),
+        flip(),
+        shape("end_of_turn"),
+        creature("Bear", 2, 2),
+    ];
+    let mut t = game(cards)
+        .field(A, &["Student", "Novice", "Bear"])
+        .hand(A, &["Flip", "Shape", "Shape"])
+        .start();
+    let it = t.on_field("Student");
+    t.cast_and_resolve(A, "Flip", &[Target::Object(it)]);
+    assert_eq!(chars(&t, it).name, "Master");
+    t.cast_and_resolve(A, "Shape", &[Target::Object(it), t.target("Bear")]);
+    assert_eq!(chars(&t, it).name, "Bear");
+    t.cast_and_resolve(A, "Shape", &[Target::Object(it), t.target("Novice")]);
+    assert_eq!(chars(&t, it).name, "Sage");
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!(chars(&t, it).name, "Master");
+}
+
+/// Rules 710.2, 110.5c: something that became a copy of a flip card can be
+/// flipped. It is itself again afterwards.
+#[test]
+#[ignore = "engine: what became a copy cannot flip"]
+fn flipping_what_became_a_copy() {
+    let cards = vec![
+        flip_card("Student", "Master", 4),
+        flip(),
+        shape("end_of_turn"),
+        creature("Bear", 2, 2),
+    ];
+    let mut t = game(cards)
+        .field(A, &["Student", "Bear"])
+        .hand(A, &["Flip", "Shape"])
+        .start();
+    let bear = t.on_field("Bear");
+    t.cast_and_resolve(A, "Shape", &[Target::Object(bear), t.target("Student")]);
+    t.cast_and_resolve(A, "Flip", &[Target::Object(bear)]);
+    assert_eq!(t.on_field("Master"), bear);
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!(t.on_field("Bear"), bear);
+}
+
 // ---- What others see ----
 
 /// Rules 603.10a, 400.7: a creature dies as what it was at that moment. The
