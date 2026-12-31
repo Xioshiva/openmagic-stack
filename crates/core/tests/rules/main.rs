@@ -15,6 +15,7 @@ mod leaving;
 mod multiplayer;
 mod state_based;
 mod table;
+mod together;
 mod triggers;
 mod turn;
 mod ways;
