@@ -114,6 +114,10 @@ Some files mix two or more rules on purpose:
 - `mana_spent_more.rs`: mana that does something once it is spent, and mana that stays, with more mana than usual,
   countered spells, morph and steps that end early
 - `others_choose_more.rs`: what other players choose, with new targets, ward, controlled players and phasing
+- `fittings_more.rs`: reconfigure, teamwork and dilemmas with phasing, animated Equipment, copies and other players
+- `odd_costs_more.rs`: beholding, processing, unattaching and other rare costs with commanders, copies, stun counters and
+  face-down creatures, and spells that ask when they were cast
+- `outside_more.rs`: cards from outside the game with several faces, copied wishes, replaced draws and exile
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in
