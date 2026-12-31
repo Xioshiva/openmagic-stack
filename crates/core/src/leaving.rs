@@ -125,6 +125,8 @@ impl Game {
             Task::Pick(x) => x.player != p,
             Task::Choosing(c) => c.player != p,
             Task::Rolled(r) => r.player != p,
+            Task::Select(s) => s.player != p,
+            Task::Pile(x) => x.player != p,
             Task::Proliferate(x) => x.player != p,
             Task::Taking(t) => t.player != p,
             Task::Venture(v) => v.player != p,

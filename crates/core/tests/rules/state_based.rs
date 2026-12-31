@@ -196,3 +196,21 @@ fn opposite_counters_cancel() {
     assert_eq!(counters.get("-1/-1"), None);
     assert_eq!(t.pt("Bear"), (4, 4));
 }
+
+/// Rule 704.3: state-based actions are checked after a mana ability too, before
+/// the player gets priority again.
+#[test]
+fn a_mana_ability_that_kills() {
+    let tomb = card(
+        "Tomb",
+        json!({"types": ["land"], "abilities": [{"activated": {"cost": ["tap"], "do": {"effects": [
+            {"add_mana": {"mana": ["{C}{C}"]}},
+            {"damage": {"amount": 2, "to": "you"}}
+        ]}}}]}),
+    );
+    let mut t = game(vec![tomb]).field(A, &["Tomb"]).life(A, 2).start();
+    let tap = |c: &&Choice| matches!(c, Choice::TapForMana { .. });
+    let tap = t.options().iter().find(tap).cloned();
+    t.submit(tap.unwrap());
+    assert!(t.game.player(A).lost, "{:?}", t.kind());
+}

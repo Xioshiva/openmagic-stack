@@ -394,6 +394,10 @@ def quality(p, c):
 def c_is(m, c):
     if m[4] in ("on the battlefield", "cast"):
         fail("condition", m[0])
+    if c.pool and "card" in m[4] and m["it"] in ("it", "that card") and c.it in ("last", None) and not c.targets \
+            and c.pool["zone"] == "library" and "each_" not in str(c.pool["who"]) and not c.pool["rest"] and c.last is not c.pool["mark"]:
+        # Still about the card that was turned over, whatever happened since.
+        c.it, c.moved = "picked", None
     f = quality(m[4], c)
     r = {"matches": [about(m, c), f]}
     return none(r) if m[2] or m[3] else r

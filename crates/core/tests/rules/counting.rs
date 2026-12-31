@@ -229,6 +229,28 @@ fn cycling_is_seen() {
     assert_eq!(t.life(A), 131);
 }
 
+/// "When you cycle this card, destroy up to X target artifacts": it knows the
+/// X that was paid for cycling.
+#[test]
+fn cycling_for_x() {
+    let mammoth = with(
+        creature("Mammoth", 9, 7),
+        json!({"keywords": [{"cycling": "{X}"}],
+        "abilities": [{"triggered": {"when": {"cycles": {"what": "this"}}, "from": "graveyard", "do": {"effects": gain(json!("x"))}}}]}),
+    );
+    let mut t = game(vec![mammoth, mana_rock("Rock", "{C}")])
+        .field(A, &["Rock", "Rock", "Rock"])
+        .hand(A, &["Mammoth"])
+        .start();
+    let cycle = |c: &&Choice| matches!(c, Choice::Activate { .. });
+    let cycle = t.options().iter().find(cycle).cloned();
+    t.submit(cycle.unwrap());
+    t.submit(Choice::Number(2));
+    t.until(|t| matches!(t.kind(), DecisionKind::Priority));
+    t.resolve_all();
+    assert_eq!(t.life(A), 22);
+}
+
 #[test]
 fn playing_a_land_is_not_the_same_as_putting_one_down() {
     let cards = vec![

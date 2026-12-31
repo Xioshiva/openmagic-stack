@@ -516,6 +516,35 @@ impl RuleBot {
         }
     }
 
+    /// What it is worth to pick this one when these effects come next.
+    fn pick_value(&self, e: &Eval, o: ObjectId, then: &[Effect]) -> f32 {
+        let Some(c) = e.view.card(o) else { return 0.0 };
+        if !matches!(c.zone, Zone::Hand | Zone::Library) {
+            return e.picked(vec![Target::Object(o)], vec![]).effects(then);
+        }
+        // Whether it is good for the owner of the card.
+        let good = |e: &Effect| {
+            let (what, good) = match e {
+                Effect::ReturnToHand(s) | Effect::PutOntoBattlefield { what: s, .. } => (s, 1.0),
+                Effect::Cast { what: s, .. } | Effect::MayPlay { what: s, .. } => (s, 1.0),
+                Effect::DiscardCards(s) | Effect::PutIntoGraveyard(s) | Effect::Exile(s) => (s, -1.0),
+                Effect::PutOnLibrary { what: s, .. } => (s, -1.0),
+                _ => return None,
+            };
+            match what {
+                Sel::Last | Sel::Picked => Some(good),
+                Sel::Rest => Some(-good),
+                _ => None,
+            }
+        };
+        let good = then.iter().find_map(good).unwrap_or(0.5);
+        if c.owner == e.you {
+            good * self.wanted(e, o)
+        } else {
+            -good * e.card(e.db.card(c.card))
+        }
+    }
+
     /// How much this player wants a card in hand right now.
     fn wanted(&self, e: &Eval, o: ObjectId) -> f32 {
         let Some(c) = e.view.card(o) else { return 0.0 };
@@ -695,6 +724,18 @@ impl Agent for RuleBot {
                 Choice::Target(t) => e.more_counters(*t),
                 _ => 0.0,
             }),
+            DecisionKind::Pick { source, then, .. } => {
+                let e = e.with_source(view.card(*source));
+                best(options, |c| match c {
+                    Choice::Object(o) => self.pick_value(&e, *o, then),
+                    _ => 0.0,
+                })
+            }
+            DecisionKind::ChoosePile { source, piles, then } => {
+                let e = e.with_source(view.card(*source));
+                let worth = |pile: &[ObjectId]| pile.iter().map(|o| self.pick_value(&e, *o, then)).sum::<f32>();
+                usize::from(worth(&piles[1]) > worth(&piles[0]))
+            }
             DecisionKind::Choose { source, topic } => {
                 let e = e.with_source(view.card(*source));
                 best(options, |c| e.choice(*topic, c))

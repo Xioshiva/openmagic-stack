@@ -29,8 +29,7 @@ pub struct Characteristics {
     pub toughness: Option<i32>,
     pub keywords: Vec<Keyword>,
     pub abilities: Vec<Arc<Ability>>,
-    /// Which of the `abilities` something else gave it. Only those that can be
-    /// used a limited number of times are here.
+    /// Which of the `abilities` something else gave it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) given: Vec<(usize, Giver)>,
     pub restrictions: BTreeSet<Restriction>,
@@ -398,6 +397,7 @@ impl<'a> Look<'a> {
             Filter::This => pov.source == Some(id),
             Filter::Other => pov.source != Some(id),
             Filter::Host => pov.source.and_then(|s| self.object(s)).and_then(|s| s.attached_to) == Some(id),
+            Filter::Giver => pov.ctx.and_then(|c| c.giver) == Some(id),
             Filter::Type(t) => c.types.contains(t),
             Filter::Supertype(t) => c.supertypes.contains(t),
             Filter::Subtype(s) => c.is_a(s),

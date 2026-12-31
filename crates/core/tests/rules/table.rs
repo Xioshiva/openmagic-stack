@@ -244,7 +244,9 @@ impl Table {
 
     /// The options to activate `name`'s abilities, for the player with priority.
     pub fn activations(&self, name: &str) -> Vec<Choice> {
-        let id = self.on_field(name);
+        self.activations_of(self.on_field(name))
+    }
+    pub fn activations_of(&self, id: ObjectId) -> Vec<Choice> {
         let of = |c: &&Choice| matches!(c, Choice::Activate { object, .. } if *object == id);
         self.options().iter().filter(of).cloned().collect()
     }

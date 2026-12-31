@@ -40,8 +40,14 @@ pub struct EffectCtx {
     pub amount: i32,
     /// The ability that this comes from, if it is not a spell.
     pub ability: Option<Arc<Ability>>,
+    /// The permanent whose static ability gave the source this ability.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub giver: Option<ObjectId>,
     /// Result of the previous effect.
     pub last: Vec<Target>,
+    /// What was chosen with the latest `pick`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picked: Vec<Target>,
     /// The other cards that were turned over, and all of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rest: Vec<Target>,
@@ -84,7 +90,9 @@ impl EffectCtx {
             that_player: None,
             amount: 0,
             ability: None,
+            giver: None,
             last: vec![],
+            picked: vec![],
             rest: vec![],
             dug: vec![],
             damaged: vec![],
@@ -215,6 +223,7 @@ impl Look<'_> {
             Sel::Last => ctx.last.clone(),
             Sel::Damaged => ctx.damaged.clone(),
             Sel::Paid => ctx.paid.iter().map(|o| Target::Object(*o)).collect(),
+            Sel::Giver => obj(ctx.giver),
             Sel::Host => obj(self.object(ctx.source).and_then(|o| o.attached_to)),
             Sel::Each(f) => self
                 .map
@@ -269,6 +278,8 @@ impl Look<'_> {
                 all.retain(|t| !but.contains(t));
                 all
             }
+            Sel::Together(all) => all.iter().flat_map(|s| self.select(s, ctx)).collect(),
+            Sel::Picked => ctx.picked.clone(),
             Sel::These(all) => all.clone(),
             Sel::Rest => ctx.rest.clone(),
             Sel::Dug => ctx.dug.clone(),
@@ -520,12 +531,37 @@ impl Game {
     }
 
     /// More of the same result, from another player.
-    fn add_last(&mut self, more: Vec<Target>) {
+    pub(crate) fn add_last(&mut self, more: Vec<Target>) {
         if let Some(Task::Effects { ctx, .. }) =
             self.agenda.iter_mut().rev().find(|t| matches!(t, Task::Effects { .. }))
         {
             ctx.last.extend(more);
             ctx.did = !ctx.last.is_empty();
+        }
+    }
+
+    /// The first `pick` begins, or the next player chose something.
+    pub(crate) fn note_picked(&mut self, more: Option<Vec<Target>>) {
+        let mut tasks = self.agenda.iter_mut().rev();
+        if let Some(Task::Effects { ctx, .. }) = tasks.find(|t| matches!(t, Task::Effects { .. })) {
+            match more {
+                Some(more) => ctx.picked.extend(more),
+                None => ctx.picked.clear(),
+            }
+        }
+    }
+
+    /// What was not chosen or found.
+    pub(crate) fn set_rest(&mut self, rest: Vec<Target>) {
+        let mut tasks = self.agenda.iter_mut().rev();
+        if let Some(Task::Effects { ctx, .. }) = tasks.find(|t| matches!(t, Task::Effects { .. })) {
+            ctx.rest = rest;
+        }
+    }
+    pub(crate) fn add_rest(&mut self, more: Vec<Target>) {
+        let mut tasks = self.agenda.iter_mut().rev();
+        if let Some(Task::Effects { ctx, .. }) = tasks.find(|t| matches!(t, Task::Effects { .. })) {
+            ctx.rest.extend(more);
         }
     }
 
@@ -607,7 +643,7 @@ impl Game {
             }
             Effect::PutOnLibrary { what, bottom, random } => {
                 let ids = self.live(&what, &ctx);
-                self.put_on_library(ids, bottom, random);
+                self.put_on_library(ids, bottom, random, ctx.controller);
             }
             Effect::DigUntil {
                 who,
@@ -625,6 +661,11 @@ impl Game {
                 owners.dedup();
                 self.move_and_remember(ids, |id| Move::new(id, Zone::Library));
                 for p in owners {
+                    self.shuffle(p);
+                }
+            }
+            Effect::Shuffle(who) => {
+                for p in self.look().players(&who, &ctx) {
                     self.shuffle(p);
                 }
             }
@@ -947,6 +988,11 @@ impl Game {
             }
             Effect::RollDice { who, dice } => self.roll_dice(&who, dice, ctx),
             Effect::Proliferate => self.begin_to_proliferate(ctx.controller),
+            Effect::Pick(how) => self.begin_to_pick(how, &ctx),
+            Effect::ChoosePile { who } => self.choose_pile(&who, &ctx),
+            Effect::LookAt(s) => self.look_at(&s, &ctx),
+            Effect::Reveal(s) => self.reveal_all(&s, &ctx),
+            Effect::DiscardCards(s) => self.discard_cards(&s, &ctx),
             Effect::MoveCounters {
                 from,
                 to,
@@ -1453,8 +1499,8 @@ impl Game {
     }
 
     /// Two or more cards go into a library in the order that their owner likes
-    /// (rule 401.4).
-    fn put_on_library(&mut self, mut ids: Vec<ObjectId>, bottom: bool, random: bool) {
+    /// (rule 401.4), or whoever puts them back where they were.
+    fn put_on_library(&mut self, mut ids: Vec<ObjectId>, bottom: bool, random: bool, you: PlayerId) {
         if random {
             self.rng.shuffle(&mut ids);
         }
@@ -1480,7 +1526,8 @@ impl Game {
             let mine: Vec<ObjectId> = ids.iter().copied().filter(|id| self.objects[id].owner == p).collect();
             let n = mine.len() as u32;
             let then = PickThen::IntoLibrary { bottom };
-            let pick = Pick::new(p, DecisionKind::OrderTop, mine, 0, n, then);
+            let back = self.objects[&mine[0]].zone == Zone::Library;
+            let pick = Pick::new(if back { you } else { p }, DecisionKind::OrderTop, mine, 0, n, then);
             self.agenda.push(Task::Pick(pick));
         }
     }

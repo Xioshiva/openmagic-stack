@@ -762,3 +762,95 @@ fn abilities_in_the_graveyard() {
     t.cast("Rest in Peace", &[]);
     assert!(!t.has(ME, BEAR, Keyword::Haste));
 }
+
+/// Puts these cards from the hand on top of the library, the first one highest.
+fn brainstorm(t: &mut Table, first: &'static str, second: &'static str) {
+    t.cast("Brainstorm", &[Mine(first), Mine(second), Mine(second)]);
+}
+
+#[test]
+fn choosing_from_the_library() {
+    // "Look at the top six cards of your library. Put up to two creature cards
+    // with mana value 3 or less from among them onto the battlefield."
+    let mut t = table(&["Brainstorm", BEAR, "Serra Angel", "Collected Company"], &[], &[]);
+    brainstorm(&mut t, "Serra Angel", BEAR);
+    t.cast("Collected Company", &[Mine(BEAR), Done]);
+    assert_eq!((t.count(ME, BEAR), t.count(ME, "Serra Angel"), t.hand(ME)), (1, 0, 3));
+
+    // "Reveal cards from the top of your library until you reveal a nonland card."
+    let mut t = table(&["Brainstorm", BEAR, "Treasure Hunt"], &[], &[]);
+    brainstorm(&mut t, "Forest", BEAR);
+    assert_eq!(t.hand(ME), 3);
+    t.cast("Treasure Hunt", &[]);
+    assert_eq!(t.hand(ME), 4);
+
+    // An opponent makes the piles.
+    let mut t = table(&["Brainstorm", BEAR, "Serra Angel", "Fact or Fiction"], &[], &[]);
+    brainstorm(&mut t, "Serra Angel", BEAR);
+    t.cast(
+        "Fact or Fiction",
+        &[Mine("Serra Angel"), Mine(BEAR), Done, Say("the first pile")],
+    );
+    assert_eq!((t.hand(ME), t.g.player(ME).graveyard.len()), (3 + 2, 3 + 2));
+}
+
+#[test]
+fn choosing_from_a_hand() {
+    let mine = ["Boomerang", "Boomerang", "Duress", "Oildeep Gearhulk"];
+    let mut t = table(&mine, &[], &["Howling Mine", BEAR]);
+    t.cast("Boomerang", &[Theirs("Howling Mine")]);
+    t.cast("Boomerang", &[Theirs(BEAR)]);
+    // "You choose a noncreature, nonland card from it."
+    t.cast("Duress", &[Player(FOE)]);
+    assert!(t.in_graveyard(FOE, "Howling Mine") && t.hand(FOE) == 1);
+    // "You may choose a card from it. If you do, that player discards that card, then draws a card."
+    t.cast("Oildeep Gearhulk", &[Player(FOE), Done]);
+    assert_eq!((t.hand(FOE), t.in_graveyard(FOE, BEAR)), (1, false));
+}
+
+#[test]
+fn choosing_permanents() {
+    // Each player keeps three permanents.
+    let mut t = table(&["Razia's Purification"], &[BEAR], &["Serra Angel"]);
+    let keep = [
+        Mine(BEAR),
+        Mine("Island"),
+        Mine("Swamp"),
+        Theirs("Serra Angel"),
+        Theirs("Forest"),
+        Theirs("Plains"),
+    ];
+    t.cast("Razia's Purification", &keep);
+    assert_eq!(t.g.battlefield().len(), 6);
+    assert_eq!((t.count(ME, BEAR), t.count(FOE, "Serra Angel")), (1, 1));
+
+    // "Return a creature you control to its owner's hand, then destroy all creatures."
+    let mut t = table(&["Time Wipe"], &[BEAR, "Serra Angel"], &[BEAR]);
+    t.cast("Time Wipe", &[Mine("Serra Angel")]);
+    assert_eq!((t.hand(ME), t.count(ME, BEAR), t.count(FOE, BEAR)), (1, 0, 0));
+}
+
+#[test]
+fn which_other_creatures() {
+    // "It deals damage equal to its power to each other creature and each opponent."
+    let mut t = table(&["Chandra's Ignition"], &["Serra Angel", BEAR], &[BEAR]);
+    t.cast("Chandra's Ignition", &[Mine("Serra Angel")]);
+    assert_eq!(
+        (t.count(ME, "Serra Angel"), t.count(ME, BEAR), t.count(FOE, BEAR)),
+        (1, 0, 0)
+    );
+    assert_eq!(t.life(), (20, 16));
+    // "Enchanted creature gets +1/+1 for each other creature you control."
+    let mut t = table(&["Bravado"], &["Serra Angel", BEAR, BEAR], &[BEAR]);
+    t.cast("Bravado", &[Mine("Serra Angel")]);
+    assert_eq!(t.size(ME, "Serra Angel"), (6, 6));
+}
+
+#[test]
+fn equipment_that_gives_an_ability_about_itself() {
+    let mut t = table(&[], &["Blazing Torch", BEAR], &[]);
+    t.activate("Blazing Torch", 2, &[Mine(BEAR)]);
+    t.activate(BEAR, 0, &[Player(FOE), Mine("Blazing Torch")]);
+    assert_eq!((t.life(), t.count(ME, BEAR)), ((20, 18), 1));
+    assert!(t.in_graveyard(ME, "Blazing Torch"));
+}

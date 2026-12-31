@@ -40,6 +40,7 @@ def yours(t):
 part(r"\{T\}")(lambda m, c: "tap")
 part(r"\{Q\}")(lambda m, c: "untap")
 part(r"sacrifice ~")(lambda m, c: "sacrifice_this")
+part(r"sacrifice that giver")(lambda m, c: {"sacrifice": {"what": "giver"}})
 part(r"discard ~")(lambda m, c: "discard_this")
 part(r"exile ~(?: from your (?:graveyard|hand))?")(lambda m, c: "exile_this")
 part(r"return ~ to its owner's hand")(lambda m, c: "return_this")

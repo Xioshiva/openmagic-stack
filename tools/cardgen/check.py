@@ -70,8 +70,8 @@ def problems(card, d, tokens):
         yield f"targets {n} vs {have}"
     asked = len(re.findall(r"\bmay\b(?! play| choose| cast| be cast| look at the top|[^.]* rather than pay)", low))
     # Keywords that ask without the word.
-    more = len(re.findall(r"\bunless\b|\b(?:fabricate|graft|modular|cumulative upkeep|ward|extort|exploit|tribute|echo|soulshift|recover|backup|when you cycle this card and when)\b", low))
-    have = sum(any(k in x for k in ("may", "enters_as_copy", "pay", "optional", "free")) for x in objs)
+    more = len(re.findall(r"\bunless\b|\bup to\b|\bany number\b|\bpiles\b|\band/or\b|with that name|with the chosen name|\b(?:fabricate|graft|modular|cumulative upkeep|ward|extort|exploit|tribute|echo|soulshift|recover|backup|when you cycle this card and when)\b", low))
+    have = sum(any(k in x for k in ("may", "enters_as_copy", "pay", "optional", "free", "up_to", "any_number")) for x in objs)
     if not asked <= have <= asked + more and " or " not in low:
         yield "may"
     nums = {int(x) for x in re.findall(r"\d+", t)} | {v for k, v in NUM.items() if re.search(rf"\b{k}\b", low)}
@@ -80,18 +80,18 @@ def problems(card, d, tokens):
     if miss - {0, 1}:
         yield f"numbers {sorted(miss)}"
     for rx, marks in [
-        (r"\b(another|other)\b", ('"other"', '"another": true', "each_opponent", "This", "add_", '"or_to"', '"exile": {')), (r"opponent", ("opponent", '"who"', "defending", '"not": "your_turn"')),
+        (r"\b(another|other)\b", ('"other"', '"another": true', "each_opponent", "This", "add_", '"or_to"', '"exile": {', '"rest"', '"dug"', '"except"')), (r"opponent", ("opponent", '"who"', "defending", '"not": "your_turn"')),
         (r"until your next turn", ("your_next_turn",)), (r"nontoken", ('{"not": "token"}',)), (r"\bnonland", ('{"not": {"type": "land"}}',)),
         (r"\btapped\b", ("tapped",)), (r"\buntap", ('"untap"', '{"not": "tapped"}', "doesnt_untap", "tap_others", '"tap"', "becomes_untapped")), (r"\bif\b", ('"if"', '"otherwise"', "exile_instead", '"rule": {', "exiled_instead", "counter_into", "exile_after",
                         "instead_of_graveyard", '"change_', "exile_if_buried")),
         (r"\bas long as\b", ('"if"', '"while', '"forever"')), (r"\bunless\b", ("unless", '"not"', '"pay"')), (r"\bonly\b", ("only", "sorcery_speed", "once_per_turn", '"if"', "per_turn")),
         (r"\bonce each turn", ("once_per_turn",)), (r"\bfor each\b|(?<!any )number of", ("attack_cost", "count", "_of", "times", "divide", "cards_in", "happened", "kinds", '"number', "colors_spent", "different")), (r"\battacking\b", ("attacking", "must_attack")),
         (r"\blegendary\b", ("legendary",)), (r"\bcombat damage\b", ("combat",)), (r"\bgraveyard", ("graveyard", "dies", "surveil", "mill", "manifest_dread", '"exile": {"count"', '"exile": {"what"', '"craft"')),
-        (r"\brandom\b", ("random",)), (r"\bnon-?[a-z]+", ('"not"',)), (r"\bwithout\b", ('"not"',)), (r"\bdouble|twice\b", ("double", "times")),
+        (r"\brandom\b", ("random",)), (r"\bnon-?[a-z]+", ('"not"',)), (r"\bwithout\b", ('"not"', '"free"')), (r"\bdouble|twice\b", ("double", "times")),
         (r"\binstead\b", ('"else"', "instead", "more_", "change_", "times", "counter_into", "exile_after")), (r"\bsorcery\b", ("sorcery",)), (r"\bupkeep\b", ("upkeep",)), (r"\bdraw\b", ("draw",)),
         (r"\beach player\b", ("each_player", '"any"')), (r"\bcontroller\b", ("controller", "unless_pays", "doesnt_untap", '"host"', "attack_cost")),
         (r"\bexcept\b", ("blocked_only_by", '"except"')), (r"\bequal\b", ("_of", "count", "that_much", "cards_in", "different", "times", "greatest", "devotion", "happened", "spent", "drawn", "died")), (r"\bbasic\b", ("basic",)),
-        (r"\bthen shuffle\b", ("search",)), (r"\ball\b", ('"each"', "each_", '"any"', "lose_all", "prevent_all", "cards_in", '"affects"')),
+        (r"\bthen shuffle\b", ("search",)), (r"\ball\b", ('"each"', "each_", '"any"', "lose_all", "prevent_all", "cards_in", '"affects"', '"all": true', '"rest"', '"dug"', '"last"')),
         (r"\bmust|attacks? each\b", ("must_attack",)), (r"\bblocked\b", ("block",)), (r"\bcan't\b", ("cant", "blocked_only", "attack_cost")),
         (r"\bnext end step\b", ("later",)), (r"\bflash\b", ("flash",)), (r"\bcolorless\b", ("colorless", "[]")),
     ]:

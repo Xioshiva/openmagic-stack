@@ -25,6 +25,7 @@ use crate::history::{looks_back, reaches_out, works_outside, Batch, Limited, Pas
 use crate::layers::defines_power;
 use crate::mana::{AnyMana, Mana, ManaPool};
 use crate::payment::{Purpose, Reserved};
+use crate::picking::{Piles, Selecting};
 use crate::players::Ruled;
 use crate::random::{Proliferating, Rolled};
 use crate::rng::Rng;
@@ -269,6 +270,10 @@ pub(crate) enum Task {
     Pick(Pick),
     Choosing(Choosing),
     Rolled(Rolled),
+    Select(Selecting),
+    Pile(Piles),
+    /// Somebody looked at cards.
+    Seen,
     Proliferate(Proliferating),
     Taking(Taking),
     Venture(Venturing),
@@ -348,6 +353,9 @@ pub struct Game {
     /// What was tapped for convoke or improvise since a spell was announced.
     #[serde(default)]
     pub(crate) helped: Vec<ObjectId>,
+    /// Hidden cards that a player sees until the spell or ability is done.
+    #[serde(default)]
+    pub(crate) shown: Vec<(PlayerId, ObjectId)>,
     /// Answers to the legend rule that were not carried out yet.
     pub(crate) kept: Vec<ObjectId>,
     pub(crate) floating: Vec<FloatingEffect>,
@@ -539,6 +547,7 @@ impl Game {
             stack: vec![],
             past: vec![],
             helped: vec![],
+            shown: vec![],
             kept: vec![],
             floating: vec![],
             shields: vec![],
@@ -917,7 +926,10 @@ impl Game {
             }
             let task = self.agenda.pop().expect("the agenda always ends with the turn");
             // These only ask, or say themselves when they change something.
-            let quiet = matches!(task, Task::Priority | Task::Cast(_) | Task::Pick(_) | Task::May { .. });
+            let quiet = matches!(
+                task,
+                Task::Priority | Task::Cast(_) | Task::Pick(_) | Task::Select(_) | Task::Seen | Task::May { .. }
+            );
             self.run(task, answer.take());
             self.dirty |= !quiet;
         }
@@ -974,6 +986,9 @@ impl Game {
             Task::Pick(p) => self.pick(p, answer),
             Task::Choosing(c) => self.go_on_choosing(c, answer),
             Task::Rolled(r) => self.choose_roll(r, answer),
+            Task::Select(s) => self.select_some(s, answer),
+            Task::Pile(p) => self.take_pile(p, answer),
+            Task::Seen => {}
             Task::Proliferate(p) => self.proliferate(p, answer),
             Task::Taking(t) => self.take_picked(t, answer),
             Task::Venture(v) => self.venture(v, answer),
@@ -1359,6 +1374,7 @@ impl Game {
             if self.player(self.priority).lost {
                 self.priority = self.next_player(self.priority);
             }
+            self.shown.clear();
             let options = self.priority_options(self.priority);
             self.ask(self.priority, DecisionKind::Priority, options, Task::Priority);
             return;

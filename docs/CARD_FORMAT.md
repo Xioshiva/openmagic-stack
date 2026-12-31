@@ -246,6 +246,41 @@ says how it enters:
 - "Enters with your choice of a +1/+1 counter or haste": a `may` with `enter` in it and
   `{"modify": {"what": "this", "gives": [{"add_keyword": "haste"}], "until": "forever"}}` in its `otherwise`
 
+## Choosing cards and permanents
+
+`{"pick": {"from": SELECTOR, "what": FILTER, "count": 1}}`: you choose without targeting. What you choose is `"last"`
+afterwards and the others are `"rest"`. `"picked"` is the same as `"last"`, but stays the same when later effects create
+or move something. More fields:
+
+- `"up_to": true` allows fewer, also none, and `"any_number": true` as many as you like
+- `"all": true` takes every one that matches; use it when `"rest"` is needed as well
+- `"who": SELECTOR`: who chooses. If they are several, each of them does, as `"that_player"`
+- `"reveal": true` shows the chosen cards to everyone, `"random": true` leaves the choice to chance
+- `"more": true`: `"last"` keeps what it was, as in "a creature card and a land card"
+- `"limit": {"total": {"of": "mana_value", "at_most": 4}}` or `{"different": "name"}`
+
+`{"together": [SELECTOR, SELECTOR]}` is all of them: "a card from your hand or graveyard".
+
+Whoever chooses from hidden cards sees all of them, also those that don't match. Other effects for that:
+
+- `{"look_at": SELECTOR}` shows cards to you and `{"reveal": SELECTOR}` to everyone. They are `"last"` then
+- `{"discard_cards": SELECTOR}`: their owners discard these cards
+- `{"choose_pile": {"who": "you"}}`: of the two piles `"last"` and `"rest"`, the chosen one becomes `"last"`
+- `{"shuffle": SELECTOR}`: these players shuffle their libraries
+- `{"put_into_graveyard": SELECTOR}`, `{"put_on_library": {"what": SELECTOR, "bottom": true, "random": true}}`
+
+Examples:
+
+- "Look at the top three cards of your library. You may reveal a creature card from among them and put it into your
+  hand. Put the rest on the bottom of your library in any order":
+  `{"pick": {"from": {"top_cards": {"count": 3}}, "what": {"type": "creature"}, "up_to": true, "reveal": true}}`,
+  `{"return_to_hand": "last"}`, `{"put_on_library": {"what": "rest", "bottom": true}}`
+- "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card":
+  `{"reveal": {"cards_in": {"zone": "hand", "who": {"target": 0}}}}`,
+  `{"pick": {"from": "last", "what": {"not": {"type": "land"}}}}`, `{"discard_cards": "last"}`
+- "Return a land you control to its owner's hand":
+  `{"pick": {"from": {"each": {"all": [{"type": "land"}, {"controller": "you"}]}}}}`, `{"return_to_hand": "last"}`
+
 ## Coins, dice and counters on players
 
 - `{"flip_coins": {"count": 1, "win": [EFFECTS], "lose": [EFFECTS]}}`: `win` and `lose` happen for each flip. With
@@ -479,7 +514,10 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
 - **"When you do"**: `{"when_you_do": BODY}` puts an ability with its own targets on the stack afterwards.
   Its targets are numbered from 0 again. Usually it stands at the end of a `may`.
 
-`"host"` is the permanent that an Aura or Equipment is attached to.
+`"host"` is the permanent that an Aura or Equipment is attached to. `"giver"` is the other direction: in an
+ability that a static ability gives, it is the permanent that gives it. `Equipped creature has "{T}, Sacrifice this
+Equipment: This Equipment deals 2 damage to any target"` has the cost `["tap", {"sacrifice": {"what": "giver"}}]` and
+the effect `{"damage": {"amount": 2, "to": {"target": 0}, "from": "giver"}}`. `"this"` is the creature there.
 
 ## Scripts
 

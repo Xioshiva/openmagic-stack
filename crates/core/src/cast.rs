@@ -334,7 +334,10 @@ impl Game {
             if o.used_up(c, i) || (a.is_loyalty() && o.loyalty_used) {
                 continue;
             }
-            let ctx = &EffectCtx::new(id, p);
+            let ctx = &EffectCtx {
+                giver: c.giver(i),
+                ..EffectCtx::new(id, p)
+            };
             let what = Purpose::Ability;
             let payable = || {
                 let aims = || look.open_aims(&a.body, ctx);
@@ -426,9 +429,11 @@ impl Game {
     }
 
     pub(crate) fn begin_activate(&mut self, p: PlayerId, id: ObjectId, index: usize) {
-        let ability = self.look().chars(id).unwrap().abilities[index].clone();
+        let chars = self.look().shared_chars(id).unwrap();
+        let ability = chars.abilities[index].clone();
         let Ability::Activated(a) = &*ability else { return };
         let mut ctx = EffectCtx::new(id, p);
+        ctx.giver = chars.giver(index);
         ctx.cast = self.objects[&id].cast.clone();
         ctx.ability = Some(ability.clone());
         let mut c = Casting::new(CastKind::Ability { index }, a.body.clone(), None, ctx);
@@ -1024,6 +1029,10 @@ impl Game {
             CastKind::Ability { index } => {
                 let loyalty = |x: &Cost| matches!(x, Cost::Loyalty(_) | Cost::LoyaltyMinusX);
                 cycled = self.cycling(c.ctx.source, index);
+                // "When you cycle this card": it knows the X that was paid.
+                if let Some(card) = cycled.and_then(|id| self.objects.get_mut(&id)) {
+                    card.cast.x = c.ctx.x;
+                }
                 let used = self.look().chars(c.ctx.source).and_then(|x| x.limited(index));
                 if let Some(o) = self.objects.get_mut(&c.ctx.source) {
                     o.note_use(used);

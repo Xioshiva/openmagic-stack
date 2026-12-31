@@ -100,6 +100,9 @@ pub struct Eval<'a> {
     pub x: u32,
     pub cast: CastInfo,
     pub rolled: i32,
+    /// What was picked before, and what was left over then.
+    pub last: Vec<Target>,
+    pub rest: Vec<Target>,
 }
 
 impl<'a> Eval<'a> {
@@ -114,6 +117,8 @@ impl<'a> Eval<'a> {
             x: 0,
             cast: CastInfo::default(),
             rolled: 1,
+            last: vec![],
+            rest: vec![],
         }
     }
     pub fn with_source(&self, source: Option<&'a CardView>) -> Self {
@@ -155,6 +160,7 @@ impl<'a> Eval<'a> {
             Filter::This => source == Some(c.id),
             Filter::Other => source != Some(c.id),
             Filter::Host => self.source.and_then(|s| s.attached_to) == Some(c.id),
+            Filter::Giver => false,
             Filter::Type(t) => c.now.is(*t),
             Filter::Supertype(t) => c.now.supertypes.contains(t),
             Filter::Subtype(s) => c.now.subtypes.contains(s),
@@ -546,8 +552,11 @@ impl<'a> Eval<'a> {
         match s {
             Sel::This => self.source.iter().map(|c| Target::Object(c.id)).collect(),
             Sel::Target(n) => self.targets.get(*n).cloned().unwrap_or_default(),
-            Sel::That | Sel::ThatPlayer | Sel::Last | Sel::Damaged | Sel::Paid | Sel::TopCards { .. } => vec![],
-            Sel::Rest | Sel::Dug => vec![],
+            Sel::Last | Sel::Picked => self.last.clone(),
+            Sel::Rest => self.rest.clone(),
+            Sel::That | Sel::ThatPlayer | Sel::Damaged | Sel::Paid | Sel::Dug | Sel::Giver | Sel::TopCards { .. } => {
+                vec![]
+            }
             Sel::These(all) => all.clone(),
             Sel::AttackedPlayers => {
                 let mut all: Vec<Target> = self.view.combat.iter().map(|a| a.defender).collect();
@@ -575,6 +584,7 @@ impl<'a> Eval<'a> {
                 all.retain(|t| !but.contains(t));
                 all
             }
+            Sel::Together(all) => all.iter().flat_map(|s| self.select(s)).collect(),
             Sel::Among { those, what } => {
                 let cards = self.cards(those).into_iter().filter(|c| self.matches(c, what));
                 cards.map(|c| Target::Object(c.id)).collect()
@@ -739,7 +749,53 @@ impl<'a> Eval<'a> {
 
     /// What running these effects now is worth to `you`.
     pub fn effects(&self, list: &[Effect]) -> f32 {
-        list.iter().map(|e| self.effect(e)).sum()
+        let mut all = 0.0;
+        for (i, e) in list.iter().enumerate() {
+            if let Effect::Pick(how) = e {
+                return all + self.pick(how, &list[i + 1..]);
+            }
+            all += self.effect(e);
+        }
+        all
+    }
+
+    /// The same effects once these were picked.
+    pub fn picked(&self, last: Vec<Target>, rest: Vec<Target>) -> Self {
+        Eval {
+            last,
+            rest,
+            ..self.clone()
+        }
+    }
+
+    /// Choosing some cards or permanents, and what happens to them.
+    fn pick(&self, how: &PickSome, then: &[Effect]) -> f32 {
+        let n = match how.any_number || how.all {
+            true => usize::MAX,
+            false => self.number(&how.count).max(0) as usize,
+        };
+        let mut open = self.cards(&how.from);
+        open.retain(|c| self.matches(c, &how.what));
+        if open.is_empty() {
+            // Cards that nobody knows yet.
+            let good = |s: &Sel| matches!(s, Sel::Last | Sel::Picked | Sel::Rest);
+            let worth = |e: &Effect| match e {
+                Effect::ReturnToHand(s) if good(s) => 1.2 * CARD,
+                Effect::PutOntoBattlefield { what, .. } | Effect::DiscardCards(what) if good(what) => 2.5,
+                Effect::PutIntoGraveyard(s) if good(s) => 0.2,
+                Effect::PutOnLibrary { what, .. } if good(what) => 0.0,
+                e => self.effect(e),
+            };
+            return then.iter().map(worth).sum::<f32>() * n.clamp(1, 3) as f32;
+        }
+        let one = |c: &&CardView| self.picked(vec![Target::Object(c.id)], vec![]).effects(then);
+        let mut each: Vec<f32> = open.iter().map(one).collect();
+        each.sort_by(f32::total_cmp);
+        if self.players(&how.who).contains(&self.you) {
+            each.reverse();
+        }
+        let wanted = |v: &&f32| !(how.up_to || how.any_number) || **v > 0.0;
+        each.iter().take(n).filter(wanted).sum()
     }
 
     fn life(&self, p: PlayerId, change: i32) -> f32 {
@@ -1098,6 +1154,15 @@ impl<'a> Eval<'a> {
             Effect::SpeedUp(s) => self.players(s).into_iter().map(|p| self.sign(p)).sum(),
             Effect::SetTime(_) => 0.0,
             Effect::Emblem { who, .. } => self.players(who).into_iter().map(|p| 4.0 * self.sign(p)).sum(),
+            Effect::Pick(how) => self.pick(how, &[]),
+            Effect::LookAt(_) | Effect::Reveal(_) => 0.2,
+            Effect::ChoosePile { .. } => 0.0,
+            Effect::DiscardCards(s) => {
+                let cards = self.cards(s).into_iter().filter(|c| c.zone == Zone::Hand);
+                cards
+                    .map(|c| -self.sign(c.owner) * self.card(self.db.card(c.card)))
+                    .sum()
+            }
             // Anything this bot has not heard of is probably meant to help.
             _ => 1.0,
         }
