@@ -11,8 +11,9 @@
 | `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session |
 | `crates/cli` (`rules-cli`) | Command line program | core, cards, bots, formats |
 
-Outside the engine: `web` is an example interface, `table3d` a 3D table in Godot, `tools/cardgen` writes the real cards, and
-`addons` holds optional parts, such as [an AI agent](../addons/agent/README.md) that plays in a seat.
+Outside the engine, `tools/cardgen` writes the real cards. Interfaces and other players have repositories of their own: a
+[browser interface](https://github.com/Xioshiva/openmagic-stack-web), a [3D table](https://github.com/Xioshiva/openmagic-stack-3d-table) in Godot, and an
+[AI agent](https://github.com/Xioshiva/openmagic-stack-agent) that plays in a seat.
 
 ## What you can replace
 
