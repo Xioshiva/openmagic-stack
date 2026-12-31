@@ -135,6 +135,20 @@ impl Look<'_> {
                 ..a
             }),
             (
+                Trigger::AttacksPlayer {
+                    what,
+                    whom,
+                    planeswalkers,
+                },
+                Event::Attacked { attacker, defender },
+            ) if *planeswalkers || defender.player().is_some() => {
+                let player = self.defending(*defender).filter(|p| whom.is(*p, you))?;
+                object(*attacker, what).map(|a| About {
+                    player: Some(player),
+                    ..a
+                })
+            }
+            (
                 Trigger::Blocks(f),
                 Event::Blocked {
                     blocker, first: true, ..
@@ -188,6 +202,7 @@ impl Look<'_> {
                     source,
                     to,
                     combat_only,
+                    noncombat_only,
                 },
                 Event::Damage {
                     source: s,
@@ -196,14 +211,8 @@ impl Look<'_> {
                     combat,
                 },
             ) => {
-                let right_kind = match (to, hit) {
-                    (DamageTo::Anything, _) => true,
-                    (DamageTo::Player, Target::Player(_)) => true,
-                    (DamageTo::Opponent, Target::Player(p)) => *p != you,
-                    (DamageTo::Creature, Target::Object(o)) => self.chars(*o).is_some_and(|c| c.is_creature()),
-                    _ => false,
-                };
-                if right_kind && (*combat || !combat_only) && self.matches(*s, source, pov) {
+                let right_kind = if *combat { !noncombat_only } else { !combat_only };
+                if right_kind && self.hits(*to, *hit, you) && self.matches(*s, source, pov) {
                     // "That" is the damaged object if there is one.
                     let that = hit.object().or(Some(*s));
                     return about(that, hit.player(), *amount);
@@ -263,6 +272,13 @@ impl Look<'_> {
             {
                 about(Some(*card), Some(*player), 1)
             }
+            (Trigger::DiscardsOne { who, what }, Event::Discarded { player, card })
+            | (Trigger::Cycles { who, what }, Event::Cycled { player, card })
+            | (Trigger::PlaysLand { who, what }, Event::LandPlayed { player, land: card })
+                if who.is(*player, you) && self.matches(*card, what, pov) =>
+            {
+                about(Some(*card), Some(*player), 1)
+            }
             (
                 Trigger::BecomesTarget { what, by },
                 Event::BecameTarget {
@@ -304,8 +320,9 @@ impl Game {
                 let Some(about) = look.triggers(&t.when, ev, pov, looking_back) else {
                     continue;
                 };
-                // Damage to several players at once triggers for each of them.
-                let group = matches!(t.when, Trigger::DealsDamage { .. }).then_some(about.player);
+                // Each player who is attacked or dealt damage counts on their own.
+                let by_player = matches!(t.when, Trigger::DealsDamage { .. } | Trigger::AttacksPlayer { .. });
+                let group = by_player.then_some(about.player);
                 let key = (id, index, group);
                 if let (true, Some(at)) = (t.one_or_more, self.batch.waiting(key)) {
                     again.push((at, about.amount.max(1)));

@@ -45,6 +45,15 @@ pub enum Event {
         player: PlayerId,
         card: ObjectId,
     },
+    /// The card was discarded to pay for cycling it.
+    Cycled {
+        player: PlayerId,
+        card: ObjectId,
+    },
+    LandPlayed {
+        player: PlayerId,
+        land: ObjectId,
+    },
     Sacrificed {
         player: PlayerId,
         object: ObjectId,

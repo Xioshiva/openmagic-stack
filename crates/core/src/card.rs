@@ -366,13 +366,17 @@ pub enum Filter {
     Blocking,
     Controller(Who),
     Owner(Who),
-    PowerAtLeast(i32),
-    PowerAtMost(i32),
-    ToughnessAtMost(i32),
-    ManaValueAtLeast(u32),
-    ManaValueAtMost(u32),
+    PowerAtLeast(Box<Value>),
+    PowerAtMost(Box<Value>),
+    ToughnessAtMost(Box<Value>),
+    ManaValueAtLeast(Box<Value>),
+    ManaValueAtMost(Box<Value>),
     Named(String),
     HasCounter(String),
+    /// Counters of any kind.
+    HasCounters,
+    /// Something that matches is attached to it, such as an Equipment.
+    HasAttached(Box<Filter>),
     /// What `that` is in an event of this turn, such as a creature that was
     /// dealt damage by the source.
     ThisTurn(Box<Trigger>),
@@ -437,6 +441,9 @@ pub enum Value {
     LifeOf(Sel),
     HandSizeOf(Sel),
     PoisonOf(Sel),
+    /// Mana symbols of these colours in the costs of permanents you control
+    /// (rule 700.5).
+    Devotion(Vec<Color>),
     /// How many different ones there are, such as card types in a graveyard.
     Kinds {
         of: Sel,
@@ -693,12 +700,36 @@ pub struct Activated {
     pub sorcery_speed: bool,
     #[serde(default)]
     pub once_per_turn: bool,
+    /// "Activate no more than twice each turn."
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub times_per_turn: Option<u32>,
+    /// "Activate only once", as long as it stays where it is.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub only_once: bool,
+    /// Marks other kinds of cycling, such as landcycling.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cycling: bool,
     /// "Activate only if ..."
     #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
     /// Where the card must be to use the ability.
     #[serde(default = "battlefield")]
     pub from: Zone,
+}
+impl Default for Activated {
+    fn default() -> Self {
+        Activated {
+            cost: vec![],
+            body: Body::default(),
+            sorcery_speed: false,
+            once_per_turn: false,
+            times_per_turn: None,
+            only_once: false,
+            cycling: false,
+            condition: None,
+            from: Zone::Battlefield,
+        }
+    }
 }
 fn battlefield() -> Zone {
     Zone::Battlefield
@@ -810,6 +841,13 @@ pub enum Trigger {
         kind: Option<String>,
     },
     Attacks(Filter),
+    /// Attacks one of these players, or one of their planeswalkers too.
+    AttacksPlayer {
+        what: Filter,
+        whom: Who,
+        #[serde(default, skip_serializing_if = "is_false")]
+        planeswalkers: bool,
+    },
     /// Blocks, however many creatures it blocks at once.
     Blocks(Filter),
     /// For each creature that is blocked; `that` is the attacker.
@@ -857,6 +895,8 @@ pub enum Trigger {
         to: DamageTo,
         #[serde(default)]
         combat_only: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        noncombat_only: bool,
     },
     IsDealtDamage(Filter),
     StepBegins {
@@ -885,6 +925,25 @@ pub enum Trigger {
     LosesLife(Who),
     Draws(Who),
     Discards(Who),
+    DiscardsOne {
+        #[serde(default = "yes_you")]
+        who: Who,
+        what: Filter,
+    },
+    /// Discards a matching card to pay for its cycling. "When you cycle this"
+    /// works in the graveyard.
+    Cycles {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        what: Filter,
+    },
+    PlaysLand {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        what: Filter,
+    },
     /// A matching permanent becomes the target of a spell or ability `by` someone.
     BecomesTarget {
         what: Filter,
@@ -901,6 +960,9 @@ fn any_filter() -> Filter {
 #[serde(rename_all = "snake_case")]
 pub enum DamageTo {
     Player,
+    You,
+    PlayerOrPlaneswalker,
+    PlayerOrBattle,
     Opponent,
     Creature,
     Anything,

@@ -1,7 +1,7 @@
 //! Dealing damage (rule 120).
 
 use crate::card::*;
-use crate::chars::Pov;
+use crate::chars::*;
 use crate::decision::*;
 use crate::event::Event;
 use crate::game::{Game, Task};
@@ -32,6 +32,20 @@ enum Changer {
     Ability(ObjectId, usize),
     /// Prevention shield, by index.
     Shield(usize),
+}
+
+impl Look<'_> {
+    pub(crate) fn hits(&self, to: DamageTo, target: Target, you: PlayerId) -> bool {
+        let is = |t| target.object().and_then(|o| self.chars(o)).is_some_and(|c| c.is(t));
+        match to {
+            DamageTo::Anything => true,
+            DamageTo::Player | DamageTo::PlayerOrBattle => target.player().is_some(),
+            DamageTo::You => target.player() == Some(you),
+            DamageTo::Opponent => target.player().is_some_and(|p| p != you),
+            DamageTo::PlayerOrPlaneswalker => target.player().is_some() || is(CardType::Planeswalker),
+            DamageTo::Creature => is(CardType::Creature),
+        }
+    }
 }
 
 impl Game {
@@ -139,14 +153,8 @@ impl Game {
                 let Ability::ChangeDamage { from, to, .. } = &**a else {
                     continue;
                 };
-                let hit = match (to, d.target) {
-                    (DamageTo::Anything, _) | (DamageTo::Player, Target::Player(_)) => true,
-                    (DamageTo::Opponent, Target::Player(p)) => p != c.controller,
-                    (DamageTo::Creature, Target::Object(o)) => self.cache.get(&o).is_some_and(|c| c.is_creature()),
-                    _ => false,
-                };
                 let pov = Pov::new(c.controller, id);
-                if hit && look.matches(d.source, from, pov) {
+                if look.hits(*to, d.target, c.controller) && look.matches(d.source, from, pov) {
                     out.push(Changer::Ability(id, i));
                 }
             }

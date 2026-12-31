@@ -121,9 +121,7 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 ..Default::default()
             },
             sorcery_speed: true,
-            once_per_turn: false,
-            condition: None,
-            from: Zone::Battlefield,
+            ..Default::default()
         }),
         Keyword::Cycling(cost) => Ability::Activated(Activated {
             cost: cost.0.iter().cloned().chain([Cost::DiscardThis]).collect(),
@@ -134,10 +132,9 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 }],
                 ..Default::default()
             },
-            sorcery_speed: false,
-            once_per_turn: false,
-            condition: None,
             from: Zone::Hand,
+            cycling: true,
+            ..Default::default()
         }),
         _ => return None,
     };
@@ -159,10 +156,7 @@ fn basic_land_ability(c: Color) -> Arc<Ability> {
                         }],
                         ..Default::default()
                     },
-                    sorcery_speed: false,
-                    once_per_turn: false,
-                    condition: None,
-                    from: Zone::Battlefield,
+                    ..Default::default()
                 }))
             })
             .collect()
@@ -337,13 +331,18 @@ impl<'a> Look<'a> {
                 .is_some_and(|x| x.attackers.iter().any(|a| a.blockers.contains(&id))),
             Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
             Filter::Owner(w) => w.is(o.owner, pov.you),
-            Filter::PowerAtLeast(n) => c.power.is_some_and(|p| p >= *n),
-            Filter::PowerAtMost(n) => c.power.is_some_and(|p| p <= *n),
-            Filter::ToughnessAtMost(n) => c.toughness.is_some_and(|p| p <= *n),
-            Filter::ManaValueAtLeast(n) => self.mana_value(id) >= *n,
-            Filter::ManaValueAtMost(n) => self.mana_value(id) <= *n,
+            Filter::PowerAtLeast(n) => c.power.is_some_and(|p| p >= self.simple_value(n, pov)),
+            Filter::PowerAtMost(n) => c.power.is_some_and(|p| p <= self.simple_value(n, pov)),
+            Filter::ToughnessAtMost(n) => c.toughness.is_some_and(|p| p <= self.simple_value(n, pov)),
+            Filter::ManaValueAtLeast(n) => self.mana_value(id) as i32 >= self.simple_value(n, pov),
+            Filter::ManaValueAtMost(n) => self.mana_value(id) as i32 <= self.simple_value(n, pov),
             Filter::Named(n) => c.name.split(" // ").any(|name| name == n),
             Filter::HasCounter(k) => o.counters.get(k).is_some_and(|n| *n > 0),
+            Filter::HasCounters => o.counters.values().any(|n| *n > 0),
+            Filter::HasAttached(f) => self.g.battlefield.iter().any(|a| {
+                let on = |o: &Object| o.attached_to == Some(id);
+                self.g.objects.get(a).is_some_and(on) && self.matches(*a, f, pov)
+            }),
             Filter::ThisTurn(t) => self.happened(t, pov).any(|a| a.that == Some(id)),
             Filter::All(v) => v.iter().all(|f| self.matches(id, f, pov)),
             Filter::AnyOf(v) => v.iter().any(|f| self.matches(id, f, pov)),

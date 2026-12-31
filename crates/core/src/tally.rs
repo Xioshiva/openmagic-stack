@@ -17,6 +17,21 @@ impl Look<'_> {
         self.objects(of, ctx).into_iter().filter_map(number).collect()
     }
 
+    /// Hybrid symbols count once, also if both colours are asked for (rule 700.5a).
+    pub(crate) fn devotion(&self, colors: &[Color], you: PlayerId) -> i32 {
+        let mine = self
+            .g
+            .battlefield
+            .iter()
+            .filter(|id| self.controller(**id) == Some(you));
+        let symbols = |id: &ObjectId| {
+            let card = self.g.db.card(self.g.objects[id].face());
+            let pips = card.cost.iter().flat_map(|c| &c.pips);
+            pips.filter(|p| p.any_of(colors)).count() as i32
+        };
+        mine.map(symbols).sum()
+    }
+
     pub(crate) fn greatest(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> i32 {
         self.numbers(of, what, ctx).into_iter().max().unwrap_or(0)
     }

@@ -29,7 +29,8 @@ impl Event {
             }
             Event::AttackersDeclared { attackers, .. } => attackers.clone(),
             Event::Damage { source, to, .. } => [Some(*source), to.object()].into_iter().flatten().collect(),
-            Event::Drew { card, .. } | Event::Discarded { card, .. } => vec![*card],
+            Event::Drew { card, .. } | Event::Discarded { card, .. } | Event::Cycled { card, .. } => vec![*card],
+            Event::LandPlayed { land, .. } => vec![*land],
             Event::SpellCast { spell, targets, .. } => {
                 let objects = targets.iter().filter_map(|t| t.object());
                 objects.chain([*spell]).collect()
@@ -126,6 +127,15 @@ impl Game {
     }
 }
 
+impl Object {
+    /// Whether an ability was used as often as it can be (rule 602.5b).
+    pub(crate) fn used_up(&self, a: &Activated, index: usize) -> bool {
+        let today = self.used_this_turn.iter().filter(|i| **i == index).count() as u32;
+        let most = if a.once_per_turn { Some(1) } else { a.times_per_turn };
+        most.is_some_and(|n| today >= n) || (a.only_once && self.used_up.contains(&index))
+    }
+}
+
 impl Look<'_> {
     /// How many such events there were this turn, for the same player or about
     /// the same object. The current one is among them.
@@ -152,6 +162,14 @@ impl Look<'_> {
 }
 
 impl Game {
+    /// The card that was discarded, if this was a cycling ability.
+    pub(crate) fn cycling(&self, id: ObjectId, index: usize) -> Option<ObjectId> {
+        match &**self.look().chars(id)?.abilities.get(index)? {
+            Ability::Activated(a) if a.cycling => self.lki.get(&id)?.became,
+            _ => None,
+        }
+    }
+
     /// "Activate only if ..." (rule 602.5b).
     pub(crate) fn may_activate(&self, a: &Activated, id: ObjectId, p: PlayerId) -> bool {
         let pov = Pov::new(p, id);
@@ -184,6 +202,9 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::LosesLife(_)
             | Trigger::Draws(_)
             | Trigger::Discards(_)
+            | Trigger::DiscardsOne { .. }
+            | Trigger::Cycles { .. }
+            | Trigger::PlaysLand { .. }
             | Trigger::Sacrifices { .. }
             | Trigger::AttackWith { .. }
     )

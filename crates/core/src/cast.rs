@@ -263,7 +263,7 @@ impl Game {
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
                 continue;
             }
-            if (a.once_per_turn && o.used_this_turn.contains(&i)) || (a.is_loyalty() && o.loyalty_used) {
+            if o.used_up(a, i) || (a.is_loyalty() && o.loyalty_used) {
                 continue;
             }
             let ctx = EffectCtx::new(id, p);
@@ -773,6 +773,7 @@ impl Game {
             .iter()
             .flat_map(|p| p.targets.iter().flatten().copied())
             .collect();
+        let mut cycled = None;
         let (id, kind) = match c.kind {
             CastKind::Spell => {
                 let o = self.objects.get_mut(&c.ctx.source).unwrap();
@@ -784,17 +785,16 @@ impl Game {
             }
             CastKind::Ability { index } => {
                 let loyalty = |x: &Cost| matches!(x, Cost::Loyalty(_) | Cost::LoyaltyMinusX);
+                cycled = self.cycling(c.ctx.source, index);
                 if let Some(o) = self.objects.get_mut(&c.ctx.source) {
                     o.used_this_turn.push(index);
+                    o.used_up.push(index);
                     o.loyalty_used |= c.costs.iter().any(loyalty);
                 }
                 let mana = Activated {
-                    condition: None,
                     cost: c.costs.clone(),
                     body: c.body.clone(),
-                    sorcery_speed: false,
-                    once_per_turn: false,
-                    from: Zone::Battlefield,
+                    ..Default::default()
                 };
                 if mana.is_mana_ability() {
                     let queue = c.body.effects.into();
@@ -838,6 +838,9 @@ impl Game {
                 item: id,
                 targets: targets.clone(),
             }),
+        }
+        if let Some(card) = cycled {
+            self.emit(Event::Cycled { player: p, card });
         }
         let mut told = vec![];
         for target in targets {

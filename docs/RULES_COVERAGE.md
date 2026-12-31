@@ -18,7 +18,10 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Casting for free or from exile, casting while something else resolves (107.3b, 118.6a, 608.2g)
 - Copies of spells and abilities on the stack, new targets (707.10, 115.7)
 - Triggered abilities, APNAP order, intervening "if", looking back in time, delayed triggers,
-  "when you do" (603)
+  "when you do" (603), "one or more" (603.2c), only once each turn (603.2h), abilities that trigger on the stack or
+  in a graveyard (603.6e)
+- What happened this turn, with objects as they were then: "if a creature died this turn", "your second spell each turn"
+- Limits on activating abilities (602.5b), devotion (700.5), crimes (701.65), cycling triggers (702.29c)
 - Dividing damage among targets (601.2d)
 - Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1)
 - More tokens, counters or life than an effect says (614)
@@ -34,6 +37,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 
 ## Works in a simplified way
 
+- "Whenever ... leaves" works for the battlefield and graveyards. Cards that are drawn or shuffled away set off nothing
 - Attack requirements: "must attack" is enforced per creature, not for the largest possible number (508.1d)
 - Effects that change how many tokens, counters or how much life apply in the order that is best for the
   affected player, without asking (616.1)

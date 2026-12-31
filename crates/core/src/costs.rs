@@ -454,8 +454,9 @@ impl Game {
 /// `{T}` (and perhaps sacrificing itself) for mana and nothing else. The
 /// payment solver understands these; other mana abilities are activated by hand.
 pub(crate) fn simple_mana(a: &Activated) -> Option<(&Vec<ManaCost>, &Value)> {
+    let limited = a.once_per_turn || a.times_per_turn.is_some() || a.only_once;
     let cost_ok = a.cost.contains(&Cost::Tap) && a.cost.iter().all(|c| matches!(c, Cost::Tap | Cost::SacrificeThis));
-    if !cost_ok || a.from != Zone::Battlefield || a.once_per_turn || a.sorcery_speed || !a.body.modes.is_empty() {
+    if !cost_ok || a.from != Zone::Battlefield || limited || a.sorcery_speed || !a.body.modes.is_empty() {
         return None;
     }
     match &a.body.effects[..] {

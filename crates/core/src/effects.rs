@@ -254,6 +254,7 @@ impl Look<'_> {
                 .into_iter()
                 .map(|p| self.g.player(p).poison as i32)
                 .sum(),
+            Value::Devotion(colors) => self.devotion(colors, ctx.controller),
             Value::Kinds { of, what } => self.kinds(of, *what, ctx),
             Value::Greatest { of, what } => self.greatest(of, *what, ctx),
             Value::CountersOn { on, kind } => self

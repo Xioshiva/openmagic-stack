@@ -108,6 +108,8 @@ pub struct Object {
     pub sick: bool,
     pub(crate) loyalty_used: bool,
     pub(crate) used_this_turn: Vec<usize>,
+    /// Abilities that can be activated only once.
+    pub(crate) used_up: Vec<usize>,
     /// The face that is up: 0 for the card itself, 1 for the first of its
     /// other faces.
     pub side: u8,
@@ -1159,11 +1161,14 @@ impl Game {
 
     fn play_land(&mut self, p: PlayerId, id: ObjectId, side: u8) {
         self.players[p.0 as usize].lands_played += 1;
-        self.move_objects(vec![Move {
+        let entered = self.move_objects(vec![Move {
             controller: Some(p),
             side,
             ..Move::new(id, Zone::Battlefield)
         }]);
+        if let Some(land) = entered[0] {
+            self.emit(Event::LandPlayed { player: p, land });
+        }
     }
 
     fn cast_by_way(&mut self, p: PlayerId, id: ObjectId, way: usize) {
@@ -1264,6 +1269,7 @@ impl Game {
                 sick: true,
                 loyalty_used: false,
                 used_this_turn: vec![],
+                used_up: vec![],
                 cast: CastInfo::default(),
                 commander: None,
             },
