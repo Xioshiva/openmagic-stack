@@ -210,6 +210,9 @@ pub enum DecisionKind {
         source: ObjectId,
         /// What happens on yes.
         effects: Vec<Effect>,
+        /// Whether a triggered ability asks this.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        triggered: bool,
     },
     /// Pay so that something is not countered.
     PayToSave {
@@ -225,6 +228,9 @@ pub enum DecisionKind {
         /// What happens on yes, and on no.
         then: Vec<Effect>,
         otherwise: Vec<Effect>,
+        /// Whether a triggered ability asks this.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        triggered: bool,
     },
     ChooseMana,
     /// Several effects change the same damage: which one applies first

@@ -172,7 +172,11 @@ fn taking_back_restores_everything() {
         while let Some(d) = g.decision().cloned() {
             let i = rng.below(d.options.len());
             let before = serde_json::to_string(&g).unwrap();
-            let starts = matches!(d.options[i], Choice::Cast(_) | Choice::Activate { .. });
+            let starts = match d.options[i] {
+                Choice::Cast(_) | Choice::Activate { .. } => true,
+                Choice::TapForMana { .. } => d.kind == DecisionKind::Priority,
+                _ => false,
+            };
             g.choose(i).unwrap();
             if starts && g.can_take_back() {
                 g.take_back().unwrap();

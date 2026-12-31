@@ -4,7 +4,7 @@ use crate::card::*;
 use crate::chars::Characteristics;
 use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
-use crate::keywords::NamedKeyword;
+use crate::keywords::{keyword_table, NamedKeyword};
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -346,6 +346,63 @@ impl CardDb {
     pub fn card(&self, id: CardId) -> &Arc<CardDef> {
         &self.side(id).0
     }
+    /// What this side of the card says. The card itself has the whole text, in
+    /// which the other sides come after their names.
+    pub(crate) fn text(&self, id: CardId) -> &str {
+        let (card, whole) = (self.card(id), &self.card(id.front()).text);
+        if id.side() == 0 {
+            return whole;
+        }
+        let mut parts = whole.split(" // ");
+        let own = parts.find_map(|s| s.strip_prefix(&*card.name)?.strip_prefix(": "));
+        own.unwrap_or(&card.text)
+    }
+    /// The part of the text that is about one ability of this side. Each of them
+    /// has its own sentence, and they come last.
+    pub(crate) fn own_text(&self, id: CardId, ability: &Ability) -> Option<String> {
+        let card = self.card(id);
+        for k in &card.keywords {
+            if let Keyword::Named(k) = k {
+                if k.abilities().iter().any(|a| **a == *ability) {
+                    let of_table = keyword_table().find(|x| x.name == k.name)?;
+                    return Some(format!("{} ({})", k.name.replace('_', " "), of_table.text));
+                }
+            }
+        }
+        let at = card.abilities.iter().position(|a| **a == *ability)?;
+        let text = match (id.side(), &card.layout) {
+            (0, Layout::Split | Layout::Fuse | Layout::Aftermath | Layout::Room) => return None,
+            (0, _) => {
+                let first = self.text(id).split(" // ").next()?;
+                let named = first.strip_prefix(&*card.name).and_then(|t| t.strip_prefix(": "));
+                named.unwrap_or(first)
+            }
+            _ => self.text(id),
+        };
+        let all = sentences(text);
+        // What a basic land type stands for is after them.
+        let is_basic = |t: &String| BASIC_LAND_TYPES.iter().any(|b| b.0 == *t);
+        let lands = usize::from(card.is(CardType::Land) && card.subtypes.iter().any(is_basic));
+        let more = all.len().checked_sub(card.abilities.len() + lands)?;
+        let before = [
+            card.colors.as_ref().is_some_and(|c| c.is_empty()),
+            !card.keywords.is_empty(),
+            card.enchant.is_some(),
+            card.enchant_player.is_some(),
+            card.companion.is_some(),
+            card.beginning.is_some(),
+            !card.lights.is_empty(),
+            card.cast_if.is_some(),
+            !card.additional_costs.is_empty(),
+            card.spell.is_some(),
+        ];
+        let most = before.iter().filter(|x| **x).count() + card.optional_costs.len() + card.ways.len();
+        match (more <= most, &card.abilities[..]) {
+            (true, _) => Some(all[more + at].into()),
+            (false, [_]) if most + lands == 0 => Some(text.into()),
+            _ => None,
+        }
+    }
     pub(crate) fn base(&self, id: CardId) -> &Arc<Characteristics> {
         &self.side(id).1
     }
@@ -467,6 +524,22 @@ impl CardDb {
         }
         h.0
     }
+}
+
+/// The sentences of a text. Those of a quoted ability belong together.
+fn sentences(text: &str) -> Vec<&str> {
+    let (mut out, mut from, mut quoted) = (vec![], 0, false);
+    for (i, c) in text.char_indices() {
+        quoted ^= c == '"';
+        let starts = |s: &str| s.starts_with(|c: char| c.is_uppercase() || c.is_numeric() || "{+-−[(?".contains(c));
+        let ends = |s: &str| s.ends_with('.') || s.ends_with(".\"");
+        if c == ' ' && !quoted && ends(&text[..i]) && starts(&text[i + 1..]) {
+            out.push(&text[from..i]);
+            from = i + 1;
+        }
+    }
+    out.push(&text[from..]);
+    out
 }
 
 /// Whether a card with this definition could match, going by its types.

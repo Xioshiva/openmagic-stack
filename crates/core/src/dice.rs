@@ -327,15 +327,14 @@ impl Game {
     /// The next ability that can change this roll. Rolling again comes first
     /// (rule 706.2b).
     fn what_changes(&self, r: &Rolling, roll: &Roll) -> Option<(ObjectId, usize)> {
-        if r.dice.planar {
-            return None;
-        }
         let mut all = vec![];
         for (id, c) in self.acting_for(roll.player) {
             for (i, a) in c.abilities.iter().enumerate() {
                 let Ability::ChangeRolls(x) = &**a else { continue };
                 let used = || self.objects.get(&id).is_some_and(|o| o.used_up(c, i));
-                let fits = x.sides.is_none_or(|n| n == r.sides) && !roll.over.contains(&(id, i));
+                // Only rolling it again does not need a number (rule 706.7).
+                let kind = !r.dice.planar || x.how == RollChange::Reroll;
+                let fits = kind && x.sides.is_none_or(|n| n == r.sides) && !roll.over.contains(&(id, i));
                 if fits && !used() && self.can_pay_for_roll(roll.player, id, x) {
                     all.push((x.how != RollChange::Reroll, id, i));
                 }

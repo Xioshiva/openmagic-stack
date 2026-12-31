@@ -140,6 +140,10 @@ pub struct EffectCtx {
 }
 
 impl EffectCtx {
+    /// Whether this is what a triggered ability does.
+    pub(crate) fn is_trigger(&self) -> bool {
+        matches!(self.ability.as_deref(), Some(Ability::Triggered(_)))
+    }
     /// "chosen" is the kind of counter that was chosen, if there is one.
     fn counter_kind(&self, kind: String) -> Option<String> {
         if kind != "chosen" {
@@ -3163,6 +3167,7 @@ impl Game {
             let kind = DecisionKind::May {
                 source: ctx.source,
                 effects: yes.clone(),
+                triggered: ctx.is_trigger(),
             };
             let options = vec![Choice::Yes, Choice::No];
             let next = Task::May {

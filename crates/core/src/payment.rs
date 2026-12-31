@@ -451,6 +451,11 @@ const LIFE: u32 = 4;
 const GIVE_UP: u32 = 6;
 const GIVE_UP_OTHER: u32 = 7;
 
+/// Whether this mana stays as a step or phase ends, unless the turn is over.
+fn stays(m: &Mana, fighting: bool) -> bool {
+    m.rule.as_ref().is_some_and(|r| r.keeps || r.in_combat && fighting)
+}
+
 impl Game {
     /// Everything a player could add mana with now, apart from abilities that
     /// need mana themselves.
@@ -1020,9 +1025,28 @@ impl Game {
         for i in 0..self.players.len() {
             let p = PlayerId(i as u8);
             let kept = self.mana_kept(p);
-            let keeps = |m: &Mana| !turn_ends && m.rule.as_ref().is_some_and(|r| r.keeps || r.in_combat && fighting);
-            self.lose_mana(p, keeps, &kept);
+            self.lose_mana(p, |m| !turn_ends && stays(m, fighting), &kept);
         }
+    }
+
+    /// What this player loses if the step or phase ends now.
+    pub(crate) fn mana_leaves(&self, p: PlayerId) -> ManaPool {
+        let pl = self.player(p);
+        if pl.mana.total() == 0 || self.mana_becomes(p).is_some() {
+            return ManaPool::default();
+        }
+        let fighting = self.step >= Step::BeginCombat && self.step < Step::EndCombat;
+        let turn_ends = self.step == Step::Cleanup;
+        let kept = self.mana_kept(p);
+        let mut out = pl.mana;
+        out.subtract(&ManaPool(ManaType::ALL.map(|kind| match kept.contains(&kind) {
+            true => pl.mana.0[kind as usize],
+            false => {
+                let stay = |m: &&Mana| m.kind == kind && !turn_ends && stays(m, fighting);
+                pl.marked.iter().filter(stay).count() as u32
+            }
+        })));
+        out
     }
 
     /// All of it but what the first tells and mana of these types.

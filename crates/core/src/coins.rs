@@ -92,6 +92,10 @@ impl Game {
                 }
             };
             f.done.push((coin, good));
+            // "Flip a coin until you lose a flip": only the first one is sure.
+            if f.coins.until_lose {
+                f.sure.retain(|p| *p != coin.0);
+            }
             if !(f.coins.until_lose && good) {
                 f.waiting.pop_front();
             }
@@ -105,7 +109,8 @@ impl Game {
             self.emit(Event::CoinFlipped {
                 player: *player,
                 won: *won,
-                uncalled: f.coins.uncalled,
+                // Rule 705.3: whoever is sure of these flips wins them anyway.
+                uncalled: f.coins.uncalled && !f.sure.contains(player),
             });
         }
         let wins = f.done.iter().filter(|(_, won)| *won).count();

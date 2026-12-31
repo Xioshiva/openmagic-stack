@@ -22,7 +22,7 @@ anything, so after an action, call `update` for the other seats and send it to t
 |---|---|
 | `{"type": "look", "seen": 0}` | Send me the game |
 | `{"type": "choose", "revision": 12, "option": 3, "seen": 40}` | I pick this option |
-| `{"type": "take_back", "revision": 12}` | Undo the spell or ability I am announcing |
+| `{"type": "take_back", "revision": 12}` | Undo the spell or ability I am announcing, or my latest early tap for mana |
 | `{"type": "concede"}` | I give up, at any time. With more than two players the others go on |
 
 `revision` is the one from the update you are answering. `seen` is the number of
@@ -57,9 +57,20 @@ An update, for requests that worked:
   their hand is in `view.looking_at`. `view.players[].controlled_by` tells everybody.
 - `events` are what happened since `seen`, for logs, animations and sound. Ids of
   cards in other players' hands and libraries are `null`.
+- `can_take_back` tells whether `take_back` works now: while a spell or ability is being announced or paid for, and with
+  priority after `tap_for_mana`. Lands that were tapped early can be taken back one after the other, the last one first,
+  until the player does anything else. What such an ability did besides, such as damage from the land, is undone too. It
+  is not possible once it has triggered something, was random or showed somebody a card, and then not for the earlier
+  taps either.
+- `view.players[].mana` is their unspent mana and `mana_leaves` the part of it that is lost if the step or phase ends
+  now. Mana that something keeps, or turns into other mana instead, is not in it.
 - `view.result` is set when the game is over.
 - Cards, `view.stack` and `view.announcing` have a `text` that says what they do. `known_as` of a face-down
-  card says what it really is, for players who may know.
+  card says what it really is, for players who may know. For an ability on the stack, `own_text` is only the part about
+  that ability, and it is missing if the ability is not one of the card's own or it is not clear which part that is.
+- When several triggers wait (`order_triggers`), the text of each option holds the same part, and what the trigger is
+  about: "Trigger of Dawn Herald #12 about River Otter #31: Gain 1 life whenever another creature enters." `may` and
+  `may_pay` have `"triggered": true` if a triggered ability asks.
 - `view.players[].command` holds the cards in the command zone, `commanders` how often each commander
   was cast and what combat damage it dealt to each player. `companion` is the card that they can still put into their hand.
 - `view.may_play` lists cards that may be played from exile and other unusual places, and whether that is free.

@@ -63,6 +63,7 @@ impl Game {
                     return;
                 };
                 let kind = DecisionKind::May {
+                    triggered: false,
                     source: card,
                     effects: effects.clone(),
                 };

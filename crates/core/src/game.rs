@@ -557,6 +557,16 @@ pub(crate) struct OnceEachTurn {
     pub rule: Arc<MayPlay>,
 }
 
+/// Permanents that a player has tapped for mana with priority, one after the
+/// other and without doing anything else.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct EarlyTaps {
+    /// The game before the first one.
+    before: Game,
+    /// Where each one is in the history.
+    at: Vec<usize>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Game {
     #[serde(skip)]
@@ -693,6 +703,9 @@ pub struct Game {
     #[serde(skip)]
     pub(crate) batch: Batch,
     pub(crate) snapshot: Option<Box<Game>>,
+    /// What was tapped for mana with priority just now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) early: Option<Box<EarlyTaps>>,
     #[serde(skip)]
     pub(crate) cache: Arc<CharMap>,
     /// The same for cards in other zones that define their own power.
@@ -1009,6 +1022,7 @@ impl Game {
             last_turns: vec![],
             batch: Default::default(),
             snapshot: None,
+            early: None,
             cache: Default::default(),
             defined: Default::default(),
             spells_change: false,
@@ -1214,17 +1228,46 @@ impl Game {
             .get(index)
             .cloned()
             .ok_or_else(|| format!("option {index} does not exist, there are {}", d.options.len()))?;
+        let taps = matches!(choice, Choice::TapForMana { .. }) && d.kind == DecisionKind::Priority;
+        let player = d.player;
+        let mut early = self.early.take();
         if matches!(
             choice,
             Choice::Cast(_) | Choice::CastAs { .. } | Choice::Activate { .. } | Choice::Special { .. }
         ) {
             self.snapshot = None;
-            self.snapshot = Some(Box::new(self.clone()));
+            let mut now = self.clone();
+            now.early = early.take();
+            self.snapshot = Some(Box::new(now));
+        } else if taps && early.is_none() {
+            let before = self.clone();
+            early = Some(Box::new(EarlyTaps { before, at: vec![] }));
         }
+        let (at, stack, rng) = (self.history.len(), self.stack.len(), self.rng.clone());
         self.pending = None;
         self.history.push(index as u32);
         self.advance(Some(choice));
+        if let Some(mut early) = early.filter(|_| taps) {
+            let same = |d: &Decision| d.kind == DecisionKind::Priority && d.player == player;
+            let settled = self.pending.as_ref().is_some_and(same) && self.stack.len() == stack;
+            if settled && self.rng == rng && !self.events.iter().any(|e| self.showed_something(e)) {
+                early.at.push(at);
+                self.early = Some(early);
+            }
+        }
         Ok(self.take_events())
+    }
+
+    /// Whether somebody may have learned something from this event.
+    fn showed_something(&self, e: &Event) -> bool {
+        match e {
+            Event::Moved { old, from, .. } => {
+                let was_secret = |l: &Lki| l.object.face_down.is_some();
+                matches!(from, Zone::Library | Zone::Hand) || self.lki.get(old).is_some_and(was_secret)
+            }
+            Event::Revealed { .. } | Event::Scried { .. } | Event::Searched { .. } | Event::TurnedFaceUp { .. } => true,
+            _ => false,
+        }
     }
 
     /// Like [`Game::choose`], naming the option itself.
@@ -1240,14 +1283,27 @@ impl Game {
 
     /// Whether [`Game::take_back`] works now.
     pub fn can_take_back(&self) -> bool {
-        self.snapshot.is_some()
+        self.snapshot.is_some() || self.early.is_some()
     }
 
     /// Undoes a spell or ability that is still being announced or paid for
-    /// (rule 734.1).
+    /// (rule 734.1). With priority it undoes the latest [`Choice::TapForMana`],
+    /// as long as the player has done nothing else since then and nobody has
+    /// learned anything from it. Several can be undone one after the other.
     pub fn take_back(&mut self) -> Result<Vec<Event>, String> {
-        let snap = self.snapshot.take().ok_or("nothing is being cast or activated")?;
-        *self = *snap;
+        if let Some(snap) = self.snapshot.take() {
+            *self = *snap;
+        } else {
+            let early = self.early.take().ok_or("there is nothing to take back")?;
+            let EarlyTaps { before, mut at } = *early;
+            // The ones before the last happen again.
+            let again = before.history.len()..at.pop().unwrap_or_default();
+            let again = self.history[again].to_vec();
+            *self = before;
+            for index in again {
+                self.choose(index as usize)?;
+            }
+        }
         let player = self.pending.as_ref().map_or(self.priority, |d| d.player);
         Ok(vec![Event::ActionTakenBack { player }])
     }
@@ -1285,19 +1341,22 @@ impl Game {
         if !same {
             return Err("this game was saved with different card data".into());
         }
+        self.use_db(&db);
+        Ok(())
+    }
+
+    fn use_db(&mut self, db: &Arc<CardDb>) {
         if let Some(s) = &mut self.snapshot {
-            s.db = db.clone();
-            s.defines = db.any_side(&s.used, defines_power);
-            s.reaches = db.any_side(&s.used, reaches_out);
-            s.dirty = true;
-            s.refresh();
+            s.use_db(db);
         }
-        self.db = db;
+        if let Some(e) = &mut self.early {
+            e.before.use_db(db);
+        }
+        self.db = db.clone();
         self.defines = self.db.any_side(&self.used, defines_power);
         self.reaches = self.db.any_side(&self.used, reaches_out);
         self.dirty = true;
         self.refresh();
-        Ok(())
     }
 
     /// A copy in which everything `viewer` cannot see is shuffled among the
@@ -1345,7 +1404,7 @@ impl Game {
             }
         }
         g.rng = Rng::new(rng.next_u64());
-        g.snapshot = None;
+        (g.snapshot, g.early) = (None, None);
         g.dirty = true;
         g.refresh();
         g
@@ -3328,7 +3387,7 @@ impl Game {
         self.show_agendas(&self.players.iter().map(|p| p.id).collect::<Vec<_>>());
         self.result = Some(result);
         self.pending = None;
-        self.snapshot = None;
+        (self.snapshot, self.early) = (None, None);
         self.agenda.clear();
         self.events.push(Event::GameOver { result });
     }

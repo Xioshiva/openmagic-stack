@@ -848,8 +848,10 @@ impl Game {
             for (index, a) in chars.abilities.iter().enumerate() {
                 let Ability::Triggered(t) = &**a else { continue };
                 // A card that is discarded into exile instead looks back just as well.
-                let discarded =
-                    || t.from == Zone::Graveyard && matches!(ev, Event::Discarded { card, .. } if *card == id);
+                let discarded = || {
+                    t.from == Zone::Graveyard
+                        && matches!(ev, Event::Discarded { card, .. } | Event::Cycled { card, .. } if *card == id)
+                };
                 if t.from != zone && !discarded() || t.is_mana_ability() {
                     continue;
                 }

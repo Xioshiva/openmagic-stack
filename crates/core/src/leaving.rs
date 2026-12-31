@@ -15,8 +15,11 @@ impl Game {
         if self.result.is_some() || self.players.get(player.0 as usize).is_none_or(|p| p.lost) {
             return Err("that player is not in the game".into());
         }
+        // Whoever has tapped something can't take that back any more.
+        self.early = None;
         let snapshot = self.snapshot.take();
         if let Some(mut s) = snapshot {
+            s.early = None;
             s.remove_player(player);
             // The snapshot was made when the acting player had priority.
             let acting = self.priority;

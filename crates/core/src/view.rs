@@ -112,6 +112,9 @@ pub struct StackView {
     pub card: Option<CardId>,
     /// What the card says that it is or comes from.
     pub text: String,
+    /// The part of `text` about this ability, if it is one of the card's own.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub own_text: String,
     pub targets: Vec<Target>,
     pub x: u32,
     /// How it was cast: which way, optional costs and so on.
@@ -131,6 +134,9 @@ pub struct Announcement {
     pub card: Option<CardId>,
     /// What the card says that it is or comes from.
     pub text: String,
+    /// The part of `text` about this ability, if it is one of the card's own.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub own_text: String,
     pub triggered: bool,
     /// All targets, modes and effects as printed.
     pub body: Body,
@@ -156,6 +162,9 @@ pub struct PlayerSummary {
     /// The part of `mana` that has something special about it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub marked: Vec<Mana>,
+    /// The part of `mana` that is lost if the step or phase ends now.
+    #[serde(default)]
+    pub mana_leaves: ManaPool,
     pub hand_size: usize,
     pub library_size: usize,
     /// How many cards are left in the Attraction deck.
@@ -304,7 +313,10 @@ impl Game {
             let cost = real.cost.as_ref().map(|c| format!(" {c}")).unwrap_or_default();
             format!("{}{cost}: {}", real.name, real.text)
         });
-        let mut text = if o.note.is_empty() { &def.text } else { &o.note }.clone();
+        let mut text = match o.note.is_empty() {
+            true => self.db.text(o.face()).into(),
+            false => o.note.clone(),
+        };
         for card in o.below().filter(|c| !c.is_built_in() && o.face_down.is_none()) {
             let card = self.db.card(card);
             text = format!("{text} From {} under it: {}", card.name, card.text);
@@ -425,6 +437,7 @@ impl Game {
                     counters: p.counters.clone(),
                     mana: p.mana,
                     marked: p.marked.clone(),
+                    mana_leaves: self.mana_leaves(p.id),
                     hand_size: p.hand.len(),
                     library_size: p.library.len(),
                     attractions_left: p.attractions.len(),
@@ -464,6 +477,10 @@ impl Game {
                     source: i.source,
                     card: self.objects.get(&i.id).filter(|_| i.is_spell()).map(|o| o.face()),
                     text: self.text(i.source),
+                    own_text: match &i.ctx.ability {
+                        Some(a) => self.own_text(i.source, a),
+                        None => String::new(),
+                    },
                     targets: i.targets().collect(),
                     x: i.ctx.x,
                     cast: i.ctx.cast.clone(),
@@ -521,9 +538,18 @@ impl Game {
     pub(crate) fn text(&self, id: ObjectId) -> String {
         let object = self.look().object(id);
         object.map_or(String::new(), |o| match o.note.is_empty() {
-            true => self.db.card(o.face()).text.clone(),
+            true => self.db.text(o.face()).into(),
             false => o.note.clone(),
         })
+    }
+
+    /// What the card says about this ability of its own, or nothing if it is
+    /// not clear which part that is.
+    pub(crate) fn own_text(&self, id: ObjectId, ability: &Ability) -> String {
+        let look = self.look();
+        let own = look.object(id).filter(|o| o.note.is_empty());
+        own.and_then(|o| self.db.own_text(o.face(), ability))
+            .unwrap_or_default()
     }
 
     pub(crate) fn card_name(&self, id: CardId) -> &str {
@@ -649,7 +675,26 @@ impl Game {
             }
             Choice::Player(p) => p.to_string(),
             Choice::Mana(m) => format!("Add {m}"),
-            Choice::Trigger { source, index } => format!("Trigger of {} ({})", with_id(source), index + 1),
+            Choice::Trigger { source, index } => {
+                let Some(w) = self.waiting.get(*index) else {
+                    return format!("Trigger of {}", with_id(source));
+                };
+                let look = self.look();
+                let open = |o: &Object| {
+                    matches!(o.zone, Zone::Battlefield | Zone::Stack | Zone::Graveyard) && o.face_down.is_none()
+                };
+                let about = match (w.ctx.that, w.ctx.that_player) {
+                    (Some(o), _) if o != *source && look.object(o).is_some_and(open) => {
+                        format!(" about {}", with_id(&o))
+                    }
+                    (None, Some(p)) => format!(" about {p}"),
+                    _ => String::new(),
+                };
+                match self.own_text(*source, &w.ability) {
+                    t if t.is_empty() => format!("Trigger of {} ({}){about}", with_id(source), index + 1),
+                    t => format!("Trigger of {}{about}: {t}", with_id(source)),
+                }
+            }
             Choice::Replacement { source, .. } => format!("Apply {} first", with_id(source)),
             Choice::Yes => "Yes".into(),
             Choice::No => "No".into(),

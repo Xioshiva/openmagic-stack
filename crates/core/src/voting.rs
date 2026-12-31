@@ -104,6 +104,7 @@ impl Game {
             if must == 0 && chooser != player {
                 v.offered = true;
                 let kind = DecisionKind::May {
+                    triggered: v.ctx.is_trigger(),
                     source: v.ctx.source,
                     effects: vec![],
                 };

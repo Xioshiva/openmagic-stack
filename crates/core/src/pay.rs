@@ -50,6 +50,7 @@ impl Game {
                 pay,
                 then: p.then.clone(),
                 otherwise: p.otherwise.clone(),
+                triggered: p.ctx.is_trigger(),
             },
         }
     }

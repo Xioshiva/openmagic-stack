@@ -554,6 +554,10 @@ impl Game {
             name: self.name(c.ctx.source),
             card: self.objects.get(&c.ctx.source).filter(|_| spell).map(|o| o.face()),
             text: self.text(c.ctx.source),
+            own_text: match &c.ctx.ability {
+                Some(a) => self.own_text(c.ctx.source, a),
+                None => String::new(),
+            },
             triggered: c.kind == CastKind::Trigger,
             body: c.body.clone(),
             modes: c.modes.clone(),
@@ -1311,7 +1315,7 @@ impl Game {
         let open: Vec<usize> = (0..c.body.modes.len())
             .filter(|m| c.body.repeat || !c.modes.contains(m))
             .filter(|m| so_far + worth(m) <= most.max(1))
-            .filter(|m| look.mode_open(&c.body, *m, &c.ctx))
+            .filter(|m| look.mode_open(&c.body, *m, &c.ctx) && look.goes_with(&c.body, &c.modes, *m, &c.ctx))
             .filter(|m| {
                 let targets = &c.body.modes[*m].targets;
                 let free = c.body.price(*m, c.modes.len()).is_none();

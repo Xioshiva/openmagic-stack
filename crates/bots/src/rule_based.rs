@@ -777,7 +777,7 @@ impl Agent for RuleBot {
                     Choice::No
                 })
             }
-            DecisionKind::May { source, effects } => {
+            DecisionKind::May { source, effects, .. } => {
                 let e = e.with_source(view.card(*source));
                 first(if e.effects(effects) < 0.0 {
                     Choice::No
