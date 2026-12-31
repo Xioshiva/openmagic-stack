@@ -949,7 +949,7 @@
     "text": "When you cast this spell, you may reveal so many cards from the top of your library and cast those with the same name for free. The others go to the bottom.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "do": {"effects": [{"may": {"do": [{"reveal": {"top_cards": {"count": "$number"}}}, {"cast": {"what": "picked", "spell": {"shares": {"what": "name", "with": "this"}}}}, {"put_on_library": {"what": "picked", "bottom": true}}]}}]}}}
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "do": {"effects": [{"may": {"do": [{"reveal": {"top_cards": {"count": "$number"}}}, {"cast": {"what": {"among": {"those": "picked", "what": {"shares": {"what": "name", "with": "this"}}}}}}, {"put_on_library": {"what": "picked", "bottom": true}}]}}]}}}
       ]
     }
   },
