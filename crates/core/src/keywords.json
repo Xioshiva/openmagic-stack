@@ -747,6 +747,19 @@
     }
   },
   {
+    "name": "mutate",
+    "takes": ["cost"],
+    "text": "You may cast this for its mutate cost. Then it merges with a creature that isn't a Human and has the same owner: it goes on top of it or under it, and they are one creature with what is on top and the abilities of everything under it.",
+    "is": {
+      "ways": [{
+        "name": "mutate", "cost": "$cost",
+        "spell": {"effects": [], "targets": [
+          {"what": {"permanent": {"all": [{"type": "creature"}, {"not": {"subtype": "Human"}}, {"owned_by": {"owner_of": "this"}}]}}}
+        ]}
+      }]
+    }
+  },
+  {
     "name": "myriad",
     "text": "Whenever this attacks, you may create a token copy for each other opponent that attacks them. The tokens are exiled at end of combat.",
     "is": {

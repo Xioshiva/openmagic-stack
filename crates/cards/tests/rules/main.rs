@@ -16,6 +16,7 @@ mod jailer;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;
+mod merging;
 mod permissions;
 mod permissions_more;
 mod real;

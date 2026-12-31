@@ -40,6 +40,9 @@ pub(crate) struct Arrival {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with: Option<(Vec<EntersWith>, ObjectId)>,
     pub gives: Vec<(Vec<Modification>, Duration)>,
+    /// The card that it is melded with, see [`Move::melds`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub melds: Option<ObjectId>,
     /// It enters attacking one of these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<Target>,
@@ -63,6 +66,7 @@ impl Arrival {
             counters: vec![],
             with: None,
             gives: vec![],
+            melds: None,
             attacks: vec![],
             instead: None,
             stays: false,
@@ -335,6 +339,7 @@ impl Game {
                         chosen: a.chosen.clone(),
                         counters: a.counters.clone(),
                         with: a.with.clone(),
+                        melds: a.melds,
                         ..Move::new(a.object, Zone::Battlefield)
                     },
                 });
@@ -525,6 +530,7 @@ impl Game {
                 owner,
                 from: Zone::Command,
                 to: Zone::Battlefield,
+                part: false,
             };
             self.collect_triggers(&entered, &now, false);
             self.collect_entered_counters(*id, &now);

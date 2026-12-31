@@ -32,6 +32,9 @@ pub enum Event {
         owner: PlayerId,
         from: Zone,
         to: Zone,
+        /// Another card of the same melded or merged permanent.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        part: bool,
     },
     TokenCreated {
         token: ObjectId,

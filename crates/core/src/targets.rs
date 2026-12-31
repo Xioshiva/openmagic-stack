@@ -252,6 +252,7 @@ impl Value {
             | Value::PowerOf(s)
             | Value::ToughnessOf(s)
             | Value::ManaValueOf(s)
+            | Value::TimesMutated(s)
             | Value::LifeOf(s)
             | Value::HandSizeOf(s)
             | Value::PoisonOf(s)

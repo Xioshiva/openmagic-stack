@@ -337,6 +337,8 @@ class Say:
             return f"the size of the party of {self.sel(w)}"
         if k == "times_paid":
             return f"how often {w} was paid"
+        if k == "times_mutated":
+            return f"how often {self.sel(w)} mutated"
         if k == "if":
             return f"{self.val(w['then'])} if {self.cond(w['is'])}, or else {self.val(w['else'])}"
         return f"the {say(k[:-3])} of {self.sel(w)}"
@@ -413,7 +415,7 @@ class Say:
                             "must_attack": "must attack", "must_block": "must block", "ignores_defender": "can attack in spite of defender",
                             "as_though_unblocked": "may assign its combat damage as if nothing blocked it", "doesnt_untap": "doesn't untap in the untap step",
                             "cant_be_countered": "can't be countered", "cant_be_regenerated": "can't be regenerated",
-                            "may_stay_tapped": "may stay tapped in the untap step", "exiled_instead_of_dying": "is exiled if it would go to the graveyard",
+                            "may_stay_tapped": "may stay tapped in the untap step", "loyalty_twice": "can use loyalty abilities twice each turn", "exiled_instead_of_dying": "is exiled if it would go to the graveyard",
                             "cant_activate_but_mana": "can't use activated abilities except mana abilities",
                             "cant_activate": "can't use activated abilities", "exiled_instead_of_leaving": "is exiled if it would leave the battlefield"}.get(v) or say(v))
             elif k == "block_more":
@@ -533,6 +535,8 @@ class Say:
                 " with " + join([f"{val(n)} {kind} counters" for kind, n in v["counters"]], "and") if v.get("counters") else "") + (
                 f" attached to {s(v['attached_to'])}" if v.get("attached_to") else "") + (
                 (" face down" + (f", where it {self.mods(v['face_down'])}" if v["face_down"] else "")) if "face_down" in v else "")
+        if k == "meld":
+            return f"these meld into {v['into']}" + (" tapped" if v.get("tapped") else "") + (" and attacking" if v.get("attacking") else "")
         if k == "exile_until_leaves":
             return f"exile {s(v)} until this leaves the battlefield"
         if k == "rules_for":
@@ -1124,6 +1128,8 @@ def ability(a):
     if k == "activated":
         t = f"{costs(v['cost'])}: {body(v['do'])}"
         t += " (sorcery timing)" if v.get("sorcery_speed") else ""
+        t += " (instant timing)" if v.get("instant_speed") else ""
+        t += f" (for {none.sel(v['by'])} to use)" if "by" in v else ""
         t += " (once each turn)" if v.get("once_per_turn") else ""
         t += f" ({v['times_per_turn']} times each turn)" if v.get("times_per_turn") else ""
         t += " (only once)" if v.get("only_once") else ""
@@ -1224,6 +1230,8 @@ def describe(d):
 
 def whole(d):
     text = face(d) if d["types"] else ""
+    if d.get("layout") == "melded":
+        return " // ".join([text] * bool(text) + ["What {} and {} meld into".format(*d["melds"])])
     if d.get("layout"):
         halves = [f"{f['name']}: {face({**d, **f} if d['layout'] == 'prototype' else f)}" for f in d["faces"]]
         text = " // ".join(([text] if text else []) + halves)
@@ -1239,6 +1247,8 @@ def face(d):
         out.append(", ".join(keyword(k) for k in d["keywords"]))
     if d.get("enchant"):
         out.append("enchant " + noun(d["enchant"]))
+    if d.get("cast_if"):
+        out.append("can be cast only if " + PLAIN.cond(d["cast_if"]))
     if d.get("additional_costs"):
         out.append("extra cost: " + costs(d["additional_costs"]))
     for k in ("kicker", "flashback"):
@@ -1252,7 +1262,7 @@ def face(d):
         t += f" from {ZONE[w['from']]}" if "from" in w else ""
         t += f" if {PLAIN.cond(w['if'])}" if "if" in w else ""
         t += ", then " + body({"effects": w["then"]}) if "then" in w else ""
-        out.append(t + (f": {body(w['spell'])}" if "spell" in w else ""))
+        out.append(t + (f": {body(w['spell'])}" if w.get("spell", {}).get("effects") or "modes" in w.get("spell", {}) else ""))
     if d.get("spell"):
         out.append(body(d["spell"]))
     out += [ability(a) for a in d.get("abilities", [])]

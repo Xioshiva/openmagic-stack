@@ -110,6 +110,23 @@ def sentence(t, c, p, before):
         for r in rules(before, t):
             r["keeps"] = True
         return []
+    m = re.fullmatch(r"this mana can't be spent to (cast .+)", low)
+    if m:
+        # Everything that is not a spell is allowed.
+        rest = [{"ability": "any"}, "anything_else", "unlock", "turn_face_up"]
+        q = re.fullmatch(r"cast spells from your hand", m[1])
+        n = re.fullmatch(r"cast (?:a )?non(artifact|creature) spells?", m[1])
+        if q:
+            rest.insert(0, {"spell": {"not": {"cast_from": ["hand"]}}})
+        elif n:
+            rest.insert(0, {"spell": {"type": n[1]}})
+        elif m[1] != "cast spells":
+            fail("mana rule", t)
+        for r in rules(before, t):
+            if "only" in r:
+                fail("mana rule", t)
+            r["only"] = {"any_of": rest}
+        return []
     m = re.fullmatch(r"if (?:any of )?(?:that|this) mana is spent (?:on|to cast) (an? .+?spell), (?:it|that creature|that spell) (.+)", low)
     if m:
         put(before, spell(m[1], c), gives(m[2], c, t), t)

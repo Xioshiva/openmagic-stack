@@ -165,12 +165,15 @@ def compare_same(m, c):
 
 
 def relative(m, c):
-    """ "creature with greater power", next to "this creature". """
-    import phrases
-    if c is not None and c.it != "this":
+    """ "with lesser power": than what the ability is about."""
+    s = "this" if c is None else "that" if c.event == "that" else c.it
+    if s not in ("this", "that", "last") and not (isinstance(s, dict) and "target" in s):
         raise Unsupported("noun: " + m[0])
-    v = {STAT[m[2]] + "_of": "this"}
-    return compare(STAT[m[2]], "or less" if m[1] == "lesser" else "or greater", {"plus": [v, -1 if m[1] == "lesser" else 1]})
+    stat, most = STAT[m[3]], m[2] == "lesser"
+    v = {stat + "_of": s}
+    if not m[1]:
+        v = {"plus": [v, -1 if most else 1]}
+    return {f"{stat}_at_{'most' if most else 'least'}": v}
 
 
 def greatest(m, c):
@@ -248,7 +251,7 @@ SUFFIXES = [
      lambda m, c: {"any_of": [{"power_at_least": int(m[1])}, compare("toughness", "or greater", int(m[1]))]}),
     (r"with (power|toughness|mana value) (less than or equal to|greater than or equal to|less than|greater than) ([^.]+)", compare_value),
     (r"with (power|mana value) equal to ([^.]+)", compare_same),
-    (r"with (lesser|greater) (power|mana value)", relative),
+    (r"with (equal or )?(lesser|greater) (power|toughness|mana value)", relative),
     (r"with (the greatest|the highest) (power|toughness|mana value) among ([^.]+)", greatest),
     (r"with (power|mana value) (x|\d+)", lambda m, c: {"all": [compare(STAT[m[1]], w, num(m[2])) for w in ("or less", "or greater")]}),
     (r"with an? " + KIND + r" counter on (?:it|them)", lambda m, c: {"has_counter": counter_kind(m[1], m[0])}),
@@ -346,7 +349,7 @@ def commander_of(rest):
 
 
 # "Artifacts and enchantments" is a group of both kinds. "Artifact and creature" could be anything else.
-AND = re.compile(r"s and (?!other)[a-z-]+s$|[a-z] and [a-z]+ (?:cards?|spells?)\b")
+AND = re.compile(r"s and (?!other)(?:[a-z-]+ )?[a-z-]+s(?=$| )|[a-z] and [a-z]+ (?:cards?|spells?)\b")
 
 
 def noun_phrase(text, zone="battlefield", c=None):

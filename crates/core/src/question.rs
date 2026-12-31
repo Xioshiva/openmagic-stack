@@ -100,6 +100,13 @@ impl Game {
             DecisionKind::LeaveTapped => "Which of these stay tapped?".into(),
             DecisionKind::KeepLegend => "Which one do you keep?".into(),
             DecisionKind::AttachTo { aura } => format!("What does {} attach to?", name(aura)),
+            DecisionKind::MergeOnTop { spell, with } => {
+                format!(
+                    "Put {} on top of {}? It goes under it if you say no.",
+                    name(spell),
+                    name(with)
+                )
+            }
             DecisionKind::May { source, .. } => format!("Use the effect of {}?", name(source)),
             DecisionKind::PayToSave { item, cost, .. } => {
                 format!("Pay {cost} so {} is not countered?", name(item))

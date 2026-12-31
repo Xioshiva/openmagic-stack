@@ -267,6 +267,8 @@ def count(t, c):
         return {"count_sel": "each_opponent"}
     if t in ("player", "players in the game", "player in the game"):
         return {"count_sel": "each_player"}
+    if t in ("creature in your party", "creatures in your party"):
+        return {"party": "you"}
     m = re.fullmatch(r"poison counters? (your opponents have|that player has)", t)
     if m:
         return {"poison_of": "each_opponent" if "your" in m[1] else c.they or fail("count", t)}

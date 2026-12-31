@@ -26,6 +26,7 @@ use crate::held::Held;
 use crate::history::{looks_back, reaches_out, watches_mana, works_outside, Batch, Limited, Past};
 use crate::layers::defines_power;
 use crate::mana::{AnyMana, Mana, ManaPool};
+use crate::merging::Component;
 use crate::payment::{Purpose, Reserved};
 use crate::picking::{Piles, Selecting};
 use crate::players::Ruled;
@@ -168,7 +169,8 @@ pub struct Object {
     pub attached_to: Option<ObjectId>,
     /// Not controlled continuously since its controller's turn began (rule 302.6).
     pub sick: bool,
-    pub(crate) loyalty_used: bool,
+    /// How many of its loyalty abilities were activated this turn.
+    pub(crate) loyalty_used: u32,
     /// Its abilities with a limit for each turn that were used.
     pub(crate) used_this_turn: Vec<Limited>,
     /// The same for those that can be activated only once.
@@ -188,6 +190,10 @@ pub struct Object {
     /// The face that is up: 0 for the card itself, 1 for the first of its
     /// other faces.
     pub side: u8,
+    /// The cards and tokens that it is made of, from the top to the bottom, if
+    /// it is a melded or merged permanent (rules 713, 731).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub made_of: Vec<Component>,
     /// The unlocked doors of a Room: 1 for the left one and 2 for the right one.
     #[serde(default, skip_serializing_if = "no_doors")]
     pub doors: u8,
@@ -227,6 +233,9 @@ pub(crate) struct Lki {
     pub chars: Arc<Characteristics>,
     /// The object it became.
     pub became: Option<ObjectId>,
+    /// The other cards of a melded or merged permanent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<ObjectId>,
     /// The zone it went to, where a token doesn't become anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went: Option<Zone>,
@@ -286,6 +295,12 @@ pub(crate) enum Task {
     Resolve,
     /// Puts a resolved instant or sorcery where it goes.
     FinishSpell(ObjectId),
+    /// A mutating creature spell merges with this creature.
+    Merge {
+        player: PlayerId,
+        spell: ObjectId,
+        with: ObjectId,
+    },
     Cast(Box<Casting>),
     Effects {
         ctx: EffectCtx,
@@ -386,7 +401,7 @@ pub struct Game {
     #[serde(skip)]
     pub(crate) db: Arc<CardDb>,
     /// Every card of the decks and the tokens they can create.
-    used: Vec<CardId>,
+    pub(crate) used: Vec<CardId>,
     fingerprint: u64,
     pub(crate) config: GameConfig,
     pub(crate) rng: Rng,
@@ -555,6 +570,8 @@ pub(crate) struct Move {
     pub with: Option<(Vec<EntersWith>, ObjectId)>,
     /// What exiles it.
     pub by: Option<ObjectId>,
+    /// The card that it is melded with. `copies` is what they become.
+    pub melds: Option<ObjectId>,
 }
 
 impl Move {
@@ -577,6 +594,7 @@ impl Move {
             counters: vec![],
             with: None,
             by: None,
+            melds: None,
         }
     }
 }
@@ -1135,6 +1153,7 @@ impl Game {
             Task::MayCast(o) => self.may_cast(o, answer),
             Task::Emit(event) => self.emit(event),
             Task::NewTargets(t) => self.new_targets(t, answer),
+            Task::Merge { spell, with, .. } => self.merge(spell, with, answer == Some(Choice::Yes)),
             Task::Attackers => self.declare_attackers(answer),
             Task::PayToAttack(cost) => {
                 let ctx = EffectCtx::new(ObjectId(0), self.active);
@@ -1275,7 +1294,7 @@ impl Game {
             if cache.get(id).is_some_and(|c| c.controller == p) {
                 o.sick = false;
             }
-            o.loyalty_used = false;
+            o.loyalty_used = 0;
             o.used_this_turn.clear();
         }
         self.once_each_turn.clear();
@@ -1581,7 +1600,7 @@ impl Game {
             }
         }
         for id in self
-            .controlled_by(p)
+            .usable_by(p)
             .chain(pl.hand.iter().copied())
             .chain(pl.graveyard.iter().copied())
             .chain(pl.command.iter().copied())
@@ -1750,6 +1769,16 @@ impl Game {
             .filter(move |id| self.cache.get(id).is_some_and(|c| c.controller == p))
     }
 
+    /// The permanents that may have abilities for this player: their own, and
+    /// those with an ability that others may activate.
+    pub(crate) fn usable_by(&self, p: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+        let shared = |a: &Arc<Ability>| matches!(&**a, Ability::Activated(a) if a.by.is_some());
+        let of = move |id: &ObjectId| {
+            (self.cache.get(id)).is_some_and(|c| c.controller == p || c.abilities.iter().any(shared))
+        };
+        self.battlefield.iter().copied().filter(of)
+    }
+
     /// Takes a spell or ability off the stack. It can still be copied.
     pub(crate) fn off_stack(&mut self, id: ObjectId) -> Option<StackItem> {
         let at = self.stack.iter().position(|i| i.id == id)?;
@@ -1779,6 +1808,7 @@ impl Game {
                 card: card.front(),
                 side: card.side(),
                 doors: 0,
+                made_of: vec![],
                 owner,
                 controller: owner,
                 came: timestamp,
@@ -1801,7 +1831,7 @@ impl Game {
                 counter_times: BTreeMap::new(),
                 attached_to: None,
                 sick: true,
-                loyalty_used: false,
+                loyalty_used: 0,
                 used_this_turn: vec![],
                 used_up: vec![],
                 turned: ObjectId(0),
@@ -1845,13 +1875,15 @@ impl Game {
             object,
             chars,
             became: None,
+            others: vec![],
             went: None,
         };
         Some((id, lki))
     }
 
     /// Moves objects between zones at the same time. Returns the new ids; a
-    /// token that leaves the battlefield has none.
+    /// token that leaves the battlefield has none. After them follow the other
+    /// cards of merged permanents.
     pub(crate) fn move_objects(&mut self, moves: Vec<Move>) -> Vec<Option<ObjectId>> {
         self.dirty = true;
         self.refresh();
@@ -1863,6 +1895,10 @@ impl Game {
         let mut moved: Vec<Event> = vec![];
         let mut plan = moves;
         let mut to_shuffle: BTreeSet<PlayerId> = BTreeSet::new();
+        // The other cards of merged permanents, and where they go if the
+        // commander goes to the command zone (rule 903.9c).
+        let mut others: Vec<ObjectId> = vec![];
+        let mut without: BTreeMap<ObjectId, Zone> = BTreeMap::new();
         for m in &mut plan {
             if before.contains_key(&m.id) && self.exiled_instead(m.id, m.to) {
                 m.to = Zone::Exile;
@@ -1876,6 +1912,7 @@ impl Game {
                 to_shuffle.extend((m.to == Zone::Library).then(|| self.objects[&m.id].owner));
             }
             if matches!(m.to, Zone::Hand | Zone::Library) && self.diverted.contains(&(m.id, true)) {
+                without.insert(m.id, m.to);
                 m.to = Zone::Command;
             }
         }
@@ -1894,13 +1931,25 @@ impl Game {
                 self.let_go(m.id);
             }
             let from = old.zone;
-            let token = old.token;
+            // What is left of a merged permanent is its cards.
+            let mut parts = old.real_cards();
+            if without.contains_key(&m.id) {
+                parts.sort_by_key(|(_, commander)| commander.is_none());
+            }
+            let mut parts = parts.into_iter();
+            let (card, token, commander) = match (old.made_of.is_empty(), parts.next()) {
+                (true, _) => (old.card, old.token, old.commander),
+                (false, Some((card, commander))) => (card, false, commander),
+                (false, None) => (old.card, true, None),
+            };
+            let melded = m.copies.as_ref().filter(|_| m.melds.is_some()).map(|c| c.card);
             // A copy of a card can be cast.
             let new = if token && !matches!(m.to, Zone::Battlefield | Zone::Stack) {
                 None
             } else {
-                Some(self.new_object(old.card, old.owner, m.to))
+                Some(self.new_object(melded.unwrap_or(card), old.owner, m.to))
             };
+            let other = m.melds.zip(new).and_then(|(other, id)| self.take_for_meld(other, id));
             if let Some(id) = new {
                 let list = self.zone_list(m.to, old.owner);
                 if let Some(list) = list {
@@ -1913,17 +1962,22 @@ impl Game {
                 }
                 let o = self.objects.get_mut(&id).unwrap();
                 o.token = token;
-                o.commander = old.commander;
-                if let Some(c) = old.commander {
+                o.commander = commander.or(other.and_then(|c| c.1));
+                for c in commander.into_iter().chain(other.and_then(|c| c.1)) {
                     self.commanders[c as usize].object = id;
                 }
                 o.face_down = m.face_down;
                 o.looks = m.looks;
-                o.seen_by = m.seen_by;
+                o.seen_by = m.seen_by.clone();
                 o.seen_with = m.seen_with;
                 o.exiled_by = m.by.filter(|_| m.to == Zone::Exile);
                 if m.to == Zone::Battlefield {
-                    o.copies = m.copies.clone();
+                    o.copies = m.copies.clone().filter(|_| other.is_none());
+                    if let Some(other) = other {
+                        let melded = vec![(card, commander), other];
+                        let whole = o.components().remove(0);
+                        o.made_of = vec![Component { melded, ..whole }];
+                    }
                     o.side = m.side;
                     if from == Zone::Stack {
                         o.copies = m.copies.clone().or(old.copies.clone());
@@ -1969,7 +2023,39 @@ impl Game {
                 owner: old.owner,
                 from,
                 to: m.to,
+                part: false,
             });
+            for (card, commander) in parts {
+                let to = match commander {
+                    None => without.get(&m.id).copied().unwrap_or(m.to),
+                    Some(_) => m.to,
+                };
+                let id = self.new_object(card, old.owner, to);
+                if let Some(list) = self.zone_list(to, old.owner) {
+                    let at = list.len().saturating_sub(m.under as usize);
+                    list.insert(if m.bottom { 0 } else { at }, id);
+                }
+                let o = self.objects.get_mut(&id).unwrap();
+                o.commander = commander;
+                o.face_down = m.face_down;
+                o.seen_by = m.seen_by.clone();
+                o.seen_with = m.seen_with;
+                o.exiled_by = m.by.filter(|_| to == Zone::Exile);
+                if let Some(c) = commander {
+                    self.commanders[c as usize].object = id;
+                }
+                moved.push(Event::Moved {
+                    old: m.id,
+                    new: Some(id),
+                    card: m.face_down.is_none().then_some(card),
+                    owner: old.owner,
+                    from,
+                    to,
+                    part: true,
+                });
+                lki.others.push(id);
+            }
+            others.extend(&lki.others);
             lki.became = new;
             lki.went = Some(m.to);
             self.lki.insert(m.id, lki);
@@ -2000,6 +2086,8 @@ impl Game {
             }
         }
         to_shuffle.into_iter().for_each(|p| self.shuffle(p));
+        // Whoever looks for what became of it finds all cards (rule 731.3c).
+        out.extend(others.into_iter().map(Some));
         out
     }
 

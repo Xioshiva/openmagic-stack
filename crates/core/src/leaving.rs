@@ -149,6 +149,7 @@ impl Game {
             }
             Task::Shuffle(q) => *q != p,
             Task::NewTargets(t) => t.player != p,
+            Task::Merge { player, .. } => *player != p,
             Task::PayToAttack(_) => active != p,
             Task::Blockers(players) => {
                 players.retain(|q| *q != p);

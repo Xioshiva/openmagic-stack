@@ -513,6 +513,10 @@ impl Look<'_> {
                 let all = all.filter(|a| a.player.is_some_and(|p| who.contains(&p)));
                 all.map(|a| if *total { a.amount as i32 } else { 1 }).sum()
             }
+            Value::TimesMutated(s) => {
+                let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                of.map(Object::times_mutated).sum()
+            }
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
@@ -701,18 +705,21 @@ impl Game {
         self.look()
             .objects(s, ctx)
             .into_iter()
-            .filter_map(|id| {
+            .flat_map(|id| {
                 if self.objects.contains_key(&id) {
-                    return Some(id);
+                    return vec![id];
                 }
                 let about_trigger = ctx.that == Some(id) || ctx.source == id;
                 // What was moved for the cost can be found, too (rule 400.7j).
                 let known = (ctx.follow && about_trigger) || ctx.paid.contains(&id);
-                let new = self.lki.get(&id).filter(|_| known)?.became?;
-                self.objects
-                    .get(&new)
-                    .filter(|o| o.zone != Zone::Hand && o.zone != Zone::Library)
-                    .map(|_| new)
+                let Some(was) = self.lki.get(&id).filter(|_| known) else {
+                    return vec![];
+                };
+                let public = |id: &ObjectId| {
+                    let o = self.objects.get(id);
+                    o.is_some_and(|o| o.zone != Zone::Hand && o.zone != Zone::Library)
+                };
+                was.became.iter().chain(&was.others).copied().filter(public).collect()
             })
             .collect()
     }
@@ -975,6 +982,15 @@ impl Game {
                 let attacks = self.what_it_attacks(&attacking, &ctx);
                 let counters = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
                 self.put_onto_battlefield(ids, who, tapped, counters, transformed.into(), attacks);
+            }
+            Effect::Meld {
+                what,
+                into,
+                tapped,
+                attacking,
+            } => {
+                let attacks = self.what_it_attacks(&attacking, &ctx);
+                self.meld(self.live(&what, &ctx), &into, tapped, attacks, &ctx);
             }
             Effect::Transform(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
@@ -2187,6 +2203,9 @@ impl Game {
         let o = &self.objects[&id];
         if o.face_down.is_some() {
             return false;
+        }
+        if !o.made_of.is_empty() && self.db.card(o.true_face()).layout != Layout::Flip {
+            return self.turn_components(id);
         }
         let layout = |card: CardId| self.db.card(card.front()).layout;
         let now = o.true_face();

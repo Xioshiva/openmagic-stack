@@ -10,7 +10,7 @@ from effects import SENTENCES
 from phrases import N, count, fail, happened, times, value
 from statics import negative, read
 from statics import rule as static
-from words import Unsupported, exact_noun
+from words import Unsupported, all_of, exact_noun
 
 MANA = r"(?P<mana>(?:\{[^{}]+\})+)"
 WAY = r"(?P<way>less|more)"
@@ -69,7 +69,15 @@ def tail(t, e, c):
             "except during its controller's turn": {"not": {"turn_of": "that_player"}},
             "during your end step": {"all": ["your_turn", {"during": ["end"]}]}}.get(t.lower())
     m = re.fullmatch(r"(?:if|as long as) (.+)", t, re.I)
-    if m:
+    if m and re.match(r"it(?:'s| has| is)\b", m[1], re.I) and e.get("spells", "this") != "this":
+        # "Each creature spell you cast costs {1} less to cast if it has mutate": it is the spell.
+        c.it, old = "that", c.it
+        f = condition(m[1], c)
+        c.it = old
+        if set(f) != {"matches"} or f["matches"][0] != "that":
+            fail("cost change", t)
+        e["spells"], t = all_of([e["spells"], f["matches"][1]]), ""
+    elif m:
         cond = condition(m[1], c)
     elif t and not cond:
         fail("cost change", t)

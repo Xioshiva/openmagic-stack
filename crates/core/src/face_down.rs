@@ -165,12 +165,13 @@ impl Game {
     /// `x` is the X of its morph cost.
     pub(crate) fn turn_face_up(&mut self, id: ObjectId, x: u32) {
         let timestamp = self.tick(); // Rule 613.7g.
-        let Some(o) = self.objects.get_mut(&id).filter(|o| o.face_down.is_some()) else {
+        let Some(o) = self.objects.get(&id).filter(|o| o.face_down.is_some()) else {
             return;
         };
-        let (face, card) = (o.true_face(), o.card.on_side(o.side));
+        let card = o.card.on_side(o.side);
+        let permanent = self.db.card(card).is_permanent() && self.parts_can_turn_up(o);
         let controller = self.cache[&id].controller;
-        if !self.db.card(card).is_permanent() {
+        if !permanent {
             // It is shown and stays face down (rule 701.40g).
             self.events.push(Event::Revealed {
                 player: controller,
@@ -179,9 +180,15 @@ impl Game {
             });
             return;
         }
+        let o = self.objects.get_mut(&id).unwrap();
         (o.face_down, o.looks) = (None, None);
+        for c in &mut o.made_of {
+            (c.face_down, c.looks) = (None, None);
+        }
         o.timestamp = timestamp;
         o.cast.x = x;
+        self.put_together(id);
+        let face = self.objects[&id].true_face();
         self.dirty = true;
         self.refresh();
         let mut first = vec![];
@@ -208,13 +215,14 @@ impl Game {
     pub(crate) fn turn_face_down(&mut self, id: ObjectId) {
         let timestamp = self.tick();
         let o = &self.objects[&id];
-        // Double-faced permanents stay as they are (rule 712.13).
-        let two_faces = matches!(self.db.card(o.card.front()).layout, Layout::Transform | Layout::Modal);
-        if o.face_down.is_some() || two_faces {
+        if o.face_down.is_some() || self.stays_face_up(o) {
             return;
         }
         let o = self.objects.get_mut(&id).unwrap();
         o.face_down = Some(FaceDown::Morph);
+        for c in &mut o.made_of {
+            c.face_down = Some(FaceDown::Morph);
+        }
         o.timestamp = timestamp;
         self.dirty = true;
         self.refresh();

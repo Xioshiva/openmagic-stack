@@ -726,6 +726,7 @@ impl<'a> Eval<'a> {
             }
             Value::PowerOf(s) => sum(s, &|c| c.now.pow()),
             Value::ToughnessOf(s) => sum(s, &|c| c.now.tough()),
+            Value::TimesMutated(s) => sum(s, &|c| c.under.len() as i32),
             Value::ManaValueOf(s) => sum(s, &|c| c.now.mana_value as i32),
             Value::LifeOf(s) => of(s, &|p| p.life),
             Value::HandSizeOf(s) => of(s, &|p| p.hand_size as i32),

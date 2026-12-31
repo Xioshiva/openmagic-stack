@@ -82,6 +82,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"miracle": COST}` | You may reveal this card as you draw it if it's the first card you've drawn this turn. When you do, you may cast it for its miracle cost. |
 | `{"modular": N}` | This enters with so many +1/+1 counters. When it dies, you may put as many on target artifact creature as it had. |
 | `{"more_than_meets_the_eye": COST}` | You may cast this turned over for this cost. |
+| `{"mutate": COST}` | You may cast this for its mutate cost. Then it merges with a creature that isn't a Human and has the same owner: it goes on top of it or under it, and they are one creature with what is on top and the abilities of everything under it. |
 | `"myriad"` | Whenever this attacks, you may create a token copy for each other opponent that attacks them. The tokens are exiled at end of combat. |
 | `{"ninjutsu": COST}` | Pay this and return an unblocked attacker to its owner's hand: put this card from your hand onto the battlefield tapped and attacking. |
 | `{"number_in_deck": N}` | A deck can have up to this many of these. |

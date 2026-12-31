@@ -2,9 +2,12 @@
 this spell", "if no mana was spent to cast it", "if it was foretold"."""
 import re
 
+import triggers
 from conditions import at_least, both, compare, itself, none, plus, quantity, rule
 from phrases import MANA, N, NUMBERS, fail, known, value
-from words import COLORS, number
+from triggers import event
+from triggers import rule as trigger
+from words import COLORS, all_of, any_of, number
 
 # "it" is the spell that was cast, or the card that this is written on.
 IT = r"(?P<it>it|~|this spell|that spell|them)"
@@ -156,6 +159,20 @@ def c_will_be(m, c):
 FROM = r"(a graveyard|your graveyard|exile|your hand|your library)"
 
 
+def entered(place):
+    """What entered from there, as a filter."""
+    where = {"moves": {"what": {"owner": "you"} if "your" in place else "any", "from": place.split()[-1], "to": "battlefield"}}
+    return {"this_turn": where}
+
+
+@trigger(r"(.+?) enters from (anywhere other than )?" + FROM + "(?: or (exile))?")
+def t_enters_from(m):
+    f = triggers.subject(m[1])
+    places = [entered(z) for z in (m[3], m[4]) if z]
+    from_there = any_of(places)
+    return event({"enters": all_of([f, {"not": from_there} if m[2] else from_there])}, triggers.about(f, "enters"))
+
+
 @rule(r"(?:(?P<some>one or more of them|they)|it|that creature|that permanent) entered (?:or (?:was|were) cast )?from " + FROM
       + r"(?: or (?:you cast it|was cast|were cast|it was cast) from (?P<other>a graveyard|your graveyard|exile|your hand|your library))?")
 def c_came_from(m, c):
@@ -163,8 +180,7 @@ def c_came_from(m, c):
     if c.event not in ("this", "that") or m["some"]:
         fail("unclear", m[0])
     zone = m[2].split()[-1]
-    entered = {"moves": {"what": "any" if "your" not in m[2] else {"owner": "you"}, "from": zone, "to": "battlefield"}}
-    f = {"this_turn": entered}
+    f = entered(m[2])
     if m["other"] or "cast from" in m[0]:
         yours = [{"owner": "you"}] if "your" in (m["other"] or m[2]) else []
         yours += [{"controller": "you"}] if "you cast" in m[0] else []

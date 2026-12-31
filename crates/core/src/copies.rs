@@ -121,7 +121,8 @@ impl Game {
         // Only a token gets both faces, and with them the mana value of the
         // front (rules 202.3b, 707.8a).
         let one_face = layout == Layout::Transform && !(token && self.double_faced(o));
-        if one_face && card.side() > 0 {
+        // Neither does a copy of a melded permanent have its mana value (rule 713.5c).
+        if one_face && card.side() > 0 || layout == Layout::Melded {
             all.push(Modification::NoManaCost);
         }
         all.extend(except);

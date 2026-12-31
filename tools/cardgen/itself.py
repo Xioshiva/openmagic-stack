@@ -6,6 +6,7 @@ import re
 
 import costs
 import keywords
+import windows
 import words
 from becomes import described
 from conditions import condition
@@ -33,7 +34,7 @@ def read(conv, t, d):
             continue
         saved = {k: (list(v) if isinstance(v, list) else v) for k, v in d.items()}
         try:
-            f(conv, m, d, conv.ctx())
+            f(conv, m, d, conv.ctx(it="this"))
             return True
         except Unsupported as e:
             why = why or e
@@ -52,6 +53,13 @@ def enters(d, cond=None, **fields):
     if cond is not None:
         fields["if"] = cond
     add(d, {"enters_with": fields})
+
+
+@rule(r"(?:[\w' ]+ \u2014 )?cast ~ only (.+)")
+def i_cast_only(conv, m, d, c):
+    limits = windows.windows(m[1], c)
+    old = d.get("cast_if")
+    d["cast_if"] = all_of(([old] if old else []) + limits)
 
 
 # ---- Entering ----
@@ -221,7 +229,7 @@ def i_instead(conv, m, d, c):
 
 @rule(r"if (.+?), you may cast ~ without paying its mana cost")
 def i_free(conv, m, d, c):
-    way(d, "free", "{0}", condition(m[1], c))
+    way(d, "free", "{0}", condition(windows.uncast(m[1]), c))
 
 
 @rule(r"(?:~ has flash (?:as long as|if) (.+)|you may cast ~ as though it had flash (?:if|as long as) (.+)|as long as (.+), ~ has flash)")
