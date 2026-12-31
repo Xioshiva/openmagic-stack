@@ -481,7 +481,7 @@ fn gallifrey_falls_and_no_more() {
     t.cast_by_at(A, falls, "", &[bears]);
     finish(&mut t);
     assert!(!t.lives("Grizzly Bears") && !t.in_graveyard(A, "Grizzly Bears"));
-    assert!(t.in_exile("Serra Angel") && t.lives("Craw Wurm"));
+    assert!(t.in_exile("Serra Angel") && t.in_exile("Craw Wurm"));
     t.go_to_turn(3, Step::PrecombatMain);
     assert!(t.lives("Grizzly Bears"));
 }
