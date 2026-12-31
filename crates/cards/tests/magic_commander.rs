@@ -115,7 +115,11 @@ fn check(g: &Game, cards: usize) {
         assert!(owner.is_none_or(|p| p == o.owner), "{name} is with another player");
         let may_be = !o.token || matches!(zone, Zone::Battlefield | Zone::Stack);
         assert!(may_be, "the token {name} is in {zone:?}");
-        assert!(o.token || seen.insert(id), "{name} is in two places");
+        // Emblems and dungeons are no cards of a deck.
+        let from_outside = o.card.is_built_in() || g.db().card(o.card).is(CardType::Dungeon);
+        assert!(!from_outside || zone == Zone::Command, "{name} is in {zone:?}");
+        let counts = !o.token && !from_outside;
+        assert!(!counts || seen.insert(id), "{name} is in two places");
     };
     for p in g.players() {
         for (zone, list) in [
