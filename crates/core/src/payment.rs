@@ -91,7 +91,12 @@ pub(crate) fn simple_mana(a: &Activated) -> Option<SimpleMana<'_>> {
     let [Effect::AddMana { mana, of, times, rule }, more @ ..] = &a.body.effects[..] else {
         return None;
     };
-    if a.sorcery_speed || !matches!(a.from, Zone::Battlefield | Zone::Hand) || !a.is_mana_ability() || uses_x(&a.cost) {
+    if a.sorcery_speed
+        || a.instant_speed
+        || !matches!(a.from, Zone::Battlefield | Zone::Hand)
+        || !a.is_mana_ability()
+        || uses_x(&a.cost)
+    {
         return None;
     }
     let mut s = SimpleMana {
@@ -323,7 +328,7 @@ impl Game {
     pub(crate) fn usable(&self, p: PlayerId) -> Vec<Usable> {
         let look = self.look();
         let mut out = vec![];
-        for id in self.controlled_by(p).chain(self.player(p).hand.iter().copied()) {
+        for id in self.usable_by(p).chain(self.player(p).hand.iter().copied()) {
             let Some(c) = look.chars(id) else { continue };
             let o = &self.objects[&id];
             for (ability, a) in c.abilities.iter().enumerate() {

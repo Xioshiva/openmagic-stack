@@ -715,6 +715,15 @@ impl Agent for RuleBot {
                     _ => 0.0,
                 })
             }
+            DecisionKind::MergeOnTop { spell, with } => {
+                // The creature on top gives its power and toughness.
+                let size = |id: &ObjectId| view.card(*id).map_or(0, |c| c.now.pow() + c.now.tough());
+                first(if size(spell) > size(with) {
+                    Choice::Yes
+                } else {
+                    Choice::No
+                })
+            }
             DecisionKind::May { source, effects } => {
                 let e = e.with_source(view.card(*source));
                 first(if e.effects(effects) < 0.0 {

@@ -83,6 +83,16 @@ pub struct CardDef {
     /// condition `as_cast`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub as_cast: Vec<Condition>,
+    /// The names of the two cards that a melded permanent is made of.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub melds: Vec<String>,
+    /// The mana value, if it does not follow from the cost: for melded
+    /// permanents, the one of both cards together (rule 202.3c).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mana_value: Option<u32>,
+    /// "Cast this spell only ..." (rule 601.3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cast_if: Option<Condition>,
     /// Short for an entry in `optional_costs`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kicker: Option<Costs>,
@@ -100,7 +110,8 @@ pub struct CardDef {
     /// The back of a double-faced card, both halves of a split card, the
     /// Adventure... Each is a definition of its own.
     pub faces: Vec<CardDef>,
-    /// Tokens can be created by effects but never put in a deck.
+    /// Tokens can be created by effects but never put in a deck. The same goes
+    /// for what two cards meld into.
     pub token: bool,
     /// A short description in the author's own words.
     pub text: String,
@@ -138,6 +149,9 @@ pub enum Layout {
     Flip,
     /// The face has the other cost, colour, power and toughness (rule 718).
     Prototype,
+    /// What the two cards in `melds` become together (rule 713). It is no card
+    /// that anybody can have in a deck.
+    Melded,
 }
 
 /// One half of a Room (rule 709.5j).
@@ -871,6 +885,8 @@ pub enum Value {
     },
     /// How often this optional cost was paid.
     TimesPaid(String),
+    /// How often these permanents have mutated.
+    TimesMutated(Sel),
     /// Mana spent to cast it, and the number of different colours in it.
     ManaSpent,
     ColorsSpent,
@@ -1640,6 +1656,10 @@ pub struct Activated {
     pub body: Body,
     #[serde(default)]
     pub sorcery_speed: bool,
+    /// "Activate only as an instant": a mana ability that can't be used while
+    /// something is being paid for.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub instant_speed: bool,
     #[serde(default)]
     pub once_per_turn: bool,
     /// "Activate no more than twice each turn."
@@ -1661,6 +1681,10 @@ pub struct Activated {
     /// "Activate only if ..."
     #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
+    /// Who may use it, if not only its controller: `each_player` for "any
+    /// player may activate this ability". Whoever does is "you" in the ability.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Sel>,
     /// Where the card must be to use the ability.
     #[serde(default = "battlefield")]
     pub from: Zone,
@@ -1671,6 +1695,7 @@ impl Default for Activated {
             cost: vec![],
             body: Body::default(),
             sorcery_speed: false,
+            instant_speed: false,
             once_per_turn: false,
             times_per_turn: None,
             only_once: false,
@@ -1678,6 +1703,7 @@ impl Default for Activated {
             called: String::new(),
             costs: vec![],
             condition: None,
+            by: None,
             from: Zone::Battlefield,
         }
     }
@@ -2293,6 +2319,8 @@ pub enum Restriction {
     CantActivate,
     /// The same without its mana abilities.
     CantActivateButMana,
+    /// Its loyalty abilities can be used twice each turn, not only once.
+    LoyaltyTwice,
     /// If it would die, it is exiled instead.
     ExiledInsteadOfDying,
     /// If it would leave the battlefield, it is exiled instead.
@@ -2551,6 +2579,16 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         face_down: Option<Vec<Modification>>,
     },
+    /// Puts two cards onto the battlefield as one permanent, if they belong
+    /// together (rule 701.42). `into` is the name of what they become.
+    Meld {
+        what: Sel,
+        into: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        tapped: bool,
+        #[serde(default)]
+        attacking: Attacking,
+    },
     /// Turns double-faced permanents over, or flips a flip card.
     Transform(Sel),
     Tap(Sel),
@@ -2749,7 +2787,13 @@ pub enum Effect {
         /// "The new target must be a creature."
         #[serde(default, skip_serializing_if = "Option::is_none")]
         only: Option<TargetKind>,
+        /// "Change a target": only one of them (rule 115.7b).
+        #[serde(default, skip_serializing_if = "is_false")]
+        one: bool,
     },
+    /// Two players exchange control of these permanents or spells (rule
+    /// 701.12b). `last` is what changed hands, nothing if that is impossible.
+    ExchangeControl(Vec<Sel>),
     /// You may choose new targets for a spell or ability (rule 115.7d).
     NewTargets(Sel),
     /// `who` may cast these cards now, in any order. `last` is what was cast.
@@ -3153,7 +3197,7 @@ impl CardDef {
             Layout::Split | Layout::Fuse | Layout::Aftermath | Layout::Room
         );
         let faces = match self.layout {
-            Layout::Normal => 0,
+            Layout::Normal | Layout::Melded => 0,
             _ if halves => 2,
             _ => 1,
         };
@@ -3163,7 +3207,10 @@ impl CardDef {
         if self.faces.iter().any(|f| f.layout != Layout::Normal) {
             return bad("a face has a layout of its own");
         }
-        if self.ways.iter().any(|w| w.side as usize > faces) {
+        // The Aura side of a card with bestow isn't among its faces.
+        let bestow = |k: &Keyword| matches!(k, Keyword::Named(k) if k.name == "bestow");
+        let sides = faces.max(self.keywords.iter().any(bestow) as usize);
+        if self.ways.iter().any(|w| w.side as usize > sides) {
             return bad("a way to cast it uses a face that does not exist");
         }
         if halves {
@@ -3174,6 +3221,9 @@ impl CardDef {
             self.validate_face()?;
         }
         let shared = |f: &CardDef| (f.types.clone(), f.subtypes.clone(), f.supertypes.clone());
+        if (self.layout == Layout::Melded) != (self.melds.len() == 2 && self.token) {
+            return bad("`melds` has the names of two cards, and only for the layout `melded`, which is a `token`");
+        }
         if self.layout == Layout::Room && shared(&self.faces[0]) != shared(&self.faces[1]) {
             return bad("the doors of a Room have the same types");
         }

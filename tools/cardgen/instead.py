@@ -33,6 +33,12 @@ def s_may_stay(m, c, p):
     return [{"static": {"affects": "this", "gives": [{"rule": "may_stay_tapped"}]}}]
 
 
+@statics.rule(r"you may activate the loyalty abilities of (~|planeswalkers you control) twice each turn rather than only once")
+def s_loyalty_twice(m, c, p):
+    f = "this" if m[1] == "~" else exact_noun(m[1].lower(), c=c)
+    return [{"static": {"affects": f, "gives": [{"rule": "loyalty_twice"}]}}]
+
+
 @statics.rule(r"untap (~|(?:all|each) .+) during each other player's untap step")
 def s_untaps(m, c, p):
     f = "this" if m[1] == "~" else exact_noun(re.sub(r"^(?:all|each) ", "", m[1].lower()), c=c)

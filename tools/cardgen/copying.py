@@ -288,15 +288,6 @@ def its_source(t, c, p, before):
     return fx.joined(m[1], c, p)
 
 
-@rule(r"(you may )?change the target of (target .+?|that spell(?: or ability)?)(?: to (~|a (?:.+)|you))?")
-def r_change_target(m, c, p):
-    e = {"of": objects(m[2], c)}
-    if m[3]:
-        e["to"] = "this" if m[3] == "~" else fail("target", m[0])
-    out = [{"change_targets": e}]
-    return [{"may": {"do": out}}] if m[1] else out
-
-
 @fx.SENTENCES.append
 def the_new_target(t, c, p, before):
     m = re.fullmatch(r"the new target must be (.+)", t, re.I)

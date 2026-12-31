@@ -20,7 +20,11 @@ Some files mix two or more rules on purpose:
 - `leaving.rs`: players who leave in the middle of a choice
 - `copies.rs`, `together.rs`: copies of copies, and things that leave together
 - `spell_copies.rs`: copies of spells and abilities, of permanent spells, new and changed targets
+- `spell_copies_more.rs`: the same with stolen spells, Auras, other costs and split second, and countered abilities
+- `card_copies.rs`: copies of cards that are cast, with several faces, costs, bans and other zones
+- `as_copies.rs`: permanents that enter as a copy with something extra
 - `prepared.rs`: preparation cards and copies of cards that are cast
+- `prepared_more.rs`: prepared creatures that change, are copied, leave or are cast for other costs
 - `combinations.rs`: Commander with combat and replacement effects
 - `faces.rs`: cards with several faces, with copies, commanders and other zones
 - `paying.rs`: costs and ways to cast that cannot be carried out, or that change the target
@@ -67,6 +71,9 @@ Some files mix two or more rules on purpose:
 - `asking_more.rs`: the questions of `asking.rs` with extra turns, copies, doubled tokens and several players
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 - `rooms.rs`: Rooms with doors that are unlocked and locked, in every zone, and copies of them
+- `merging.rs`: mutate and meld, with tokens, copies, face-down and double-faced parts, commanders and saved games
+- `trading.rs`: control that is exchanged, also of spells, and one or all targets that change
+- `windows.rs`: "cast this spell only ...", abilities that others may use, mana "only as an instant"
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

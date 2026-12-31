@@ -45,6 +45,7 @@ class Tokens:
 
     def __init__(self):
         self.defs = {}
+        self.melded = {}  # what cards can meld into, see merging.py
 
     def add(self, d):
         d = {k: v for k, v in d.items() if v is not None}

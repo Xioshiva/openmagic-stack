@@ -106,6 +106,7 @@ impl Look<'_> {
                     old,
                     from: Zone::Battlefield,
                     to: Zone::Graveyard,
+                    part: false,
                     ..
                 },
             ) if looking_back => object(*old, f).map(|a| About { follow: true, ..a }),
@@ -116,9 +117,14 @@ impl Look<'_> {
                     new,
                     from: a,
                     to: b,
+                    part,
                     ..
                 },
             ) if looking_back && from.is_none_or(|z| z == *a) && to.allow(*b) => {
+                // One permanent leaves, but each of its cards is put there.
+                if *part && (*from == Some(Zone::Battlefield) || !matches!(b, Zone::Graveyard | Zone::Exile)) {
+                    return None;
+                }
                 // What leaves the battlefield is judged as it was there, but
                 // what is put somewhere "from anywhere" as the card it is now
                 // (rule 603.6c).
@@ -264,6 +270,7 @@ impl Look<'_> {
                 Event::Moved {
                     old,
                     from: Zone::Battlefield,
+                    part: false,
                     ..
                 },
             ) if looking_back => object(*old, f).map(|a| About { follow: true, ..a }),

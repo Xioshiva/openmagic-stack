@@ -1680,7 +1680,7 @@ def checked(did, then):
     if name in ("destroy", "exile", "return_to_hand"):
         # A token that is gone is not "last".
         return [{"if": {"is": {"at_least": [{"count_sel": "moved"}, 1]}, "then": then}}]
-    if name == "pick" and not e[name].get("who") or name in ("put_onto_battlefield", "discard_cards"):
+    if name == "pick" and not e[name].get("who") or name in ("put_onto_battlefield", "discard_cards", "exchange_control"):
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": then}}]
     if name in ("draw", "mill", "create_token", "create_copy", "gain_life", "lose_life", "scry", "surveil", "modify", "put_counters", "damage"):
         return then

@@ -400,7 +400,7 @@ impl Game {
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
                 continue;
             }
-            if o.used_up(c, i) || (a.is_loyalty() && o.loyalty_used) {
+            if o.used_up(c, i) || (a.is_loyalty() && o.loyalty_used > c.restricted(Restriction::LoyaltyTwice) as u32) {
                 continue;
             }
             let ctx = &EffectCtx {
@@ -1192,7 +1192,7 @@ impl Game {
                 let used = self.look().chars(c.ctx.source).and_then(|x| x.limited(index));
                 if let Some(o) = self.objects.get_mut(&c.ctx.source) {
                     o.note_use(used);
-                    o.loyalty_used |= c.costs.iter().any(loyalty);
+                    o.loyalty_used += c.costs.iter().any(loyalty) as u32;
                 }
                 let mana = Activated {
                     cost: c.costs.clone(),
@@ -1299,8 +1299,8 @@ impl Game {
             }
         }
         let homeless = had > 0 && item.targets().count() == 0;
-        if homeless && !stopped && item.is_spell() && self.stop_bestowing(id) {
-            // It goes on as a creature spell (rules 608.3b, 702.103e).
+        if homeless && !stopped && item.is_spell() && (self.stop_bestowing(id) || self.stop_mutating(id)) {
+            // It goes on as a creature spell (rules 608.3b, 702.103e, 702.140b).
             item.parts.clear();
         } else {
             stopped |= homeless;
@@ -1314,6 +1314,9 @@ impl Game {
             return;
         }
         self.events.push(Event::Resolved { item: id });
+        if let Some(with) = self.mutates(&item) {
+            return self.ask_how_to_merge(item.controller, id, with);
+        }
         let permanent = item.is_spell() && self.db.card(self.objects[&id].face()).is_permanent();
         if permanent {
             let arrival = Arrival {

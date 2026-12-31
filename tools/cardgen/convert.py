@@ -16,6 +16,7 @@ import casting  # noqa: F401
 import chance
 import chosen
 import copying  # noqa: F401
+import trading  # noqa: F401
 import costs
 import counters  # noqa: F401
 import effects as fx
@@ -42,9 +43,11 @@ import howcast  # noqa: F401
 import landed  # noqa: F401
 import piles  # noqa: F401
 import rooms  # noqa: F401
+import merging
 import either  # noqa: F401 the last one
 import titles
 import triggers
+import windows
 import words
 from conditions import at_least
 from words import (COLORS, KEYWORDS, SUBTYPES, SUPER, TYPES, Unsupported, all_of, any_of, exact_noun, learn_subtypes,
@@ -58,6 +61,9 @@ NAMED = ("artifact|aura|battle|card|class|creature|enchantment|equipment|land|pe
          "spell|token|vehicle")
 
 
+KINDS = "(?:artifact|creature|enchantment|land|planeswalker)"
+
+
 def clean(card):
     """Card text with "~" for the card itself and without reminder text."""
     t = card["oracle_text"]
@@ -67,7 +73,8 @@ def clean(card):
         short = re.split(r", | the | of | from ", card["name"])[0]
         names.append(short)
         if " " in short and "Creature" in card["type_line"]:
-            names.append(short.split()[0])
+            first, *_, last = short.split()
+            names += [f"{first} {last}", first]  # "Captain Kirk"
     # 'Equipped creature has "{T}, Sacrifice Blazing Torch: ..."' is not about the creature that has it.
     own = re.compile(r"(?<![\w-])(?<!named )(?:" + "|".join(map(re.escape, names)) + r")(?![\w-])")
     t = re.sub(r"^(?:[\w ']+ \u2014 )?(?=equipped|enchanted|as long as (?:equipped|enchanted)).+", lambda line: re.sub(
@@ -89,6 +96,7 @@ def clean(card):
     if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
         t = nameless(t)
     t = re.sub(r"(Whenever you cast) a spell, if it's the (first|second|third) (\w+) spell you cast this turn,", r"\1 your \2 \3 spell each turn,", t)
+    t = re.sub(r"\b(each (?:(?:other|legendary) )?" + KINDS + ") and (" + KINDS + r")\b(?! token)", r"\1 or \2", t)
     # What it costs is a sentence of its own.
     t = re.sub(r"^(As an additional cost to cast ~, [^.\n]+\.) (?=~ costs [^\n]*(?<!this way)\.$)", r"\1\n", t, flags=re.M)
     return [x.strip() for x in t.split("\n") if x.strip()]
@@ -325,7 +333,7 @@ class Converter:
         """Activated abilities with a limit in their name."""
         fields = {"Boast": {"once_per_turn": True, "if": ATTACKED}, "Exhaust": {"only_once": True},
                   "Power-up": {"only_once": True, "costs": [{"if": {"matches": ["this", {"this_turn": {"enters": "any"}}]}, "less_cost_of": "this"}]},
-                  "Forecast": {"once_per_turn": True, "if": WINDOWS["during your upkeep"], "from": "hand"}}.get(word)
+                  "Forecast": {"once_per_turn": True, "if": all_of(windows.window("during your upkeep", None)), "from": "hand"}}.get(word)
         m = re.match(r"((?:[^\":]|\{[^}]+\})+): (.+)", t, re.S)
         if not fields or not m:
             raise Unsupported("keyword: " + word)
@@ -609,6 +617,7 @@ class Converter:
         self.layout, self.side = layout, side
         # What keywords leave for later, when the rest is known.
         self.other_texts, self.awaken, self.backup = [], None, None
+        self.other_places = []
         left, _, right = card["type_line"].partition(" \u2014 ")
         types, supers = [], []
         for w in left.lower().split():
@@ -760,6 +769,7 @@ class Converter:
             b["effects"] += [keywords.counters(land, n), {"modify": {"what": land, "until": "forever", "gives": [
                 {"add_type": "creature"}, {"add_subtype": "Elemental"}, {"add_keyword": "haste"}, {"set_pt": [0, 0]}]}}]
             keywords.way(d, "awaken", cost, spell=b)
+        merging.other_places(self, d)
         if self.backup:
             effects, a, k = self.backup
             gives = [{"add_keyword": x} for x in d["keywords"][k:]] + [{"add_ability": x} for x in d["abilities"][a:]]
@@ -779,18 +789,28 @@ class Limits:
         self.found = []
         text, _, modes = text.partition("\n")
         self.modes = "\n" + modes if modes else ""
+        self.by = None
         while True:
+            text = re.sub(r"(?<=\. )You can't activate this ability during combat(?=\.$)", "Activate only not during combat", text)
             m = re.search(r"(?:^|\.? )(activate only [^.]+|activate no more than [^.]+)\.$", text, re.I)
             if not m:
-                break
-            self.found.append(m[1].lower())
+                m = windows.USERS.search(text)
+                if not m:
+                    break
+                self.by = windows.users(m)
+                if m["rest"]:
+                    self.found.append("activate only " + m["rest"].lower())
+            else:
+                self.found.append(m[1].lower())
             text = text[:m.start()].rstrip(".") + "."
         self.text = text + self.modes
-        if re.search(r"\bactivate (?:only|this)|may activate this", text, re.I):
+        if re.search(r"(?<!as you )(?<!spent to )\bactivate (?:only|this)|may activate this", text, re.I):
             raise Unsupported("activation limit: " + text[text.lower().index("activate"):])
 
     def fields(self, c):
         out, conds = {}, []
+        if self.by:
+            out["by"] = self.by
         for whole in self.found:
             m = re.fullmatch(r"activate no more than (twice|three times) each turn", whole)
             if m:
@@ -801,18 +821,16 @@ class Limits:
                 part = part.strip()
                 if part == "as a sorcery":
                     out["sorcery_speed"] = True
+                elif part == "as an instant":
+                    out["instant_speed"] = True
                 elif part == "once each turn":
                     out["once_per_turn"] = True
                 elif part == "once":
                     out["only_once"] = True
-                elif part in WINDOWS:
-                    conds.append(WINDOWS[part])
-                elif part.startswith("if "):
-                    conds.append(fx.condition(part[3:], c))
                 else:
-                    raise Unsupported("activation limit: " + whole)
+                    conds += windows.window(part, c)
         if conds:
-            out["if"] = conds[0] if len(conds) == 1 else {"all": conds}
+            out["if"] = all_of(conds)
         return out
 
 
@@ -820,22 +838,13 @@ def both(a, b):
     return a if b is None else {"all": [a, b]}
 
 
-BEFORE_ATTACKS = ["upkeep", "draw", "precombat_main", "begin_combat"]
-COMBAT = ["begin_combat", "declare_attackers", "declare_blockers", "first_strike_damage", "combat_damage", "end_combat"]
-WINDOWS = {"during your turn": "your_turn", "during your upkeep": {"all": ["your_turn", {"during": ["upkeep"]}]},
-           "during an opponent's turn": {"not": "your_turn"}, "during combat": {"during": COMBAT},
-           "during your turn, before attackers are declared": {"all": ["your_turn", {"during": BEFORE_ATTACKS}]},
-           "before attackers are declared": {"during": BEFORE_ATTACKS},
-           "during any upkeep step": {"during": ["upkeep"]}, "during the declare blockers step": {"during": ["declare_blockers"]},
-           "during the declare attackers step": {"during": ["declare_attackers"]}}
-
-
 class Problems(Exception):
     pass
 
 
-def convert(cards):
+def convert(cards, melds=()):
     conv = Converter()
+    conv.tokens.melded = {c["name"]: merging.result(conv, c) for c in melds}
     done, failed = {}, {}
     for card in cards:
         before = dict(conv.tokens.defs)
@@ -858,9 +867,10 @@ def main():
     ap.add_argument("--out", type=pathlib.Path, help="folder for the definitions")
     ap.add_argument("--failed", type=pathlib.Path, help="write what was not understood to this file")
     a = ap.parse_args()
-    cards = [c for c in json.load(open(a.cards)) if not melded(c)]
+    cards = json.load(open(a.cards))
     learn_subtypes(cards)
-    done, failed, tokens = convert(cards)
+    melds, cards = [c for c in cards if melded(c)], [c for c in cards if not melded(c)]
+    done, failed, tokens = convert(cards, melds)
     print(f"{len(done)} of {len(cards)} cards, {len(tokens)} tokens")
     if a.failed:
         a.failed.write_text(json.dumps(failed, indent=0, ensure_ascii=False))

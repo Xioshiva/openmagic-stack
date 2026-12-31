@@ -86,7 +86,7 @@ impl Characteristics {
         let mut c = Characteristics {
             name: def.name.clone(),
             controller: PlayerId(0),
-            mana_value: def.cost.as_ref().map_or(0, |c| c.mana_value()),
+            mana_value: (def.mana_value).unwrap_or_else(|| def.cost.as_ref().map_or(0, |c| c.mana_value())),
             colors: match &def.colors {
                 Some(c) => c.iter().copied().collect(),
                 None => def.cost.iter().flat_map(|c| c.colors()).collect(),
@@ -526,10 +526,13 @@ impl<'a> Look<'a> {
             Filter::ThisTurn(t) => {
                 // A card that was put into a graveyard is a new object there.
                 let went = matches!(**t, Trigger::Moves { .. });
-                let now = |old: ObjectId| self.g.lki.get(&old).and_then(|l| l.became);
+                let is_now = |old: ObjectId| {
+                    let was = self.g.lki.get(&old);
+                    was.is_some_and(|l| l.became == Some(id) || l.others.contains(&id))
+                };
                 self.happened(t, pov)
                     .filter_map(|a| a.that)
-                    .any(|that| that == id || went && now(that) == Some(id))
+                    .any(|that| that == id || went && is_now(that))
             }
             Filter::All(v) => v.iter().all(|f| self.matches(id, f, pov)),
             Filter::AnyOf(v) => v.iter().any(|f| self.matches(id, f, pov)),

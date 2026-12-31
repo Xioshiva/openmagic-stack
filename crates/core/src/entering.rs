@@ -40,6 +40,9 @@ pub(crate) struct Arrival {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with: Option<(Vec<EntersWith>, ObjectId)>,
     pub gives: Vec<(Vec<Modification>, Duration)>,
+    /// The card that it is melded with, see [`Move::melds`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub melds: Option<ObjectId>,
     /// It enters attacking one of these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<Target>,
@@ -48,6 +51,9 @@ pub(crate) struct Arrival {
     /// It stays where it is.
     pub stays: bool,
     pub asked: Asked,
+    /// What it became a copy of on the way, one after the other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copied: Vec<ObjectId>,
 }
 
 impl Arrival {
@@ -63,10 +69,12 @@ impl Arrival {
             counters: vec![],
             with: None,
             gives: vec![],
+            melds: None,
             attacks: vec![],
             instead: None,
             stays: false,
             asked: Asked::Nothing,
+            copied: vec![],
         }
     }
 }
@@ -252,7 +260,8 @@ impl Game {
         let pov = Pov::new(a.controller, object);
         let look = self.look();
         let there = self.objects.values().filter(|o| o.zone == copy.from);
-        let from = there.map(|o| o.id).filter(|o| look.matches(*o, &copy.of, pov));
+        let new = there.map(|o| o.id).filter(|id| !a.copied.contains(id));
+        let from = new.filter(|id| look.matches(*id, &copy.of, pov));
         let ctx = EffectCtx {
             x: self.objects[&object].cast.x,
             ability: Some(ability.clone()),
@@ -335,6 +344,7 @@ impl Game {
                         chosen: a.chosen.clone(),
                         counters: a.counters.clone(),
                         with: a.with.clone(),
+                        melds: a.melds,
                         ..Move::new(a.object, Zone::Battlefield)
                     },
                 });
@@ -525,6 +535,7 @@ impl Game {
                 owner,
                 from: Zone::Command,
                 to: Zone::Battlefield,
+                part: false,
             };
             self.collect_triggers(&entered, &now, false);
             self.collect_entered_counters(*id, &now);

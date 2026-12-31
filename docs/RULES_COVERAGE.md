@@ -70,6 +70,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   it is drawn, such as miracle (702.94)
 - Vehicles and mounts: crew and saddle with any number of creatures (702.122, 702.171)
 - Sagas (714), also when several chapters come at once
+- Mutate and merged permanents (702.140, 731), meld cards (701.42, 713)
 - Layers 1, 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
   abilities that define characteristics in every zone (604.3), keyword counters (122.1b),
   shield, stun, finality and hone counters (122.1c, d, h, j)
@@ -96,9 +97,13 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Tokens stop existing as they leave the battlefield instead of at the next check (704.5d); triggers still see them
 - An endless loop without any choice is a draw. Loops that contain choices are not detected (733)
 
+- The cards of a merged or melded permanent go to the graveyard or library in a fixed order (731.3a). A permanent that
+  is a copy for a while keeps showing the copy when something mutates onto it. If it holds two commanders, only the
+  first can go to the command zone
+
 ## Not there yet
 
 - Text changes (layer 3)
 - Abilities that work from the command zone
-- Classes, battles and other special layouts (716 to 719), mutate and meld
+- Classes, battles and other special layouts (716 to 719)
 - Phasing, teams and limited range of influence (801, 805 to 811)

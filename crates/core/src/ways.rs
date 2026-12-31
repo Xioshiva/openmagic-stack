@@ -179,6 +179,7 @@ impl Game {
         match self.db.card(o.card.front()).layout {
             // Only a copy is ever the spell (rule 723.3).
             Layout::Prepare => vec![o.side],
+            Layout::Melded => vec![],
             Layout::Normal | Layout::Transform | Layout::Flip => vec![0],
             Layout::Modal | Layout::Adventure | Layout::Omen | Layout::Prototype => vec![0, 1],
             Layout::Split | Layout::Room => vec![1, 2],
@@ -496,7 +497,8 @@ impl Game {
             let chars = self.spell_chars(p, id, card.on_side(side));
             // Flashback is only for what would be an instant or sorcery spell.
             let there = |c: &Condition| self.look_as(p, id, &chars).simple_condition(c, Pov::new(p, id));
-            if !w.and_then(|w| w.condition.as_ref()).is_none_or(there) {
+            let needs = w.and_then(|w| w.condition.as_ref()).into_iter().chain(&face.cast_if);
+            if !needs.into_iter().all(there) {
                 return;
             }
             // Without {X} in what is paid, X is 0 (rule 107.3b).

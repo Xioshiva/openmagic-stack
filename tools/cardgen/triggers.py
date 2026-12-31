@@ -205,7 +205,7 @@ def e_transforms(m):
     return ([event({"enters": "this"}, {"it": "this"})] if m[1] else []) + out
 
 
-DOES = {"exploits a creature": "exploits", "mentors a creature": "mentors", "trains": "trains", "evolves": "evolves"}
+DOES = {"exploits a creature": "exploits", "mentors a creature": "mentors", "trains": "trains", "evolves": "evolves", "mutates": "mutates"}
 
 
 @rule(r"(~|an? .+?) (" + "|".join(DOES) + ")")

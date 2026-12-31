@@ -298,6 +298,15 @@ impl CardDb {
                     None => return Err(format!("{} uses unknown token {t:?}", entry.key)),
                 }
             }
+            for t in named("into: \"") {
+                match self
+                    .find(t)
+                    .filter(|t| self.read(*t).is_ok_and(|d| d.layout == Layout::Melded))
+                {
+                    Some(t) => todo.push(t),
+                    None => return Err(format!("{} melds into {t:?}, which is not known", entry.key)),
+                }
+            }
             if text.contains("Venture {") || text.contains("Initiative") {
                 todo.extend(self.dungeons.iter().rev());
             }

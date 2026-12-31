@@ -58,6 +58,10 @@ pub struct CardView {
     /// The doors of a Room on the battlefield.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub doors: Vec<DoorView>,
+    /// What is under it, from the top to the bottom, if other creatures merged
+    /// with it (rule 731).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub under: Vec<CardId>,
 }
 
 /// One half of a Room (rule 709.5). Only an unlocked one does something.
@@ -251,6 +255,11 @@ impl Game {
         if now.controller != controller {
             Arc::make_mut(&mut now).controller = controller;
         }
+        let mut text = if o.note.is_empty() { &def.text } else { &o.note }.clone();
+        for card in o.below().filter(|c| !c.is_built_in() && o.face_down.is_none()) {
+            let card = self.db.card(card);
+            text = format!("{text} From {} under it: {}", card.name, card.text);
+        }
         CardView {
             id,
             card: o.face(),
@@ -264,7 +273,7 @@ impl Game {
             damage: o.damage,
             counters: o.counters.clone(),
             attached_to: o.attached_to,
-            text: if o.note.is_empty() { &def.text } else { &o.note }.clone(),
+            text,
             commander: o.commander.is_some() && self.knows(viewer, id),
             face_down: o.face_down,
             secret,
@@ -272,6 +281,7 @@ impl Game {
             chosen: o.choices().cloned(),
             exiled_by: o.exiled_by,
             doors: self.door_views(id),
+            under: o.below().collect(),
         }
     }
 

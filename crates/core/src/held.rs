@@ -28,7 +28,9 @@ impl Game {
             by: Some(ctx.source),
             ..Move::new(id, Zone::Exile)
         });
-        for (to, card) in from.into_iter().zip(new) {
+        // Only permanents have more cards than one.
+        let from = from.into_iter().chain(std::iter::repeat(Zone::Battlefield));
+        for (to, card) in from.zip(new) {
             if let Some(card) = card.filter(|id| self.objects[id].zone == Zone::Exile) {
                 let by = ctx.source;
                 self.held.push(Held { by, card, to });

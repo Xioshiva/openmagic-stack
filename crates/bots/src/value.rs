@@ -726,6 +726,7 @@ impl<'a> Eval<'a> {
             }
             Value::PowerOf(s) => sum(s, &|c| c.now.pow()),
             Value::ToughnessOf(s) => sum(s, &|c| c.now.tough()),
+            Value::TimesMutated(s) => sum(s, &|c| c.under.len() as i32),
             Value::ManaValueOf(s) => sum(s, &|c| c.now.mana_value as i32),
             Value::LifeOf(s) => of(s, &|p| p.life),
             Value::HandSizeOf(s) => of(s, &|p| p.hand_size as i32),
@@ -1290,6 +1291,7 @@ impl<'a> Eval<'a> {
                 2.5 * count(n) * each.sum::<f32>()
             }
             Effect::NewTargets(_) | Effect::ChangeTargets { .. } => 0.5,
+            Effect::ExchangeControl(_) => 1.0,
             Effect::ExileAfter(_) => 0.0,
             // Its targets are not known yet, so nothing can be worked out.
             Effect::WhenYouDo(_) => 1.5,

@@ -194,7 +194,7 @@ impl Table {
         self.submit(Choice::Pass);
     }
 
-    fn has_priority(&self) -> bool {
+    pub fn has_priority(&self) -> bool {
         self.game.decision().is_some_and(|d| d.kind == DecisionKind::Priority)
     }
 

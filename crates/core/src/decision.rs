@@ -160,6 +160,12 @@ pub enum DecisionKind {
     AttachTo {
         aura: ObjectId,
     },
+    /// Whether a mutating creature spell goes on top of the creature that it
+    /// merges with. It goes under it otherwise (rule 702.140c).
+    MergeOnTop {
+        spell: ObjectId,
+        with: ObjectId,
+    },
     /// "You may".
     May {
         source: ObjectId,

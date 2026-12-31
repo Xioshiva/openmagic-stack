@@ -38,11 +38,13 @@ it, so 35,000 cards load in about a tenth of a second.
 | `additional_costs` | A list of costs that always have to be paid |
 | `optional_costs`, `kicker` | See [Optional costs](#optional-costs) |
 | `ways`, `flashback` | See [Other ways to cast](#other-ways-to-cast) |
+| `cast_if` | A condition: "Cast this spell only during combat". It counts for every way to cast it |
 | `as_cast` | Conditions that the spell remembers from the moment it was cast. See [Other times](#other-times) |
 | `layout`, `faces` | See [Cards with several faces](#cards-with-several-faces) |
 | `enchant` | For Auras: a filter |
 | `abilities` | See below |
 | `token` | `true` for tokens; effects name them in `create_token` |
+| `melds`, `mana_value` | See [Cards that meld](#cards-that-meld) |
 | `text` | A description in your own words |
 
 ## Keywords
@@ -202,6 +204,26 @@ The card is the front. `faces` holds the others, each a definition with a name o
 A deck or a search uses the name of the front. In the messages of the engine, a card number with
 `2^28` added stands for the first of the other faces, twice that for the second (`CardId::side`).
 
+### Cards that meld
+
+What two cards become is a definition of its own, with `"token": true` because nobody can have it in a deck,
+`"layout": "melded"`, `"melds": ["Left Half", "Right Half"]` and the `mana_value` of both together. The effect
+`{"meld": {"what": SELECTOR, "into": "Whole Thing"}}` puts the two onto the battlefield as that one permanent, if they are
+these cards (with `"tapped": true` and `"attacking": true` if needed); others stay in exile. "Exile them, then meld them":
+
+```json
+{"pick": {"from": {"each": {"all": [{"named": "Left Half"}, {"owner": "you"}, {"controller": "you"}]}}}},
+{"exile": {"together": ["this", "last"]}},
+{"meld": {"what": "last", "into": "Whole Thing"}}
+```
+
+### Mutate
+
+The keyword `{"mutate": COST}` does everything by itself: the player says if the spell goes on top or under, and the
+permanent is what is on top, with the abilities of all of them. "Whenever this mutates" is
+`{"does": {"what": "this", "word": "mutates"}}`, and the value `{"times_mutated": SELECTOR}` counts how often it did.
+When a permanent of several cards leaves, its cards go to the same place, and what follows it finds all of them.
+
 ### Rooms
 
 On the battlefield a Room only has the name, the cost and the abilities of the doors that are unlocked (709.5). Casting
@@ -221,6 +243,8 @@ in the definition. What belongs to it:
 - `{"activated": {"cost": ["tap", {"mana": "{1}"}], "do": BODY, "sorcery_speed": false, "once_per_turn": false}}`.
   Loyalty abilities use the cost `{"loyalty": -2}`. More limits: `"if": CONDITION`, `"times_per_turn": 2`, `"only_once": true`.
   With `"from": "graveyard"` or `"hand"` it works there. `"cycling": true` marks landcycling and the like.
+  `"by": "each_player"` is "any player may activate this ability": whoever does is "you" in it. `"instant_speed": true`
+  is for a mana ability that can't be used while something is being paid for.
 - `{"triggered": {"when": TRIGGER, "if": CONDITION, "do": BODY}}`. "Whenever this blocks" is
   `{"blocks": FILTER}` and happens once. When "that creature" is the one on the other side, use
   `blocks_one` and `blocked_by`, which happen for each creature.
@@ -393,6 +417,7 @@ Examples:
 - `{"stays_tapped": SELECTOR}`: it doesn't untap during its controller's next untap step. `{"exert": SELECTOR}`: not
   during your next untap step, whoever controls it then. `{"rule": "doesnt_untap"}` is for every untap step,
   `{"rule": "may_stay_tapped"}` asks each time.
+- `{"rule": "loyalty_twice"}`: its loyalty abilities can be used twice each turn.
 - `{"modify": {"what": SELECTOR, "gives": [{"rule": "exiled_instead_of_dying"}]}}`: "if it would die this turn, exile it
   instead". `exiled_instead_of_leaving` is for "if it would leave the battlefield". `"damaged"` selects what the latest
   damage of the same spell or ability was dealt to.
@@ -531,8 +556,12 @@ the ability that says so.
 **Spells and abilities**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true, "except": [...]}}` puts
 copies on the stack, and `last` are the copies then. With `"aimed_at": SELECTOR` there is one copy for each of
 these that the spell could target, and that is its only target. `{"new_targets": SELECTOR}` lets you choose new targets,
-and `{"change_targets": {"of": SELECTOR, "to": SELECTOR, "only": KIND}}` changes them if possible: to these, or to
+and `{"change_targets": {"of": SELECTOR, "to": SELECTOR, "only": KIND}}` changes all of them, or none if that is
+impossible, and with `"one": true` only one of them: to these, or to
 something of this kind. A copy of a permanent spell becomes a token.
+
+**Exchanges**: `{"exchange_control": [SELECTOR, SELECTOR]}`, of permanents or spells, or `[{"target": 0}]` with both as its
+targets. What changed hands is `last`; that is nothing if the exchange is impossible.
 
 **Cards**: `{"copy_cards": {"what": SELECTOR, "count": 1}}` makes copies next to the cards, which can be cast while
 something resolves (`cast`, with `last`) and are gone afterwards.

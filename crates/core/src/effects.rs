@@ -10,6 +10,7 @@ use crate::damage::DamageSpec;
 use crate::decision::*;
 use crate::drawing::Applied;
 use crate::elsewhere::own_cost;
+use crate::entering::Asked;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
@@ -513,6 +514,10 @@ impl Look<'_> {
                 let all = all.filter(|a| a.player.is_some_and(|p| who.contains(&p)));
                 all.map(|a| if *total { a.amount as i32 } else { 1 }).sum()
             }
+            Value::TimesMutated(s) => {
+                let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                of.map(Object::times_mutated).sum()
+            }
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
@@ -701,18 +706,21 @@ impl Game {
         self.look()
             .objects(s, ctx)
             .into_iter()
-            .filter_map(|id| {
+            .flat_map(|id| {
                 if self.objects.contains_key(&id) {
-                    return Some(id);
+                    return vec![id];
                 }
                 let about_trigger = ctx.that == Some(id) || ctx.source == id;
                 // What was moved for the cost can be found, too (rule 400.7j).
                 let known = (ctx.follow && about_trigger) || ctx.paid.contains(&id);
-                let new = self.lki.get(&id).filter(|_| known)?.became?;
-                self.objects
-                    .get(&new)
-                    .filter(|o| o.zone != Zone::Hand && o.zone != Zone::Library)
-                    .map(|_| new)
+                let Some(was) = self.lki.get(&id).filter(|_| known) else {
+                    return vec![];
+                };
+                let public = |id: &ObjectId| {
+                    let o = self.objects.get(id);
+                    o.is_some_and(|o| o.zone != Zone::Hand && o.zone != Zone::Library)
+                };
+                was.became.iter().chain(&was.others).copied().filter(public).collect()
             })
             .collect()
     }
@@ -976,6 +984,15 @@ impl Game {
                 let counters = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
                 self.put_onto_battlefield(ids, who, tapped, counters, transformed.into(), attacks);
             }
+            Effect::Meld {
+                what,
+                into,
+                tapped,
+                attacking,
+            } => {
+                let attacks = self.what_it_attacks(&attacking, &ctx);
+                self.meld(self.live(&what, &ctx), &into, tapped, attacks, &ctx);
+            }
             Effect::Transform(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
                     // Day and night are the only things that turn these over
@@ -1192,7 +1209,7 @@ impl Game {
                 let items = self.look().objects(&s, &ctx);
                 self.agenda.extend(items.into_iter().map(ask));
             }
-            Effect::ChangeTargets { of, to, only } => {
+            Effect::ChangeTargets { of, to, only, one } => {
                 let look = self.look();
                 let items = look.objects(&of, &ctx);
                 let mut new = to.as_ref().map(|to| look.select(to, &ctx));
@@ -1201,9 +1218,11 @@ impl Game {
                     all.retain(|t| look.is_kind(&kind, *t, ctx.pov()));
                     new = Some(all);
                 }
-                let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, Change::Must(new.clone()), false));
+                let change = if one { Change::One(new) } else { Change::Must(new) };
+                let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, change.clone(), false));
                 self.agenda.extend(items.into_iter().map(ask));
             }
+            Effect::ExchangeControl(all) => self.exchange_control(&all, &ctx),
             Effect::Cast {
                 who,
                 what,
@@ -1871,6 +1890,11 @@ impl Game {
             return;
         }
         let gives = self.settled(gives, ctx);
+        if gives.contains(&Modification::GainControl) {
+            for id in &objects {
+                self.take_from_stack(*id, ctx.controller);
+            }
+        }
         // What does not change characteristics is also true for what matches later.
         let open = |g: &Modification| match g {
             Modification::Rule(_)
@@ -2187,6 +2211,9 @@ impl Game {
         let o = &self.objects[&id];
         if o.face_down.is_some() {
             return false;
+        }
+        if !o.made_of.is_empty() && self.db.card(o.true_face()).layout != Layout::Flip {
+            return self.turn_components(id);
         }
         let layout = |card: CardId| self.db.card(card.front()).layout;
         let now = o.true_face();
@@ -2539,6 +2566,12 @@ impl Game {
                 let Some(id) = picked.first().copied() else { return };
                 let copies = self.copy_of(id, except, false);
                 if let Some(a) = self.arrival(object) {
+                    // What it is now may be able to copy something again. The
+                    // extra is lost then (rules 707.5, 707.9e).
+                    if copies.is_some() {
+                        a.copied.push(id);
+                        a.asked = Asked::Nothing;
+                    }
                     a.with = (copies.is_some() && !with.is_empty()).then_some((with, id));
                     a.copies = copies;
                 }

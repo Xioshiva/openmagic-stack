@@ -214,6 +214,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::DoneTo(s)
         | Value::ExcessOn(s)
         | Value::ManaValueOf(s)
+        | Value::TimesMutated(s)
         | Value::LifeOf(s)
         | Value::HandSizeOf(s)
         | Value::PoisonOf(s) => sel_reads(s),

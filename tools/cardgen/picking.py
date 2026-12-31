@@ -203,13 +203,15 @@ def choices(t, c, may, **more):
         fail("choice", t)
     t = t.lower().strip()
     if c.pool["rest"]:
-        source = "rest"
+        # After digging, the cards that were found are to be had as well.
+        source = "dug" if c.pool.get("dug") and not c.pool.get("sure") else "rest"
     elif live(c):
         source = "last"
     else:
         fail("choice", t)
     random = t.endswith(" at random")
     t = re.sub(r" at random$", "", t)
+    t = re.sub(r"^any number of those (\w+ cards)$", r"any number of \1 from among them", t) if source == "dug" else t
     m = re.fullmatch(MANY + r"(?: of (?:them|those cards|the revealed cards|the cards))?", t)
     out = []
     if m and not (m["n"] in ("a", "an")):
@@ -333,7 +335,10 @@ def part(t, c, may, verb="put", first=True, who=None):
         if what.startswith("the chosen") and c.last != "chosen" or "revealed" in what and what != "the revealed card" and not live(c) and not c.pool.get("dug"):
             fail("unclear", t)
         if c.pool and c.pool.get("dug") and re.search("revealed|^the cards|^all of|^those cards|^them", what):
-            return moved(d or fail("choice", t), c, "dug") if c.pool["dug"] == 1 else fail("unclear", t)
+            # "Until they reveal four land cards, then puts those cards into their graveyard" is about all of them.
+            if c.pool["dug"] == 1 or "revealed" in what or d and d["zone"] == "graveyard":
+                return moved(d or fail("choice", t), c, "dug")
+            what = "those cards" if c.pool["dug"] != 1 and d and d[0].startswith(("onto", "into")) else fail("unclear", t)
         s = known("those cards" if re.search("revealed|chosen|^the card|^all of|^that|^those", what) else what, c)
         if s not in ("last", "picked") or d is None:
             fail("choice", t)
@@ -458,6 +463,13 @@ def p_put_it(m, c, p):
         fail("put", m[0])
     s = known(m[1], c)
     return [goes(s, d, c)]
+
+
+@fx.rule(r"put (it|that card) (onto the battlefield(?: tapped)?) or (into your hand)")
+def p_either(m, c, p):
+    s = known(m[1], c)
+    here, there = (moved(DEST.fullmatch(d.lower()), c, s) for d in (m[2], m[3]))
+    return [{"may": {"do": here, "otherwise": there}}]
 
 
 # ---- Discarding what was chosen ----

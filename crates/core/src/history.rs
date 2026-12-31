@@ -292,6 +292,14 @@ impl Game {
         if stopped(Restriction::CantActivate) || stopped(Restriction::CantActivateButMana) && !a.is_mana_ability() {
             return false;
         }
+        let owner = self.cache.get(&id).map_or(self.objects[&id].owner, |c| c.controller);
+        let by = match &a.by {
+            None => owner == p,
+            Some(who) => self.look().players(who, &crate::EffectCtx::new(id, owner)).contains(&p),
+        };
+        if !by {
+            return false;
+        }
         let pov = Pov::new(p, id);
         a.condition
             .as_ref()

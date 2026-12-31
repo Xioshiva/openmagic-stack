@@ -10,12 +10,14 @@ from picking import pick, whose
 from words import exact_noun
 
 
-@fx.rule(r"(?:" + PL + r" )?(reveal|exile)s? cards from the top of (?:your|their) library until (?:you|they|that player|he or she) \2s? (" + N + r"|x) (.*?\bcards?.*)")
+@fx.rule(r"(?:" + PL + r" )?(reveal|exile)s? cards from the top of (?:your|their) library until (?:you|they|that player|he or she) \2s? (" + N + r"|x|that many) (.*?\bcards?.*)")
 def d_until(m, c, p):
     who = player(m[1] or "you", c)
-    n = number(m[3])
-    if n is None or "each_" in str(who):
-        fail("until", m[0])
+    if m[3].lower() == "that many" and c.last == "moved" and not c.amount:
+        # "Exile all creatures you control, then reveal cards until you reveal that many creature cards."
+        n = {"count_sel": "last"}
+    else:
+        n = value(m[3], c)
     # "An artifact or creature card", "a Doctor card or a Vehicle card"
     parts = re.split(r",? or an? |, an? ", m[4].lower())
     e = {"until": words.any_of([exact_noun(x, "graveyard", c=c) for x in parts])}
