@@ -43,6 +43,7 @@ An update, for requests that worked:
   "view": {"turn": 1, "step": "precombat_main", "hand": [], "waiting_for": 0, "result": null},
   "decision": {
     "kind": "priority",
+    "question": "What do you do?",
     "options": [{"index": 0, "text": "Pass", "choice": "pass"}]
   },
   "can_take_back": false
@@ -51,11 +52,12 @@ An update, for requests that worked:
 
 (`view` is shortened here. It is the `PlayerView` of the core.)
 
-- `decision` is `null` unless this seat has to decide. `view.waiting_for` says who does.
+- `decision` is `null` unless this seat has to decide. `view.waiting_for` says who does. `question` says in plain English what is asked.
 - `events` are what happened since `seen`, for logs, animations and sound. Ids of
   cards in other players' hands and libraries are `null`.
 - `view.result` is set when the game is over.
-
+- Cards, `view.stack` and `view.announcing` have a `text` that says what they do. `known_as` of a face-down
+  card says what it really is, for players who may know.
 - `view.players[].command` holds the cards in the command zone, `commanders` how often each commander
   was cast and what combat damage it dealt to each player.
 - `view.may_play` lists cards that may be played from exile and other unusual places, and whether that is free.

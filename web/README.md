@@ -36,6 +36,8 @@ The engine enforces the rules, so you never move cards or count life yourself.
   the end of the opponent's turn, and when the opponent uses something you can
   answer. Choose "at every step" to test the timing rules.
 - Turn off **Pay mana for me** to tap lands yourself.
+- **AI agent** as the bot lets a language model play. It needs a small program on your
+  computer, see [its README](../addons/agent/README.md).
 - **Save record** saves a file that replays the game. Attach it to a bug report. Inside
   another app's preview it shows the record to copy instead.
 
@@ -46,6 +48,7 @@ The engine enforces the rules, so you never move cards or count life yourself.
 | `game.js` | Runs a game: messages, bots, when to ask the player. Knows nothing about the page |
 | `view.js`, `icons.js`, `style.css` | Draw the game. Replace these for your own graphics |
 | `main.js` | Start screen, and connects the parts |
+| `players.js` | Lists players from outside the engine, such as the AI agent. Can be left out |
 | `packs/` | The cards and decks to choose from. Each pack can be taken out, see [its README](packs/README.md) |
 | `pictures.js` | Looks up card pictures on Scryfall for packs that ask for them |
 | `test.mjs` | Plays whole games through `game.js`: `node web/test.mjs` |

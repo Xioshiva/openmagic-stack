@@ -24,4 +24,8 @@ jobs:
           node crates/wasm/smoke-test.cjs
           PATH="$RUNNER_TEMP/$name:$PATH" crates/wasm/build.sh web
           node web/test.mjs
+      - name: Play games with a stand-in for an AI agent
+        run: |
+          npm ci --prefix addons/agent
+          node addons/agent/test.mjs
       - run: cargo run --release -p rules-cli -- 200

@@ -107,5 +107,46 @@ assert.equal(autoChoice(state('upkeep'), settings, upkeep), undefined)
 assert.equal(autoChoice(state('draw'), settings, upkeep).choice, 'pass')
 assert.equal(autoChoice(state('precombat_main'), settings, upkeep), undefined)
 
+// Players from outside the engine. Whatever they do, the game goes on.
+{
+  engine.useCards()
+  const deck = JSON.parse(engine.parseDeck('30 Forest\n30 Timber Bear'))
+  const setup = { format: 'open', seed: 1, seats: ['Ann', 'Ben'].map(name => ({ name, deck, bot: 'rules' })) }
+  const late = update => new Promise(done => setTimeout(done, 1, { option: update.decision.options.length - 1, why: 'I like it' }))
+  const answers = {
+    late, bad: async () => ({ option: 9999 }), worse: async () => ({ option: -1 }), nothing: async () => null,
+    throws: () => { throw new Error('no idea') }, fails: async () => ({ option: null, problem: 'Too hard.' }),
+  }
+  const game = async (choose, settings = {}) => {
+    const table = new Table(engine, setup, { delay: 0, ...settings }, () => {}, { 1: { choose } })
+    await table.run()
+    assert(table.state.view.result)
+    assert.equal(table.thinking, null)
+    return table
+  }
+  const logs = {}
+  for (const [name, choose] of Object.entries(answers)) logs[name] = (await game(choose)).log
+  assert(logs.throws.some(l => l.startsWith('Ben did not decide, so the rules bot does. no idea')))
+  assert(logs.fails.some(l => l.includes('Too hard.')))
+  assert(!logs.late.some(l => l.includes('I like it')))
+  assert((await game(late, { reasons: true })).log.includes('Ben thinks: I like it'))
+
+  // The page says who it waits for, and leaving does not wait for the answer.
+  let answer
+  let stopped = false
+  let drawn = () => {}
+  const guest = { choose: () => new Promise(done => { answer = done }), close: () => { stopped = true } }
+  const table = new Table(engine, setup, { delay: 0 }, t => { if (t.thinking === 1) drawn() }, { 1: guest })
+  const slow = new Promise(done => { drawn = done })
+  const end = table.run()
+  await slow
+  const before = table.game.record()
+  table.close()
+  answer({ option: 0 })
+  await end
+  assert(stopped)
+  assert.equal(table.game.record(), before)
+}
+
 assert(attacks > 10)
 console.log(`ok: ${asked} choices`)

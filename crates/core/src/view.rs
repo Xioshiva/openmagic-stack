@@ -42,6 +42,10 @@ pub struct CardView {
     /// What a face-down card really is, if the viewer may look at it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret: Option<CardId>,
+    /// The same as text, with its name, cost and rules, for players without
+    /// the card definitions.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub known_as: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -64,6 +68,8 @@ pub struct StackView {
     pub source: ObjectId,
     /// The card, for spells.
     pub card: Option<CardId>,
+    /// What the card says that it is or comes from.
+    pub text: String,
     pub targets: Vec<Target>,
     pub x: u32,
     /// How it was cast: which way, optional costs and so on.
@@ -81,6 +87,8 @@ pub struct Announcement {
     pub name: String,
     /// The card, for spells.
     pub card: Option<CardId>,
+    /// What the card says that it is or comes from.
+    pub text: String,
     pub triggered: bool,
     /// All targets, modes and effects as printed.
     pub body: Body,
@@ -186,6 +194,12 @@ impl Game {
     fn card_view(&self, id: ObjectId, viewer: PlayerId) -> CardView {
         let o = &self.objects[&id];
         let def = self.db.card(o.face());
+        let secret = (o.face_down.is_some() && self.knows(viewer, id)).then(|| o.true_face());
+        let known_as = secret.map(|card| {
+            let real = self.db.card(card);
+            let cost = real.cost.as_ref().map(|c| format!(" {c}")).unwrap_or_default();
+            format!("{}{cost}: {}", real.name, real.text)
+        });
         let mut now = self.look().shared_chars(id).unwrap();
         let controller = self.look().controller(id).unwrap();
         if now.controller != controller {
@@ -207,7 +221,8 @@ impl Game {
             text: def.text.clone(),
             commander: o.commander.is_some(),
             face_down: o.face_down,
-            secret: (o.face_down.is_some() && self.knows(viewer, id)).then(|| o.true_face()),
+            secret,
+            known_as: known_as.unwrap_or_default(),
         }
     }
 
@@ -298,6 +313,7 @@ impl Game {
                     controller: i.controller,
                     source: i.source,
                     card: self.objects.get(&i.id).filter(|_| i.is_spell()).map(|o| o.face()),
+                    text: self.text(i.source),
                     targets: i.targets().collect(),
                     x: i.ctx.x,
                     cast: i.ctx.cast.clone(),
@@ -346,6 +362,12 @@ impl Game {
             Some(i) => format!("ability of {}", self.name(i.source)),
             None => "something".into(),
         }
+    }
+
+    /// What the card says, also shortly after it is gone.
+    pub(crate) fn text(&self, id: ObjectId) -> String {
+        let object = self.look().object(id);
+        object.map_or(String::new(), |o| self.db.card(o.face()).text.clone())
     }
 
     fn card_name(&self, id: CardId) -> &str {

@@ -745,7 +745,7 @@ export class View {
       return h('div.prompt.over', {}, text(message), h('div.buttons', {}, h('button.main', { onclick: this.onLeave }, 'New game')))
     }
     if (!table.myTurnToChoose) {
-      return h('div.prompt', {}, text(view.waiting_for === null ? '…' : `${names[view.waiting_for]} is playing…`))
+      return h('div.prompt', {}, text(view.waiting_for === null ? '…' : `${names[view.waiting_for]} is ${table.thinking === null ? 'playing' : 'thinking'}…`))
     }
 
     const [kind] = kindOf(this.state.decision)
@@ -834,6 +834,9 @@ export class View {
         h('label', {}, 'Speed ', h('select', { onchange: e => { settings.delay = Number(e.target.value) } },
           option('900', 'slow', settings.delay), option('400', 'normal', settings.delay), option('0', 'instant', settings.delay))),
         h('label', {}, h('input', { type: 'checkbox', checked: settings.autoPay, onchange: e => { settings.autoPay = e.target.checked; changed() } }), ' Pay mana for me'),
+        Object.keys(this.table.guests).length
+          ? h('label', {}, h('input', { type: 'checkbox', checked: settings.reasons, onchange: e => { settings.reasons = e.target.checked } }), ' Show what the AI thinks')
+          : null,
         h('button.quiet', { onclick: this.onSave, title: 'A file that replays this game, for bug reports' }, 'Save record'),
         this.looks.credit ? h('p.small', {}, this.looks.credit) : null),
       leave ? h('button.quiet', { onclick: this.onLeave }, 'Leave') : h('button.quiet', { onclick: () => this.table.concede() }, 'Concede'))
