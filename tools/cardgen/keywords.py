@@ -180,7 +180,7 @@ def x_with_cost(self, m, d):
 
 @expanded(r"equip (?!\{)([a-z ,]+?) (" + MANA + ")")
 def x_equip_only(self, m, d):
-    f = all_of([exact_noun(re.sub(r" creature$", "", m[1]) + " creature" if m[1] != "commander" else "commander"), {"controller": "you"}])
+    f = all_of([exact_noun(re.sub(r" creature$", "", m[1]) + " creature" if m[1] not in ("commander", "planeswalker") else m[1]), {"controller": "you"}])
     attach(d, [{"mana": check_mana(m[2].upper())}], f)
 
 
@@ -216,6 +216,11 @@ def x_two_kickers(self, m, d):
         option(d, "kicker " + c, check_mana(c))
 
 
+@expanded(r"escalate" + COST)
+def x_escalate(self, m, d):
+    self.escalate = cost_of(m)
+
+
 @expanded(r"multikicker" + COST)
 def x_multikicker(self, m, d):
     option(d, "kicker", cost_of(m), True)
@@ -223,7 +228,7 @@ def x_multikicker(self, m, d):
 
 @expanded(r"~ escapes with (\w+) \+1/\+1 counters? on it")
 def x_escapes_with(self, m, d):
-    ability(d, {"enters_with": {"counters": [["+1/+1", number(m[1])]], "if": {"cast_as": "escape"}}})
+    ability(d, {"enters_with": {"counters": [["+1/+1", number(m[1])]], "if": {"all": [{"cast_as": "escape"}, "was_cast"]}}})
 
 
 @expanded(r"overload" + COST)

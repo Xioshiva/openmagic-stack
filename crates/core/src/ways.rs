@@ -172,7 +172,12 @@ fn spell_body(def: &CardDef) -> Body {
             targets: vec![TargetSpec::one(TargetKind::Permanent(f.clone()))],
             ..Body::default()
         },
-        _ => Body::default(),
+        _ => Body {
+            targets: (def.enchant_player.into_iter())
+                .map(|who| TargetSpec::one(TargetKind::Player(who)))
+                .collect(),
+            ..Body::default()
+        },
     }
 }
 

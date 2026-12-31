@@ -139,7 +139,6 @@ fn twice_upon_a_time() {
 /// "Is also a Cleric, Rogue, Warrior, and Wizard" and "is every creature type" work in all
 /// zones (rules 604.3, 205.3, and rulings): in the hand, in the graveyard and as a spell.
 #[test]
-#[ignore = "card: they have only their printed types outside of the battlefield"]
 fn types_everywhere() {
     for name in ["Veteran Adventurer", "Stonework Packbeast", "Mistform Ultimus"] {
         let mut s = real(&[name]).field(A, &lands_and(&[name])).hand(A, &[name]);

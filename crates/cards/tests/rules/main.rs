@@ -3,18 +3,23 @@
 #![cfg(feature = "magic")]
 
 mod aiming;
+mod as_it_is;
 mod asking;
 mod asking_more;
 mod battles;
 mod battles_more;
 mod changes;
+mod chosen;
 mod commander;
 mod copying;
 mod copying_more;
+mod curses;
 mod drawing;
 mod drawing_more;
 mod elsewhere;
+mod fights;
 mod given;
+mod happenings;
 mod having;
 mod hidden;
 mod hidden_more;
@@ -22,6 +27,7 @@ mod jailer;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;
+mod levels;
 mod merged_more;
 mod merging;
 mod permissions;
@@ -42,4 +48,5 @@ mod table;
 mod this_way;
 mod turned_over;
 mod waiting;
+mod when_you_do;
 mod wordings;

@@ -37,6 +37,7 @@ impl Look<'_> {
             AttackOf::Player(s) => AttackOf::Player(these(s)),
             AttackOf::Near(s) => AttackOf::Near(these(s)),
             AttackOf::Like(s) => AttackOf::Like(these(s)),
+            AttackOf::Blocking(s) => AttackOf::Blocking(these(s)),
         };
         match rule {
             CombatRule::MustAttack(a) => CombatRule::MustAttack(of(a)),

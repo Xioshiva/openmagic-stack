@@ -35,6 +35,12 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `becomes.py`, `tokens.py` | "a 3/3 blue Frog creature with flying", tokens |
 | `keywords.py` | keyword abilities and keywords that are costs |
 | `statics.py` | abilities that work all the time |
+| `levels.py` | Classes, "LEVEL 2-6", "7+ \|", "To solve", "∞" |
+| `curses.py` | Auras on players: "enchanted player", "whenever a creature attacks enchanted player" |
+| `events.py` | "whenever ...", one thing after the other: countered, milled, tapped, attached, attacks with two creatures |
+| `pairs.py` | "target creature you control fights target creature you don't control": two different targets in one sentence |
+| `friends.py` | "for each player, choose friend or foe" |
+| `spread.py` | counters on several things, "the top or bottom", "third from the top", "in any order" |
 | `phasing.py` | Phasing in and out |
 | `trading.py` | Exchanging control, "change the target" |
 | `windows.py` | When something may be cast or activated, and by whom; parties |
@@ -45,7 +51,7 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `sums.py` | "7 minus the number of ...", "the difference", "their total power", counters of any kind |
 | `aiming.py` | "becomes the target of a spell or ability", "that spell or ability" |
 | `often.py` | wordings of often played cards that fit nowhere else: "untap up to three lands", "you may draw a card unless that player pays {1}", "enter untapped" |
-| `chosen.py` | "choose a creature type", "the chosen color", "for as long as ..." |
+| `chosen.py` | "choose a creature type", "the chosen color", "odd or even", "for as long as ..." |
 | `chance.py` | coins and dice, with the tables below "roll a d20" |
 | `counters.py` | energy and other counters on players, proliferate, moving and dividing counters |
 | `players.py` | what players can and can't do, hand sizes, life totals, emblems, extra and skipped turns and steps, "until ~ leaves the battlefield", cards exiled with ~, abilities that work in the graveyard |

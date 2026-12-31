@@ -54,6 +54,9 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         | LoseNamed(_)
         | CantHave(_)
         | AddAbility(_)
+        | LoseThisAbility
+        | LoseAbility(_)
+        | Enchants(_)
         | AddAbilitiesOf { .. }
         | AddKeywordsOf { .. }
         | LoseAllAbilities => Layer::Ability,
@@ -62,7 +65,7 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
         Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_) | SaddlePower(_)
-        | EntersWith(_) => Layer::Rules,
+        | CantBeTargetOf(_) | EntersWith(_) => Layer::Rules,
         Mark(_) => Layer::Marks,
     }
 }
@@ -90,6 +93,7 @@ fn changes(m: &Modification) -> u8 {
         AddKeyword(_) | RemoveKeyword(_) | LoseNamed(_) | CantHave(_) => about::KEYWORDS | about::GIVEN,
         AddKeywordsOf { .. } => about::KEYWORDS | about::GIVEN,
         AddAbility(_) | AddAbilitiesOf { .. } => about::GIVEN,
+        LoseAbility(_) => about::ABILITIES | about::GIVEN,
         _ => match layer_of(m) {
             Layer::Control => about::CONTROL,
             Layer::Type => about::TYPES,
@@ -112,6 +116,7 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::OwnedBy(s)
         | Filter::Blocks(s)
         | Filter::BlockedBy(s)
+        | Filter::BandedWith(s)
         | Filter::AttackingPlayer(s)
         | Filter::AttackingNear(s)
         | Filter::ProtectedBy(s)
@@ -121,6 +126,12 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
             about::POWER | about::TYPES | value_reads(v)
         }
+        Filter::MoreToughnessThanPower
+        | Filter::MoreThanBasePower
+        | Filter::BasePower(_)
+        | Filter::Odd(_)
+        | Filter::OddAsChosen(_)
+        | Filter::BaseToughness(_) => about::POWER | about::TYPES,
         Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => value_reads(v),
         Filter::All(v) | Filter::AnyOf(v) => v.iter().fold(0, |r, f| r | filter_reads(f)),
         Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) | Filter::Keeps(f) => filter_reads(f),
@@ -194,7 +205,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::TopCards { who, count } => sel_reads(who) | value_reads(count),
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
-        Sel::OwnerOf(s) | Sel::Defending(s) | Sel::TargetsOf(s) => sel_reads(s),
+        Sel::OwnerOf(s) | Sel::Defending(s) | Sel::AttackedBy(s) | Sel::TargetsOf(s) => sel_reads(s),
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
         Sel::Together(all) => all.iter().fold(0, |r, s| r | sel_reads(s)),
         Sel::PlayersWho(s, c) => sel_reads(s) | condition_reads(c),
@@ -214,6 +225,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Giver
         | Sel::Aimed
         | Sel::ChosenPlayer
+        | Sel::EnchantedPlayer
         | Sel::Picked
         | Sel::These(_)
         | Sel::Rest
@@ -245,7 +257,9 @@ fn value_reads(v: &Value) -> u8 {
         | Value::Greatest { of, what }
         | Value::Least { of, what } => quality_reads(*what) | sel_reads(of),
         Value::HappenedTo { who, .. } => about::CONTROL | sel_reads(who),
-        Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
+        Value::PowerOf(s) | Value::ToughnessOf(s) | Value::BasePowerOf(s) | Value::BaseToughnessOf(s) => {
+            about::POWER | sel_reads(s)
+        }
         Value::CountersOn { on, .. } => sel_reads(on),
         Value::ManaSpentOn(s) | Value::SpentOf { on: Some(s), .. } => sel_reads(s),
         Value::UnlockedDoors(f) => filter_reads(f),
@@ -283,6 +297,7 @@ fn condition_reads(c: &Condition) -> u8 {
     match c {
         Condition::AtLeast(a, b) => value_reads(a) | value_reads(b),
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
+        Condition::AreAmong(a, b) => sel_reads(a) | sel_reads(b),
         Condition::YourTurn => about::CONTROL,
         Condition::TurnOf(s) => sel_reads(s),
         Condition::CameSinceUpkeep(s) => about::CONTROL | sel_reads(s),
@@ -437,7 +452,10 @@ pub(crate) fn is_defining(s: &Static) -> bool {
     let defines = |m: &Modification| {
         matches!(
             m,
-            Modification::DefinePt(..) | Modification::SetColors(_) | Modification::EveryCreatureType
+            Modification::DefinePt(..)
+                | Modification::SetColors(_)
+                | Modification::EveryCreatureType
+                | Modification::AddSubtype(_)
         )
     };
     s.zones.is_empty() && s.affects == Filter::This && s.condition.is_none() && s.gives.iter().all(defines)
@@ -504,6 +522,18 @@ impl Work<'_> {
         }
         if layer == Layer::Type {
             self.basic_land_abilities();
+            self.sizes_of_new_creatures();
+        }
+    }
+
+    /// What becomes a creature and is not told how large it is, is 0/0.
+    fn sizes_of_new_creatures(&mut self) {
+        let sizeless = |c: &&mut Arc<Characteristics>| c.is_creature() && (c.power.is_none() || c.toughness.is_none());
+        for c in self.m.values_mut().filter(sizeless) {
+            let c = Arc::make_mut(c);
+            c.power.get_or_insert(0);
+            c.toughness.get_or_insert(0);
+            (c.base_power, c.base_toughness) = (c.power, c.toughness);
         }
     }
 
@@ -843,6 +873,10 @@ impl Work<'_> {
                 if let (Modification::Combat(rule), Some(source)) = (g, pov.source) {
                     c.take_duty(rule, pov.you, source);
                 }
+                if let (Modification::CantBeTargetOf(rule), Some(source)) = (g, pov.source) {
+                    let (rule, you) = (rule.clone(), pov.you);
+                    c.untargetable.push(Ban { rule, you, source });
+                }
                 if let (Modification::AddAbility(_), Some(giver)) = (g, giver) {
                     c.given.push((c.abilities.len() - 1, giver));
                 }
@@ -899,9 +933,9 @@ impl Characteristics {
         match m {
             _ if !self.takes(m) => {}
             // `settled_choice` has made something else of them.
-            ThisAbility | Become(_) | Chosen(_) | AddAbilitiesOf { .. } | AddKeywordsOf { .. } => {}
+            ThisAbility | LoseThisAbility | Become(_) | Chosen(_) | AddAbilitiesOf { .. } | AddKeywordsOf { .. } => {}
             // It needs to know what says so: see `take_duty`.
-            Combat(_) => {}
+            Combat(_) | CantBeTargetOf(_) => {}
             SetName(name) => self.name = name.clone(),
             NoManaCost => self.mana_value = 0,
             GainControl => self.controller = you,
@@ -963,6 +997,14 @@ impl Characteristics {
                 }
             }
             AddAbility(a) => self.abilities.push(a.clone()),
+            LoseAbility(a) => {
+                if let Some(at) = self.abilities.iter().position(|x| x == a) {
+                    self.abilities.remove(at);
+                    self.given.retain(|(i, _)| *i != at);
+                    self.given.iter_mut().for_each(|(i, _)| *i -= usize::from(*i > at));
+                }
+            }
+            Enchants(f) => self.enchant = Some(f.clone()),
             LoseAllAbilities => {
                 self.keywords.clear();
                 self.abilities.clear();
@@ -971,6 +1013,7 @@ impl Characteristics {
             DefinePt(..) | SetPt(..) => {
                 self.power = p.or(self.power);
                 self.toughness = t.or(self.toughness);
+                (self.base_power, self.base_toughness) = (self.power, self.toughness);
             }
             AddPt(..) => {
                 self.power = self.power.map(|x| x + p.unwrap_or(0));
@@ -994,7 +1037,12 @@ impl Characteristics {
 
     fn lose_keyword(&mut self, k: &Keyword) {
         // Rule 702.11g: "hexproof from" something goes as well.
-        let also = |x: &Keyword| *k == Keyword::Hexproof && matches!(x, Keyword::HexproofFrom(_));
+        // Nor does it band with others without banding (rule 702.22b).
+        let also = |x: &Keyword| match x {
+            Keyword::HexproofFrom(_) => *k == Keyword::Hexproof,
+            Keyword::BandsWithOther(_) => *k == Keyword::Banding,
+            _ => false,
+        };
         self.keywords.retain(|x| x != k && !also(x));
         for a in keyword_abilities(k) {
             for (i, _) in &mut self.given {

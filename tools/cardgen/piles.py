@@ -25,6 +25,20 @@ def tidy(t):
                r"\1\2 \4 \3", t, flags=re.I)
     # "At the beginning of your next upkeep, pay {2}{B}. If you don't, you lose the game."
     t = re.sub(r"\b(at the beginning of your next upkeep, )pay ([^ .]+)\. if you don't, ([^.]+)(?=\.|$)", r"\1\3 unless you pay \2", t, flags=re.I)
+    # "... a creature of their choice. ... Then repeat this process for an enchantment and a planeswalker."
+    m = re.fullmatch(r"(.+? )(an? \w+)( .+?\.) Then repeat this process for (an? \w+) and (an? \w+)\.", t)
+    if m:
+        t = " ".join(m[1] + x + m[3] for x in (m[2], m[4], m[5]))
+    # "It's a Zombie in addition to its other types."
+    t = re.sub(r"\b(?:It's|Each of those (?:creatures|permanents|cards) is|Each of them is) (?=an? [^.\"]+? in addition to its other )", "It is ", t)
+    t = re.sub(r"\bit's (?=an? [^.\"]+? in addition to its other )", "it is ", t)
+    t = re.sub(r"\bThey're (?=(?:an? )?[^.\"]+? in addition to their other )", "They are ", t)
+    # "If it's a land card, ... If it's a nonland card, ..."
+    t = re.sub(r"\b(If (?:it|that card)(?:'s| is) an? (non)?(\w+) card, [^.\"]+\.) If (?:it|that card)(?:'s| is) an? (non)?\3 card, ",
+               lambda m: m[1] + " If that is not so, " if bool(m[2]) != bool(m[4]) else m[0], t)
+    # "Shuffle your library, then exile the top card."
+    t = re.sub(r"\b(shuffle your library, then (?:exile|reveal) the top (?:\w+ )?cards?)(?=$|[.,])", r"\1 of your library", t, flags=re.I)
+    t = re.sub(r"\b(shuffle your library, then (?:exile|reveal) cards from the top of) it\b", r"\1 your library", t, flags=re.I)
     # "Each player returns all creature cards from their graveyard to the battlefield."
     return re.sub(r"\beach (player|opponent) (return|exile|put)s (all [^.,]+? (?:from|in)) their (graveyard|hand)\b(?!, then)", r"\2 \3 each \1's \4", t, flags=re.I)
 

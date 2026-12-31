@@ -177,6 +177,7 @@ impl RuleBot {
                     SpecialAction::Foretell => (0.8, When::AfterCombat),
                     SpecialAction::Plot => (0.5 * e.card(def), When::AfterCombat),
                     SpecialAction::Suspend => (0.6 * e.card(def), When::AfterCombat),
+                    SpecialAction::EndEffect => (-0.1, When::AfterCombat),
                     SpecialAction::Unlock(door) => {
                         let half = e.db.card(card.card.front().on_side(*door as u8 + 1));
                         (e.card(half), When::Early)
@@ -211,6 +212,11 @@ impl RuleBot {
         let mut plan = match (&def.enchant, def.spell.is_some() || !w.body.effects.is_empty()) {
             (_, true) => self.plan(&e, &w.body, &w.mana, &def.optional_costs, mana),
             (Some(what), _) => aura_plan(&e, &def, what),
+            _ if def.enchant_player.is_some() => Plan {
+                value: e.card(&def),
+                targets: vec![cursed(&e, &def).map(Target::Player).into_iter().collect()],
+                ..Plan::default()
+            },
             _ => {
                 let mut value = e.card(&def);
                 if leaves_again(&def, &w.by) {
@@ -317,13 +323,17 @@ impl RuleBot {
         modes.sort_by(|a, b| b.1.total_cmp(&a.1));
         let most = e.number(&body.choose).max(0) as usize;
         let least = body.at_least.as_ref().map_or(most, |v| e.number(v).max(0) as usize);
+        let worth = |m: usize| body.modes[m].worth as usize;
         if body.repeat {
-            modes = modes.iter().take(1).cycle().take(most).cloned().collect();
+            modes.sort_by(|a, b| (b.1 / worth(b.0) as f32).total_cmp(&(a.1 / worth(a.0) as f32)));
+            let again = |m| std::iter::repeat_n(m, most);
+            modes = modes.into_iter().flat_map(again).collect();
         }
-        let mut chosen = vec![];
+        let (mut chosen, mut so_far) = (vec![], 0);
         for m in modes {
             let price = body.modes[m.0].cost.as_ref().map_or(0, |c| c.mana().mana_value());
-            if chosen.len() < most && price <= left && (m.1 > 0.0 || chosen.len() < least) {
+            if so_far + worth(m.0) <= most && price <= left && (m.1 > 0.0 || chosen.len() < least) {
+                so_far += worth(m.0);
                 left -= price;
                 p.extra += price;
                 chosen.push(m);
@@ -710,6 +720,9 @@ impl Agent for RuleBot {
                         let side = if c.now.controller == e.you { 1.0 } else { -1.0 };
                         side * bonus.signum() * (1.0 + e.permanent(c))
                     }),
+                    Choice::Player(p) => (view.card(*aura))
+                        .and_then(|a| cursed(&e, e.db.card(a.card)))
+                        .map_or(0.0, |q| (q == *p).into()),
                     _ => 0.0,
                 })
             }
@@ -910,6 +923,21 @@ fn leaves_again(def: &CardDef, way: &str) -> bool {
             Ability::Triggered(t) => t.condition.as_ref() == Some(&this_way) && t.body.effects.iter().any(gone),
             _ => false,
         })
+}
+
+/// The player that an Aura like this is best attached to: the opponent with
+/// the most life, or this player if it only gives another step.
+fn cursed(e: &Eval, def: &CardDef) -> Option<PlayerId> {
+    let more = |b: &Body| {
+        b.effects
+            .iter()
+            .any(|x| matches!(x, Effect::ExtraPhases(_) | Effect::ExtraSteps { .. }))
+    };
+    let helps = |a: &Arc<Ability>| matches!(&**a, Ability::Triggered(t) if more(&t.body));
+    match def.enchant_player {
+        Some(Who::Any) if def.abilities.iter().any(helps) => Some(e.you),
+        _ => e.opponents().max_by_key(|p| p.life).map(|p| p.id),
+    }
 }
 
 fn aura_plan(e: &Eval, def: &CardDef, what: &Filter) -> Plan {

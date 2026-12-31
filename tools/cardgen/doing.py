@@ -160,6 +160,8 @@ def d_times(m, c, p):
     e = fx.one(m[1], c, p)
     if len(c.targets) != n:
         fail("repeat", m[0])
+    if c.it == "last":
+        c.it = c.moved = None  # That is only what came last, not all of them.
     return [{"repeat": {"times": value("x", c) if m[2][0].lower() == "x" else TIMES[m[2].lower()], "do": e}}]
 
 

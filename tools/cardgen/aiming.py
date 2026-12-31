@@ -5,9 +5,10 @@ import re
 
 import triggers
 from phrases import fail
+from statics import rule as static
 from triggers import event, subject
 from triggers import rule as trigger
-from words import all_of, exact_noun
+from words import COLORS, all_of, exact_noun
 
 SPELL = {"not": {"any_of": ["activated_ability", "triggered_ability"]}}
 ABILITY = {"any_of": ["activated_ability", "triggered_ability"]}
@@ -62,3 +63,53 @@ def e_either(m):
         if verb:
             out += triggers.plain(m[1] + " " + verb)
     return out
+
+
+# ---- What can't be a target ----
+
+OURS = {None: {}, " your opponents control": {"by": "opponent"}, " you control": {"by": "you"}}
+WHOSE = r"( your opponents control| you control)?"
+
+
+def spells(t, c):
+    """ "Blue or black spells", "abilities from artifact sources": the field `only`, and what they come from."""
+    m = re.fullmatch(r"(?:(.+) )?spells", t)
+    if m:
+        return "spells", exact_noun(m[1] + " spell", "stack", c=c) if m[1] else None
+    m = re.fullmatch(r"abilities(?: from (.+) sources)?", t)
+    if m and not re.search(r"\bsources?\b", m[1] or ""):
+        return "abilities", colored(m[1]) or exact_noun(m[1], c=c) if m[1] else None
+    fail("target", t)
+
+
+def colored(t):
+    m = re.fullmatch(r"(non)?(white|blue|black|red|green)", t)
+    f = {"color": COLORS[m[2]]} if m else None
+    return {"not": f} if m and m[1] else f
+
+
+def bans(t, c):
+    """Modifications for "can't be the target of ..."."""
+    out, whose = [], None
+    for x in reversed(re.split(r" or (?=abilities\b)", t)):
+        m = re.fullmatch(r"(.+?)" + WHOSE, x)
+        # "Spells or abilities your opponents control": both of them.
+        whose = m[2] or whose
+        only, f = spells(m[1], c)
+        out.insert(0, {"only": only, **({"from": f} if f else {}), **OURS[whose]})
+    if len(out) == 2 and {**out[0], "only": 0} == {**out[1], "only": 0}:
+        out = [{k: v for k, v in out[0].items() if k != "only"}]
+    return [{"cant_be_target_of": x} for x in out]
+
+
+@static(r"cards in graveyards can't be the targets of spells or abilities")
+def s_no_cards(m, c, p):
+    return [{"rules_for": {"who": "each_player", "rules": [{"cant_target": {"in_zone": "graveyard"}}]}}]
+
+
+@static(r"(\w+) on the battlefield and (\w+) cards in graveyards can't be the targets of spells or abilities your opponents control")
+def s_no_kind(m, c, p):
+    f = exact_noun(m[1], c=c)
+    if f != exact_noun(m[2], c=c):
+        fail("line", m[0])
+    return [{"rules_for": {"who": "each_opponent", "rules": [{"cant_target": all_of([f, {"any_of": ["on_battlefield", {"in_zone": "graveyard"}]}])}]}}]

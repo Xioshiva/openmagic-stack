@@ -90,9 +90,14 @@ impl Game {
                 continue;
             }
             match o.attached_to {
+                // It is no Aura any more (rule 704.5p).
+                None if o.on_player.is_some() && !aura => detach.push(id),
                 None if aura => {
-                    gone.push(id);
-                    continue;
+                    let on = |p| self.can_enchant_player(id, o.face(), c.controller, p);
+                    if !o.on_player.is_some_and(on) || c.is_creature() {
+                        gone.push(id);
+                        continue;
+                    }
                 }
                 Some(host) if aura && !c.is_creature() => {
                     if !self.can_enchant(id, c.controller, host) {
@@ -185,7 +190,7 @@ impl Game {
         let destroyed = self.regenerate(destroyed);
         let destroyed = self.armored(destroyed);
         for id in &destroyed {
-            self.events.push(Event::Destroyed { object: *id });
+            self.emit(Event::Destroyed { object: *id });
         }
         gone.extend(destroyed);
         if !finished.is_empty() {
@@ -210,8 +215,7 @@ impl Game {
             self.stop_bestowing(id);
         }
         for id in detach {
-            self.objects.get_mut(&id).unwrap().attached_to = None;
-            self.dirty = true;
+            self.unattach(id);
         }
         if !losers.is_empty() {
             self.lose(&losers);

@@ -199,6 +199,9 @@ pub enum DecisionKind {
         object: ObjectId,
         to: Zone,
     },
+    /// Which attackers attack as a band (rule 702.22). Options are
+    /// [`Choice::Band`] and [`Choice::Done`].
+    FormBands,
     /// Which player or planeswalker a creature that enters attacking attacks.
     AttackWhat {
         attacker: ObjectId,
@@ -275,6 +278,11 @@ pub enum Choice {
     Attack {
         attacker: ObjectId,
         defender: Target,
+    },
+    /// This attacker joins the band of the other one.
+    Band {
+        creature: ObjectId,
+        with: ObjectId,
     },
     Block {
         blocker: ObjectId,

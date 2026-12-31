@@ -15,6 +15,10 @@ impl Characteristics {
         self.is_creature() || self.is(CardType::Planeswalker) || self.is(CardType::Battle)
     }
 
+    pub(crate) fn can_be_attacked(&self) -> bool {
+        self.is(CardType::Planeswalker) || self.is(CardType::Battle)
+    }
+
     /// Battles neither attack nor block, even as creatures (rules 508.1a, 509.1a).
     pub(crate) fn can_fight(&self) -> bool {
         self.is_creature() && !self.is(CardType::Battle)
@@ -48,8 +52,9 @@ impl Game {
         let there = match a.defender {
             Target::Player(p) => !self.player(p).lost,
             Target::Object(id) => self.cache.get(&id).is_some_and(|c| {
-                let kind = c.is(CardType::Planeswalker) || c.is(CardType::Battle);
-                kind && Some(c.controller) == a.whose && self.defending_player(a.defender) == Some(a.defending)
+                c.can_be_attacked()
+                    && Some(c.controller) == a.whose
+                    && self.defending_player(a.defender) == Some(a.defending)
             }),
         };
         there.then_some(a.defender)

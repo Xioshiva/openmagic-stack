@@ -469,3 +469,19 @@ fn iroh_grand_lotus() {
     t.give_priority(A);
     assert!(!t.castable("Lightning Bolt"));
 }
+
+/// The damage of the first half has been dealt when the second one saves a creature, and it
+/// wears off while the creature is phased out (rule 514.2).
+#[test]
+fn gallifrey_falls_and_no_more() {
+    let falls = "Gallifrey Falls // No More";
+    let field = ["Grizzly Bears", "Craw Wurm"];
+    let mut t = duel((&field, &[falls]), (&["Serra Angel"], &[]));
+    let bears = t.target("Grizzly Bears");
+    t.cast_by_at(A, falls, "", &[bears]);
+    finish(&mut t);
+    assert!(!t.lives("Grizzly Bears") && !t.in_graveyard(A, "Grizzly Bears"));
+    assert!(t.in_exile("Serra Angel") && t.lives("Craw Wurm"));
+    t.go_to_turn(3, Step::PrecombatMain);
+    assert!(t.lives("Grizzly Bears"));
+}

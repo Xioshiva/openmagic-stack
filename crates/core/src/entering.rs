@@ -31,7 +31,7 @@ pub(crate) struct Arrival {
     pub controller: PlayerId,
     pub tapped: bool,
     pub side: u8,
-    pub attach: Option<ObjectId>,
+    pub attach: Option<Target>,
     pub copies: Option<Arc<Copied>>,
     pub chosen: Option<Arc<Chosen>>,
     /// On top of what its abilities say.
@@ -145,18 +145,19 @@ impl Game {
         &mut self,
         ids: Vec<ObjectId>,
         who: Option<PlayerId>,
-        host: Option<ObjectId>,
+        host: Option<Target>,
         how: &Arrival,
     ) {
         let arrival = |id: ObjectId| {
             let o = &self.objects[&id];
-            let (card, controller) = (o.card.on_side(0), who.unwrap_or(o.owner));
+            let (card, controller) = (o.card.on_side(how.side), who.unwrap_or(o.owner));
             let def = self.db.card(card);
             let holds = |h: ObjectId| self.cache[&h].is_creature() && !self.protected(h, id);
-            let aura = def.enchant.is_some();
-            let attach = host.filter(|h| match aura {
-                true => self.can_enchant_as(id, card, controller, *h),
-                false => def.subtypes.iter().any(|s| s == "Equipment") && holds(*h),
+            let aura = def.is_aura();
+            let attach = host.filter(|h| match (h, aura) {
+                (Target::Object(h), true) => self.can_enchant_as(id, card, controller, *h),
+                (Target::Player(p), _) => self.can_enchant_player(id, card, controller, *p),
+                (Target::Object(h), false) => def.subtypes.iter().any(|s| s == "Equipment") && holds(*h),
             });
             // An Aura that can't enchant it stays where it is (rule 303.4g).
             (def.is_permanent() && (attach.is_some() || !aura)).then(|| Arrival {
@@ -196,7 +197,7 @@ impl Game {
                         _ => a.stays = host == Host::Nowhere,
                     }
                     match host {
-                        Host::Ask(pick) => vec![Task::Pick(*pick)],
+                        Host::Ask(task) => vec![*task],
                         _ => vec![],
                     }
                 }
@@ -306,8 +307,18 @@ impl Game {
                 }
             }
         };
-        if a.attach.is_some() || a.instead.is_some() || self.db.card(card).enchant.is_none() {
+        if a.attach.is_some() || a.instead.is_some() || !self.db.card(card).is_aura() {
             return Host::Clear;
+        }
+        if self.db.card(card).enchant_player.is_some() {
+            let mut players = self.apnap();
+            players.retain(|p| self.can_enchant_player(a.object, card, a.controller, *p));
+            let options: Vec<Choice> = players.into_iter().map(Choice::Player).collect();
+            let aura = a.object;
+            return match options.is_empty() {
+                true => Host::Nowhere,
+                false => Host::Ask(Box::new(Task::EnchantPlayer { aura, options })),
+            };
         }
         let on = |t: &ObjectId| self.can_enchant_as(a.object, card, a.controller, *t);
         let from: Vec<ObjectId> = self.battlefield.iter().copied().filter(on).collect();
@@ -316,7 +327,20 @@ impl Game {
         }
         let then = PickThen::AttachTo { aura: a.object };
         let kind = DecisionKind::AttachTo { aura: a.object };
-        Host::Ask(Box::new(Pick::new(a.controller, kind, from, 1, 1, then)))
+        Host::Ask(Box::new(Task::Pick(Pick::new(a.controller, kind, from, 1, 1, then))))
+    }
+
+    pub(crate) fn enchant_player(&mut self, aura: ObjectId, options: Vec<Choice>, answer: Option<Choice>) {
+        let Some(a) = self.arrival(aura) else { return };
+        let only = || (options.len() == 1).then(|| options[0].clone());
+        match answer.or_else(only) {
+            Some(Choice::Player(p)) => a.attach = Some(Target::Player(p)),
+            _ => {
+                let player = a.controller;
+                let kind = DecisionKind::AttachTo { aura };
+                self.ask(player, kind, options.clone(), Task::EnchantPlayer { aura, options });
+            }
+        }
     }
 
     fn arrive(&mut self, e: Entering) {
@@ -327,6 +351,7 @@ impl Game {
                 self.objects.remove(&a.object);
             }
         }
+        let from = all.first().map_or(Zone::Command, |a| self.objects[&a.object].zone);
         let new = match all.first() {
             Some(a) if self.is_new_token(a.object) => self.tokens_arrive(&all),
             _ => {
@@ -372,7 +397,7 @@ impl Game {
         self.agenda.extend(attacking.into_iter().rev());
         if let Then::LandPlayed(player) = e.then {
             let there = new.into_iter().flatten();
-            there.for_each(|land| self.emit(Event::LandPlayed { player, land }));
+            there.for_each(|land| self.emit(Event::LandPlayed { player, land, from }));
         }
     }
 
@@ -495,7 +520,7 @@ impl Game {
                 }
                 made[o.group].push(Target::Object(id));
                 all.push(Arrival {
-                    attach,
+                    attach: attach.map(Target::Object),
                     tapped: o.tapped,
                     counters: o.counters.clone(),
                     attacks: o.attacks.clone(),
@@ -602,7 +627,7 @@ impl Game {
             let o = self.objects.get_mut(&a.object).unwrap();
             o.zone = Zone::Battlefield;
             o.tapped = a.tapped;
-            o.attached_to = a.attach;
+            (o.attached_to, o.on_player) = apart(a.attach);
             o.chosen = a.chosen.clone();
             if a.copies.is_some() {
                 o.copies = a.copies.clone();
@@ -642,9 +667,15 @@ impl Game {
             };
             self.collect_triggers(&entered, &now, false);
             self.collect_entered_counters(*id, &now);
+            self.collect_entered_attached(*id, &now);
         }
         made.into_iter().map(Some).collect()
     }
+}
+
+/// The permanent or the player that something is attached to.
+pub(crate) fn apart(host: Option<Target>) -> (Option<ObjectId>, Option<PlayerId>) {
+    (host.and_then(Target::object), host.and_then(Target::player))
 }
 
 #[derive(PartialEq)]
@@ -652,5 +683,5 @@ enum Host {
     /// Not an Aura, or it is settled.
     Clear,
     Nowhere,
-    Ask(Box<Pick>),
+    Ask(Box<Task>),
 }

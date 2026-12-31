@@ -36,7 +36,7 @@ def named(t):
             short = re.split(r", ", name)[0]
             at = line.index(m[0])
             before, rest = line[:at], line[at:].replace(name, hidden(name), 1)
-            own = re.compile(r"(?<![\w-])(?:" + re.escape(name) + "|" + re.escape(short) + r")(?![\w-])")
+            own = re.compile(r"(?<![\w-])(?<!creatures named )(?:" + re.escape(name) + "|" + re.escape(short) + r")(?![\w-])")
             # An ability inside the quotes can give another one: "Equipped creature has 'Sacrifice Rock: ...'".
             rest = re.sub(r'"[^"]*"', lambda q: own.sub("this token", re.sub(
                 r" '([^\"]+?)'(?=[ ,.\"])", lambda i: " '" + own.sub("that giver", i[1]) + "'", q[0])), rest)

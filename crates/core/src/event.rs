@@ -57,6 +57,12 @@ pub enum Event {
     LandPlayed {
         player: PlayerId,
         land: ObjectId,
+        from: Zone,
+    },
+    /// The card was put from the library into the graveyard by milling.
+    Milled {
+        player: PlayerId,
+        card: ObjectId,
     },
     Sacrificed {
         player: PlayerId,
@@ -293,6 +299,10 @@ pub enum Event {
         object: ObjectId,
         to: ObjectId,
     },
+    Unattached {
+        object: ObjectId,
+        from: ObjectId,
+    },
     /// After all of them were chosen, once for each combat.
     AttackersDeclared {
         player: PlayerId,
@@ -308,6 +318,9 @@ pub enum Event {
         attacker: ObjectId,
         /// Whether it is the only or first one for this blocker.
         first: bool,
+        /// It entered blocking, so it never "blocked" (rule 509.4).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        entered: bool,
     },
     BecameBlocked {
         attacker: ObjectId,

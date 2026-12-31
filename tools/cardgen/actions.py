@@ -5,7 +5,7 @@ import costs
 from becomes import described
 from conditions import condition
 from effects import PL, joined, then_, one, only_if, rule, shuffling
-from phrases import MANA, N, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
+from phrases import MANA, N, all_hit, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
 from theirs import own
 from tokens import token
 from words import COLORS, Unsupported, all_of, any_of, exact_noun, number
@@ -38,7 +38,7 @@ def a_damage(m, c, p):
     # "That player" can be somebody who is mentioned here.
     with own(c, rs[0]):
         v = value(m[3], c)
-    return [{"damage": {"amount": v, "to": r}} for r in rs]
+    return [{"damage": {"amount": v, "to": r}} for r in all_hit(rs)]
 
 
 # ---- Keyword actions ----
@@ -58,7 +58,12 @@ def a_monstrosity(m, c, p):
     return [{"if": {"is": {"not": {"matches": ["this", {"marked": "monstrous"}]}}, "then": then}}]
 
 
-@rule(r"suspect (it|~|that creature|target .+?|up to one target .+)")
+@rule(r"(.+?) (?:is|are|becomes?) no longer suspected")
+def a_not_suspected(m, c, p):
+    return [{"unmark": {"what": objects({"it's": "it", "they're": "they"}.get(m[1].lower(), m[1]), c), "word": "suspected"}}]
+
+
+@rule(r"suspect (it|~|that creature|enchanted creature|target .+?|up to one (?:other )?target .+)")
 def a_suspect(m, c, p):
     s = objects(m[1], c)
     return [modify(s, [{"mark": "suspected"}, {"add_keyword": "menace"},
@@ -235,7 +240,7 @@ def a_end_of_combat(m, c, p):
     n = len(c.targets)
     keep = c.it
     e = one(m[1], c, p)
-    if len(c.targets) != n:
+    if len(c.targets) != n and (n or len(c.targets) != 1):
         fail("later", m[0])
     c.it = keep
     return [{"later": {"when": {"step_begins": {"step": "end_combat", "whose": "any"}}, "do": e}}]

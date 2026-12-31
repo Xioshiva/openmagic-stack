@@ -80,11 +80,20 @@ pub(crate) struct Choosing {
     topic: Topic,
     options: Vec<Choice>,
     count: u32,
+    #[serde(default)]
+    or_more: bool,
     chosen: Chosen,
 }
 
 impl Game {
-    pub(crate) fn choose_something(&mut self, who: &Sel, what: ChooseWhat, count: u32, random: bool, ctx: &EffectCtx) {
+    pub(crate) fn choose_something(
+        &mut self,
+        who: &Sel,
+        what: ChooseWhat,
+        (count, or_more): (u32, bool),
+        random: bool,
+        ctx: &EffectCtx,
+    ) {
         let look = self.look();
         let Some(player) = look.players(who, ctx).first().copied() else {
             return;
@@ -97,13 +106,17 @@ impl Game {
                 let all = CREATURE.iter().map(|w| Choice::Word(w.to_string()));
                 (Topic::CreatureType, all.collect())
             }
-            ChooseWhat::CreatureTypes(w) => (Topic::CreatureType, words(w)),
-            ChooseWhat::BasicLandType => {
-                let all = BASIC_LAND_TYPES.iter().map(|(w, _)| Choice::Word(w.to_string()));
-                (Topic::LandType, all.collect())
+            ChooseWhat::CreatureTypeBut(w) => {
+                let all = CREATURE.iter().filter(|t| !w.iter().any(|w| w == *t));
+                (Topic::CreatureType, all.map(|w| Choice::Word(w.to_string())).collect())
             }
             ChooseWhat::LandType => {
                 let all = LAND.iter().map(|w| Choice::Word(w.to_string()));
+                (Topic::LandType, all.collect())
+            }
+            ChooseWhat::CreatureTypes(w) => (Topic::CreatureType, words(w)),
+            ChooseWhat::BasicLandType => {
+                let all = BASIC_LAND_TYPES.iter().map(|(w, _)| Choice::Word(w.to_string()));
                 (Topic::LandType, all.collect())
             }
             ChooseWhat::CardType(t) => {
@@ -122,7 +135,7 @@ impl Game {
             ChooseWhat::Word(w) => (Topic::Word, words(w)),
         };
         let count = count.min(options.len() as u32);
-        if count == 0 {
+        if options.is_empty() || count == 0 && !or_more {
             return;
         }
         let mut chosen = Chosen::default();
@@ -138,6 +151,7 @@ impl Game {
             topic,
             options,
             count: if random { 0 } else { count },
+            or_more,
             chosen,
         };
         self.agenda.push(Task::Choosing(choosing));
@@ -146,13 +160,14 @@ impl Game {
     pub(crate) fn go_on_choosing(&mut self, mut c: Choosing, answer: Option<Choice>) {
         if let Some(a) = answer {
             c.options.retain(|o| *o != a);
+            c.or_more &= a != Choice::Done;
             c.chosen.add(c.topic, a);
-            c.count -= 1;
+            c.count = c.count.saturating_sub(1);
         }
-        if c.count == 0 {
+        if c.count == 0 && !c.or_more || c.options.is_empty() {
             return self.keep_choice(&c);
         }
-        if c.options.len() == 1 {
+        if c.options.len() == 1 && c.count > 0 {
             let only = c.options[0].clone();
             return self.go_on_choosing(c, Some(only));
         }
@@ -160,7 +175,9 @@ impl Game {
             source: c.source,
             topic: c.topic,
         };
-        self.ask(c.player, kind, c.options.clone(), Task::Choosing(c));
+        let mut options = c.options.clone();
+        options.extend((c.count == 0).then_some(Choice::Done));
+        self.ask(c.player, kind, options, Task::Choosing(c));
     }
 
     /// The rest of the effect knows it, and so does the permanent.
@@ -213,6 +230,15 @@ impl Look<'_> {
         own.into_iter().chain(source)
     }
 
+    /// What an emblem has to know: "creatures of the chosen type".
+    pub(crate) fn choices_for(&self, pov: Pov) -> Option<Arc<Chosen>> {
+        let mut out = Chosen::default();
+        // The later choices are the first ones here.
+        let all: Vec<&Chosen> = self.chosen(pov).collect();
+        all.into_iter().rev().for_each(|c| out.update(c));
+        (out != Chosen::default()).then(|| Arc::new(out))
+    }
+
     pub(crate) fn chosen_players(&self, pov: Pov) -> Vec<PlayerId> {
         let mut all = self.chosen(pov).map(|c| &c.players);
         all.find(|p| !p.is_empty()).cloned().unwrap_or_default()
@@ -262,6 +288,9 @@ impl Look<'_> {
                 Filter::AnyOf(players.into_iter().map(Filter::ControlledByPlayer).collect())
             }
             Filter::Chosen(t) => self.chosen_filter(*t, pov),
+            Filter::OddAsChosen(of) if self.chose_word("odd", pov) => Filter::Odd(*of),
+            Filter::OddAsChosen(of) if self.chose_word("even", pov) => Filter::Not(Box::new(Filter::Odd(*of))),
+            Filter::OddAsChosen(_) => Filter::AnyOf(vec![]),
             Filter::Is(s) => {
                 let these = self.simple_objects(s, pov);
                 Filter::Is(Box::new(Sel::These(these.into_iter().map(Target::Object).collect())))
@@ -387,6 +416,10 @@ impl Look<'_> {
             Combat(CombatRule::Lures(f)) if chooses(f) => {
                 vec![Cow::Owned(Combat(CombatRule::Lures(self.settled_filter(f, pov))))]
             }
+            CantBeTargetOf(u) if chooses(&u.from) => {
+                let from = self.settled_filter(&u.from, pov);
+                vec![Cow::Owned(CantBeTargetOf(Untargetable { from, ..u.clone() }))]
+            }
             BlocksOnly(f) if chooses(f) => vec![Cow::Owned(BlocksOnly(self.settled_filter(f, pov)))],
             _ => vec![Cow::Borrowed(m)],
         }
@@ -434,7 +467,11 @@ fn depends(on: &SpendOn) -> bool {
 /// Whether protection from this is about what the effect that gives it sees.
 fn own_view(f: &Filter) -> bool {
     match f {
-        Filter::Chosen(_) | Filter::Keeps(_) | Filter::ControlledBy(_) | Filter::OutsideIdentity => true,
+        Filter::Chosen(_)
+        | Filter::OddAsChosen(_)
+        | Filter::Keeps(_)
+        | Filter::ControlledBy(_)
+        | Filter::OutsideIdentity => true,
         Filter::Shares {
             what: Quality::Color,
             with,
@@ -465,7 +502,7 @@ fn seen_from(f: &Filter, pov: Pov) -> Filter {
 /// Whether a filter asks for something chosen.
 fn chooses(f: &Filter) -> bool {
     match f {
-        Filter::Chosen(_) => true,
+        Filter::Chosen(_) | Filter::OddAsChosen(_) => true,
         Filter::All(v) | Filter::AnyOf(v) => v.iter().any(chooses),
         Filter::Not(f) => chooses(f),
         _ => false,

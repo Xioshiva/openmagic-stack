@@ -1,4 +1,5 @@
 """Turns the sentences of an effect into the engine's targets and effects."""
+import copy
 import json
 import re
 
@@ -6,7 +7,7 @@ import costs
 from becomes import described, still
 from conditions import condition
 from phrases import each as group_of
-from phrases import (KIND, MANA, N, PT, Ctx, begin, check_mana, count, counter_kind, fail, known, objects, player, recipient, signed,
+from phrases import (KIND, MANA, N, PT, Ctx, all_hit, begin, check_mana, count, counter_kind, fail, known, objects, player, recipient, signed,
                      target_phrase, times, value)
 from losing import CANT_HAVE, LOSES, cant_have, lost
 from samegroup import mention, settle
@@ -70,7 +71,7 @@ def r_damage(m, c, p):
         fail("unclear", m[0])
     if source == "host":
         c.it, c.moved = "host", None  # "enchanted creature deals 1 damage to its owner"
-    rs = recipient(to, c)
+    rs = all_hit(recipient(to, c))
     out = []
     for r in rs:
         e = {"amount": v, "to": r}
@@ -107,7 +108,7 @@ def r_damage_equal(m, c, p):
     src = None if m[0][0] == "~" else known("it", c)
     c.it = keep
     out = []
-    rs = recipient(m[2], c)
+    rs = all_hit(recipient(m[2], c))
     if any(isinstance(x, tuple) for x in rs):
         fail("damage", m[0])
     for r in rs:
@@ -123,7 +124,7 @@ def r_bite(m, c, p):
     a = objects(m[1], c)
     b = recipient(m[2].replace("another target", "another target"), c) if m[2].lower() != "itself" else [a]
     c.it = None
-    return [{"damage": {"amount": {"power_of": a}, "to": r, "from": a}} for r in b]
+    return [{"damage": {"amount": {"power_of": a}, "to": r, "from": a}} for r in all_hit(b)]
 
 
 def mover(effect):
@@ -249,24 +250,32 @@ def r_reanimate(m, c, p):
     return [{"put_onto_battlefield": e}]
 
 
-@rule(r"((?:return|put) .+ (?:to|onto) the battlefield(?: tapped)?(?: under (?:your|its owner's) control)?) attached to (.+)")
+HOST_PLAYER = re.compile(r"(?:target|that|enchanted) (?:player|opponent)|you")
+
+
+def one_host(low, c):
+    """What something is attached to: a permanent, or a player for an Aura like a Curse."""
+    return player(low, c) if HOST_PLAYER.fullmatch(low) else objects(low, c)
+
+
+@rule(r"((?:return|put) .+ (?:to|onto) the battlefield(?: tapped)?(?: transformed)?(?: under (?:your|its owner's) control)?) attached to (.+)")
 def r_onto_host(m, c, p):
     """ "Return ~ from your graveyard to the battlefield attached to that creature." """
     host, low = None, m[2].lower()
     if "target" not in low:
         was = c.save()
-        host = objects(low, c)
+        host = one_host(low, c)
         chose, c.picks = c.picks, []
         c.load(was)
     out = one(m[1], c, p)
     if host is None:
         was = c.save()
         c.it = c.moved = None
-        host, chose = objects(low, c), []
+        host, chose = one_host(low, c), []
         kept = list(c.targets)
         c.load(was)
         c.targets[:] = kept
-    if not aimed_at_object(host, c) or "put_onto_battlefield" not in out[-1] or "transformed" in out[-1]["put_onto_battlefield"]:
+    if not aimed_at_object(host, c) and not HOST_PLAYER.fullmatch(low) or "put_onto_battlefield" not in out[-1]:
         fail("attached to", m[0])
     if chose and re.search(r'"(?:last|picked|rest)"|"pick"', json.dumps(out)) or host == "last" and len(out) > 1:
         fail("attached to", m[0])
@@ -304,7 +313,7 @@ def r_tap(m, c, p):
     return [{m[1].lower(): objects(m[3], c)}]
 
 
-PL = (r"(you|each opponent|each player|each other player|target player|target opponent|that player|they|defending player|"
+PL = (r"(you|each opponent|each player|each other player|target player|target opponent|that player|they|defending player|enchanted player|that attacking player|each opponent attacking that player|"
       r"(?:its|that \w+'s|that \w+s|enchanted \w+'s|that spell or ability's) (?:controller|owner)|the exiled card's owner|the controller of [a-z ]+?|"
       r"each (?:other )?(?:player|opponent) who [^,.]+?)")
 
@@ -748,6 +757,11 @@ def r_sacrifice(m, c, p):
     t = m[2].lower()
     t = re.sub(r" (?:of their choice|of your choice)$", "", t)
     t = re.sub(r" of their choice", "", t)
+    if who != "you":
+        # The filter is read as the player who sacrifices.
+        t = re.sub(r"^(an? )(.+?) (?:they|that player) controls? with the (greatest|least) (power|mana value)$", r"\1\2 with the \3 \4 among \2s they control", t)
+        t = re.sub(r"(?<=among )(.+?) (?:they|that player) controls?$", r"\1 you control", t)
+        t = re.sub(r"^(an? )(.+?) (?:they|that player) controls? (?=with .+ among )", r"\1\2 ", t)
     if t in ("~", "it", "that creature", "them", "that token", "those tokens", "that permanent", "the token", "the tokens", "that giver"):
         s = known(t, c)
         if who == {"controller_of": s}:
@@ -894,8 +908,8 @@ def r_attach(m, c, p):
         # "attach up to one target Equipment you control to it"
         c.it, c.they, c.moved, c.last, c.group, c.pair, c.pool = was[1:8]
     n = len(c.picks)
-    host = objects(to, c)
-    if len(c.picks) > n and what in ("last", "picked") or c.picks and host == "last" or host == what or not aimed_at_object(host, c):
+    host = one_host(to, c)
+    if len(c.picks) > n and what in ("last", "picked") or c.picks and host == "last" or host == what or not aimed_at_object(host, c) and not HOST_PLAYER.fullmatch(to):
         fail("attach", m[0])
     return [{"attach": {"what": what, "to": host}}]
 
@@ -1126,7 +1140,7 @@ def where(text, meaning, c, p, before):
 
 # ---- Choices and payments ----
 
-ASKED = (r"(you|that player|they|he or she|each opponent|each player|each other player|target player|target opponent|an opponent|(?:its|that \w+'s|enchanted \w+'s) (?:controller|owner)|"
+ASKED = (r"(you|that player|that attacking player|enchanted player|they|he or she|each opponent|each player|each other player|target player|target opponent|an opponent|(?:its|that \w+'s|enchanted \w+'s) (?:controller|owner)|"
          r"the controller of (?:that|enchanted) \w+)")
 
 
@@ -1136,20 +1150,23 @@ def base_form(t):
         w = m[1]
         return {"has": "have", "discards": "discard", "searches": "search"}.get(w, w[:-1])
     t = re.sub(r"^(pays|sacrifices|discards|exiles|returns|taps|removes|puts|mills|reveals|has)\b", plain, t)
-    t = re.sub(r"\btheir (hand|graveyard|library)\b", r"your \1", t)
+    t = re.sub(r" or (sacrifice|discard)s (?=an? |(?:two|three) )", r" or \1 ", t)
+    t = re.sub(r"\btheir (hand|graveyard|library)\b", r"your \1", re.sub(r"^(sacrifice .+?) of their choice\b", r"\1", t))
     return re.sub(r"\bthey control\b", "you control", t)
 
 
 def payment(t, c):
     """The cost in "pay {2}" or "sacrifice a land", and how often it is paid."""
-    t = base_form(t.strip())
-    n = 1
-    m = re.fullmatch(r"pay (" + MANA + r") for each (.+)", t, re.I)
+    t, n = t.strip(), 1
+    m = re.fullmatch(r"pays? (" + MANA + r") for each (.+)", t, re.I)
     if m:
         t, n = "pay " + m[1], count(m[2], c)
+    t = base_form(t)
     if c.it == "this":
         t = re.sub(r"\bit\b", "~", t)
+    knows_x = c.has_x
     parts = costs.parse(t, c)
+    c.has_x = knows_x  # This is where X is chosen.
     if c.x is not None and costs.has_x(parts):
         # {X} with a known X is {1}, X times.
         if parts != [{"mana": "{X}"}] or n != 1:
@@ -1186,8 +1203,18 @@ def unless(t, c, p):
     """ "Sacrifice this unless you pay {2}." """
     t = re.sub(r"^then,? ", "", t, flags=re.I)
     m = re.fullmatch(r"(.+) unless " + ASKED + r" (pays?|sacrifices?|discards?|exiles?|returns?|taps?|removes?|puts?|mills?|reveals?|waterbends?) (.+)", t, re.I)
-    if not m or '"' in m[0] or re.match(r"for each |at the beginning of ", t, re.I):
+    if not m or '"' in m[0] or m[2].lower() == "that ability's controller" or re.match(r"for each |at the beginning of ", t, re.I):
         return None  # What is paid later is asked later.
+    group = re.fullmatch(r"(each opponent|each player|each other player) (.+)", m[1], re.I)
+    if group and re.fullmatch(r"they|that player", m[2], re.I):
+        # Each of them pays or not, and it happens only to those who don't.
+        saved, c.they = c.save(), "that_player"
+        e = unless(f"that player {group[2]} unless that player {m[3]} {m[4]}", c, p)
+        if c.targets != saved[0]:
+            fail("payment", t)
+        e[0]["pay"]["who"] = player(group[1], c)
+        c.it = c.moved = c.last = c.pool = None
+        return e
     spell = re.fullmatch(r"counter (.+)", m[1], re.I)
     before = len(c.acts)
     main = joined(m[1], c, p)
@@ -1201,6 +1228,8 @@ def unless(t, c, p):
             fail("payment", t)
     # What is paid comes first: "for each card discarded this way" is not about `main`.
     later, c.acts[before:] = c.acts[before:], []
+    if who != "you" and re.search(r"\b(?:another|other)\b", m[4]):
+        fail("payment", t)  # Other than what was said before, not than this.
     parts, n = payment(m[3] + " " + m[4], c)
     c.acts += later
     c.it = keep
@@ -1312,6 +1341,11 @@ def may(t, c, p):
 DID = re.compile(r"(?:then )?(if|when) (you|they|that player|he or she|a player|the player|that opponent)( do| does| did| don't| doesn't| can't| cannot), (.+)", re.I)
 
 
+def aimed_at_one(who, c):
+    """Whether this is a single target player."""
+    return isinstance(who, dict) and "target" in who and "player" in c.targets[who["target"]]["what"] and c.targets[who["target"]].get("max", 1) == 1
+
+
 def picked_before(before):
     """How many things the instruction before needs, if they were chosen."""
     e = before[-2].get("pick") if len(before) > 1 and isinstance(before[-2], dict) else None
@@ -1336,6 +1370,24 @@ def after_choice(t, c, p, before):
         before[-1] = {"may": {"do": [before[-1]]}}
     name, e = next(iter(before[-1].items()))
     no = "n't" in m[3] or "not" in m[3]
+    if name == "if" and not e.get("else") and e.get("then") and isinstance(e["then"][-1], dict):
+        # "If it's a land card, you may put it onto the battlefield. If you do, ..."
+        inner = next(iter(e["then"][-1].values()))
+        out = after_choice(t, c, p, e["then"])
+        if no:
+            other = inner.get("otherwise") or inner.get("else") if isinstance(inner, dict) else None
+            if out or len(e["then"]) != 1 or not other:
+                fail("if you do", t)
+            e["else"] = json.loads(json.dumps(other))
+        e["then"] += out
+        return []
+    if name == "remove_counters" and e["from"] == "this" and isinstance(e.get("kind"), str) and isinstance(e.get("count", 1), int) and not no \
+            and set(e) <= {"from", "kind", "count"}:
+        # "Remove a hope counter from ~. If you do, ..."
+        there = {"at_least": [{"counters_on": {"on": "this", "kind": e["kind"]}}, e.get("count", 1)]}
+        out = [reflexive(m[4], c, p)] if m[1].lower() == "when" else sentence(m[4], c, p, [])
+        before[-1] = {"if": {"is": there, "then": [before[-1], *out]}}
+        return []
     yours = "who" not in e if name in ("pay", "may") else True
     if name == "counter_unless_pays" and m[2].lower() != "you" and m[1].lower() == "if" and not no:
         # "Counter target spell unless its controller pays {2}. If they do, ..."
@@ -1346,8 +1398,9 @@ def after_choice(t, c, p, before):
         # Somebody else controls it now.
         out = [reflexive(m[4], c, p)] if m[1].lower() == "when" else sentence(m[4], c, p, [])
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": out}}]
-    if name == "sacrifice" and m[2].lower() != "you" and m[1].lower() == "if" and e.get("count", 1) == 1 \
-            and e.get("who") in ("that_player", "each_opponent", "defending_player") and (e["who"] == "that_player" or " opponent" not in m[2]):
+    if name in ("sacrifice", "discard") and m[2].lower() != "you" and m[1].lower() == "if" and e.get("count", 1) == 1 and (name == "sacrifice" or no) \
+            and (e.get("who") in ("that_player", "each_opponent", "enchanted_player") or aimed_at_one(e.get("who"), c)) \
+            and (e["who"] != "each_opponent" or " opponent" not in m[2]):
         if e["who"] == "each_opponent":
             fail("if you do", t)
         cond = {"at_least": [{"count_sel": "last"}, 1]}
@@ -1386,6 +1439,12 @@ def after_choice(t, c, p, before):
             e["else"] = out
         elif name == "may" and not e.get("otherwise"):
             e["otherwise"] = out
+            do = e["do"][0].get("if") if len(e["do"]) == 1 and isinstance(e["do"][0], dict) else None
+            if do and not do.get("else"):
+                # "You may put it onto the battlefield if it's a creature card."
+                if before[-1].get("may") is not e:
+                    fail("if you do", t)
+                before[-1] = {"if": {"is": do["is"], "then": [{"may": {**e, "do": do["then"]}}], "else": json.loads(json.dumps(out))}}
         elif name in ("sacrifice", "discard", "exile", "return_to_hand", "put_onto_battlefield", "pick", "discard_cards") and "who" not in (e if isinstance(e, dict) else {}):
             n = e.get("count", 1) if isinstance(e, dict) else 1
             gone = "moved" if name in ("exile", "return_to_hand") else "last"
@@ -1428,9 +1487,7 @@ def after_choice(t, c, p, before):
         shown = before[-1].get("pick", {}) if isinstance(before[-1], dict) else {}
         if shown.get("any_number") and shown.get("reveal"):
             return [reflexive(m[4], c, p)]  # Nothing can be revealed, too.
-        if len(before) < 2 or "pick" not in before[-2] or not (before[-2]["pick"].get("up_to") or before[-2]["pick"].get("any_number")):
-            fail("when you do", t)
-        return checked([before[-1]], [reflexive(m[4], c, p)])
+        return checked([before[-1]], [reflexive(m[4], c, p)], when=True)
     return checked([before[-1]], sentence(m[4], c, p, []))
 
 
@@ -1451,9 +1508,28 @@ def reflexive(t, c, p):
     b = {"effects": sentence(t, n, p, [])}
     if n.targets:
         b["targets"] = n.targets
+    if re.match(r"if .+?, ", t, re.I) and isinstance(b["effects"][0], dict) and "if" in b["effects"][0]:
+        b["checked"] = True
     c.has_x |= n.has_x
-    c.inner = b
+    c.reflex, n.reflex = (n, b), None
     return {"when_you_do": b}
+
+
+def checked_first(x):
+    """ "When you do, if ..., ...": the condition has to be true as it triggers
+    and as it resolves (rule 603.4)."""
+    if isinstance(x, list):
+        return [checked_first(y) for y in x]
+    if not isinstance(x, dict):
+        return x
+    x = {k: checked_first(v) for k, v in x.items()}
+    b = x.get("when_you_do")
+    if isinstance(b, dict) and b.pop("checked", False):
+        first = b["effects"][0]["if"]
+        first["then"] += b["effects"][1:]
+        del b["effects"][1:]
+        return {"if": {"is": json.loads(json.dumps(first["is"])), "then": [x]}}
+    return x
 
 
 def sentence(t, c, p, before):
@@ -1542,7 +1618,12 @@ def one_sentence(t, c, p, before):
             c.it, c.moved, c.last, c.pool = c.either
         elif '"last"' in json.dumps(before[-1]):
             c.it = None
-        before[-1]["if"]["else"] = sentence(m[1], c, p, [])
+        other = before[-1]["if"]["else"] = sentence(m[1], c, p, [])
+        then = before[-1]["if"]["then"]
+        if len(then) == 1 and isinstance(then[0], dict) and "may" in then[0] and set(then[0]["may"]) == {"do"} and "put_onto_battlefield" in str(then[0]):
+            # "If it's a land card, you may put it onto the battlefield.
+            # Otherwise, ..." is also for one that stays off the battlefield.
+            then[0]["may"]["otherwise"] = copy.deepcopy(other)
         return []
     if NO_REGENERATION.fullmatch(t):
         for home, i in places(before):
@@ -1726,11 +1807,20 @@ def instead(t, c, p, old):
     return out
 
 
-def checked(did, then):
+ALWAYS = ("draw", "gain_life", "lose_life", "scry", "surveil", "modify", "put_counters", "damage", "look_at", "reveal")
+
+
+def checked(did, then, when=False):
     """ "If you do" only counts when the first part really happened. """
+    if len(did) == 2 and isinstance(did[0], dict) and "pick" in did[0] and not did[0]["pick"].get("who") and picked_before(did) == 1 \
+            and str(next(iter(did[1].values()))) in ("picked", "{'what': 'picked'}", "{'what': 'picked', 'bottom': True}"):
+        # "You may tap an untapped creature you control. If you do, ..."
+        return [{"if": {"is": {"at_least": [{"count_sel": "picked"}, 1]}, "then": then}}]
     if len(did) != 1:
         return fail("if you do", str(did))
     e = did[0]
+    if isinstance(e, dict) and "when_you_do" in then[0] and next(iter(e)) not in ("draw", "gain_life", "scry", "surveil"):
+        when = True
     name = next(iter(e)) if isinstance(e, dict) else e
     if name in ("discard", "sacrifice"):
         if e[name].get("who"):
@@ -1744,9 +1834,12 @@ def checked(did, then):
     if name in ("destroy", "exile", "return_to_hand"):
         # A token that is gone is not "last".
         return [{"if": {"is": {"at_least": [{"count_sel": "moved"}, 1]}, "then": then}}]
-    if name == "pick" and not e[name].get("who") or name in ("put_onto_battlefield", "discard_cards", "exchange_control", "give_control"):
+    if name == "pick" and not e[name].get("who") or name in ("put_onto_battlefield", "discard_cards", "exchange_control", "give_control") \
+            or when and name in ("mill", "create_token", "create_copy"):
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": then}}]
-    if name in ("draw", "mill", "create_token", "create_copy", "gain_life", "lose_life", "scry", "surveil", "modify", "put_counters", "damage", "look_at", "reveal"):
+    if when and name == "put_counters" and e[name]["on"] in ("this", {"target": 0}):
+        return [{"if": {"is": {"matches": [e[name]["on"], "on_battlefield"]}, "then": then}}]
+    if name in ("mill", "create_token", "create_copy", "action", "roll") or name in ALWAYS and not (when and name in ("modify", "put_counters", "damage")):
         return then
     if name in ("sacrifice_objects", "put_into_graveyard", "put_on_library", "tap", "untap", "attach", "transform"):
         return [{"if": {"is": "done", "then": then}}]
@@ -1812,6 +1905,35 @@ def at_once(s, more, before):
     return True
 
 
+def same_question(effects, more, prior, now):
+    """ "If it's a creature card, draw a card. If it's a black card, ...": both
+    are about the card that was turned over, as long as the first didn't move it."""
+    def about(e):
+        return isinstance(e, dict) and "if" in e and isinstance(e["if"]["is"], dict) and "matches" in e["if"]["is"] and e["if"]["is"]["matches"][0]
+    if not effects or len(more) != 1 or about(effects[-1]) not in ("last", "picked") or about(more[0]) != about(effects[-1]) or not prior or prior[0] is not effects:
+        return False
+    was = prior[2]
+    return (was[1], was[3], was[4]) == (now[1], now[3], now[4])
+
+
+@SENTENCES.append
+def not_so(t, c, p, before):
+    """Two questions of which only one can be true. See `piles.tidy`."""
+    if not t.startswith("If that is not so, "):
+        return None
+    if not before or not isinstance(before[-1], dict) or "if" not in before[-1] or "else" in before[-1]["if"] or not c.prior or c.prior[0] is not before:
+        fail("otherwise", t)
+    targets, acts = list(c.targets), list(c.acts)
+    c.load(c.prior[2])
+    c.targets[:], c.acts[:] = targets, acts
+    before[-1]["if"]["else"] = sentence(t[19:], c, p, [])
+    c.it = c.moved = c.last = None
+    return []
+
+
+EITHER = re.compile(r"(?:that|the) (?:player|opponent) or (?:that|the) planeswalker's controller", re.I)
+
+
 def body(t, c, p):
     """The whole text of an effect."""
     from piles import tidy
@@ -1819,8 +1941,21 @@ def body(t, c, p):
     each = re.search(r" ?\bRound (up|down) each time\.", t)
     if each:
         c.rounding, t = each[1], t[:each.start()] + t[each.end():]
+    t, n = EITHER.subn("that player", re.sub(r"controlled by (that player or )by (that planeswalker's controller)", r"\1\2 controls", t))
+    c.either_player = n > 0
+    outer, all_effects, abilities = c, effects, []
     for s in sentences(t):
+        c, effects = outer, all_effects
+        did = DID.fullmatch(s)
+        other = did and did[3] != " do" or re.match(r"(?:when|if) you (?:win|lose) the flip", s, re.I)
+        while c.reflex and not other:
+            # What follows "When you do, ..." is a part of that ability.
+            c, b = c.reflex
+            effects = b["effects"]
+            if not any(b is x for _, x in abilities):
+                abilities.append((c, b))
         start, state = len(effects), c.save()
+        before_that = c.prior
         more = sentence(s, c, p, effects)
         c.prior = effects, start, state
         # Abilities inside of it can have an X of their own.
@@ -1832,15 +1967,34 @@ def body(t, c, p):
             else:
                 more, c.targets[:] = filled(more, c.meant, "x"), filled(c.targets, c.meant, "x")
         text = json.dumps(more)
+        if same_question(effects, more, before_that, state):
+            effects += more
+            continue
         # "If you didn't put a card onto the battlefield this way" is also true if they said no.
         never = re.match(r"(?:then )?if (?:you|they|that player|no|nobody) (?:didn't|don't|doesn't|cards?|creatures?|lands?|permanents?)\b.* this way, ", s, re.I)
         home = innermost(effects) if RESULTS.search(text) and '"agreed"' not in text and not never or '"shuffle"' in text and '"search"' in json.dumps(effects[-1:]) else None
         at = effects if home is None else home
         if not at_once(s, more, at):
             at += more
-    effects = settle(without_nothing(effects), c)
-    for f in FINISH:
-        effects = f(effects)
+        if c is not outer and c.targets:
+            b["targets"] = c.targets
+            outer.has_x |= c.has_x
+        if c.reflex:
+            # Filling in an X makes a copy of it.
+            n, b = c.reflex[0], [x["when_you_do"] for x in walk(effects) if "when_you_do" in x][-1]
+            n.targets[:] = b.get("targets", [])
+            c.reflex = n, b
+
+    def finished(effects, c):
+        effects = settle(without_nothing(effects), c)
+        for f in FINISH:
+            effects = f(effects)
+        return effects
+    for n, b in reversed(abilities):
+        b["effects"] = finished(b["effects"], n)
+    c, effects = outer, finished(all_effects, outer)
+    if abilities or c.reflex:
+        effects = checked_first(effects)
     if c.shuffles:
         fail("search without shuffling", t)
     if not effects:

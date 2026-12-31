@@ -41,7 +41,12 @@ pub fn duel(a: (&[&str], &[&str]), b: (&[&str], &[&str])) -> Table {
 }
 
 pub fn setup(a: (&[&str], &[&str]), b: (&[&str], &[&str])) -> Setup {
-    let all = [a.0, a.1, b.0, b.1].concat();
+    setup_and(a, b, &[])
+}
+
+/// The same, and these cards can be somewhere too.
+pub fn setup_and(a: (&[&str], &[&str]), b: (&[&str], &[&str]), others: &[&str]) -> Setup {
+    let all = [a.0, a.1, b.0, b.1, others].concat();
     real(&all)
         .field(A, &lands_and(a.0))
         .hand(A, a.1)

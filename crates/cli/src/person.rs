@@ -196,6 +196,9 @@ fn describe_permanent(v: &PlayerView, c: &CardView) -> String {
         } else {
             ", attacking"
         };
+        if let Some(band) = a.band {
+            s += &format!(" in band {band}");
+        }
     }
     if v.combat.iter().any(|a| a.blockers.contains(&c.id)) {
         s += ", blocking";

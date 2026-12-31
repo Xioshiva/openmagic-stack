@@ -16,8 +16,8 @@ from words import KIND, KW, KEYWORDS, Unsupported, number
 
 GROUPS = {"you": "you", "your": "you", "players": "each_player", "each player": "each_player", "your opponents": "each_opponent",
           "opponents": "each_opponent", "each opponent": "each_opponent"}
-SUBJECT = r"(you|players|each player|your opponents|opponents|each opponent|target players?|target opponent|that player|they|the chosen player|defending player)"
-OWNER = r"(your|players'|each player's|your opponents'|each opponent's|target player's|target opponent's|that player's|the chosen player's|their)"
+SUBJECT = r"(you|players|each player|your opponents|opponents|each opponent|target players?|target opponent|that player|they|the chosen player|enchanted player|defending player)"
+OWNER = r"(your|players'|each player's|your opponents'|each opponent's|target player's|target opponent's|that player's|the chosen player's|enchanted player's|their)"
 COMBAT = {"during": ["begin_combat", "declare_attackers", "declare_blockers", "first_strike_damage", "combat_damage", "end_combat"]}
 NOT_THE_HAND = ["graveyard", "library", "exile", "command"]
 STEPS = {"untap": "untap", "upkeep": "upkeep", "draw": "draw", "combat": "begin_combat", "end": "end"}
@@ -395,6 +395,16 @@ def r_phases(m, c, p):
     if m[4] or m[7] or m[9]:
         out.append("main")
     return [{"extra_phases": out}]
+
+
+@rule(r"(?:" + SUBJECT + r" gets? |there is )(an|that many) additional (upkeep|end) steps? after this (step|phase)")
+def r_steps(m, c, p):
+    if m[1]:
+        who_is(m[1], c)  # Always the player whose turn it is.
+    e = {"step": STEPS[m[3].lower()]}
+    if m[2] != "an":
+        e["count"] = value(m[2], c)
+    return [{"extra_steps": {**e, **({"after_phase": True} if m[4] == "phase" else {})}}]
 
 
 @rule(r"(?:" + SUBJECT + r" )?skips? (?:your|their) next (?:(turn|(" + N + r") turns)|(untap|upkeep|draw|combat) (?:step|phase))")

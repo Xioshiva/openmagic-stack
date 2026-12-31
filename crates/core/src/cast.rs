@@ -21,6 +21,7 @@ use crate::view::Announcement;
 use crate::ways::{x_fits, CastWay, ANY_X};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum CastKind {
@@ -243,6 +244,17 @@ impl Casting {
             None => self.ctx.cast.paid.push((extra.name.clone(), 1)),
         }
     }
+    /// Adds what choosing this mode next costs.
+    fn pay_for_mode(&mut self, mode: usize) {
+        if let Some(cost) = self.body.price(mode, self.modes.len()).cloned() {
+            self.mana = self.mana.plus(&cost.mana());
+            self.costs.extend(cost.rest().cloned());
+        }
+    }
+    fn take_mode(&mut self, mode: usize) {
+        self.pay_for_mode(mode);
+        self.modes.push(mode);
+    }
     pub fn is_payment(&self) -> bool {
         self.kind == CastKind::Payment
     }
@@ -264,8 +276,18 @@ impl Look<'_> {
         if b.modes.is_empty() {
             return true;
         }
-        let ok = b.modes.iter().filter(|m| self.targets_possible(&m.targets, ctx));
+        let ok = b.modes.iter().enumerate();
+        let ok = ok.filter(|(i, m)| self.mode_open(b, *i, ctx) && self.targets_possible(&m.targets, ctx));
         ok.count() as i32 >= self.fewest_modes(b, ctx).max(0)
+    }
+
+    /// Whether a mode can still be chosen if each of them is chosen only once.
+    fn mode_open(&self, b: &Body, mode: usize, ctx: &EffectCtx) -> bool {
+        let Some(since) = b.unchosen else { return true };
+        let before = self.object(ctx.source).map_or(&[][..], |o| &o.modes_chosen);
+        !before
+            .iter()
+            .any(|(of, m, turn)| *m == mode && **of == *b && (since == Unchosen::Ever || *turn == self.g.turn))
     }
 
     /// How many different modes have to be chosen at least.
@@ -330,6 +352,8 @@ impl Look<'_> {
                         && (c.has(&Keyword::Hexproof) || self.hexproof_from(id, source))
                         && !self.ignores_hexproof(p, id))
                     && !self.protected(id, source)
+                    && !self.untargetable(c, ctx)
+                    && !self.cant_target(p, id)
             })
         };
         match (kind, t) {
@@ -348,11 +372,26 @@ impl Look<'_> {
                 g.objects
                     .get(&o)
                     .is_some_and(|x| x.zone == *zone && !x.copy_of_a_card())
+                    && !self.cant_target(p, o)
                     && self.matches(o, filter, ctx.pov())
             }
             (TargetKind::AnyOf(kinds), t) => kinds.iter().any(|k| self.is_legal_target(k, t, ctx)),
             _ => false,
         }
+    }
+
+    /// Whether something says that a spell or ability like this can't target it.
+    fn untargetable(&self, c: &Characteristics, ctx: &EffectCtx) -> bool {
+        let spell = || {
+            let cast = |o: &Object| o.zone == Zone::Stack && ctx.item == ctx.source;
+            ctx.ability.is_none()
+                && (self.guise.is_some_and(|g| g.id == ctx.source) || self.g.objects.get(&ctx.source).is_some_and(cast))
+        };
+        c.untargetable.iter().any(|b| {
+            b.rule.only.is_none_or(|only| (only == SpellsOr::Spells) == spell())
+                && b.rule.by.is(ctx.controller, b.you)
+                && self.matches(ctx.source, &b.rule.from, Pov::new(b.you, b.source))
+        })
     }
 }
 
@@ -414,6 +453,7 @@ impl Game {
             }
             let ctx = &EffectCtx {
                 giver: c.giver(i),
+                ability: Some(c.abilities[i].clone()),
                 ..EffectCtx::new(id, p)
             };
             let what = Purpose::Ability;
@@ -954,11 +994,7 @@ impl Game {
         }
         let finished = answer == Some(Choice::Done);
         if let Some(Choice::Mode(m)) = answer {
-            c.modes.push(m);
-            if let Some(cost) = c.body.modes[m].cost.clone() {
-                c.mana = c.mana.plus(&cost.mana());
-                c.costs.extend(cost.rest().cloned());
-            }
+            c.take_mode(m);
         }
         let look = self.look();
         let most = look.value(&c.body.choose, &c.ctx).max(0) as usize;
@@ -966,29 +1002,30 @@ impl Game {
             Some(v) => look.value(v, &c.ctx).max(0) as usize,
             None => most,
         };
+        let worth = |m: &usize| c.body.modes[*m].worth as usize;
+        let so_far: usize = c.modes.iter().map(worth).sum();
         // A mode without a cheaper target may be too expensive.
         let matters = c.modes.len() + 1 >= least && self.targets_matter(c);
         let affordable = |m: usize| {
             let mut with = c.clone();
-            with.modes.push(m);
+            with.take_mode(m);
             with.stage = Stage::Targets;
             self.can_go_on(&with, 0)
         };
         let open: Vec<usize> = (0..c.body.modes.len())
             .filter(|m| c.body.repeat || !c.modes.contains(m))
+            .filter(|m| so_far + worth(m) <= most.max(1))
+            .filter(|m| look.mode_open(&c.body, *m, &c.ctx))
             .filter(|m| look.targets_possible(&c.body.modes[*m].targets, &c.ctx))
             .filter(|m| {
-                let Some(cost) = &c.body.modes[*m].cost else {
-                    return true;
-                };
+                let free = c.body.price(*m, c.modes.len()).is_none();
                 let mut with = c.clone();
-                with.mana = with.mana.plus(&cost.mana());
-                with.costs.extend(cost.rest().cloned());
-                self.can_go_on(&with, 0)
+                with.pay_for_mode(*m);
+                free || self.can_go_on(&with, 0)
             })
             .filter(|m| !matters || affordable(*m))
             .collect();
-        if !finished && c.modes.len() < most {
+        if !finished && so_far < most {
             if !c.body.repeat && least == most && c.modes.len() + open.len() == most && c.body.modes.len() == most {
                 // All of them, as for a fused spell.
                 c.modes.extend(open);
@@ -1004,6 +1041,12 @@ impl Game {
             }
         }
         c.modes.sort();
+        if c.body.unchosen.is_some() {
+            let (body, turn) = (Arc::new(c.body.clone()), self.turn);
+            if let Some(o) = self.objects.get_mut(&c.ctx.source) {
+                o.modes_chosen.extend(c.modes.iter().map(|m| (body.clone(), *m, turn)));
+            }
+        }
         Some(true)
     }
 
@@ -1034,6 +1077,7 @@ impl Game {
             targets: text.targets,
             effects: text.effects,
             cost: None,
+            worth: 1,
         });
         Some(with)
     }
@@ -1312,6 +1356,7 @@ impl Game {
         }
         c.ctx.item = id;
         let source = c.ctx.source;
+        let helpers = c.ctx.paid.clone();
         self.stack.push(StackItem {
             id,
             controller: p,
@@ -1333,13 +1378,24 @@ impl Game {
                     targets: targets.clone(),
                 });
             }
-            CastKind::Ability { .. } => self.emit(Event::AbilityActivated {
-                player: p,
-                source,
-                item: id,
-                targets: targets.clone(),
-                called,
-            }),
+            CastKind::Ability { .. } => {
+                let does = match called.as_str() {
+                    "crew" => "crews",
+                    "saddle" => "saddles",
+                    _ => "",
+                };
+                self.emit(Event::AbilityActivated {
+                    player: p,
+                    source,
+                    item: id,
+                    targets: targets.clone(),
+                    called,
+                });
+                for object in helpers.into_iter().filter(|_| !does.is_empty()) {
+                    let word = does.into();
+                    self.emit(Event::Did { object, word });
+                }
+            }
             CastKind::Trigger | CastKind::Payment => self.emit(Event::AbilityTriggered {
                 player: p,
                 source,
@@ -1412,7 +1468,7 @@ impl Game {
         let permanent = item.is_spell() && self.db.card(self.objects[&id].face()).is_permanent();
         if permanent {
             let arrival = Arrival {
-                attach: item.targets().next().and_then(Target::object),
+                attach: item.targets().next(),
                 ..Arrival::new(id, item.controller)
             };
             return self.enter(Entering {
@@ -1434,6 +1490,9 @@ impl Game {
             }
         } else {
             self.off_stack(id);
+            if self.watches_states {
+                self.resolving = item.ctx.ability.clone().map(|a| (item.source, a));
+            }
         }
         for part in item.parts.into_iter().rev() {
             let mut ctx = item.ctx.clone();

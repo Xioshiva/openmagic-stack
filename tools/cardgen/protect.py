@@ -1,6 +1,6 @@
 """Protection and hexproof from something: "protection from black and from
 red", "hexproof from each color", "protection from creatures of the chosen
-type"."""
+type". And its relative "bands with other legendary creatures"."""
 import re
 
 import words
@@ -13,13 +13,26 @@ FIELD = {"protection": "protection", "hexproof": "hexproof_from"}
 def read(t, c=None):
     """The keywords that "protection from black and from red" stands for, or
     None if it is something else."""
-    m = FROM.fullmatch(t.strip().lower())
+    t = t.strip().strip('".')
+    m = re.fullmatch(r"bands with other (.+)", t, re.I)
+    if m:
+        return [{"bands_with_other": others(m[1])}]
+    m = FROM.fullmatch(t.lower())
     if not m:
         return None
     parts = re.split(r",? and from |, from |, and |, ", m[2])
     if " from " not in m[2] and len(parts) > 1 and any(p in KEYWORDS for p in parts):
         raise Unsupported("protection: " + t)
     return [{FIELD[m[1]]: quality(p, c)} for p in parts]
+
+
+def others(t):
+    """ "Legendary creatures", "creatures named Wolves of the Hunt" """
+    m = re.fullmatch(r"creatures named (.+)", t, re.I)
+    if m:
+        name = re.sub(r"\w+", lambda w: w[0] if w[0] in ("of", "the") else w[0].capitalize(), m[1])
+        return {"all": [{"type": "creature"}, {"named": name}]}
+    return exact_noun(t.lower())
 
 
 def quality(t, c=None):
@@ -48,6 +61,8 @@ def quality(t, c=None):
     m = re.fullmatch(r"(instant|sorcery) spells", t)
     if m:
         return {"type": m[1]}
+    if t == "each mana value of the chosen quality":
+        return words.odd_or_even("mana value")
     m = re.fullmatch(r"mana value (\d+) or (greater|less)", t)
     if m:
         return {"mana_value_at_least" if m[2] == "greater" else "mana_value_at_most": int(m[1])}
@@ -65,5 +80,7 @@ def quality(t, c=None):
 def of_whom(m, c):
     import effects as fx
     if m[1]:
+        if "exiled" not in m[1] and c.it == "that" and c.beyond:
+            return c.beyond
         return "exiled_card" if "exiled" in m[1] else fx.objects(m[1][:-2], c)
     return fx.objects(re.sub(r"^(?=permanents|creatures|artifacts|lands)", "each ", m[2] or m[3]), c)

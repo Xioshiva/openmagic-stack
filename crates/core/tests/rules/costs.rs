@@ -86,6 +86,34 @@ fn buyback() {
     assert!(t.in_graveyard(A, "Loop"));
 }
 
+/// Rule 702.120: escalate is paid for each mode after the first, also when the
+/// spell itself is free.
+#[test]
+fn escalate() {
+    let charm = sorcery(
+        "Charm",
+        json!({"spell": {"choose": 3, "at_least": 1, "escalate": "{1}", "modes": [
+            {"effects": gain(1)}, {"effects": gain(10)}, {"effects": gain(100)}
+        ]}}),
+    );
+    let mut t = game(vec![charm, mana_rock("Rock", "{C}")])
+        .field(A, &["Rock"])
+        .hand(A, &["Charm", "Charm"])
+        .start();
+    t.cast(A, "Charm", &[]);
+    t.submit(Choice::Mode(2));
+    t.submit(Choice::Mode(0));
+    // There is no mana for the third mode.
+    assert!(matches!(t.kind(), DecisionKind::PayMana { cost, .. } if cost == "{1}"));
+    t.submit(Choice::AutoPay);
+    t.resolve_all();
+    assert_eq!(t.life(A), 121);
+    t.cast(A, "Charm", &[]);
+    t.submit(Choice::Mode(1));
+    t.resolve_all();
+    assert_eq!(t.life(A), 131);
+}
+
 /// Rule 702.42: entwine is an optional cost for choosing all modes. Rule
 /// 700.2h: with spree every mode has a cost of its own.
 #[test]

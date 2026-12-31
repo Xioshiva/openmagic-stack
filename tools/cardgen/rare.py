@@ -1,4 +1,4 @@
-"""Keywords and words of a single set or block: splice, waterbend, firebending, expend."""
+"""Keywords and words of a single set or block: splice, waterbend, firebending, expend, detain, licids."""
 import re
 
 import conditions
@@ -6,6 +6,7 @@ import costs
 import effects as fx
 import keywords
 from conditions import at_least
+from doing import act
 from phrases import MANA, check_mana
 from triggers import event
 from triggers import rule as trigger
@@ -40,6 +41,30 @@ def c_all_four(m, c):
 @keywords.expanded(r"splice onto (.+?)" + keywords.COST)
 def x_splice(self, m, d):
     d["keywords"].append({"splice": {"cost": keywords.cost_of(m, 2), "filter": exact_noun(m[1])}})
+
+
+@fx.rule(r"detain (.+)")
+def r_detain(m, c, p):
+    s = fx.on_battlefield(fx.objects(m[1], c), c, m[0])
+    c.it = s
+    return [act("detain", s)]
+
+
+@fx.rule(r"end the (turn|combat phase)")
+def r_end(m, c, p):
+    return [{"end": m[1].lower().split()[0]}]
+
+
+@fx.rule(r"the player whose turn it is may end the turn")
+def r_may_end(m, c, p):
+    return [{"may": {"who": {"players_who": ["each_player", {"turn_of": "whom"}]}, "do": [{"end": "turn"}]}}]
+
+
+@fx.rule(r"~ is an aura on (target creature) until (" + MANA + ") is paid")
+def r_licid(m, c, p):
+    gives = ["lose_this_ability", {"set_types": ["enchantment"]}, {"add_subtype": "Aura"}, {"enchants": {"type": "creature"}}]
+    return [{"modify": {"what": "this", "gives": gives, "until": {"until_paid": check_mana(m[2].upper())}}},
+            {"attach": {"what": "this", "to": fx.objects(m[1], c)}}]
 
 
 def with_value(text, c):

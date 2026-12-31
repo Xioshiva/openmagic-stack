@@ -55,17 +55,24 @@ impl Game {
 
     /// Rules 723.3a and 723.3c.
     pub(crate) fn prepare(&mut self, id: ObjectId) {
-        let Some(spell) = self.prepare_spell(id) else { return };
-        if self.objects[&id].prepared.is_some() {
-            return;
+        let Some(o) = self.objects.get(&id) else { return };
+        let owner = self.look().controller(id).unwrap_or(o.controller);
+        if o.prepared.is_none() && self.copy_its_spell(id, owner) {
+            self.emit(Event::Marked {
+                object: id,
+                word: PREPARED.into(),
+            });
         }
-        let owner = self.look().controller(id).unwrap_or(self.objects[&id].controller);
+    }
+
+    /// Whether it has one.
+    pub(crate) fn copy_its_spell(&mut self, id: ObjectId, owner: PlayerId) -> bool {
+        let Some(spell) = self.prepare_spell(id) else {
+            return false;
+        };
         let copy = self.copy_card(spell, owner, Zone::Exile);
         self.objects.get_mut(&id).unwrap().prepared = Some(copy);
-        self.emit(Event::Marked {
-            object: id,
-            word: PREPARED.into(),
-        });
+        true
     }
 
     pub(crate) fn unprepare(&mut self, id: ObjectId) {

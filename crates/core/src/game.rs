@@ -19,6 +19,7 @@ use crate::decision::*;
 use crate::doors::DoorTask;
 use crate::drawing::{Drawing, Draws};
 use crate::effects::{EffectCtx, OneByOne, Pick, PickThen, Shield};
+use crate::entering::apart;
 use crate::entering::{Arrival, Entering, Then};
 use crate::event::*;
 use crate::face_down::FaceDown;
@@ -34,6 +35,7 @@ use crate::picking::{Piles, Selecting};
 use crate::players::Ruled;
 use crate::random::{Proliferating, Rolled};
 use crate::rng::Rng;
+use crate::states::watches_states;
 use crate::tapped::{watches_taps, Yield};
 use crate::titles::{is_ordinary, Status, Venturing};
 use crate::triggers::{Delayed, Waiting};
@@ -173,6 +175,9 @@ pub struct Object {
     /// When counters of each kind were last put on it.
     pub(crate) counter_times: BTreeMap<String, u64>,
     pub attached_to: Option<ObjectId>,
+    /// The player that this Aura is attached to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_player: Option<PlayerId>,
     /// Who protects this battle (rule 310.9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protector: Option<PlayerId>,
@@ -184,6 +189,10 @@ pub struct Object {
     pub(crate) used_this_turn: Vec<Limited>,
     /// The same for those that can be activated only once.
     pub(crate) used_up: Vec<Limited>,
+    /// The modes that were chosen for its abilities, and in which turn. Only
+    /// for those that say "that hasn't been chosen".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) modes_chosen: Vec<(Arc<Body>, usize, u32)>,
     /// The last [`ObjectId`] when it last turned over.
     pub(crate) turned: ObjectId,
     /// Whether it was flipped, which matters if it is a flip card or a copy of
@@ -350,6 +359,11 @@ pub(crate) enum Task {
     Venture(Venturing),
     /// Permanents that enter once everything about them is known.
     Enter(Entering),
+    /// An Aura that was not cast enters attached to one of these players.
+    EnchantPlayer {
+        aura: ObjectId,
+        options: Vec<Choice>,
+    },
     Shuffle(PlayerId),
     /// Asks whether a commander goes to the command zone. With `instead` the
     /// answer is kept for the move that comes next.
@@ -367,6 +381,8 @@ pub(crate) enum Task {
     AttackersDeclared,
     /// It can attack one of these.
     JoinAttack(ObjectId, Vec<Target>),
+    /// Some of the declared attackers may form bands.
+    Bands,
     Blockers(Vec<PlayerId>),
     Damage(DamageTask),
     /// Starts assigning combat damage from the beginning.
@@ -374,6 +390,9 @@ pub(crate) enum Task {
     DealDamage(DamageEvent),
     WearOff,
     CleanupCheck,
+    /// The turn or this combat phase ends as soon as everything that has to be
+    /// checked is (rule 725).
+    End(Ending),
 }
 
 /// Lets a player play a card from an unusual place.
@@ -474,9 +493,16 @@ pub struct Game {
     /// Spells that the active player cast in the turn before this one.
     #[serde(default)]
     pub(crate) cast_last_turn: usize,
-    /// Extra phases, by their first step. The last one comes next.
+    /// Extra phases, by their first step, and whether it is their only one.
+    /// The last one comes next.
     #[serde(default)]
-    pub(crate) extra_phases: Vec<Step>,
+    pub(crate) extra_phases: Vec<(Step, bool)>,
+    /// Extra steps after this one.
+    #[serde(default)]
+    pub(crate) extra_steps: Vec<Step>,
+    /// In an extra step: the step after it, and whether the phase ends before that.
+    #[serde(default)]
+    after_extra: Option<(Step, bool)>,
     /// Where the turn goes on after them.
     #[serde(default)]
     resume: Option<Step>,
@@ -502,6 +528,12 @@ pub struct Game {
     /// Whether any card cares about permanents being tapped for mana.
     #[serde(default)]
     pub(crate) watches_taps: bool,
+    /// Whether any ability triggers because something is true (rule 603.8).
+    #[serde(default)]
+    pub(crate) watches_states: bool,
+    /// The one of those abilities that is resolving, and what it is from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) resolving: Option<(ObjectId, Arc<Ability>)>,
     /// What a mana ability that was just used belongs to, until it adds mana.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) giving: Option<(ObjectId, bool)>,
@@ -580,7 +612,8 @@ pub(crate) struct Move {
     pub under: u32,
     pub controller: Option<PlayerId>,
     pub tapped: bool,
-    pub attach: Option<ObjectId>,
+    /// The permanent or player that it is attached to there.
+    pub attach: Option<Target>,
     pub copies: Option<Arc<Copied>>,
     /// The face it has there.
     pub side: u8,
@@ -697,6 +730,8 @@ impl Game {
             looks_back: db.any_side(&used, looks_back),
             watches_mana: db.any_side(&used, watches_mana),
             watches_taps: db.any_side(&used, watches_taps),
+            watches_states: db.any_side(&used, watches_states),
+            resolving: None,
             giving: None,
             outside: db.any_side(&used, works_outside),
             used,
@@ -733,6 +768,8 @@ impl Game {
             time: None,
             cast_last_turn: 0,
             extra_phases: vec![],
+            extra_steps: vec![],
+            after_extra: None,
             resume: None,
             priority: PlayerId(0),
             passes: 0,
@@ -857,6 +894,7 @@ impl Game {
         g.looks_back = g.db.any_side(&g.used, looks_back);
         g.watches_mana = g.db.any_side(&g.used, watches_mana);
         g.watches_taps = g.db.any_side(&g.used, watches_taps);
+        g.watches_states = g.db.any_side(&g.used, watches_states);
         g.outside = g.db.any_side(&g.used, works_outside);
         g.pending = None;
         g.agenda.clear();
@@ -1202,6 +1240,7 @@ impl Game {
             Task::Taking(t) => self.take_picked(t, answer),
             Task::Venture(v) => self.venture(v, answer),
             Task::Enter(e) => self.enter(e),
+            Task::EnchantPlayer { aura, options } => self.enchant_player(aura, options, answer),
             Task::Shuffle(p) => self.shuffle(p),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
             Task::MayCast(o) => self.may_cast(o, answer),
@@ -1216,13 +1255,15 @@ impl Game {
             }
             Task::AttackersDeclared => self.attackers_declared(),
             Task::JoinAttack(id, what) => self.join_attack(id, what, answer),
+            Task::Bands => self.form_bands(answer),
             Task::Blockers(p) => self.declare_blockers(p, answer),
             Task::Damage(d) => self.combat_damage(d, answer),
             Task::AssignAgain => self.start_combat_damage(self.step == Step::FirstStrikeDamage),
             Task::DealDamage(d) => self.run_damage(d, answer),
             Task::WearOff => {
                 // Rule 514.2.
-                for o in self.objects.values_mut() {
+                let away = self.phased.iter_mut().map(|x| &mut x.object);
+                for o in self.objects.values_mut().chain(away) {
                     o.damage = 0;
                     o.deathtouched = false;
                     o.regeneration = 0;
@@ -1239,6 +1280,21 @@ impl Game {
                 self.shields.retain(|s| !over(&s.until, s.ctx.controller, s.since));
                 self.prevent_combat_damage = false;
                 self.dirty = true;
+            }
+            Task::End(what) => {
+                if let Settled::Busy = self.settle_state(&Task::End(what)) {
+                    return;
+                }
+                if self.combat.is_some() {
+                    self.combat_ends();
+                }
+                self.step = Step::EndCombat;
+                if what == Ending::Turn {
+                    self.extra_phases.clear();
+                    self.resume = None;
+                    self.step = Step::End;
+                }
+                self.end_step();
             }
             Task::CleanupCheck => match self.settle(Task::Priority) {
                 Settled::Clean => {
@@ -1324,6 +1380,8 @@ impl Game {
         self.floating = floating;
         self.held.retain(|h| self.objects.contains_key(&h.card));
         self.extra_phases.clear();
+        self.extra_steps.clear();
+        self.after_extra = None;
         self.resume = None;
         self.past.clear();
         let ended = (self.active, Arc::new(std::mem::take(&mut self.this_turn)));
@@ -1465,15 +1523,50 @@ impl Game {
         self.empty_pools(false);
         let next = self.step_after(self.step);
         if self.step == Step::EndCombat {
-            self.combat = None;
-            // Rule 511.3.
-            self.floating.retain(|f| f.until != Duration::EndOfCombat);
-            self.permissions.retain(|x| x.until != Duration::EndOfCombat);
-            self.delayed.retain(|d| d.until != Duration::EndOfCombat);
-            self.shields.retain(|s| s.until != Duration::EndOfCombat);
-            self.dirty = true;
+            self.combat_ends();
         }
         self.agenda.push(Task::BeginStep(next));
+    }
+
+    fn combat_ends(&mut self) {
+        self.combat = None;
+        // Rule 511.3.
+        self.floating.retain(|f| f.until != Duration::EndOfCombat);
+        self.permissions.retain(|x| x.until != Duration::EndOfCombat);
+        self.delayed.retain(|d| d.until != Duration::EndOfCombat);
+        self.shields.retain(|s| s.until != Duration::EndOfCombat);
+        self.dirty = true;
+    }
+
+    /// See [`Effect::End`]. What is resolving goes on to its end first.
+    pub(crate) fn end_now(&mut self, what: Ending, ctx: &EffectCtx) {
+        match what {
+            Ending::PaidEffect => {
+                let ends = |f: &FloatingEffect| {
+                    f.source == ctx.source
+                        && f.controller == ctx.controller
+                        && matches!(f.until, Duration::UntilPaid(_))
+                };
+                self.floating.retain(|f| !ends(f));
+                self.dirty = true;
+                return;
+            }
+            Ending::Combat if self.combat.is_none() => return,
+            _ => {}
+        }
+        // Rules 725.1a, 725.1b.
+        self.waiting.clear();
+        self.begin_batch();
+        let spells: Vec<ObjectId> = self.stack.iter().filter(|i| i.is_spell()).map(|i| i.id).collect();
+        for i in std::mem::take(&mut self.stack) {
+            self.past.push(i);
+        }
+        self.move_objects(spells.into_iter().map(|id| Move::new(id, Zone::Exile)).collect());
+        let at = self.agenda.iter().rposition(|t| *t == Task::Priority);
+        match at {
+            Some(at) => self.agenda[at] = Task::End(what),
+            None => self.agenda.insert(0, Task::End(what)),
+        }
     }
 
     /// The step that follows this one, which may begin an extra phase (rule 500.8).
@@ -1494,16 +1587,23 @@ impl Game {
             // After priority in a cleanup step comes another cleanup step.
             Step::End | Step::Cleanup => Step::Cleanup,
         };
-        if !matches!(
+        let last = matches!(
             step,
             Step::Draw | Step::PrecombatMain | Step::EndCombat | Step::PostcombatMain
-        ) {
+        );
+        let (next, last) = self.after_extra.take().unwrap_or((next, last));
+        if let Some(extra) = self.extra_steps.pop() {
+            self.after_extra = Some((next, last));
+            return extra;
+        }
+        if !last {
             return next;
         }
         let next = self.resume.take().unwrap_or(next);
         match self.extra_phases.pop() {
-            Some(extra) => {
+            Some((extra, alone)) => {
                 self.resume = Some(next);
+                self.after_extra = alone.then_some((next, true));
                 extra
             }
             None => next,
@@ -1565,6 +1665,22 @@ impl Game {
     /// State-based actions and waiting triggers, repeated until nothing is
     /// left (rule 117.5). Every grant of priority goes through here.
     fn settle(&mut self, again: Task) -> Settled {
+        let acted = match self.settle_state(&again) {
+            Settled::Busy => return Settled::Busy,
+            acted => acted,
+        };
+        self.resolving = None;
+        self.check_states();
+        if self.waiting.is_empty() {
+            return acted;
+        }
+        self.agenda.push(again);
+        self.place_trigger(None);
+        Settled::Busy
+    }
+
+    /// Only the state-based actions.
+    fn settle_state(&mut self, again: &Task) -> Settled {
         let mut acted = false;
         loop {
             let picks = match self.state_based_actions() {
@@ -1578,15 +1694,10 @@ impl Game {
             self.dirty = true;
             self.refresh();
             if !picks.is_empty() || !self.returning.is_empty() {
-                self.agenda.push(again);
+                self.agenda.push(again.clone());
                 self.agenda.extend(picks.into_iter().rev());
                 return Settled::Busy;
             }
-        }
-        if !self.waiting.is_empty() {
-            self.agenda.push(again);
-            self.place_trigger(None);
-            return Settled::Busy;
         }
         if acted {
             Settled::Acted
@@ -1790,19 +1901,19 @@ impl Game {
             self.remove_from_combat(id);
         }
         if self.combat.is_some() {
-            let gone: Vec<ObjectId> = self
-                .cache
-                .iter()
-                .filter(|(id, c)| !c.is_creature() && old.get(id).is_some_and(|o| o.is_creature()))
-                .map(|(id, _)| *id)
-                .collect();
-            for id in gone {
-                self.remove_from_combat(id);
-            }
+            let stopped = |is: fn(&Characteristics) -> bool| -> Vec<ObjectId> {
+                let was = |id: &ObjectId| old.get(id).is_some_and(|o| is(o));
+                let all = self.cache.iter().filter(|(id, c)| !is(c) && was(id));
+                all.map(|(id, _)| *id).collect()
+            };
+            let (no_fighters, not_attackable) = (stopped(|c| c.can_fight()), stopped(|c| c.can_be_attacked()));
+            no_fighters.into_iter().for_each(|id| self.stop_fighting(id));
+            not_attackable.into_iter().for_each(|id| self.stop_being_attacked(id));
         }
         if self.dirty {
             self.refresh();
         }
+        self.check_states();
     }
 
     /// What everything is now, and what follows for the players.
@@ -1901,11 +2012,13 @@ impl Game {
                 counters: BTreeMap::new(),
                 counter_times: BTreeMap::new(),
                 attached_to: None,
+                on_player: None,
                 protector: None,
                 sick: true,
                 loyalty_used: 0,
                 used_this_turn: vec![],
                 used_up: vec![],
+                modes_chosen: vec![],
                 turned: ObjectId(0),
                 flipped: false,
                 chosen: None,
@@ -2075,7 +2188,7 @@ impl Game {
                     }
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.tapped = m.tapped;
-                    o.attached_to = m.attach;
+                    (o.attached_to, o.on_player) = apart(m.attach);
                     o.chosen = m.chosen;
                     let you = o.controller;
                     given.extend(m.gives.into_iter().map(|g| (id, you, g)));
@@ -2160,7 +2273,7 @@ impl Game {
         self.refresh();
         self.bless();
         for ev in moved {
-            let Event::Moved { from, to, new, .. } = ev else {
+            let Event::Moved { old, from, to, new, .. } = ev else {
                 continue;
             };
             // Leaving looks back in time, entering looks at the result (rule 603.10).
@@ -2168,10 +2281,21 @@ impl Game {
             if seen(from) || matches!(to, Zone::Graveyard | Zone::Exile) {
                 self.collect_triggers(&ev, &before, true);
             }
+            if let Some(host) = self.lki.get(&old).and_then(|l| l.object.attached_to) {
+                self.collect_triggers(
+                    &Event::Unattached {
+                        object: old,
+                        from: host,
+                    },
+                    &before,
+                    true,
+                );
+            }
             if let (Zone::Battlefield, Some(id)) = (to, new) {
                 let now = self.cache.clone();
                 self.collect_triggers(&ev, &now, false);
                 self.collect_entered_counters(id, &now);
+                self.collect_entered_attached(id, &now);
             }
             self.events.push(ev);
         }
@@ -2582,7 +2706,7 @@ impl Game {
         }
         self.players[p.0 as usize].library = lib;
         self.dirty = true;
-        self.events.push(Event::Shuffled { player: p });
+        self.emit(Event::Shuffled { player: p });
     }
 
     /// A new hand, before the game begins (rule 103.5).

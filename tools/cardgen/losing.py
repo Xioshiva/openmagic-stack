@@ -29,13 +29,15 @@ def lost(t):
         raise Unsupported("loses: " + t)
     out = []
     for x in items(re.sub(r"^all ", "", t) if re.match(r"all .+ (?:and|,) ", t) else t):
-        x = re.sub(r"^all (?=land types|creature types|abilities|other abilities)", "", x)
+        x = re.sub(r"^all (?=land types|creature types|\"bands with other\" |abilities|other abilities)", "", x)
         if x in ("abilities", "other abilities"):
             out.append("lose_all_abilities")
         elif x == "creature types":
             out.append({"set_creature_types": []})
         elif x == "land types":
             out.append({"set_land_types": []})
+        elif x == '"bands with other" abilities':
+            out.append({"lose_named": "bands_with_other"})
         elif protect.FROM.fullmatch(x):
             out += [{"remove_keyword": k} for k in protect.read(x)]
         elif x in KEYWORDS:

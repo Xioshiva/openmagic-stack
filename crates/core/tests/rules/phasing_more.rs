@@ -79,7 +79,6 @@ fn table(cards: Vec<Json>) -> Setup {
 /// Rule 514.2: damage and regeneration shields wear off in the cleanup step, also those of
 /// permanents that are phased out.
 #[test]
-#[ignore = "engine: damage and regeneration shields stay on what is phased out"]
 fn damage_wears_off() {
     let mend = does("Mend", json!([{"regenerate": {"target": 0}}]));
     let mut t = table(vec![mend])
@@ -431,7 +430,6 @@ fn borrowed_and_gone() {
 /// Rule 702.26f: what lasts until end of turn ends while it is away, also that it is a copy
 /// or a creature. What lasts forever is still there.
 #[test]
-#[ignore = "engine: it stays a copy if that ended while it was phased out"]
 fn what_ends_meanwhile() {
     let mimic = instant(
         "Mimic",
@@ -607,7 +605,6 @@ fn a_bestowed_aura() {
 /// Rules 506.4, 506.4c: an attacked planeswalker that phases out and in again is not
 /// attacked any more, and neither does a creature attack that did.
 #[test]
-#[ignore = "engine: a planeswalker that is back in the same combat is attacked again"]
 fn back_in_the_same_combat() {
     let sage = card("Sage", json!({"types": ["planeswalker"], "loyalty": 5}));
     for name in ["Sage", "Bear"] {
@@ -654,7 +651,6 @@ fn a_blocker_phases_out() {
 /// Rule 708.5: everyone sees that a face-down permanent is phased out, but only its
 /// controller sees what it is.
 #[test]
-#[ignore = "engine: its controller does not see what it is"]
 fn face_down_and_away() {
     let spy = with(
         creature("Spy", 5, 5),
@@ -681,7 +677,6 @@ fn face_down_and_away() {
 /// Rule 723.3c: the copy of its spell is only there while the prepared permanent is. It
 /// phases in prepared, and with a new copy.
 #[test]
-#[ignore = "engine: the game stops with an error once it is back"]
 fn a_prepared_creature() {
     let bite = json!({"name": "Bite", "types": ["instant"], "cost": "{0}", "spell": {"effects": [gain(3)]}});
     let eater = with(

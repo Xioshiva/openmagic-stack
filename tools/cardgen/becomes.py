@@ -3,6 +3,7 @@ import re
 
 from phrases import N, fail, value
 from tokens import granted
+import words
 from words import COLORS, SUBTYPES, SUPER, TYPES
 
 COLOR = r"(?:white|blue|black|red|green)"
@@ -30,7 +31,10 @@ def described(t, c, parse, keeps=False):
         t, keeps = m[1], True
     if lands(t):
         return [{"add_subtype": x} for x in lands(t)] if keeps else [{"set_land_types": lands(t)}]
-    if t in ("every basic land type", "all basic land types", "every land type"):
+    if t == "every land type":
+        every = sorted(words.KINDS["land"])
+        return [{"add_subtype": x} for x in every] if keeps else [{"set_land_types": every}]
+    if t in ("every basic land type", "all basic land types"):
         return [{"add_subtype": x} for x in BASIC.values()] if keeps else [{"set_land_types": list(BASIC.values())}]
     if t in ("every creature type", "all creature types"):
         return ["every_creature_type"]
