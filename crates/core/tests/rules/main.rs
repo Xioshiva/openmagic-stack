@@ -36,6 +36,7 @@ mod multiplayer;
 mod named;
 mod named_more;
 mod nights;
+mod outside;
 mod paying;
 mod picking;
 mod players;

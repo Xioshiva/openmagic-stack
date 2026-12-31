@@ -21,6 +21,8 @@ struct Pool {
     commanders: Vec<CardId>,
     spells: Vec<CardId>,
     lands: Vec<CardId>,
+    /// Cards that wait outside the game, for "learn".
+    lessons: Vec<CardId>,
 }
 
 impl Pool {
@@ -31,6 +33,7 @@ impl Pool {
             commanders: vec![],
             spells: vec![],
             lands: vec![],
+            lessons: vec![],
         };
         for (id, card) in db.iter().filter(|(_, c)| !c.token) {
             if card.is(CardType::Land) {
@@ -38,6 +41,9 @@ impl Pool {
                 continue;
             }
             pool.spells.push(id);
+            if card.subtypes.iter().any(|s| s == "Lesson") {
+                pool.lessons.push(id);
+            }
             if card.is(CardType::Creature) && card.supertypes.contains(&Supertype::Legendary) {
                 pool.commanders.push(id);
             }
@@ -82,6 +88,7 @@ impl Pool {
         rest.extend(basics.take(6));
         rng.shuffle(&mut rest);
         SeatSetup {
+            sideboard: self.pick(&self.lessons, &colors, rng, 2),
             life: Some(15),
             hand,
             battlefield,
@@ -132,6 +139,7 @@ fn check(g: &Game, cards: usize) {
             (Zone::Hand, &p.hand),
             (Zone::Graveyard, &p.graveyard),
             (Zone::Command, &p.command),
+            (Zone::Outside, &p.outside),
         ] {
             assert!(!p.lost || list.is_empty(), "{} left and has cards", p.id);
             list.iter().for_each(|id| place(*id, zone, Some(p.id)));
@@ -277,7 +285,8 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
     // Speed and the like are in the command zone, but they are no cards.
     let real = |id: &&ObjectId| !g.object(**id).unwrap().card.is_built_in();
     let commanders = |p: &Player| p.command.iter().filter(real).count();
-    let zones = |p: &Player| p.library.len() + p.hand.len() + p.graveyard.len() + commanders(p);
+    let own = |p: &Player| [&p.library, &p.hand, &p.graveyard, &p.outside].map(|z| z.len());
+    let zones = |p: &Player| own(p).iter().sum::<usize>() + commanders(p);
     let cards = g.players().iter().map(zones).sum::<usize>() + g.battlefield().len() + g.exile().len();
     let mut announced: Option<Game> = None;
     for _ in 0..2500 {
