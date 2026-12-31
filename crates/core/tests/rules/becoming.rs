@@ -377,7 +377,7 @@ fn entering_with_a_given_ability() {
     let school = law(
         "School",
         json!({"type": "creature"}),
-        json!([{"add_ability": {"enters_with": {"counters": [["+1/+1", 1]]}}}]),
+        json!([{"enters_with": {"counters": [["+1/+1", 1]]}}]),
     );
     let mut t = game(vec![school, creature("Bear", 2, 2)])
         .field(A, &["School"])

@@ -201,7 +201,6 @@ fn who_leaves_takes_them_along() {
 /// and there must be no card with its name in the player's deck or in the game
 /// that belongs to the same player.
 #[test]
-#[ignore = "engine: neither colours nor names are checked"]
 fn what_a_commander_allows() {
     let boss = with(
         creature("Boss", 2, 2),

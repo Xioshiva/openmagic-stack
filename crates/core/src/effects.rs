@@ -8,6 +8,7 @@ use crate::chosen::Chosen;
 use crate::copies::{Copied, Retarget};
 use crate::damage::DamageSpec;
 use crate::decision::*;
+use crate::drawing::Applied;
 use crate::elsewhere::own_cost;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
@@ -89,6 +90,9 @@ pub struct EffectCtx {
     /// What "repeat this process" does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again: Option<Arc<Vec<Effect>>>,
+    /// For what happens instead of a draw: what has changed that draw.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) applied: Vec<Applied>,
     /// Who searched a library so far.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub searched: Vec<PlayerId>,
@@ -129,6 +133,7 @@ impl EffectCtx {
             removed: 0,
             chosen: None,
             again: None,
+            applied: vec![],
             searched: vec![],
             agreed: vec![],
         }
@@ -327,6 +332,7 @@ impl Look<'_> {
                             _ => Some(o.owner),
                         };
                         o.zone == *zone
+                            && (*zone != Zone::Outside || g.may_come_in(o))
                             && whose.is_some_and(|p| players.contains(&p))
                             && self.matches(o.id, filter, ctx.pov())
                     })
@@ -621,7 +627,7 @@ fn amount_to(all: &[(Target, u32)], these: Vec<Target>) -> i32 {
 }
 
 /// Adds to what one of them has already.
-fn add_to(all: &mut Vec<(Target, u32)>, to: Target, n: u32) {
+pub(crate) fn add_to(all: &mut Vec<(Target, u32)>, to: Target, n: u32) {
     match all.iter_mut().find(|(t, _)| *t == to) {
         Some((_, sum)) => *sum += n,
         None if n > 0 => all.push((to, n)),
@@ -947,7 +953,12 @@ impl Game {
                 }
             }
             Effect::Draw { who, count } => {
-                self.for_players(self.amounts(&who, &count, &ctx), |g, p, n| g.draw(p, n));
+                if let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() {
+                    ctx.done = vec![];
+                }
+                for (p, n) in self.amounts(&who, &count, &ctx).into_iter().rev() {
+                    self.start_drawing(p, n, ctx.applied.clone());
+                }
             }
             Effect::Discard { who, count, random } => {
                 let players = self.amounts(&who, &count, &ctx);
@@ -1653,7 +1664,9 @@ impl Game {
             }
             Effect::RulesFor { until, .. } if !self.begins(&until, &ctx) => {}
             Effect::RulesFor { who, rules, until } => {
-                let rules = rules.iter().map(|r| self.look().settled_rule(r, &ctx)).collect();
+                let rules: Vec<_> = rules.iter().map(|r| self.look().settled_rule(r, &ctx)).collect();
+                let acts = |r: &PlayerRule| matches!(r, PlayerRule::InsteadOfDraw(_));
+                let keep = rules.iter().any(acts).then(|| Arc::new(ctx.clone()));
                 let timestamp = self.tick();
                 self.floating.push(FloatingEffect {
                     timestamp,
@@ -1664,6 +1677,7 @@ impl Game {
                     gives: vec![],
                     players: self.look().players(&who, &ctx),
                     rules,
+                    ctx: keep,
                     until,
                     since: self.turn,
                 });
@@ -1739,7 +1753,8 @@ impl Game {
             Modification::Rule(_)
             | Modification::BlockMore(_)
             | Modification::BlockedOnlyBy(_)
-            | Modification::BlocksOnly(_) => true,
+            | Modification::BlocksOnly(_)
+            | Modification::EntersWith(_) => true,
             Modification::Combat(rule) => *rule != CombatRule::Goaded,
             _ => false,
         };
@@ -1754,6 +1769,7 @@ impl Game {
             gives,
             players: vec![],
             rules: vec![],
+            ctx: None,
             until: until.clone(),
             since: self.turn,
         };

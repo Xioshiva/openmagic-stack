@@ -22,13 +22,16 @@ fn quiet(t: &Table) -> bool {
 /// Fiery Encore: the discarded card counts, not the one that is drawn after it.
 #[test]
 fn an_encore_after_a_draw() {
-    for (discard, draw, damage) in [("Colossal Dreadmaw", "Forest", true), ("Forest", "Colossal Dreadmaw", false)] {
+    for (discard, draw, damage) in [
+        ("Colossal Dreadmaw", "Forest", true),
+        ("Forest", "Colossal Dreadmaw", false),
+    ] {
         let mut t = setup(
             (&[], &["Fiery Encore", discard]),
             (&["Serra Angel"], &["Colossal Dreadmaw"]),
         )
-            .on_top(A, &[draw])
-            .start();
+        .on_top(A, &[draw])
+        .start();
         t.cast(A, "Fiery Encore", &[]);
         t.until(|t| quiet(t) || t.asked() == "choose_target");
         assert_eq!(t.asked() == "choose_target", damage, "{discard}");
@@ -164,12 +167,9 @@ fn ashling_asks_at_the_end() {
 #[test]
 fn a_test_with_three_copies() {
     let looting = "Faithless Looting";
-    let mut t = setup(
-        (&[], &[looting, looting, "Forest"]),
-        (&[], &["Test of Talents"]),
-    )
-    .on_top(A, &["Forest", looting])
-    .start();
+    let mut t = setup((&[], &[looting, looting, "Forest"]), (&[], &["Test of Talents"]))
+        .on_top(A, &["Forest", looting])
+        .start();
     t.cast(A, looting, &[]);
     let it = Target::Object(t.game.stack()[0].id);
     t.cast(B, "Test of Talents", &[it]);
@@ -188,16 +188,13 @@ fn a_test_with_three_copies() {
 /// other opponent does.
 #[test]
 fn a_land_or_a_card() {
-    let mut t = setup(
-        (&["Kynaios and Tiro of Meletis"], &["Forest"]),
-        (&[], &["Forest"]),
-    )
-    .players(3)
-    .hand(C, &["Forest"])
-    .library_size(A, 20)
-    .library_size(B, 20)
-    .library_size(C, 20)
-    .start();
+    let mut t = setup((&["Kynaios and Tiro of Meletis"], &["Forest"]), (&[], &["Forest"]))
+        .players(3)
+        .hand(C, &["Forest"])
+        .library_size(A, 20)
+        .library_size(B, 20)
+        .library_size(C, 20)
+        .start();
     t.to(Step::End);
     let before = (t.hand_size(A), t.hand_size(B), t.hand_size(C));
     assert_eq!(before, (1, 1, 1));

@@ -70,6 +70,7 @@ class Ctx:
         self.inside = None    # the effects of the latest "if ..., ..." about a group
         self.either = None    # what "it" and the like meant before the latest "if ..., ..."
         self.earlier = None   # what everything meant before the latest sentence
+        self.said = None      # the words of the condition in the latest sentence
         self.picks = None     # what has to be chosen before the instruction that is being read
         self.elsewhere = False  # the text gives something to cards in the hand or graveyard or to spells
         self.acts = []        # every instruction so far, see thisway.py

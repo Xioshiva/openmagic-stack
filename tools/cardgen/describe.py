@@ -386,6 +386,8 @@ class Say:
                 out.append(f"can only block {noun(v)}")
             elif k == "combat":
                 out.append(self.duty(v))
+            elif k == "enters_with":
+                out.append(ability({k: v}))
             elif k in ("crew_power", "saddle_power"):
                 out.append(f"has {v} more power when it {k[:-6]}s")
             elif k == "set_colors":
@@ -940,6 +942,15 @@ def player_rule(r):
         return f"{noun(v.get('by', {'type': 'creature'}))} can't attack them" + (" or their planeswalkers" if v.get("planeswalkers") else "")
     if k == "draw_limit":
         return f"can't draw more than {v} cards each turn"
+    if k == "instead_of_draw":
+        n = v.get("at_least")
+        what = "a card" if n is None else f"{n} or more cards"
+        if v.get("once"):
+            t = f"the next time they would draw {what}"
+        else:
+            t = f"{'the first time each turn that' if v.get('first') else 'if'} they would draw {what}"
+        t += ", except the first one in their draw step" if v.get("except_first_in_draw_step") else ""
+        return t + (", they may instead do this: " if v.get("optional") else ", this happens instead: ") + (NOW.all(v["do"]) if v["do"] else "nothing")
     if k == "skip_step":
         return f"skips every {STEP.get(v, say(v) + ' step')}"
     if k == "keeps_mana":
@@ -1034,6 +1045,9 @@ def ability(a):
         return f"{f} {none.mods(v['gives'])}{c}"
     if k == "rules_for":
         return player_rules(v) + (f" as long as {none.cond(v['if'])}" if "if" in v else "")
+    if k == "as_drawn":
+        what = "this" if v.get("what") == "this" else noun(v["what"]) if "what" in v else "a card"
+        return f"as you draw {what}" + (", if it is the first card you draw this turn" if v.get("first") else "") + ": " + none.all(v["do"])
     if k == "as_resolves":
         return "as it resolves, " + PLAIN.all(v)
     if k == "in":

@@ -247,19 +247,18 @@ fn does_to_opponents() -> Json {
 /// "creatures you control enter with an additional +1/+1 counter" are effects of
 /// what says so. The creatures have no ability that they could lose.
 #[test]
-#[ignore = "engine: a creature that loses its abilities does not enter tapped"]
 fn entering_is_no_ability_of_the_creature() {
     let slow = card(
         "Slow",
         json!({"types": ["enchantment"], "abilities": [{"static": {
             "affects": {"all": [{"type": "creature"}, {"controller": "opponent"}]},
-            "gives": [{"add_ability": {"enters_with": {"tapped": true}}}]}}]}),
+            "gives": [{"enters_with": {"tapped": true}}]}}]}),
     );
     let school = card(
         "School",
         json!({"types": ["enchantment"], "abilities": [{"static": {
             "affects": {"all": [{"type": "creature"}, {"controller": "you"}]},
-            "gives": [{"add_ability": {"enters_with": {"counters": [["+1/+1", 1]]}}}]}}]}),
+            "gives": [{"enters_with": {"counters": [["+1/+1", 1]]}}]}}]}),
     );
     let blank = card(
         "Blank",

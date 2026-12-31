@@ -3,6 +3,7 @@
 #![cfg(feature = "magic")]
 
 mod commander;
+mod drawing;
 mod elsewhere;
 mod given;
 mod keyword_actions;

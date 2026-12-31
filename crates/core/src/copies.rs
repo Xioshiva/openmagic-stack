@@ -162,6 +162,7 @@ impl Game {
             gives: vec![Modification::Become(copied)],
             players: vec![],
             rules: vec![],
+            ctx: None,
             until,
             since: self.turn,
         });

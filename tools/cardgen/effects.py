@@ -1377,6 +1377,15 @@ def one_sentence(t, c, p, before):
         return where(w[1] + q[2], q[1], c, p, before)
     if w and not re.match(r"when .+? this way, ", w[1], re.I):
         return where(w[1], w[2], c, p, before)
+    said, c.said = c.said, None
+    # "If the player discards a card this way, ... If the player doesn't discard a card this way, ..."
+    q = said and re.fullmatch(r"if (.+?) (?:doesn't|don't) (.+? this way), (.+)", t, re.I)
+    if q and re.fullmatch(re.escape(q[1]) + " " + re.sub(r"^(\w+)", r"\1s?", q[2]), said, re.I):
+        t = "Otherwise, " + q[3]
+    # "The next time they would draw a card this turn, instead they exile the top card of their library. They may play it this turn."
+    if before and isinstance(before[-1], dict) and re.match(r"(?:you|they|that player) may play (?:it|that card|those cards)\b", t, re.I) and "instead_of_draw" in str(before[-1].get("rules_for")):
+        before[-1]["rules_for"]["rules"][0]["instead_of_draw"]["do"] += sentence(t, c, p, [])
+        return []
     out = after_choice(t, c, p, before)
     if out is not None:
         return out
@@ -1416,6 +1425,7 @@ def one_sentence(t, c, p, before):
             then = sentence(", ".join(parts[i:]), c, p, [])
             c.branch = False
             c.either = either
+            c.said = ", ".join(parts[:i])
             if isinstance(c.it, dict) and c.it != either[0] and ("each" in c.it or "except" in c.it):
                 c.inside = then
             unsure(c)

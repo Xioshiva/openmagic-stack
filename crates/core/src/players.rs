@@ -18,9 +18,18 @@ pub(crate) struct Ruled {
     pub rule: PlayerRule,
     you: PlayerId,
     pub source: ObjectId,
+    /// The effect that this is from, if it is not a permanent.
+    pub lasting: Option<u64>,
+    ctx: Option<Arc<EffectCtx>>,
 }
 
 impl Ruled {
+    /// For what the rule does.
+    pub fn ctx(&self) -> EffectCtx {
+        let own = || EffectCtx::new(self.source, self.you);
+        self.ctx.as_deref().cloned().unwrap_or_else(own)
+    }
+
     pub fn pov(&self) -> Pov<'static> {
         Pov::new(self.you, self.source)
     }
@@ -122,32 +131,10 @@ impl Game {
     // ---- Rules for players ----
 
     pub(crate) fn rules_for_players(&self) -> Vec<Ruled> {
-        let look = self.look();
         let mut out = vec![];
         for (source, c) in self.acting() {
             for a in &c.abilities {
-                let Ability::RulesFor { who, rules, condition } = &**a else {
-                    continue;
-                };
-                let you = c.controller;
-                let ctx = look.plain_ctx(Pov::new(you, source));
-                for player in look.players(who, &ctx) {
-                    let there = |c: &Condition| {
-                        let ctx = EffectCtx {
-                            that_player: Some(player),
-                            ..ctx.clone()
-                        };
-                        look.condition(c, &ctx)
-                    };
-                    if condition.as_ref().is_none_or(there) {
-                        out.extend(rules.iter().map(|rule| Ruled {
-                            player,
-                            rule: rule.clone(),
-                            you,
-                            source,
-                        }));
-                    }
-                }
+                self.rules_from(a, c.controller, source, &mut out);
             }
         }
         for f in &self.floating {
@@ -157,10 +144,40 @@ impl Game {
                     rule: rule.clone(),
                     you: f.controller,
                     source: f.source,
+                    lasting: Some(f.timestamp),
+                    ctx: f.ctx.clone(),
                 }));
             }
         }
         out
+    }
+
+    /// The rules that this ability stands for now.
+    pub(crate) fn rules_from(&self, a: &Ability, you: PlayerId, source: ObjectId, out: &mut Vec<Ruled>) {
+        let Ability::RulesFor { who, rules, condition } = a else {
+            return;
+        };
+        let look = self.look();
+        let ctx = look.plain_ctx(Pov::new(you, source));
+        for player in look.players(who, &ctx) {
+            let there = |c: &Condition| {
+                let ctx = EffectCtx {
+                    that_player: Some(player),
+                    ..ctx.clone()
+                };
+                look.condition(c, &ctx)
+            };
+            if condition.as_ref().is_none_or(there) {
+                out.extend(rules.iter().map(|rule| Ruled {
+                    player,
+                    rule: rule.clone(),
+                    you,
+                    source,
+                    lasting: None,
+                    ctx: None,
+                }));
+            }
+        }
     }
 
     /// Whether an effect gives this player this rule, such as "can't lose".

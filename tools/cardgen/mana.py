@@ -69,7 +69,7 @@ def gives(t, c, whole):
         return [{"rule": "cant_be_countered"}], False
     m = re.fullmatch(r"enters with an additional \+1/\+1 counter on it", t)
     if m:
-        return [{"add_ability": {"enters_with": {"counters": [["+1/+1", 1]]}}}], False
+        return [{"enters_with": {"counters": [["+1/+1", 1]]}}], False
     m = re.fullmatch(r"gains ([a-z ]+?)( until end of turn)?", t)
     if m:
         return [{"add_keyword": fx.keyword(m[1])}], bool(m[2])

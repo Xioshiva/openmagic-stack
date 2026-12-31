@@ -19,6 +19,7 @@ import costs
 import counters  # noqa: F401
 import effects as fx
 import fighting  # noqa: F401
+import drawing
 import given
 import instead  # noqa: F401
 import itself
@@ -426,7 +427,7 @@ class Converter:
 
     def static(self, t):
         t = t.strip().rstrip(".")
-        out = players.elsewhere(self, t)
+        out = players.elsewhere(self, t) or drawing.line(self, t) or drawing.shown(self, t)
         if out:
             return out
         # What a condition says about this turn is fine.

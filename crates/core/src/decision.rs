@@ -83,6 +83,12 @@ pub enum DecisionKind {
         source: ObjectId,
         effects: Vec<Effect>,
     },
+    /// You would draw a card: what happens instead? Options are what the
+    /// changes are from, and [`Choice::Done`] if you can just draw. `instead` is
+    /// what each of them does.
+    InsteadOfDraw {
+        instead: Vec<Vec<Effect>>,
+    },
     /// Which of the two piles is chosen. Options are "the first pile" and "the
     /// second pile"; the other one is `rest` in `then`.
     ChoosePile {

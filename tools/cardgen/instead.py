@@ -72,7 +72,7 @@ def others_enter(who, how, c, whole):
     who = re.sub(r"^(?:each|all) ", "", who.lower())
     if who == "~" or re.match(r"(?:it|they|that|those|enchanted|equipped|an?|the|if|as|you)\b", who) or "card" in who:
         fail("line", whole)
-    return {"static": {"affects": exact_noun(who, c=c), "gives": [{"add_ability": {"enters_with": how}}]}}
+    return {"static": {"affects": exact_noun(who, c=c), "gives": [{"enters_with": how}]}}
 
 
 @statics.rule(r"(?:(enchanted \w+)'s activated abilities|activated abilities of (.+?)) can't be activated( unless they're mana abilities)?")

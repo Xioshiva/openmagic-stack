@@ -48,6 +48,11 @@ Some files mix two or more rules on purpose:
 - `prices_more.rs`: changed costs with hybrid mana, X, extra costs, free spells, convoke, morph, foretell, modes and
   copies, and mana abilities that change the board
 - `later.rs`: spells that are cast in another way or at another time: rebound, madness, suspend, bestow, split second
+- `elsewhere.rs`: those spells with countering, copies, taxes, lost permissions, time travel and flashback
+- `bestow.rs`: bestowed creatures that lose their creature, are copied or countered, or change types
+- `given_more.rs`: keywords given to cards in other zones and to spells, with copies, a lost source and split cards
+- `this_way.rs`: what an effect did, asked by later effects, with tokens, replacement effects and several players
+- `drawing.rs`: what happens instead of drawing a card, and as one is drawn: dredge, miracle, changed and stolen draws
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
