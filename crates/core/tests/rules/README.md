@@ -128,6 +128,8 @@ Some files mix two or more rules on purpose:
 - `x_targets.rs`: X that the targets need with other costs, helpers, free spells and copies
 - `staples_more.rs`: extra turns, excess damage, milling, proliferating and copying more with older rules
 - `worked_out.rs`: when a number is worked out and from where, and choices that are impossible
+- `stickers_more.rs`: stickers with copies, other names and sizes, merged and face-down permanents, commanders and thieves
+- `limits_more.rs`: how many can attack and block, with creatures that must, costs and several players
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

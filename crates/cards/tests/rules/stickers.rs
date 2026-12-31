@@ -11,12 +11,12 @@ const SHEETS: [&str; 3] = [
 ];
 
 /// Both sides have these cards, and the player A has the sheets.
-fn with(sheets: &[&str], field: &[&str], hand: &[&str], other: &[&str]) -> Setup {
+pub fn with(sheets: &[&str], field: &[&str], hand: &[&str], other: &[&str]) -> Setup {
     let mut s = setup((field, hand), (other, &[]));
     s.seat(A).stickers = sheets.iter().map(|s| s.to_string()).collect();
     s
 }
-fn on_sheets(field: &[&str], hand: &[&str], other: &[&str]) -> Table {
+pub fn on_sheets(field: &[&str], hand: &[&str], other: &[&str]) -> Table {
     with(&SHEETS, field, hand, other).start()
 }
 fn offered(t: &Table) -> Vec<String> {
@@ -27,31 +27,31 @@ fn offered(t: &Table) -> Vec<String> {
     t.options().iter().map(text).collect()
 }
 /// Takes the sticker that says this.
-fn sticker(t: &mut Table, text: &str) {
+pub fn sticker(t: &mut Table, text: &str) {
     assert_eq!(t.asked(), "choose_sticker");
     let is = |c: &&Choice| matches!(c, Choice::Sticker(s) if s.text.starts_with(text));
     let c = t.options().iter().find(is).cloned();
     t.submit(c.unwrap_or_else(|| panic!("{text} is not among {:?}", offered(t))));
 }
-fn art(t: &mut Table) {
+pub fn art(t: &mut Table) {
     let is = |c: &&Choice| matches!(c, Choice::Sticker(s) if s.kind == StickerKind::Art);
     let c = t.options().iter().find(is).cloned().unwrap();
     t.submit(c);
 }
-fn object(t: &mut Table, name: &str) {
+pub fn object(t: &mut Table, name: &str) {
     let is = |c: &&Choice| matches!(c, Choice::Object(id) if t.game.name(*id) == name);
     let c = t.options().iter().find(is).cloned();
     t.submit(c.unwrap_or_else(|| panic!("{name} is not among {:?}", t.options())));
 }
-fn name(t: &mut Table, whole: &str) {
+pub fn name(t: &mut Table, whole: &str) {
     assert_eq!(t.asked(), "place_word");
     t.submit(Choice::Word(whole.into()));
 }
-fn tickets(t: &Table, p: PlayerId) -> u32 {
+pub fn tickets(t: &Table, p: PlayerId) -> u32 {
     t.game.player(p).counters.get("ticket").copied().unwrap_or(0)
 }
 /// Casts it and lets it and its ability resolve up to the first question.
-fn play(t: &mut Table, card: &str) {
+pub fn play(t: &mut Table, card: &str) {
     t.cast(A, card, &[]);
     t.resolve();
     t.resolve();

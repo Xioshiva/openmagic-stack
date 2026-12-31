@@ -57,6 +57,7 @@ mod rooms_more;
 mod searching;
 mod spending;
 mod stickers;
+mod stuck_or_back;
 mod sums;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]
