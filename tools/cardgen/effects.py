@@ -7,7 +7,7 @@ import costs
 from becomes import described, still
 from conditions import condition
 from phrases import each as group_of
-from phrases import (KIND, MANA, N, PT, Ctx, begin, check_mana, count, counter_kind, fail, known, objects, player, recipient, signed,
+from phrases import (KIND, MANA, N, PT, Ctx, all_hit, begin, check_mana, count, counter_kind, fail, known, objects, player, recipient, signed,
                      target_phrase, times, value)
 from losing import CANT_HAVE, LOSES, cant_have, lost
 from samegroup import mention, settle
@@ -71,7 +71,7 @@ def r_damage(m, c, p):
         fail("unclear", m[0])
     if source == "host":
         c.it, c.moved = "host", None  # "enchanted creature deals 1 damage to its owner"
-    rs = recipient(to, c)
+    rs = all_hit(recipient(to, c))
     out = []
     for r in rs:
         e = {"amount": v, "to": r}
@@ -108,7 +108,7 @@ def r_damage_equal(m, c, p):
     src = None if m[0][0] == "~" else known("it", c)
     c.it = keep
     out = []
-    rs = recipient(m[2], c)
+    rs = all_hit(recipient(m[2], c))
     if any(isinstance(x, tuple) for x in rs):
         fail("damage", m[0])
     for r in rs:
@@ -124,7 +124,7 @@ def r_bite(m, c, p):
     a = objects(m[1], c)
     b = recipient(m[2].replace("another target", "another target"), c) if m[2].lower() != "itself" else [a]
     c.it = None
-    return [{"damage": {"amount": {"power_of": a}, "to": r, "from": a}} for r in b]
+    return [{"damage": {"amount": {"power_of": a}, "to": r, "from": a}} for r in all_hit(b)]
 
 
 def mover(effect):

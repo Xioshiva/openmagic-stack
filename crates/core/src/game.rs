@@ -1262,7 +1262,8 @@ impl Game {
             Task::DealDamage(d) => self.run_damage(d, answer),
             Task::WearOff => {
                 // Rule 514.2.
-                for o in self.objects.values_mut() {
+                let away = self.phased.iter_mut().map(|x| &mut x.object);
+                for o in self.objects.values_mut().chain(away) {
                     o.damage = 0;
                     o.deathtouched = false;
                     o.regeneration = 0;
@@ -1900,15 +1901,14 @@ impl Game {
             self.remove_from_combat(id);
         }
         if self.combat.is_some() {
-            let gone: Vec<ObjectId> = self
-                .cache
-                .iter()
-                .filter(|(id, c)| !c.is_creature() && old.get(id).is_some_and(|o| o.is_creature()))
-                .map(|(id, _)| *id)
-                .collect();
-            for id in gone {
-                self.remove_from_combat(id);
-            }
+            let stopped = |is: fn(&Characteristics) -> bool| -> Vec<ObjectId> {
+                let was = |id: &ObjectId| old.get(id).is_some_and(|o| is(o));
+                let all = self.cache.iter().filter(|(id, c)| !is(c) && was(id));
+                all.map(|(id, _)| *id).collect()
+            };
+            let (no_fighters, not_attackable) = (stopped(|c| c.can_fight()), stopped(|c| c.can_be_attacked()));
+            no_fighters.into_iter().for_each(|id| self.stop_fighting(id));
+            not_attackable.into_iter().for_each(|id| self.stop_being_attacked(id));
         }
         if self.dirty {
             self.refresh();

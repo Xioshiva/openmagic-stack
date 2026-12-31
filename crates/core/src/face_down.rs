@@ -77,7 +77,9 @@ impl Object {
 impl Game {
     /// Whether this player may look at a face-down card (rules 406.3, 708.5).
     pub(crate) fn knows(&self, p: PlayerId, id: ObjectId) -> bool {
-        let Some(o) = self.objects.get(&id) else { return false };
+        let Some(o) = self.objects.get(&id) else {
+            return self.knows_phased(p, id);
+        };
         match (o.face_down, o.zone) {
             (None, _) => true,
             (_, Zone::Exile) => o.seen_by.contains(&p) || self.may_look_at(p, id),

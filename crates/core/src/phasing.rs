@@ -38,6 +38,12 @@ impl Game {
         self.phased.iter().map(|x| &x.object)
     }
 
+    /// Whether this player may look at the front of this phased-out permanent.
+    pub(crate) fn knows_phased(&self, p: PlayerId, id: ObjectId) -> bool {
+        let known = |x: &Phased| x.object.face_down.is_none() || x.under == p || x.object.seen_by.contains(&p);
+        self.phased.iter().any(|x| x.object.id == id && known(x))
+    }
+
     pub(crate) fn is_phased_out(&self, id: ObjectId) -> bool {
         self.phased.iter().any(|x| x.object.id == id)
     }
@@ -120,8 +126,14 @@ impl Game {
         let all = std::mem::take(&mut self.phased);
         let (back, stay): (Vec<Phased>, Vec<Phased>) = all.into_iter().partition(|x| ids.contains(&x.object.id));
         self.phased = stay;
+        let mut prepared = vec![];
         for x in back {
             let (id, mut object) = (x.object.id, x.object);
+            // The copy of its spell is gone (rule 723.3c).
+            if object.prepared.take().is_some() {
+                prepared.push((id, x.under));
+            }
+            self.copying |= object.becomes.is_some();
             object.tapped |= x.tapped;
             // What it was attached to may be gone (rule 702.26i).
             let there = |h: &ObjectId| ids.contains(h) || self.objects.contains_key(h);
@@ -129,6 +141,9 @@ impl Game {
             self.lki.remove(&id);
             self.objects.insert(id, object);
             self.battlefield.push(id);
+        }
+        for (id, p) in prepared {
+            self.copy_its_spell(id, p);
         }
         self.dirty = true;
         self.begin_batch();

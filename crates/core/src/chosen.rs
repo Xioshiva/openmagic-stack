@@ -230,6 +230,15 @@ impl Look<'_> {
         own.into_iter().chain(source)
     }
 
+    /// What an emblem has to know: "creatures of the chosen type".
+    pub(crate) fn choices_for(&self, pov: Pov) -> Option<Arc<Chosen>> {
+        let mut out = Chosen::default();
+        // The later choices are the first ones here.
+        let all: Vec<&Chosen> = self.chosen(pov).collect();
+        all.into_iter().rev().for_each(|c| out.update(c));
+        (out != Chosen::default()).then(|| Arc::new(out))
+    }
+
     pub(crate) fn chosen_players(&self, pov: Pov) -> Vec<PlayerId> {
         let mut all = self.chosen(pov).map(|c| &c.players);
         all.find(|p| !p.is_empty()).cloned().unwrap_or_default()

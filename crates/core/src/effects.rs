@@ -2130,8 +2130,10 @@ impl Game {
             }
             Effect::SetTime(t) => self.set_time(t),
             Effect::Emblem { who, abilities, text } => {
+                let chosen = self.look().choices_for(ctx.pov());
                 for p in self.look().players(&who, &ctx) {
-                    self.make_emblem(p, builtin::EMBLEM, abilities.clone(), text.clone());
+                    let id = self.make_emblem(p, builtin::EMBLEM, abilities.clone(), text.clone());
+                    self.objects.get_mut(&id).unwrap().chosen = chosen.clone();
                 }
             }
             Effect::Script(name) => {

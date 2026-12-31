@@ -5,7 +5,7 @@ import costs
 from becomes import described
 from conditions import condition
 from effects import PL, joined, then_, one, only_if, rule, shuffling
-from phrases import MANA, N, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
+from phrases import MANA, N, all_hit, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
 from theirs import own
 from tokens import token
 from words import COLORS, Unsupported, all_of, any_of, exact_noun, number
@@ -38,7 +38,7 @@ def a_damage(m, c, p):
     # "That player" can be somebody who is mentioned here.
     with own(c, rs[0]):
         v = value(m[3], c)
-    return [{"damage": {"amount": v, "to": r}} for r in rs]
+    return [{"damage": {"amount": v, "to": r}} for r in all_hit(rs)]
 
 
 # ---- Keyword actions ----

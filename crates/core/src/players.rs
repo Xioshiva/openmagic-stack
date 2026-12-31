@@ -155,7 +155,13 @@ impl Game {
         self.cache.get(&id).unwrap_or_else(|| &self.beyond[&id])
     }
 
-    pub(crate) fn make_emblem(&mut self, owner: PlayerId, card: CardId, abilities: Vec<Arc<Ability>>, text: String) {
+    pub(crate) fn make_emblem(
+        &mut self,
+        owner: PlayerId,
+        card: CardId,
+        abilities: Vec<Arc<Ability>>,
+        text: String,
+    ) -> ObjectId {
         let id = self.new_object(card, owner, Zone::Command);
         let o = self.objects.get_mut(&id).unwrap();
         o.note = text;
@@ -165,6 +171,7 @@ impl Game {
         }
         self.players[owner.0 as usize].command.push(id);
         self.dirty = true;
+        id
     }
 
     // ---- Rules for players ----

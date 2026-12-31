@@ -89,7 +89,22 @@ impl Game {
         }
     }
 
+    /// Rule 506.4.
     pub(crate) fn remove_from_combat(&mut self, id: ObjectId) {
+        self.stop_fighting(id);
+        self.stop_being_attacked(id);
+    }
+
+    /// Whatever attacks this goes on attacking, but not this any more, even if
+    /// it is back in the same combat (rule 506.4c).
+    pub(crate) fn stop_being_attacked(&mut self, id: ObjectId) {
+        let attackers = self.combat.iter_mut().flat_map(|c| &mut c.attackers);
+        for a in attackers.filter(|a| a.defender == Target::Object(id)) {
+            a.whose = None;
+        }
+    }
+
+    pub(crate) fn stop_fighting(&mut self, id: ObjectId) {
         if let Some(c) = &mut self.combat {
             let fighters = |c: &Combat| c.attackers.iter().map(|a| 1 + a.blockers.len()).sum::<usize>();
             let before = fighters(c);

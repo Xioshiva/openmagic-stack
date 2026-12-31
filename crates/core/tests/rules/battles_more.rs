@@ -228,7 +228,6 @@ fn a_siege_without_abilities() {
 /// Rule 506.4: an attacking creature that becomes a battle is removed from combat, and so
 /// is one that blocks.
 #[test]
-#[ignore = "engine: it goes on attacking or blocking"]
 fn a_fighter_becomes_a_battle() {
     let fort = does(
         "Fort",
@@ -257,7 +256,6 @@ fn a_fighter_becomes_a_battle() {
 /// Rules 506.4, 702.26b: it phases out while it is attacked. Even if it is back in the same
 /// combat, it isn't attacked any more.
 #[test]
-#[ignore = "engine: a battle that is back in the same combat is attacked again"]
 fn it_phases_out_in_combat() {
     for back in [false, true] {
         let mut t = table(vec![])
@@ -280,7 +278,6 @@ fn it_phases_out_in_combat() {
 
 /// Rule 506.4: it stops being a battle for a moment.
 #[test]
-#[ignore = "engine: a battle that is one again in the same combat is attacked again"]
 fn it_was_no_battle_for_a_moment() {
     let wall = does(
         "Wall",

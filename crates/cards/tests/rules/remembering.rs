@@ -39,7 +39,6 @@ fn mutational_advantage() {
 
 /// 607.2d, 113.7a: an emblem knows the creature type that was chosen for it.
 #[test]
-#[ignore = "engine: the emblem doesn't know what was chosen"]
 fn oko_lorwyn_liege() {
     let mut t = from_main(setup(
         (

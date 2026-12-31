@@ -719,6 +719,14 @@ def objects(t, c):
     return s
 
 
+def all_hit(rs):
+    """The damage is dealt to all of them together, and only once to what is
+    both a creature and a planeswalker."""
+    if len(rs) < 2 or any(isinstance(r, tuple) for r in rs):
+        return rs
+    return [{"together": rs}]
+
+
 def recipient(t, c):
     """Who is dealt damage."""
     low = t.lower().strip()
