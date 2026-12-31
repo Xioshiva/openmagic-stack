@@ -1,0 +1,163 @@
+//! Plays real cards: at least one for every kind of text that the converter
+//! in `tools/cardgen` understands and that is easy to get wrong.
+#![cfg(feature = "magic")]
+
+use rules_core::*;
+use std::sync::{Arc, OnceLock};
+
+mod table;
+use table::*;
+
+fn db() -> Arc<CardDb> {
+    static DB: OnceLock<Arc<CardDb>> = OnceLock::new();
+    DB.get_or_init(rules_cards::full_db).clone()
+}
+fn table(hand: &[&str], mine: &[&str], theirs: &[&str]) -> Table {
+    table_with(db(), hand, mine, theirs, &[])
+}
+
+const BEAR: &str = "Grizzly Bears"; // 2/2
+
+#[test]
+fn damage_and_removal() {
+    let mut t = table(
+        &["Lightning Bolt", "Doom Blade", "Swords to Plowshares"],
+        &[],
+        &[BEAR, "Serra Angel"],
+    );
+    t.cast("Lightning Bolt", &[Player(FOE)]);
+    assert_eq!(t.life(), (20, 17));
+    t.cast("Doom Blade", &[Theirs(BEAR)]);
+    assert_eq!(t.count(FOE, BEAR), 0);
+    // Its controller gains life equal to its power, read as it left.
+    t.cast("Swords to Plowshares", &[Theirs("Serra Angel")]);
+    assert_eq!((t.life(), t.g.exile().len()), ((20, 21), 1));
+
+    let mut t = table(&["Arc Lightning"], &[], &[BEAR]);
+    t.cast("Arc Lightning", &[Theirs(BEAR), Player(FOE), Done, X(2)]);
+    assert_eq!((t.count(FOE, BEAR), t.life()), (0, (20, 19)));
+
+    let mut t = table(&["Smash to Smithereens"], &[], &["Howling Mine"]);
+    t.cast("Smash to Smithereens", &[Theirs("Howling Mine")]);
+    assert_eq!(t.life(), (20, 17));
+}
+
+#[test]
+fn kicked_spells_replace_a_part() {
+    for (kicked, life) in [(No, 17), (Yes, 15)] {
+        let mut t = table(&["Roil Eruption"], &[], &[]);
+        t.cast("Roil Eruption", &[kicked, Player(FOE)]);
+        assert_eq!(t.life(), (20, life));
+    }
+}
+
+#[test]
+fn control_until_end_of_turn() {
+    let mut t = table(&["Act of Treason"], &[], &["Serra Angel"]);
+    t.cast("Act of Treason", &[Theirs("Serra Angel")]);
+    assert!(t.has(ME, "Serra Angel", Keyword::Haste));
+    t.attack(&["Serra Angel"]);
+    t.until(Step::PostcombatMain);
+    assert_eq!(t.life(), (20, 16));
+    t.until(Step::Upkeep);
+    assert_eq!(t.count(FOE, "Serra Angel"), 1);
+}
+
+#[test]
+fn tokens_and_lords() {
+    let mut t = table(&["Goblin Chieftain"], &["Krenko, Mob Boss", "Goblin Piker"], &[]);
+    // X is counted as the ability resolves.
+    t.activate("Krenko, Mob Boss", 0, &[]);
+    assert_eq!(t.count(ME, "Goblin"), 2);
+    t.cast("Goblin Chieftain", &[]);
+    assert_eq!((t.size(ME, "Goblin"), t.size(ME, "Goblin Chieftain")), ((2, 2), (2, 2)));
+    assert!(t.has(ME, "Goblin", Keyword::Haste));
+}
+
+#[test]
+fn if_you_do_needs_the_first_part() {
+    // Yuyan Archers: you may discard a card. If you do, draw a card.
+    let mut t = table(&["Yuyan Archers"], &[], &[]);
+    t.cast("Yuyan Archers", &[Yes]);
+    assert_eq!(t.hand(ME), 0);
+    let mut t = table(&["Yuyan Archers", BEAR], &[], &[]);
+    t.cast("Yuyan Archers", &[Yes]);
+    assert_eq!(t.hand(ME), 1);
+    assert!(t.in_graveyard(ME, BEAR));
+}
+
+#[test]
+fn leaving_and_coming_back() {
+    // Obzedat exiles itself at the end step and returns with haste in the next upkeep.
+    let mut t = table(&[], &["Obzedat, Ghost Council"], &[]);
+    t.advance(Step::End, &[Yes]);
+    assert_eq!(t.count(ME, "Obzedat, Ghost Council"), 0);
+    t.until(Step::Upkeep); // the opponent's
+    assert_eq!(t.count(ME, "Obzedat, Ghost Council"), 0);
+    t.until(Step::Draw);
+    t.advance(Step::Upkeep, &[Player(FOE)]);
+    assert!(t.has(ME, "Obzedat, Ghost Council", Keyword::Haste));
+
+    let mut t = table(&["Zombify"], &[], &[]);
+    assert!(!t.castable("Zombify"));
+    t = table_with(db(), &["Zombify"], &[], &[], &["Shivan Dragon"]);
+    t.cast("Zombify", &[Mine("Shivan Dragon")]);
+    assert_eq!(t.size(ME, "Shivan Dragon"), (5, 5));
+}
+
+#[test]
+fn enchantments_and_equipment() {
+    let mut t = table(&["Pacifism", "Control Magic"], &[], &[BEAR, "Serra Angel"]);
+    t.cast("Control Magic", &[Theirs("Serra Angel")]);
+    assert_eq!(t.count(ME, "Serra Angel"), 1);
+    t.cast("Pacifism", &[Theirs(BEAR)]);
+    let c = t.g.characteristics(t.find(FOE, BEAR)).unwrap();
+    assert!(c.restricted(Restriction::CantAttack) && c.restricted(Restriction::CantBlock));
+
+    let mut t = table(&["Maul of the Skyclaves"], &[BEAR], &[]);
+    t.cast("Maul of the Skyclaves", &[Mine(BEAR)]);
+    assert_eq!(t.size(ME, BEAR), (4, 4));
+}
+
+#[test]
+fn it_means_the_right_object() {
+    // "As long as enchanted creature is blue, it gets +1/+1": the creature, not the Aura.
+    let mut t = table(&["Clout of the Dominus"], &["Air Elemental"], &[]);
+    t.cast("Clout of the Dominus", &[Mine("Air Elemental")]);
+    assert_eq!(t.size(ME, "Air Elemental"), (5, 5));
+    assert!(t.has(ME, "Air Elemental", Keyword::Shroud) && !t.has(ME, "Air Elemental", Keyword::Haste));
+
+    // "X damage to any target and X damage to itself".
+    let mut t = table_with(db(), &[], &["Sunflare Shaman"], &[], &["Air Elemental"]);
+    t.activate("Sunflare Shaman", 0, &[Player(FOE)]);
+    assert_eq!((t.life(), t.count(ME, "Sunflare Shaman")), ((20, 19), 0));
+}
+
+#[test]
+fn counting_and_conditions() {
+    // Six Forests and six Mountains are on the table.
+    let mut t = table(&["Flinthoof Boar"], &[], &[]);
+    t.cast("Flinthoof Boar", &[]);
+    assert_eq!(t.size(ME, "Flinthoof Boar"), (3, 3));
+
+    let mut t = table(&["Crusader of Odric"], &[BEAR], &[BEAR]);
+    t.cast("Crusader of Odric", &[]);
+    assert_eq!(t.size(ME, "Crusader of Odric"), (2, 2));
+
+    // The dies trigger still knows the counters (modular).
+    let mut t = table(&["Shock", "Arcbound Worker", "Arcbound Stinger"], &[], &[]);
+    t.cast("Arcbound Worker", &[]);
+    t.cast("Arcbound Stinger", &[]);
+    t.cast("Shock", &[Mine("Arcbound Worker"), Mine("Arcbound Stinger"), Yes]);
+    assert_eq!(
+        (t.count(ME, "Arcbound Worker"), t.size(ME, "Arcbound Stinger")),
+        (0, (2, 2))
+    );
+}
+
+#[test]
+fn a_starter_card_and_a_real_one_share_basic_lands() {
+    let db = db();
+    assert!(db.find("Timber Bear").is_some() && db.find(BEAR).is_some());
+    assert_eq!(db.names().filter(|(_, n)| *n == "Forest").count(), 1);
+}

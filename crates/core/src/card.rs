@@ -895,6 +895,18 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
                 check_inner(otherwise)?;
             }
             Effect::Later { effects, .. } => check_inner(effects)?,
+            // A granted ability has its own targets too.
+            Effect::Modify { gives, .. } => {
+                for g in gives.iter() {
+                    let Modification::AddAbility(a) = g else { continue };
+                    match &**a {
+                        Ability::Activated(a) => a.body.validate()?,
+                        Ability::Triggered(t) => t.body.validate()?,
+                        _ => {}
+                    }
+                }
+                gives.retain(|g| !matches!(g, Modification::AddAbility(_)));
+            }
             _ => {}
         }
     }
