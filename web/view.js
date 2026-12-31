@@ -199,6 +199,15 @@ export class View {
     }
   }
 
+  showText(label, text) {
+    const box = h('section.drawer', { 'aria-label': label },
+      h('button', { onclick: () => box.remove() }, 'Close'),
+      h('h2', {}, label),
+      h('textarea', { readOnly: true, rows: 16, value: text, onfocus: e => e.target.select() }))
+    this.root.append(box)
+    box.querySelector('textarea').focus()
+  }
+
   // ---- Looking things up ----
 
   everyCard() {

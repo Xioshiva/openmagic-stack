@@ -21,7 +21,8 @@ function startScreen(problem) {
     update()
     return h('fieldset', {}, h('legend', {}, label), select, list)
   }
-  const form = h('form.start', { onsubmit: e => { e.preventDefault(); begin(new FormData(form)) } },
+  // Previews in other apps often forbid sending forms, so the button does it all.
+  const form = h('form.start', { onsubmit: e => e.preventDefault() },
     h('h1', {}, 'OpenMagic Stack test table'),
     h('p', {}, 'Play a two-player game against a bot. The rules come from the engine; this page only draws them.'),
     h('div.decks', {}, deckPicker('Your deck', 'mine', 0), deckPicker("The bot's deck", 'theirs', 1)),
@@ -32,7 +33,7 @@ function startScreen(problem) {
       h('label', {}, 'Deck rules ', h('select', { name: 'format' }, JSON.parse(engine.formats()).map(f => h('option', { value: f.id }, f.name)))),
       h('label', {}, 'Seed ', h('input', { name: 'seed', inputMode: 'numeric', placeholder: 'random', size: 12, title: 'The same seed and decks give the same shuffles' }))),
     h('p.problem', { role: 'alert' }, problem ?? ''),
-    h('button.main', { type: 'submit' }, 'Start game'),
+    h('button.main', { type: 'button', onclick: () => begin(new FormData(form)) }, 'Start game'),
     h('p.small', {}, 'Unofficial fan project, not affiliated with Wizards of the Coast. All cards are original to this project.'))
   root.replaceChildren(form)
 
@@ -71,6 +72,8 @@ function play(setup) {
       startScreen()
     },
     onSave() {
+      // Such previews also forbid downloads.
+      if (self !== top) return view.showText('Copy this record of the game', table.game.record())
       const url = URL.createObjectURL(new Blob([table.game.record()], { type: 'application/json' }))
       h('a', { href: url, download: `game-${setup.seed}.json` }).click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)

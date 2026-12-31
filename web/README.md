@@ -24,7 +24,8 @@ by double-click. It needs Node.
   the end of the opponent's turn, and when the opponent uses something you can
   answer. Choose "at every step" to test the timing rules.
 - Turn off **Pay mana for me** to tap lands yourself.
-- **Save record** saves a file that replays the game. Attach it to a bug report.
+- **Save record** saves a file that replays the game. Attach it to a bug report. Inside
+  another app's preview it shows the record to copy instead.
 
 ## Files
 
