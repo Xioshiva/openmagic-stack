@@ -402,7 +402,7 @@ fn a_companion_next_to_a_commander_deck() {
 fn conspiracies() {
     let mut db = CardDb::new();
     let cards = r#"[
-      {"name": "Plan", "types": ["conspiracy"], "beginning": {"smaller_deck": 5}},
+      {"name": "Plan", "types": ["conspiracy"], "colors": [], "beginning": {"smaller_deck": 5}},
       {"name": "Forest", "types": ["land"], "supertypes": ["basic"], "subtypes": ["Forest"]}
     ]"#;
     for card in serde_json::from_str::<Vec<rules_core::CardDef>>(cards).unwrap() {
