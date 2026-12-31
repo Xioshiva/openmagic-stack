@@ -246,6 +246,7 @@ impl Game {
             source: c.ctx.source,
             name: self.name(c.ctx.source),
             card: self.objects.get(&c.ctx.source).filter(|_| spell).map(|o| o.face()),
+            text: self.text(c.ctx.source),
             triggered: c.kind == CastKind::Trigger,
             body: c.body.clone(),
             modes: c.modes.clone(),
@@ -384,6 +385,7 @@ impl Game {
         let Ability::Activated(a) = &*ability else { return };
         let mut ctx = EffectCtx::new(id, p);
         ctx.cast = self.objects[&id].cast.clone();
+        ctx.ability = Some(ability.clone());
         let mut c = Casting::new(CastKind::Ability { index }, a.body.clone(), None, ctx);
         c.mana = a.mana_cost();
         c.costs = a.cost.iter().filter(|c| !matches!(c, Cost::Mana(_))).cloned().collect();

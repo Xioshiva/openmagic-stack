@@ -22,6 +22,8 @@ cargo test
 
 In the browser, with cards you can click: see the [example interface](web/README.md).
 
+Against Claude or another AI agent: see the [AI agent addon](addons/agent/README.md).
+
 ## Use it in your project
 
 ```rust

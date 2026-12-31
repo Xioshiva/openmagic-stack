@@ -73,18 +73,31 @@ export function autoChoice(state, settings, skip) {
 
 const wait = ms => new Promise(done => setTimeout(done, ms))
 
+/** A guest that takes longer than this for one decision is passed over, in milliseconds. */
+const patience = 300_000
+
 export class Table {
   /**
    * engine: the module from crates/wasm/build.sh, already initialised.
    * setup: {format, seed, seats}, as in docs/SESSION.md. We look from seat 0.
    * settings: see autoChoice, and `delay`, the pause after each visible event.
    * onChange: called with this table after every change.
+   * guests: players from outside the engine, by seat, such as {1: guest}. Their seats
+   * need a built-in bot in `setup`, which decides whenever the guest has no answer.
+   * `guest.choose(update)` gets the update of its seat, with a decision to make, and
+   * resolves to {option, why, problem}: the index of an option or null, and texts for the log.
+   * `guest.close()`, if there is one, is called when the player leaves.
    */
-  constructor(engine, setup, settings, onChange) {
+  constructor(engine, setup, settings, onChange, guests = {}) {
+    this.setup = setup
     this.game = new engine.GameSession(JSON.stringify(setup))
     this.bots = setup.seats.map(s => Boolean(s.bot))
     this.settings = settings
     this.onChange = onChange
+    this.guests = guests
+    this.guestSeen = {}
+    /** Seat of the guest that everybody is waiting for, or null. */
+    this.thinking = null
     this.log = []
     this.seen = 0
     this.error = null
@@ -163,6 +176,41 @@ export class Table {
 
   close() {
     this.closed = true
+    for (const guest of Object.values(this.guests)) guest.close?.()
+  }
+
+  /** Lets the guest in this seat decide. Returns false if it has no answer. */
+  async askGuest(seat) {
+    const guest = this.guests[seat]
+    if (!guest) return false
+    const send = request => JSON.parse(this.game.handle(seat, JSON.stringify(request)))
+    const update = send({ type: 'look', seen: this.guestSeen[seat] ?? 0 })
+    this.guestSeen[seat] = update.seen
+    // Quick answers are not worth a word on the page.
+    const slow = setTimeout(() => { this.thinking = seat; this.onChange(this) }, 200)
+    let late
+    let answer
+    try {
+      answer = await Promise.race([
+        guest.choose(update),
+        new Promise((_, fail) => { late = setTimeout(() => fail(new Error('It took too long.')), patience) }),
+      ])
+    } catch (e) {
+      answer = { problem: e.message }
+    } finally {
+      clearTimeout(slow)
+      clearTimeout(late)
+      this.thinking = null
+    }
+    if (this.closed) return true
+    const { option, why, problem } = answer ?? {}
+    const name = this.state.names[seat]
+    if (why && this.settings.reasons) this.log.push(`${name} thinks: ${why}`)
+    if (problem) this.log.push(`${name} did not decide, so the ${this.setup.seats[seat].bot} bot does. ${problem}`)
+    if (!Number.isInteger(option)) return false
+    const reply = send({ type: 'choose', revision: update.revision, option })
+    // Meanwhile the game may have gone on, for example because the player gave up.
+    return reply.type !== 'error' || ['stale', 'not_your_decision', 'game_over'].includes(reply.code)
   }
 
   /** Goes on until the player has to decide or the game is over. */
@@ -175,7 +223,8 @@ export class Table {
         if (seat === undefined) break
         let visible
         if (this.bots[seat]) {
-          this.game.runBots(1)
+          if (!await this.askGuest(seat)) this.game.runBots(1)
+          if (this.closed) break
           visible = this.ask({ type: 'look' })
         } else {
           const option = autoChoice(this.state, this.settings, this.skip)

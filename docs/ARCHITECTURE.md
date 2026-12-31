@@ -11,12 +11,15 @@
 | `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session |
 | `crates/cli` (`rules-cli`) | Command line program | core, cards, bots, formats |
 
+Outside the engine: `web` is an example interface, `tools/cardgen` writes the real cards, and
+`addons` holds optional parts, such as [an AI agent](../addons/agent/README.md) that plays in a seat.
+
 ## What you can replace
 
 | Part | How |
 |---|---|
 | Graphics, sound | Draw `PlayerView`; animate and play sounds from the `Event` list |
-| Players (people, bots, remote) | Answer `Decision`s, for example through the `Agent` trait |
+| Players (people, bots, language models, remote) | Answer `Decision`s, for example through the `Agent` trait or [a program](BOTS.md) |
 | Networking | Carry the JSON messages of [a session](SESSION.md) |
 | Deck formats | Write [`DeckRules`](FORMATS.md) as data, or implement `Format` |
 | Card data | Implement `CardSource`, or fill a `CardDb` yourself |
@@ -67,6 +70,7 @@ objects (rule 603.10). Damage goes through `Game::deal_damage` the same way.
 | `triggers.rs`, `sba.rs` | Triggered abilities, state-based actions |
 | `mana.rs` | Costs, pools and the payment solver |
 | `decision.rs`, `event.rs`, `view.rs` | What the outside sees |
+| `question.rs` | Each decision as a question in plain English |
 
 ## Setting up a position
 

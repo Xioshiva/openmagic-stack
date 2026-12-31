@@ -5,8 +5,10 @@ import { packs } from './packs/index.js'
 import { findPictures, findTokens } from './pictures.js'
 import { h, pictureKey, View } from './view.js'
 
+// The page also works without this file.
+const { players = {} } = await import('./players.js').catch(() => ({}))
 const root = document.getElementById('app')
-const settings = { stops: 'useful', autoPay: true, delay: 400 }
+const settings = { stops: 'useful', autoPay: true, delay: 400, reasons: false }
 const OWN = 'own'
 let packId = Object.keys(packs)[0]
 
@@ -50,7 +52,7 @@ function startScreen() {
       h('label', {}, 'Your seat ', pick('who', [['me', 'I play'], ['bot', 'a bot plays, I watch']])),
       h('label', {}, 'Deck rules ', format),
       h('label', {}, 'Opponents ', opponents),
-      h('label', {}, 'Bot ', pick('bot', JSON.parse(engine.bots()).map(b => [b, b]))),
+      h('label', {}, 'Bot ', pick('bot', [...JSON.parse(engine.bots()).map(b => [b, b]), ...Object.entries(players).map(([id, p]) => [id, p.name])])),
       h('label', {}, 'Seed ', h('input', { name: 'seed', inputMode: 'numeric', placeholder: 'random', size: 12, title: 'The same seed and decks give the same shuffles' }))),
     h('p.problem', { role: 'alert' }),
     start,
@@ -82,11 +84,16 @@ function startScreen() {
       }
       const mine = deck('mine', 'Your deck')
       const theirs = deck('theirs', "The bot's deck")
-      const bot = data.get('bot')
+      const player = players[data.get('bot')]
+      const bot = player ? JSON.parse(engine.bots())[0] : data.get('bot')
+      const called = player ? 'AI' : 'Bot'
       const count = Number(data.get('opponents'))
-      const me = data.get('who') === 'bot' ? { name: 'Bot', bot } : { name: data.get('name').trim() || 'Player' }
-      const others = Array.from({ length: count }, (_, i) => ({ name: count > 1 || me.bot ? `Bot ${i + 1}` : 'Bot', deck: theirs, bot }))
-      play({ format, seed, seats: [{ ...me, deck: mine }, ...others] }, await findLooks(pack, [mine, theirs]))
+      const me = data.get('who') === 'bot' ? { name: called, bot } : { name: data.get('name').trim() || 'Player' }
+      const others = Array.from({ length: count }, (_, i) => ({ name: count > 1 || me.bot ? `${called} ${i + 1}` : called, deck: theirs, bot }))
+      const seats = [{ ...me, deck: mine }, ...others]
+      const guests = {}
+      for (const [i, seat] of seats.entries()) if (player && seat.bot) guests[i] = await player.join({ seat: i, deck: seat.deck })
+      play({ format, seed, seats }, await findLooks(pack, [mine, theirs]), guests)
     } catch (e) {
       form.querySelector('.problem').textContent = e.message
       start.disabled = false
@@ -146,7 +153,7 @@ async function findLooks(pack, decks) {
 /** The tokens that a card can make. */
 const tokensOf = card => [...JSON.stringify(card).matchAll(/"token":"([^"]+)"/g)].map(([, name]) => name)
 
-function play(setup, looks) {
+function play(setup, looks, guests) {
   let table
   const view = new View(root, {
     looks,
@@ -164,7 +171,7 @@ function play(setup, looks) {
     },
   })
   try {
-    table = new Table(engine, setup, settings, t => view.draw(t))
+    table = new Table(engine, setup, settings, t => view.draw(t), guests)
   } catch (e) {
     view.destroy()
     throw e

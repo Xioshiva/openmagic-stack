@@ -111,10 +111,9 @@ impl Game {
     pub(crate) fn turn_up_costs(&self, id: ObjectId) -> Vec<(Costs, Vec<Effect>)> {
         let o = &self.objects[&id];
         let Some(how) = o.face_down else { return vec![] };
-        let card = self.db.card(o.true_face());
         let turn = vec![Effect::TurnFaceUp(Sel::This)];
         let mut out = vec![];
-        for k in &card.keywords {
+        for k in &self.if_face_up(id).keywords {
             match k {
                 Keyword::Morph(c) | Keyword::Disguise(c) => out.push((c.clone(), turn.clone())),
                 Keyword::Megamorph(c) => {
@@ -128,10 +127,29 @@ impl Game {
                 _ => {}
             }
         }
+        // This is about the card, even if it is a copy of something else.
+        let card = self.db.card(o.card.on_side(o.side));
         if let (true, true, Some(cost)) = (how.is_manifest(), card.is(CardType::Creature), &card.cost) {
             out.push((cost.clone().into(), turn));
         }
         out
+    }
+
+    /// What a face-down permanent would be face up, so that it can have morph
+    /// (rule 702.37e).
+    fn if_face_up(&self, id: ObjectId) -> Arc<Characteristics> {
+        use Modification::*;
+        let o = &self.objects[&id];
+        let changes = |m: &Modification| matches!(m, LoseAllAbilities | RemoveKeyword(_) | AddKeyword(_));
+        if !self.all_gives().any(changes) {
+            return match o.copied() {
+                Some(c) => c.base(&self.db).clone(),
+                None => self.db.base(o.true_face()).clone(),
+            };
+        }
+        let mut g = self.clone();
+        g.objects.get_mut(&id).unwrap().face_down = None;
+        g.compute_characteristics().remove(&id).unwrap()
     }
 
     /// `x` is the X of its morph cost.
@@ -140,13 +158,14 @@ impl Game {
         let Some(o) = self.objects.get_mut(&id).filter(|o| o.face_down.is_some()) else {
             return;
         };
-        let (face, controller) = (o.true_face(), self.cache[&id].controller);
-        if !self.db.card(face).is_permanent() {
-            // It is shown and stays face down (rule 708.10).
+        let (face, card) = (o.true_face(), o.card.on_side(o.side));
+        let controller = self.cache[&id].controller;
+        if !self.db.card(card).is_permanent() {
+            // It is shown and stays face down (rule 701.40g).
             self.events.push(Event::Revealed {
                 player: controller,
                 object: id,
-                card: face,
+                card,
             });
             return;
         }
@@ -161,22 +180,27 @@ impl Game {
                 first.extend(effects.clone());
             }
         }
-        if !first.is_empty() {
-            let ctx = EffectCtx {
-                x,
-                ..EffectCtx::new(id, controller)
-            };
-            let queue = first.into();
-            self.agenda.push(Task::Effects { ctx, queue });
+        let turned = Event::TurnedFaceUp { object: id, card: face };
+        if first.is_empty() {
+            self.emit(turned);
+            return;
         }
-        self.emit(Event::TurnedFaceUp { object: id, card: face });
+        // Whatever it becomes now can trigger (rule 708.11).
+        self.agenda.push(Task::Emit(turned));
+        let ctx = EffectCtx {
+            x,
+            ..EffectCtx::new(id, controller)
+        };
+        let queue = first.into();
+        self.agenda.push(Task::Effects { ctx, queue });
     }
 
     pub(crate) fn turn_face_down(&mut self, id: ObjectId) {
         let timestamp = self.tick();
         let o = &self.objects[&id];
-        // Double-faced permanents stay as they are (rule 712.16).
-        if o.face_down.is_some() || self.db.card(o.card).layout == Layout::Transform {
+        // Double-faced permanents stay as they are (rule 712.13).
+        let two_faces = matches!(self.db.card(o.card.front()).layout, Layout::Transform | Layout::Modal);
+        if o.face_down.is_some() || two_faces {
             return;
         }
         let o = self.objects.get_mut(&id).unwrap();

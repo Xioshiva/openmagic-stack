@@ -358,7 +358,6 @@ fn a_commander_in_another_shape() {
 /// Rule 707.9d: "except it's a 4/4 black Zombie" leaves out the abilities that
 /// define these things on the original.
 #[test]
-#[ignore = "engine: abilities that define power and toughness are copied and win"]
 fn exceptions_beat_what_the_original_defines() {
     let horde = with(
         creature("Horde", 0, 0),
@@ -416,7 +415,6 @@ fn exceptions_leave_the_rest() {
 /// Rule 707.9a: "except it has this ability" is about the ability that is
 /// resolving, not about another one that says the same.
 #[test]
-#[ignore = "engine: the first ability that says so is taken"]
 fn this_ability_among_several() {
     let thief = with(
         creature("Thief", 1, 1),
@@ -442,7 +440,6 @@ fn this_ability_among_several() {
 /// Rules 707.9a, 113.7a: the ability on the stack does not depend on what its
 /// source is by now. The copy has the ability, even if the source had lost it.
 #[test]
-#[ignore = "engine: looks for the ability on what the source is now"]
 fn this_ability_after_losing_it() {
     let thief = with(
         creature("Thief", 1, 1),

@@ -70,6 +70,7 @@ fn casting_a_morph() {
     assert!(t.log.iter().any(cast), "the event tells nothing about it");
     assert_eq!(t.game.view(B).stack[0].name, MORPH);
     assert_eq!(t.game.name(spell), MORPH);
+    assert_eq!(t.game.view(B).stack[0].text, "Face down.");
     t.resolve();
     let id = hidden(&t);
     let c = t.game.characteristics(id).unwrap();
@@ -78,6 +79,7 @@ fn casting_a_morph() {
     let (mine, theirs) = (seen_by(&t, A, id), seen_by(&t, B, id));
     assert_eq!(mine.secret, t.game.db().find("Moth"));
     assert_eq!((theirs.secret, theirs.card.is_hidden()), (None, true));
+    assert!(mine.known_as.starts_with("Moth") && theirs.known_as.is_empty());
     assert_eq!(theirs.face_down, Some(FaceDown::Morph));
 }
 

@@ -56,6 +56,7 @@ fn a_whole_game_over_json() {
         let u = ask(&mut s, p, json!({"type": "look", "seen": seen[i]}));
         assert_eq!(u["type"], "update");
         assert_eq!(u["names"], json!(["Ann", "Ben"]));
+        assert!(u["decision"]["question"].as_str().unwrap().ends_with(['.', '?']));
         let options = u["decision"]["options"].as_array().unwrap();
         let pick = &options[rng.below(options.len())];
         assert!(pick["text"].is_string());

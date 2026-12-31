@@ -33,7 +33,7 @@ impl Person {
             print_table(&view);
             self.drawn = Some((view.turn, view.step));
         }
-        println!("\n{}", question(game, d));
+        println!("\n{}", game.question(d));
         // Tapping lands early is rarely wanted, so it is only listed on request.
         let hidden = |c: &Choice| !self.every_stop && matches!(c, Choice::TapForMana { .. });
         for (i, c) in d.options.iter().enumerate().filter(|(_, c)| !hidden(c)) {
@@ -101,66 +101,6 @@ impl Person {
             }
             _ => None,
         }
-    }
-}
-
-fn question(game: &Game, d: &Decision) -> String {
-    let target = |t: &Target| match t {
-        Target::Player(p) => p.to_string(),
-        Target::Object(o) => format!("{} #{}", game.name(*o), o.0),
-    };
-    match &d.kind {
-        DecisionKind::Mulligan { .. } => "Keep this hand?".into(),
-        DecisionKind::Priority => "What do you do?".into(),
-        DecisionKind::ChooseMode => "Choose a mode.".into(),
-        DecisionKind::PayExtra { name, cost } => format!("Pay {cost} for {name}?"),
-        DecisionKind::ChooseCost { .. } => "Which cost do you pay?".into(),
-        DecisionKind::PayWith { cost } => format!("Choose what to use: {cost}."),
-        DecisionKind::MayPay { source, cost, .. } => format!("Pay for {}: {cost}?", game.name(*source)),
-        DecisionKind::ChooseX => "Choose X.".into(),
-        DecisionKind::ChooseTarget { source, .. } => format!("Choose a target for {}.", game.name(*source)),
-        DecisionKind::PayMana { cost } => format!("Pay {cost}."),
-        DecisionKind::DeclareAttackers => "Declare attackers, one at a time.".into(),
-        DecisionKind::DeclareBlockers => "Declare blockers, one at a time.".into(),
-        DecisionKind::AssignDamage {
-            attacker,
-            to,
-            remaining,
-        } => format!(
-            "{} has {remaining} damage left. How much goes to {}?",
-            game.name(*attacker),
-            target(to)
-        ),
-        DecisionKind::Divide {
-            target: t, remaining, ..
-        } => {
-            format!("{remaining} left to divide. How much for {}?", target(t))
-        }
-        DecisionKind::ChooseCopy { .. } => "Choose what to copy.".into(),
-        DecisionKind::OrderTriggers => "Which trigger goes on the stack next?".into(),
-        DecisionKind::Discard => "Discard a card.".into(),
-        DecisionKind::Sacrifice => "Sacrifice a permanent.".into(),
-        DecisionKind::Search => "Choose a card you found.".into(),
-        DecisionKind::ToBottom => "Choose a card for the bottom of your library.".into(),
-        DecisionKind::ToGraveyard => "Choose a card for your graveyard.".into(),
-        DecisionKind::OrderTop => "Put these back; the last one ends up on top.".into(),
-        DecisionKind::KeepLegend => "Which one do you keep?".into(),
-        DecisionKind::AttachTo { .. } => "What does it attach to?".into(),
-        DecisionKind::May { source, .. } => format!("Use the effect of {}?", game.name(*source)),
-        DecisionKind::PayToSave { item, cost, .. } => format!("Pay {cost} so {} is not countered?", game.name(*item)),
-        DecisionKind::ChooseMana => "Which mana do you add?".into(),
-        DecisionKind::CommandZone { object, to } => {
-            let name = game.name(*object);
-            format!("{name} goes to {to:?}. Put it into the command zone instead?")
-        }
-        DecisionKind::AttackWhat { attacker } => format!("What does {} attack?", game.name(*attacker)),
-        DecisionKind::MayCast { object, free } => {
-            let free = if *free { " for free" } else { "" };
-            format!("Cast {}{free}?", game.name(*object))
-        }
-        DecisionKind::NewTarget { item, .. } => format!("Choose a new target for {}.", game.name(*item)),
-        #[allow(unreachable_patterns)]
-        _ => "Choose.".into(),
     }
 }
 

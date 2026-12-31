@@ -188,6 +188,21 @@ mod tests {
         assert!(r.decided.wins * 100 >= r.games * 85, "{r:?}");
     }
 
+    /// This `sed` answers every message with the name of the built-in bot.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_program_can_let_a_built_in_bot_decide() {
+        let db = rules_cards::starter_db();
+        let played = |a: &str| {
+            let r = selfplay(&db, a, "random", 8, 3).unwrap();
+            (r.decided.wins, r.turns, r.decisions)
+        };
+        assert_eq!(played("cmd:sed -u s/.*/rules/"), played("rules"));
+        assert!(selfplay(&db, "cmd:sed -u s/.*/maybe/", "random", 1, 3)
+            .unwrap_err()
+            .contains("\"maybe\""));
+    }
+
     #[test]
     fn same_seed_same_report() {
         let db = rules_cards::starter_db();

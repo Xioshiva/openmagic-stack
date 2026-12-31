@@ -974,7 +974,7 @@ pub enum Trigger {
     /// Turns over to its other face.
     Transforms(Filter),
     TurnedFaceUp(Filter),
-    /// Its lore counters reach one of these numbers (rule 714.2).
+    /// Its lore counters reach one of these numbers (rule 715.2).
     Chapter(Vec<u32>),
     /// For each creature that blocks it; `that` is the blocker.
     BlockedBy {

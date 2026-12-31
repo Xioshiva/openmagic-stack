@@ -366,6 +366,7 @@ impl Game {
                         about.amount
                     } as i32,
                     follow: about.follow,
+                    ability: Some(a.clone()),
                     x: o.map_or(0, |o| o.cast.x),
                     cast: o.map(|o| o.cast.clone()).unwrap_or_default(),
                     ..EffectCtx::new(id, you)
