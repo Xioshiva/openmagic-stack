@@ -291,6 +291,7 @@ impl<'a> Eval<'a> {
             Filter::MoreToughnessThanPower => c.now.toughness > c.now.power,
             Filter::Paired => c.paired_with.is_some(),
             Filter::Noted => false,
+            Filter::Stickered(kind) => c.stickers.iter().any(|s| kind.is_none_or(|k| k == s.kind)),
             Filter::AttachedToOwn => {
                 let host = c.attached_to.and_then(|id| self.view.card(id));
                 host.is_some_and(|h| h.now.controller == c.now.controller)
@@ -343,7 +344,10 @@ impl<'a> Eval<'a> {
                 Quality::Power => c.now.power == o.now.power,
                 Quality::Toughness => c.now.toughness == o.now.toughness,
                 Quality::ManaValue => c.now.mana_value == o.now.mana_value,
-                Quality::CreatureType | Quality::BasicLandType => !c.now.subtypes.is_disjoint(&o.now.subtypes),
+                Quality::Supertype => !c.now.supertypes.is_disjoint(&o.now.supertypes),
+                Quality::Subtype | Quality::CreatureType | Quality::BasicLandType => {
+                    !c.now.subtypes.is_disjoint(&o.now.subtypes)
+                }
                 Quality::Controller => c.now.controller == o.now.controller,
                 Quality::Owner => c.owner == o.owner,
                 Quality::Counter => c.counters.keys().any(|k| o.counters.contains_key(k)),
@@ -614,6 +618,8 @@ impl<'a> Eval<'a> {
                 Modification::AddPt(p, t) => self.number(p) as f32 + 0.5 * self.number(t) as f32,
                 Modification::AddKeyword(Keyword::Defender) => -1.5,
                 Modification::AddKeyword(_) | Modification::AddAbility(_) => 0.8,
+                Modification::AddStickerAbilities(_) => 0.4,
+                Modification::AddWord { .. } => 0.0,
                 Modification::RemoveKeyword(_) | Modification::LoseNamed(_) | Modification::CantHave(_) => -0.8,
                 Modification::LoseAllAbilities => -1.0,
                 Modification::LoseThisAbility | Modification::LoseAbility(_) | Modification::Enchants(_) => 0.0,
@@ -941,6 +947,7 @@ impl<'a> Eval<'a> {
             Value::BaseToughnessOf(s) => sum(s, &|c| c.now.base_toughness.unwrap_or(0)),
             Value::TimesMutated(s) => sum(s, &|c| c.under.len() as i32),
             Value::ManaValueOf(s) => sum(s, &|c| c.now.mana_value as i32),
+            Value::GenericOf(s) => sum(s, &|c| c.now.mana_value as i32 / 2),
             Value::LifeOf(s) => of(s, &|p| p.life),
             Value::HandSizeOf(s) => of(s, &|p| p.hand_size as i32),
             Value::PoisonOf(s) => of(s, &|p| p.poison as i32),
@@ -965,6 +972,7 @@ impl<'a> Eval<'a> {
                 Some(kind) => c.counters.get(kind).copied().unwrap_or(0) as i32,
                 None => c.counters.values().sum::<u32>() as i32,
             }),
+            Value::Stickers(v) => sum(&v.on, &|c| c.stickers.len() as i32),
             Value::Happened(_)
             | Value::TotalOf(_)
             | Value::HappenedTo { .. }
@@ -1696,6 +1704,7 @@ impl<'a> Eval<'a> {
                 self.players(who).into_iter().map(|p| self.sign(p) * each).sum()
             }
             Effect::NoteObjects(_) => 0.0,
+            Effect::PutSticker(e) => 0.8 * self.number(&e.up_to) as f32,
             Effect::SetTime(_) => 0.0,
             Effect::Emblem { who, .. } => self.players(who).into_iter().map(|p| 4.0 * self.sign(p)).sum(),
             Effect::Pick(how) => self.pick(how, &[]),
@@ -1784,6 +1793,7 @@ impl<'a> Eval<'a> {
             | Cost::LessForIt(_)
             | Cost::ItsMana { .. } => 0.0,
             Cost::PromiseOpponent => 0.0,
+            Cost::Do(effects) => self.effects(effects),
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => match self.source {
                 Some(c) if c.zone == Zone::Battlefield => -self.permanent(c),
                 _ => 0.0,

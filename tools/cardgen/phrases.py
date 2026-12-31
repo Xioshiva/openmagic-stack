@@ -286,7 +286,7 @@ def count(t, c):
     r = extra(t, c)
     if r is not None:
         return r
-    m = re.fullmatch(r"(.+?) and each (.+)", t)
+    m = re.fullmatch(r"(.+?) (?:and each|plus the number of) (.+)", t)
     if m:
         return {"plus": [count(m[1], c), count(m[2], c)]}
     if t in ("card in your hand", "cards in your hand"):

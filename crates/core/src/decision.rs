@@ -6,6 +6,7 @@ use crate::card::{Costs, Door, Effect, Topic};
 use crate::damage::DamageSpec;
 use crate::mana::{Help, ManaCost, ManaPool};
 use crate::special::SpecialAction;
+use crate::stickers::StickerView;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -252,6 +253,20 @@ pub enum DecisionKind {
         objects: Vec<ObjectId>,
         free: bool,
     },
+    /// Which sticker to put on something, or none (rule 123.3). Options are
+    /// [`Choice::Sticker`] and [`Choice::Done`].
+    ChooseSticker {
+        source: ObjectId,
+    },
+    /// What this sticker goes on.
+    StickOn {
+        sticker: StickerView,
+    },
+    /// Where the word on a name sticker goes. The options are the names that
+    /// the object could have then (rule 123.6b).
+    PlaceWord {
+        object: ObjectId,
+    },
     /// A new target for a spell or ability instead of `old`. The first option keeps it.
     NewTarget {
         item: ObjectId,
@@ -333,6 +348,7 @@ pub enum Choice {
     Color(Color),
     /// A creature type, a name or another word.
     Word(String),
+    Sticker(StickerView),
     Player(PlayerId),
     /// One half of a Room.
     Door {

@@ -15,7 +15,7 @@ from words import KIND, counter_kind, exact_noun, number
 
 # ---- Players ----
 
-OF_PLAYERS = r"(energy|experience|poison|rad)"
+OF_PLAYERS = r"(energy|experience|poison|rad|ticket)"
 ENERGY = r"(?P<sym>(?:\{E\})+)|(?P<n>" + N + r"|x|that many|twice that many) \{E\}|an amount of \{E\} equal to (?P<eq>.+?)"
 
 

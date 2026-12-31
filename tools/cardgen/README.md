@@ -96,6 +96,7 @@ Attractions need every print: `attraction_versions` of a card is the list of all
 | `casting.py` | "you may play that card this turn", "you may cast a spell from among them without paying its mana cost" |
 | `permissions.py` | "you may cast creature spells from the top of your library", "you may pay {0} rather than pay the mana cost" |
 | `hidden.py` | "exile the top card of your library face down", "you may look at that card", "put the exiled card into your hand" |
+| `stickers.py` | tickets, "put a name sticker on ...", what counts stickers, and the sheets (`--stickers sheets.json`) |
 | `attractions.py` | "open an Attraction", "visit", prizes, and dice until which something lasts |
 | `tolls.py` | what it costs to attack and to block, and how many creatures can |
 | `turns.py` | extra turns and combat phases, and what is different during them |

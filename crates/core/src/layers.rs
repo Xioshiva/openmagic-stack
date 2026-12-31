@@ -7,6 +7,7 @@ use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
 use crate::keywords::plain_keyword;
 use crate::prepared::PREPARED;
+use crate::stickers::with_word;
 use crate::subtypes::subtype_of;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +20,7 @@ pub(crate) enum Layer {
     /// "Saddled" and the like, which everything else can ask about.
     Marks,
     Control,
+    Text,
     Type,
     Color,
     Ability,
@@ -28,9 +30,10 @@ pub(crate) enum Layer {
     PtSwitch,
     Rules,
 }
-pub(crate) const LAYERS: [Layer; 10] = [
+pub(crate) const LAYERS: [Layer; 11] = [
     Layer::Marks,
     Layer::Control,
+    Layer::Text,
     Layer::Type,
     Layer::Color,
     Layer::Ability,
@@ -46,6 +49,7 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
     match m {
         SetName(_) | NoManaCost | ThisAbility | Become(_) => Layer::Copy,
         GainControl => Layer::Control,
+        AddWord { .. } => Layer::Text,
         AddType(_) | RemoveType(_) | SetTypes(_) | AddSubtype(_) | SetCreatureTypes(_) | SetSubtypes(_)
         | SetLandTypes(_) | EveryCreatureType | AddSupertype(_) | RemoveSupertype(_) => Layer::Type,
         AddColor(_) | SetColors(_) | Chosen(ChosenAs::AddColor | ChosenAs::SetColor) => Layer::Color,
@@ -60,6 +64,7 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         | Enchants(_)
         | AddAbilitiesOf { .. }
         | AddKeywordsOf { .. }
+        | AddStickerAbilities(_)
         | LoseAllAbilities => Layer::Ability,
         DefinePt(..) => Layer::PtDefine,
         SetPt(..) => Layer::PtSet,
@@ -92,14 +97,14 @@ fn changes(m: &Modification) -> u8 {
             about::TYPES | about::KEYWORDS | about::ABILITIES | about::GIVEN
         }
         AddKeyword(_) | RemoveKeyword(_) | LoseNamed(_) | CantHave(_) => about::KEYWORDS | about::GIVEN,
-        AddKeywordsOf { .. } => about::KEYWORDS | about::GIVEN,
+        AddKeywordsOf { .. } | AddStickerAbilities(_) => about::KEYWORDS | about::GIVEN,
         AddAbility(_) | AddAbilitiesOf { .. } => about::GIVEN,
         LoseAbility(_) => about::ABILITIES | about::GIVEN,
         _ => match layer_of(m) {
             Layer::Control => about::CONTROL,
             Layer::Type => about::TYPES,
             Layer::Color => about::COLORS,
-            Layer::Copy | Layer::Marks | Layer::Ability | Layer::Rules => 0,
+            Layer::Copy | Layer::Marks | Layer::Text | Layer::Ability | Layer::Rules => 0,
             Layer::PtDefine | Layer::PtSet | Layer::PtModify | Layer::PtSwitch => about::POWER,
         },
     }
@@ -184,7 +189,7 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::TargetsOnly(kind) | Filter::Targets(kind) => kind_reads(kind),
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
         Filter::RingBearer | Filter::AttachedToOwn => about::CONTROL,
-        Filter::Paired | Filter::Noted => 0,
+        Filter::Paired | Filter::Noted | Filter::Stickered(_) => 0,
     }
 }
 
@@ -201,7 +206,12 @@ fn kind_reads(k: &TargetKind) -> u8 {
 
 fn quality_reads(q: Quality) -> u8 {
     match q {
-        Quality::CardType | Quality::PermanentType | Quality::CreatureType | Quality::BasicLandType => about::TYPES,
+        Quality::CardType
+        | Quality::PermanentType
+        | Quality::Supertype
+        | Quality::Subtype
+        | Quality::CreatureType
+        | Quality::BasicLandType => about::TYPES,
         Quality::Color => about::COLORS,
         Quality::Power | Quality::Toughness => about::POWER,
         Quality::Controller => about::CONTROL,
@@ -268,6 +278,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::DoneTo(s)
         | Value::ExcessOn(s)
         | Value::ManaValueOf(s)
+        | Value::GenericOf(s)
         | Value::TimesMutated(s)
         | Value::LifeOf(s)
         | Value::HandSizeOf(s)
@@ -284,6 +295,7 @@ fn value_reads(v: &Value) -> u8 {
             about::POWER | sel_reads(s)
         }
         Value::CountersOn { on, .. } => sel_reads(on),
+        Value::Stickers(v) => sel_reads(&v.on),
         Value::VotesFor(s)
         | Value::CommandZoneCasts(s)
         | Value::ManaSpentOn(s)
@@ -419,6 +431,8 @@ enum Source {
     Continuing(usize),
     /// Counters of one kind on one permanent.
     Counters(ObjectId, String, Vec<Modification>),
+    /// A sticker on a permanent, by its timestamp there.
+    Sticker(ObjectId, u64, Vec<Modification>),
 }
 
 #[derive(Clone)]
@@ -446,6 +460,7 @@ struct Done {
     floating: BTreeSet<usize>,
     statics: BTreeSet<Key>,
     counters: BTreeSet<(ObjectId, String)>,
+    stickers: BTreeSet<(ObjectId, u64)>,
 }
 
 struct Work<'a> {
@@ -668,6 +683,20 @@ impl Work<'_> {
                 }
             }
         }
+        if matches!(layer, Layer::Text | Layer::Ability | Layer::PtSet) {
+            for id in self.m.keys() {
+                let o = &self.g.objects[id];
+                for s in o.stickers.iter().filter(|s| !done.stickers.contains(&(*id, s.time))) {
+                    let gives = self.g.sticker_effect(o.owner, s);
+                    if here(&gives) {
+                        out.push(Candidate {
+                            order: (true, s.time),
+                            source: Source::Sticker(*id, s.time, gives),
+                        });
+                    }
+                }
+            }
+        }
         out
     }
 
@@ -688,7 +717,7 @@ impl Work<'_> {
             Source::Floating(i) => &self.g.floating[*i].gives,
             Source::Static(s) => &s.stat().gives,
             Source::Continuing(i) => &self.started[*i].0.stat().gives,
-            Source::Counters(_, _, gives) => gives,
+            Source::Counters(_, _, gives) | Source::Sticker(_, _, gives) => gives,
         }
     }
 
@@ -701,7 +730,7 @@ impl Work<'_> {
             }
             Source::Static(s) => of(s.key.0),
             Source::Continuing(i) => of(self.started[*i].0.key.0),
-            Source::Counters(id, ..) => of(*id),
+            Source::Counters(id, ..) | Source::Sticker(id, ..) => of(*id),
         }
     }
 
@@ -717,6 +746,7 @@ impl Work<'_> {
             match m {
                 Modification::AddAbilitiesOf { of, .. } => out |= about::GIVEN | sel_reads(of),
                 Modification::AddKeywordsOf { of, .. } => out |= about::KEYWORDS | sel_reads(of),
+                Modification::AddStickerAbilities(of) => out |= sel_reads(of),
                 _ => {}
             }
         }
@@ -730,7 +760,7 @@ impl Work<'_> {
                 }
             }
             Source::Floating(i) => out |= self.g.floating[*i].matching.as_ref().map_or(0, filter_reads),
-            Source::Continuing(_) | Source::Counters(..) => {}
+            Source::Continuing(_) | Source::Counters(..) | Source::Sticker(..) => {}
         }
         out
     }
@@ -810,7 +840,9 @@ impl Work<'_> {
                 .filter(|g| {
                     matches!(
                         g,
-                        Modification::AddAbilitiesOf { .. } | Modification::AddKeywordsOf { .. }
+                        Modification::AddAbilitiesOf { .. }
+                            | Modification::AddKeywordsOf { .. }
+                            | Modification::AddStickerAbilities(_)
                     )
                 })
                 .flat_map(|g| look.settled_choice(g, pov))
@@ -848,6 +880,11 @@ impl Work<'_> {
                 host.filter(|_| equips).into_iter().collect()
             }
             Source::Counters(id, ..) => vec![*id],
+            // A size is only for creatures (rule 123.8).
+            Source::Sticker(id, _, gives) => {
+                let size = gives.iter().any(|m| matches!(m, Modification::SetPt(..)));
+                Vec::from_iter((!size || m[id].is_creature()).then_some(*id))
+            }
         }
     }
 
@@ -875,6 +912,9 @@ impl Work<'_> {
             }
             Source::Counters(id, kind, _) => {
                 done.counters.insert((id, kind));
+            }
+            Source::Sticker(id, time, _) => {
+                done.stickers.insert((id, time));
             }
         }
     }
@@ -904,7 +944,7 @@ impl Work<'_> {
             Source::Floating(i) => Some(Giver::Effect(self.g.floating[*i].timestamp)),
             Source::Static(s) => Some(Giver::Object(s.key.0)),
             Source::Continuing(i) => Some(Giver::Object(self.started[*i].0.key.0)),
-            Source::Counters(..) => None,
+            Source::Counters(..) | Source::Sticker(..) => None,
         };
         let settled = self.gives(c).iter().filter(|g| layer_of(g) == layer);
         let gives: Vec<_> = settled
@@ -994,10 +1034,17 @@ impl Characteristics {
         match m {
             _ if !self.takes(m) => {}
             // `settled_choice` has made something else of them.
-            ThisAbility | LoseThisAbility | Become(_) | Chosen(_) | AddAbilitiesOf { .. } | AddKeywordsOf { .. } => {}
+            ThisAbility
+            | LoseThisAbility
+            | Become(_)
+            | Chosen(_)
+            | AddAbilitiesOf { .. }
+            | AddKeywordsOf { .. }
+            | AddStickerAbilities(_) => {}
             // It needs to know what says so: see `take_duty`.
             Combat(_) | CantBeTargetOf(_) => {}
             SetName(name) => self.name = name.clone(),
+            AddWord { word, after } => self.name = with_word(&self.name, word, *after),
             NoManaCost => self.mana_value = 0,
             GainControl => self.controller = you,
             AddType(t) => {

@@ -1214,6 +1214,16 @@
     }
   },
   {
+    "name": "sticker_kicker",
+    "takes": ["cost"],
+    "text": "You may pay this on top of the other costs. If you do, you get a ticket and may put a sticker on the spell.",
+    "is": {
+      "optional_costs": [
+        {"name": "sticker kicker", "cost": ["$cost", {"do": [{"get_counters": {"kind": "ticket"}}, {"put_sticker": {"on": "this"}}]}]}
+      ]
+    }
+  },
+  {
     "name": "storm",
     "text": "When you cast this spell, copy it for each spell that was cast before it this turn. You may choose new targets for the copies.",
     "is": {

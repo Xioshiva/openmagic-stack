@@ -614,6 +614,11 @@ impl Look<'_> {
                 .into_iter()
                 .map(|o| self.mana_value(o) as i32)
                 .sum(),
+            Value::GenericOf(s) => {
+                let all = self.objects(s, ctx).into_iter();
+                let cost = |id| self.g.db.card(self.object(id)?.face()).cost.as_ref();
+                all.filter_map(cost).map(|c| c.generic as i32).sum()
+            }
             Value::LifeOf(s) => self.players(s, ctx).into_iter().map(|p| self.g.player(p).life).sum(),
             Value::HandSizeOf(s) => self
                 .players(s, ctx)
@@ -659,6 +664,7 @@ impl Look<'_> {
                 })
                 .sum(),
             Value::Happened(t) => self.happened(t, ctx.pov()).count() as i32,
+            Value::Stickers(v) => self.count_stickers(v, ctx),
             Value::ObjectsOf(t) => {
                 let all: BTreeSet<_> = self.happened(t, ctx.pov()).filter_map(|a| a.that).collect();
                 all.len() as i32
@@ -1724,6 +1730,7 @@ impl Game {
                 let all = who.iter().rev().flat_map(|p| std::iter::repeat_n(*p, n));
                 self.agenda.extend(all.map(Task::OpenAttraction));
             }
+            Effect::PutSticker(e) => self.put_stickers(&e, &ctx),
             Effect::NoteObjects(s) => {
                 let ids = self.look().objects(&s, &ctx);
                 if let Some(o) = self.objects.get_mut(&ctx.source) {

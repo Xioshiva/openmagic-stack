@@ -165,7 +165,9 @@ impl Game {
         lki.became = Some(with);
         lki.went = Some(Zone::Battlefield);
         self.lki.insert(spell, lki);
-        let part = self.objects.remove(&spell).unwrap().components();
+        let part = self.objects.remove(&spell).unwrap();
+        self.move_stickers(part.stickers.clone(), with);
+        let part = part.components();
         for (_, commander) in part.iter().map(|c| (c.card, c.commander)) {
             if let Some(c) = commander {
                 self.commanders[c as usize].object = with;
@@ -241,6 +243,7 @@ impl Game {
         if let Some(list) = self.zone_list(o.zone, o.owner) {
             list.retain(|x| *x != id);
         }
+        self.move_stickers(o.stickers, into);
         Some((o.card, o.commander))
     }
 

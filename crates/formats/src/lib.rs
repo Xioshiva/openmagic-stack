@@ -69,6 +69,12 @@ pub struct DeckRules {
     /// They all have different names in formats with `max_copies`.
     #[serde(default)]
     pub min_attractions: u32,
+    /// How many sheets of stickers a player needs who uses stickers. They are
+    /// all different if this is more than one (rule 123.2a).
+    #[serde(default)]
+    pub min_stickers: usize,
+    #[serde(default)]
+    pub max_stickers: Option<usize>,
 }
 fn two() -> usize {
     2
@@ -87,6 +93,7 @@ impl DeckRules {
             max_copies: Some(4),
             conspiracies: false,
             min_attractions: 10,
+            min_stickers: 10,
             ..Self::open()
         }
     }
@@ -106,6 +113,7 @@ impl DeckRules {
             max_copies: Some(1),
             conspiracies: false,
             min_attractions: 10,
+            min_stickers: 10,
             ..Self::open()
         }
     }
@@ -118,6 +126,7 @@ impl DeckRules {
             name: "Limited".into(),
             min_main: 40,
             min_attractions: 3,
+            max_stickers: Some(3),
             ..Self::open()
         }
     }
@@ -139,11 +148,40 @@ impl DeckRules {
             banned: vec![],
             conspiracies: true,
             min_attractions: 0,
+            min_stickers: 0,
+            max_stickers: None,
         }
     }
 }
 
 impl DeckRules {
+    fn check_stickers(&self, deck: &Deck, db: &CardDb, out: &mut Vec<Problem>) {
+        let n = deck.stickers.len();
+        let mut wrong = |card: Option<&String>, message: String| {
+            let card = card.cloned();
+            out.push(Problem { card, message });
+        };
+        if n > 0 && n < self.min_stickers {
+            wrong(
+                None,
+                format!("{n} sheets of stickers, but at least {} are needed", self.min_stickers),
+            );
+        }
+        if let Some(most) = self.max_stickers.filter(|most| n > *most) {
+            wrong(None, format!("{n} sheets of stickers, at most {most} are allowed"));
+        }
+        for (i, name) in deck.stickers.iter().enumerate() {
+            let known = db.find(name).and_then(|id| db.read(id).ok());
+            if known.is_none_or(|c| c.stickers.is_none()) {
+                wrong(Some(name), format!("{name} is not a sheet of stickers"));
+            } else if self.min_stickers > 1 && deck.stickers[..i].contains(name) {
+                wrong(Some(name), format!("the sheet {name} is there more than once"));
+            } else if self.banned.contains(name) {
+                wrong(Some(name), format!("{name} is banned"));
+            }
+        }
+    }
+
     fn check_attractions(&self, deck: &Deck, db: &CardDb, out: &mut Vec<Problem>) {
         let n = Deck::count(&deck.attractions);
         if n > 0 && n < self.min_attractions as u64 {
@@ -312,6 +350,7 @@ impl Format for DeckRules {
             }
         }
         self.check_attractions(deck, db, &mut out);
+        self.check_stickers(deck, db, &mut out);
         out
     }
 }

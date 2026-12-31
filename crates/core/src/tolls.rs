@@ -140,27 +140,50 @@ impl Game {
 
     /// Whether one more creature can attack this, after these.
     pub(crate) fn room_to_attack(&self, attackers: &[Attacker], what: Target) -> bool {
-        let there = || attackers.iter().filter(|a| a.defender == what).count() as u32;
-        let own = |r: &PlayerRule| match r {
-            PlayerRule::AttacksWithAtMost(n) => attackers.len() as u32 >= *n,
-            _ => false,
-        };
-        if self.look().rules_of(self.active).any(|r| own(&r.rule)) {
-            return false;
-        }
-        match what {
-            Target::Player(p) => !self
-                .look()
-                .rules_of(p)
-                .any(|r| matches!(r.rule, PlayerRule::MaxAttackers(n) if there() >= n)),
-            Target::Object(id) => {
-                let full = |r: &CombatRule| matches!(r, CombatRule::MaxAttackers(n) if there() >= *n);
-                !self
-                    .cache
-                    .get(&id)
-                    .is_some_and(|c| c.combat.iter().any(|d| full(&d.rule)))
+        let there = attackers.iter().filter(|a| a.defender == what).count();
+        self.room_for_attackers(attackers) > 0 && there < self.most_attackers(what)
+    }
+
+    /// How many more creatures can attack after these.
+    pub(crate) fn room_for_attackers(&self, attackers: &[Attacker]) -> usize {
+        let most = self.look().rules_of(self.active).filter_map(|r| match &r.rule {
+            PlayerRule::AttacksWithAtMost(n) => Some(*n as usize),
+            _ => None,
+        });
+        most.min().map_or(usize::MAX, |n| n.saturating_sub(attackers.len()))
+    }
+
+    /// How many creatures can attack this each combat.
+    pub(crate) fn most_attackers(&self, what: Target) -> usize {
+        let most = match what {
+            Target::Player(p) => {
+                let rules = self.look().rules_of(p).filter_map(|r| match r.rule {
+                    PlayerRule::MaxAttackers(n) => Some(n),
+                    _ => None,
+                });
+                rules.min()
             }
-        }
+            Target::Object(id) => {
+                let duties = self.cache.get(&id).into_iter().flat_map(|c| &c.combat);
+                let rules = duties.filter_map(|d| match d.rule {
+                    CombatRule::MaxAttackers(n) => Some(n),
+                    _ => None,
+                });
+                rules.min()
+            }
+        };
+        most.map_or(usize::MAX, |n| n as usize)
+    }
+
+    /// How many of these a player can pay for together, the cheapest ones first.
+    pub(crate) fn payable_together(&self, p: PlayerId, so_far: &Due, mut each: Vec<Due>) -> usize {
+        each.sort_by_key(|d| mana_in(&d.costs).mana_value());
+        let mut all = so_far.clone();
+        let enough = |d: Due| {
+            all = std::mem::take(&mut all).and(d);
+            self.can_pay_due(p, &all, &[])
+        };
+        each.into_iter().map(enough).take_while(|paid| *paid).count()
     }
 
     /// How many more creatures this player can block with.

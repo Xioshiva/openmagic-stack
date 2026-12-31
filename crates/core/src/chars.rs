@@ -665,7 +665,11 @@ impl<'a> Look<'a> {
             | Filter::ActivatedAbility
             | Filter::TriggeredAbility => self.on_stack(id).is_some_and(|i| self.is_like(i, f, pov)),
             Filter::CastAs(way) => self.cast_info(o).way == *way,
-            Filter::Paid(name) => self.cast_info(o).times_paid(name) > 0,
+            Filter::Paid(name) => {
+                // A kicked spell can have a kicker that something gave it.
+                let info = self.cast_info(o);
+                info.times_paid(name) > 0 || name == "kicker" && info.times_paid("sticker kicker") > 0
+            }
             Filter::Shares { what, with, another } => {
                 let mut with = self.simple_objects(with, pov).into_iter();
                 with.any(|other| self.alike(&[id, other], *what) == 2 && !(*another && other == id))
@@ -680,6 +684,7 @@ impl<'a> Look<'a> {
                     || o.on_player.is_some_and(|p| self.simple_players(s, pov).contains(&p))
             }
             Filter::Paired => o.paired_with.is_some(),
+            Filter::Stickered(kind) => self.is_stickered(o, *kind),
             Filter::Noted => {
                 let by = pov.source.and_then(|s| self.object(s));
                 by.is_some_and(|by| by.noted.contains(&id))

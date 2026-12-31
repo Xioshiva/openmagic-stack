@@ -403,6 +403,8 @@ def word_filter(w):
         return None
     if w in ("suspected", "renowned", "monstrous", "saddled"):
         return {"marked": w}
+    if w == "stickered":
+        return {"stickered": None}
     if w in ("equipped", "enchanted", "modified"):
         return {"equipped": EQUIPPED, "enchanted": ENCHANTED, "modified": MODIFIED}[w]
     if w == "multicolored":

@@ -75,6 +75,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)
 - Conspiracies (103.2e, 315, 905.4) with hidden and double agenda (702.106). The draft itself (905.1) is not part of the engine
 - Attractions and their deck (701.51, 701.52, 702.159, 718)
+- Stickers (123) with the sheets of a player, tickets, and names, art, abilities and power and toughness that stay on a card
+  from one public zone to the next
 - Spells that come back every turn: epic (702.50) and paradigm (702.192)
 - Assist (702.132), see below
 - Reconfigure (702.151) and other ways to take Equipment off (701.3d), teamwork (702.194), behold (701.4), cards that go from

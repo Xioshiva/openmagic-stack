@@ -39,6 +39,7 @@ use crate::players::Ruled;
 use crate::random::{Proliferating, Rolled};
 use crate::rng::Rng;
 use crate::states::watches_states;
+use crate::stickers::{Placed, Sticking};
 use crate::tapped::{watches_taps, Yield};
 use crate::titles::{is_ordinary, Status, Venturing};
 use crate::triggers::{Delayed, Waiting};
@@ -117,6 +118,9 @@ pub struct Player {
     /// The Attraction deck. The last one is on top.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) attractions: Vec<Attraction>,
+    /// The sheets of stickers that they can use (rule 123.2c).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) sheets: Vec<CardId>,
     /// See [`Condition::PoolUsed`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pool_used: bool,
@@ -208,12 +212,18 @@ pub struct Object {
     /// The creature that it is paired with (rule 702.95).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paired_with: Option<ObjectId>,
+    /// Who controlled both of them when they were paired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) paired_by: Option<PlayerId>,
     /// The numbers that are lit up on this Attraction card.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) lights: Vec<u8>,
     /// See [`Effect::NoteObjects`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) noted: Vec<ObjectId>,
+    /// What its owner has stuck on it (rule 123).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) stickers: Vec<Placed>,
     /// Who protects this battle (rule 310.9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protector: Option<PlayerId>,
@@ -425,6 +435,7 @@ pub(crate) enum Task {
         instead: bool,
     },
     MayCast(Box<Offer>),
+    Sticking(Box<Sticking>),
     /// Tells everybody about it once what was in between is done.
     Emit(Event),
     NewTargets(Retarget),
@@ -685,6 +696,9 @@ pub struct SeatCards {
     /// The Attraction deck: "Name", or "Name (2, 6)" for the version of the
     /// card on which these numbers are lit up.
     pub attractions: Vec<(String, u32)>,
+    /// Sheets of stickers. If there are more than three, three are chosen at
+    /// random as the game starts (rule 123.2a).
+    pub stickers: Vec<String>,
 }
 
 /// One player's side of a position for [`Game::from_position`], by card name.
@@ -703,6 +717,8 @@ pub struct SeatSetup {
     pub sideboard: Vec<String>,
     /// The Attraction deck. The first entry is the top card.
     pub attractions: Vec<String>,
+    /// Sheets of stickers.
+    pub stickers: Vec<String>,
 }
 
 /// How long the engine may run without anybody choosing something before it
@@ -866,7 +882,7 @@ impl Game {
             let cards = s.deck.iter().map(|c| &c.0);
             let all = cards.chain(&s.commanders).chain(s.sideboard.iter().map(|c| &c.0));
             let more = s.attractions.iter().map(|c| name_and_lights(&c.0).0.to_string());
-            all.cloned().chain(more).collect()
+            all.cloned().chain(more).chain(s.stickers.iter().cloned()).collect()
         };
         for name in seats.iter().flat_map(names) {
             used.push(db.find(&name).ok_or_else(|| format!("unknown card {name:?}"))?);
@@ -976,6 +992,7 @@ impl Game {
             }
             let each = |(name, n): &(String, u32)| vec![name.clone(); *n as usize];
             let attractions = g.attraction_deck(&seat.attractions.iter().flat_map(each).collect::<Vec<_>>())?;
+            let sheets = g.sticker_sheets(&seat.stickers)?;
             g.players.push(Player {
                 id,
                 life: g.config.starting_life,
@@ -990,6 +1007,7 @@ impl Game {
                 outside,
                 endless: vec![],
                 attractions,
+                sheets,
                 pool_used: false,
                 lands_played: 0,
                 expended: 0,
@@ -1052,6 +1070,7 @@ impl Game {
                 &s.commanders,
                 &s.sideboard,
                 &s.attractions,
+                &s.stickers,
             ];
             all.map(|z| z.clone())
         };
@@ -1106,6 +1125,7 @@ impl Game {
             let mut attractions = g.attraction_deck(&seat.attractions)?;
             attractions.reverse();
             g.players[i].attractions = attractions;
+            g.players[i].sheets = g.sticker_sheets(&seat.stickers)?;
             let pl = &mut g.players[i];
             pl.library.reverse();
             pl.drew_from_empty = false;
@@ -1449,6 +1469,7 @@ impl Game {
             Task::Shuffle(p) => self.shuffle(p),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
             Task::MayCast(o) => self.may_cast(o, answer),
+            Task::Sticking(t) => self.go_on_sticking(*t, answer),
             Task::Emit(event) => self.emit(event),
             Task::NewTargets(t) => self.new_targets(t, answer),
             Task::Merge { spell, with, .. } => self.merge(spell, with, answer == Some(Choice::Yes)),
@@ -2084,7 +2105,8 @@ impl Game {
             return;
         }
         for (one, other) in [(a, b), (b, a)] {
-            self.objects.get_mut(&one).unwrap().paired_with = Some(other);
+            let o = self.objects.get_mut(&one).unwrap();
+            (o.paired_with, o.paired_by) = (Some(other), Some(p));
         }
         self.dirty = true;
     }
@@ -2094,19 +2116,18 @@ impl Game {
     fn part_pairs(&mut self) -> bool {
         let mut over = vec![];
         for id in &self.battlefield {
-            let Some(other) = self.objects[id].paired_with else {
-                continue;
-            };
+            let o = &self.objects[id];
+            let Some(other) = o.paired_with else { continue };
             // What phases out is not seen any more, either (rule 702.26f).
-            let together = match (self.cache.get(id), self.cache.get(&other)) {
-                (Some(a), Some(b)) => a.is_creature() && b.is_creature() && a.controller == b.controller,
-                _ => false,
+            let still = |id: &ObjectId| {
+                let c = self.cache.get(id);
+                c.is_some_and(|c| c.is_creature() && Some(c.controller) == o.paired_by)
             };
-            over.extend((!together).then_some([*id, other]));
+            over.extend((!still(id) || !still(&other)).then_some([*id, other]));
         }
         for id in over.iter().flatten() {
             if let Some(o) = self.objects.get_mut(id) {
-                o.paired_with = None;
+                (o.paired_with, o.paired_by) = (None, None);
             }
         }
         !over.is_empty()
@@ -2303,8 +2324,10 @@ impl Game {
                 attached_to: None,
                 on_player: None,
                 paired_with: None,
+                paired_by: None,
                 lights: vec![],
                 noted: vec![],
+                stickers: vec![],
                 protector: None,
                 sick: true,
                 loyalty_used: 0,
@@ -2470,6 +2493,11 @@ impl Game {
                 let o = self.objects.get_mut(&id).unwrap();
                 o.token = token;
                 o.lights = old.lights.clone();
+                // Rule 123.5.
+                if !matches!(m.to, Zone::Library | Zone::Hand | Zone::Outside) {
+                    o.stickers.extend(old.stickers.iter().cloned());
+                    o.stickers.sort_by_key(|s| s.time);
+                }
                 o.commander = commander.or(other.and_then(|c| c.1));
                 for c in commander.into_iter().chain(other.and_then(|c| c.1)) {
                     self.commanders[c as usize].object = id;

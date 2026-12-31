@@ -62,6 +62,20 @@ def attacks_player(what, whom):
     return {"attacks_player": {"what": what, "whom": whom}}
 
 
+MINE = {"each": YOURS}  # Permanents you control.
+
+
+def have(f):
+    """You control one of these."""
+    return {"at_least": [{"count": every(f, YOURS)}, 1]}
+
+
+def put_stickers(*kinds):
+    """You put a sticker of one of these kinds on something."""
+    events = [{"does": {"who": "you", "word": f"puts a{'n' * (k[0] == 'a')} {k} sticker"}} for k in kinds]
+    return events[0] if len(events) == 1 else {"any_of": events}
+
+
 FIRST, SECOND = {"target": 0}, {"target": 1}
 DREW = {"this_turn": {"draws": "you"}}
 VISITED = {"does": {"who": "you", "word": "visits an Attraction", "what": "this"}}
@@ -440,6 +454,52 @@ CARDS = {
     "Suppressor Skyguard": {"85c716": [when(
         attacks_player("any", "you"), {"change_damage": {"how": {"to": "you", "combat": True, "prevent": "that_much"}, "until": "end_of_combat"}}, one_or_more=True,
         **{"if": {"at_least": [{"count_sel": {"except": ["each_opponent", {"together": [ATTACKER, "attacked_players"]}]}}, 1]}})]},
+    # ---- Stickers ----
+    "Ambassador Blorpityblorpboop": {"23fede": [when({"step_begins": {"step": "begin_combat", "whose": "any"}}, {"may": {"do": [{"modify": {
+        "what": "this", "gives": [{"set_pt": [{"stickers": {"on": MINE, "count": "power"}}, {"stickers": {"on": MINE, "count": "toughness"}}]}], "until": "forever"}}]}})]},
+    "Done for the Day": {"54ca6e": [when(
+        {"step_begins": {"step": "end"}},
+        {"may": {"do": [{"may": {"do": [{"get_counters": {"kind": "ticket"}}], "otherwise": [{"create_token": {"token": "Treasure"}}]}}]}},
+        {"if": {"is": {"all": [have({"subtype": x}) for x in ("Employee", "Performer", "Robot")]},
+                "then": ["Put a sticker on a nonland permanent you own."]}},
+        **{"if": have({"any_of": [{"subtype": x} for x in ("Employee", "Performer", "Robot")]})})]},
+    # Another ability for art stickers instead of asking what kind it was: only one of them triggers.
+    "Goblin Airbrusher": {"491627": [when(put_stickers("name", "ability", "power and toughness"), {"create_token": {"token": "Treasure"}}),
+                                     when(put_stickers("art"), {"create_token": {"token": "Treasure", "count": 2}})]},
+    "Wee Champion": {"ceffb0": [when(put_stickers("name", "ability", "power and toughness"), {"modify": {"what": "this", "gives": [{"add_pt": [1, 1]}]}}),
+                                when(put_stickers("art"), {"put_counters": {"on": "this", "kind": "+1/+1"}})]},
+    "Last Voyage of the _____": {
+        "a578e2": [when(
+            {"enters": "this"}, {"put_sticker": {"on": "this", "kinds": ["name"]}},
+            {"modify": {"what": "this", "gives": [{"add_subtype": "Aura"}, {"enchants": CREATURE}], "until": "forever"}},
+            {"pick": {"from": cards("graveyard", CREATURE)}}, {"put_onto_battlefield": {"what": "last"}}, {"attach": {"what": "this", "to": "last"}})],
+        "5d20a3": [when({"leaves": "this"}, {"sacrifice_objects": "host"})]},
+    '"Name Sticker" Goblin': {
+        "a7190f": [when(
+            {"moves": {"what": "this", "from": ["hand", "library", "stack", "command"], "to": "battlefield"}},
+            {"roll_dice": {"sides": 20, "results": [
+                {"from": a, **({"to": b} if b else {}), "do": [{"add_mana": {"mana": ["{R}" * n]}}]} for a, b, n in ((1, 6, 4), (7, 14, 5), (15, None, 6))]}},
+            **{"if": {"all": [{"at_least": [{"count": "this"}, 1]}, {"not": {"at_least": [{"count": every(CREATURE, YOURS, {"named": '"Name Sticker" Goblin'})}, 10]}}]}})]},
+    "_____ _____ Rocketship": {"4e2a54": [when(
+        {"attacks": "this"}, {"choose": {"what": {"word": list("abcdefghijklmnopqrstuvwxyz")}}},
+        {"modify": {"what": "this", "gives": [{"add_pt": [{"stickers": {"on": "this", "kind": "name", "begins_as_chosen": True}}] * 2}]}})]},
+    "Wolf in _____ Clothing": {"e6eebd": [when(
+        {"enters": "this"}, {"put_sticker": {"on": "this", "kinds": ["name"]}},
+        {"if": {"is": FOUND, "then": [{"when_you_do": body(
+            {"modify": {"what": FIRST, "gives": [{"add_pt": [-1, -1]}]}},
+            targets=[permanent(CREATURE, min=0, max={"stickers": {"on": "last", "kind": "name", "newest": True, "count": "vowels"}})])}]}})]},
+    # What the ability stickers say.
+    "Eldrazi Guacamole Tightrope": {"59b639": [{"in": {"zone": "graveyard", "ability": rules({"may_play": {"from": "graveyard", "what": "this", "plus": [{"pay_life": 2}]}})}}]},
+    "Misunderstood Trapeze Elf": {"bcfed1": [when({"casts_spell": {}}, {"modify": {"what": "this", "gives": [{"add_pt": [{"generic_of": "that"}] * 2}]}})]},
+    "Notorious Sliver War": {"097c4f": [{"keywords": [{"protection": every(CREATURE, {"where": {"at_least": [{"kinds": {"of": "whom", "what": "creature_type"}}, 2]}})}]}]},
+    "Unhinged Beast Hunt": {"9ff710": [when({"attacks": "this"}, {"tap": {"each": every(CREATURE, THEIRS, {"any_of": [
+        {"shares": {"what": x, "with": "this"}} for x in ("power", "toughness")]})}})]},
+    "Unique Charmed Pants": {"7770ed": [when(
+        {"attacks": "this"}, {"modify": {"what": "this", "gives": [{"add_pt": [{"plus": [{"kinds": {"of": "this", "what": x}} for x in ("supertype", "card_type", "subtype")]}, 0]}]}},
+        **{"if": {"not": {"matches": ["this", {"subtype": "Brushwagg"}]}}})]},
+    "Weird Angel Flame": {
+        "708cac": [when({"casts_spell": {"targets": "this"}}, {"put_counters": {"on": "this", "kind": "+1/+1", "count": 2}})],
+        "32156f": [{"keywords": [{"protection": {"not": {"odd": "mana_value"}}}]}]},
     # ---- Attractions ----
     "Swinging Ship": {"1cd14a": [when(VISITED, {"extra_combat": {
         "after_first": True, "begins": [{"untap": {"each": every(CREATURE, {"this_turn": {"attacks": "any"}})}}]}})]},

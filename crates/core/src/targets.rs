@@ -283,6 +283,7 @@ impl Value {
             | Value::BasePowerOf(s)
             | Value::BaseToughnessOf(s)
             | Value::ManaValueOf(s)
+            | Value::GenericOf(s)
             | Value::TimesMutated(s)
             | Value::LifeOf(s)
             | Value::HandSizeOf(s)
@@ -301,6 +302,7 @@ impl Value {
             Value::AddedUp(s) | Value::UnspentMana(s) => s.about(like),
             Value::Highest { among, value } | Value::Lowest { among, value } => among.about(like) || value.about(like),
             Value::If { then, otherwise, .. } => then.about(like) || otherwise.about(like),
+            Value::Stickers(v) => v.on.about(like),
             _ => false,
         }
     }

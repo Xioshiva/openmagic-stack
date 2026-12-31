@@ -61,6 +61,9 @@ def quality(t, c=None):
     m = re.fullmatch(r"(instant|sorcery) spells", t)
     if m:
         return {"type": m[1]}
+    m = re.fullmatch(r"(odd|even) mana values", t)
+    if m:
+        return {"odd": "mana_value"} if m[1] == "odd" else {"not": {"odd": "mana_value"}}
     if t == "each mana value of the chosen quality":
         return words.odd_or_even("mana value")
     m = re.fullmatch(r"mana value (\d+) or (greater|less)", t)
@@ -72,6 +75,8 @@ def quality(t, c=None):
         f = word_filter(t) or type_filter(t)
         if f:
             return f
+    if re.fullmatch(r"[a-z]+ permanents", t):
+        return {"all": ["on_battlefield", exact_noun(t)]}
     if re.search(r"\b(?:it|its|that|they|their|card|cards|spells?)\b", t):
         raise Unsupported("protection: " + t)
     return exact_noun(t, c=c)

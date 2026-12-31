@@ -152,6 +152,20 @@ def from_there(t, c, p, before):
     return cast(c, is_free(m, e))
 
 
+THIS_TURN = re.compile(r"(?:then,? )?you may cast (?P<what>target [^.]*?\bcard(?: with [^.]+?)? (?:from|in) (?:your|a|that player's|an opponent's) graveyard) this turn", re.I)
+
+
+@fx.SENTENCES.append
+def target_for_later(t, c, p, before):
+    """ "You may cast target instant card from your graveyard this turn." """
+    m = THIS_TURN.fullmatch(t)
+    if not m:
+        return None
+    e = {"what": objects(m["what"].lower(), c), "only_cast": True}
+    c.moved, c.it, c.last = None, None, "may_play"
+    return [{"may_play": e}]
+
+
 @fx.SENTENCES.append
 def target_card(t, c, p, before):
     """ "You may cast target instant card from your graveyard." """

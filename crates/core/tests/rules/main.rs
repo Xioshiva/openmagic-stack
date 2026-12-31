@@ -127,6 +127,7 @@ mod splicing;
 mod staples;
 mod state_based;
 mod states;
+mod stickers;
 mod stories;
 mod table;
 mod tapped;

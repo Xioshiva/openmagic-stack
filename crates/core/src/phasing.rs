@@ -97,7 +97,9 @@ impl Game {
         let known: Vec<_> = all.iter().filter_map(|(id, _)| self.last_known(*id)).collect();
         for ((id, with), (_, lki)) in all.iter().zip(&known) {
             self.remove_from_combat(*id);
-            let object = self.objects.remove(id).unwrap();
+            let mut object = self.objects.remove(id).unwrap();
+            // Not even if both of them go and come back together.
+            (object.paired_with, object.paired_by) = (None, None);
             self.battlefield.retain(|x| x != id);
             self.phased.push(Phased {
                 object,

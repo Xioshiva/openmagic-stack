@@ -11,6 +11,7 @@ use crate::layers::{is_defining, layer_of, numbers, subtypes_last, Layer, LAYERS
 use crate::mana::ManaCost;
 use crate::types::*;
 use crate::ways::CastWay;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// A card that is looked at as the spell that somebody could cast it as (rule 601.3e).
@@ -35,7 +36,7 @@ enum Seen {
 
 /// An effect on objects outside the battlefield.
 struct Change<'a> {
-    gives: &'a [Modification],
+    gives: Cow<'a, [Modification]>,
     to: To<'a>,
     pov: Pov<'static>,
     giver: Giver,
@@ -44,6 +45,8 @@ struct Change<'a> {
 
 enum To<'a> {
     These(&'a [ObjectId]),
+    /// What a sticker is on.
+    Stuck(ObjectId),
     /// Whatever matches in one of these zones.
     Zones(&'a [Zone], &'a Filter),
     /// Spells of this player as they are cast.
@@ -53,7 +56,7 @@ enum To<'a> {
 impl To<'_> {
     fn spells(&self) -> bool {
         match self {
-            To::These(_) => false,
+            To::These(_) | To::Stuck(_) => false,
             To::Zones(zones, _) => zones.contains(&Zone::Stack),
             To::Casting(..) => true,
         }
@@ -91,7 +94,7 @@ impl Game {
                 let there = |c: &Condition| look.simple_condition(c, pov);
                 if !s.zones.is_empty() && s.condition.as_ref().is_none_or(there) {
                     out.push(Change {
-                        gives: &s.gives,
+                        gives: Cow::Borrowed(&s.gives[..]),
                         to: To::Zones(&s.zones, &s.affects),
                         pov,
                         giver: Giver::Object(id),
@@ -104,7 +107,7 @@ impl Game {
             let elsewhere = |id: &ObjectId| self.objects.get(id).is_some_and(|o| o.zone != Zone::Battlefield);
             if f.objects.iter().any(elsewhere) {
                 out.push(Change {
-                    gives: &f.gives,
+                    gives: Cow::Borrowed(&f.gives[..]),
                     to: To::These(&f.objects),
                     pov: Pov::new(f.controller, f.source),
                     giver: Giver::Effect(f.timestamp),
@@ -115,13 +118,22 @@ impl Game {
         for r in &self.rules {
             if let PlayerRule::SpellsGain { what, gives, .. } = &r.rule {
                 out.push(Change {
-                    gives,
+                    gives: Cow::Borrowed(&gives[..]),
                     to: To::Casting(r.player, what),
                     pov: r.pov(),
                     giver: Giver::Object(r.source),
                     time: u64::MAX,
                 });
             }
+        }
+        for o in self.stickers_elsewhere() {
+            out.extend(o.stickers.iter().map(|s| Change {
+                gives: Cow::Owned(self.sticker_effect(o.owner, s)),
+                to: To::Stuck(o.id),
+                pov: Pov::new(o.controller, o.id),
+                giver: Giver::Object(o.id),
+                time: s.time,
+            }));
         }
         out.sort_by_key(|c| c.time);
         out
@@ -208,6 +220,8 @@ impl Game {
                 };
                 let fits = |id: &&ObjectId| match &c.to {
                     To::These(all) => all.contains(id),
+                    // Not an instant or sorcery (rule 123.8).
+                    To::Stuck(o) => o == *id && (layer != Layer::PtSet || now.has_size(**id)),
                     To::Zones(zones, f) => zones.contains(&zone(id)) && now.matches(**id, f, c.pov),
                     To::Casting(p, f) => {
                         let cast = as_spell || self.being_cast(**id);

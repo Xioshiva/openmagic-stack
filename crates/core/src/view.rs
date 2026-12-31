@@ -12,6 +12,7 @@ use crate::game::*;
 use crate::mana::{Help, Mana, ManaCost, ManaPool};
 use crate::payment::{harm, simple_mana};
 use crate::special::SpecialAction;
+use crate::stickers::{same_deed, StickerView, PUTS};
 use crate::titles::{is_ordinary, Status};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,9 @@ pub struct CardView {
     /// The numbers that are lit up on this Attraction.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lights: Vec<u8>,
+    /// What is stuck on it (rule 123).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stickers: Vec<StickerView>,
     pub text: String,
     /// Whether this card is somebody's commander.
     pub commander: bool,
@@ -156,6 +160,9 @@ pub struct PlayerSummary {
     /// How many cards are left in the Attraction deck.
     #[serde(default, skip_serializing_if = "no_cards")]
     pub attractions_left: usize,
+    /// The stickers that they can still put on something.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stickers: Vec<StickerView>,
     pub graveyard: Vec<CardView>,
     /// Cards in the command zone.
     pub command: Vec<CardView>,
@@ -317,6 +324,7 @@ impl Game {
             on_player: o.on_player,
             paired_with: o.paired_with,
             lights: o.lights().to_vec(),
+            stickers: self.stickers_on(o),
             text,
             commander: o.commander.is_some() && self.sees(viewer, id),
             face_down: o.face_down,
@@ -419,6 +427,7 @@ impl Game {
                     hand_size: p.hand.len(),
                     library_size: p.library.len(),
                     attractions_left: p.attractions.len(),
+                    stickers: self.stickers_left(p.id),
                     graveyard: cards(&p.graveyard),
                     command: cards(&p.command),
                     commanders: self.commanders_of(p.id, viewer),
@@ -618,6 +627,10 @@ impl Game {
             Choice::Number(n) => n.to_string(),
             Choice::Color(c) => c.name().into(),
             Choice::Word(w) => w.clone(),
+            Choice::Sticker(s) => match s.cost {
+                0 => format!("Use the {s}"),
+                n => format!("Use the {s} (ticket cost {n})"),
+            },
             Choice::Door { object, door } => {
                 let open = self.objects.get(object).is_some_and(|o| o.is_open(*door));
                 format!(
@@ -715,6 +728,12 @@ impl Game {
             }
             // Every mana that is spent on a spell tells this.
             Event::PlayerDid { word, .. } if word.starts_with("expends ") => return None,
+            Event::PlayerDid {
+                player,
+                word,
+                object: Some(id),
+                ..
+            } if same_deed(PUTS, word) => format!("{player} {word} on {}", self.name(*id)),
             Event::PlayerDid { player, word, .. } => format!("{player} {word}"),
             Event::Marked { object, word } => format!("{} becomes {word}", self.name(*object)),
             Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
@@ -782,7 +801,7 @@ impl std::fmt::Display for Costs {
         let real = self.0.iter().filter(|c| {
             !matches!(
                 c,
-                Cost::Named(_) | Cost::NonzeroX | Cost::XOf(_) | Cost::OnlyChosenColor
+                Cost::Named(_) | Cost::Do(_) | Cost::NonzeroX | Cost::XOf(_) | Cost::OnlyChosenColor
             )
         });
         let parts: Vec<String> = real.map(|c| c.to_string()).collect();
@@ -834,6 +853,7 @@ impl std::fmt::Display for Cost {
             }
             Cost::RevealThis => write!(f, "reveal it"),
             Cost::PromiseOpponent => write!(f, "promise it to an opponent"),
+            Cost::Do(_) => Ok(()),
             Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
             Cost::Exile {
                 mana_value: Some(v),

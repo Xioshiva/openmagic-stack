@@ -31,6 +31,7 @@ import curses
 import decks
 import defending
 import soulbond
+import stickers
 import twopiles  # noqa: F401
 import damage  # noqa: F401
 import effects as fx
@@ -143,7 +144,7 @@ def clean(card):
         elif n == card["name"]:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
-    t = attractions.tidy(conspiracy.tidy(naming.tidy(odds.plainer(friends.tidy(curses.tidy(t))))))
+    t = attractions.tidy(conspiracy.tidy(stickers.tidy(naming.tidy(odds.plainer(friends.tidy(curses.tidy(t)))))))
     t = given.with_costs(t.replace("\u2212", "-").replace("\u2019", "'"))
     if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
         t = nameless(t)
@@ -896,7 +897,7 @@ class Converter:
             if RULE_WORD.match(x):
                 problems.append(Unsupported("keyword: " + x))
                 continue
-            if re.match(r"when you (?:cast|cycle) ~", x, re.I):
+            if re.match(r"when you (?:cast|cycle|discard) ~|(?:when(?:ever)?|at the beginning of) .*~ from your graveyard", x, re.I):
                 try:
                     d["abilities"] += self.triggered(x)
                 except Unsupported as e:
@@ -1059,6 +1060,35 @@ def convert(cards, melds=()):
     return done, failed, conv.tokens.defs
 
 
+def sheets(cards):
+    """Sheets of stickers. An ability sticker is read as if it was all that a
+    creature says."""
+    from describe import describe
+    conv, done, failed = Converter(), {}, {}
+
+    def read(text, name):
+        try:
+            return understood(text, name)
+        except Problems as e:
+            raise Unsupported("; ".join(str(x) for x in e.args[0]))
+
+    def understood(text, name):
+        d = conv.card({"name": name, "layout": "normal", "mana_cost": "{0}", "type_line": "Creature", "power": "0",
+                       "toughness": "0", "oracle_text": text})
+        gives = [{"add_keyword": k} for k in d.pop("keywords", [])] + [{"add_ability": a} for a in d.pop("abilities", [])]
+        more = set(d) - {"name", "cost", "types", "power", "toughness"}
+        if more or not gives:
+            raise Unsupported(f"sticker with {more}: {text}")
+        return gives, describe({"name": "", "types": ["creature"], "keywords": [g["add_keyword"] for g in gives if "add_keyword" in g],
+                                "abilities": [g["add_ability"] for g in gives if "add_ability" in g]})
+    for card in cards:
+        try:
+            done[card["name"]] = stickers.sheet(card, read)
+        except Unsupported as e:
+            failed[card["name"]] = [str(e)]
+    return done, failed, conv.tokens.defs
+
+
 def melded(card):
     """The big backs of two cards are in the list as if they were cards."""
     return card["layout"] == "meld" and not card["mana_cost"] and "Land" not in card["type_line"]
@@ -1068,6 +1098,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("cards", help="JSON list of cards in Scryfall's format")
     ap.add_argument("--out", type=pathlib.Path, help="folder for the definitions")
+    ap.add_argument("--stickers", help="the same for sheets of stickers")
     ap.add_argument("--failed", type=pathlib.Path, help="write what was not understood to this file")
     a = ap.parse_args()
     cards = json.load(open(a.cards))
@@ -1075,11 +1106,18 @@ def main():
     melds, cards = [c for c in cards if melded(c)], [c for c in cards if not melded(c)]
     done, failed, tokens = convert(cards, melds)
     print(f"{len(done)} of {len(cards)} cards, {len(tokens)} tokens")
+    sticky = {}
+    if a.stickers:
+        all_sheets = json.load(open(a.stickers))
+        sticky, no, more = sheets(all_sheets)
+        failed.update(no)
+        tokens.update(more)
+        print(f"{len(sticky)} of {len(all_sheets)} sheets of stickers")
     if a.failed:
         a.failed.write_text(json.dumps(failed, indent=0, ensure_ascii=False))
     if a.out:
         import output
-        output.write(a.out, cards, done, tokens)
+        output.write(a.out, cards, done, tokens, sticky)
 
 
 if __name__ == "__main__":

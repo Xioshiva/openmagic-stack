@@ -113,6 +113,10 @@ pub struct CardDef {
     /// card (rule 718.1).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lights: Vec<Vec<u8>>,
+    /// Set for sheets of stickers, which are no cards (rule 123.2). They only
+    /// need this and a name, and count as tokens here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stickers: Option<Box<StickerSheet>>,
     /// The names of the two cards that a melded permanent is made of.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub melds: Vec<String>,
@@ -163,6 +167,103 @@ impl CardDef {
             || self.is_aura()
             || !self.rooms.is_empty()
     }
+}
+
+/// What is on a sheet of stickers (rule 123.1).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct StickerSheet {
+    /// The name stickers.
+    pub names: Vec<String>,
+    /// How many art stickers there are.
+    pub art: u8,
+    pub abilities: Vec<AbilitySticker>,
+    /// The power and toughness stickers.
+    pub sizes: Vec<SizeSticker>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AbilitySticker {
+    /// How many ticket counters it costs.
+    #[serde(default)]
+    pub cost: u32,
+    /// `add_ability` and `add_keyword`.
+    pub gives: Vec<Modification>,
+    /// What it says, in the author's own words.
+    #[serde(default)]
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SizeSticker {
+    #[serde(default)]
+    pub cost: u32,
+    pub power: i32,
+    pub toughness: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StickerKind {
+    Name,
+    Ability,
+    PowerAndToughness,
+    Art,
+}
+
+/// See [`Effect::PutSticker`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PutSticker {
+    /// Where they can go. Players only put stickers on what they own.
+    pub on: Sel,
+    /// Empty for any kind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<StickerKind>,
+    #[serde(default = "value_one", skip_serializing_if = "is_one")]
+    pub up_to: Value,
+    /// "With ticket cost X or less without paying that sticker's ticket cost."
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_up_to: Option<Value>,
+}
+
+/// See [`Value::Stickers`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StickerCount {
+    pub on: Sel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<StickerKind>,
+    /// Only the one that got there last: "that sticker".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub newest: bool,
+    /// "Each name sticker with eight or more letters."
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_least: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_most: Option<u32>,
+    /// "That begins with the chosen letter."
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub begins_as_chosen: bool,
+    #[serde(default)]
+    pub count: StickerNumber,
+}
+
+/// What is added up for these stickers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StickerNumber {
+    /// One for each of them.
+    #[default]
+    Stickers,
+    /// How often this letter is on them.
+    Letter(char),
+    /// How many different vowels are on each of them (rule 123.6e).
+    Vowels,
+    Power,
+    Toughness,
 }
 
 /// Cards with more than one set of characteristics (rules 709 to 722).
@@ -761,6 +862,8 @@ pub enum Filter {
     Paired,
     /// Remembered by this permanent, see [`Effect::NoteObjects`].
     Noted,
+    /// With a sticker on it, or with one of this kind (rule 123.4).
+    Stickered(Option<StickerKind>),
     /// It is attached to this.
     AttachedTo(Box<Sel>),
     /// It is attached to a permanent of its own controller, as Auras have to be
@@ -1054,6 +1157,8 @@ pub enum Value {
     BasePowerOf(Sel),
     BaseToughnessOf(Sel),
     ManaValueOf(Sel),
+    /// The generic mana in their mana costs.
+    GenericOf(Sel),
     /// How many votes there were for this word, or for these players or objects.
     Votes(String),
     VotesFor(Sel),
@@ -1127,6 +1232,8 @@ pub enum Value {
     /// How many different objects this has happened to this turn: "creatures
     /// that attacked this turn".
     ObjectsOf(Box<Trigger>),
+    /// How many stickers there are on something, or what is on them.
+    Stickers(Box<StickerCount>),
     /// The same for players: "opponents you attacked this turn".
     PlayersOf(Box<Trigger>),
     /// How often this has happened to these players this turn, or the sum of
@@ -1237,6 +1344,9 @@ pub enum SpentKind {
 #[serde(rename_all = "snake_case")]
 pub enum Quality {
     CardType,
+    Supertype,
+    /// Of any kind.
+    Subtype,
     CreatureType,
     Color,
     Name,
@@ -1462,6 +1572,9 @@ pub enum Cost {
     },
     /// This doesn't untap during your next untap step (rule 701.43).
     ExertThis,
+    /// Not a cost itself: these effects happen right after the others are paid,
+    /// before anyone can respond, as for sticker kicker (rule 702.33h).
+    Do(Vec<Effect>),
     /// Not a cost itself: paying the others has a name, such as "forages",
     /// that can trigger abilities. See [`Trigger::Does`].
     Named(String),
@@ -2760,6 +2873,9 @@ pub enum Trigger {
         /// Only the highest number on the die.
         #[serde(default, skip_serializing_if = "is_false")]
         highest: bool,
+        /// Only if the die shows this number: "a natural 20".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        natural: Option<u32>,
         /// Only to visit Attractions.
         #[serde(default, skip_serializing_if = "is_false")]
         to_visit: bool,
@@ -3093,6 +3209,14 @@ pub enum Modification {
     AddAbilitiesOf {
         of: Sel,
         only: AbilityKind,
+    },
+    /// "It has all abilities of ability stickers on this Equipment."
+    AddStickerAbilities(Sel),
+    /// Another word in its name, after so many of those that it has. Name
+    /// stickers do that (rule 123.6).
+    AddWord {
+        word: String,
+        after: u32,
     },
     /// The keywords with this name that one of these has: "creatures you
     /// control gain protection from ... if a creature you control has it".
@@ -4437,6 +4561,8 @@ pub enum Effect {
         #[serde(default = "value_one")]
         count: Value,
     },
+    /// You may put a sticker on one of these (rule 123.3).
+    PutSticker(Box<PutSticker>),
     /// This permanent remembers these objects, for [`Filter::Noted`].
     NoteObjects(Sel),
     /// It becomes day or night (rule 732).
@@ -4457,10 +4583,16 @@ pub enum Effect {
 impl CardDef {
     /// Its abilities, and those that its keywords from the table stand for.
     pub(crate) fn all_abilities(&self) -> impl Iterator<Item = &Arc<Ability>> {
-        self.abilities.iter().chain(self.keywords.iter().flat_map(|k| match k {
+        let stickers = self.stickers.iter().flat_map(|s| &s.abilities);
+        let on_stickers = stickers.flat_map(|a| &a.gives).filter_map(|m| match m {
+            Modification::AddAbility(a) => Some(a),
+            _ => None,
+        });
+        let own = self.abilities.iter().chain(self.keywords.iter().flat_map(|k| match k {
             Keyword::Named(k) => k.abilities(),
             _ => &[],
-        }))
+        }));
+        own.chain(on_stickers)
     }
     /// What it is found by: the `id`, or else the name.
     pub fn key(&self) -> &str {
@@ -4536,6 +4668,12 @@ impl CardDef {
         let bad = |m: String| Err(format!("{}: {m}", self.key()));
         if self.name.is_empty() {
             return Err("a card has no name".into());
+        }
+        if let Some(sheet) = &self.stickers {
+            return match self.token && self.types.is_empty() {
+                true => sheet.validate().or_else(bad),
+                false => bad("a sheet of stickers is a `token` without types".into()),
+            };
         }
         if self.types.is_empty() {
             return bad("has no card type".into());

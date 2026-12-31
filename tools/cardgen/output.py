@@ -4,7 +4,7 @@ import json
 from describe import describe
 
 
-def write(folder, cards, done, tokens):
+def write(folder, cards, done, tokens, sheets):
     folder.mkdir(parents=True, exist_ok=True)
 
     def lines(defs):
@@ -13,4 +13,6 @@ def write(folder, cards, done, tokens):
         d["text"] = describe(d)
     (folder / "cards.jsonl").write_text(lines(done[n] for n in sorted(done)))
     (folder / "tokens.jsonl").write_text(lines(tokens[n] for n in sorted(tokens)))
+    if sheets:
+        (folder / "stickers.jsonl").write_text(lines(sheets[n] for n in sorted(sheets)))
     (folder / "total.txt").write_text(f"{len(cards)}\n")

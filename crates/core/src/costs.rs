@@ -583,6 +583,7 @@ impl Game {
             | Cost::ManaXTimes(_)
             | Cost::LessForIt(_)
             | Cost::ItsMana { .. } => 3,
+            Cost::Do(_) => 4,
             _ => 2,
         });
         for (i, cost) in order {
@@ -624,6 +625,10 @@ impl Game {
                     self.discard(p, hand);
                 }
                 Cost::PromiseOpponent => {} // It was said as the spell was cast.
+                Cost::Do(effects) => self.agenda.push(Task::Effects {
+                    ctx: ctx.clone(),
+                    queue: effects.clone().into(),
+                }),
                 Cost::RevealThis => self.reveal(p, source),
                 Cost::RevealHand => {
                     let hand = self.player(p).hand.clone();

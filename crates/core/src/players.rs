@@ -98,6 +98,10 @@ impl Game {
     /// the abilities that work there.
     pub(crate) fn acting_elsewhere(&self) -> CharMap {
         let mut out = CharMap::new();
+        let only_ability = |m| match m {
+            Modification::AddAbility(a) => Some(a),
+            _ => None,
+        };
         let mut add = |o: &Object, abilities: Option<Vec<Arc<Ability>>>| {
             let mut c = self.db.base_of(o).clone();
             let c_ = Arc::make_mut(&mut c);
@@ -119,7 +123,10 @@ impl Game {
                     Ability::In { zone, ability } if *zone == o.zone => Some(ability.clone()),
                     _ => None,
                 };
-                let here: Vec<_> = self.db.base_of(o).abilities.iter().filter_map(here).collect();
+                let stuck = o.stickers.iter().flat_map(|s| self.sticker_effect(o.owner, s));
+                let stuck: Vec<Arc<Ability>> = stuck.filter_map(only_ability).collect();
+                let all = self.db.base_of(o).abilities.iter().chain(&stuck);
+                let here: Vec<_> = all.filter_map(here).collect();
                 if !here.is_empty() {
                     add(o, Some(here));
                 }

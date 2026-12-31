@@ -12,6 +12,7 @@ mod battles_more;
 mod by_hand;
 mod changes;
 mod chosen;
+mod coming_back;
 mod commander;
 mod copying;
 mod copying_more;
@@ -52,6 +53,7 @@ mod rooms;
 mod rooms_more;
 mod searching;
 mod spending;
+mod stickers;
 mod sums;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]
