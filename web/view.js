@@ -72,7 +72,7 @@ function objectOf(option) {
   const [kind, v] = choiceOf(option)
   switch (kind) {
     case 'play_land': case 'cast': case 'object': return v
-    case 'activate': case 'tap_for_mana': case 'cast_as': case 'play_land_as': return v.object
+    case 'activate': case 'tap_for_mana': case 'cast_as': case 'play_land_as': case 'special': return v.object
     case 'attack': return v.attacker
     case 'block': return v.blocker
     case 'target': return v.object
@@ -204,7 +204,8 @@ export class View {
     const { view } = this.state
     const [kind, info] = kindOf(this.state.decision)
     if (choice === 'cast' || choice === 'cast_as') {
-      const { object, price, by, side } = this.way(option)
+      const { object, price, by, side, face_down } = this.way(option)
+      if (face_down) return `Cast ${this.nameOf(object)} face down: ${price}`
       // One half of a card has a name of its own.
       const name = side ? this.definition(this.find(object).card % 2 ** 28 + side * 2 ** 28).name : this.nameOf(object)
       return `Cast ${name}${by ? ` with ${by}` : ''}: ${price}`
@@ -264,6 +265,7 @@ export class View {
       case 'to_bottom': return 'Choose cards to put on the bottom of the library.'
       case 'to_graveyard': return 'Choose cards to put into the graveyard.'
       case 'order_top': return 'Put cards back on top. The last one you pick ends up on top.'
+      case 'choose_to_manifest': return 'Choose which card enters the battlefield face down. The other one goes to your graveyard.'
       case 'keep_legend': return 'Choose which legendary permanent to keep.'
       case 'attach_to': return `What does ${name(info.aura)} attach to?`
       case 'may': return `Use the optional effect of ${name(info.source)}? ${this.find(info.source)?.text ?? ''}`
@@ -296,7 +298,19 @@ export class View {
     return this.everyCard().find(c => c.id === id)
   }
   nameOf(id) {
-    return this.find(id)?.now.name ?? this.state.view.stack.find(s => s.id === id)?.name ?? 'this card'
+    const card = this.find(id)
+    if (card) return card.now.name || this.secretName(card) || 'the face-down card'
+    return this.state.view.stack.find(s => s.id === id)?.name ?? 'this card'
+  }
+  /** What a face-down card really is, if this player may know. */
+  secretName(card) {
+    return (card.secret ?? null) === null ? undefined : this.definition(card.secret).name
+  }
+  /** The name as it is written on the card. */
+  shownName(card) {
+    if (card.now.name) return card.now.name
+    const secret = this.secretName(card)
+    return secret ? `Face down: ${secret}` : 'Face down'
   }
   targetName(t) {
     return t.player !== undefined ? this.state.names[t.player] : this.nameOf(t.object)
@@ -322,6 +336,7 @@ export class View {
   /** The definitions of the other faces. A copy of another card shows none. */
   otherFaces(card) {
     const own = this.definition(card.card)
+    if ((card.secret ?? null) !== null) return [this.definition(card.secret)]
     const front = this.front(card)
     if (!front?.faces || own.name !== card.now.name) return []
     // Of a card with two halves, the whole card has nothing but a name.
@@ -512,7 +527,7 @@ export class View {
     for (const c of cards) {
       const fights = view.combat.find(a => a.attacker === c.id || a.blockers.includes(c.id))
       const key = view.battlefield.some(a => a.attached_to === c.id) ? c.id : JSON.stringify([
-        c.now.name, stats(c), c.now.keywords, c.counters, c.damage, c.tapped, c.sick && !isLandOnly(c),
+        this.shownName(c), stats(c), c.now.keywords, c.counters, c.damage, c.tapped, c.sick && !isLandOnly(c),
         fights ? [fights.attacker === c.id || fights.attacker, fights.blocked && fights.attacker] : null,
       ])
       equal.set(key, [...(equal.get(key) ?? []), c])
@@ -552,7 +567,7 @@ export class View {
     const state = [attack ? 'attacks' : null, blocks ? 'blocks' : null, card.tapped ? 'tapped' : null, card.damage ? `${card.damage} damage` : null]
     const el = h(`button.${classes.filter(Boolean).join('.')}`, {
       'data-id': card.id,
-      'aria-label': [card.now.name, typeLine(card), stats(card), ...counters.map(([k, n]) => `${n} ${k}`), ...state].filter(Boolean).join(', '),
+      'aria-label': [this.shownName(card), typeLine(card), stats(card), ...counters.map(([k, n]) => `${n} ${k}`), ...state].filter(Boolean).join(', '),
       onclick: () => { if (this.dragged) return; this.showPreview(card.id); if (options) this.pick(options, el) },
       oncontextmenu: e => { e.preventDefault(); this.showPreview(card.id); if (options) this.pick(options, el, true) },
       onpointerdown: e => { this.dragged = false; if (card.zone === 'hand' && options) this.drag(e, el, options) },
@@ -560,7 +575,7 @@ export class View {
       onfocus: () => this.showPreview(card.id),
     },
     picture ? [h('span.under', {}, card.now.name), this.image(picture)] : [
-      h('span.title', {}, h('span', {}, card.now.name), h('span.cost', {}, symbols(card.mana_cost))),
+      h('span.title', {}, h('span', {}, this.shownName(card)), h('span.cost', {}, symbols(card.mana_cost))),
       h('span.type', {}, typeLine(card)),
       h('span.text', {}, symbols(card.text)),
     ],
@@ -619,7 +634,7 @@ export class View {
       ].filter(Boolean))
       return
     }
-    const attached = this.state.view.battlefield.filter(c => c.attached_to === card.id).map(c => c.now.name)
+    const attached = this.state.view.battlefield.filter(c => c.attached_to === card.id).map(c => this.shownName(c))
     const facts = [
       card.commander ? 'Commander' : null,
       card.now.keywords.length ? `Has ${card.now.keywords.map(keyword).join(', ')}` : null,
@@ -642,7 +657,7 @@ export class View {
       return
     }
     this.preview.replaceChildren(h(`div.big.${colorClass(card)}`, {},
-      h('div.title', {}, h('strong', {}, card.now.name), h('span.cost', {}, symbols(card.mana_cost))),
+      h('div.title', {}, h('strong', {}, this.shownName(card)), h('span.cost', {}, symbols(card.mana_cost))),
       h('div.type', {}, typeLine(card)),
       // The two halves of a card follow below, each with its own text.
       others.length > 1 ? null : h('p', {}, symbols(card.text)),

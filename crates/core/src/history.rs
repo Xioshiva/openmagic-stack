@@ -35,7 +35,7 @@ impl Event {
                 let objects = targets.iter().filter_map(|t| t.object());
                 objects.chain([*spell]).collect()
             }
-            Event::Sacrificed { object, .. } => vec![*object],
+            Event::Sacrificed { object, .. } | Event::TurnedFaceUp { object, .. } => vec![*object],
             Event::Blocked { blocker, attacker, .. } => vec![*blocker, *attacker],
             Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
             Event::CountersAdded { object, .. } => vec![*object],
@@ -123,7 +123,7 @@ impl Game {
         let cast = self.stack.iter().filter(|i| i.is_spell());
         buried
             .chain(cast.map(|i| (i.id, Zone::Stack, i.controller)))
-            .map(|(id, zone, you)| (id, zone, you, &self.db.base(self.objects[&id].face()).abilities))
+            .map(|(id, zone, you)| (id, zone, you, &self.db.base_of(&self.objects[&id]).abilities))
     }
 }
 

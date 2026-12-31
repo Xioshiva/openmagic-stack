@@ -110,6 +110,8 @@ async function findLooks(pack, decks) {
   }
   // The highest bits say which face is up: 0 is the card itself, 1 the first of its `faces`.
   const definition = number => {
+    // The last sixteen numbers stand for face-down cards, see `FaceDown::card`.
+    if ((number & 0xfffffff) >= 0xffffff0) return { name: '', types: ['creature'], power: 2, toughness: 2, text: 'Face down.' }
     const card = read(names[number & 0xfffffff])
     return card.faces?.[(number >>> 28) - 1] ?? card
   }

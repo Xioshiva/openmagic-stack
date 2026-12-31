@@ -5,8 +5,10 @@ use crate::decision::DecisionKind;
 use crate::effects::{Pick, PickThen};
 use crate::event::{Event, LossReason};
 use crate::game::*;
+use crate::triggers::Waiting;
 use crate::types::*;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 impl Game {
     /// Performs everything that applies right now as one event. `None` means
@@ -37,6 +39,7 @@ impl Game {
 
         let mut gone: Vec<ObjectId> = vec![];
         let mut destroyed: Vec<ObjectId> = vec![];
+        let mut finished: Vec<(PlayerId, ObjectId)> = vec![];
         let mut detach: Vec<ObjectId> = vec![];
         let mut cancel: Vec<(ObjectId, u32)> = vec![];
         let mut legends: BTreeMap<(PlayerId, String), Vec<ObjectId>> = BTreeMap::new();
@@ -55,6 +58,10 @@ impl Game {
             }
             if c.is(CardType::Planeswalker) && !o.counters.contains_key(counters::LOYALTY) {
                 gone.push(id);
+                continue;
+            }
+            if self.story_over(id) {
+                finished.push((c.controller, id));
                 continue;
             }
             let aura = c.subtypes.contains("Aura");
@@ -121,6 +128,7 @@ impl Game {
             && losers.is_empty()
             && gone.is_empty()
             && destroyed.is_empty()
+            && finished.is_empty()
             && detach.is_empty()
             && cancel.is_empty()
             && picks.is_empty()
@@ -139,10 +147,37 @@ impl Game {
             self.events.push(Event::Destroyed { object: *id });
         }
         gone.extend(destroyed);
+        if !finished.is_empty() {
+            self.begin_batch();
+        }
+        for (player, object) in finished {
+            self.emit(Event::Sacrificed { player, object });
+            gone.push(object);
+        }
         self.move_objects(gone.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
         if !losers.is_empty() {
             self.lose(&losers);
         }
         Some(picks)
+    }
+
+    /// Whether a Saga has told its last chapter (rule 714.4).
+    fn story_over(&self, id: ObjectId) -> bool {
+        let Some(&lore) = self.objects[&id].counters.get(counters::LORE) else {
+            return false;
+        };
+        let numbers = |a: &Arc<Ability>| match &**a {
+            Ability::Triggered(t) => t.when.chapters().iter().max().copied(),
+            _ => None,
+        };
+        let c = &self.cache[&id];
+        let Some(last) = c.abilities.iter().filter_map(numbers).max() else {
+            return false;
+        };
+        let waits = |w: &Waiting| w.ctx.source == id && w.is_chapter();
+        lore >= last
+            && c.is_a("Saga")
+            && !self.waiting.iter().any(waits)
+            && !self.stack.iter().any(|i| i.source == id && i.chapter)
     }
 }

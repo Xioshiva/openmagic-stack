@@ -11,6 +11,8 @@ use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Layer {
+    /// Worked out before, by [`Game::note_copies`].
+    Copy,
     Control,
     Type,
     Color,
@@ -36,6 +38,7 @@ const LAYERS: [Layer; 9] = [
 fn layer_of(m: &Modification) -> Layer {
     use Modification::*;
     match m {
+        SetName(_) | NoManaCost | ThisAbility | Become(_) => Layer::Copy,
         GainControl => Layer::Control,
         AddType(_) | RemoveType(_) | SetTypes(_) | AddSubtype(_) | SetCreatureTypes(_) | SetLandTypes(_)
         | EveryCreatureType | AddSupertype(_) | RemoveSupertype(_) => Layer::Type,
@@ -45,7 +48,7 @@ fn layer_of(m: &Modification) -> Layer {
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
-        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) => Layer::Rules,
+        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | Mark(_) => Layer::Rules,
     }
 }
 
@@ -71,7 +74,7 @@ fn changes(m: &Modification) -> u8 {
             Layer::Control => about::CONTROL,
             Layer::Type => about::TYPES,
             Layer::Color => about::COLORS,
-            Layer::Ability | Layer::Rules => 0,
+            Layer::Copy | Layer::Ability | Layer::Rules => 0,
             Layer::PtDefine | Layer::PtSet | Layer::PtModify | Layer::PtSwitch => about::POWER,
         },
     }
@@ -102,7 +105,9 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Owner(_)
         | Filter::Named(_)
         | Filter::HasCounter(_)
-        | Filter::HasCounters => 0,
+        | Filter::HasCounters
+        | Filter::FaceDown
+        | Filter::Marked(_) => 0,
     }
 }
 
@@ -178,6 +183,14 @@ fn numbers(m: &Modification) -> [Option<&Value>; 2] {
         Modification::AddPt(p, t) => [Some(p), Some(t)],
         _ => [None, None],
     }
+}
+
+/// The same once they are numbers.
+pub(crate) fn fixed_numbers(m: &Modification) -> [Option<i32>; 2] {
+    numbers(m).map(|v| match v {
+        Some(Value::N(n)) => Some(*n),
+        _ => None,
+    })
 }
 
 /// An ability of a permanent: which one it is, and how many equal ones the
@@ -308,7 +321,7 @@ impl Game {
         let mut m = CharMap::new();
         for &id in &self.battlefield {
             let o = &self.objects[&id];
-            let mut c = self.db.base(o.face()).clone();
+            let mut c = self.db.base_of(o).clone();
             if c.controller != o.controller {
                 Arc::make_mut(&mut c).controller = o.controller;
             }
@@ -334,7 +347,7 @@ impl Game {
             return out;
         }
         for o in self.objects.values().filter(|o| o.zone != Zone::Battlefield) {
-            let base = self.db.base(o.face());
+            let base = self.db.base_of(o);
             for a in &base.abilities {
                 let Ability::Static(s) = &**a else { continue };
                 if !is_defining(s) {
@@ -685,6 +698,9 @@ impl Characteristics {
     pub(crate) fn modify(&mut self, m: &Modification, you: PlayerId, [p, t]: [Option<i32>; 2]) {
         use Modification::*;
         match m {
+            ThisAbility | Become(_) => {}
+            SetName(name) => self.name = name.clone(),
+            NoManaCost => self.mana_value = 0,
             GainControl => self.controller = you,
             AddType(t) => {
                 self.types.insert(*t);
@@ -752,6 +768,9 @@ impl Characteristics {
             }
             BlockMore(n) => self.extra_blocks += n,
             BlockedOnlyBy(f) => self.blocked_only_by.push(f.clone()),
+            Mark(word) => {
+                self.marks.insert(word.clone());
+            }
         }
     }
 

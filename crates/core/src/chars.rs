@@ -35,6 +35,9 @@ pub struct Characteristics {
     /// Each blocker has to match all of these.
     #[serde(default)]
     pub blocked_only_by: Vec<Filter>,
+    /// Words such as "saddled" and "monstrous".
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub marks: BTreeSet<String>,
 }
 
 impl Characteristics {
@@ -58,6 +61,7 @@ impl Characteristics {
             restrictions: BTreeSet::new(),
             extra_blocks: 0,
             blocked_only_by: vec![],
+            marks: BTreeSet::new(),
         };
         let kws: Vec<_> = c.keywords.iter().filter_map(keyword_ability).collect();
         c.abilities.extend(kws);
@@ -143,6 +147,34 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
             sorcery_speed: true,
             ..Default::default()
         }),
+        Keyword::Crew(n) | Keyword::Saddle(n) => {
+            let crew = matches!(k, Keyword::Crew(_));
+            let gives = if crew {
+                vec![
+                    Modification::AddType(CardType::Artifact),
+                    Modification::AddType(CardType::Creature),
+                ]
+            } else {
+                vec![Modification::Mark("saddled".into())]
+            };
+            Ability::Activated(Activated {
+                cost: vec![Cost::TapOthers {
+                    what: Filter::All(vec![Filter::Type(CardType::Creature), Filter::Other]),
+                    count: Value::N(1),
+                    power: Some(Value::N(*n as i32)),
+                }],
+                body: Body {
+                    effects: vec![Effect::Modify {
+                        what: Sel::This,
+                        gives,
+                        until: Duration::EndOfTurn,
+                    }],
+                    ..Default::default()
+                },
+                sorcery_speed: !crew,
+                ..Default::default()
+            })
+        }
         Keyword::Cycling(cost) => Ability::Activated(Activated {
             cost: cost.0.iter().cloned().chain([Cost::DiscardThis]).collect(),
             body: Body {
@@ -247,7 +279,7 @@ impl<'a> Look<'a> {
             return Some(self.g.db.base(card));
         }
         if let Some(o) = self.g.objects.get(&id) {
-            return Some(self.g.defined.get(&id).unwrap_or(self.g.db.base(o.face())));
+            return Some(self.g.defined.get(&id).unwrap_or(self.g.db.base_of(o)));
         }
         self.g.lki.get(&id).map(|l| &*l.chars)
     }
@@ -257,7 +289,7 @@ impl<'a> Look<'a> {
             return Some(c.clone());
         }
         match self.g.objects.get(&id) {
-            Some(o) => Some(self.g.defined.get(&id).unwrap_or(self.g.db.base(o.face())).clone()),
+            Some(o) => Some(self.g.defined.get(&id).unwrap_or(self.g.db.base_of(o)).clone()),
             None => self.g.lki.get(&id).map(|l| l.chars.clone()),
         }
     }
@@ -321,6 +353,8 @@ impl<'a> Look<'a> {
             Filter::ManaValueAtMost(n) => self.mana_value(id) as i32 <= self.simple_value(n, pov),
             Filter::Named(n) => c.name.split(" // ").any(|name| name == n),
             Filter::HasCounter(k) => o.counters.get(k).is_some_and(|n| *n > 0),
+            Filter::FaceDown => o.face_down.is_some(),
+            Filter::Marked(word) => c.marks.contains(word),
             Filter::HasCounters => o.counters.values().any(|n| *n > 0),
             Filter::HasAttached(f) => self.g.battlefield.iter().any(|a| {
                 let on = |o: &Object| o.attached_to == Some(id);

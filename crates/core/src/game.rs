@@ -10,12 +10,13 @@ use crate::cast::{CastInfo, Casting};
 use crate::chars::*;
 use crate::combat::{Combat, DamageTask};
 use crate::commander::Commander;
-use crate::copies::Retarget;
+use crate::copies::{Copied, Retarget};
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
 use crate::effects::{EffectCtx, Pick, PickThen, Shield};
 use crate::event::*;
+use crate::face_down::FaceDown;
 use crate::history::{looks_back, works_outside, Batch, Past};
 use crate::layers::defines_power;
 use crate::mana::ManaPool;
@@ -95,8 +96,13 @@ pub struct Object {
     /// Controller before control-changing effects.
     pub(crate) controller: PlayerId,
     pub token: bool,
-    /// Copiable values come from this card instead (rule 707.2).
-    pub copies: Option<CardId>,
+    /// What it is a copy of since it is there (rule 707.2).
+    pub copies: Option<Arc<Copied>>,
+    /// What an effect made it a copy of. Follows from the floating effects.
+    pub becomes: Option<Arc<Copied>>,
+    pub face_down: Option<FaceDown>,
+    /// Players who may look at it, apart from the controller of a permanent.
+    pub(crate) seen_by: Vec<PlayerId>,
     pub zone: Zone,
     pub timestamp: u64,
     pub tapped: bool,
@@ -126,7 +132,10 @@ pub struct Object {
 impl Object {
     /// The card whose printed values this object has now.
     pub fn face(&self) -> CardId {
-        self.copies.unwrap_or(self.card.on_side(self.side))
+        match self.face_down {
+            Some(f) => f.card(),
+            None => self.true_face(),
+        }
     }
 }
 
@@ -165,6 +174,8 @@ pub struct StackItem {
     pub source: ObjectId,
     pub kind: StackKind,
     pub(crate) condition: Option<Condition>,
+    /// A chapter ability of a Saga.
+    pub(crate) chapter: bool,
     pub parts: Vec<Part>,
     pub(crate) ctx: EffectCtx,
 }
@@ -244,8 +255,15 @@ pub(crate) struct Permission {
     pub free: bool,
     /// Paid instead of the mana cost.
     pub cost: Option<Costs>,
+    /// What this way to cast it is called.
+    pub by: String,
     /// Only this face.
     pub side: Option<u8>,
+    /// Only after the turn in which it began.
+    pub later: bool,
+    pub at_sorcery_speed: bool,
+    /// Lands cannot be played.
+    pub only_cast: bool,
     pub until: Duration,
     /// The turn it began.
     pub since: u32,
@@ -315,6 +333,8 @@ pub struct Game {
     /// Whether there are such cards in the game.
     #[serde(skip)]
     pub(crate) defines: bool,
+    /// Whether an effect makes a permanent a copy right now.
+    pub(crate) copying: bool,
     #[serde(skip, default = "yes")]
     pub(crate) dirty: bool,
 }
@@ -347,9 +367,12 @@ pub(crate) struct Move {
     pub controller: Option<PlayerId>,
     pub tapped: bool,
     pub attach: Option<ObjectId>,
-    pub copies: Option<CardId>,
+    pub copies: Option<Arc<Copied>>,
     /// The face it has there.
     pub side: u8,
+    pub face_down: Option<FaceDown>,
+    /// Who may look at it in exile.
+    pub seen_by: Vec<PlayerId>,
 }
 
 impl Move {
@@ -363,6 +386,8 @@ impl Move {
             attach: None,
             copies: None,
             side: 0,
+            face_down: None,
+            seen_by: vec![],
         }
     }
 }
@@ -444,6 +469,7 @@ impl Game {
             snapshot: None,
             cache: Default::default(),
             defined: Default::default(),
+            copying: false,
             dirty: true,
             config,
         };
@@ -581,7 +607,7 @@ impl Game {
             .ok_or_else(|| format!("option {index} does not exist, there are {}", d.options.len()))?;
         if matches!(
             choice,
-            Choice::Cast(_) | Choice::CastAs { .. } | Choice::Activate { .. }
+            Choice::Cast(_) | Choice::CastAs { .. } | Choice::Activate { .. } | Choice::Special { .. }
         ) {
             self.snapshot = None;
             self.snapshot = Some(Box::new(self.clone()));
@@ -659,6 +685,8 @@ impl Game {
             if pl.id != viewer {
                 ids.extend(&pl.hand);
             }
+            let secret = |o: &&Object| o.owner == pl.id && o.face_down.is_some() && !g.knows(viewer, o.id);
+            ids.extend(g.objects.values().filter(secret).map(|o| o.id));
             if let Some(d) = g.pending.as_ref().filter(|d| d.player == viewer) {
                 // Cards the viewer is looking at right now stay as they are.
                 ids.retain(|id| !d.options.contains(&Choice::Object(*id)));
@@ -967,6 +995,13 @@ impl Game {
                 return;
             }
             Step::Draw => self.draw(p, 1),
+            Step::PrecombatMain => {
+                // Rule 714.3b.
+                let sagas: Vec<ObjectId> = self.controlled_by(p).filter(|id| self.cache[id].is_a("Saga")).collect();
+                for id in sagas {
+                    self.add_counters(id, counters::LORE, 1);
+                }
+            }
             Step::Cleanup => {
                 self.agenda.push(Task::CleanupCheck);
                 self.agenda.push(Task::WearOff);
@@ -1144,6 +1179,7 @@ impl Game {
             Choice::Cast(id) => self.cast_by_way(p, id, 0),
             Choice::CastAs { object, way, .. } => self.cast_by_way(p, object, way),
             Choice::Activate { object, ability } => self.begin_activate(p, object, ability),
+            Choice::Special { .. } => self.begin_special(p, &choice),
             other => unreachable!("{other:?} is never offered with priority"),
         }
     }
@@ -1168,6 +1204,7 @@ impl Game {
                 out.push(Choice::Activate { object: id, ability });
             }
         }
+        out.extend(self.special_choices(p));
         out.extend(self.mana_choices(p, &[], &[]));
         out
     }
@@ -1205,6 +1242,7 @@ impl Game {
             debug_assert_eq!(*self.cache, self.compute_characteristics(), "a change was not reported");
             return;
         }
+        self.note_copies();
         let new = self.compute_characteristics();
         let old = std::mem::replace(&mut self.cache, Arc::new(new));
         self.defined = self.defined_elsewhere();
@@ -1272,6 +1310,9 @@ impl Game {
                 controller: owner,
                 token: self.db.card(card).token,
                 copies: None,
+                becomes: None,
+                face_down: None,
+                seen_by: vec![],
                 zone,
                 timestamp,
                 tapped: false,
@@ -1375,12 +1416,15 @@ impl Game {
                 if let Some(c) = old.commander {
                     self.commanders[c as usize].object = id;
                 }
+                o.face_down = m.face_down;
+                o.seen_by = m.seen_by;
                 if m.to == Zone::Battlefield {
-                    o.copies = m.copies;
+                    o.copies = m.copies.clone();
                     o.side = m.side;
                     if from == Zone::Stack {
-                        o.copies = m.copies.or(old.copies);
+                        o.copies = m.copies.clone().or(old.copies.clone());
                         o.side = old.side;
+                        o.face_down = old.face_down;
                         o.cast = old.cast.clone();
                     }
                     o.controller = m.controller.unwrap_or(old.owner);
@@ -1393,10 +1437,17 @@ impl Game {
                 }
             }
             let hidden = |z: Zone| matches!(z, Zone::Library | Zone::Hand);
+            // A face-down card is shown when it leaves (rule 708.9).
+            let secret = hidden(from) || old.face_down == Some(FaceDown::Exiled);
+            let shown = match new.map(|id| &self.objects[&id]) {
+                Some(o) if o.face_down == Some(FaceDown::Exiled) => None,
+                Some(o) if m.to == Zone::Battlefield || o.face_down.is_some() => Some(o.face()),
+                _ => (!(secret && hidden(m.to))).then(|| old.true_face()),
+            };
             moved.push(Event::Moved {
                 old: m.id,
                 new,
-                card: (!(hidden(from) && hidden(m.to))).then_some(m.copies.unwrap_or(old.face())),
+                card: shown,
                 owner: old.owner,
                 from,
                 to: m.to,
@@ -1429,16 +1480,20 @@ impl Game {
     /// Counters, tapped status and loyalty a permanent enters with.
     pub(crate) fn enters_with(&mut self, id: ObjectId) {
         let o = &self.objects[&id];
-        let def = self.db.card(o.face()).clone();
+        let loyalty = self.db.card(o.face()).loyalty;
+        let base = self.db.base_of(o).clone();
         let ctx = EffectCtx {
             x: o.cast.x,
             cast: o.cast.clone(),
             ..EffectCtx::new(id, o.controller)
         };
-        if let Some(n) = def.loyalty {
+        if let Some(n) = loyalty {
             self.add_counters(id, counters::LOYALTY, n);
         }
-        for a in &def.abilities {
+        if base.is_a("Saga") {
+            self.add_counters(id, counters::LORE, 1); // Rule 714.3a.
+        }
+        for a in &base.abilities {
             let Ability::EntersWith {
                 tapped,
                 counters,

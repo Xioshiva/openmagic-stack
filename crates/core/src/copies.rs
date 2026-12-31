@@ -1,10 +1,140 @@
-//! Copies of spells and abilities, and new targets for them (rules 707.10, 115.7).
+//! Copies of permanents, spells and abilities, and new targets for what is on
+//! the stack (rules 707, 115.7).
 
+use crate::card::*;
+use crate::chars::{Characteristics, FloatingEffect};
+use crate::db::CardDb;
 use crate::decision::*;
+use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
+use crate::layers::fixed_numbers;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
+
+/// Copiable values that an object has instead of its own (rule 707.2).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Copied {
+    pub card: CardId,
+    /// "Except it has haste": copies of this have it too (rule 707.9).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub except: Vec<Modification>,
+    #[serde(skip)]
+    base: OnceLock<Arc<Characteristics>>,
+}
+
+impl PartialEq for Copied {
+    fn eq(&self, o: &Self) -> bool {
+        self.card == o.card && self.except == o.except
+    }
+}
+
+impl Copied {
+    pub(crate) fn new(card: CardId, except: Vec<Modification>) -> Self {
+        let base = OnceLock::new();
+        Copied { card, except, base }
+    }
+
+    pub(crate) fn base<'a>(&'a self, db: &'a CardDb) -> &'a Arc<Characteristics> {
+        if self.except.is_empty() {
+            return db.base(self.card);
+        }
+        self.base.get_or_init(|| {
+            let mut c = (**db.base(self.card)).clone();
+            for m in &self.except {
+                c.modify(m, PlayerId(0), fixed_numbers(m));
+            }
+            Arc::new(c)
+        })
+    }
+}
+
+impl Object {
+    /// The copy effect that counts: the latest one (rule 613.2a).
+    pub(crate) fn copied(&self) -> Option<&Arc<Copied>> {
+        self.becomes.as_ref().or(self.copies.as_ref())
+    }
+}
+
+impl Game {
+    /// What a copy of this object is (rule 707.2). A copy of a face-down card
+    /// is a face-up creature without a name (rule 707.2b).
+    pub(crate) fn copy_of(&self, id: ObjectId, except: Vec<Modification>) -> Option<Arc<Copied>> {
+        let look = self.look();
+        let o = look.object(id)?;
+        let mut all = match o.copied().filter(|_| o.face_down.is_none()) {
+            Some(c) => c.except.clone(),
+            None => vec![],
+        };
+        all.extend(except);
+        Some(Arc::new(Copied::new(o.face(), all)))
+    }
+
+    /// Modifications as they begin: with their numbers (rule 611.2d), and with
+    /// the ability that they are a part of instead of "this ability".
+    pub(crate) fn settled(&self, gives: Vec<Modification>, ctx: &EffectCtx) -> Vec<Modification> {
+        let look = self.look();
+        let fix = |v: &Value| Value::N(look.value(v, ctx));
+        let this_ability = || {
+            let says_so = |a: &&Arc<Ability>| format!("{a:?}").contains("ThisAbility");
+            look.chars(ctx.source)?.abilities.iter().find(says_so).cloned()
+        };
+        let settle = |m| match m {
+            Modification::AddPt(p, t) => Some(Modification::AddPt(fix(&p), fix(&t))),
+            Modification::SetPt(p, t) => Some(Modification::SetPt(p.as_ref().map(fix), t.as_ref().map(fix))),
+            Modification::ThisAbility => this_ability().map(Modification::AddAbility),
+            m => Some(m),
+        };
+        gives.into_iter().filter_map(settle).collect()
+    }
+
+    pub(crate) fn become_copy(&mut self, what: Vec<ObjectId>, copied: Arc<Copied>, until: Duration, ctx: &EffectCtx) {
+        if what.is_empty() {
+            return;
+        }
+        let card = copied.card;
+        let timestamp = self.tick();
+        self.floating.push(FloatingEffect {
+            timestamp,
+            source: ctx.source,
+            controller: ctx.controller,
+            objects: what.clone(),
+            matching: None,
+            gives: vec![Modification::Become(copied)],
+            until,
+            since: self.turn,
+        });
+        self.dirty = true;
+        self.refresh();
+        for object in what {
+            self.emit(Event::BecameCopy { object, card });
+        }
+    }
+
+    /// Finds out which permanents are copies because of an effect now.
+    pub(crate) fn note_copies(&mut self) {
+        let mut now: BTreeMap<ObjectId, &Arc<Copied>> = BTreeMap::new();
+        for f in &self.floating {
+            for g in &f.gives {
+                if let Modification::Become(c) = g {
+                    now.extend(f.objects.iter().map(|id| (*id, c)));
+                }
+            }
+        }
+        if now.is_empty() && !self.copying {
+            return;
+        }
+        self.copying = !now.is_empty();
+        for id in &self.battlefield {
+            let o = self.objects.get_mut(id).unwrap();
+            if o.becomes.as_ref() != now.get(id).copied() {
+                o.becomes = now.get(id).copied().cloned();
+            }
+        }
+    }
+}
 
 /// Goes through the targets of something on the stack.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -49,6 +179,7 @@ impl Game {
             let o = self.objects.get_mut(&id).unwrap();
             o.token = true;
             o.copies = old.copies;
+            o.face_down = old.face_down;
             o.cast = old.cast;
             copy.source = id;
             copy.ctx.source = id;
