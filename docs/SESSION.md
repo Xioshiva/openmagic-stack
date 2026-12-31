@@ -88,7 +88,7 @@ const deck = JSON.parse(parseDeck('24 Forest\n36 Mountain'))
 const game = new GameSession(JSON.stringify({
   format: 'sixty_card',                 // the default; "open" allows any deck
   seed: Date.now(),
-  seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'random' }],
+  seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'rules' }],
 }))
 
 game.runBots(1000)                      // until a person has to decide

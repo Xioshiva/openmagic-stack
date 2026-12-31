@@ -1,7 +1,7 @@
 //! The engine for JavaScript. Everything goes in and out as JSON text; see
 //! `docs/SESSION.md` for the messages.
 
-use rules_bots::{Agent, RandomBot};
+use rules_bots::Agent;
 use rules_core::*;
 use rules_formats::{builtin, Deck, DeckRules, Format};
 use rules_session::*;
@@ -111,11 +111,11 @@ impl GameSession {
         let mut bots: Vec<Option<Box<dyn Agent>>> = vec![];
         let seed = session.record().setup.seed ^ ((session.revision() as u64) << 32);
         for (i, s) in session.seats().iter().enumerate() {
-            bots.push(match s.bot.as_deref() {
-                None => None,
-                Some("random") => Some(Box::new(RandomBot::new(seed.wrapping_add(i as u64 + 1)))),
-                Some(other) => return Err(fail(format!("unknown bot {other:?}"))),
+            let seed = seed.wrapping_add(i as u64 + 1);
+            let bot = s.bot.as_deref().map(|name| {
+                rules_bots::by_name(name, &db(), seed).ok_or_else(|| fail(format!("unknown bot {name:?}")))
             });
+            bots.push(bot.transpose()?);
         }
         Ok(GameSession { session, bots })
     }
@@ -134,10 +134,10 @@ pub fn formats() -> String {
     write(&builtin())
 }
 
-/// Names of the bots a seat can have.
+/// Names of the bots a seat can have, the best one first.
 #[wasm_bindgen]
 pub fn bots() -> String {
-    write(&["random"])
+    write(&rules_bots::NAMES)
 }
 
 /// Turns a text deck list into the deck a seat needs.

@@ -7,7 +7,7 @@ assert.deepEqual(JSON.parse(checkDeck('sixty_card', JSON.stringify(deck))), [])
 assert.equal(JSON.parse(checkDeck('sixty_card', '{"main": [["Forest", 1]]}')).length, 1)
 assert(JSON.parse(cards()).some(c => c.name === 'Forest'))
 assert(JSON.parse(formats()).some(f => f.id === 'sixty_card'))
-assert.deepEqual(JSON.parse(bots()), ['random'])
+assert.deepEqual(JSON.parse(bots()), ['rules', 'random'])
 assert.throws(() => new GameSession('{"seed": 1, "seats": []}'), Error)
 
 let game = new GameSession(JSON.stringify({ seed: 5, seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'random' }] }))
@@ -30,4 +30,11 @@ for (;;) {
 }
 assert(steps > 50)
 assert.equal(game.waitingFor(), undefined)
+
+// Two bots play by themselves.
+const seats = JSON.parse(bots()).map(bot => ({ name: bot, deck, bot }))
+const match = new GameSession(JSON.stringify({ seed: 5, seats }))
+match.runBots(100000)
+assert.equal(match.waitingFor(), undefined)
+
 console.log(`ok: ${steps} choices, ${seen} events`)

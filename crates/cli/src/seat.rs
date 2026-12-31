@@ -19,11 +19,9 @@ pub enum Seat {
 pub fn bot(name: &str, db: &Arc<CardDb>, seed: u64) -> Result<Seat, String> {
     match name.split_once(':') {
         Some(("cmd", line)) => Program::start(line).map(Seat::Program),
-        _ => match name {
-            "rules" => Ok(Seat::Bot(Box::new(RuleBot::new(db.clone())))),
-            "random" => Ok(Seat::Bot(Box::new(RandomBot::new(seed)))),
-            _ => Err(format!("unknown bot {name:?}; use rules, random or cmd:PROGRAM")),
-        },
+        _ => by_name(name, db, seed)
+            .map(Seat::Bot)
+            .ok_or_else(|| format!("unknown bot {name:?}; use {} or cmd:PROGRAM", NAMES.join(", "))),
     }
 }
 

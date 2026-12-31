@@ -2,6 +2,7 @@
 //! a person, so it cannot cheat. `docs/BOTS.md` explains how to add your own.
 
 use rules_core::*;
+use std::sync::Arc;
 
 mod combat;
 mod rule_based;
@@ -17,6 +18,19 @@ pub trait Agent {
     /// Called once when the game has ended; `view.result` says how. Bots that
     /// learn can use it.
     fn game_over(&mut self, _view: &PlayerView) {}
+}
+
+/// Names of the built-in bots, the best one first.
+pub const NAMES: &[&str] = &["rules", "random"];
+
+/// A built-in bot. `db` holds the cards of the game it will play, and `seed`
+/// is for bots that use chance.
+pub fn by_name(name: &str, db: &Arc<CardDb>, seed: u64) -> Option<Box<dyn Agent>> {
+    match name {
+        "rules" => Some(Box::new(RuleBot::new(db.clone()))),
+        "random" => Some(Box::new(RandomBot::new(seed))),
+        _ => None,
+    }
 }
 
 /// Picks any legal option. Good for finding engine bugs.
