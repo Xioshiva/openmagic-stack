@@ -14,7 +14,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - run: cargo build -p rules-core -p rules-cards -p rules-bots -p rules-session --target wasm32-unknown-unknown
+      - run: cargo build -p rules-core -p rules-cards -p rules-bots -p rules-session -p rules-storage --target wasm32-unknown-unknown
       - name: Play a game through the JavaScript bindings
         run: |
           version=$(cargo tree -p rules-wasm --depth 1 --prefix none | sed -n 's/^wasm-bindgen v//p')

@@ -7,7 +7,8 @@
 | `crates/bots` (`rules-bots`) | The `Agent` trait and example players | core |
 | `crates/formats` (`rules-formats`) | Decks, deck lists and the `Format` trait | core |
 | `crates/session` (`rules-session`) | One game for several seats: JSON messages, records | core, formats |
-| `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | all of the above |
+| `crates/storage` (`rules-storage`) | Keeps saves, replays and decks: the `Storage` trait, memory, files | serde |
+| `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session |
 | `crates/cli` (`rules-cli`) | Command line program | core, cards, bots |
 
 ## What you can replace
@@ -19,6 +20,7 @@
 | Networking | Carry the JSON messages of [a session](SESSION.md) |
 | Deck formats | Write [`DeckRules`](FORMATS.md) as data, or implement `Format` |
 | Card data | Implement `CardSource`, or fill a `CardDb` yourself |
+| Storage | Implement `Storage`; `crates/storage/tests` shows what it has to do |
 | Unusual cards | `CardDb::register_script` |
 
 ## Inside the core
