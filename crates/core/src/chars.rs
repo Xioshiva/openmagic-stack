@@ -42,9 +42,29 @@ pub struct Characteristics {
     /// What it blocks has to match all of these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocks_only: Vec<Filter>,
+    /// What it must do in combat, and other limits.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub combat: Vec<CombatDuty>,
+    /// How much greater its power counts as when it crews, or saddles.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub crew_power: i32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub saddle_power: i32,
     /// Words such as "saddled" and "monstrous".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marks: BTreeSet<String>,
+}
+
+/// A rule for a creature in combat, and what says so.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CombatDuty {
+    pub rule: CombatRule,
+    pub you: PlayerId,
+    pub source: ObjectId,
+}
+
+fn is_zero(n: &i32) -> bool {
+    *n == 0
 }
 
 /// What gave an ability to an object.
@@ -79,6 +99,9 @@ impl Characteristics {
             extra_blocks: 0,
             blocked_only_by: vec![],
             blocks_only: vec![],
+            combat: vec![],
+            crew_power: 0,
+            saddle_power: 0,
             marks: BTreeSet::new(),
         };
         let kws: Vec<_> = c.keywords.iter().flat_map(keyword_abilities).collect();
@@ -123,6 +146,9 @@ impl Characteristics {
     }
     pub fn restricted(&self, r: Restriction) -> bool {
         self.restrictions.contains(&r)
+    }
+    pub fn is_goaded(&self) -> bool {
+        self.combat.iter().any(|d| d.rule == CombatRule::Goaded)
     }
     pub fn pow(&self) -> i32 {
         self.power.unwrap_or(0)
@@ -426,6 +452,7 @@ impl<'a> Look<'a> {
             Filter::ControlledByPlayer(p) => self.controller(id) == Some(*p),
             Filter::ExiledWithThis => o.zone == Zone::Exile && o.exiled_by.is_some() && o.exiled_by == pov.source,
             Filter::HasCounters => o.counters.values().any(|n| *n > 0),
+            Filter::Goaded => c.is_goaded(),
             Filter::RingBearer => {
                 let of = self.controller(id).map(|p| self.g.player(p).status.ring_bearer);
                 of == Some(Some(id))

@@ -17,6 +17,7 @@ import chosen
 import costs
 import counters  # noqa: F401
 import effects as fx
+import fighting  # noqa: F401
 import instead  # noqa: F401
 import itself
 import keywords
@@ -344,7 +345,9 @@ class Converter:
         out = players.elsewhere(self, t)
         if out:
             return out
-        if re.search(r"until end of turn|this turn", re.sub(r"dealt damage by ~ this turn", "", t)):
+        # What a condition says about this turn is fine.
+        says = re.sub(r"^as long as [^\",]+?, |(?:as long as|unless|if) [^\"]+$", "", t, flags=re.I)
+        if re.search(r"until end of turn|this turn", re.sub(r"dealt damage by ~ this turn", "", says)):
             raise Unsupported("line: " + t)
         cond = None
         whole = t
@@ -385,7 +388,8 @@ class Converter:
             if c.has_x:
                 raise Unsupported("X in a static ability: " + whole)
             return [self.only_if(a, cond, whole) for a in out]
-        m = re.fullmatch(r"(.+?) ((?:gets?|has|have|can't|attacks?|doesn't|don't|can block|loses?) .+)", t, re.I)
+        m = re.fullmatch(r"(.+?) ((?:gets?|has|have|can't|attacks?|doesn't|don't|can block|loses?|must be blocked|blocks?|can attack|can only|saddles|crews?"
+                         r"|(?:is|are) (?=goaded)) .+)", t, re.I) or re.fullmatch(r"(.+?) ((?:is|are) goaded)", t, re.I)
         if not m:
             raise Unsupported("line: " + whole)
         who = m[1].lower()

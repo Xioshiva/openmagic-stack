@@ -169,7 +169,7 @@ def about(f, name=None, **more):
 VERBS = {"enters": "enters", "dies": "dies", "attacks": "attacks", "blocks": "blocks", "leaves the battlefield": "leaves",
          "becomes blocked": "becomes_blocked", "is put into a graveyard from the battlefield": "dies", "becomes tapped": "becomes_tapped",
          "becomes untapped": "becomes_untapped", "transforms": "transforms", "attacks alone": "attacks_alone",
-         "attacks and isn't blocked": "unblocked", "is dealt damage": "is_dealt_damage", "is turned face up": None}
+         "attacks and isn't blocked": "unblocked", "is dealt damage": "is_dealt_damage", "is turned face up": "turned_face_up"}
 VERB = "|".join(sorted(VERBS, key=len, reverse=True))
 FIXED = {"~ enters or is put into a graveyard from the battlefield": "~ enters or dies", "~ enter": "~ enters", "~ attack": "~ attacks", "~ die": "~ dies"}
 
@@ -184,7 +184,7 @@ def e_object(m):
         if name in ("attacks", "attacks_alone", "unblocked", "becomes_blocked"):
             # The player who is attacked, unless "that player" could be somebody else.
             a["they"] = "that_player" if "opponent" not in str(f) else None
-        elif name in ("enters", "dies", "leaves", "becomes_tapped", "becomes_untapped") and f not in ("this", "host"):
+        elif name in ("enters", "dies", "leaves", "becomes_tapped", "becomes_untapped", "turned_face_up") and f not in ("this", "host"):
             a["they"] = "that_player"
         if name == "is_dealt_damage":
             a["amount"] = True

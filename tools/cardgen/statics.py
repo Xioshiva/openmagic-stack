@@ -201,11 +201,13 @@ def s_are(m, c, p):
 
 def is_a(f, first, t, c, p, whole):
     import effects
-    if re.search(r"until|^(?:attacking|blocking|tapped|untapped|enchanted|equipped|also attacking|exiled|goaded)\b", t):
+    if re.search(r"until|^(?:attacking|blocking|tapped|untapped|enchanted|equipped|also attacking|exiled|goaded .+)\b", t):
         fail("line", whole)
     c.it = f if f in ("this", "host") else None
     out = []
     first = re.sub(r",? (?:and )?is$|^is$", "", first)
+    if t.lower() == "goaded":
+        return [{"static": {"affects": f, "gives": (effects.gives(first, c, p) if first else []) + [{"combat": "goaded"}]}}]
     if first:
         out += effects.gives(first, c, p)
     q = re.fullmatch(r"also an? (.+)", t)

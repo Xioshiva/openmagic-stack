@@ -314,7 +314,8 @@ class Say:
                 out.append(f'has "{ability(v)}"')
             elif k == "rule":
                 out.append({"cant_attack": "can't attack", "cant_block": "can't block", "cant_be_blocked": "can't be blocked",
-                            "must_attack": "must attack", "doesnt_untap": "doesn't untap in the untap step",
+                            "must_attack": "must attack", "must_block": "must block", "ignores_defender": "can attack in spite of defender",
+                            "as_though_unblocked": "may assign its combat damage as if nothing blocked it", "doesnt_untap": "doesn't untap in the untap step",
                             "cant_be_countered": "can't be countered", "cant_be_regenerated": "can't be regenerated",
                             "may_stay_tapped": "may stay tapped in the untap step", "exiled_instead_of_dying": "is exiled if it would go to the graveyard",
                             "cant_activate_but_mana": "can't use activated abilities except mana abilities",
@@ -323,6 +324,12 @@ class Say:
                 out.append(f"can block {v} more")
             elif k == "blocked_only_by":
                 out.append(f"can only be blocked by {noun(v)}")
+            elif k == "blocks_only":
+                out.append(f"can only block {noun(v)}")
+            elif k == "combat":
+                out.append(self.duty(v))
+            elif k in ("crew_power", "saddle_power"):
+                out.append(f"has {v} more power when it {k[:-6]}s")
             elif k == "set_colors":
                 out.append("is " + (join([COLOR[c] for c in v]) or "colourless"))
             elif k == "chosen":
@@ -346,6 +353,25 @@ class Say:
                 out.append(f"{say(k)} {v}")
         return join(out)
 
+    def duty(self, d):
+        """A rule for combat."""
+        k, v = (d, None) if isinstance(d, str) else only(d)
+        if k in ("must_attack", "cant_attack"):
+            how, whom = only(v)
+            return f"{'must attack' if k[0] == 'm' else 'cannot attack'} {self.sel(whom)}{' and their planeswalkers' * (how == 'near')}"
+        if k in ("attacks_only_if", "blocks_only_if"):
+            return f"can only {k[:6].rstrip('s')} if {self.cond(v)} ({'defending' if k[0] == 'a' else 'attacking'} player)"
+        if k in ("attacks_only_with", "blocks_only_with"):
+            others = noun(v.get("what", "any")).replace("anything", "creature")
+            return f"can only {k[:6].rstrip('s')} together with {v.get('count', 1)} other {others}"
+        if k in ("must_block", "cant_block"):
+            return f"{'must' if k[0] == 'm' else 'cannot'} block {self.sel(v)}"
+        if k in ("must_be_blocked", "lures"):
+            return f"must be blocked by {'each' if k == 'lures' else 'a'} {noun(v).replace('anything', 'creature')} if able"
+        if k in ("min_blockers", "max_blockers"):
+            return f"can only be blocked by {v} or {'more' if k[1] == 'i' else 'fewer'} creatures"
+        return {"goaded": "is goaded", "attacks_only_alone": "can only attack alone"}[k]
+
     def until(self, u):
         """How long something lasts."""
         if isinstance(u, dict):
@@ -353,7 +379,7 @@ class Say:
             if k == "while":
                 return f" for as long as {self.cond(v)}"
             return f" for as long as {'this' if k == 'while_this' else 'it'} is {noun(v)}"
-        return {"forever": "", "your_next_turn": " until your next turn", "end_of_your_next_turn": " until the end of your next turn"}.get(u, " this turn")
+        return {"forever": "", "end_of_combat": " this combat", "your_next_turn": " until your next turn", "end_of_your_next_turn": " until the end of your next turn"}.get(u, " this turn")
 
     def effect(self, e):
         if isinstance(e, str):
@@ -647,6 +673,8 @@ def when(t):
         return t + (", this among them" if v.get("this") else "")
     if k == "attacks_player":
         return f"when {noun(v['what'])} attacks {WHO[v['whom']]}" + (" or their planeswalker" if v.get("planeswalkers") else "")
+    if k in ("turned_face_up", "unblocked"):
+        return f"when {noun(v)} is " + ("turned face up" if k[0] == "t" else "not blocked")
     if k == "moves":
         t = f" from {ZONE[v['from']]}" if "from" in v else ""
         return f"when {noun(v['what'])} is put" + t + (f" into {ZONE[v['to']]}" if "to" in v else " anywhere else")

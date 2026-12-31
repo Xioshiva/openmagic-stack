@@ -1239,6 +1239,10 @@ impl Game {
         let next = self.step_after(self.step);
         if self.step == Step::EndCombat {
             self.combat = None;
+            // Rule 511.3.
+            self.floating.retain(|f| f.until != Duration::EndOfCombat);
+            self.permissions.retain(|x| x.until != Duration::EndOfCombat);
+            self.dirty = true;
         }
         self.agenda.push(Task::BeginStep(next));
     }

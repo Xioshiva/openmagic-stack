@@ -279,7 +279,7 @@ def word_filter(w):
         return {"color": COLORS[w]}
     if w in SUPER:
         return {"supertype": w}
-    if w in ("tapped", "attacking", "blocking", "colorless", "token"):
+    if w in ("tapped", "attacking", "blocking", "colorless", "token", "goaded"):
         return w
     if w == "untapped":
         return {"not": "tapped"}

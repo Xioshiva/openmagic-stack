@@ -36,6 +36,7 @@ mod paying;
 mod picking;
 mod players;
 mod pools;
+mod requirements;
 mod sagas;
 mod secrets;
 mod shapes;

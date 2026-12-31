@@ -202,6 +202,7 @@ impl<'a> Eval<'a> {
             Filter::HasCounter(k) => c.counters.get(k).is_some_and(|n| *n > 0),
             Filter::HasCounters => c.counters.values().any(|n| *n > 0),
             Filter::ExiledWithThis => c.exiled_by.is_some() && c.exiled_by == source,
+            Filter::Goaded => c.now.is_goaded(),
             Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
             Filter::FaceDown => c.face_down.is_some(),
             Filter::Commander => c.commander,
@@ -451,7 +452,12 @@ impl<'a> Eval<'a> {
                 Modification::RemoveKeyword(_) => -0.8,
                 Modification::LoseAllAbilities => -1.0,
                 Modification::Rule(Restriction::CantAttack) => -2.0,
-                Modification::Rule(Restriction::CantBlock | Restriction::MustAttack) => -1.0,
+                Modification::Rule(Restriction::CantBlock | Restriction::MustAttack | Restriction::MustBlock) => -1.0,
+                Modification::Rule(Restriction::IgnoresDefender | Restriction::AsThoughUnblocked) => 1.0,
+                Modification::Combat(CombatRule::Goaded | CombatRule::MustAttack(_)) => -1.0,
+                Modification::Combat(CombatRule::MinBlockers(_) | CombatRule::MaxBlockers(_)) => 0.8,
+                Modification::Combat(CombatRule::MustBeBlocked(_) | CombatRule::Lures(_)) => 0.0,
+                Modification::Combat(_) => -0.5,
                 Modification::Rule(Restriction::DoesntUntap) => -2.0,
                 Modification::Rule(Restriction::CantBeBlocked) => 1.5,
                 _ => 0.0,
@@ -551,6 +557,7 @@ impl<'a> Eval<'a> {
             Sel::That | Sel::ThatPlayer | Sel::Damaged | Sel::Paid | Sel::Dug | Sel::Giver | Sel::TopCards { .. } => {
                 vec![]
             }
+            Sel::These(all) => all.clone(),
             Sel::AttackedPlayers => {
                 let mut all: Vec<Target> = self.view.combat.iter().map(|a| a.defender).collect();
                 all.retain(|t| matches!(t, Target::Player(_)));

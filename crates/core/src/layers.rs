@@ -52,7 +52,9 @@ fn layer_of(m: &Modification) -> Layer {
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
-        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | BlocksOnly(_) => Layer::Rules,
+        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_) | SaddlePower(_) => {
+            Layer::Rules
+        }
         Mark(_) => Layer::Marks,
     }
 }
@@ -119,6 +121,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::HasCounters
         | Filter::FaceDown
         | Filter::ExiledWithThis
+        | Filter::Goaded
         | Filter::Marked(_)
         | Filter::Commander
         | Filter::CastAs(_)
@@ -160,6 +163,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Giver
         | Sel::ChosenPlayer
         | Sel::Picked
+        | Sel::These(_)
         | Sel::Rest
         | Sel::Dug
         | Sel::AttackedPlayers
@@ -752,6 +756,9 @@ impl Work<'_> {
                 let Some(c) = m.get_mut(id) else { continue };
                 let c = Arc::make_mut(c);
                 c.modify(g, pov.you, pt);
+                if let (Modification::Combat(rule), Some(source)) = (g, pov.source) {
+                    c.take_duty(rule, pov.you, source);
+                }
                 if let (Modification::AddAbility(_), Some(giver)) = (g, giver) {
                     c.given.push((c.abilities.len() - 1, giver));
                 }
@@ -798,6 +805,8 @@ impl Characteristics {
         match m {
             _ if !self.takes(m) => {}
             ThisAbility | Become(_) | Chosen(_) => {}
+            // It needs to know what says so: see `take_duty`.
+            Combat(_) => {}
             SetName(name) => self.name = name.clone(),
             NoManaCost => self.mana_value = 0,
             GainControl => self.controller = you,
@@ -873,10 +882,22 @@ impl Characteristics {
             BlockMore(n) => self.extra_blocks += n,
             BlockedOnlyBy(f) => self.blocked_only_by.push(f.clone()),
             BlocksOnly(f) => self.blocks_only.push(f.clone()),
+            CrewPower(n) => self.crew_power += n,
+            SaddlePower(n) => self.saddle_power += n,
             Mark(word) => {
                 self.marks.insert(word.clone());
             }
         }
+    }
+
+    fn take_duty(&mut self, rule: &CombatRule, you: PlayerId, source: ObjectId) {
+        // A player can goad a creature only once (rule 701.15d).
+        let again = |d: &CombatDuty| d.rule == CombatRule::Goaded && d.you == you;
+        if *rule == CombatRule::Goaded && self.combat.iter().any(again) {
+            return;
+        }
+        let rule = rule.clone();
+        self.combat.push(CombatDuty { rule, you, source });
     }
 
     /// Whether it can have the subtypes that this gives (rule 205.3d).

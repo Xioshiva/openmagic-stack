@@ -1,6 +1,7 @@
 //! Costs and paying all of them except mana (rules 118, 601.2h).
 
 use crate::card::*;
+use crate::chars::Characteristics;
 use crate::effects::EffectCtx;
 use crate::game::*;
 use crate::mana::ManaCost;
@@ -26,6 +27,12 @@ pub(crate) struct Candidates {
     /// Creatures with this total power instead of a number of them.
     pub power: Option<i32>,
     pub how: Use,
+    /// What a creature has more than its power for this cost.
+    pub extra: fn(&Characteristics) -> i32,
+}
+
+fn nothing(_: &Characteristics) -> i32 {
+    0
 }
 
 /// A cost that objects still have to be picked for.
@@ -95,6 +102,7 @@ impl Game {
                 count: n(count),
                 power: None,
                 how,
+                extra: nothing,
             })
         };
         match cost {
@@ -104,7 +112,12 @@ impl Game {
                 let mut c = mine(what);
                 c.retain(|id| !self.objects[id].tapped && !(all.contains(&Cost::Tap) && *id == source));
                 let power = power.as_ref().map(|v| look.value(v, ctx));
-                found(c, count, Use::Tapped).map(|c| Candidates { power, ..c })
+                let extra = match self.cache.get(&source) {
+                    Some(c) if c.is_a("Vehicle") => |c: &Characteristics| c.crew_power,
+                    Some(c) if c.is_a("Mount") => |c: &Characteristics| c.saddle_power,
+                    _ => nothing,
+                };
+                found(c, count, Use::Tapped).map(|c| Candidates { power, extra, ..c })
             }
             Cost::Discard {
                 what,
@@ -140,10 +153,19 @@ impl Game {
         }
     }
 
+    /// The power that a creature has for a cost.
+    fn counts_as(&self, id: ObjectId, cands: &Candidates) -> i32 {
+        let c = &self.cache[&id];
+        c.pow() + (cands.extra)(c)
+    }
+
     /// Whether these objects pay the whole cost that `cands` are for.
     pub(crate) fn enough(&self, cands: &Candidates, chosen: &[ObjectId]) -> bool {
         match cands.power {
-            Some(n) => chosen.iter().map(|id| self.cache[id].pow()).sum::<i32>() >= n && (n <= 0 || !chosen.is_empty()),
+            Some(n) => {
+                let power = |id: &ObjectId| self.counts_as(*id, cands);
+                chosen.iter().map(power).sum::<i32>() >= n && (n <= 0 || !chosen.is_empty())
+            }
             None => chosen.len() >= cands.count as usize,
         }
     }
@@ -172,7 +194,8 @@ impl Game {
         for (i, c) in costs.iter().enumerate() {
             if let Some(mut cands) = self.cost_candidates(ctx, c, costs) {
                 let have = chosen.get(i).map_or(&[][..], |v| v);
-                let pow = |id: &ObjectId| self.cache[id].pow();
+                let extra = cands.extra;
+                let pow = |id: &ObjectId| self.cache[id].pow() + extra(&self.cache[id]);
                 let missing = match cands.power {
                     Some(goal) => goal - have.iter().map(pow).sum::<i32>(),
                     None => cands.count as i32 - have.len() as i32,

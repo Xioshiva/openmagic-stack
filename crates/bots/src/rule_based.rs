@@ -467,7 +467,8 @@ impl RuleBot {
             best(options, |c| match c {
                 Choice::Attack { attacker, .. } => {
                     let forced = view.card(*attacker);
-                    f32::from(forced.is_some_and(|c| c.now.restricted(Restriction::MustAttack)))
+                    let must = |c: &CardView| c.now.restricted(Restriction::MustAttack) || !c.now.combat.is_empty();
+                    f32::from(forced.is_some_and(must))
                 }
                 _ => 0.0,
             })
