@@ -106,5 +106,9 @@ account of whoever has the page open, and asks them first. Card pictures can't l
   The engine pays by itself, which is sometimes not how an expert would do it.
 - Its answers are numbers from a list, so text on a card or a player's name can at worst make it play badly.
 
+Before you run the tests, build what they use: `crates/wasm/build.sh web` and
+`cargo build -p rules-cli`. They take the terminal program from `target/release` or else
+`target/debug`, so an old build in there makes them fail.
+
 To use it in your own interface, make an `AgentPlayer` with your own `ask` function and call
 `choose` with each [update](../../docs/SESSION.md) of its seat. It needs `web/game.js`.

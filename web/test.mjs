@@ -146,6 +146,13 @@ assert.equal(autoChoice(state('precombat_main'), settings, upkeep), undefined)
   await end
   assert(stopped)
   assert.equal(table.game.record(), before)
+
+  // After leaving at once, the page is not drawn again.
+  let draws = 0
+  const slowly = { choose: () => { quiet.close(); draws = 0; return new Promise(done => setTimeout(done, 300)) } }
+  const quiet = new Table(engine, setup, { delay: 0 }, () => { draws++ }, { 1: slowly })
+  await quiet.run()
+  assert.equal(draws, 0)
 }
 
 assert(attacks > 10)
