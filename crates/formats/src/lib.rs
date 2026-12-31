@@ -2,9 +2,9 @@
 //! numbers a game starts with. Implement [`Format`] for your own, or fill in
 //! [`DeckRules`], which is plain data.
 
-use rules_core::{CardDb, CardType, GameConfig, Supertype};
+use rules_core::{CardDb, CardType, Color, GameConfig, Supertype};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 mod deck;
@@ -41,6 +41,10 @@ pub struct DeckRules {
     pub max_players: usize,
     #[serde(default)]
     pub config: GameConfig,
+    /// Every deck has a commander: a legendary creature whose colours limit
+    /// the other cards (rule 903.5). It counts for `min_main` and `max_main`.
+    #[serde(default)]
+    pub commander: bool,
     #[serde(default)]
     pub min_main: u32,
     #[serde(default)]
@@ -75,6 +79,23 @@ impl DeckRules {
         }
     }
 
+    /// Commander for two to six players: 100 cards with the commander, one copy
+    /// of each and 40 life (rule 903).
+    pub fn commander() -> Self {
+        DeckRules {
+            id: "commander".into(),
+            name: "Commander".into(),
+            max_players: 6,
+            config: GameConfig::commander(),
+            commander: true,
+            min_main: 100,
+            max_main: Some(100),
+            max_sideboard: Some(0),
+            max_copies: Some(1),
+            ..Self::open()
+        }
+    }
+
     /// Any deck of known cards. For tests and experiments.
     pub fn open() -> Self {
         DeckRules {
@@ -83,6 +104,7 @@ impl DeckRules {
             min_players: 2,
             max_players: 8,
             config: GameConfig::default(),
+            commander: false,
             min_main: 0,
             max_main: None,
             max_sideboard: None,
@@ -110,7 +132,17 @@ impl Format for DeckRules {
     fn check(&self, deck: &Deck, db: &CardDb) -> Vec<Problem> {
         let mut out = vec![];
         let mut whole = |message: String| out.push(Problem { card: None, message });
-        let (main, side) = (Deck::count(&deck.main), Deck::count(&deck.sideboard));
+        let main = Deck::count(&deck.main) + deck.commanders.len() as u64;
+        let side = Deck::count(&deck.sideboard);
+        if self.commander && deck.commanders.len() != 1 {
+            whole(format!(
+                "the deck has {} commanders and needs one",
+                deck.commanders.len()
+            ));
+        }
+        if !self.commander && !deck.commanders.is_empty() && self.max_copies.is_some() {
+            whole("this format has no commanders".into());
+        }
         if main < self.min_main as u64 {
             whole(format!(
                 "the main deck has {main} cards and needs at least {}",
@@ -128,6 +160,13 @@ impl Format for DeckRules {
         for (name, n) in deck.main.iter().chain(&deck.sideboard) {
             *copies.entry(name).or_default() += *n as u64;
         }
+        for name in &deck.commanders {
+            *copies.entry(name).or_default() += 1;
+        }
+        // Unknown cards are reported below.
+        let commanders = deck.commanders.iter().filter_map(|n| db.find(n));
+        let colors: BTreeSet<Color> = commanders.flat_map(|c| db.card(c).color_identity()).collect();
+        let limited = self.commander && !deck.commanders.is_empty();
         for (name, n) in copies {
             let mut card = |message: String| {
                 out.push(Problem {
@@ -142,6 +181,15 @@ impl Format for DeckRules {
             if def.token {
                 card(format!("{name} is a token and cannot be in a deck"));
                 continue;
+            }
+            if self.commander && deck.commanders.iter().any(|c| c == name) {
+                let legend = def.supertypes.contains(&Supertype::Legendary) && def.types.contains(&CardType::Creature);
+                if !legend {
+                    card(format!("{name} is not a legendary creature and cannot be a commander"));
+                }
+            }
+            if limited && !def.color_identity().is_subset(&colors) {
+                card(format!("{name} has a colour that the commander does not have"));
             }
             if self.banned.iter().any(|b| b == name) {
                 card(format!("{name} is banned"));
@@ -162,5 +210,5 @@ impl Format for DeckRules {
 
 /// The formats that ship with the engine.
 pub fn builtin() -> Vec<DeckRules> {
-    vec![DeckRules::sixty_card(), DeckRules::open()]
+    vec![DeckRules::sixty_card(), DeckRules::commander(), DeckRules::open()]
 }

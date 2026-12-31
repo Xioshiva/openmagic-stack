@@ -28,6 +28,19 @@ pub struct CardView {
     pub counters: BTreeMap<String, u32>,
     pub attached_to: Option<ObjectId>,
     pub text: String,
+    /// Whether this card is somebody's commander.
+    pub commander: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CommanderView {
+    pub card: CardId,
+    /// What it is now, if the viewer may know.
+    pub object: Option<ObjectId>,
+    /// How often it was cast from the command zone. It costs {2} more for each.
+    pub casts: u32,
+    /// Combat damage it dealt to each player.
+    pub damage: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -74,6 +87,9 @@ pub struct PlayerSummary {
     pub hand_size: usize,
     pub library_size: usize,
     pub graveyard: Vec<CardView>,
+    /// Cards in the command zone.
+    pub command: Vec<CardView>,
+    pub commanders: Vec<CommanderView>,
     pub lands_played: u32,
     pub lost: bool,
 }
@@ -100,6 +116,9 @@ pub struct PlayerView {
     /// Set while a player chooses modes, targets or payment.
     pub announcing: Option<Announcement>,
     pub combat: Vec<AttackView>,
+    /// Cards the viewer may play from unusual places, and whether that is
+    /// free. It may still be the wrong moment for it.
+    pub may_play: Vec<(ObjectId, bool)>,
     /// Library cards the viewer is choosing from right now.
     pub looking_at: Vec<CardView>,
     /// Who has to decide.
@@ -112,13 +131,13 @@ pub struct PlayerView {
 impl PlayerView {
     /// Finds a card or permanent the viewer can see.
     pub fn card(&self, id: ObjectId) -> Option<&CardView> {
-        let graves = self.players.iter().flat_map(|p| &p.graveyard);
+        let others = self.players.iter().flat_map(|p| p.graveyard.iter().chain(&p.command));
         self.battlefield
             .iter()
             .chain(&self.hand)
             .chain(&self.looking_at)
             .chain(&self.exile)
-            .chain(graves)
+            .chain(others)
             .find(|c| c.id == id)
     }
     pub fn me(&self) -> &PlayerSummary {
@@ -149,7 +168,23 @@ impl Game {
             counters: o.counters.clone(),
             attached_to: o.attached_to,
             text: def.text.clone(),
+            commander: o.commander.is_some(),
         }
+    }
+
+    fn commanders_of(&self, owner: PlayerId, viewer: PlayerId) -> Vec<CommanderView> {
+        let visible = |id: &ObjectId| {
+            let zone = self.objects.get(id).map(|o| o.zone);
+            zone.is_some_and(|z| z != Zone::Library && (z != Zone::Hand || owner == viewer))
+        };
+        let mine = self.commanders.iter().filter(|c| c.owner == owner);
+        mine.map(|c| CommanderView {
+            card: c.card,
+            object: Some(c.object).filter(visible),
+            casts: c.casts,
+            damage: c.damage.clone(),
+        })
+        .collect()
     }
 
     /// The game as `viewer` sees it.
@@ -160,7 +195,9 @@ impl Game {
             .iter()
             .flat_map(|d| &d.options)
             .filter_map(|c| match c {
-                Choice::Object(o) if self.objects.get(o).is_some_and(|o| o.zone == Zone::Library) => {
+                Choice::Object(o) | Choice::Cast(o) | Choice::PlayLand(o)
+                    if self.objects.get(o).is_some_and(|o| o.zone == Zone::Library) =>
+                {
                     Some(self.card_view(*o))
                 }
                 _ => None,
@@ -182,6 +219,8 @@ impl Game {
                     hand_size: p.hand.len(),
                     library_size: p.library.len(),
                     graveyard: cards(&p.graveyard),
+                    command: cards(&p.command),
+                    commanders: self.commanders_of(p.id, viewer),
                     lands_played: p.lands_played,
                     lost: p.lost,
                 })
@@ -220,6 +259,11 @@ impl Game {
                     blocked: a.blocked,
                 })
                 .collect(),
+            may_play: {
+                let mine = self.permissions.iter().filter(|x| x.player == viewer);
+                let there = mine.filter(|x| self.objects.contains_key(&x.object));
+                there.map(|x| (x.object, x.free)).collect()
+            },
             looking_at,
             waiting_for: self.pending.as_ref().map(|d| d.player),
             decision,
@@ -306,6 +350,13 @@ impl Game {
             Event::TurnBegan { player, turn } => format!("--- Turn {turn}: {player} ---"),
             Event::Moved {
                 card: Some(c),
+                to: Zone::Command,
+                ..
+            } => {
+                format!("{} goes to the command zone", self.db().card(*c).name)
+            }
+            Event::Moved {
+                card: Some(c),
                 from,
                 to: Zone::Battlefield,
                 ..
@@ -341,6 +392,7 @@ impl Game {
             Event::AbilityTriggered { source, targets, .. } => {
                 format!("{} triggers{}", self.name(*source), list(targets))
             }
+            Event::StackCopied { player, item, .. } => format!("{player} copies {}", self.name(*item)),
             Event::DidNotResolve { item } => format!("{} does nothing", self.name(*item)),
             Event::Countered { item } => format!("{} is countered", self.name(*item)),
             Event::Damage { source, to, amount, .. } => {
@@ -351,6 +403,7 @@ impl Game {
             }
             Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
+            Event::PoisonAdded { player, amount } => format!("{player} gets {amount} poison counters"),
             Event::Attacked { attacker, defender } => {
                 format!("{} attacks {}", self.name(*attacker), self.target_name(*defender))
             }

@@ -23,7 +23,7 @@ anything, so after an action, call `update` for the other seats and send it to t
 | `{"type": "look", "seen": 0}` | Send me the game |
 | `{"type": "choose", "revision": 12, "option": 3, "seen": 40}` | I pick this option |
 | `{"type": "take_back", "revision": 12}` | Undo the spell or ability I am announcing |
-| `{"type": "concede"}` | I give up, at any time |
+| `{"type": "concede"}` | I give up, at any time. With more than two players the others go on |
 
 `revision` is the one from the update you are answering. `seen` is the number of
 events you already have, and 0 if left out.
@@ -56,6 +56,10 @@ An update, for requests that worked:
   cards in other players' hands and libraries are `null`.
 - `view.result` is set when the game is over.
 
+- `view.players[].command` holds the cards in the command zone, `commanders` how often each commander
+  was cast and what combat damage it dealt to each player.
+- `view.may_play` lists cards that may be played from exile and other unusual places, and whether that is free.
+
 An error, when nothing changed: `{"type": "error", "code": "stale", "message": "..."}`
 
 | Code | Meaning |
@@ -86,7 +90,7 @@ await init()
 
 const deck = JSON.parse(parseDeck('24 Forest\n36 Mountain'))
 const game = new GameSession(JSON.stringify({
-  format: 'sixty_card',                 // the default; "open" allows any deck
+  format: 'sixty_card',                 // the default; or "commander", or "open" for any deck
   seed: Date.now(),
   seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'rules' }],
 }))

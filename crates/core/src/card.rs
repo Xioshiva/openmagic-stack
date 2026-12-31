@@ -18,6 +18,15 @@ fn sel_you() -> Sel {
 fn value_one() -> Value {
     Value::N(1)
 }
+fn boxed_you() -> Box<Sel> {
+    Box::new(Sel::You)
+}
+fn boxed_one() -> Box<Value> {
+    Box::new(Value::N(1))
+}
+fn yes() -> bool {
+    true
+}
 
 /// The printed definition of a card or token.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -29,7 +38,8 @@ pub struct CardDef {
     pub types: Vec<CardType>,
     pub supertypes: Vec<Supertype>,
     pub subtypes: Vec<String>,
-    /// Only needed when the colours differ from the mana cost, as for tokens.
+    /// Only needed when the colours differ from the mana cost, as for tokens
+    /// and cards without a mana cost.
     pub colors: Option<Vec<Color>>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
@@ -135,6 +145,23 @@ pub enum Keyword {
     Ward(ManaCost),
     Equip(ManaCost),
     Cycling(ManaCost),
+    /// Damage to creatures is dealt as -1/-1 counters (rule 702.80).
+    Wither,
+    /// Like wither, and players get poison counters (rule 702.90).
+    Infect,
+    /// Combat damage to a player also gives this many poison counters (rule 702.164).
+    Toxic(u32),
+}
+
+impl Who {
+    /// Whether this is `p`, seen by `you`.
+    pub fn is(self, p: PlayerId, you: PlayerId) -> bool {
+        match self {
+            Who::Any => true,
+            Who::You => p == you,
+            Who::Opponent => p != you,
+        }
+    }
 }
 
 /// A condition on one object, read from the point of view of the source.
@@ -194,6 +221,13 @@ pub enum Sel {
         zone: Zone,
         who: Box<Sel>,
         filter: Filter,
+    },
+    /// The top cards of each chosen player's library.
+    TopCards {
+        #[serde(default = "boxed_you")]
+        who: Box<Sel>,
+        #[serde(default = "boxed_one")]
+        count: Box<Value>,
     },
     You,
     EachOpponent,
@@ -300,6 +334,40 @@ pub enum Ability {
         spells: Filter,
         by: i32,
     },
+    /// Creatures can't attack you unless their controller pays this for each
+    /// of them (rule 508.1d).
+    AttackCost {
+        cost: ManaCost,
+        /// Also protects planeswalkers you control.
+        #[serde(default)]
+        planeswalkers: bool,
+    },
+    /// You create more tokens: first `plus`, then `times` (rule 614).
+    ChangeTokens {
+        #[serde(default = "one")]
+        times: u32,
+        #[serde(default)]
+        plus: u32,
+    },
+    /// More counters are put on matching permanents. `kind` limits it to one kind.
+    ChangeCounters {
+        on: Filter,
+        #[serde(default)]
+        kind: Option<String>,
+        #[serde(default = "one")]
+        times: u32,
+        #[serde(default)]
+        plus: u32,
+    },
+    /// Players gain more life, or none at all with `times` 0.
+    ChangeLifeGain {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "one")]
+        times: u32,
+        #[serde(default)]
+        plus: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -402,6 +470,8 @@ pub enum Trigger {
         what: Filter,
         by: Who,
     },
+    /// Never happens by itself. Stands in for "when you do" (rule 603.12).
+    WhenYouDo,
 }
 fn any_filter() -> Filter {
     Filter::Any
@@ -453,6 +523,10 @@ pub enum Modification {
     SwitchPt,
     /// After the layers: rules restrictions and requirements.
     Rule(Restriction),
+    /// Can block this many more creatures each combat (rule 509.1b).
+    BlockMore(u32),
+    /// Only matching creatures can block this.
+    BlockedOnlyBy(Filter),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -471,7 +545,9 @@ pub enum Restriction {
 pub enum Duration {
     #[default]
     EndOfTurn,
+    /// Until your next turn begins.
     YourNextTurn,
+    EndOfYourNextTurn,
     Forever,
 }
 
@@ -504,6 +580,9 @@ pub enum Effect {
         /// Under your control instead of its owner's.
         #[serde(default)]
         yours: bool,
+        /// Already attacking (rule 508.4).
+        #[serde(default)]
+        attacking: bool,
     },
     Tap(Sel),
     Untap(Sel),
@@ -554,6 +633,11 @@ pub enum Effect {
         count: Value,
         #[serde(default = "sel_you")]
         who: Sel,
+        #[serde(default)]
+        tapped: bool,
+        /// Already attacking (rule 508.4).
+        #[serde(default)]
+        attacking: bool,
     },
     /// Creates tokens that are copies of a permanent (rule 707).
     CreateCopy {
@@ -562,6 +646,46 @@ pub enum Effect {
         count: Value,
         #[serde(default = "sel_you")]
         who: Sel,
+        #[serde(default)]
+        tapped: bool,
+        #[serde(default)]
+        attacking: bool,
+    },
+    /// Copies a spell or ability on the stack (rule 707.10).
+    CopySpell {
+        what: Sel,
+        #[serde(default = "value_one")]
+        count: Value,
+        /// You may choose new targets for the copies.
+        #[serde(default = "yes")]
+        new_targets: bool,
+    },
+    /// You may choose new targets for a spell or ability (rule 115.7d).
+    NewTargets(Sel),
+    /// You may cast these cards now, one after the other. `last` is what was cast.
+    Cast {
+        what: Sel,
+        /// Without paying the mana cost; X is 0 (rule 107.3b).
+        #[serde(default = "yes")]
+        free: bool,
+    },
+    /// You may play these cards from where they are.
+    MayPlay {
+        what: Sel,
+        #[serde(default)]
+        until: Duration,
+        #[serde(default)]
+        free: bool,
+    },
+    /// "When you do, ...": an ability with its own targets that goes on the
+    /// stack afterwards (rule 603.12). It remembers `last`.
+    WhenYouDo(Body),
+    /// Gives players poison counters.
+    Poison {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        #[serde(default = "value_one")]
+        count: Value,
     },
     /// Sets up a delayed trigger that happens once (rule 603.7). It remembers
     /// the targets and `last` of this effect.
@@ -674,8 +798,8 @@ impl CardDef {
         if self.subtypes.iter().any(|s| s == "Aura") != self.enchant.is_some() {
             return bad("`enchant` and the Aura subtype must be used together".into());
         }
-        if self.cost.is_none() && !self.token && !self.is(CardType::Land) {
-            return bad("has no mana cost".into());
+        if self.cost.is_none() && self.colors.is_none() && !self.token && !self.is(CardType::Land) {
+            return bad("has no mana cost; if that is right, write down its `colors`".into());
         }
         let abilities = self.abilities.iter().filter_map(|a| match &**a {
             Ability::Activated(a) => Some(&a.body),
@@ -717,7 +841,9 @@ impl Body {
             }
             // Every `target` index must exist. Looking at the serialised debug
             // form keeps this independent of how deeply effects nest.
-            let text = format!("{effects:?}").replace("DamageDivided(", "Target(");
+            let mut own = effects.to_vec();
+            check_inner(&mut own)?;
+            let text = format!("{own:?}").replace("DamageDivided(", "Target(");
             for piece in text.split("Target(").skip(1) {
                 let n: usize = piece.split(')').next().unwrap_or("").parse().unwrap_or(0);
                 if n >= targets.len() {
@@ -727,6 +853,31 @@ impl Body {
         }
         Ok(())
     }
+}
+
+/// Checks the bodies of "when you do" abilities, which have their own targets,
+/// and empties them.
+fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
+    for e in effects {
+        match e {
+            Effect::WhenYouDo(b) => {
+                b.validate()?;
+                *b = Body::default();
+            }
+            Effect::May { effects, otherwise }
+            | Effect::If {
+                then: effects,
+                otherwise,
+                ..
+            } => {
+                check_inner(effects)?;
+                check_inner(otherwise)?;
+            }
+            Effect::Later { effects, .. } => check_inner(effects)?,
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// The five basic land types and the mana they give (rule 305.6).

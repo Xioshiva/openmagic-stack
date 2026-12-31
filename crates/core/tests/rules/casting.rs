@@ -212,3 +212,268 @@ fn summoning_sick_creature_cannot_tap_for_a_cost() {
     t.go_to_turn(3, Step::Upkeep);
     assert_eq!(t.activations("Slow").len(), 1);
 }
+
+/// Casts everything in hand without paying.
+fn gift() -> Json {
+    card(
+        "Gift",
+        json!({"types": ["sorcery"], "spell": {"effects": [
+            {"cast": {"what": {"cards_in": {"zone": "hand", "who": "you", "filter": "any"}}}}
+        ]}}),
+    )
+}
+
+fn any_target() -> Json {
+    json!("any_target")
+}
+
+/// C5, rule 107.3b: X is 0 when a spell is cast without paying its mana cost.
+#[test]
+fn x_is_zero_when_cast_for_free() {
+    let blast = with(
+        instant(
+            "Blast",
+            &[any_target()],
+            json!([{"damage": {"amount": "x", "to": {"target": 0}}}]),
+        ),
+        json!({"cost": "{X}{R}"}),
+    );
+    let mut t = game(vec![gift(), blast, mana_rock("Rock", "{R}")])
+        .field(A, &["Rock"; 5])
+        .hand(A, &["Gift", "Blast"])
+        .start();
+    t.cast(A, "Gift", &[]);
+    t.resolve();
+    assert!(matches!(t.kind(), DecisionKind::MayCast { free: true, .. }));
+    t.submit(t.options()[0].clone());
+    assert!(matches!(t.kind(), DecisionKind::ChooseTarget { .. }), "it asked for X");
+    t.submit(Choice::Target(Target::Player(B)));
+    assert_eq!(t.game.view(A).stack.last().unwrap().x, 0);
+    t.resolve_all();
+    assert_eq!(t.life(B), 20);
+    assert!(t.in_graveyard(A, "Blast") && t.in_graveyard(A, "Gift"));
+}
+
+/// Rule 608.2g: spells cast while another resolves wait on the stack until it
+/// is done, and timing rules do not matter.
+#[test]
+fn casting_during_a_resolution() {
+    let bolt = instant(
+        "Bolt",
+        &[any_target()],
+        json!([{"damage": {"amount": 3, "to": {"target": 0}}}]),
+    );
+    let bolt = with(bolt, json!({"cost": "{R}"}));
+    let bear = with(creature("Bear", 2, 2), json!({"cost": "{1}{G}"}));
+    let mut t = game(vec![gift(), bolt, bear])
+        .hand(A, &["Gift", "Bolt", "Bear", "Pebble"])
+        .start();
+    t.cast(A, "Gift", &[]);
+    t.resolve();
+    t.submit(t.options()[0].clone());
+    t.submit(Choice::Target(Target::Player(B)));
+    assert_eq!(t.life(B), 20);
+    assert!(matches!(t.kind(), DecisionKind::MayCast { .. }));
+    t.submit(t.options()[0].clone());
+    // The land cannot be cast, so nobody asks about it.
+    assert_eq!((t.kind(), t.game.stack().len()), (&DecisionKind::Priority, 2));
+    t.resolve();
+    assert!(t.lives("Bear") && t.life(B) == 20);
+    t.resolve();
+    assert_eq!(t.life(B), 17);
+}
+
+/// "Exile the top two cards. You may play them this turn."
+#[test]
+fn playing_cards_from_exile() {
+    let spark = with(
+        instant("Spark", &[], json!([{"damage": {"amount": 1, "to": "each_opponent"}}])),
+        json!({"cost": "{R}"}),
+    );
+    let impulse = |until: &str| {
+        card(
+            "Impulse",
+            json!({"types": ["sorcery"], "spell": {"effects": [
+                {"exile": {"top_cards": {"count": 2}}},
+                {"may_play": {"what": "last", "until": until}}
+            ]}}),
+        )
+    };
+    let start = |until: &str| {
+        let mut t = game(vec![spark.clone(), impulse(until), mana_rock("Rock", "{R}")])
+            .field(A, &["Rock"])
+            .hand(A, &["Impulse"])
+            .on_top(A, &["Spark", "Pebble"])
+            .start();
+        t.cast_and_resolve(A, "Impulse", &[]);
+        t
+    };
+    let exiled = |t: &Table, name: &str| *t.game.exile().iter().find(|i| t.game.name(**i) == name).unwrap();
+
+    let mut t = start("end_of_turn");
+    let (spark, land) = (exiled(&t, "Spark"), exiled(&t, "Pebble"));
+    t.submit(Choice::PlayLand(land));
+    assert_eq!(t.game.player(A).lands_played, 1);
+    t.submit(Choice::Cast(spark));
+    assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{R}".into() });
+    t.submit(Choice::AutoPay);
+    t.resolve_all();
+    assert_eq!(t.life(B), 19);
+
+    // The permission ends with the turn, or later if the card says so.
+    for (until, turn, usable) in [
+        ("end_of_turn", 2, false),
+        ("end_of_your_next_turn", 3, true),
+        ("end_of_your_next_turn", 5, false),
+        ("your_next_turn", 3, false),
+    ] {
+        let mut t = start(until);
+        let spark = exiled(&t, "Spark");
+        t.go_to_turn(turn, Step::Upkeep);
+        if t.player_to_act() != A {
+            t.pass();
+        }
+        assert_eq!(
+            t.options().contains(&Choice::Cast(spark)),
+            usable,
+            "{until}, turn {turn}"
+        );
+    }
+}
+
+fn counts_spells() -> Json {
+    card(
+        "Tally",
+        json!({"types": ["enchantment"], "abilities": [
+            trigger(json!({"casts_spell": {"who": "you", "what": "any"}}), json!([{"gain_life": {"amount": 1}}]))
+        ]}),
+    )
+}
+
+/// Rule 707.10: a copy has the same choices, new targets if its controller
+/// wants, and was never cast.
+#[test]
+fn copying_a_spell() {
+    let bolt = instant(
+        "Bolt",
+        &[any_target()],
+        json!([{"damage": {"amount": 3, "to": {"target": 0}}}]),
+    );
+    let echo = instant(
+        "Echo",
+        &[json!({"spell": "any"})],
+        json!([{"copy_spell": {"what": {"target": 0}}}]),
+    );
+    let mut t = game(vec![bolt, echo, counts_spells(), creature("Bear", 2, 2)])
+        .field(A, &["Tally"])
+        .field(B, &["Bear"])
+        .hand(A, &["Bolt", "Echo"])
+        .start();
+    t.cast(A, "Bolt", &[Target::Player(B)]);
+    let original = t.game.stack()[0].id;
+    // Let the Tally trigger resolve first.
+    t.resolve();
+    t.cast(A, "Echo", &[Target::Object(original)]);
+    t.resolve();
+    assert_eq!(t.life(A), 22);
+    t.resolve();
+    assert!(matches!(t.kind(), DecisionKind::NewTarget { .. }));
+    assert_eq!(t.options()[0], Choice::Target(Target::Player(B)));
+    t.submit(Choice::Target(t.target("Bear")));
+    assert_eq!(t.game.stack().len(), 2);
+    t.resolve_all();
+    assert!(!t.lives("Bear"));
+    assert_eq!((t.life(A), t.life(B)), (22, 17));
+    assert_eq!(t.game.player(A).graveyard.len(), 2, "the copy is gone");
+}
+
+/// Rule 707.10f: a copy of a permanent spell becomes a token.
+#[test]
+fn copying_a_creature_spell() {
+    let echo = instant(
+        "Echo",
+        &[json!({"spell": "any"})],
+        json!([{"copy_spell": {"what": {"target": 0}}}]),
+    );
+    let mut t = game(vec![echo, creature("Bear", 2, 2)])
+        .hand(A, &["Bear", "Echo"])
+        .start();
+    t.cast(A, "Bear", &[]);
+    let bear = Target::Object(t.game.stack()[0].id);
+    t.cast_and_resolve(A, "Echo", &[bear]);
+    let bears = t.all_on_field("Bear");
+    let tokens = bears.iter().filter(|b| t.game.object(**b).unwrap().token).count();
+    assert_eq!((bears.len(), tokens), (2, 1));
+}
+
+/// Rule 115.7: only legal targets are offered, and keeping the old one is allowed.
+#[test]
+fn choosing_new_targets() {
+    let kill = instant("Kill", &[a_creature()], json!([{"destroy": {"target": 0}}]));
+    let bend = instant(
+        "Bend",
+        &[json!({"spell": "any"})],
+        json!([{"new_targets": {"target": 0}}]),
+    );
+    let mut t = game(vec![kill, bend, creature("Bear", 2, 2), creature("Wolf", 3, 3)])
+        .field(A, &["Bear"])
+        .field(B, &["Wolf"])
+        .hand(A, &["Kill"])
+        .hand(B, &["Bend"])
+        .start();
+    t.cast(A, "Kill", &[t.target("Wolf")]);
+    let kill = Target::Object(t.game.stack()[0].id);
+    t.cast(B, "Bend", &[kill]);
+    t.resolve();
+    assert_eq!(t.player_to_act(), B);
+    assert_eq!(
+        t.options(),
+        [Choice::Target(t.target("Wolf")), Choice::Target(t.target("Bear"))]
+    );
+    t.submit(Choice::Target(t.target("Bear")));
+    t.resolve_all();
+    assert!(!t.lives("Bear") && t.lives("Wolf"));
+}
+
+/// Rule 115.7: "target opponent" still means an opponent of the player who
+/// cast the spell, whoever chooses the new target.
+#[test]
+fn new_targets_must_fit_the_spells_controller() {
+    let drain = instant(
+        "Drain",
+        &[json!({"player": "opponent"})],
+        json!([{"lose_life": {"who": {"target": 0}, "amount": 2}}]),
+    );
+    let bend = instant(
+        "Bend",
+        &[json!({"spell": "any"})],
+        json!([{"new_targets": {"target": 0}}]),
+    );
+    let mut t = game(vec![drain, bend])
+        .players(3)
+        .hand(A, &["Drain"])
+        .hand(B, &["Bend"])
+        .start();
+    t.cast(A, "Drain", &[Target::Player(B)]);
+    let drain = Target::Object(t.game.stack()[0].id);
+    t.cast(B, "Bend", &[drain]);
+    t.resolve();
+    assert_eq!(t.options(), [B, C].map(|p| Choice::Target(Target::Player(p))));
+    t.submit(Choice::Target(Target::Player(C)));
+    t.resolve_all();
+    assert_eq!((t.life(A), t.life(B), t.life(C)), (20, 20, 18));
+}
+
+/// Rule 118.6a: a card without a mana cost can only be cast for free.
+#[test]
+fn a_card_without_a_mana_cost() {
+    let relic = json!({"name": "Relic", "types": ["artifact"], "colors": []});
+    let mut t = game(vec![gift(), relic]).hand(A, &["Relic", "Gift"]).start();
+    let casts = t.options().iter().filter(|c| matches!(c, Choice::Cast(_))).count();
+    assert_eq!(casts, 1, "only the Gift");
+    t.cast(A, "Gift", &[]);
+    t.resolve();
+    t.submit(t.options()[0].clone());
+    t.resolve_all();
+    assert!(t.lives("Relic"));
+}

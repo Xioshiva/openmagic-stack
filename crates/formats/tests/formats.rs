@@ -60,3 +60,54 @@ fn a_format_can_be_data() {
         ["Ember Bolt is not part of this format"]
     );
 }
+
+/// Rule 903.5: 100 cards with the commander, one of each, and only its colours.
+#[test]
+fn commander_decks() {
+    let f = DeckRules::commander();
+    let deck = |commander: &str, rest: &str| format!("Commander\n{commander}\nDeck\n{rest}");
+    let oriane = "1 Sister Oriane, Lifekeeper"; // green and white
+    assert!(problems(&f, &deck(oriane, "50 Forest\n48 Plains\n1 Timber Bear")).is_empty());
+    for (list, problem) in [
+        (
+            deck(oriane, "50 Forest\n48 Plains"),
+            "the main deck has 99 cards and needs at least 100",
+        ),
+        (
+            deck(oriane, "100 Forest"),
+            "the main deck has 101 cards and may have at most 100",
+        ),
+        (
+            deck(oriane, "97 Forest\n2 Timber Bear"),
+            "2 copies of Timber Bear, at most 1 are allowed",
+        ),
+        (
+            deck(oriane, "98 Forest\n1 Ember Bolt"),
+            "Ember Bolt has a colour that the commander does not have",
+        ),
+        (
+            deck(oriane, "98 Forest\n1 Island"),
+            "Island has a colour that the commander does not have",
+        ),
+        ("100 Forest".into(), "the deck has 0 commanders and needs one"),
+        (
+            deck("1 Timber Bear", "99 Forest"),
+            "Timber Bear is not a legendary creature and cannot be a commander",
+        ),
+    ] {
+        assert_eq!(problems(&f, &list), [problem], "{list}");
+    }
+    assert_eq!(f.config().starting_life, 40);
+    // Other formats do not have one.
+    assert_eq!(problems(&DeckRules::sixty_card(), &deck(oriane, "60 Forest")).len(), 1);
+}
+
+#[test]
+fn commanders_in_text_lists() {
+    let deck: Deck = "Commander\n1 Sister Oriane, Lifekeeper\n\nDeck\n99 Forest\n"
+        .parse()
+        .unwrap();
+    assert_eq!(deck.commanders, ["Sister Oriane, Lifekeeper"]);
+    assert_eq!(deck.to_string().parse::<Deck>().unwrap(), deck);
+    assert!("Commander\n2 Sister Oriane, Lifekeeper".parse::<Deck>().is_err());
+}

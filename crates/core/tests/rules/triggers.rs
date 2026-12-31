@@ -148,3 +148,78 @@ fn zero_damage_cannot_be_increased() {
         assert_eq!(t.life(B), life);
     }
 }
+
+/// Rule 603.12: "when you do" goes on the stack by itself, and its target is
+/// chosen only then.
+#[test]
+fn when_you_do() {
+    let altar = card(
+        "Altar",
+        json!({"types": ["sorcery"], "spell": {"effects": [{"may": {"do": [
+            {"sacrifice": {"who": "you", "what": {"type": "creature"}}},
+            {"when_you_do": {
+                "targets": [{"what": "any_target"}],
+                "effects": [{"damage": {"amount": 3, "to": {"target": 0}}}]
+            }}
+        ]}}]}}),
+    );
+    for agree in [true, false] {
+        let mut t = game(vec![altar.clone(), creature("Bear", 2, 2)])
+            .field(A, &["Bear"])
+            .hand(A, &["Altar"])
+            .start();
+        t.cast(A, "Altar", &[]);
+        t.resolve();
+        t.submit(if agree { Choice::Yes } else { Choice::No });
+        if !agree {
+            assert_eq!((t.kind(), t.game.stack().len()), (&DecisionKind::Priority, 0));
+            continue;
+        }
+        t.until(|t| matches!(t.kind(), DecisionKind::ChooseTarget { .. }));
+        assert!(!t.lives("Bear"));
+        t.submit(Choice::Target(Target::Player(B)));
+        assert_eq!((t.game.stack().len(), t.life(B)), (1, 20), "it can be answered");
+        t.resolve_all();
+        assert_eq!(t.life(B), 17);
+    }
+}
+
+/// Rule 614: effects that make more tokens, counters or life. Several of them
+/// apply in the order that suits the player: first one more, then twice.
+#[test]
+fn more_of_everything() {
+    let more = card(
+        "More",
+        json!({"types": ["enchantment"], "abilities": [
+            {"change_tokens": {"times": 2}},
+            {"change_tokens": {"plus": 1}},
+            {"change_counters": {"on": {"controller": "you"}, "kind": "+1/+1", "plus": 1}},
+            {"change_life_gain": {"times": 2}}
+        ]}),
+    );
+    let imp = with(creature("Imp", 1, 1), json!({"token": true, "cost": null}));
+    let party = instant(
+        "Party",
+        &[a_creature()],
+        json!([
+            {"create_token": {"token": "Imp"}},
+            {"put_counters": {"on": {"target": 0}, "kind": "+1/+1", "count": 1}},
+            {"gain_life": {"amount": 3}},
+            {"gain_life": {"who": "each_opponent", "amount": 3}}
+        ]),
+    );
+    let hydra = with(
+        creature("Hydra", 0, 0),
+        json!({"abilities": [{"enters_with": {"counters": [["+1/+1", 2]]}}]}),
+    );
+    let mut t = game(vec![more, imp, party, creature("Bear", 2, 2), hydra])
+        .field(A, &["More", "Bear"])
+        .hand(A, &["Party", "Hydra"])
+        .start();
+    t.cast_and_resolve(A, "Hydra", &[]);
+    assert_eq!(t.pt("Hydra"), (3, 3));
+    t.cast_and_resolve(A, "Party", &[t.target("Bear")]);
+    assert_eq!(t.all_on_field("Imp").len(), 4);
+    assert_eq!(t.pt("Bear"), (4, 4));
+    assert_eq!((t.life(A), t.life(B)), (26, 23));
+}

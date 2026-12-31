@@ -1,4 +1,4 @@
-//! A test table: two players with chosen hands and battlefields, and
+//! A test table: players with chosen hands and battlefields, and
 //! short commands to play. It only uses the public interface of the engine.
 
 use rules_core::*;
@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 pub const A: PlayerId = PlayerId(0);
 pub const B: PlayerId = PlayerId(1);
+pub const C: PlayerId = PlayerId(2);
+pub const D: PlayerId = PlayerId(3);
 
 /// Fills up hands and libraries. A land without abilities.
 const PEBBLE: &str = "Pebble";
@@ -69,7 +71,7 @@ pub fn mana_rock(name: &str, mana: &str) -> Json {
 
 pub struct Setup {
     cards: Vec<Json>,
-    seats: [SeatSetup; 2],
+    seats: Vec<SeatSetup>,
     config: GameConfig,
 }
 
@@ -82,12 +84,29 @@ pub fn game(cards: Vec<Json>) -> Setup {
     };
     Setup {
         cards,
-        seats: [seat.clone(), seat],
+        seats: vec![seat; 2],
         config: GameConfig::default(),
     }
 }
 
 impl Setup {
+    /// More than the usual two players.
+    pub fn players(mut self, n: usize) -> Self {
+        let seat = self.seats[1].clone();
+        self.seats.resize(n, seat);
+        self
+    }
+    /// Puts commanders into the command zone.
+    pub fn commanders(mut self, p: PlayerId, names: &[&str]) -> Self {
+        self.seat(p).commanders = names.iter().map(|n| n.to_string()).collect();
+        self
+    }
+    /// Puts these on top of the library, the first one at the very top.
+    pub fn on_top(mut self, p: PlayerId, names: &[&str]) -> Self {
+        let library = &mut self.seat(p).library;
+        library.splice(0..0, names.iter().map(|n| n.to_string()));
+        self
+    }
     fn seat(&mut self, p: PlayerId) -> &mut SeatSetup {
         &mut self.seats[p.0 as usize]
     }
@@ -176,15 +195,12 @@ impl Table {
     /// Passes until `p` has priority, without letting anything resolve.
     fn give_priority(&mut self, p: PlayerId) {
         assert!(self.has_priority(), "asked: {:?}", self.game.decision());
-        if self.player_to_act() != p {
+        while self.player_to_act() != p {
             let step = self.game.step();
             let stack = self.game.stack().len();
             self.pass();
             assert!(
-                self.has_priority()
-                    && self.player_to_act() == p
-                    && self.game.step() == step
-                    && self.game.stack().len() == stack,
+                self.has_priority() && self.game.step() == step && self.game.stack().len() == stack,
                 "{p} cannot get priority here"
             );
         }
@@ -316,6 +332,14 @@ impl Table {
         }
     }
 
+    /// Answers a question that is not about priority.
+    pub fn yes(&mut self) {
+        self.submit(Choice::Yes);
+    }
+    pub fn no(&mut self) {
+        self.submit(Choice::No);
+    }
+
     /// Goes to the next choice of how to divide combat damage.
     pub fn go_to_damage_choice(&mut self) {
         self.until(|t| matches!(t.kind(), DecisionKind::AssignDamage { .. }));
@@ -336,6 +360,13 @@ impl Table {
 
     fn find(&self, ids: &[ObjectId], name: &str) -> Vec<ObjectId> {
         ids.iter().copied().filter(|i| self.game.name(*i) == name).collect()
+    }
+    /// The only card with this name in the command zone.
+    pub fn in_command(&self, p: PlayerId, name: &str) -> Option<ObjectId> {
+        self.find(&self.game.player(p).command, name).first().copied()
+    }
+    pub fn holds(&self, p: PlayerId, name: &str) -> bool {
+        !self.find(&self.game.player(p).hand, name).is_empty()
     }
     fn in_hand(&self, p: PlayerId, name: &str) -> ObjectId {
         let found = self.find(&self.game.player(p).hand, name);

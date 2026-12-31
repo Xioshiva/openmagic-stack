@@ -23,6 +23,12 @@ pub struct Characteristics {
     pub keywords: Vec<Keyword>,
     pub abilities: Vec<Arc<Ability>>,
     pub restrictions: BTreeSet<Restriction>,
+    /// How many creatures it can block beyond the first.
+    #[serde(default)]
+    pub extra_blocks: u32,
+    /// Each blocker has to match all of these.
+    #[serde(default)]
+    pub blocked_only_by: Vec<Filter>,
 }
 
 impl Characteristics {
@@ -43,6 +49,8 @@ impl Characteristics {
             keywords: def.keywords.clone(),
             abilities: def.abilities.clone(),
             restrictions: BTreeSet::new(),
+            extra_blocks: 0,
+            blocked_only_by: vec![],
         };
         let kws: Vec<_> = c.keywords.iter().filter_map(keyword_ability).collect();
         c.abilities.extend(kws);
@@ -180,6 +188,8 @@ pub struct FloatingEffect {
     pub matching: Option<Filter>,
     pub gives: Vec<Modification>,
     pub until: Duration,
+    /// The turn it began.
+    pub since: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -217,7 +227,7 @@ fn layer_of(m: &Modification) -> Layer {
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
-        Rule(_) => Layer::Rules,
+        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) => Layer::Rules,
     }
 }
 
@@ -278,14 +288,6 @@ impl<'a> Look<'a> {
         self.g.lki.get(&id).map(|l| l.chars.controller)
     }
 
-    fn who(&self, w: Who, p: PlayerId, pov: Pov) -> bool {
-        match w {
-            Who::Any => true,
-            Who::You => p == pov.you,
-            Who::Opponent => p != pov.you,
-        }
-    }
-
     pub fn matches(&self, id: ObjectId, f: &Filter, pov: Pov) -> bool {
         let (Some(c), Some(o)) = (self.chars(id), self.object(id)) else {
             return false;
@@ -313,8 +315,8 @@ impl<'a> Look<'a> {
                 .combat
                 .as_ref()
                 .is_some_and(|x| x.attackers.iter().any(|a| a.blockers.contains(&id))),
-            Filter::Controller(w) => self.controller(id).is_some_and(|p| self.who(*w, p, pov)),
-            Filter::Owner(w) => self.who(*w, o.owner, pov),
+            Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
+            Filter::Owner(w) => w.is(o.owner, pov.you),
             Filter::PowerAtLeast(n) => c.power.is_some_and(|p| p >= *n),
             Filter::PowerAtMost(n) => c.power.is_some_and(|p| p <= *n),
             Filter::ToughnessAtMost(n) => c.toughness.is_some_and(|p| p <= *n),
@@ -660,6 +662,8 @@ impl Game {
                     Modification::Rule(r) => {
                         c.restrictions.insert(*r);
                     }
+                    Modification::BlockMore(n) => c.extra_blocks += n,
+                    Modification::BlockedOnlyBy(f) => c.blocked_only_by.push(f.clone()),
                 }
             }
         }

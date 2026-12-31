@@ -47,7 +47,8 @@ pub enum DecisionKind {
     },
     DeclareAttackers,
     DeclareBlockers,
-    /// Combat damage from `attacker` to `to`.
+    /// Combat damage from `attacker` to `to`. Also used for a blocker with
+    /// several attackers, which is `attacker` then.
     AssignDamage {
         attacker: ObjectId,
         to: Target,
@@ -87,6 +88,26 @@ pub enum DecisionKind {
     /// (rule 616.1). Options are the sources of those effects.
     OrderReplacements {
         damage: DamageSpec,
+    },
+    /// Put your commander into the command zone instead of `to`, or from there
+    /// if it is a graveyard or exile (rule 903.9).
+    CommandZone {
+        object: ObjectId,
+        to: Zone,
+    },
+    /// Which player or planeswalker a creature that enters attacking attacks.
+    AttackWhat {
+        attacker: ObjectId,
+    },
+    /// Cast this card now, or not.
+    MayCast {
+        object: ObjectId,
+        free: bool,
+    },
+    /// A new target for a spell or ability instead of `old`. The first option keeps it.
+    NewTarget {
+        item: ObjectId,
+        old: Target,
     },
 }
 

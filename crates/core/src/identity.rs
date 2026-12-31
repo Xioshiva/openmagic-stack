@@ -1,0 +1,102 @@
+//! Colour identity (rule 903.4).
+
+use crate::card::*;
+use crate::mana::ManaCost;
+use crate::types::*;
+use std::collections::BTreeSet;
+
+impl CardDef {
+    /// The colours a commander gives its deck, and that a card needs from it:
+    /// every coloured mana symbol on the card, and the colours of basic land
+    /// types. "Any colour" has no symbol and does not count.
+    pub fn color_identity(&self) -> BTreeSet<Color> {
+        let mut out = Symbols(self.colors.iter().flatten().copied().collect());
+        let own = [&self.cost, &self.flashback, &self.kicker];
+        own.into_iter().flatten().for_each(|c| out.mana(c));
+        self.additional_costs.iter().for_each(|c| out.cost(c));
+        self.keywords.iter().for_each(|k| out.keyword(k));
+        self.spell.iter().for_each(|b| out.body(b));
+        self.abilities.iter().for_each(|a| out.ability(a));
+        let types = BASIC_LAND_TYPES
+            .iter()
+            .filter(|(t, _)| self.subtypes.iter().any(|s| s == t));
+        out.0.extend(types.map(|(_, c)| *c));
+        out.0
+    }
+}
+
+struct Symbols(BTreeSet<Color>);
+
+impl Symbols {
+    fn mana(&mut self, c: &ManaCost) {
+        self.0.extend(c.colors());
+    }
+
+    fn cost(&mut self, c: &Cost) {
+        if let Cost::Mana(c) = c {
+            self.mana(c);
+        }
+    }
+
+    fn keyword(&mut self, k: &Keyword) {
+        if let Keyword::Ward(c) | Keyword::Equip(c) | Keyword::Cycling(c) = k {
+            self.mana(c);
+        }
+    }
+
+    fn ability(&mut self, a: &Ability) {
+        match a {
+            Ability::Activated(a) => {
+                a.cost.iter().for_each(|c| self.cost(c));
+                self.body(&a.body);
+            }
+            Ability::Triggered(t) => self.body(&t.body),
+            Ability::Static(s) => self.modifications(&s.gives),
+            Ability::AttackCost { cost, .. } => self.mana(cost),
+            _ => {}
+        }
+    }
+
+    fn modifications(&mut self, all: &[Modification]) {
+        for m in all {
+            match m {
+                Modification::AddKeyword(k) => self.keyword(k),
+                Modification::AddAbility(a) => self.ability(a),
+                _ => {}
+            }
+        }
+    }
+
+    fn body(&mut self, b: &Body) {
+        self.effects(&b.effects);
+        b.modes.iter().for_each(|m| self.effects(&m.effects));
+    }
+
+    fn effects(&mut self, all: &[Effect]) {
+        for e in all {
+            match e {
+                Effect::AddMana { mana, .. } => {
+                    let colors: BTreeSet<Color> = mana.iter().flat_map(|m| m.colors()).collect();
+                    let any_color = mana.len() == 5 && colors.len() == 5;
+                    if !any_color {
+                        self.0.extend(colors);
+                    }
+                }
+                Effect::CounterUnlessPays { cost, .. } => self.mana(cost),
+                Effect::Modify { gives, .. } => self.modifications(gives),
+                Effect::WhenYouDo(b) => self.body(b),
+                Effect::Later { effects, .. } => self.effects(effects),
+                Effect::May { effects, otherwise }
+                | Effect::If {
+                    then: effects,
+                    otherwise,
+                    ..
+                } => {
+                    self.effects(effects);
+                    self.effects(otherwise);
+                }
+                _ => {}
+            }
+        }
+    }
+}

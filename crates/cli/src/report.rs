@@ -1,7 +1,7 @@
 //! Plays many games between two bots and sums them up.
 
+use crate::decks;
 use crate::seat::{bot, run};
-use crate::{decks, Deck};
 use rules_core::*;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -82,7 +82,7 @@ fn play_one(db: &Arc<CardDb>, a: &str, b: &str, first_seed: u64, i: u64) -> Resu
         first_player: Some(PlayerId(u8::from(!a_first))),
         ..GameConfig::default()
     };
-    let cards: [Deck; 2] = [decks[x].1.clone(), decks[y].1.clone()];
+    let cards = [decks[x].1.main.clone(), decks[y].1.main.clone()];
     let mut game = Game::new(db.clone(), config, &cards, seed)?;
     let mut seats = [bot(a, db, 2 * seed)?, bot(b, db, 2 * seed + 1)?];
     let mut reasons = vec![];

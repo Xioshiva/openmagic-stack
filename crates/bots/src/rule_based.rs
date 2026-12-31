@@ -145,10 +145,16 @@ impl RuleBot {
                 let card = e.view.card(*o)?;
                 let def = e.db.card(card.card).clone();
                 let e = e.with_source(Some(card));
-                let cost = if card.zone == Zone::Graveyard {
-                    def.flashback.clone()
-                } else {
-                    def.cost.clone()
+                let free = e.view.may_play.iter().filter(|x| x.0 == *o).map(|x| x.1).max();
+                let cost = match (free, card.zone) {
+                    (Some(true), _) => Some(ManaCost::default()),
+                    (None, Zone::Graveyard) => def.flashback.clone(),
+                    (None, Zone::Command) => {
+                        let casts = e.view.me().commanders.iter().find(|c| c.object == Some(*o));
+                        let tax = ManaCost::generic(2 * casts.map_or(0, |c| c.casts));
+                        def.cost.as_ref().map(|c| c.plus(&tax))
+                    }
+                    _ => def.cost.clone(),
                 }
                 .unwrap_or_default();
                 let mut plan = match (&def.spell, &def.enchant) {
@@ -573,6 +579,19 @@ impl Agent for RuleBot {
                 _ => 0.0,
             }),
             DecisionKind::PayToSave { .. } => first(Choice::Yes),
+            // From a hand it costs no more than before.
+            DecisionKind::CommandZone { to, .. } => first(if *to == Zone::Hand { Choice::No } else { Choice::Yes }),
+            DecisionKind::MayCast { free, .. } => {
+                let mana = if *free { 0 } else { available_mana(view) };
+                let plan = (0..options.len()).find_map(|i| self.candidate(&e, i, &options[i], mana));
+                match plan {
+                    Some(c) if c.plan.value > if *free { -1.2 } else { 0.0 } => {
+                        self.doing = Some(c.plan);
+                        c.option
+                    }
+                    _ => first(Choice::No),
+                }
+            }
             // The first option of anything else is always legal.
             _ => 0,
         }

@@ -248,3 +248,248 @@ fn attacker_of_a_gone_planeswalker_can_be_blocked() {
     t.to(Step::EndCombat);
     assert!(t.in_graveyard(A, "Bear"));
 }
+
+/// B6, rule 702.19b: damage that another attacker assigns at the same time
+/// counts for what is lethal.
+#[test]
+fn two_tramplers_blocked_by_one_creature() {
+    let ox = |name| keywords(creature(name, 3, 3), &["trample"]);
+    let mut t = game(vec![ox("Red Ox"), ox("Blue Ox"), guard(1)])
+        .field(A, &["Red Ox", "Blue Ox"])
+        .field(B, &["Guard"])
+        .start();
+    t.attack(&["Red Ox", "Blue Ox"]);
+    t.block(&[("Guard", "Red Ox"), ("Guard", "Blue Ox")]);
+    // The first alone cannot reach four, so nothing of it may trample over.
+    t.go_to_damage_choice();
+    let first = t.options().len();
+    t.submit(Choice::Number(2));
+    t.to(Step::EndCombat);
+    assert_eq!((first, t.life(B)), (3, 18));
+    assert!(!t.lives("Guard"));
+}
+
+/// A 4/4 that can block more than one creature.
+fn guard(more: u32) -> Json {
+    with(
+        creature("Guard", 4, 4),
+        json!({"abilities": [{"static": {"affects": "this", "gives": [{"block_more": more}]}}]}),
+    )
+}
+
+/// Rule 510.1d: a creature that blocks several attackers divides its damage.
+#[test]
+fn a_blocker_divides_damage_among_attackers() {
+    let mut t = game(vec![creature("Bear", 2, 2), creature("Wolf", 3, 3), guard(1)])
+        .field(A, &["Bear", "Wolf"])
+        .field(B, &["Guard"])
+        .start();
+    let (bear, wolf) = (t.target("Bear"), t.target("Wolf"));
+    t.attack(&["Bear", "Wolf"]);
+    t.block(&[("Guard", "Bear"), ("Guard", "Wolf")]);
+    t.go_to_damage_choice();
+    assert_eq!(t.player_to_act(), B);
+    assert_eq!(t.damage_choices(bear), [0, 1, 2, 3, 4]);
+    t.submit(Choice::Number(1));
+    t.to(Step::EndCombat);
+    assert!(t.lives("Bear") && !t.lives("Wolf") && !t.lives("Guard"));
+    let guard = t.game.player(B).graveyard[0];
+    assert_ne!(Target::Object(guard), wolf);
+    assert_eq!(t.object("Bear").damage, 1);
+}
+
+/// Rule 509.1a: each creature blocks one attacker unless something says otherwise.
+#[test]
+fn blocking_more_than_one_creature_needs_permission() {
+    for (more, blocks) in [(0, 1), (1, 2), (2, 3)] {
+        let mut t = game(vec![creature("Bear", 2, 2), guard(more)])
+            .field(A, &["Bear", "Bear", "Bear", "Bear"])
+            .field(B, &["Guard"])
+            .start();
+        t.go_to_attackers();
+        while let Some(c) = t.options().iter().find(|c| matches!(c, Choice::Attack { .. })) {
+            t.submit(c.clone());
+            if *t.kind() != DecisionKind::DeclareAttackers {
+                break;
+            }
+        }
+        t.go_to_blockers();
+        let mut n = 0;
+        while *t.kind() == DecisionKind::DeclareBlockers {
+            let c = t.options().iter().find(|c| matches!(c, Choice::Block { .. }));
+            t.submit(c.unwrap().clone());
+            n += 1;
+        }
+        assert_eq!(n, blocks);
+    }
+}
+
+/// Rule 509.1b: "can't be blocked except by ...".
+#[test]
+fn only_some_creatures_can_block() {
+    let ghost = with(
+        creature("Ghost", 2, 2),
+        json!({"abilities": [{"static": {"affects": "this", "gives": [{"blocked_only_by": {"subtype": "Wall"}}]}}]}),
+    );
+    let wall = with(creature("Wall", 0, 4), json!({"subtypes": ["Wall"]}));
+    let mut t = game(vec![ghost, wall, creature("Bear", 2, 2)])
+        .field(A, &["Ghost"])
+        .field(B, &["Bear", "Wall"])
+        .start();
+    t.attack(&["Ghost"]);
+    t.go_to_blockers();
+    let (blocker, attacker) = (t.on_field("Wall"), t.on_field("Ghost"));
+    assert_eq!(t.options(), [Choice::Done, Choice::Block { blocker, attacker }]);
+}
+
+/// Makes attacking player B cost {2} for each creature.
+fn toll() -> Json {
+    card(
+        "Toll",
+        json!({"types": ["enchantment"], "abilities": [{"attack_cost": {"cost": "{2}"}}]}),
+    )
+}
+
+/// B12, rule 508.1d: nobody has to pay a cost, not even for a creature that
+/// attacks each combat if able.
+#[test]
+fn a_creature_that_must_attack_need_not_pay() {
+    let bull = with(
+        creature("Bull", 3, 3),
+        json!({"abilities": [{"static": {"affects": "this", "gives": [{"rule": "must_attack"}]}}]}),
+    );
+    for (field, may_stay) in [(&["Toll"] as &[&str], true), (&[], false)] {
+        let mut t = game(vec![bull.clone(), toll(), mana_rock("Rock", "{C}")])
+            .field(A, &["Bull", "Rock", "Rock"])
+            .field(B, field)
+            .start();
+        t.go_to_attackers();
+        assert_eq!(t.options().contains(&Choice::Done), may_stay);
+        assert_eq!(t.options().len(), 1 + usize::from(may_stay));
+    }
+}
+
+/// Rules 508.1f to 508.1j: attackers are tapped, then everything is paid at once.
+#[test]
+fn paying_to_attack() {
+    let mut t = game(vec![
+        creature("Bear", 2, 2),
+        creature("Wolf", 3, 3),
+        creature("Boar", 4, 4),
+        toll(),
+        mana_rock("Rock", "{C}"),
+    ])
+    .field(A, &["Bear", "Wolf", "Boar", "Rock", "Rock", "Rock", "Rock"])
+    .field(B, &["Toll"])
+    .start();
+    t.go_to_attackers();
+    for n in ["Bear", "Boar"] {
+        let attacker = t.on_field(n);
+        t.submit(Choice::Attack {
+            attacker,
+            defender: Target::Player(B),
+        });
+    }
+    // The four mana are spoken for, so the third may not attack.
+    if *t.kind() == DecisionKind::DeclareAttackers {
+        assert_eq!(t.options(), [Choice::Done]);
+        t.submit(Choice::Done);
+    }
+    assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{4}".into() });
+    assert!(t.object("Bear").tapped);
+    t.submit(Choice::AutoPay);
+    t.to(Step::EndCombat);
+    assert_eq!(t.life(B), 14);
+    assert!(t.all_on_field("Rock").iter().all(|r| t.game.object(*r).unwrap().tapped));
+}
+
+/// B11, rule 508.4: a creature that enters attacking was never declared.
+#[test]
+fn entering_attacking_is_not_attacking() {
+    let soldier = with(creature("Soldier", 1, 1), json!({"token": true, "cost": null}));
+    let leader = with(
+        creature("Leader", 2, 2),
+        json!({"abilities": [trigger(
+            json!({"attacks": "this"}),
+            json!([{"create_token": {"token": "Soldier", "count": 2, "tapped": true, "attacking": true}}]),
+        )]}),
+    );
+    let drum = card(
+        "Drum",
+        json!({"types": ["enchantment"], "abilities": [
+            trigger(json!({"attacks": "any"}), json!([{"gain_life": {"amount": 1}}]))
+        ]}),
+    );
+    let mut t = game(vec![soldier, leader, drum]).field(A, &["Leader", "Drum"]).start();
+    t.attack(&["Leader"]);
+    t.resolve_all();
+    assert_eq!(t.all_on_field("Soldier").len(), 2);
+    t.to(Step::EndCombat);
+    assert_eq!((t.life(A), t.life(B)), (21, 16));
+}
+
+/// Rule 508.4a: its controller chooses whom it attacks. Outside of combat it
+/// just enters.
+#[test]
+fn choosing_what_an_entering_creature_attacks() {
+    let ambush = instant(
+        "Ambush",
+        &[json!({"card_in": {"zone": "graveyard", "filter": "any"}})],
+        json!([{"put_onto_battlefield": {"what": {"target": 0}, "attacking": true, "tapped": true}}]),
+    );
+    let mut t = game(vec![creature("Bear", 2, 2), creature("Ghoul", 5, 5), kill(), ambush])
+        .players(3)
+        .field(A, &["Bear", "Ghoul"])
+        .hand(A, &["Kill", "Ambush"])
+        .start();
+    t.cast_and_resolve(A, "Kill", &[t.target("Ghoul")]);
+    t.attack(&["Bear"]);
+    let ghoul = Target::Object(t.game.player(A).graveyard[0]);
+    t.cast(A, "Ambush", &[ghoul]);
+    t.resolve();
+    let attacker = t.on_field("Ghoul");
+    assert_eq!(*t.kind(), DecisionKind::AttackWhat { attacker });
+    t.submit(Choice::Attack {
+        attacker,
+        defender: Target::Player(C),
+    });
+    t.to(Step::EndCombat);
+    assert_eq!((t.life(B), t.life(C)), (18, 15));
+}
+
+/// Rules 702.90, 702.80 and 702.164: infect, wither and toxic.
+#[test]
+fn poison_and_withering() {
+    let mut t = game(vec![
+        keywords(creature("Viper", 3, 3), &["infect"]),
+        with(creature("Tick", 1, 1), json!({"keywords": [{"toxic": 2}]})),
+        keywords(creature("Rot", 2, 2), &["wither"]),
+        creature("Giant", 5, 5),
+    ])
+    .field(A, &["Viper", "Tick", "Rot"])
+    .field(B, &["Giant"])
+    .start();
+    t.attack(&["Viper", "Tick", "Rot"]);
+    t.block(&[("Giant", "Rot")]);
+    t.to(Step::EndCombat);
+    assert_eq!(t.life(B), 19);
+    assert_eq!(t.game.player(B).poison, 5);
+    assert_eq!(t.pt("Giant"), (3, 3));
+    assert_eq!(t.object("Giant").damage, 0);
+}
+
+/// Rule 704.5c: ten poison counters.
+#[test]
+fn ten_poison_counters_lose() {
+    let mut t = game(vec![instant(
+        "Venom",
+        &[],
+        json!([{"poison": {"who": "each_opponent", "count": 5}}]),
+    )])
+    .hand(A, &["Venom", "Venom"])
+    .start();
+    t.cast_and_resolve(A, "Venom", &[]);
+    assert_eq!(t.game.result(), None);
+    t.cast_and_resolve(A, "Venom", &[]);
+    assert_eq!(t.game.result(), Some(GameResult::Won(A)));
+}

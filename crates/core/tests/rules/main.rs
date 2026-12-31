@@ -2,12 +2,13 @@
 //!
 //! Every test names the rule it checks. Rule numbers refer to the
 //! Comprehensive Rules of November 6, 2026. The ids in the comments (T1, B4,
-//! ...) number the scenarios. `README.md` in this folder lists the ones that
-//! cannot be written yet.
+//! ...) number the scenarios.
 
 mod casting;
 mod combat;
+mod commander;
 mod layers;
+mod multiplayer;
 mod state_based;
 mod table;
 mod triggers;

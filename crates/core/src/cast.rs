@@ -46,6 +46,8 @@ pub(crate) struct Casting {
     mana: ManaCost,
     kicker: Option<ManaCost>,
     costs: Vec<Cost>,
+    /// Where a spell is cast from.
+    from: Zone,
     /// Objects chosen for each entry of `costs`.
     chosen: Vec<Vec<ObjectId>>,
 }
@@ -64,12 +66,23 @@ impl Casting {
             mana: ManaCost::default(),
             kicker: None,
             costs: vec![],
+            from: Zone::Hand,
             chosen: vec![],
         }
     }
 }
 
 /// What a spell does as far as targets are concerned. Auras target.
+/// What a card costs. For free, also cards without a mana cost can be cast
+/// (rule 118.6a), but never lands.
+fn cost_with(def: &CardDef, free: bool) -> Option<ManaCost> {
+    if free {
+        (!def.is(CardType::Land)).then(ManaCost::default)
+    } else {
+        def.cost.clone()
+    }
+}
+
 fn spell_body(def: &CardDef) -> Body {
     match (&def.spell, &def.enchant) {
         (Some(b), _) => b.clone(),
@@ -112,18 +125,38 @@ impl Game {
     // ---- What is possible ----
 
     pub(crate) fn can_cast(&self, p: PlayerId, id: ObjectId) -> bool {
-        let o = &self.objects[&id];
-        let def = self.db.card(o.card);
-        let flashback = o.zone == Zone::Graveyard;
+        let def = self.db.card(self.objects[&id].card);
         let instant = def.is(CardType::Instant) || def.keywords.contains(&Keyword::Flash);
-        if !(instant || self.sorcery_timing(p)) {
-            return false;
-        }
-        let Some(cost) = (if flashback { &def.flashback } else { &def.cost }) else {
-            return false;
-        };
+        (instant || self.sorcery_timing(p)) && self.cost_from_here(p, id).is_some_and(|c| self.can_pay_for(p, id, &c))
+    }
+
+    fn can_pay_for(&self, p: PlayerId, id: ObjectId, cost: &ManaCost) -> bool {
+        let def = self.db.card(self.objects[&id].card);
         let mana = self.adjusted_cost(p, id, cost.with_x(0));
         self.body_possible(&spell_body(def), id, p) && self.payable(p, id, &mana, &def.additional_costs, &[])
+    }
+
+    /// A permission to play this card from an unusual place, free if possible.
+    fn permission(&self, p: PlayerId, id: ObjectId) -> Option<&Permission> {
+        let mine = self.permissions.iter().filter(|x| x.object == id && x.player == p);
+        mine.max_by_key(|x| x.free)
+    }
+
+    /// The mana cost of casting a card from where it is, if that is allowed.
+    fn cost_from_here(&self, p: PlayerId, id: ObjectId) -> Option<ManaCost> {
+        let o = &self.objects[&id];
+        let def = self.db.card(o.card);
+        let cost = def.cost.clone();
+        if let Some(x) = self.permission(p, id) {
+            return cost_with(def, x.free);
+        }
+        match o.zone {
+            _ if o.owner != p => None,
+            Zone::Hand => cost,
+            Zone::Graveyard => def.flashback.clone(),
+            Zone::Command => cost.map(|c| c.plus(&ManaCost::generic(self.commander_tax(id)))),
+            _ => None,
+        }
     }
 
     /// Abilities of `id` that `p` can activate now, apart from simple mana
@@ -480,15 +513,16 @@ impl Game {
     // ---- The casting process ----
 
     pub(crate) fn begin_cast(&mut self, p: PlayerId, id: ObjectId) {
+        let flashback = self.objects[&id].zone == Zone::Graveyard && self.permission(p, id).is_none();
+        let cost = self.cost_from_here(p, id).unwrap_or_default();
+        self.cast_for(p, id, cost, flashback);
+    }
+
+    /// Starts casting a card for this cost, from wherever it is. Returns the spell.
+    fn cast_for(&mut self, p: PlayerId, id: ObjectId, cost: ManaCost, flashback: bool) -> ObjectId {
         let o = &self.objects[&id];
         let def = self.db.card(o.card).clone();
-        let flashback = o.zone == Zone::Graveyard;
-        let cost = if flashback {
-            def.flashback.clone()
-        } else {
-            def.cost.clone()
-        }
-        .unwrap_or_default();
+        let from = o.zone;
         let new = self.move_objects(vec![Move {
             controller: Some(p),
             ..Move::new(id, Zone::Stack)
@@ -503,7 +537,63 @@ impl Game {
         c.mana = cost;
         c.kicker = def.kicker.clone();
         c.costs = def.additional_costs.clone();
+        c.from = from;
         self.agenda.push(Task::Cast(Box::new(c)));
+        new
+    }
+
+    /// Offers cards for casting while something else resolves (rule 608.2g).
+    pub(crate) fn may_cast(
+        &mut self,
+        player: PlayerId,
+        mut objects: Vec<ObjectId>,
+        free: bool,
+        mut cast: Vec<Target>,
+        answer: Option<Choice>,
+    ) {
+        let cost = |g: &Game, id: ObjectId| cost_with(g.db.card(g.objects[&id].card), free);
+        match answer {
+            Some(Choice::Cast(id)) => {
+                objects.remove(0);
+                let at = self.agenda.len();
+                let cost = cost(self, id).unwrap_or_default();
+                cast.push(Target::Object(self.cast_for(player, id, cost, false)));
+                let next = Task::MayCast {
+                    player,
+                    objects,
+                    free,
+                    cast,
+                };
+                self.agenda.insert(at, next);
+                return;
+            }
+            Some(_) => {
+                objects.remove(0);
+            }
+            None => {}
+        }
+        while let Some(&object) = objects.first() {
+            let there = self
+                .objects
+                .get(&object)
+                .is_some_and(|o| !matches!(o.zone, Zone::Battlefield | Zone::Stack));
+            if there && cost(self, object).is_some_and(|c| self.can_pay_for(player, object, &c)) {
+                self.ask(
+                    player,
+                    DecisionKind::MayCast { object, free },
+                    vec![Choice::Cast(object), Choice::No],
+                    Task::MayCast {
+                        player,
+                        objects,
+                        free,
+                        cast,
+                    },
+                );
+                return;
+            }
+            objects.remove(0);
+        }
+        self.set_last(cast);
     }
 
     pub(crate) fn begin_activate(&mut self, p: PlayerId, id: ObjectId, index: usize) {
@@ -810,7 +900,7 @@ impl Game {
                 Cost::RemoveCounters { kind, count } => self.remove_counters(source, kind, *count),
                 Cost::Loyalty(n) => {
                     if *n > 0 {
-                        self.add_counters(source, counters::LOYALTY, *n as u32);
+                        self.put_counters(source, counters::LOYALTY, *n as u32);
                     } else {
                         self.remove_counters(source, counters::LOYALTY, n.unsigned_abs());
                     }
@@ -834,6 +924,9 @@ impl Game {
                 let o = self.objects.get_mut(&c.ctx.source).unwrap();
                 o.x = c.ctx.x;
                 o.kicked = c.ctx.kicked;
+                if let (Zone::Command, Some(i)) = (c.from, o.commander) {
+                    self.commanders[i as usize].casts += 1;
+                }
                 (
                     c.ctx.source,
                     if flashback {

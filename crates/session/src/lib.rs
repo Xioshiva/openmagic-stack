@@ -79,11 +79,13 @@ impl Session {
     }
 
     fn from_setup(db: Arc<CardDb>, setup: Setup) -> Result<Session, String> {
-        if let Some(s) = setup.seats.iter().find(|s| Deck::count(&s.deck.main) > MAX_DECK) {
+        let size = |d: &Deck| Deck::count(&d.main) + d.commanders.len() as u64;
+        if let Some(s) = setup.seats.iter().find(|s| size(&s.deck) > MAX_DECK) {
             return Err(format!("the deck of {} has more than {MAX_DECK} cards", s.name));
         }
         let decks: Vec<_> = setup.seats.iter().map(|s| s.deck.main.clone()).collect();
-        let mut game = Game::new(db, setup.config.clone(), &decks, setup.seed)?;
+        let commanders: Vec<_> = setup.seats.iter().map(|s| s.deck.commanders.clone()).collect();
+        let mut game = Game::with_commanders(db, setup.config.clone(), &decks, &commanders, setup.seed)?;
         let events = game.take_events();
         let mut s = Session {
             game,

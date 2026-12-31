@@ -146,6 +146,16 @@ fn question(game: &Game, d: &Decision) -> String {
         DecisionKind::May { source, .. } => format!("Use the effect of {}?", game.name(*source)),
         DecisionKind::PayToSave { item, cost } => format!("Pay {cost} so {} is not countered?", game.name(*item)),
         DecisionKind::ChooseMana => "Which mana do you add?".into(),
+        DecisionKind::CommandZone { object, to } => {
+            let name = game.name(*object);
+            format!("{name} goes to {to:?}. Put it into the command zone instead?")
+        }
+        DecisionKind::AttackWhat { attacker } => format!("What does {} attack?", game.name(*attacker)),
+        DecisionKind::MayCast { object, free } => {
+            let free = if *free { " for free" } else { "" };
+            format!("Cast {}{free}?", game.name(*object))
+        }
+        DecisionKind::NewTarget { item, .. } => format!("Choose a new target for {}.", game.name(*item)),
         #[allow(unreachable_patterns)]
         _ => "Choose.".into(),
     }
@@ -166,10 +176,21 @@ fn print_table(v: &PlayerView) {
     players.sort_by_key(|p| p.id == v.viewer);
     for p in players {
         let you = if p.id == v.viewer { " (you)" } else { "" };
+        let out = if p.lost { ", out of the game" } else { "" };
         println!(
-            "{}{you}: {} life, {} in hand, {} in library",
+            "{}{you}: {} life, {} in hand, {} in library{out}",
             p.id, p.life, p.hand_size, p.library_size
         );
+        for c in &p.command {
+            println!("  In the command zone: {} #{}", c.now.name, c.id.0);
+        }
+        for c in v.players.iter().flat_map(|o| &o.commanders) {
+            let damage = c.damage[p.id.0 as usize];
+            if damage > 0 {
+                let name = c.object.and_then(|o| v.card(o)).map_or("a commander", |c| &c.now.name);
+                println!("  {damage} combat damage from {name}");
+            }
+        }
         let (lands, others): (Vec<&CardView>, Vec<&CardView>) = v
             .battlefield
             .iter()

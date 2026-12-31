@@ -28,14 +28,6 @@ struct About {
 }
 
 impl Look<'_> {
-    fn is_who(&self, w: Who, p: PlayerId, you: PlayerId) -> bool {
-        match w {
-            Who::Any => true,
-            Who::You => p == you,
-            Who::Opponent => p != you,
-        }
-    }
-
     fn triggers(&self, t: &Trigger, ev: &Event, pov: Pov, looking_back: bool) -> Option<About> {
         let you = pov.you;
         let about = |that: Option<ObjectId>, player: Option<PlayerId>, amount: u32| {
@@ -126,26 +118,26 @@ impl Look<'_> {
                 },
             ) => object(*o, f).map(|a| About { amount: *amount, ..a }),
             (Trigger::StepBegins { step, whose }, Event::StepBegan { step: s }) => {
-                (step == s && self.is_who(*whose, self.g.active, you)).then(|| About {
+                (step == s && whose.is(self.g.active, you)).then(|| About {
                     player: Some(self.g.active),
                     ..About::default()
                 })
             }
             (Trigger::CastsSpell { who, what }, Event::SpellCast { player, spell, .. }) => {
-                if self.is_who(*who, *player, you) && self.matches(*spell, what, pov) {
+                if who.is(*player, you) && self.matches(*spell, what, pov) {
                     return about(Some(*spell), Some(*player), 0);
                 }
                 None
             }
             (Trigger::GainsLife(w), Event::LifeGained { player, amount })
             | (Trigger::LosesLife(w), Event::LifeLost { player, amount })
-                if self.is_who(*w, *player, you) =>
+                if w.is(*player, you) =>
             {
                 about(None, Some(*player), *amount)
             }
             (Trigger::Draws(w), Event::Drew { player, card })
             | (Trigger::Discards(w), Event::Discarded { player, card })
-                if self.is_who(*w, *player, you) =>
+                if w.is(*player, you) =>
             {
                 about(Some(*card), Some(*player), 1)
             }
@@ -157,7 +149,7 @@ impl Look<'_> {
                     by: p,
                 },
             ) => {
-                if self.is_who(*by, *p, you) && self.matches(*o, what, pov) {
+                if by.is(*p, you) && self.matches(*o, what, pov) {
                     return about(Some(*item), Some(*p), 0);
                 }
                 None

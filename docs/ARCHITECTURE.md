@@ -57,19 +57,22 @@ objects (rule 603.10). Damage goes through `Game::deal_damage` the same way.
 | `effects.rs` | Selectors, values and effects |
 | `chars.rs` | Characteristics and layers |
 | `combat.rs`, `damage.rs` | Combat and damage |
+| `commander.rs`, `identity.rs` | Commanders, colour identity |
+| `copies.rs` | Copies on the stack, new targets |
 | `triggers.rs`, `sba.rs` | Triggered abilities, state-based actions |
 | `mana.rs` | Costs, pools and the payment solver |
 | `decision.rs`, `event.rs`, `view.rs` | What the outside sees |
 
 ## Setting up a position
 
-`Game::from_position` starts from given hands, battlefields, graveyards and libraries. It is
+`Game::from_position` starts from given hands, battlefields, graveyards, libraries and commanders. It is
 meant for tests, puzzles and tutorials; `crates/core/tests/effects.rs` shows how to use it.
 
 ## Saves and replays
 
 `Game` serialises with serde. After loading, call `Game::attach_db`; it refuses
-different card data. A replay is the arguments of `Game::new` plus `Game::history()`.
+different card data. A replay is the arguments of `Game::new` or `Game::with_commanders`
+plus `Game::history()`.
 
 Programs normally use the smaller `Record` of [a session](SESSION.md), which also
 remembers conceding and actions that were taken back.

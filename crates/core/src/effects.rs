@@ -2,6 +2,7 @@
 
 use crate::card::*;
 use crate::chars::*;
+use crate::copies::Retarget;
 use crate::damage::DamageSpec;
 use crate::decision::*;
 use crate::event::{Event, LossReason};
@@ -151,6 +152,12 @@ impl Look<'_> {
                     .map(|o| Target::Object(o.id))
                     .collect()
             }
+            Sel::TopCards { who, count } => {
+                let n = self.value(count, ctx).max(0) as usize;
+                let libraries = self.players(who, ctx).into_iter().map(|p| &g.player(p).library);
+                let top = libraries.flat_map(|l| l.iter().rev().take(n));
+                top.map(|id| Target::Object(*id)).collect()
+            }
             Sel::You => vec![Target::Player(ctx.controller)],
             Sel::EachOpponent => g
                 .apnap()
@@ -264,7 +271,7 @@ fn objs(ids: Vec<Option<ObjectId>>) -> Vec<Target> {
 
 impl Game {
     /// Objects that an effect can still act on.
-    fn live(&self, s: &Sel, ctx: &EffectCtx) -> Vec<ObjectId> {
+    pub(crate) fn live(&self, s: &Sel, ctx: &EffectCtx) -> Vec<ObjectId> {
         self.look()
             .objects(s, ctx)
             .into_iter()
@@ -291,7 +298,7 @@ impl Game {
     }
 
     /// Hands a result to the rest of the resolving effects.
-    fn set_last(&mut self, last: Vec<Target>) {
+    pub(crate) fn set_last(&mut self, last: Vec<Target>) {
         if let Some(Task::Effects { ctx, .. }) =
             self.agenda.iter_mut().rev().find(|t| matches!(t, Task::Effects { .. }))
         {
@@ -377,10 +384,18 @@ impl Game {
                     self.shuffle(p);
                 }
             }
-            Effect::PutOntoBattlefield { what, tapped, yours } => {
+            Effect::PutOntoBattlefield {
+                what,
+                tapped,
+                yours,
+                attacking,
+            } => {
                 let ids = self.live(&what, &ctx);
                 let who = yours.then_some(ctx.controller);
-                self.put_onto_battlefield(ids, who, tapped);
+                let new = self.put_onto_battlefield(ids, who, tapped);
+                if attacking {
+                    self.agenda.extend(new.into_iter().rev().map(Task::JoinAttack));
+                }
             }
             Effect::Tap(s) => self.on_battlefield(&s, &ctx).into_iter().for_each(|o| self.tap(o)),
             Effect::Untap(s) => self.on_battlefield(&s, &ctx).into_iter().for_each(|o| self.untap(o)),
@@ -457,19 +472,94 @@ impl Game {
                     }
                 }
             }
-            Effect::CreateToken { token, count, who } => {
+            Effect::CreateToken {
+                token,
+                count,
+                who,
+                tapped,
+                attacking,
+            } => {
                 let n = num(self, &count);
                 let Some(card) = self.db.find(&token) else { return };
-                self.create_tokens(card, n, self.look().players(&who, &ctx));
+                self.create_tokens(card, n, self.look().players(&who, &ctx), tapped, attacking);
             }
-            Effect::CreateCopy { of, count, who } => {
+            Effect::CopySpell {
+                what,
+                count,
+                new_targets,
+            } => {
+                let n = num(self, &count);
+                let mut made = vec![];
+                for id in self.look().objects(&what, &ctx) {
+                    for _ in 0..n {
+                        made.extend(self.copy_on_stack(id, ctx.controller));
+                    }
+                }
+                self.set_last(made.iter().map(|id| Target::Object(*id)).collect());
+                let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, new_targets, true));
+                self.agenda.extend(made.into_iter().map(ask));
+            }
+            Effect::NewTargets(s) => {
+                let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, true, false));
+                let items = self.look().objects(&s, &ctx);
+                self.agenda.extend(items.into_iter().map(ask));
+            }
+            Effect::Cast { what, free } => {
+                let objects = self.live(&what, &ctx);
+                self.agenda.push(Task::MayCast {
+                    player: ctx.controller,
+                    objects,
+                    free,
+                    cast: vec![],
+                });
+            }
+            Effect::MayPlay { what, until, free } => {
+                for object in self.live(&what, &ctx) {
+                    self.permissions.push(Permission {
+                        object,
+                        player: ctx.controller,
+                        free,
+                        until,
+                        since: self.turn,
+                    });
+                }
+            }
+            Effect::WhenYouDo(body) => {
+                let ability = Arc::new(Ability::Triggered(Triggered {
+                    when: Trigger::WhenYouDo,
+                    condition: None,
+                    body,
+                }));
+                self.waiting.push(Waiting {
+                    controller: ctx.controller,
+                    ability,
+                    ctx: EffectCtx {
+                        targets: vec![],
+                        divided: vec![],
+                        ..ctx
+                    },
+                });
+            }
+            Effect::Poison { who, count } => {
+                let n = num(self, &count);
+                for p in self.look().players(&who, &ctx) {
+                    self.poison(p, n);
+                }
+            }
+            Effect::CreateCopy {
+                of,
+                count,
+                who,
+                tapped,
+                attacking,
+            } => {
                 let n = num(self, &count);
                 let copied = self.look().objects(&of, &ctx);
                 for id in copied {
                     let Some(card) = self.look().object(id).map(|o| o.face()) else {
                         continue;
                     };
-                    self.create_tokens(card, n, self.look().players(&who, &ctx));
+                    self.create_tokens(card, n, self.look().players(&who, &ctx), tapped, attacking);
                 }
             }
             Effect::Later { when, effects } => {
@@ -530,6 +620,7 @@ impl Game {
                     matching,
                     gives,
                     until,
+                    since: self.turn,
                 };
                 if !open.is_empty() {
                     self.floating.push(effect(vec![], group, open));
@@ -699,12 +790,25 @@ impl Game {
         }
     }
 
-    fn create_tokens(&mut self, card: CardId, n: u32, players: Vec<PlayerId>) {
+    pub(crate) fn poison(&mut self, player: PlayerId, amount: u32) {
+        if amount > 0 && !self.player(player).lost {
+            self.players[player.0 as usize].poison += amount;
+            self.events.push(Event::PoisonAdded { player, amount });
+        }
+    }
+
+    fn create_tokens(&mut self, card: CardId, n: u32, players: Vec<PlayerId>, tapped: bool, attacking: bool) {
         let mut made = vec![];
         for p in players {
+            let n = self.changed_amount(n, true, |a, pov| match a {
+                Ability::ChangeTokens { times, plus } if pov.you == p => Some((*times, *plus)),
+                _ => None,
+            });
             for _ in 0..n {
                 let id = self.new_object(card, p, Zone::Battlefield);
-                self.objects.get_mut(&id).unwrap().token = true;
+                let o = self.objects.get_mut(&id).unwrap();
+                o.token = true;
+                o.tapped = tapped;
                 self.battlefield.push(id);
                 self.enters_with(id);
                 made.push((id, p));
@@ -729,7 +833,11 @@ impl Game {
             };
             self.collect_triggers(&entered, &now, false);
         }
-        self.set_last(made.into_iter().map(|(id, _)| Target::Object(id)).collect());
+        self.set_last(made.iter().map(|(id, _)| Target::Object(*id)).collect());
+        if attacking {
+            self.agenda
+                .extend(made.into_iter().rev().map(|(id, _)| Task::JoinAttack(id)));
+        }
     }
 
     fn move_and_remember(&mut self, ids: Vec<ObjectId>, f: impl Fn(ObjectId) -> Move) {
@@ -739,8 +847,14 @@ impl Game {
         self.set_last(objs(new));
     }
 
-    /// Puts cards onto the battlefield without casting them.
-    pub(crate) fn put_onto_battlefield(&mut self, ids: Vec<ObjectId>, who: Option<PlayerId>, tapped: bool) {
+    /// Puts cards onto the battlefield without casting them. Returns what is
+    /// there now; some may still wait for a choice.
+    pub(crate) fn put_onto_battlefield(
+        &mut self,
+        ids: Vec<ObjectId>,
+        who: Option<PlayerId>,
+        tapped: bool,
+    ) -> Vec<ObjectId> {
         let mut moves = vec![];
         for id in ids {
             let o = &self.objects[&id];
@@ -781,7 +895,8 @@ impl Game {
             });
         }
         let new = self.move_objects(moves);
-        self.set_last(objs(new));
+        self.set_last(objs(new.clone()));
+        new.into_iter().flatten().collect()
     }
 
     /// For permanents that may enter as a copy: asks what to copy, and then
@@ -1105,7 +1220,9 @@ impl Game {
             }
             PickThen::Found { to, tapped } => {
                 match to {
-                    Zone::Battlefield => self.put_onto_battlefield(picked, Some(p.player), tapped),
+                    Zone::Battlefield => {
+                        self.put_onto_battlefield(picked, Some(p.player), tapped);
+                    }
                     Zone::Library => {
                         // "Shuffle and put that card on top."
                         let at = p.player.0 as usize;

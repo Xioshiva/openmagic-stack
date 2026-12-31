@@ -33,6 +33,8 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Reach | Keyword::Haste | Keyword::Prowess => 0.3,
             Keyword::Hexproof | Keyword::Shroud | Keyword::Ward(_) | Keyword::Protection(_) => 0.7,
             Keyword::Defender => -0.7 * p,
+            Keyword::Wither | Keyword::Toxic(_) => 0.7,
+            Keyword::Infect => 0.3 * p,
             Keyword::Flash | Keyword::Equip(_) | Keyword::Cycling(_) => 0.0,
         };
     }
@@ -383,7 +385,7 @@ impl<'a> Eval<'a> {
         match s {
             Sel::This => self.source.iter().map(|c| Target::Object(c.id)).collect(),
             Sel::Target(n) => self.targets.get(*n).cloned().unwrap_or_default(),
-            Sel::That | Sel::ThatPlayer | Sel::Last => vec![],
+            Sel::That | Sel::ThatPlayer | Sel::Last | Sel::TopCards { .. } => vec![],
             Sel::Host => self
                 .source
                 .and_then(|c| c.attached_to)
@@ -577,12 +579,14 @@ impl<'a> Eval<'a> {
             Effect::AddMana { .. } | Effect::RemoveCounters { .. } => 0.0,
             Effect::Counter(s) => self.counter(s, 1.0),
             Effect::CounterUnlessPays { what, .. } => self.counter(what, 0.5),
-            Effect::CreateToken { token, count: n, who } => {
+            Effect::CreateToken {
+                token, count: n, who, ..
+            } => {
                 let each = self.db.find(token).map_or(0.0, |t| self.card(self.db.card(t)));
                 let all = self.players(who).into_iter().map(|p| self.sign(p));
                 all.sum::<f32>() * each * count(n)
             }
-            Effect::CreateCopy { of, count: n, who } => {
+            Effect::CreateCopy { of, count: n, who, .. } => {
                 let each: f32 = self.cards(of).iter().map(|c| self.permanent(c)).sum();
                 let all = self.players(who).into_iter().map(|p| self.sign(p));
                 all.sum::<f32>() * each * count(n)
@@ -660,6 +664,21 @@ impl<'a> Eval<'a> {
             Effect::LoseGame(s) => self.players(s).into_iter().map(|p| -WIN * self.sign(p)).sum(),
             Effect::WinGame => WIN,
             Effect::Regenerate(_) => 0.3,
+            Effect::Cast { what, free } | Effect::MayPlay { what, free, .. } => match what {
+                Sel::TopCards { count: n, .. } => count(n) * if *free { 1.5 * CARD } else { 0.8 * CARD },
+                _ => 1.5,
+            },
+            Effect::CopySpell { count: n, .. } => 2.5 * count(n),
+            Effect::NewTargets(_) => 0.5,
+            // Its targets are not known yet, so nothing can be worked out.
+            Effect::WhenYouDo(_) => 1.5,
+            Effect::Poison { who, count: n } => {
+                let bad = |p: PlayerId| {
+                    let left = 10.0 - self.view.players[p.0 as usize].poison as f32;
+                    -self.sign(p) * if count(n) >= left { WIN } else { count(n) * 10.0 / left }
+                };
+                self.players(who).into_iter().map(bad).sum()
+            }
             Effect::PreventDamage { .. } | Effect::PreventAllCombatDamage => 0.3,
             Effect::ExtraTurn(s) => self.players(s).into_iter().map(|p| 6.0 * self.sign(p)).sum(),
             // Anything this bot has not heard of is probably meant to help.

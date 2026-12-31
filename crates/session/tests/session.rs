@@ -235,3 +235,30 @@ fn big_seeds_survive_javascript() {
     assert_eq!(serde_json::from_value::<Record>(v).unwrap().setup.seed, 7);
     let _: Deck = serde_json::from_value(json!({"main": [["Forest", 60]]})).unwrap();
 }
+
+/// Four players with commanders, two of whom give up at some point.
+#[test]
+fn a_commander_game_can_be_saved_and_replayed() {
+    let list = "Commander\n1 Sister Oriane, Lifekeeper\nDeck\n50 Forest\n48 Plains\n1 Timber Bear";
+    let seats = ["Ann", "Ben", "Cem", "Dee"].map(|n| seat(n, list)).to_vec();
+    let mut s = Session::start(rules_cards::starter_db(), &DeckRules::commander(), seats, 4).unwrap();
+    let u = ask(&mut s, P1, json!({"type": "look"}));
+    assert_eq!(
+        u["view"]["players"][3]["command"][0]["now"]["name"],
+        "Sister Oriane, Lifekeeper"
+    );
+    let mut rng = Rng::new(2);
+    for n in 0..3000 {
+        if n == 400 || n == 900 {
+            s.concede(PlayerId(1 + (n > 400) as u8)).unwrap();
+        }
+        if s.waiting_for().is_none() {
+            break;
+        }
+        step(&mut s, &mut rng);
+    }
+    assert!(s.game().players()[1].lost && s.game().commanders().iter().any(|c| c.casts > 0));
+    let text = serde_json::to_string(&s.record()).unwrap();
+    let again = Session::from_record(rules_cards::starter_db(), &serde_json::from_str(&text).unwrap()).unwrap();
+    assert_eq!(again.summary(), s.summary());
+}

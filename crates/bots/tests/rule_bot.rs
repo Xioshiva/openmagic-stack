@@ -26,6 +26,7 @@ const EXTRA: &str = r#"[
     {"activated": {"cost": [{"loyalty": 1}], "sorcery_speed": true, "do": {"effects": [{"damage": {"amount": 1, "to": "each_opponent"}}]}}},
     {"activated": {"cost": [{"loyalty": -2}], "sorcery_speed": true, "do": {
       "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}}}]},
+  {"name": "Ashen Duke", "cost": "{1}{R}{G}", "types": ["creature"], "supertypes": ["legendary"], "power": 4, "toughness": 3, "keywords": ["haste"]},
   {"name": "Big Kick", "cost": "{R}", "kicker": "{2}", "types": ["sorcery"], "spell": {
     "targets": [{"what": "any_target"}], "effects": [{"if": {"is": "kicked", "then": [{"damage": {"amount": 4, "to": {"target": 0}}}],
       "else": [{"damage": {"amount": 1, "to": {"target": 0}}}]}}]}}
@@ -219,6 +220,34 @@ fn plays_any_cards_to_the_end() {
         beaten += u32::from(random && result == Some(GameResult::Won(PlayerId(0))));
     }
     assert!(beaten >= 26, "only {beaten} of 30 random players beaten");
+}
+
+/// Four players with commanders. The bots cast theirs again when they die.
+#[test]
+fn plays_commander_with_four_players() {
+    let db = db();
+    let cards: Vec<&Arc<CardDef>> = db
+        .iter()
+        .map(|c| c.1)
+        .filter(|c| !c.token && c.name != "Free Pump")
+        .collect();
+    let mut casts = 0;
+    for seed in 0..6 {
+        let mut rng = Rng::new(seed);
+        let mut deck = || {
+            let mut d: Vec<(String, u32)> = vec![("Mountain".into(), 12), ("Forest".into(), 12)];
+            d.extend((0..36).map(|_| (cards[rng.below(cards.len())].name.clone(), 1)));
+            d
+        };
+        let decks = [deck(), deck(), deck(), deck()];
+        let commanders = vec![vec!["Ashen Duke".to_string()]; 4];
+        let mut g = Game::with_commanders(db.clone(), GameConfig::commander(), &decks, &commanders, seed).unwrap();
+        let mut bots = [bot(), bot(), bot(), bot()];
+        let result = play(&mut g, &mut bots, 40_000, |_, _| {});
+        assert!(result.is_some(), "seed {seed} did not end");
+        casts += g.commanders().iter().map(|c| c.casts).sum::<u32>();
+    }
+    assert!(casts > 6 * 4, "commanders were only cast {casts} times");
 }
 
 /// Bots written in Rust can sit behind a network, so views must survive JSON.

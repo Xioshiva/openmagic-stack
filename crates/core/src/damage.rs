@@ -184,7 +184,24 @@ impl Game {
             let source = self.look().chars(d.source).cloned();
             let has = |k: Keyword| source.as_ref().is_some_and(|c| c.has(&k));
             match d.target {
-                Target::Player(p) => self.players[p.0 as usize].life -= d.amount as i32,
+                Target::Player(p) => {
+                    if has(Keyword::Infect) {
+                        self.poison(p, d.amount);
+                    } else {
+                        self.players[p.0 as usize].life -= d.amount as i32;
+                    }
+                    if d.combat {
+                        let toxic = source.iter().flat_map(|c| &c.keywords).map(|k| match k {
+                            Keyword::Toxic(n) => *n,
+                            _ => 0,
+                        });
+                        self.poison(p, toxic.sum());
+                        let commander = self.look().object(d.source).and_then(|o| o.commander);
+                        if let Some(c) = commander {
+                            self.commanders[c as usize].damage[p.0 as usize] += d.amount;
+                        }
+                    }
+                }
                 Target::Object(o) => {
                     let (creature, walker) = {
                         let c = &self.cache[&o];
@@ -193,7 +210,10 @@ impl Game {
                     if walker {
                         self.remove_counters(o, counters::LOYALTY, d.amount);
                     }
-                    if creature {
+                    if creature && (has(Keyword::Wither) || has(Keyword::Infect)) {
+                        self.put_counters(o, counters::MINUS_ONE, d.amount);
+                        self.objects.get_mut(&o).unwrap().deathtouched |= has(Keyword::Deathtouch);
+                    } else if creature {
                         let obj = self.objects.get_mut(&o).unwrap();
                         obj.damage += d.amount;
                         obj.deathtouched |= has(Keyword::Deathtouch);
@@ -209,7 +229,9 @@ impl Game {
                 amount: d.amount,
                 combat: d.combat,
             });
-            if let Target::Player(player) = d.target {
+            let look = self.look();
+            let infect = look.chars(d.source).is_some_and(|c| c.has(&Keyword::Infect));
+            if let (Target::Player(player), false) = (d.target, infect) {
                 self.emit(Event::LifeLost {
                     player,
                     amount: d.amount,

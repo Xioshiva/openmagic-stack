@@ -21,8 +21,12 @@ Left out limits do not apply. `max_copies` counts main deck and sideboard
 together and does not apply to basic lands. For anything else, implement the
 `Format` trait.
 
-Built in: `sixty_card` (at least 60 cards, sideboard up to 15, up to four copies)
-and `open` (any known cards, for tests).
+With `"commander": true` every deck needs a legendary creature as its commander,
+which counts for `min_main` and `max_main`, and all cards must fit its colours.
+
+Built in: `sixty_card` (at least 60 cards, sideboard up to 15, up to four copies),
+`commander` (two to six players, 100 cards with the commander, one copy of each, 40
+life) and `open` (any known cards, for tests).
 
 `Deck` also reads and writes text lists:
 
@@ -32,4 +36,15 @@ and `open` (any known cards, for tests).
 
 Sideboard
 2 Ember Bolt
+```
+
+A commander stands before the other cards:
+
+```
+Commander
+1 Sister Oriane, Lifekeeper
+
+Deck
+50 Forest
+...
 ```

@@ -59,6 +59,9 @@ To divide damage while casting, add `"divide": 3` to the target and use the effe
 - `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent
 - `{"change_damage": {"from": FILTER, "to": "opponent", "times": 2, "plus": 0}}`
 - `{"exile_instead_of_dying": FILTER}`, `{"change_cost": {"spells": FILTER, "by": -1}}`
+- `{"attack_cost": {"cost": "{2}", "planeswalkers": false}}`: what others pay per creature that attacks you
+- `{"change_tokens": {"times": 2, "plus": 0}}`, `{"change_life_gain": {"who": "you", "times": 2}}`,
+  `{"change_counters": {"on": FILTER, "kind": "+1/+1", "plus": 1}}`: more than an effect says
 
 ## Building blocks
 
@@ -68,14 +71,21 @@ To divide damage while casting, add `"divide": 3` to the target and use the effe
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
   `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`,
-  `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`.
+  `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`, `{"top_cards": {"count": 2}}`.
 - **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"times": [2, "x"]}` ...
 - **Modifications**: `{"add_pt": [1, 1]}`, `{"set_pt": [0, 1]}`, `{"add_keyword": "flying"}`,
-  `"lose_all_abilities"`, `"gain_control"`, `{"rule": "cant_block"}` ...
+  `"lose_all_abilities"`, `"gain_control"`, `{"rule": "cant_block"}`, `{"block_more": 1}`, `{"blocked_only_by": FILTER}` ...
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`
   happens once and remembers this effect's targets and `"last"`.
+
+- **Playing cards**: `{"cast": {"what": SELECTOR, "free": true}}` offers cards right now;
+  `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while.
+- **Copies on the stack**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true}}`,
+  `{"new_targets": {"target": 0}}`.
+- **"When you do"**: `{"when_you_do": BODY}` puts an ability with its own targets on the stack afterwards.
+  Its targets are numbered from 0 again. Usually it stands at the end of a `may`.
 
 `"host"` is the permanent that an Aura or Equipment is attached to.
 

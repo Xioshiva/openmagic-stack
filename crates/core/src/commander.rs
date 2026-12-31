@@ -1,0 +1,111 @@
+//! Commanders (rule 903): the command zone, the extra cost and their damage.
+
+use crate::card::*;
+use crate::decision::*;
+use crate::effects::EffectCtx;
+use crate::game::*;
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+
+/// A commander is a card and stays one, whatever object it is at the moment
+/// (rule 903.3).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Commander {
+    pub card: CardId,
+    pub owner: PlayerId,
+    /// What it is now. Changes whenever it moves.
+    pub object: ObjectId,
+    /// How often it was cast from the command zone.
+    pub casts: u32,
+    /// Combat damage it dealt to each player so far.
+    pub damage: Vec<u32>,
+    /// The object its owner was last asked about.
+    asked: Option<ObjectId>,
+}
+
+impl Game {
+    pub(crate) fn add_commander(&mut self, owner: PlayerId, name: &str, players: usize) -> Result<(), String> {
+        let card = self.db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?;
+        if self.db.card(card).token {
+            return Err(format!("{name} is a token and cannot be a commander"));
+        }
+        let object = self.new_object(card, owner, Zone::Command);
+        self.objects.get_mut(&object).unwrap().commander = Some(self.commanders.len() as u8);
+        self.players[owner.0 as usize].command.push(object);
+        self.commanders.push(Commander {
+            card,
+            owner,
+            object,
+            casts: 0,
+            damage: vec![0; players],
+            asked: None,
+        });
+        Ok(())
+    }
+
+    /// Generic mana to pay on top: {2} for each earlier time it was cast from
+    /// the command zone (rule 903.8).
+    pub(crate) fn commander_tax(&self, id: ObjectId) -> u32 {
+        let c = self.objects.get(&id).and_then(|o| o.commander);
+        c.map_or(0, |c| 2 * self.commanders[c as usize].casts)
+    }
+
+    /// Whether one commander has dealt this player too much combat damage.
+    pub(crate) fn too_much_commander_damage(&self, p: PlayerId) -> bool {
+        let most = self.commanders.iter().map(|c| c.damage[p.0 as usize]).max();
+        most.is_some_and(|n| n >= self.config.commander_damage)
+    }
+
+    /// Rule 903.9a: commanders that have just been put into a graveyard or
+    /// exile. Their owners are asked once.
+    pub(crate) fn commanders_to_save(&mut self) -> Vec<Task> {
+        let mut out = vec![];
+        for c in &mut self.commanders {
+            let Some(o) = self.objects.get(&c.object) else { continue };
+            if matches!(o.zone, Zone::Graveyard | Zone::Exile) && c.asked != Some(o.id) {
+                c.asked = Some(o.id);
+                out.push(Task::CommandZone {
+                    object: o.id,
+                    to: o.zone,
+                    instead: false,
+                });
+            }
+        }
+        out
+    }
+
+    /// Rule 903.9b: a commander that this effect would put into a hand or
+    /// library, if its owner has not been asked yet.
+    pub(crate) fn commander_about_to_move(&self, e: &Effect, ctx: &EffectCtx) -> Option<(ObjectId, Zone)> {
+        if self.commanders.is_empty() {
+            return None;
+        }
+        let (what, to) = match e {
+            Effect::ReturnToHand(s) => (s, Zone::Hand),
+            Effect::PutOnLibrary { what, .. } | Effect::ShuffleIntoLibrary(what) => (what, Zone::Library),
+            _ => return None,
+        };
+        let moving = self.live(what, ctx).into_iter().find(|id| {
+            let o = &self.objects[id];
+            o.commander.is_some() && o.zone != to && !self.diverted.iter().any(|(d, _)| d == id)
+        });
+        moving.map(|id| (id, to))
+    }
+
+    pub(crate) fn command_zone(&mut self, object: ObjectId, to: Zone, instead: bool, answer: Option<Choice>) {
+        let Some(o) = self.objects.get(&object) else { return };
+        match answer {
+            None => self.ask(
+                o.owner,
+                DecisionKind::CommandZone { object, to },
+                vec![Choice::Yes, Choice::No],
+                Task::CommandZone { object, to, instead },
+            ),
+            Some(c) if instead => self.diverted.push((object, c == Choice::Yes)),
+            Some(Choice::Yes) => {
+                self.move_objects(vec![Move::new(object, Zone::Command)]);
+            }
+            Some(_) => {}
+        }
+    }
+}

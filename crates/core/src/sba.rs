@@ -11,16 +11,25 @@ use std::collections::BTreeMap;
 impl Game {
     /// Performs everything that applies right now as one event. `None` means
     /// nothing did. The list holds choices players still have to make.
-    pub(crate) fn state_based_actions(&mut self) -> Option<Vec<Pick>> {
+    pub(crate) fn state_based_actions(&mut self) -> Option<Vec<Task>> {
         self.refresh();
         let mut losers = vec![];
+        let slain: Vec<bool> = self
+            .players
+            .iter()
+            .map(|p| self.too_much_commander_damage(p.id))
+            .collect();
         for p in self.players.iter_mut().filter(|p| !p.lost) {
-            let reason = if p.life <= 0 {
+            let reason = if p.leaving {
+                Some(LossReason::Conceded)
+            } else if p.life <= 0 {
                 Some(LossReason::Life)
             } else if p.drew_from_empty {
                 Some(LossReason::EmptyLibrary)
             } else if p.poison >= self.config.poison_to_lose {
                 Some(LossReason::Poison)
+            } else if slain[p.id.0 as usize] {
+                Some(LossReason::CommanderDamage)
             } else {
                 None
             };
@@ -87,20 +96,21 @@ impl Game {
             o.deathtouched = false;
         }
 
-        let picks: Vec<Pick> = legends
+        let mut picks: Vec<Task> = legends
             .into_iter()
             .filter(|(_, ids)| ids.len() > 1)
             .map(|((p, _), ids)| {
-                Pick::new(
+                Task::Pick(Pick::new(
                     p,
                     DecisionKind::KeepLegend,
                     ids.clone(),
                     1,
                     1,
                     PickThen::KeepLegend(ids),
-                )
+                ))
             })
             .collect();
+        picks.extend(self.commanders_to_save());
         if losers.is_empty()
             && gone.is_empty()
             && destroyed.is_empty()
@@ -125,6 +135,7 @@ impl Game {
         self.move_objects(gone.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
         if !losers.is_empty() {
             self.lose(&losers);
+            picks.retain(|t| !matches!(t, Task::Pick(p) if self.player(p.player).lost));
         }
         Some(picks)
     }

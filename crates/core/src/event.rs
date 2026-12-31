@@ -64,6 +64,12 @@ pub enum Event {
         card: CardId,
         targets: Vec<Target>,
     },
+    /// A copy of a spell or ability was put on the stack. It was not cast.
+    StackCopied {
+        player: PlayerId,
+        item: ObjectId,
+        of: ObjectId,
+    },
     /// Casting or activating was taken back; reread the view.
     ActionTakenBack {
         player: PlayerId,
@@ -124,6 +130,10 @@ pub enum Event {
         player: PlayerId,
         amount: u32,
     },
+    PoisonAdded {
+        player: PlayerId,
+        amount: u32,
+    },
     CountersAdded {
         object: ObjectId,
         kind: String,
@@ -164,6 +174,8 @@ pub enum LossReason {
     Life,
     EmptyLibrary,
     Poison,
+    /// Combat damage from one commander (rule 903.10a).
+    CommanderDamage,
     Conceded,
     /// A spell or ability said so.
     Effect,

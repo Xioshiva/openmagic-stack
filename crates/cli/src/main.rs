@@ -6,10 +6,9 @@ mod report;
 mod seat;
 
 use rules_core::*;
+use rules_formats::Deck;
 use seat::{bot, run, Seat};
 use std::time::Instant;
-
-pub type Deck = Vec<(String, u32)>;
 
 const HELP: &str = "\
 rules-cli                    watch two bots play one game
@@ -20,17 +19,22 @@ rules-cli GAMES              short report: rules and random bots, for testing
 Options
   --a BOT, --b BOT    the bots; --b is your opponent in `play`
   --deck NAME         deck of the first player (you, in `play`)
-  --against NAME      deck of the second player
+  --against NAME      deck of the second player, and of all others
+  --players NUMBER    two to six players for `play` and watching
   --seed NUMBER       same seed, same game
   --json              print the selfplay report as JSON
 
-NAME   red-green, white-black-blue, or a text file with lines such as `4 Ember Bolt`
+NAME   red-green, white-black-blue, or a text file with lines such as `4 Ember Bolt`.
+       A line `Commander` with `1 NAME` below it makes it a Commander game.
 BOT    rules, random, or cmd:PROGRAM for your own bot in any language (docs/BOTS.md)
 ";
 
 /// The decks that come with the program.
 pub fn decks() -> Vec<(&'static str, Deck)> {
-    let deck = |cards: &[(&str, u32)]| cards.iter().map(|(n, c)| (n.to_string(), *c)).collect();
+    let deck = |cards: &[(&str, u32)]| Deck {
+        main: cards.iter().map(|(n, c)| (n.to_string(), *c)).collect(),
+        ..Deck::default()
+    };
     vec![
         (
             "red-green",
@@ -75,6 +79,7 @@ struct Options {
     deck: String,
     against: String,
     seed: Option<u64>,
+    players: usize,
     json: bool,
     words: Vec<String>,
 }
@@ -86,6 +91,7 @@ fn options() -> Result<Options, String> {
         deck: "red-green".into(),
         against: "white-black-blue".into(),
         seed: None,
+        players: 2,
         json: false,
         words: vec![],
     };
@@ -98,6 +104,10 @@ fn options() -> Result<Options, String> {
             "--deck" => o.deck = value()?,
             "--against" => o.against = value()?,
             "--seed" => o.seed = Some(value()?.parse().map_err(|_| "--seed needs a number")?),
+            "--players" => match value()?.parse() {
+                Ok(n @ 2..=6) => o.players = n,
+                _ => return Err("--players needs a number from 2 to 6".into()),
+            },
             "--json" => o.json = true,
             x if x.starts_with("--") && x != "--help" => return Err(format!("unknown option {x}, see --help")),
             _ => o.words.push(arg),
@@ -115,9 +125,7 @@ fn find_deck(name: &str) -> Result<Deck, String> {
     }
     let text = std::fs::read_to_string(name)
         .map_err(|_| format!("no deck or file {name:?}, the decks are: {}", names.join(", ")))?;
-    text.parse::<rules_formats::Deck>()
-        .map(|d| d.main)
-        .map_err(|e| format!("{name}: {e}"))
+    text.parse().map_err(|e| format!("{name}: {e}"))
 }
 
 fn one_game(o: &Options, person: bool) -> Result<(), String> {
@@ -126,14 +134,25 @@ fn one_game(o: &Options, person: bool) -> Result<(), String> {
     let fresh = clock.map_or(0, |t| t.subsec_nanos() as u64);
     let seed = o.seed.unwrap_or(fresh);
     println!("Seed {seed}");
-    let decks = [find_deck(&o.deck)?, find_deck(&o.against)?];
-    let mut game = Game::new(db.clone(), GameConfig::default(), &decks, seed)?;
+    let mut decks = vec![find_deck(&o.deck)?];
+    decks.resize(o.players, find_deck(&o.against)?);
+    let commanders: Vec<_> = decks.iter().map(|d| d.commanders.clone()).collect();
+    let config = if commanders.iter().any(|c| !c.is_empty()) {
+        GameConfig::commander()
+    } else {
+        GameConfig::default()
+    };
+    let cards: Vec<_> = decks.into_iter().map(|d| d.main).collect();
+    let mut game = Game::with_commanders(db.clone(), config, &cards, &commanders, seed)?;
     let first = if person {
         Seat::Person(Default::default())
     } else {
         bot(&o.a, &db, seed)?
     };
-    let mut seats = [first, bot(&o.b, &db, seed + 1)?];
+    let mut seats = vec![first];
+    for i in 1..o.players as u64 {
+        seats.push(bot(&o.b, &db, seed + i)?);
+    }
     let result = run(&mut game, &mut seats, 200_000, |g, events| {
         // The opening hands are not worth a line per card.
         let events = events

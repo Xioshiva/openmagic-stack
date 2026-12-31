@@ -9,32 +9,44 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Casting and activating with modes, kicker, X, targets, additional costs and flashback (601, 602), taking back an unfinished action (734.1)
 - Mana abilities (605), hybrid costs, cost increases and reductions
 - Resolving, illegal targets, last known information (608)
-- Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510)
-- Triggered abilities, APNAP order, intervening "if", looking back in time, delayed triggers (603)
+- Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510),
+  costs to attack (508.1d), creatures that enter attacking (508.4), blocking several attackers (509.1, 510.1d)
+- Casting for free or from exile, casting while something else resolves (107.3b, 118.6a, 608.2g)
+- Copies of spells and abilities on the stack, new targets (707.10, 115.7)
+- Triggered abilities, APNAP order, intervening "if", looking back in time, delayed triggers,
+  "when you do" (603)
 - Dividing damage among targets (601.2d)
 - Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1)
+- More tokens, counters or life than an effect says (614)
+- Commander (903): command zone, extra cost, colour identity, commander damage, going back to the command zone
+- More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy and tokens that are copies (707.2, 707.5)
 - Layers 2 and 4 to 7 with timestamps and dependency (613)
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule
 - Keywords: deathtouch, defender, double strike, equip, first strike, flash, flashback, flying, haste, hexproof,
-  indestructible, kicker, lifelink, menace, protection, prowess, reach, shroud, trample, vigilance, ward, cycling
+  indestructible, infect, kicker, lifelink, menace, protection, prowess, reach, shroud, toxic, trample, vigilance, ward,
+  wither, cycling
 
 ## Works in a simplified way
 
-- Attack requirements: "must attack" is enforced per creature; costs to attack do not exist yet (508.1d)
+- Attack requirements: "must attack" is enforced per creature, not for the largest possible number (508.1d)
+- Effects that change how many tokens, counters or how much life apply in the order that is best for the
+  affected player, without asking (616.1)
+- A commander that would be drawn, found in a library or picked from a graveyard for the hand gets there without
+  the offer to put it into the command zone instead (903.9b)
+- One commander per deck: no partners or backgrounds (702.124)
 - When a pool holds several kinds of mana, the engine picks which one pays generic costs
 - Several players discarding or sacrificing at once do so one after the other in APNAP order (101.4)
-- Other replacement effects exist only as entering tapped, with counters or as a copy, and exile instead of dying
+- Other replacement effects exist only as the ones above, entering tapped, with counters or as a copy, and exile instead of dying
 - When several sources hit at once, prevention shields stop damage in a fixed order (615.7)
 - Tokens stop existing as they leave the battlefield instead of at the next check (704.5d); triggers still see them
 - An endless loop without any choice is a draw. Loops that contain choices are not detected (733)
 
 ## Not there yet
 
-- Copying spells, permanents that become copies later, text changes (layer 3), face-down cards (708)
-- Reflexive triggers (603.12), replacement of draws, life gain, tokens and counters (614)
+- Permanents that become copies later, text changes (layer 3), face-down cards (708)
+- Replacement of draws (614), abilities that work from the command zone
 - Alternative costs other than flashback, Phyrexian mana, snow mana
 - Double-faced cards, Sagas, Adventures, battles and other special layouts (709 to 723)
-- Phasing, infect, wither, toxic
-- Commander (903) and leaving a multiplayer game in the middle of a decision (800.4)
+- Phasing, teams and limited range of influence (801, 805 to 811)

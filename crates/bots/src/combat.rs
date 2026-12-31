@@ -235,6 +235,11 @@ pub fn can_block(e: &Eval, blocker: ObjectId, attacker: ObjectId) -> bool {
         && !b.now.restricted(Restriction::CantBlock)
         && !a.now.restricted(Restriction::CantBeBlocked)
         && (!a.now.has(&Keyword::Flying) || b.now.has(&Keyword::Flying) || b.now.has(&Keyword::Reach))
+        && (a.now.blocked_only_by.iter()).all(|f| {
+            let mut e = e.with_source(Some(a));
+            e.you = a.now.controller;
+            e.matches(b, f)
+        })
         && !e.protected(a, b)
 }
 
