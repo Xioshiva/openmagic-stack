@@ -1037,6 +1037,18 @@ fn exile_zone() -> Zone {
     Zone::Exile
 }
 
+/// How a permanent enters: tapped, or with counters on it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EntersWith {
+    #[serde(default)]
+    pub tapped: bool,
+    #[serde(default)]
+    pub counters: Vec<(String, Value)>,
+    #[serde(default, rename = "if")]
+    pub condition: Option<Condition>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Ability {
@@ -1044,14 +1056,7 @@ pub enum Ability {
     Triggered(Box<Triggered>),
     Static(Static),
     /// This permanent enters tapped, or with counters on it.
-    EntersWith {
-        #[serde(default)]
-        tapped: bool,
-        #[serde(default)]
-        counters: Vec<(String, Value)>,
-        #[serde(default, rename = "if")]
-        condition: Option<Condition>,
-    },
+    EntersWith(EntersWith),
     /// These effects happen before it enters: "as this enters, choose a colour".
     /// See [`Effect::Enter`].
     AsEnters(Vec<Effect>),
@@ -1556,7 +1561,7 @@ impl Ability {
     }
     /// Whether it says how something enters.
     pub(crate) fn about_entering(&self) -> bool {
-        matches!(self, Ability::EntersWith { .. })
+        matches!(self, Ability::EntersWith(_))
     }
 }
 
@@ -1994,6 +1999,9 @@ pub enum Modification {
     CrewPower(i32),
     /// The same for Mounts that it saddles.
     SaddlePower(i32),
+    /// "Creatures you control enter tapped" or with more counters. This is not
+    /// an ability that they have (rule 614.12).
+    EntersWith(Box<EntersWith>),
     /// A word that [`Filter::Marked`] finds: "saddled", "monstrous"...
     Mark(String),
 }

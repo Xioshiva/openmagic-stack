@@ -611,7 +611,7 @@ fn a_card_that_helps_from_the_graveyard_returns() {
         creature("Ghost", 5, 5),
         json!({"abilities": [{"in": {"zone": "graveyard", "ability": {"static": {
             "affects": {"all": [{"type": "creature"}, {"controller": "you"}]},
-            "gives": [{"add_ability": {"enters_with": {"counters": [["+1/+1", 1]]}}}]}}}}]}),
+            "gives": [{"enters_with": {"counters": [["+1/+1", 1]]}}]}}}}]}),
     );
     let rise = instant(
         "Rise",

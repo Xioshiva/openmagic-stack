@@ -206,7 +206,8 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
   `blocks_one` and `blocked_by`, which happen for each creature.
   See [Triggers](#triggers) for the rest.
 - `{"static": {"affects": FILTER, "gives": [MODIFICATION], "if": CONDITION}}`
-- `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`
+- `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`: how this enters. "Creatures your opponents control
+  enter tapped" is a modification with the same name, `{"static": {"affects": FILTER, "gives": [{"enters_with": ...}]}}`
 - `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent. In full:
   `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION]}}`
 - `{"as_turned_face_up": [EFFECTS]}`: see [Face-down cards](#face-down-cards)

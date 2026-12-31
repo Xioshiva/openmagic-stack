@@ -31,6 +31,7 @@ Some files mix two or more rules on purpose:
 - `solver.rs`: which spells can be paid for, compared with trying out everything on random boards
 - `pools.rs`: mana that asks other lands or that has rules of its own, with copies, ward and kicker
 - `guarded.rs`: shield, stun and finality counters, exile instead of the graveyard, staying tapped
+- `outside.rs`: cards from outside the game with copies, exile, commanders and players who leave
 - `crowns.rs`: the monarch, dungeons, the Ring, rad counters, the city's blessing and speed, when players leave,
   creatures change control and abilities are countered. Also random games with all of it
 - `nights.rs`: day and night with copies, lost abilities, face-down cards, extra and skipped turns
@@ -41,6 +42,7 @@ Some files mix two or more rules on purpose:
 - `targets_more.rs`: targets that belong together, with copies, stolen creatures and hexproof
 - `results.rs`: what an effect did, for the effects after it ("destroyed this way"), and choices of several players at once
 - `each_of_them.rs`: one effect that is not the same for each player, and offers nobody can take
+- `wordings.rs`: what a sentence is about and for how long, found by comparing real cards with their definitions
 - `bans.rs`: rules for players, emblems, cards held in exile and extra phases
 - `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
 - `prices_more.rs`: changed costs with hybrid mana, X, extra costs, free spells, convoke, morph, foretell, modes and

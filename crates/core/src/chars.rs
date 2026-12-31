@@ -51,6 +51,9 @@ pub struct Characteristics {
     pub crew_power: i32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub saddle_power: i32,
+    /// What others say about how it enters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) enters: Vec<EntersWith>,
     /// Words such as "saddled" and "monstrous".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marks: BTreeSet<String>,
@@ -103,6 +106,7 @@ impl Characteristics {
             combat: vec![],
             crew_power: 0,
             saddle_power: 0,
+            enters: vec![],
             marks: BTreeSet::new(),
         };
         let kws: Vec<_> = c.keywords.iter().flat_map(keyword_abilities).collect();

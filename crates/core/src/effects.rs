@@ -332,6 +332,7 @@ impl Look<'_> {
                             _ => Some(o.owner),
                         };
                         o.zone == *zone
+                            && (*zone != Zone::Outside || g.may_come_in(o))
                             && whose.is_some_and(|p| players.contains(&p))
                             && self.matches(o.id, filter, ctx.pov())
                     })
@@ -1752,7 +1753,8 @@ impl Game {
             Modification::Rule(_)
             | Modification::BlockMore(_)
             | Modification::BlockedOnlyBy(_)
-            | Modification::BlocksOnly(_) => true,
+            | Modification::BlocksOnly(_)
+            | Modification::EntersWith(_) => true,
             Modification::Combat(rule) => *rule != CombatRule::Goaded,
             _ => false,
         };

@@ -1950,15 +1950,16 @@ impl Game {
         if base.is_a("Saga") {
             self.add_counters(id, counters::LORE, 1, you); // Rule 715.3a.
         }
-        for a in &base.abilities {
-            let Ability::EntersWith {
+        let own = base.abilities.iter().filter_map(|a| match &**a {
+            Ability::EntersWith(how) => Some(how),
+            _ => None,
+        });
+        for how in own.chain(&base.enters) {
+            let EntersWith {
                 tapped,
                 counters,
                 condition,
-            } = &**a
-            else {
-                continue;
-            };
+            } = how;
             let look = self.look();
             if condition.as_ref().is_some_and(|c| !look.condition(c, &ctx)) {
                 continue;
@@ -1978,7 +1979,9 @@ impl Game {
 
     /// Whether something gives others an ability about how they enter.
     fn gives_ways_to_enter(&self) -> bool {
-        let gives = |m: &Modification| crate::layers::granted(m).iter().any(|a| a.about_entering());
+        let gives = |m: &Modification| {
+            matches!(m, Modification::EntersWith(_)) || crate::layers::granted(m).iter().any(|a| a.about_entering())
+        };
         self.all_gives().any(gives)
     }
 

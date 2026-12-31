@@ -6,6 +6,7 @@ use crate::effects::EffectCtx;
 use crate::game::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// A commander is a card and stays one, whatever object it is at the moment
 /// (rule 903.3).
@@ -24,6 +25,27 @@ pub struct Commander {
 }
 
 impl Game {
+    /// Whether a card from outside the game fits the commanders of its owner and
+    /// has another name than the cards that they have in the game, which are
+    /// those of the deck (rule 903.11a).
+    pub(crate) fn may_come_in(&self, o: &Object) -> bool {
+        let mut colors = BTreeSet::new();
+        let own = self.commanders.iter().filter(|c| c.owner == o.owner);
+        let mut any = false;
+        for c in own {
+            any = true;
+            colors.extend(self.db.card(c.card).color_identity());
+        }
+        let card = self.db.card(o.card);
+        let inside = |x: &&Object| x.owner == o.owner && !x.token && x.zone != Zone::Outside;
+        !any || card.color_identity().is_subset(&colors)
+            && !self
+                .objects
+                .values()
+                .filter(inside)
+                .any(|x| self.db.card(x.card).name == card.name)
+    }
+
     pub(crate) fn add_commander(&mut self, owner: PlayerId, name: &str, players: usize) -> Result<(), String> {
         let card = self.db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?;
         if self.db.card(card).token {

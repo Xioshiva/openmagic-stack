@@ -15,3 +15,4 @@ mod searching;
 #[path = "../../../core/tests/rules/table.rs"]
 mod table;
 mod waiting;
+mod wordings;

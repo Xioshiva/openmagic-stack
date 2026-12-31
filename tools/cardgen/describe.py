@@ -386,6 +386,8 @@ class Say:
                 out.append(f"can only block {noun(v)}")
             elif k == "combat":
                 out.append(self.duty(v))
+            elif k == "enters_with":
+                out.append(ability({k: v}))
             elif k in ("crew_power", "saddle_power"):
                 out.append(f"has {v} more power when it {k[:-6]}s")
             elif k == "set_colors":
