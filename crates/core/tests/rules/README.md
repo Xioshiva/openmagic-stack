@@ -104,6 +104,16 @@ Some files mix two or more rules on purpose:
 - `levels_more.rs`: Classes, level up, Spacecraft and Cases with copies, counters, lost abilities and other sizes
 - `once_each.rs`: modes that were not chosen yet, abilities that wait for something to be true, one more step
 - `happenings.rs`: what a spell or ability causes, attaching, damage at once, the first card of a draw step
+- `mastery_more.rs`: controlling another player with ended turns, copies, costs, commanders and choices of several players
+- `rescue_more.rs`: what saves a permanent, with board wipes, combat, deathtouch, thieves, and who chooses first
+- `helping_more.rs`: assist, epic, paradigm and copies of cards in exile, with copies, countering, taxes and bans
+- `companions_more.rs`: companions with wishes, controlled players, taxes and players who leave
+- `voting_more.rs`: votes with copies, controlled players, sources that are gone and extra votes for permanents
+- `gifts_more.rs`: gifts with copies, other ways to cast, targets that are gone and players who left
+- `opening_more.rs`: cards that do something from the opening hand, with mulligans, the legend rule and triggers
+- `mana_spent_more.rs`: mana that does something once it is spent, and mana that stays, with more mana than usual,
+  countered spells, morph and steps that end early
+- `others_choose_more.rs`: what other players choose, with new targets, ward, controlled players and phasing
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in
