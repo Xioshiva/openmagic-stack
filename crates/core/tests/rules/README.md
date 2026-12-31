@@ -26,6 +26,8 @@ Some files mix two or more rules on purpose:
 - `becoming.rs`: permanents that become something else, in combat, attached or entering
 - `shapes.rs`: permanents that become copies for a while
 - `secrets.rs`: face-down cards with copies, layers, combat, commanders and other zones
+- `solver.rs`: which spells can be paid for, compared with trying out everything on random boards
+- `pools.rs`: mana that asks other lands or that has rules of its own, with copies, ward and kicker
 - `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
