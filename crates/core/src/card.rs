@@ -392,6 +392,9 @@ pub enum Filter {
     Blocking,
     Controller(Who),
     Owner(Who),
+    /// One of these players controls it: "target creature that player controls".
+    ControlledBy(Box<Sel>),
+    OwnedBy(Box<Sel>),
     PowerAtLeast(Box<Value>),
     PowerAtMost(Box<Value>),
     ToughnessAtMost(Box<Value>),
@@ -1134,6 +1137,7 @@ pub enum Restriction {
     MustAttack,
     DoesntUntap,
     CantBeCountered,
+    CantBeRegenerated,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]

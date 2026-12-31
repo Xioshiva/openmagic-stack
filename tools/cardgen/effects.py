@@ -2,498 +2,13 @@
 import json
 import re
 
-from words import (COLORS, KEYWORDS, SUBTYPES, TYPES, Unsupported, all_of, any_of, exact_noun, noun_phrase, number,
-                   type_filter, word_filter)
-
-N = r"(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fifteen|twenty|\d+)"
-KW = "|".join(sorted(KEYWORDS, key=len, reverse=True))
-PT = r"([+-](?:\d+|x))/([+-](?:\d+|x))"
-# Counters that come with rules of their own, which the engine does not have.
-RULE_COUNTERS = set("stun shield finality loyalty defense lore level time rad".split()) | set(KEYWORDS)
-MANA = r"(?:\{[^{}]+\})+"
-
-ORDINARY_TOKENS = {
-    "treasure": {"name": "Treasure", "types": ["artifact"], "subtypes": ["Treasure"], "colors": [], "abilities": [
-        {"activated": {"cost": ["tap", "sacrifice_this"],
-                       "do": {"effects": [{"add_mana": {"mana": ["{W}", "{U}", "{B}", "{R}", "{G}"]}}]}}}]},
-    "food": {"name": "Food", "types": ["artifact"], "subtypes": ["Food"], "colors": [], "abilities": [
-        {"activated": {"cost": [{"mana": "{2}"}, "tap", "sacrifice_this"],
-                       "do": {"effects": [{"gain_life": {"amount": 3}}]}}}]},
-    "clue": {"name": "Clue", "types": ["artifact"], "subtypes": ["Clue"], "colors": [], "abilities": [
-        {"activated": {"cost": [{"mana": "{2}"}, "sacrifice_this"], "do": {"effects": [{"draw": {}}]}}}]},
-    "gold": {"name": "Gold", "types": ["artifact"], "subtypes": ["Gold"], "colors": [], "abilities": [
-        {"activated": {"cost": ["sacrifice_this"],
-                       "do": {"effects": [{"add_mana": {"mana": ["{W}", "{U}", "{B}", "{R}", "{G}"]}}]}}}]},
-    "blood": {"name": "Blood", "types": ["artifact"], "subtypes": ["Blood"], "colors": [], "abilities": [
-        {"activated": {"cost": [{"mana": "{1}"}, "tap", {"discard": {}}, "sacrifice_this"],
-                       "do": {"effects": [{"draw": {}}]}}}]},
-    "map": None, "powerstone": None, "junk": None, "lander": None,
-}
-
-
-class Tokens:
-    """Every token definition that some card needs."""
-
-    def __init__(self):
-        self.defs = {}
-
-    def add(self, d):
-        d = {k: v for k, v in d.items() if v is not None}
-        d["token"] = True
-        key = d["name"]
-        if key.lower() not in ORDINARY_TOKENS:
-            pt = f" {d['power']}/{d['toughness']}" if "power" in d else ""
-            col = " " + ("".join(d["colors"]) or "C")
-            kw = "".join(" " + (k if isinstance(k, str) else "-".join(map(str, *k.items()))) for k in d.get("keywords", []))
-            extra = "" if d["types"] == ["creature"] else " " + " ".join(d["types"])
-            subs = "" if d["name"] == " ".join(d.get("subtypes", [])) else " " + " ".join(d.get("subtypes", []))
-            sup = "".join(" " + s for s in d.get("supertypes", []))
-            key = d["name"] + pt + col + sup + extra + subs + kw
-            if d.get("abilities"):
-                n = 1
-                while f"{key} #{n}" in self.defs and self.defs[f"{key} #{n}"]["abilities"] != d["abilities"]:
-                    n += 1
-                key = f"{key} #{n}"
-        d = {"id": key, **d}
-        self.defs[key] = d
-        return key
-
-
-class Ctx:
-    """What earlier words of the same ability have introduced."""
-
-    def __init__(self, tokens, it=None, they=None, spell=False, amount=False, instants=False, about_spell=False, pair=None):
-        self.pair = pair      # the other creature of "~ blocks a creature"; "it" is not clear then
-        self.targets = []
-        self.tokens = tokens
-        self.it = it          # what "it" means
-        self.they = they      # what "that player" means
-        self.spell = spell
-        self.amount = amount  # whether "that much" means something
-        self.x = None         # "where X is ..."
-        self.has_x = False
-        self.moved = None     # `it` was moved by the previous effect, so it is `last` now
-        self.last = None      # what `last` holds: "tokens", "moved" ...
-        self.instants = instants  # "that spell" is an instant or sorcery
-        self.about_spell = about_spell  # `that` is a spell on the stack
-        self.paid = False     # a sacrifice was part of the cost
-        self.group = False
-        self.branch = False   # inside "if ..., ..."
-
-    def target(self, kind, lo=1, hi=1, another=False, divide=None):
-        t = {"what": kind}
-        if lo != 1:
-            t["min"] = lo
-        if hi != 1:
-            t["max"] = hi
-        if another:
-            t["another"] = True
-        if divide is not None:
-            t["divide"] = divide
-        self.targets.append(t)
-        return {"target": len(self.targets) - 1}
-
-
-def fail(what, text):
-    raise Unsupported(f"{what}: {text}")
-
-
-# ---- Numbers ----
-
-def value(t, c):
-    """ "three", "X", "the number of creatures you control" ... """
-    t = t.strip().lower()
-    n = number(t)
-    if n is not None:
-        return n
-    if t == "x":
-        if c.x is not None:
-            return c.x
-        c.has_x = True
-        return "x"
-    if t in ("that much", "that many") and c.amount:
-        return "that_much"
-    if t.startswith("twice "):
-        return {"times": [2, value(t[6:], c)]}
-    m = re.fullmatch(r"(.+) plus (one|two|three|\d+)", t) or None
-    if m:
-        return {"plus": [value(m[1], c), number(m[2])]}
-    m = re.fullmatch(r"(one|two|three|\d+) plus (.+)", t)
-    if m:
-        return {"plus": [number(m[1]), value(m[2], c)]}
-    m = re.fullmatch(r"(?:the )?(?:total )?number of (.+)", t)
-    if m:
-        return count(m[1], c)
-    m = re.fullmatch(r"(?:the )?(power|toughness|mana value) of (.+)", t)
-    if m:
-        return {m[1].replace(" ", "_") + "_of": known(m[2], c)}
-    m = re.fullmatch(r"(~|it|that creature|that card|that spell|that permanent|the sacrificed (?:creature|permanent|artifact))(?:'s|s) "
-                     r"(power|toughness|mana value)", t)
-    if m:
-        return {m[2].replace(" ", "_") + "_of": known(m[1], c)}
-    if t in ("your life total",):
-        return {"life_of": "you"}
-    fail("value", t)
-
-
-def count(t, c):
-    """What stands after "the number of" or "for each"."""
-    t = t.strip().lower()
-    t = re.sub(r"^other ", "other ", t)
-    if t in ("card in your hand", "cards in your hand"):
-        return {"hand_size_of": "you"}
-    if t in ("cards in that player's hand", "card in that player's hand") and c.they:
-        return {"hand_size_of": c.they}
-    if t in ("opponents you have", "opponent you have", "opponent"):
-        return {"count_sel": "each_opponent"}
-    m = re.fullmatch(r"(\+1/\+1|-1/-1|[a-z]+) counters? on (~|it|that creature)", t)
-    if m:
-        return {"counters_on": {"on": known(m[2], c), "kind": m[1]}}
-    m = re.fullmatch(r"(.+?) in (your|all|each player's|that player's|each opponent's|your opponents') graveyards?", t)
-    if m:
-        who = {"your": "you", "all": "each_player", "each player's": "each_player", "that player's": c.they}.get(
-            m[2], "each_opponent")
-        if who is None:
-            fail("count", t)
-        return {"count_sel": {"cards_in": {"zone": "graveyard", "who": who, "filter": exact_noun(m[1], "graveyard")}}}
-    if t.startswith(("card", "time", "color", "basic land type", "different", "creature that died")):
-        fail("count", t)
-    return {"count": exact_noun(re.sub(r" on the battlefield$", "", t))}
-
-
-def times(v, n):
-    return v if n == 1 else n if v == 1 else {"times": [n, v]}
-
-
-def signed(t, c):
-    v = value(t[1:], c)
-    if t[0] == "+":
-        return v
-    return -v if isinstance(v, int) else {"times": [-1, v]}
-
-
-# ---- Who and what ----
-
-def known(t, c):
-    """An object that has been mentioned before; no new targets."""
-    t = t.strip().lower()
-    if t == "~":
-        return "this"
-    if t in ("enchanted creature", "equipped creature", "enchanted permanent", "enchanted land", "enchanted artifact"):
-        return "host"
-    if t in ("it", "that creature", "that permanent", "that card", "that land", "that artifact", "that spell", "that token",
-             "them", "those creatures", "that enchantment", "they", "itself", "the creature", "the token", "those tokens",
-             "those permanents", "the tokens", "those cards", "that planeswalker"):
-        if c.last == "sacrificed" and c.paid and t in ("that card", "that creature", "that permanent", "it"):
-            fail("unclear", t)
-        if c.pair and c.it == "that" and not t.startswith("that"):
-            fail("unclear", t)
-        if c.it is None or (c.it == "this" and t not in ("it", "they", "itself", "them")):
-            fail("unclear", t)
-        return c.it
-    if t in ("the sacrificed creature", "the sacrificed permanent", "the sacrificed artifact") and c.last == "sacrificed":
-        return "last"
-    fail("object", t)
-
-
-def player(t, c):
-    t = t.strip().lower()
-    simple = {"you": "you", "each opponent": "each_opponent", "each player": "each_player", "your opponents": "each_opponent",
-              "each other player": "each_opponent", "target player": "any", "target opponent": "opponent",
-              "players": "each_player"}
-    if t in simple:
-        s = simple[t]
-        if t.startswith("target"):
-            s = c.target({"player": s})
-        if t != "you":
-            c.they = s if t.startswith("target") else None
-            c.group = not t.startswith("target")
-        return s
-    if t in ("that player", "they", "defending player", "that opponent", "the player") and c.they:
-        return c.they
-    m = re.fullmatch(r"(.+?)(?:'s|s'?|s) (controller|owner)", t)
-    if m and m[1] in ("it", "that creature", "that permanent", "that spell", "~", "enchanted creature", "that land",
-                      "that artifact", "enchanted land", "enchanted permanent", "that card", "that enchantment"):
-        c.they = {m[2] + "_of": known(m[1], c)}
-        return c.they
-    m = re.fullmatch(r"the (controller|owner) of (that .+|enchanted .+)", t)
-    if m:
-        c.they = {m[1] + "_of": known(m[2], c)}
-        return c.they
-    fail("player", t)
-
-
-def target_phrase(t, c):
-    """Everything with the word "target". Returns a selector or None."""
-    low = t.lower().strip()
-    if low == "any target":
-        return c.target("any_target")
-    if low == "any other target":
-        return c.target("any_target", another=True) if c.targets else fail("target", t)
-    m = re.fullmatch(r"(?:each of )?(?:(up to )?(" + N + r"|x) (other )?|(another |other )?)target (.+)", low)
-    m2 = re.fullmatch(r"any number of target (.+)", low)
-    if not m and not m2:
-        return None
-    if m2:
-        lo, hi, other, what = 0, 99, False, m2[1]
-    else:
-        if m[2] == "x":
-            fail("X targets", t)
-        n = number(m[2]) if m[2] else 1
-        lo, hi, other, what = (0 if m[1] else n), n, bool(m[3] or m[4]), m[5]
-    if what in ("creature, player, or planeswalker", "creatures, players, and/or planeswalkers", "targets"):
-        return c.target("any_target", lo, hi)
-    extra = []
-    another = False
-    if other:
-        if c.targets:
-            another = True
-        elif c.spell:
-            fail("target", t)
-        else:
-            extra = ["other"]
-    m = re.fullmatch(r"(.+?) (?:from|in|of) (your|a|an opponent's|target player's|that player's|target opponent's|graveyards?) ?"
-                     r"(?:graveyards?)?", what)
-    if m and ("card" in m[1]) and "graveyard" in what:
-        side = {"your": [{"owner": "you"}], "a": [], "an opponent's": [{"owner": "opponent"}]}.get(m[2])
-        if side is None or m[1].startswith("card named"):
-            fail("target", t)
-        f = all_of([exact_noun(m[1], "graveyard")] + side + extra)
-        return c.target({"card_in": {"zone": "graveyard", "filter": f}}, lo, hi, another)
-    if "graveyard" in what or "exile" in what:
-        fail("target", t)
-    m = re.fullmatch(r"(.*?)spells?( .+)?", what)
-    if m:
-        if re.search(r"\babilit", what) or "that" in (m[2] or ""):
-            fail("target", t)
-        return c.target({"spell": all_of([exact_noun(what, "stack")] + extra)}, lo, hi, another)
-    if what in ("player", "players", "opponent", "opponents"):
-        s = c.target({"player": "any" if what.startswith("player") else "opponent"}, lo, hi, another)
-        c.they = s
-        return s
-    if "ability" in what or "player" in what:
-        fail("target", t)
-    f = exact_noun(what)
-    if "card" in re.findall(r"[a-z]+", what):
-        fail("target", t)
-    return c.target({"permanent": all_of([f] + extra)}, lo, hi, another)
-
-
-def objects(t, c):
-    """Targets, groups or things mentioned before. Becomes the new "it"."""
-    low = t.lower().strip()
-    s = target_phrase(low, c)
-    if s is None:
-        m = re.fullmatch(r"(?:each|all) (.+)", low)
-        if m:
-            if re.search(r"\b(cards?|spells?|players?|opponents?(?! controls?\b)|tokens? created)\b", m[1]):
-                fail("group", t)
-            s = {"each": exact_noun(m[1])}
-        else:
-            s = known(low, c)
-            if s in ("this", "host") and s != c.it:
-                c.it, c.moved = s, None
-            return "last" if c.moved is not None and s == c.moved else s
-    c.moved = None
-    c.it = s
-    return s
-
-
-def recipient(t, c):
-    """Who is dealt damage."""
-    low = t.lower().strip()
-    if re.search(r"target", low) and low not in ("target player", "target opponent"):
-        s = target_phrase(low, c)
-        if s is not None:
-            c.it = s
-            if "player" in low and "planeswalker" in low:
-                fail("target", t)
-            return [s]
-    m = re.fullmatch(r"each creature and each (player|opponent)", low)
-    if m:
-        return [{"each": {"type": "creature"}}, "each_" + m[1]]
-    m = re.fullmatch(r"(any target|target [a-z ]+?) and (" + N + r"|x) damage to (.+)", low)
-    if m:
-        first = recipient(m[1], c)
-        c.second = value(m[2], c)
-        return first + [("second", x) for x in recipient(m[3], c)]
-    m = re.fullmatch(r"(each .+?) and (each .+|you|~)", low)
-    if m:
-        return recipient(m[1], c) + recipient(m[2], c)
-    try:
-        return [player(low, c)]
-    except Unsupported:
-        if low == "it" and c.it is None:
-            raise
-        return [objects(low, c)]
-
-
-# ---- Conditions ----
-
-def condition(t, c):
-    t = t.strip().lower()
-    at_least = lambda a, b: {"at_least": [a, b]}
-    if t in ("it was kicked", "~ was kicked", "this spell was kicked"):
-        return "kicked"
-    if t in ("it's your turn",):
-        return "your_turn"
-    if t in ("it's not your turn", "it isn't your turn"):
-        return {"not": "your_turn"}
-    m = re.fullmatch(r"you control (?:(" + N + r") or more )?(?:(an?|another|no|fewer than \w+) )?(.+)", t)
-    if m and not re.search(r"\b(than|with the|greatest)\b", m[3]):
-        f, rest = noun_phrase(("another " if m[2] == "another" else "") + m[3])
-        if not rest and (m[1] or m[2]) and not (m[1] and m[2]):
-            f = {"count": all_of([f, {"controller": "you"}])}
-            if m[2] == "no":
-                return {"not": at_least(f, 1)}
-            if m[2] and m[2].startswith("fewer"):
-                n = number(m[2].split()[-1])
-                return {"not": at_least(f, n)} if n else fail("condition", t)
-            return at_least(f, number(m[1]) if m[1] else 1)
-    m = re.fullmatch(r"an opponent controls (?:an?|(" + N + r") or more) (.+)", t)
-    if m and not m[1] and " more " not in t and "than" not in t:
-        return at_least({"count": all_of([exact_noun(m[2]), {"controller": "opponent"}])}, 1)
-    m = re.fullmatch(r"you have (\w+) or (more|less) life", t)
-    if m and number(m[1]) is not None:
-        n = number(m[1])
-        return at_least({"life_of": "you"}, n) if m[2] == "more" else {"not": at_least({"life_of": "you"}, n + 1)}
-    m = re.fullmatch(r"you control (\w+) or fewer (.+)", t)
-    if m and number(m[1]) is not None:
-        return {"not": at_least({"count": all_of([exact_noun(m[2]), {"controller": "you"}])}, number(m[1]) + 1)}
-    if t == "you have no cards in hand":
-        return {"not": at_least({"hand_size_of": "you"}, 1)}
-    m = re.fullmatch(r"you have (\w+) or (more|fewer) cards in hand", t)
-    if m and number(m[1]) is not None:
-        n = number(m[1])
-        return at_least({"hand_size_of": "you"}, n) if m[2] == "more" else {"not": at_least({"hand_size_of": "you"}, n + 1)}
-    m = re.fullmatch(r"(?:there are )?(" + N + r") or more (.*?cards?) (?:are )?in your graveyard", t)
-    if m:
-        return at_least(count(m[2] + " in your graveyard", c), number(m[1]))
-    m = re.fullmatch(r"there (?:is|are) (an?|" + N + r" or more) (.+?) counters? on (~|it)", t)
-    if m:
-        n = number(m[1].split()[0])
-        return at_least({"counters_on": {"on": known(m[3], c), "kind": m[2]}}, n)
-    m = re.fullmatch(r"(~|it|enchanted creature|equipped creature|that creature) (?:has|had) (no|an?|" + N + r" or more) (\S+) counters? on it", t)
-    if m:
-        v = {"counters_on": {"on": known(m[1], c), "kind": m[3]}}
-        return {"not": at_least(v, 1)} if m[2] == "no" else at_least(v, number(m[2].split()[0]))
-    m = re.fullmatch(r"(~|it|enchanted creature|equipped creature|that creature|enchanted permanent|that card)(?: is|'s|'re| was) (not )?(.+)", t)
-    if m:
-        s = known(m[1], c)
-        if s in ("this", "host") and s != c.it:
-            c.it, c.moved = s, None
-        p = m[3]
-        f = None
-        if p in ("tapped", "untapped", "attacking", "blocking"):
-            f = word_filter(p)
-        elif p in COLORS or p in ("legendary", "colorless", "multicolored"):
-            f = word_filter(p)
-        elif re.match(r"an? ", p):
-            f = exact_noun(re.sub(r"^an? ", "", p), "graveyard" if "card" in p else "battlefield")
-        if f is not None:
-            r = {"matches": [s, f]}
-            return {"not": r} if m[2] else r
-    m = re.fullmatch(r"x is (\d+) or (more|less)", t)
-    if m:
-        c.has_x = True
-        return at_least("x", int(m[1])) if m[2] == "more" else {"not": at_least("x", int(m[1]) + 1)}
-    m = re.fullmatch(r"(~|it|that creature)'s power is (\d+) or greater", t)
-    if m:
-        return at_least({"power_of": known(m[1], c)}, int(m[2]))
-    fail("condition", t)
-
-
-# ---- Tokens ----
-
-def token(t, c, parse_ability):
-    """ "1/1 white Soldier creature token with flying" -> token id. """
-    t = re.sub(r"\btokens\b", "token", t.strip())
-    low = t.lower()
-    m = re.fullmatch(r"(treasure|food|clue|gold|blood|map|powerstone|junk|lander) token", low)
-    if m:
-        d = ORDINARY_TOKENS[m[1]]
-        return c.tokens.add(dict(d)) if d else fail("token", t)
-    legend = None
-    m = re.fullmatch(r"([A-Z][^,]+), a legendary (.+)", t)
-    if m:
-        legend, t = m[1], m[2]
-    m = re.fullmatch(r"(legendary )?(\d+)/(\d+) ((?:(?:white|blue|black|red|green|colorless)(?:, and |, | and )?)+) "
-                     r"([A-Z][A-Za-z' -]*?) ((?:enchantment |artifact |land )*)creature token(?: named ([^\"]+?))?(?: with (.+))?", t)
-    if not m:
-        fail("token", t)
-    if legend or m[1]:
-        fail("token", t)
-    subs = []
-    for w in m[5].split():
-        if w.lower() not in SUBTYPES:
-            fail("token", t)
-        subs.append(SUBTYPES[w.lower()])
-    d = {"name": m[7] or " ".join(subs), "types": m[6].split() + ["creature"], "subtypes": subs,
-         "colors": [COLORS[w] for w in re.findall(r"[a-z]+", m[4]) if w in COLORS],
-         "power": int(m[2]), "toughness": int(m[3])}
-    if m[8]:
-        kws, abilities = granted(m[8], c, parse_ability)
-        if kws:
-            d["keywords"] = kws
-        if abilities:
-            d["abilities"] = abilities
-    return c.tokens.add(d)
-
-
-def split_list(t):
-    return [x for x in re.split(r", and |, | and ", t) if x]
-
-
-def granted(t, c, parse_ability):
-    """ 'flying, vigilance, and "{T}: Draw a card."' -> keywords, abilities """
-    abilities = []
-
-    def quoted(m):
-        kws, abil, extra = parse_ability(m[1])
-        if extra:
-            fail("granted ability", t)
-        abilities.extend(abil)
-        kwq.extend(kws)
-        return "@"
-    kwq = []
-    t = re.sub(r'"([^"]+)"', quoted, t.strip().rstrip("."))
-    kws = []
-    for k in split_list(t.lower()):
-        if k == "@":
-            continue
-        kws.append(keyword(k))
-    return kws + kwq, abilities
-
-
-def keyword(k):
-    if k in KEYWORDS:
-        return KEYWORDS[k]
-    m = re.fullmatch(r"protection from (white|blue|black|red|green)", k) or re.fullmatch(
-        r"from (white|blue|black|red|green)", k)
-    if m:
-        return {"protection": {"color": COLORS[m[1]]}}
-    m = re.fullmatch(r"protection from (creatures|artifacts|enchantments|multicolored|monocolored|colorless|everything|[a-z]+)", k)
-    if m:
-        f = "any" if m[1] == "everything" else word_filter(m[1]) or type_filter(m[1])
-        if f and m[1] != "everything":
-            return {"protection": f}
-    m = re.fullmatch(r"(ward|equip|cycling) (" + MANA + ")", k)
-    if m:
-        return {m[1]: check_mana(m[2].upper())}
-    m = re.fullmatch(r"toxic (\d+)", k)
-    if m:
-        return {"toxic": int(m[1])}
-    fail("keyword", k)
-
-
-def check_mana(s):
-    for sym in re.findall(r"\{([^{}]+)\}", s):
-        if not re.fullmatch(r"\d+|X|[WUBRGC]|[WUBRG]/[WUBRG]", sym):
-            fail("mana symbol", "{" + sym + "}")
-    if s.count("X") and False:
-        fail("mana", s)
-    return s
-
+import costs
+from becomes import described, still
+from conditions import condition
+from phrases import (KW, MANA, N, PT, RULE_COUNTERS, Ctx, check_mana, count, fail, known, objects, player, recipient, signed,
+                     target_phrase, times, value)
+from tokens import Tokens, granted, keyword, token
+from words import COLORS, KEYWORDS, SUBTYPES, TYPES, Unsupported, all_of, any_of, exact_noun, noun_phrase, number, type_filter, word_filter
 
 # ---- Sentences ----
 
@@ -561,7 +76,7 @@ def r_divided(m, c, p):
     hi = {"one or two": 2, "one, two, or three": 3, "any number of": 99}[(m[2] or m[4]).lower()]
     if m[3]:
         fail("target", m[0])
-    kind = {"permanent": exact_noun(m[5])} if m[5] else "any_target"
+    kind = {"permanent": exact_noun(m[5], c=c)} if m[5] else "any_target"
     s = c.target(kind, 0 if hi == 99 else 1, v if hi == 99 and isinstance(v, int) else hi, divide=v)
     return [{"damage_divided": s["target"]}]
 
@@ -610,6 +125,33 @@ def mover(effect):
 rule(r"destroy (.+)")(mover("destroy"))
 
 
+@rule(r"(?:transform|flip) (~|it|target .+|enchanted \w+)")
+def r_transform(m, c, p):
+    return [{"transform": objects(m[1], c)}]
+
+
+@rule(r"exile (~|it|that \w+), then return (?:it|them|that card) to the battlefield( tapped)?(?: and)?( transformed)?(?: under (?:its|their) (owner|owner's|owners'|owners) control| under (your) control)?( transformed)?")
+def r_flicker(m, c, p):
+    return flicker(objects(m[1], c), m[2], m[3] or m[6], m[5], c)
+
+
+@rule(r"return (~|it) to the battlefield( tapped)?(?: and)? transformed(?: under (?:its owner's|(your)) control)?")
+def r_return_transformed(m, c, p):
+    what = objects(m[1], c)
+    out = flicker(what, m[2], True, m[3], c)[1:]
+    out[0]["put_onto_battlefield"]["what"] = what
+    return out
+
+
+def flicker(s, tapped, turned, yours, c):
+    e = {"what": "last"}
+    for name, on in (("tapped", tapped), ("transformed", turned), ("yours", yours)):
+        if on:
+            e[name] = True
+    c.moved, c.it, c.last = None, "last", "moved"
+    return [{"exile": s}, {"put_onto_battlefield": e}]
+
+
 @rule(r"exile (.+)")
 def r_exile(m, c, p):
     low = m[1].lower()
@@ -642,7 +184,7 @@ def r_bounce(m, c, p):
             return [{"return_to_hand": "this"}]
         t = re.fullmatch(r"all (.+? cards?) from your graveyard", low)
         if t:
-            return [{"return_to_hand": {"cards_in": {"zone": "graveyard", "who": "you", "filter": exact_noun(t[1], "graveyard")}}}]
+            return [{"return_to_hand": {"cards_in": {"zone": "graveyard", "who": "you", "filter": exact_noun(t[1], "graveyard", c=c)}}}]
         fail("return", m[0])
     if re.fullmatch(r"an? .+", low):
         fail("return chosen", m[0])
@@ -862,7 +404,7 @@ def r_create(m, c, p):
     return [{name: e}]
 
 
-@rule(r"put (" + N + r"|x|that many) (\+1/\+1|-1/-1|[a-z]+) counters? on (.+?)( for each .+)?")
+@rule(r"put (" + N + r"|x|that many) ([+-]\d/[+-]\d|[a-z]+) counters? on (.+?)( for each .+)?")
 def r_counters(m, c, p):
     kind = m[2].lower()
     if kind in RULE_COUNTERS or kind in ("additional", "of"):
@@ -883,7 +425,7 @@ def r_counters_equal(m, c, p):
     return [{"put_counters": {"on": s, "kind": "+1/+1", "count": value(m[2], c)}}]
 
 
-@rule(r"remove (" + N + r") (\+1/\+1|-1/-1|[a-z]+) counters? from (~|it|target .+)")
+@rule(r"remove (" + N + r") ([+-]\d/[+-]\d|[a-z]+) counters? from (~|it|target .+)")
 def r_uncounter(m, c, p):
     e = {"from": objects(m[3], c), "kind": m[2].lower()}
     if m[2].lower() in RULE_COUNTERS:
@@ -940,13 +482,13 @@ def gives(t, c, p):
             out += gives(t, c, p)
             t = ""
     if t:
-        out += restrictions(t)
+        out += restrictions(t, c)
     if not out:
         fail("modification", t)
     return out
 
 
-def restrictions(t):
+def restrictions(t, c):
     t = t.lower().strip()
     table = {
         "can't block": ["cant_block"], "can't attack": ["cant_attack"], "can't attack or block": ["cant_attack", "cant_block"],
@@ -961,10 +503,10 @@ def restrictions(t):
         return [{"rule": r} for r in table[t]]
     m = re.fullmatch(r"can't be blocked except by (.+)", t)
     if m and "or more" not in t:
-        return [{"blocked_only_by": exact_noun(m[1])}]
+        return [{"blocked_only_by": exact_noun(m[1], c=c)}]
     m = re.fullmatch(r"can't be blocked by (.+)", t)
     if m and not re.match(r"more than|(?:one|two) ", m[1]):
-        return [{"blocked_only_by": {"not": exact_noun(m[1])}}]
+        return [{"blocked_only_by": {"not": exact_noun(m[1], c=c)}}]
     m = re.fullmatch(r"can block an additional (?:(one|two|three|four) )?creatures?(?: each combat)?", t)
     if m:
         return [{"block_more": number(m[1] or "one")}]
@@ -979,13 +521,14 @@ def r_modify(m, c, p):
     if re.match(r"(you|each player|players|your opponents|each opponent|target player|creatures? and)\b", subject, re.I):
         fail("modification", m[0])
     if not re.match(r"(~|it|that|those|they|target|up to|another|each|all|enchanted|equipped|any|one|two|the)\b|~", subject, re.I):
-        s = {"each": exact_noun(subject)}
+        s = {"each": exact_noun(subject, c=c)}
         c.it, c.moved = s, None
     else:
         s = on_battlefield(objects(subject, c), c, m[0])
     each = isinstance(s, dict) and "each" in s
-    # "until end of turn" may stand in the middle: "gains haste until end of turn and ..."
-    if " until end of turn" in m[2].lower() or " this turn" in m[2].lower():
+    # "until end of turn" may stand in the middle as well: "gets +1/+0 until end of turn and can't be blocked this turn".
+    m = [m[0], m[1], re.sub(r" (?:until end of turn|this turn)(?= and )", "", m[2])]
+    if re.search(r" until end of turn| this turn", re.sub(r'"[^"]*"', "", m[2]), re.I):
         fail("modification", m[0])
     keep, c.it = c.it, (None if each else s)
     g = gives(m[2], c, p)
@@ -1020,33 +563,6 @@ def r_next_turn(m, c, p):
     return out
 
 
-@rule(r"(~|it|target .+?) becomes? an? (.+?)( in addition to its other (?:colors and )?types)? until end of turn")
-def r_animate(m, c, p):
-    s = objects(m[1], c)
-    return [{"modify": {"what": s, "gives": animate(m[2], bool(m[3]), c, p)}}]
-
-
-def animate(t, keeps, c, p):
-    m = re.fullmatch(r"(?:(\d+)/(\d+) )?((?:(?:white|blue|black|red|green|colorless)(?: and |, )?)*) ?((?:[A-Z][A-Za-z-]+ )*)(artifact |enchantment )?creature(?: with (.+))?", t)
-    if not m or not m[1]:
-        fail("becomes", t)
-    out = [{"add_type": "creature"}]
-    if m[5]:
-        out.append({"add_type": m[5].strip()})
-    for w in m[4].split():
-        if w.lower() not in SUBTYPES:
-            fail("becomes", t)
-        out.append({"add_subtype": SUBTYPES[w.lower()]})
-    cols = [COLORS[w] for w in re.findall(r"[a-z]+", m[3]) if w in COLORS]
-    if m[3].strip():
-        out.append({"set_colors": cols})
-    if m[6]:
-        kws, ab = granted(m[6], c, p)
-        out += [{"add_keyword": k} for k in kws] + [{"add_ability": a} for a in ab]
-    out.append({"set_pt": [int(m[1]), int(m[2])]})
-    return out
-
-
 @rule(r"gain control of (.+?)( until end of turn)?")
 def r_control(m, c, p):
     s = objects(m[1], c)
@@ -1070,7 +586,7 @@ def r_sacrifice(m, c, p):
         return [{"sacrifice_objects": s}]
     q = re.fullmatch(r"(" + N + r"|another|x) (.+)", t) or fail("sacrifice", m[0])
     v = 1 if q[1] == "another" else value(q[1], c)
-    f = exact_noun(("another " if q[1] == "another" else "") + q[2])
+    f = exact_noun(("another " if q[1] == "another" else "") + q[2], c=c)
     e = {"what": f}
     if v != 1:
         e["count"] = v
@@ -1088,7 +604,7 @@ def r_sacrifice(m, c, p):
 def r_search(m, c, p):
     v = value(m[2] or "one", c)
     what = m[3].strip().rstrip(",")
-    f = exact_noun(what, "library")
+    f = exact_noun(what, "library", c=c)
     if not m[1] and v != 1 and f == "any":
         pass
     to = "battlefield" if "battlefield" in m[4] else "hand" if "hand" in m[4] else "graveyard"
@@ -1103,7 +619,7 @@ def r_search(m, c, p):
 
 @rule(r"search your library for an? (.+?),? (?:reveal it,? )?(?:and )?(?:then )?shuffle(?: your library)?,? (?:and|then) put (?:it|that card) on top(?: of it)?")
 def r_tutor_top(m, c, p):
-    return [{"search": {"what": exact_noun(m[1].rstrip(","), "library"), "to": "library"}}]
+    return [{"search": {"what": exact_noun(m[1].rstrip(","), "library", c=c), "to": "library"}}]
 
 
 @rule(r"(scry|surveil) (\d+|x)")
@@ -1129,16 +645,6 @@ def r_switch(m, c, p):
 def r_lose_keyword(m, c, p):
     s = on_battlefield(objects(m[1], c), c, m[0])
     return [{"modify": {"what": s, "gives": [{"remove_keyword": KEYWORDS[m[2].lower()]}]}}]
-
-
-@rule(r"(~|it|target creature you control) connives")
-def r_connive(m, c, p):
-    s = objects(m[1], c)
-    if s not in ("this",) and not isinstance(s, dict):
-        fail("unclear", m[0])
-    c.moved = None
-    return [{"draw": {}}, {"discard": {}},
-            {"if": {"is": {"matches": ["last", {"not": {"type": "land"}}]}, "then": [{"put_counters": {"on": s, "kind": "+1/+1"}}]}}]
 
 
 @rule(r"adapt (\d+)")
@@ -1215,15 +721,6 @@ def r_attach(m, c, p):
     if m[1] and c.it != "this":
         fail("unclear", m[0])
     return [{"attach": {"what": "this", "to": objects(m[2], c)}}]
-
-
-@rule(r"choose (target .+?)(?: and (target .+))?")
-def r_choose_target(m, c, p):
-    """The target is chosen as the spell is cast; the text after it says what happens."""
-    if "opponent" in m[1].split() or "player" in m[1].split() or m[2]:
-        fail("effect", m[0])
-    objects(m[1], c)
-    return ["nothing"]
 
 
 @rule(r"investigate")
@@ -1303,6 +800,15 @@ def joined(t, c, p):
         first = e
     # Try to split at each joint; both sides have to be understood.
     saved = (list(c.targets), c.it, c.they, c.moved, c.last, c.group)
+    q = re.fullmatch(r"(.+?)(?:, then|,? and then|, and| and|,) shuffle(?: your library)?", t, re.I)
+    if q and "search" in q[1].lower():
+        try:
+            out = joined(q[1], c, p)
+            c.shuffles = False
+            return out
+        except Unsupported:
+            c.targets[:] = saved[0]
+            c.it, c.they, c.moved, c.last, c.group = saved[1:]
     for m in re.finditer(r", then |,? and then |, and |, | and ", t):
         if t[:m.start()].count('"') % 2:
             continue
@@ -1357,27 +863,243 @@ def sentences(t):
     return out
 
 
-def reword(e, old, new):
-    return e
+def filled(x, v):
+    """Puts the value of X in, once the words after "where X is" are clear."""
+    if isinstance(x, dict):
+        return {k: filled(y, v) for k, y in x.items()}
+    if isinstance(x, list):
+        return [filled(y, v) for y in x]
+    return v if x == "@x" else x
+
+
+def where(text, meaning, c, p, before):
+    """ "..., where X is ..." """
+    old = c.x
+    saved = (list(c.targets), c.it, c.they, c.moved, c.last, c.group)
+    try:
+        try:
+            c.x = value(meaning, c)
+            return sentence(text, c, p, before)
+        except Unsupported:
+            # It may be about a target of this very sentence.
+            if not re.search(r"\b(its|that (?:creature|permanent|spell|card|player|artifact|land)'?s?|the damaged)\b", meaning) or before:
+                raise
+            c.targets[:] = saved[0]
+            c.it, c.they, c.moved, c.last, c.group = saved[1:]
+            c.x = "@x"
+            out = sentence(text, c, p, before)
+            v = value(meaning, c)
+            if '"last"' in json.dumps(v):
+                raise
+            c.targets[:] = filled(c.targets, v)
+            return filled(out, v)
+    finally:
+        c.x = old
+
+
+# ---- Choices and payments ----
+
+ASKED = (r"(you|that player|they|he or she|each opponent|target player|target opponent|an opponent|(?:its|that \w+'s|enchanted \w+'s) (?:controller|owner)|"
+         r"the controller of (?:that|enchanted) \w+)")
+
+
+def base_form(t):
+    """ "pays {2}" -> "pay {2}" """
+    def plain(m):
+        w = m[1]
+        return {"has": "have", "discards": "discard", "searches": "search"}.get(w, w[:-1])
+    t = re.sub(r"^(pays|sacrifices|discards|exiles|returns|taps|removes|puts|mills|reveals|has)\b", plain, t)
+    t = re.sub(r"\btheir (hand|graveyard|library)\b", r"your \1", t)
+    return re.sub(r"\bthey control\b", "you control", t)
+
+
+def payment(t, c):
+    """The cost in "pay {2}" or "sacrifice a land", and how often it is paid."""
+    t = base_form(t.strip())
+    n = 1
+    m = re.fullmatch(r"pay (" + MANA + r") for each (.+)", t, re.I)
+    if m:
+        t, n = "pay " + m[1], count(m[2], c)
+    if c.it == "this":
+        t = re.sub(r"\bit\b", "~", t)
+    parts = costs.parse(t, c)
+    if c.x is not None and costs.has_x(parts):
+        # {X} with a known X is {1}, X times.
+        if parts != [{"mana": "{X}"}] or n != 1:
+            fail("payment", t)
+        parts, n = [{"mana": "{1}"}], c.x
+    return parts, n
+
+
+def pay(who, parts, n, c):
+    e = {"cost": costs.short(parts)}
+    if who != "you":
+        e["who"] = who
+    if n != 1:
+        e["times"] = n
+    return {"pay": e}
+
+
+def paid(parts, c):
+    """What the words after the payment can mean."""
+    costs.given(parts, c)
+    if c.gone == "paid" and c.paid:
+        c.it, c.moved = "paid", None
+    if costs.has_x(parts):
+        c.x = c.x or "x"
+
+
+def asked(t, c):
+    if t.lower() == "an opponent":
+        fail("choice", t)
+    who = player(t, c) if t.lower() != "you" else "you"
+    if who == "each_player" or isinstance(who, dict) and "target" in who and "any" in json.dumps(c.targets[who["target"]]["what"]):
+        # When it is you, "that player" would mean somebody else in what follows.
+        c.maybe_you = True
+    return who
+
+
+def unless(t, c, p):
+    """ "Sacrifice this unless you pay {2}." """
+    t = re.sub(r"^then,? ", "", t, flags=re.I)
+    m = re.fullmatch(r"(.+) unless " + ASKED + r" (pays?|sacrifices?|discards?|exiles?|returns?|taps?|removes?|puts?|mills?|reveals?) (.+)", t, re.I)
+    if not m or '"' in m[0]:
+        return None
+    spell = re.fullmatch(r"counter (.+)", m[1], re.I)
+    main = joined(m[1], c, p)
+    low = m[2].lower()
+    keep = c.it
+    if low in ("its controller", "its owner") and c.it is None:
+        fail("unclear", t)
+    who = asked(m[2], c)
+    if '"that_player"' in json.dumps(main) and who != "that_player":
+        if who != "you":
+            fail("payment", t)
+    parts, n = payment(m[3] + " " + m[4], c)
+    c.it = keep
+    if spell and len(main) == 1 and n == 1:
+        return [{"counter_unless_pays": {"what": main[0]["counter"], "cost": costs.short(parts)}}]
+    e = pay(who, parts, n, c)
+    e["pay"]["else"] = main
+    c.moved = None
+    return [e]
+
+
+def may(t, c, p):
+    """ "You may ...", "that player may ..." """
+    m = re.fullmatch(ASKED + r" may (.+)", t, re.I)
+    if not m or re.match(r"(?:play|cast|choose|look|activate|spend|reveal any)\b", m[2], re.I):
+        return None
+    who, what = m[1].lower(), m[2]
+    if who == "you":
+        q = re.fullmatch(r"have (~|it|target .+?|that player|target player|target opponent|each opponent) (.+)", what, re.I)
+        if q:
+            verb = re.sub(r"^(\w+)", lambda x: {"have": "has"}.get(x[1], x[1] if x[1].endswith("s") else x[1] + "s"), q[2])
+            return [{"may": {"do": joined(q[1] + " " + verb, c, p)}}]
+        if not re.match(r"pay\b|reveal\b", what, re.I):
+            c.offer = what
+            return [{"may": {"do": joined(what, c, p)}}]
+    whom = asked(m[1], c)
+    if whom == "each_player" or getattr(c, "maybe_you", False):
+        c.maybe_you = False
+        fail("choice", t)
+    if whom != "you" and not re.match(r"pay\b", what, re.I):
+        c.they = "that_player" if whom != "you" else c.they
+        verb = re.sub(r"^(\w+)", lambda x: {"have": "has", "search": "searches"}.get(x[1], x[1] + "s"), what)
+        try:
+            return [{"may": {"who": whom, "do": joined("that player " + verb, c, p)}}]
+        except Unsupported:
+            pass
+    parts, n = payment(what, c)
+    e = pay(whom, parts, n, c)
+    if whom != "you":
+        c.they = "that_player"
+    paid(parts, c)
+    return [e]
+
+
+DID = re.compile(r"(?:then )?(if|when) (you|they|that player|he or she|a player|the player|that opponent)( do| does| did| don't| doesn't| can't| cannot), (.+)", re.I)
+
+
+def after_choice(t, c, p, before):
+    """ "If you do, ...", "When you do, ...", "If you don't, ..." """
+    m = DID.fullmatch(t)
+    if not m:
+        return None
+    if not before or not isinstance(before[-1], dict):
+        fail("if you do", t)
+    name, e = next(iter(before[-1].items()))
+    no = "n't" in m[3] or "not" in m[3]
+    yours = "who" not in e if name in ("pay", "may") else True
+    if (m[2].lower() == "you") != yours:
+        fail("if you do", t)
+    if no:
+        if m[1].lower() == "when":
+            fail("if you do", t)
+        keep, c.x = c.x, None
+        out = sentence(m[4], c, p, [])
+        c.x = keep
+        if name == "pay" and not e.get("else"):
+            e["else"] = out
+        elif name == "may" and not e.get("otherwise"):
+            e["otherwise"] = out
+        elif name in ("sacrifice", "discard", "exile", "return_to_hand") and "who" not in (e if isinstance(e, dict) else {}):
+            n = e.get("count", 1) if isinstance(e, dict) else 1
+            return [{"if": {"is": {"not": {"at_least": [{"count_sel": "last"}, n]}}, "then": out}}]
+        else:
+            fail("if you do", t)
+        return []
+    if name == "may" and not e.get("otherwise"):
+        did = e["do"]
+        if m[1].lower() == "when":
+            did.append(reflexive(m[4], c, p))
+            return []
+        try:
+            did.extend(checked(did, sentence(m[4], c, p, [])))
+        except Unsupported:
+            # What you may do is a cost here: it has to be done completely.
+            if not c.offer or "who" in e:
+                raise
+            if c.targets:
+                raise
+            parts, n = payment(c.offer, c)
+            paid(parts, c)
+            before[-1] = pay("you", parts, n, c)
+            before[-1]["pay"]["then"] = sentence(m[4], c, p, [])
+        return []
+    if name == "pay" and not e.get("else"):
+        out = [reflexive(m[4], c, p)] if m[1].lower() == "when" else sentence(m[4], c, p, [])
+        e["then"] = e.get("then", []) + out
+        return []
+    if name == "sacrifice_objects" and e == "this" and m[1].lower() == "if":
+        out = sentence(m[4], c, p, [])
+        before[-1] = {"if": {"is": {"at_least": [{"count": "this"}, 1]}, "then": [{"sacrifice_objects": "this"}, *out]}}
+        return []
+    if m[1].lower() == "when":
+        fail("when you do", t)
+    return checked([before[-1]], sentence(m[4], c, p, []))
+
+
+def reflexive(t, c, p):
+    """ "When you do, ...": an ability with its own targets."""
+    n = c.fresh()
+    b = {"effects": sentence(t, n, p, [])}
+    if n.targets:
+        b["targets"] = n.targets
+    c.has_x |= n.has_x
+    c.inner = b
+    return {"when_you_do": b}
 
 
 def sentence(t, c, p, before):
     """One sentence. May change `before`, the effects so far."""
-    t = t.strip()
+    t = re.sub(r"\bit also (?=gains?|gets?|deals?|has|loses?)", "it ", t.strip())
     w = re.fullmatch(r"(.+), where X is (.+)", t, re.I)
     if w:
-        old = c.x
-        # The thing X is about may be a target of this very sentence.
-        try:
-            c.x = value(w[2], c)
-        except Unsupported:
-            if not re.search(r"\b(its|that creature's)\b", w[2]):
-                raise
-            raise
-        try:
-            return sentence(w[1], c, p, before)
-        finally:
-            c.x = old
+        return where(w[1], w[2], c, p, before)
+    out = after_choice(t, c, p, before)
+    if out is not None:
+        return out
     m = re.fullmatch(r"if (.+?), (.+?) instead", t, re.I) or None
     if m and before:
         cond = condition(m[1], c)
@@ -1395,42 +1117,47 @@ def sentence(t, c, p, before):
         last = before.pop()
         return [{"if": {"is": cond, "then": then, "else": [last]}}]
     m = re.fullmatch(r"(?:then )?if (.+?), (.+)", t, re.I)
-    if m and m[1].lower() not in ("you do", "you don't", "you can't", "they do", "they don't", "able", "that player does"):
+    if m and m[1].lower() != "able":
         # The condition may hold a comma, so try longer ones too.
         parts = t[re.match(r"(?:then )?if ", t, re.I).end():].split(", ")
+        err = None
         for i in range(1, len(parts)):
             try:
                 cond = condition(", ".join(parts[:i]), c)
             except Unsupported as e:
-                err = e
+                err = err or e
                 continue
             c.branch = cond == "kicked"
             then = sentence(", ".join(parts[i:]), c, p, [])
             c.branch = False
             return [{"if": {"is": cond, "then": then}}]
         raise err
-    m = re.fullmatch(r"if you do, (.+)", t, re.I)
-    if m:
-        if not before or set(before[-1]) != {"may"} or "otherwise" in before[-1]["may"]:
-            fail("if you do", t)
-        did = before[-1]["may"]["do"]
-        then = sentence(m[1], c, p, [])
-        did.extend(checked(did, then))
+    m = re.fullmatch(r"otherwise, (.+)", t, re.I)
+    if m and before and isinstance(before[-1], dict) and "if" in before[-1] and not before[-1]["if"].get("else"):
+        c.it = None if '"last"' in json.dumps(before[-1]) else c.it
+        before[-1]["if"]["else"] = sentence(m[1], c, p, [])
         return []
-    if re.fullmatch(r"you may choose new targets for (?:the copy|the copies)", t, re.I):
-        if before and "copy_spell" in before[-1]:
-            before[-1]["copy_spell"].pop("new_targets")
-            return []
+    if NO_REGENERATION.fullmatch(t):
+        for home, i in places(before):
+            if "destroy" in home[i]:
+                home.insert(i, {"modify": {"what": home[i]["destroy"], "gives": [{"rule": "cant_be_regenerated"}]}})
+                return []
+        fail("effect", t)
+    if re.fullmatch(r"you may choose new targets for (?:the copy|the copies|that copy|those copies)", t, re.I):
+        for e in walk(before[-1:]):
+            if "copy_spell" in e:
+                e["copy_spell"].pop("new_targets", None)
+                return []
         fail("new targets", t)
-    m = re.fullmatch(r"you may (.+)", t, re.I)
-    if m and not re.match(r"(?:play|cast|choose|look|pay|reveal|have|activate|spend)\b", m[1], re.I):
-        return [{"may": {"do": joined(m[1], c, p)}}]
-    m = re.fullmatch(r"you may have (~|it|target .+?|that player|target player) (.+)", t, re.I)
-    if m:
-        verb = re.sub(r"^(\w+)", lambda x: x[1] if x[1].endswith("s") else x[1] + "s", m[2])
-        return [{"may": {"do": joined(m[1] + " " + verb, c, p)}}]
-    if re.fullmatch(r"(?:it's|they're) still (?:an? )?lands?", t, re.I) or re.fullmatch(r"~ is still a land", t, re.I):
-        if before and "modify" in before[-1]:
+    out = unless(t, c, p)
+    if out is not None:
+        return out
+    out = may(t, c, p)
+    if out is not None:
+        return out
+    if re.fullmatch(r"(?:it's|they're|that land is) still (?:an? )?(lands?|planeswalkers?|artifacts?|enchantments?)", t, re.I) or re.fullmatch(r"~ is still a land", t, re.I):
+        if before and isinstance(before[-1], dict) and "modify" in before[-1]:
+            before[-1]["modify"]["gives"] = still(before[-1]["modify"]["gives"])
             return []
     m = re.fullmatch(r"(?:it has|they have) (\"[^\"]+\")", t, re.I)
     if m and before and isinstance(before[-1], dict) and "create_token" in before[-1] and c.last == "tokens":
@@ -1440,10 +1167,24 @@ def sentence(t, c, p, before):
         d["abilities"] = d.get("abilities", []) + abilities
         before[-1]["create_token"]["token"] = c.tokens.add(d)
         return []
-    if re.fullmatch(r"then shuffle", t, re.I) and before and "search" in str(before[-1]):
+    if re.fullmatch(r"(?:then )?shuffle", t, re.I) and before and "search" in str(before[-1]):
+        c.shuffles = False
         return []
     t = re.sub(r"^then,? ", "", t, flags=re.I)
     return joined(t, c, p)
+
+
+NO_REGENERATION = re.compile(r"(?:it|they|that creature|those creatures|the creature|a creature destroyed this way) can't be regenerated", re.I)
+
+
+def walk(x):
+    if isinstance(x, dict):
+        yield x
+        for v in x.values():
+            yield from walk(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from walk(v)
 
 
 def instead(t, c, p, old):
@@ -1477,9 +1218,27 @@ def checked(did, then):
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, n]}, "then": then}}]
     if name in ("destroy", "exile", "return_to_hand", "put_onto_battlefield"):
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": then}}]
-    if name in ("draw", "mill", "create_token", "gain_life", "scry"):
+    if name in ("draw", "mill", "create_token", "create_copy", "gain_life", "lose_life", "scry", "surveil", "modify", "put_counters", "damage"):
         return then
     fail("if you do", str(did))
+
+
+def without_nothing(x):
+    """Takes out what only had to be read."""
+    if isinstance(x, list):
+        return [without_nothing(y) for y in x if y != "nothing"]
+    return {k: without_nothing(v) for k, v in x.items()} if isinstance(x, dict) else x
+
+
+def places(effects):
+    """Every instruction with the list it stands in, the last one first."""
+    for i in reversed(range(len(effects))):
+        e = effects[i]
+        if isinstance(e, dict):
+            yield effects, i
+            for v in next(iter(e.values())).values() if isinstance(next(iter(e.values())), dict) else ():
+                if isinstance(v, list) and v and isinstance(v[0], dict):
+                    yield from places(v)
 
 
 def innermost(effects):
@@ -1490,7 +1249,7 @@ def innermost(effects):
         k, v = next(iter(effects[-1].items()))
         if k in ("may", "later") and not v.get("otherwise"):
             home = effects = v["do"]
-        elif k == "if" and not v.get("else"):
+        elif k in ("if", "pay") and not v.get("else") and v.get("then"):
             home = effects = v["then"]
         else:
             break
@@ -1507,7 +1266,9 @@ def body(t, c, p):
             effects += more
         else:
             home += more
-    effects = [e for e in effects if e != "nothing"]
+    effects = without_nothing(effects)
+    if c.shuffles:
+        fail("search without shuffling", t)
     if not effects:
         fail("effect", t)
     return effects

@@ -193,3 +193,107 @@ fn blocking_triggers_know_the_other_creature() {
     // 1 from the trigger and 2 in combat.
     assert_eq!(t.g.object(angel).unwrap().damage, 3);
 }
+
+#[test]
+fn cards_with_several_faces() {
+    // An adventure sends the card to exile, from where the creature can be cast.
+    let mut t = table(&["Curious Pair"], &[], &[]);
+    t.cast_as("Treats to Share", "", &[]);
+    assert_eq!((t.count(ME, "Food"), t.g.exile().len()), (1, 1));
+    t.cast("Curious Pair", &[]);
+    assert_eq!(t.size(ME, "Curious Pair"), (1, 3));
+
+    let mut t = table(&["Fire // Ice"], &[], &[BEAR]);
+    t.cast_as("Fire", "", &[Theirs(BEAR), Player(FOE)]);
+    assert_eq!((t.life(), t.in_graveyard(ME, "Fire // Ice")), ((20, 19), true));
+
+    let mut t = table(&[], &["Smoldering Werewolf"], &[]);
+    t.activate("Smoldering Werewolf", 1, &[]);
+    assert_eq!(t.size(ME, "Erupting Dreadwolf"), (6, 4));
+
+    let mut t = table(&["Exalted Angel"], &[], &[]);
+    t.cast_as("Exalted Angel", "morph", &[]);
+    let hidden = *t.g.battlefield().last().unwrap();
+    let c = t.g.characteristics(hidden).unwrap();
+    assert_eq!((c.pow(), c.tough(), c.keywords.len()), (2, 2, 0));
+}
+
+#[test]
+fn sagas_and_vehicles() {
+    let mut t = table(&["The Triumph of Anax"], &[BEAR], &[]);
+    t.cast("The Triumph of Anax", &[Mine(BEAR)]);
+    assert_eq!(t.size(ME, BEAR), (3, 2));
+    assert!(t.has(ME, BEAR, Keyword::Trample));
+
+    let mut t = table(&[], &["Smuggler's Copter", BEAR], &[]);
+    t.activate("Smuggler's Copter", 2, &[Mine(BEAR)]);
+    assert!(t.tapped(ME, BEAR));
+    t.attack_with(&["Smuggler's Copter"], &[No]);
+    t.until(Step::PostcombatMain);
+    assert_eq!(t.life(), (20, 17));
+}
+
+#[test]
+fn limits_of_boast_and_exhaust() {
+    let mut t = table(&[], &["Usher of the Fallen"], &[]);
+    assert!(!t.can_activate("Usher of the Fallen", 0));
+    t.attack(&["Usher of the Fallen"]);
+    t.until(Step::PostcombatMain);
+    t.activate("Usher of the Fallen", 0, &[]);
+    assert_eq!(t.count(ME, "Human Warrior"), 1);
+    assert!(!t.can_activate("Usher of the Fallen", 0));
+
+    let mut t = table(&[], &["Camera Launcher"], &[]);
+    t.activate("Camera Launcher", 0, &[]);
+    assert_eq!((t.size(ME, "Camera Launcher"), t.count(ME, "Thopter")), ((3, 3), 1));
+    t.until(Step::End);
+    assert!(!t.can_activate("Camera Launcher", 0));
+}
+
+#[test]
+fn paying_or_not() {
+    // "Sacrifice it unless you return a non-Lair land you control."
+    for (answers, left) in [(vec![Yes, Mine("Plains")], 1), (vec![No], 0)] {
+        let mut t = table(&["Rith's Grove"], &[], &[]);
+        let grove = t.g.player(ME).hand[0];
+        t.g.submit(&Choice::PlayLand(grove)).unwrap();
+        t.answers.extend(answers);
+        t.resolve();
+        assert_eq!((t.count(ME, "Rith's Grove"), t.hand(ME)), (left, left));
+    }
+
+    // Noncreature spells cost {1} more, also those of its controller.
+    let mut t = table(&["Shock", BEAR], &["Thalia, Guardian of Thraben"], &[]);
+    let free = |t: &Table| {
+        t.g.battlefield()
+            .iter()
+            .filter(|id| t.g.controller(**id) == Some(ME) && !t.g.object(**id).unwrap().tapped)
+            .count()
+    };
+    let before = free(&t);
+    t.cast("Shock", &[Player(FOE)]);
+    assert_eq!(before - free(&t), 2);
+    t.cast(BEAR, &[]);
+    assert_eq!(before - free(&t), 3); // The bear itself is new and untapped.
+}
+
+#[test]
+fn the_same_mode_more_than_once() {
+    let mut t = table(&["Mystic Confluence"], &[], &[BEAR]);
+    t.cast("Mystic Confluence", &[Mode(1), Mode(2), Mode(2), Theirs(BEAR)]);
+    assert_eq!((t.count(FOE, BEAR), t.hand(FOE), t.hand(ME)), (0, 1, 2));
+}
+
+#[test]
+fn becoming_something_else() {
+    let mut t = table(&["Murder", "Shock"], &["Cemetery Puca"], &["Serra Angel"]);
+    t.cast("Murder", &[Theirs("Serra Angel"), Yes]);
+    assert_eq!((t.count(ME, "Cemetery Puca"), t.size(ME, "Serra Angel")), (0, (4, 4)));
+
+    // It stays an artifact and a Vehicle, but only as long as it says.
+    let mut t = table(&[], &["Atarka Monument"], &[]);
+    t.activate("Atarka Monument", 1, &[]);
+    let c = t.g.characteristics(t.find(ME, "Atarka Monument")).unwrap().clone();
+    assert!(c.types.contains(&CardType::Artifact) && c.subtypes.contains("Dragon"));
+    assert_eq!((t.size(ME, "Atarka Monument"), c.colors.len()), ((4, 4), 2));
+}

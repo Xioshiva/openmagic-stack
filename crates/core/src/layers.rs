@@ -90,6 +90,8 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::Color(_) | Filter::Colorless => about::COLORS,
         Filter::Keyword(_) => about::KEYWORDS,
         Filter::Controller(_) => about::CONTROL,
+        Filter::ControlledBy(s) => about::CONTROL | sel_reads(s),
+        Filter::OwnedBy(s) => sel_reads(s),
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
             about::POWER | about::TYPES | value_reads(v)
         }

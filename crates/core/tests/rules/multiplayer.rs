@@ -137,3 +137,103 @@ fn attacking_several_players() {
     t.to(Step::EndCombat);
     assert_eq!((t.life(B), t.life(C)), (18, 17));
 }
+
+/// Rules 508.5, 509.3c: with several opponents, "defending player" is the one
+/// that this creature attacks.
+#[test]
+fn the_defending_player_is_the_one_attacked() {
+    let raider = |name: &str, when: &str| {
+        with(
+            creature(name, 2, 5),
+            json!({"abilities": [trigger(
+                json!({ when: "this" }),
+                json!([{"lose_life": {"who": "that_player", "amount": 3}}]),
+            )]}),
+        )
+    };
+    for (raider, blocked) in [
+        (raider("Raider", "attacks_alone"), false),
+        (raider("Raider", "becomes_blocked"), true),
+    ] {
+        let mut t = game(vec![raider, creature("Wall", 0, 5)])
+            .players(3)
+            .field(A, &["Raider"])
+            .field(C, &["Wall"])
+            .start();
+        t.attack_what(Target::Player(C), &["Raider"]);
+        if blocked {
+            t.block(&[("Wall", "Raider")]);
+        }
+        t.resolve_all();
+        assert_eq!([A, B, C].map(|p| t.life(p)), [20, 20, 17]);
+    }
+}
+
+/// Rules 109.5, 115.1: "creatures target player controls" and "target creature
+/// that player controls" ask who controls it now, "owns" does not.
+#[test]
+fn permanents_of_one_player() {
+    let steal = instant(
+        "Steal",
+        &[a_creature()],
+        json!([{"modify": {"what": {"target": 0}, "gives": ["gain_control"], "until": "forever"}}]),
+    );
+    let weaken = |name: &str, by: &str| {
+        let theirs = json!({"all": [{"type": "creature"}, { by: {"target": 0} }]});
+        let gives = json!([{"add_pt": [-1, -1]}]);
+        instant(
+            name,
+            &[json!({"player": "any"})],
+            json!([{"modify": {"what": {"each": theirs}, "gives": gives}}]),
+        )
+    };
+    let mut t = game(vec![
+        creature("Bear", 3, 3),
+        creature("Wolf", 3, 3),
+        creature("Ox", 3, 3),
+        steal,
+        weaken("Mist", "controlled_by"),
+        weaken("Curse", "owned_by"),
+    ])
+    .players(3)
+    .field(A, &["Bear"])
+    .field(B, &["Wolf"])
+    .field(C, &["Ox"])
+    .hand(A, &["Mist", "Curse"])
+    .hand(B, &["Steal"])
+    .start();
+    t.cast_and_resolve(B, "Steal", &[t.target("Ox")]);
+    t.cast_and_resolve(A, "Mist", &[Target::Player(B)]);
+    assert_eq!(["Bear", "Wolf", "Ox"].map(|n| t.pt(n).0), [3, 2, 2]);
+    t.cast_and_resolve(A, "Curse", &[Target::Player(C)]);
+    assert_eq!(["Bear", "Wolf", "Ox"].map(|n| t.pt(n).0), [3, 2, 1]);
+
+    let archer = with(
+        creature("Archer", 1, 1),
+        json!({"abilities": [{"triggered": {
+            "when": {"deals_damage": {"source": "this", "to": "player", "combat_only": true}},
+            "do": {
+                "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controlled_by": "that_player"}]}}}],
+                "effects": [{"destroy": {"target": 0}}]
+            }
+        }}]}),
+    );
+    let mut t = game(vec![
+        archer,
+        creature("Wolf", 3, 3),
+        creature("Ox", 3, 3),
+        creature("Cow", 3, 3),
+    ])
+    .players(3)
+    .field(A, &["Archer"])
+    .field(B, &["Wolf"])
+    .field(C, &["Ox", "Cow"])
+    .start();
+    t.attack_what(Target::Player(C), &["Archer"]);
+    t.until(|t| matches!(t.kind(), DecisionKind::ChooseTarget { .. }));
+    let mut can = t.options().to_vec();
+    can.sort_by_key(|c| format!("{c:?}"));
+    let mut both = ["Ox", "Cow"].map(|n| Choice::Target(t.target(n)));
+    both.sort_by_key(|c| format!("{c:?}"));
+    assert_eq!(can, both);
+}

@@ -49,6 +49,12 @@ impl Look<'_> {
         t.player().or_else(|| self.controller(t.object()?))
     }
 
+    /// The defending player for an attacking creature.
+    fn attacked_by(&self, attacker: ObjectId) -> Option<PlayerId> {
+        let mut attackers = self.g.combat.as_ref()?.attackers.iter();
+        attackers.find(|a| a.id == attacker).map(|a| a.defending)
+    }
+
     pub(crate) fn triggers(&self, t: &Trigger, ev: &Event, pov: Pov, looking_back: bool) -> Option<About> {
         let you = pov.you;
         let about = |that: Option<ObjectId>, player: Option<PlayerId>, amount: u32| {
@@ -204,9 +210,15 @@ impl Look<'_> {
                 })
             }
             (Trigger::AttacksAlone(f), Event::AttackersDeclared { attackers, .. }) if attackers.len() == 1 => {
-                object(attackers[0], f)
+                object(attackers[0], f).map(|a| About {
+                    player: self.attacked_by(attackers[0]),
+                    ..a
+                })
             }
-            (Trigger::BecomesBlocked(f), Event::BecameBlocked { attacker }) => object(*attacker, f),
+            (Trigger::BecomesBlocked(f), Event::BecameBlocked { attacker }) => object(*attacker, f).map(|a| About {
+                player: self.attacked_by(*attacker),
+                ..a
+            }),
             (Trigger::Unblocked(f), Event::NotBlocked { attacker, defender }) => object(*attacker, f).map(|a| About {
                 player: self.defending(*defender),
                 ..a

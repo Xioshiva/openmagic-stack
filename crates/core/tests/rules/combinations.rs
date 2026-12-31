@@ -581,6 +581,35 @@ fn entering_attacking_between_the_damage_steps() {
 
 // ---- Damage, costs and state-based actions ----
 
+/// Rule 701.19c: a permanent that can't be regenerated may have a shield, but
+/// the shield is not used.
+#[test]
+fn destroyed_without_regeneration() {
+    let mend = instant("Mend", &[a_creature()], json!([{"regenerate": {"target": 0}}]));
+    let kill = |name: &str, effects: Json| instant(name, &[a_creature()], effects);
+    let mut t = game(vec![
+        creature("Bear", 2, 2),
+        mend,
+        kill("Kill", json!([{"destroy": {"target": 0}}])),
+        kill(
+            "Terror",
+            json!([
+                {"modify": {"what": {"target": 0}, "gives": [{"rule": "cant_be_regenerated"}]}},
+                {"destroy": {"target": 0}}
+            ]),
+        ),
+    ])
+    .field(B, &["Bear"])
+    .hand(A, &["Mend", "Mend", "Kill", "Terror"])
+    .start();
+    t.cast_and_resolve(A, "Mend", &[t.target("Bear")]);
+    t.cast_and_resolve(A, "Mend", &[t.target("Bear")]);
+    t.cast_and_resolve(A, "Kill", &[t.target("Bear")]);
+    assert!(t.lives("Bear"));
+    t.cast_and_resolve(A, "Terror", &[t.target("Bear")]);
+    assert!(t.in_graveyard(B, "Bear"));
+}
+
 /// Rules 701.19a, 702.90c, 704.5: regeneration stops destruction by deathtouch
 /// but takes no counters away, and it does not help against toughness 0.
 #[test]

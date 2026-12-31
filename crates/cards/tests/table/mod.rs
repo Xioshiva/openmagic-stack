@@ -225,6 +225,33 @@ impl Table {
         self.resolve();
     }
 
+    /// Casts this face of a card: `by` is "escape" or another way, or empty.
+    pub fn cast_as(&mut self, face: &str, by: &str, answers: &[A]) {
+        self.answers.extend(answers.iter().cloned());
+        let view = self.g.view(self.g.decision().unwrap().player);
+        let side = |w: &CastOption| self.g.object(w.object).unwrap().card.on_side(w.side);
+        let found = view
+            .casting
+            .iter()
+            .find(|w| w.by == by && self.g.db().card(side(w)).name == face);
+        let w = found.unwrap_or_else(|| panic!("cannot cast {face} by {by:?}: {:?}", view.casting));
+        let this = |c: &&Choice| match c {
+            Choice::Cast(id) => (*id, 0) == (w.object, w.way),
+            Choice::CastAs { object, way, .. } => (*object, *way) == (w.object, w.way),
+            _ => false,
+        };
+        let choice = self.g.decision().unwrap().options.iter().find(this).unwrap().clone();
+        self.g.submit(&choice).unwrap();
+        self.resolve();
+    }
+
+    /// Whether the `ability`-th ability of my permanent could be activated now.
+    pub fn can_activate(&self, name: &str, ability: usize) -> bool {
+        let object = self.find(self.g.decision().unwrap().player, name);
+        let options = &self.g.decision().unwrap().options;
+        options.contains(&Choice::Activate { object, ability })
+    }
+
     /// Activates the `ability`-th ability of a permanent and resolves it.
     pub fn activate(&mut self, name: &str, nth: usize, answers: &[A]) {
         self.answers.extend(answers.iter().cloned());
@@ -240,7 +267,12 @@ impl Table {
 
     /// Attacks player 2 with these creatures and resolves attack triggers.
     pub fn attack(&mut self, names: &[&str]) {
+        self.attack_with(names, &[]);
+    }
+    /// Attacks and answers what the attack triggers.
+    pub fn attack_with(&mut self, names: &[&str], answers: &[A]) {
         self.until(Step::BeginCombat);
+        self.answers.extend(answers.iter().cloned());
         while self.g.decision().unwrap().kind != DecisionKind::DeclareAttackers {
             self.g.submit(&Choice::Pass).unwrap();
         }
