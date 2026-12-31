@@ -461,9 +461,7 @@ fn beseech_the_mirror() {
         .on_top(A, &["Craw Wurm", "Gray Ogre"])
         .start();
         t.cast(A, "Beseech the Mirror", &[]);
-        println!("{}", t.asked());
         while !t.has_priority() {
-            println!("{} {:?}", t.asked(), t.options());
             match t.asked().as_str() {
                 "pay_mana" => t.submit(Choice::AutoPay),
                 "may_pay" => t.yes(),
@@ -471,7 +469,6 @@ fn beseech_the_mirror() {
             }
         }
         t.resolve();
-        println!("{} {:?}", t.asked(), t.options().len());
         choose(&mut t, name);
         finish(&mut t, true);
         assert!(t.in_graveyard(A, "Sol Ring"));
