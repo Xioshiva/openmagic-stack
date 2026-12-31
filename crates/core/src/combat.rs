@@ -254,10 +254,7 @@ impl Game {
             && !a.restricted(Restriction::CantBeBlocked)
             && (!a.has(&Keyword::Flying) || b.has(&Keyword::Flying) || b.has(&Keyword::Reach))
             && a.blocked_only_by.iter().all(|f| {
-                let pov = Pov {
-                    you: a.controller,
-                    source: Some(attacker),
-                };
+                let pov = Pov::new(a.controller, attacker);
                 self.look().matches(blocker, f, pov)
             })
             && !self.protected(attacker, blocker)

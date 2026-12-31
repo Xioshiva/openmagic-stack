@@ -73,7 +73,7 @@ function objectOf(option) {
   const [kind, v] = choiceOf(option)
   switch (kind) {
     case 'play_land': case 'cast': case 'object': return v
-    case 'activate': case 'tap_for_mana': return v.object
+    case 'activate': case 'tap_for_mana': case 'cast_as': case 'play_land_as': return v.object
     case 'attack': return v.attacker
     case 'block': return v.blocker
     case 'target': return v.object
@@ -198,7 +198,7 @@ export class View {
       if (kind === 'search') return 'Take nothing'
       if (kind === 'declare_blockers') return mine ? 'Confirm blocks' : 'No blocks'
     }
-    if (kind === 'pay_to_save' && choice === 'yes') return `Pay ${info.cost}`
+    if (choice === 'yes' && info?.cost) return `Pay ${info.cost}`
     if (kind === 'command_zone') return choice === 'yes' ? 'To the command zone' : 'No'
     if (kind === 'may_cast' && choice === 'yes') return info.free ? 'Cast it for free' : 'Cast it'
     return this.table.withNames(option.text)
@@ -219,7 +219,10 @@ export class View {
         return `${view.active === view.viewer ? 'Your move.' : `${names[view.active]}'s turn.`} ${hint}`
       }
       case 'choose_mode': return `Choose a mode${forSpell}.`
-      case 'pay_kicker': return `Pay the kicker${forSpell}?`
+      case 'pay_extra': return `Pay ${info.cost} for ${info.name}${forSpell}?`
+      case 'choose_cost': return `Which cost do you pay${forSpell}?`
+      case 'pay_with': return `Choose what to use${forSpell}: ${info.cost}.`
+      case 'may_pay': return `Pay for ${name(info.source)}: ${info.cost}?`
       case 'choose_x': return `Choose X${forSpell}.`
       case 'choose_target': return `Choose a target${forSpell || ` for ${name(info.source)}`}.`
       case 'divide': return `How much goes to ${this.targetName(info.target)}? ${info.remaining} left.`

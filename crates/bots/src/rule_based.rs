@@ -2,7 +2,7 @@
 //! [`PlayerView`] and the public card definitions, and nothing else.
 
 use crate::combat::{self, WIN};
-use crate::value::{mana_value, Eval};
+use crate::value::{mana_value, Eval, CARD};
 use crate::Agent;
 use rules_core::*;
 use std::sync::Arc;
@@ -27,7 +27,10 @@ struct Plan {
     value: f32,
     modes: Vec<usize>,
     x: u32,
-    kicked: bool,
+    /// Optional costs to pay, and how often.
+    paid: Vec<(String, u32)>,
+    /// Mana for optional costs and modes.
+    extra: u32,
     /// Per target entry, counted across all chosen modes.
     targets: Vec<Vec<Target>>,
 }
@@ -141,56 +144,8 @@ impl RuleBot {
 
     fn candidate(&self, e: &Eval, option: usize, choice: &Choice, mana: u32) -> Option<Candidate> {
         match choice {
-            Choice::Cast(o) => {
-                let card = e.view.card(*o)?;
-                let def = e.db.card(card.card).clone();
-                let e = e.with_source(Some(card));
-                let free = e.view.may_play.iter().filter(|x| x.0 == *o).map(|x| x.1).max();
-                let cost = match (free, card.zone) {
-                    (Some(true), _) => Some(ManaCost::default()),
-                    (None, Zone::Graveyard) => def.flashback.clone(),
-                    (None, Zone::Command) => {
-                        let casts = e.view.me().commanders.iter().find(|c| c.object == Some(*o));
-                        let tax = ManaCost::generic(2 * casts.map_or(0, |c| c.casts));
-                        def.cost.as_ref().map(|c| c.plus(&tax))
-                    }
-                    _ => def.cost.clone(),
-                }
-                .unwrap_or_default();
-                let mut plan = match (&def.spell, &def.enchant) {
-                    (Some(body), _) => self.plan(&e, body, &cost, def.kicker.as_ref(), mana),
-                    (None, Some(what)) => aura_plan(&e, &def, what),
-                    _ => Plan {
-                        value: e.card(&def),
-                        ..Plan::default()
-                    },
-                };
-                plan.value += e.extra_costs(&def.additional_costs);
-                let instant = def.is(CardType::Instant) || def.keywords.contains(&Keyword::Flash);
-                let when = match &def.spell {
-                    Some(b) => spell_timing(b, instant),
-                    None if def.keywords.contains(&Keyword::Haste) || improves_team(&def) => When::Early,
-                    None if def.enchant.is_some() => When::Early,
-                    None => When::AfterCombat,
-                };
-                if def.spell.is_some() && plan.value < WIN / 2.0 {
-                    // A card is worth something, so do not waste it on a trifle.
-                    let price = 1.2 + 0.4 * cost.with_x(plan.x).mana_value() as f32;
-                    let crowded = e.view.hand.len() >= 7;
-                    plan.value -= if crowded { 0.5 * price } else { price };
-                }
-                if when == When::Answer && e.view.stack.is_empty() {
-                    plan.value = 2.5; // Worth keeping mana for.
-                }
-                let kick = def.kicker.iter().filter(|_| plan.kicked).map(|k| k.mana_value());
-                Some(Candidate {
-                    option,
-                    mana: cost.with_x(plan.x).mana_value() + kick.sum::<u32>(),
-                    plan,
-                    when,
-                    object: *o,
-                })
-            }
+            Choice::Cast(object) => self.cast_candidate(e, option, *object, 0, mana),
+            Choice::CastAs { object, way, .. } => self.cast_candidate(e, option, *object, *way, mana),
             Choice::Activate { object, ability } => {
                 let card = e.view.card(*object)?;
                 let a = card.now.abilities.get(*ability)?;
@@ -200,12 +155,12 @@ impl RuleBot {
                 }
                 let e = e.with_source(Some(card));
                 let cost = a.mana_cost();
-                let mut plan = self.plan(&e, &a.body, &cost, None, mana);
+                let mut plan = self.plan(&e, &a.body, &cost, &[], mana);
                 plan.value += e.extra_costs(&a.cost) - 0.2;
                 let slow = a.sorcery_speed || a.is_loyalty();
                 Some(Candidate {
                     option,
-                    mana: cost.with_x(plan.x).mana_value(),
+                    mana: cost.with_x(plan.x).mana_value() + plan.extra,
                     when: spell_timing(&a.body, !slow),
                     plan,
                     object: *object,
@@ -215,50 +170,142 @@ impl RuleBot {
         }
     }
 
-    /// The best modes, X and targets for a body, and what they are worth.
-    fn plan(&self, e: &Eval, body: &Body, cost: &ManaCost, kicker: Option<&ManaCost>, mana: u32) -> Plan {
+    fn cast_candidate(&self, e: &Eval, option: usize, object: ObjectId, way: usize, mana: u32) -> Option<Candidate> {
+        let card = e.view.card(object)?;
+        let ways = &e.view.casting;
+        let w = ways.iter().find(|w| w.object == object && w.way == way)?;
+        let def = e.db.card(card.card.on_side(w.side)).clone();
+        let mut e = e.with_source(Some(card));
+        e.cast.way = w.by.clone();
+        e.cast.from = Some(card.zone);
+        let cost = w.mana.with_x(0).mana_value();
+        let mut plan = match (&def.enchant, def.spell.is_some() || !w.body.effects.is_empty()) {
+            (_, true) => self.plan(&e, &w.body, &w.mana, &def.optional_costs, mana),
+            (Some(what), _) => aura_plan(&e, &def, what),
+            _ => {
+                let mut value = e.card(&def);
+                if leaves_again(&def, &w.by) {
+                    value *= 0.4;
+                }
+                let paid = affordable(&e, &def.optional_costs, mana.saturating_sub(cost));
+                let extra = extra_mana(&def.optional_costs, &paid);
+                Plan {
+                    value: value + 0.6 * extra as f32,
+                    paid,
+                    extra,
+                    ..Plan::default()
+                }
+            }
+        };
+        plan.value += e.extra_costs(&w.costs.0);
+        let instant = def.is(CardType::Instant) || def.keywords.contains(&Keyword::Flash);
+        let when = match &def.spell {
+            Some(_) => spell_timing(&w.body, instant),
+            None if def.keywords.contains(&Keyword::Haste) || improves_team(&def) => When::Early,
+            None if def.enchant.is_some() => When::Early,
+            None => When::AfterCombat,
+        };
+        let total = w.mana.with_x(plan.x).mana_value() + plan.extra;
+        if def.spell.is_some() && plan.value < WIN / 2.0 {
+            // A card is worth something, so do not waste it on a trifle.
+            let price = 1.2 + 0.4 * total as f32;
+            let crowded = e.view.hand.len() >= 7;
+            plan.value -= if crowded { 0.5 * price } else { price };
+        }
+        if when == When::Answer && e.view.stack.is_empty() {
+            plan.value = 2.5; // Worth keeping mana for.
+        }
+        Some(Candidate {
+            option,
+            mana: total,
+            plan,
+            when,
+            object,
+        })
+    }
+
+    /// The best modes, X, optional costs and targets for a body, and what they
+    /// are worth.
+    fn plan(&self, e: &Eval, body: &Body, cost: &ManaCost, optional: &[OptionalCost], mana: u32) -> Plan {
         let base = cost.with_x(0).mana_value();
-        let kicked = kicker.is_some_and(|k| base + k.mana_value() <= mana);
-        let most = mana.saturating_sub(base).checked_div(cost.x).unwrap_or(0);
+        let left = mana.saturating_sub(base);
+        let mut sets = vec![affordable(e, optional, left)];
+        if !sets[0].is_empty() {
+            sets.push(vec![]);
+        }
         let mut best = Plan {
             value: f32::MIN,
             ..Plan::default()
         };
-        for x in 0..=most {
-            let mut e = e.clone();
-            (e.x, e.kicked) = (x, kicked);
-            let mut p = Plan {
-                x,
-                kicked,
-                ..Plan::default()
-            };
-            if body.modes.is_empty() {
-                (p.value, p.targets) = pick_targets(&e, &body.targets, &body.effects);
-            } else {
-                let mut modes: Vec<(usize, f32, Vec<Vec<Target>>)> = body
-                    .modes
-                    .iter()
-                    .enumerate()
-                    .map(|(i, m)| {
-                        let (v, t) = pick_targets(&e, &m.targets, &m.effects);
-                        (i, v, t)
-                    })
-                    .collect();
-                modes.sort_by(|a, b| b.1.total_cmp(&a.1));
-                modes.truncate(body.choose as usize);
-                modes.sort_by_key(|m| m.0); // The engine asks for targets in printed order.
-                for (i, v, t) in modes {
-                    p.value += v;
-                    p.modes.push(i);
-                    p.targets.extend(t);
+        let mut top = f32::MIN;
+        for paid in sets {
+            let extra = extra_mana(optional, &paid);
+            let most = left.saturating_sub(extra).checked_div(cost.x).unwrap_or(0);
+            for x in 0..=most {
+                let mut e = e.clone();
+                e.x = x;
+                e.cast.paid = paid.clone();
+                let mut p = Plan {
+                    x,
+                    paid: paid.clone(),
+                    extra,
+                    ..Plan::default()
+                };
+                for (name, times) in &paid {
+                    let o = optional.iter().find(|o| o.name == *name);
+                    p.value += o.map_or(0.0, |o| *times as f32 * e.extra_costs(&o.cost.0));
+                    if name == "buyback" {
+                        p.value += CARD;
+                    }
                 }
-            }
-            // A bigger X has to earn its mana.
-            if p.value - 0.4 * (x * cost.x) as f32 > best.value - 0.4 * (best.x * cost.x) as f32 {
-                best = p;
+                self.plan_modes(&e, body, left - extra - x * cost.x, &mut p);
+                // A bigger X and more extras have to earn their mana.
+                let worth = p.value - 0.4 * (x * cost.x + p.extra) as f32;
+                if worth > top {
+                    (best, top) = (p, worth);
+                }
             }
         }
         best
+    }
+
+    /// Adds modes and targets to a plan. `left` is the mana that is not spent yet.
+    fn plan_modes(&self, e: &Eval, body: &Body, mut left: u32, p: &mut Plan) {
+        if body.parts(&[]).len() == 1 {
+            let (v, t) = pick_targets(e, &body.targets, &body.effects);
+            p.value += v;
+            p.targets = t;
+        }
+        let mut modes: Vec<(usize, f32, Vec<Vec<Target>>)> = body
+            .modes
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let (v, t) = pick_targets(e, &m.targets, &m.effects);
+                (i, v + m.cost.as_ref().map_or(0.0, |c| e.costs(c)), t)
+            })
+            .collect();
+        modes.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let most = e.number(&body.choose).max(0) as usize;
+        let least = body.at_least.as_ref().map_or(most, |v| e.number(v).max(0) as usize);
+        if body.repeat {
+            modes = modes.iter().take(1).cycle().take(most).cloned().collect();
+        }
+        let mut chosen = vec![];
+        for m in modes {
+            let price = body.modes[m.0].cost.as_ref().map_or(0, |c| c.mana().mana_value());
+            if chosen.len() < most && price <= left && (m.1 > 0.0 || chosen.len() < least) {
+                left -= price;
+                p.extra += price;
+                chosen.push(m);
+            }
+        }
+        chosen.sort_by_key(|m| m.0); // The engine asks for targets in printed order.
+        for (i, v, t) in chosen {
+            p.value += v;
+            p.modes.push(i);
+            p.targets.extend(t);
+        }
     }
 
     fn best_land(&self, e: &Eval, options: &[Choice]) -> Option<usize> {
@@ -314,13 +361,8 @@ impl RuleBot {
         let mut slot = index;
         let mut part: Option<(&[TargetSpec], &[Effect])> = None;
         if let Some(a) = announced {
-            (e.x, e.kicked) = (a.x, a.kicked);
-            let modes: Vec<Option<usize>> = if a.body.modes.is_empty() {
-                vec![None]
-            } else {
-                a.modes.iter().map(|m| Some(*m)).collect()
-            };
-            for m in modes {
+            (e.x, e.cast) = (a.x, a.cast.clone());
+            for m in a.body.parts(&a.modes) {
                 let (specs, effects) = a.body.part(m);
                 if slot < specs.len() {
                     part = Some((specs, effects));
@@ -495,14 +537,22 @@ impl Agent for RuleBot {
             }),
             DecisionKind::Priority => self.priority(view, options),
             DecisionKind::ChooseMode => {
-                let planned = self.doing.iter().flat_map(|p| &p.modes);
-                let mut planned = planned.filter_map(|m| find(options, &Choice::Mode(*m)));
-                planned.next().unwrap_or(0)
+                let count = |list: &[usize], m: &usize| list.iter().filter(|n| *n == m).count();
+                let chosen = view.announcing.as_ref().map_or(vec![], |a| a.modes.clone());
+                let planned = self.doing.as_ref().map_or(vec![], |p| p.modes.clone());
+                let mut open = planned.iter().filter(|m| count(&planned, m) > count(&chosen, m));
+                open.find_map(|m| find(options, &Choice::Mode(*m)))
+                    .or(find(options, &Choice::Done))
+                    .unwrap_or(0)
             }
-            DecisionKind::PayKicker => first(match &self.doing {
-                Some(p) if !p.kicked => Choice::No,
-                _ => Choice::Yes,
-            }),
+            DecisionKind::PayExtra { name, .. } => {
+                let times = |list: &[(String, u32)]| list.iter().find(|p| p.0 == *name).map_or(0, |p| p.1);
+                let paid = view.announcing.as_ref().map_or(0, |a| times(&a.cast.paid));
+                first(match &self.doing {
+                    Some(p) if times(&p.paid) <= paid => Choice::No,
+                    _ => Choice::Yes,
+                })
+            }
             DecisionKind::ChooseX => {
                 let x = self.doing.as_ref().map(|p| p.x);
                 x.and_then(|x| find(options, &Choice::Number(x)))
@@ -537,10 +587,12 @@ impl Agent for RuleBot {
                 },
             },
             // These ask which cards to give up, so take the least wanted ones.
-            DecisionKind::Discard | DecisionKind::Sacrifice => best(options, |c| match c {
-                Choice::Object(o) => -wanted(o),
-                _ => 0.0,
-            }),
+            DecisionKind::Discard | DecisionKind::Sacrifice | DecisionKind::PayWith { .. } => {
+                best(options, |c| match c {
+                    Choice::Object(o) => -wanted(o),
+                    _ => 0.0,
+                })
+            }
             DecisionKind::ToBottom | DecisionKind::ToGraveyard => best(options, |c| match c {
                 Choice::Object(o) => 1.8 - wanted(o),
                 _ => 0.0,
@@ -578,7 +630,25 @@ impl Agent for RuleBot {
                 Choice::Target(Target::Object(o)) => view.card(*o).map_or(0.0, |c| e.permanent(c)),
                 _ => 0.0,
             }),
-            DecisionKind::PayToSave { .. } => first(Choice::Yes),
+            DecisionKind::PayToSave { pay, .. } => first(if e.extra_costs(&pay.0) < -6.0 {
+                Choice::No
+            } else {
+                Choice::Yes
+            }),
+            DecisionKind::MayPay {
+                source,
+                pay,
+                then,
+                otherwise,
+                ..
+            } => {
+                let e = e.with_source(view.card(*source));
+                first(if e.effects(then) + e.costs(pay) > e.effects(otherwise) {
+                    Choice::Yes
+                } else {
+                    Choice::No
+                })
+            }
             // From a hand it costs no more than before.
             DecisionKind::CommandZone { to, .. } => first(if *to == Zone::Hand { Choice::No } else { Choice::Yes }),
             DecisionKind::MayCast { free, .. } => {
@@ -620,11 +690,12 @@ fn pick_targets(e: &Eval, specs: &[TargetSpec], effects: &[Effect]) -> (f32, Vec
     e.set_targets(specs, vec![vec![]; specs.len()]);
     let mut now = e.effects(effects);
     for (i, s) in specs.iter().enumerate() {
+        let (least, most) = (e.number(&s.min).max(0) as usize, e.number(&s.max).max(0) as usize);
         let mut open = e.legal_targets(&s.what);
         if s.another {
             open.retain(|t| !e.targets.iter().flatten().any(|u| u == t));
         }
-        while (e.targets[i].len() as u32) < s.max {
+        while e.targets[i].len() < most {
             let mut top: Option<(f32, usize)> = None;
             for (n, t) in open.iter().enumerate() {
                 e.targets[i].push(*t);
@@ -634,7 +705,7 @@ fn pick_targets(e: &Eval, specs: &[TargetSpec], effects: &[Effect]) -> (f32, Vec
                     top = Some((v, n));
                 }
             }
-            let needed = (e.targets[i].len() as u32) < s.min;
+            let needed = e.targets[i].len() < least;
             match top {
                 Some((v, n)) if needed || v > now + 0.1 => {
                     e.targets[i].push(open.remove(n));
@@ -645,6 +716,46 @@ fn pick_targets(e: &Eval, specs: &[TargetSpec], effects: &[Effect]) -> (f32, Vec
         }
     }
     (now, e.targets)
+}
+
+/// Optional costs that this much mana can pay for as well.
+fn affordable(e: &Eval, optional: &[OptionalCost], mut mana: u32) -> Vec<(String, u32)> {
+    let mut out = vec![];
+    for o in optional {
+        let each = o.cost.mana().mana_value();
+        let most = if o.repeat && each > 0 { mana / each } else { 1 };
+        // Giving up more than a card is rarely a good extra.
+        if each * most <= mana && most > 0 && e.extra_costs(&o.cost.0) > -2.0 {
+            mana -= each * most;
+            out.push((o.name.clone(), most));
+        }
+    }
+    out
+}
+
+fn extra_mana(optional: &[OptionalCost], paid: &[(String, u32)]) -> u32 {
+    let price = |name: &str| {
+        let o = optional.iter().find(|o| o.name == name);
+        o.map_or(0, |o| o.cost.mana().mana_value())
+    };
+    paid.iter().map(|(name, times)| times * price(name)).sum()
+}
+
+/// Whether a permanent cast this way does not stay, as with evoke or dash.
+fn leaves_again(def: &CardDef, way: &str) -> bool {
+    let this_way = Condition::CastAs(way.into());
+    let gone = |e: &Effect| {
+        let what = match e {
+            Effect::SacrificeObjects(s) | Effect::Exile(s) | Effect::ReturnToHand(s) => s,
+            _ => return false,
+        };
+        *what == Sel::This
+    };
+    !way.is_empty()
+        && def.abilities.iter().any(|a| match &**a {
+            Ability::Triggered(t) => t.condition.as_ref() == Some(&this_way) && t.body.effects.iter().any(gone),
+            _ => false,
+        })
 }
 
 fn aura_plan(e: &Eval, def: &CardDef, what: &Filter) -> Plan {

@@ -53,27 +53,182 @@ pub struct CardDef {
     pub spell: Option<Body>,
     /// Extra costs that must be paid to cast the spell.
     pub additional_costs: Vec<Cost>,
-    pub kicker: Option<ManaCost>,
-    pub flashback: Option<ManaCost>,
+    /// Extra costs that may be paid, such as kicker and buyback.
+    pub optional_costs: Vec<OptionalCost>,
+    /// Other ways to cast it than for its mana cost from the hand.
+    pub ways: Vec<Way>,
+    /// Short for an entry in `optional_costs`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kicker: Option<Costs>,
+    /// Short for an entry in `ways`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flashback: Option<Costs>,
     /// For Auras: what they can enchant.
     pub enchant: Option<Filter>,
     pub abilities: Vec<Arc<Ability>>,
+    /// How the card and its other `faces` belong together.
+    pub layout: Layout,
+    /// The back of a double-faced card, both halves of a split card, the
+    /// Adventure... Each is a definition of its own.
+    pub faces: Vec<CardDef>,
     /// Tokens can be created by effects but never put in a deck.
     pub token: bool,
     /// A short description in the author's own words.
     pub text: String,
 }
 
-/// Targets, modes and instructions of a spell or ability.
+/// Cards with more than one set of characteristics (rules 709 to 722).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Layout {
+    #[default]
+    Normal,
+    /// The card itself is the front, its only face is the back. It is cast as
+    /// the front and can turn over on the battlefield (rule 712).
+    Transform,
+    /// Like `transform`, but either side can be played and it never turns over.
+    Modal,
+    /// Two halves in `faces`, and one of them is cast (rule 709). The card
+    /// itself only needs a name.
+    Split,
+    /// A split card whose halves can be cast together from the hand (rule 702.102).
+    Fuse,
+    /// A split card whose second half is only cast from the graveyard, and
+    /// exiled afterwards (rule 702.127).
+    Aftermath,
+    /// A permanent with an Adventure as its face (rule 715).
+    Adventure,
+    /// Like an Adventure, but it is shuffled into the library (rule 720).
+    Omen,
+    /// The face replaces the card once it is flipped (rule 710).
+    Flip,
+    /// The face has the other cost, colour, power and toughness (rule 718).
+    Prototype,
+}
+
+/// A cost with any number of parts. A plain mana cost can be written as text.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "CostsForm", into = "CostsForm")]
+pub struct Costs(pub Vec<Cost>);
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+enum CostsForm {
+    Mana(ManaCost),
+    List(Vec<Cost>),
+    One(Cost),
+}
+impl From<CostsForm> for Costs {
+    fn from(c: CostsForm) -> Self {
+        match c {
+            CostsForm::Mana(m) => Costs(vec![Cost::Mana(m)]),
+            CostsForm::List(c) => Costs(c),
+            CostsForm::One(c) => Costs(vec![c]),
+        }
+    }
+}
+impl From<Costs> for CostsForm {
+    fn from(c: Costs) -> Self {
+        match &c.0[..] {
+            [Cost::Mana(m)] => CostsForm::Mana(m.clone()),
+            _ => CostsForm::List(c.0),
+        }
+    }
+}
+impl From<ManaCost> for Costs {
+    fn from(m: ManaCost) -> Self {
+        Costs(vec![Cost::Mana(m)])
+    }
+}
+impl Costs {
+    /// All the mana in it.
+    pub fn mana(&self) -> ManaCost {
+        mana_in(&self.0)
+    }
+    /// Everything except mana.
+    pub fn rest(&self) -> impl Iterator<Item = &Cost> {
+        self.0.iter().filter(|c| !matches!(c, Cost::Mana(_)))
+    }
+}
+pub(crate) fn mana_in(costs: &[Cost]) -> ManaCost {
+    costs.iter().fold(ManaCost::default(), |a, c| match c {
+        Cost::Mana(m) => a.plus(m),
+        _ => a,
+    })
+}
+
+/// An extra cost that the player may pay while casting (rule 601.2b).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OptionalCost {
+    /// What conditions and values call it: "kicker", "buyback"... `buyback`
+    /// puts the card back into the hand by itself, the others do nothing.
+    pub name: String,
+    pub cost: Costs,
+    /// Whether it can be paid any number of times.
+    #[serde(default)]
+    pub repeat: bool,
+}
+
+/// Another way to cast a card (rules 118.9, 601.2b, 601.3).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Way {
+    /// What conditions and players call it: "flashback", "escape", "evoke"...
+    pub name: String,
+    /// Paid instead of the mana cost. Without it, the mana cost stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<Costs>,
+    /// Where the card is. "Hand" stands for wherever it can be cast from.
+    #[serde(default = "hand")]
+    pub from: Zone,
+    #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    /// The face that is cast, if it is another one: 1 is the first of `faces`.
+    #[serde(default)]
+    pub side: u8,
+    /// What the spell does instead of the usual, as for overload and cleave.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spell: Option<Body>,
+    /// It can be cast whenever an instant could.
+    #[serde(default)]
+    pub flash: bool,
+    /// The card is exiled when it leaves the stack without becoming a permanent.
+    #[serde(default)]
+    pub exile_after: bool,
+}
+fn hand() -> Zone {
+    Zone::Hand
+}
+
+/// Targets, modes and instructions of a spell or ability.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Body {
     pub targets: Vec<TargetSpec>,
     pub effects: Vec<Effect>,
-    /// If not empty, the controller chooses `choose` of these instead.
+    /// The controller chooses `choose` of these. Targets and effects outside
+    /// the modes come first.
     pub modes: Vec<Mode>,
-    #[serde(default = "one")]
-    pub choose: u32,
+    pub choose: Value,
+    /// The fewest modes to choose, if that is not `choose`: 1 for "one or both".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_least: Option<Value>,
+    /// The same mode can be chosen again.
+    pub repeat: bool,
+}
+
+impl Default for Body {
+    fn default() -> Self {
+        Body {
+            targets: vec![],
+            effects: vec![],
+            modes: vec![],
+            choose: Value::N(1),
+            at_least: None,
+            repeat: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -84,16 +239,19 @@ pub struct Mode {
     #[serde(default)]
     pub targets: Vec<TargetSpec>,
     pub effects: Vec<Effect>,
+    /// Paid on top if this mode is chosen, as with spree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<Costs>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TargetSpec {
     pub what: TargetKind,
-    #[serde(default = "one")]
-    pub min: u32,
-    #[serde(default = "one")]
-    pub max: u32,
+    #[serde(default = "value_one")]
+    pub min: Value,
+    #[serde(default = "value_one")]
+    pub max: Value,
     /// "Another target": must differ from everything targeted earlier.
     #[serde(default)]
     pub another: bool,
@@ -111,10 +269,27 @@ pub enum TargetKind {
     Permanent(Filter),
     Player(Who),
     Spell(Filter),
+    /// An activated or triggered ability on the stack, by its source.
+    Ability(Filter),
     CardIn {
         zone: Zone,
         filter: Filter,
     },
+    /// Any of these: "creature or player", "spell or ability".
+    AnyOf(Vec<TargetKind>),
+}
+
+impl TargetSpec {
+    /// One target of this kind.
+    pub fn one(what: TargetKind) -> Self {
+        TargetSpec {
+            what,
+            min: Value::N(1),
+            max: Value::N(1),
+            another: false,
+            divide: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,9 +321,9 @@ pub enum Keyword {
     Vigilance,
     /// Protection from anything that matches the filter.
     Protection(Box<Filter>),
-    Ward(ManaCost),
-    Equip(ManaCost),
-    Cycling(ManaCost),
+    Ward(Costs),
+    Equip(Costs),
+    Cycling(Costs),
     /// Damage to creatures is dealt as -1/-1 counters (rule 702.80).
     Wither,
     /// Like wither, and players get poison counters (rule 702.90).
@@ -216,6 +391,8 @@ pub enum Sel {
     ThatPlayer,
     /// What the previous effect created, moved or chose.
     Last,
+    /// What was sacrificed, discarded, exiled... to pay the costs.
+    Paid,
     /// What the source is attached to.
     Host,
     /// Every matching permanent.
@@ -259,8 +436,20 @@ pub enum Value {
         on: Sel,
         kind: String,
     },
+    /// How often this optional cost was paid.
+    TimesPaid(String),
+    /// Mana spent to cast it, and the number of different colours in it.
+    ManaSpent,
+    ColorsSpent,
     Plus(Vec<Value>),
     Times(Vec<Value>),
+    If {
+        #[serde(rename = "is")]
+        condition: Box<Condition>,
+        then: Box<Value>,
+        #[serde(rename = "else")]
+        otherwise: Box<Value>,
+    },
     #[serde(untagged)]
     N(i32),
 }
@@ -269,12 +458,21 @@ pub enum Value {
 #[serde(rename_all = "snake_case")]
 pub enum Condition {
     AtLeast(Value, Value),
+    /// Short for `{"paid": "kicker"}`.
     Kicked,
+    /// This optional cost was paid.
+    Paid(String),
+    /// It was cast this way: "flashback", "escape"...
+    CastAs(String),
+    /// It was cast at all, or from this zone.
+    WasCast,
+    CastFrom(Zone),
     YourTurn,
     /// Every selected object matches, and there is at least one.
     Matches(Sel, Filter),
     Not(Box<Condition>),
     All(Vec<Condition>),
+    AnyOf(Vec<Condition>),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -282,25 +480,79 @@ pub enum Condition {
 pub enum Cost {
     Mana(ManaCost),
     Tap,
+    Untap,
     SacrificeThis,
     DiscardThis,
     ExileThis,
+    ReturnThis,
     Sacrifice {
         what: Filter,
-        #[serde(default = "one")]
-        count: u32,
+        #[serde(default = "value_one")]
+        count: Value,
     },
+    /// Other cards from the hand.
     Discard {
-        #[serde(default = "one")]
-        count: u32,
+        #[serde(default = "any_filter")]
+        what: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
+        #[serde(default)]
+        random: bool,
     },
-    PayLife(u32),
+    DiscardHand,
+    /// Show other cards from the hand.
+    Reveal {
+        what: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    /// Other cards from the graveyard or another zone of yours.
+    Exile {
+        #[serde(default = "any_filter")]
+        what: Filter,
+        #[serde(default = "graveyard")]
+        from: Zone,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    /// Return permanents to their owners' hands.
+    Return {
+        what: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    /// Tap untapped permanents. Summoning sickness does not matter.
+    TapOthers {
+        what: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    /// Put cards from the top of the library into the graveyard or exile.
+    Mill(Value),
+    ExileTop(Value),
+    PayLife(Value),
+    /// From this permanent, or from any that match `from`.
     RemoveCounters {
         kind: String,
-        count: u32,
+        #[serde(default = "value_one")]
+        count: Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Filter>,
+    },
+    AddCounters {
+        kind: String,
+        #[serde(default = "value_one")]
+        count: Value,
     },
     /// Loyalty ability cost, such as 1 or -3.
     Loyalty(i32),
+    /// Loyalty ability cost -X.
+    LoyaltyMinusX,
+    /// The player chooses one of these.
+    OneOf(Vec<Costs>),
+}
+fn graveyard() -> Zone {
+    Zone::Graveyard
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -333,11 +585,30 @@ pub enum Ability {
         #[serde(default)]
         plus: u32,
     },
-    /// Matching spells you cast cost this much more generic mana (or less, if negative).
+    /// Matching spells cost this much more generic mana, or less if negative.
+    /// With `"spells": "this"` it works on the card itself while it is cast.
     ChangeCost {
         spells: Filter,
-        by: i32,
+        by: Value,
+        /// Whose spells.
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
     },
+    /// You may play matching cards from this zone of yours. For the library,
+    /// that is the top card.
+    PlayFrom {
+        zone: Zone,
+        what: Filter,
+    },
+    /// You may look at the top card of your library at any time, or everyone may.
+    SeeTopCard {
+        #[serde(default)]
+        everyone: bool,
+    },
+    /// You may cast matching spells whenever you could cast an instant.
+    CastAsInstant(Filter),
     /// Creatures can't attack you unless their controller pays this for each
     /// of them (rule 508.1d).
     AttackCost {
@@ -416,13 +687,12 @@ impl Activated {
             && !self.is_loyalty()
     }
     pub fn is_loyalty(&self) -> bool {
-        self.cost.iter().any(|c| matches!(c, Cost::Loyalty(_)))
+        self.cost
+            .iter()
+            .any(|c| matches!(c, Cost::Loyalty(_) | Cost::LoyaltyMinusX))
     }
     pub fn mana_cost(&self) -> ManaCost {
-        self.cost.iter().fold(ManaCost::default(), |a, c| match c {
-            Cost::Mana(m) => a.plus(m),
-            _ => a,
-        })
+        mana_in(&self.cost)
     }
 }
 
@@ -454,6 +724,8 @@ pub enum Trigger {
         what: Filter,
     },
     BecomesBlocked(Filter),
+    /// Turns over to its other face.
+    Transforms(Filter),
     /// For each creature that blocks it; `that` is the blocker.
     BlockedBy {
         who: Filter,
@@ -600,7 +872,12 @@ pub enum Effect {
         /// Already attacking (rule 508.4).
         #[serde(default)]
         attacking: bool,
+        /// With its back face up. Only double-faced cards can do that.
+        #[serde(default)]
+        transformed: bool,
     },
+    /// Turns double-faced permanents over, or flips a flip card.
+    Transform(Sel),
     Tap(Sel),
     Untap(Sel),
     Draw {
@@ -642,7 +919,7 @@ pub enum Effect {
     Counter(Sel),
     CounterUnlessPays {
         what: Sel,
-        cost: ManaCost,
+        cost: Costs,
     },
     CreateToken {
         token: String,
@@ -754,8 +1031,26 @@ pub enum Effect {
         what: Sel,
         to: Sel,
     },
-    /// "You may".
+    /// Whether `who` pays this cost while the effect happens (rule 118.12):
+    /// "you may pay {2}. If you do, ..." has `then`, "... unless you pay {2}"
+    /// has `else`. In them, `that_player` is who was asked.
+    Pay {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        cost: Costs,
+        /// The whole cost this many times.
+        #[serde(default = "value_one")]
+        times: Value,
+        #[serde(default)]
+        then: Vec<Effect>,
+        #[serde(default, rename = "else")]
+        otherwise: Vec<Effect>,
+    },
+    /// "You may", or `who` may. In the effects, `that_player` is somebody else
+    /// who was asked.
     May {
+        #[serde(default = "sel_you")]
+        who: Sel,
         #[serde(rename = "do")]
         effects: Vec<Effect>,
         #[serde(default)]
@@ -797,6 +1092,41 @@ impl CardDef {
 
     /// Checks mistakes that the JSON shape alone does not catch.
     pub fn validate(&self) -> Result<(), String> {
+        let bad = |m: &str| Err(format!("{}: {m}", self.key()));
+        let halves = matches!(self.layout, Layout::Split | Layout::Fuse | Layout::Aftermath);
+        let faces = match self.layout {
+            Layout::Normal => 0,
+            _ if halves => 2,
+            _ => 1,
+        };
+        if self.faces.len() != faces {
+            return Err(format!("{}: this layout needs {faces} faces", self.key()));
+        }
+        if self.faces.iter().any(|f| f.layout != Layout::Normal) {
+            return bad("a face has a layout of its own");
+        }
+        if self.ways.iter().any(|w| w.side as usize > faces) {
+            return bad("a way to cast it uses a face that does not exist");
+        }
+        if halves {
+            if !self.types.is_empty() || self.cost.is_some() {
+                return bad("write everything but the name into the two `faces`");
+            }
+        } else {
+            self.validate_face()?;
+        }
+        match self.layout {
+            Layout::Prototype => Ok(()), // Takes the rest from the card.
+            Layout::Flip => CardDef {
+                cost: self.cost.clone(),
+                ..self.faces[0].clone()
+            }
+            .validate_face(),
+            _ => self.faces.iter().try_for_each(CardDef::validate_face),
+        }
+    }
+
+    fn validate_face(&self) -> Result<(), String> {
         let bad = |m: String| Err(format!("{}: {m}", self.key()));
         if self.name.is_empty() {
             return Err("a card has no name".into());
@@ -822,12 +1152,13 @@ impl CardDef {
         if self.cost.is_none() && self.colors.is_none() && !self.token && !self.is(CardType::Land) {
             return bad("has no mana cost; if that is right, write down its `colors`".into());
         }
+        let ways = self.ways.iter().filter_map(|w| w.spell.as_ref());
         let abilities = self.abilities.iter().filter_map(|a| match &**a {
             Ability::Activated(a) => Some(&a.body),
             Ability::Triggered(t) => Some(&t.body),
             _ => None,
         });
-        for body in self.spell.iter().chain(abilities) {
+        for body in self.spell.iter().chain(ways).chain(abilities) {
             body.validate().or_else(bad)?;
         }
         Ok(())
@@ -835,7 +1166,14 @@ impl CardDef {
 }
 
 impl Body {
-    /// Targets and effects per choosable part. A body without modes is one part.
+    /// The parts that make up a spell or ability with these modes, in order.
+    pub fn parts(&self, modes: &[usize]) -> Vec<Option<usize>> {
+        let common = self.modes.is_empty() || !self.targets.is_empty() || !self.effects.is_empty();
+        let first = common.then_some(None);
+        first.into_iter().chain(modes.iter().map(|m| Some(*m))).collect()
+    }
+
+    /// Targets and effects of one part: a mode, or what is outside of them.
     pub fn part(&self, mode: Option<usize>) -> (&[TargetSpec], &[Effect]) {
         match mode {
             Some(m) => (&self.modes[m].targets, &self.modes[m].effects),
@@ -844,20 +1182,15 @@ impl Body {
     }
 
     fn validate(&self) -> Result<(), String> {
-        if !self.modes.is_empty() && (!self.effects.is_empty() || !self.targets.is_empty()) {
-            return Err("put targets and effects inside the modes, not next to them".into());
+        if let (false, Value::N(n), false) = (self.modes.is_empty(), &self.choose, self.repeat) {
+            if *n <= 0 || *n as usize > self.modes.len() {
+                return Err("`choose` does not fit the number of modes".into());
+            }
         }
-        if !self.modes.is_empty() && (self.choose == 0 || self.choose as usize > self.modes.len()) {
-            return Err("`choose` does not fit the number of modes".into());
-        }
-        let parts: Vec<Option<usize>> = if self.modes.is_empty() {
-            vec![None]
-        } else {
-            (0..self.modes.len()).map(Some).collect()
-        };
-        for p in parts {
+        for p in std::iter::once(None).chain((0..self.modes.len()).map(Some)) {
             let (targets, effects) = self.part(p);
-            if targets.iter().any(|t| t.min > t.max || t.max == 0) {
+            let wrong = |t: &TargetSpec| matches!((&t.min, &t.max), (Value::N(a), Value::N(b)) if a > b || *b == 0);
+            if targets.iter().any(wrong) {
                 return Err("a target has `min` above `max`".into());
             }
             // Every `target` index must exist. Looking at the serialised debug
@@ -885,7 +1218,12 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
                 b.validate()?;
                 *b = Body::default();
             }
-            Effect::May { effects, otherwise }
+            Effect::May { effects, otherwise, .. }
+            | Effect::Pay {
+                then: effects,
+                otherwise,
+                ..
+            }
             | Effect::If {
                 then: effects,
                 otherwise,

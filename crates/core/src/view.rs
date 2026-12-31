@@ -2,11 +2,12 @@
 //! never the [`Game`] itself.
 
 use crate::card::*;
+use crate::cast::CastInfo;
 use crate::chars::Characteristics;
 use crate::decision::*;
 use crate::event::*;
 use crate::game::*;
-use crate::mana::ManaPool;
+use crate::mana::{ManaCost, ManaPool};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -54,7 +55,8 @@ pub struct StackView {
     pub card: Option<CardId>,
     pub targets: Vec<Target>,
     pub x: u32,
-    pub kicked: bool,
+    /// How it was cast: which way, optional costs and so on.
+    pub cast: CastInfo,
     /// What it will do: effects and targets of every chosen mode.
     pub parts: Vec<Part>,
 }
@@ -75,7 +77,7 @@ pub struct Announcement {
     pub modes: Vec<usize>,
     pub targets: Vec<Target>,
     pub x: u32,
-    pub kicked: bool,
+    pub cast: CastInfo,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -119,13 +121,32 @@ pub struct PlayerView {
     /// Cards the viewer may play from unusual places, and whether that is
     /// free. It may still be the wrong moment for it.
     pub may_play: Vec<(ObjectId, bool)>,
-    /// Library cards the viewer is choosing from right now.
+    /// What each way to cast among the viewer's options costs right now.
+    pub casting: Vec<CastOption>,
+    /// Library cards the viewer can see: the ones to choose from, and top
+    /// cards that something shows them.
     pub looking_at: Vec<CardView>,
     /// Who has to decide.
     pub waiting_for: Option<PlayerId>,
     /// Only filled in when it is the viewer's decision.
     pub decision: Option<Decision>,
     pub result: Option<GameResult>,
+}
+
+/// What a [`Choice::Cast`] (way 0) or [`Choice::CastAs`] stands for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CastOption {
+    pub object: ObjectId,
+    pub way: usize,
+    /// The face that is cast, see [`CardId::on_side`].
+    pub side: u8,
+    /// "flashback", "evoke"... Empty for the usual way.
+    pub by: String,
+    /// With taxes and reductions, before choosing X and optional costs.
+    pub mana: ManaCost,
+    /// What else has to be paid.
+    pub costs: Costs,
+    pub body: Body,
 }
 
 impl PlayerView {
@@ -188,14 +209,30 @@ impl Game {
     }
 
     /// The game as `viewer` sees it.
+    /// Top cards of libraries that `viewer` may look at all the time (rule 401.5).
+    fn shown_top_cards(&self, viewer: PlayerId) -> Vec<ObjectId> {
+        let mut out = vec![];
+        for c in self.cache.values().filter(|c| !c.abilities.is_empty()) {
+            let shows = |a: &Arc<Ability>| matches!(&**a, Ability::SeeTopCard { everyone } if *everyone || c.controller == viewer);
+            if c.abilities.iter().any(shows) {
+                out.extend(self.player(c.controller).library.last());
+            }
+        }
+        out
+    }
+
     pub fn view(&self, viewer: PlayerId) -> PlayerView {
         let cards = |ids: &[ObjectId]| ids.iter().map(|i| self.card_view(*i)).collect::<Vec<_>>();
         let decision = self.pending.clone().filter(|d| d.player == viewer);
-        let looking_at = decision
+        let mut looking_at: Vec<CardView> = decision
             .iter()
             .flat_map(|d| &d.options)
             .filter_map(|c| match c {
-                Choice::Object(o) | Choice::Cast(o) | Choice::PlayLand(o)
+                Choice::Object(o)
+                | Choice::Cast(o)
+                | Choice::PlayLand(o)
+                | Choice::CastAs { object: o, .. }
+                | Choice::PlayLandAs { object: o, .. }
                     if self.objects.get(o).is_some_and(|o| o.zone == Zone::Library) =>
                 {
                     Some(self.card_view(*o))
@@ -203,6 +240,11 @@ impl Game {
                 _ => None,
             })
             .collect();
+        for id in self.shown_top_cards(viewer) {
+            if looking_at.iter().all(|c| c.id != id) {
+                looking_at.push(self.card_view(id));
+            }
+        }
         PlayerView {
             viewer,
             turn: self.turn,
@@ -240,12 +282,12 @@ impl Game {
                     card: self.objects.get(&i.id).filter(|_| i.is_spell()).map(|o| o.face()),
                     targets: i.targets().collect(),
                     x: i.ctx.x,
-                    kicked: i.ctx.kicked,
+                    cast: i.ctx.cast.clone(),
                     parts: i.parts.clone(),
                 })
                 .collect(),
             announcing: match self.agenda.last() {
-                Some(Task::Cast(c)) if self.pending.is_some() => Some(self.announcement(c)),
+                Some(Task::Cast(c)) if self.pending.is_some() && !c.is_payment() => Some(self.announcement(c)),
                 _ => None,
             },
             combat: self
@@ -264,6 +306,7 @@ impl Game {
                 let there = mine.filter(|x| self.objects.contains_key(&x.object));
                 there.map(|x| (x.object, x.free)).collect()
             },
+            casting: decision.iter().flat_map(|d| self.casting_options(d)).collect(),
             looking_at,
             waiting_for: self.pending.as_ref().map(|d| d.player),
             decision,
@@ -300,7 +343,7 @@ impl Game {
                 .chars(o)
                 .and_then(|c| c.abilities.get(i))
                 .map(|a| match &**a {
-                    Ability::Activated(a) => a.cost.iter().map(describe_cost).collect::<Vec<_>>().join(", "),
+                    Ability::Activated(a) => Costs(a.cost.clone()).to_string(),
                     _ => String::new(),
                 });
             what.unwrap_or_default()
@@ -310,7 +353,10 @@ impl Game {
             Choice::Mulligan => "Mulligan".into(),
             Choice::Pass => "Pass".into(),
             Choice::PlayLand(o) => format!("Play {}", with_id(o)),
+            Choice::PlayLandAs { object, name, .. } => format!("Play {name} #{}", object.0),
             Choice::Cast(o) => format!("Cast {}", with_id(o)),
+            Choice::CastAs { object, name, by, .. } if by.is_empty() => format!("Cast {name} #{}", object.0),
+            Choice::CastAs { object, name, by, .. } => format!("Cast {name} #{} ({by})", object.0),
             Choice::Activate { object, ability } => {
                 format!("Use {} ({})", with_id(object), ability_text(*object, *ability))
             }
@@ -401,6 +447,8 @@ impl Game {
             Event::DamagePrevented { to, amount } => {
                 format!("{amount} damage to {} is prevented", self.target_name(*to))
             }
+            Event::Revealed { player, card, .. } => format!("{player} reveals {}", self.db().card(*card).name),
+            Event::Transformed { object, .. } => format!("It turns into {}", self.name(*object)),
             Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
             Event::PoisonAdded { player, amount } => format!("{player} gets {amount} poison counters"),
@@ -422,17 +470,48 @@ impl Game {
     }
 }
 
-fn describe_cost(c: &Cost) -> String {
-    match c {
-        Cost::Mana(m) => m.to_string(),
-        Cost::Tap => "{T}".into(),
-        Cost::SacrificeThis => "sacrifice it".into(),
-        Cost::DiscardThis => "discard it".into(),
-        Cost::ExileThis => "exile it".into(),
-        Cost::Sacrifice { count, .. } => format!("sacrifice {count}"),
-        Cost::Discard { count } => format!("discard {count}"),
-        Cost::PayLife(n) => format!("pay {n} life"),
-        Cost::RemoveCounters { kind, count } => format!("remove {count} {kind}"),
-        Cost::Loyalty(n) => format!("{n:+}"),
+impl std::fmt::Display for Costs {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let parts: Vec<String> = self.0.iter().map(|c| c.to_string()).collect();
+        write!(f, "{}", parts.join(", "))
+    }
+}
+
+impl std::fmt::Display for Cost {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let n = |v: &Value| match v {
+            Value::N(n) => n.to_string(),
+            Value::X => "X".into(),
+            _ => "some".into(),
+        };
+        match self {
+            Cost::Mana(m) => write!(f, "{m}"),
+            Cost::Tap => write!(f, "{{T}}"),
+            Cost::Untap => write!(f, "{{Q}}"),
+            Cost::SacrificeThis => write!(f, "sacrifice it"),
+            Cost::DiscardThis => write!(f, "discard it"),
+            Cost::ExileThis => write!(f, "exile it"),
+            Cost::ReturnThis => write!(f, "return it to hand"),
+            Cost::Sacrifice { count, .. } => write!(f, "sacrifice {}", n(count)),
+            Cost::Discard { count, random, .. } => {
+                write!(f, "discard {}{}", n(count), if *random { " at random" } else { "" })
+            }
+            Cost::DiscardHand => write!(f, "discard your hand"),
+            Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
+            Cost::Exile { count, from, .. } => write!(f, "exile {} from {from:?}", n(count)),
+            Cost::Return { count, .. } => write!(f, "return {} to hand", n(count)),
+            Cost::TapOthers { count, .. } => write!(f, "tap {}", n(count)),
+            Cost::Mill(v) => write!(f, "mill {}", n(v)),
+            Cost::ExileTop(v) => write!(f, "exile the top {} of your library", n(v)),
+            Cost::PayLife(v) => write!(f, "pay {} life", n(v)),
+            Cost::RemoveCounters { kind, count, .. } => write!(f, "remove {} {kind}", n(count)),
+            Cost::AddCounters { kind, count } => write!(f, "put {} {kind} on it", n(count)),
+            Cost::Loyalty(n) => write!(f, "{n:+}"),
+            Cost::LoyaltyMinusX => write!(f, "-X"),
+            Cost::OneOf(all) => {
+                let all: Vec<String> = all.iter().map(|c| c.to_string()).collect();
+                write!(f, "{}", all.join(" or "))
+            }
+        }
     }
 }

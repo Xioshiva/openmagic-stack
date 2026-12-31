@@ -145,10 +145,7 @@ impl Game {
                     (DamageTo::Creature, Target::Object(o)) => self.cache.get(&o).is_some_and(|c| c.is_creature()),
                     _ => false,
                 };
-                let pov = Pov {
-                    you: c.controller,
-                    source: Some(id),
-                };
+                let pov = Pov::new(c.controller, id);
                 if hit && look.matches(d.source, from, pov) {
                     out.push(Changer::Ability(id, i));
                 }

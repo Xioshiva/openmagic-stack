@@ -93,6 +93,7 @@ impl Look<'_> {
                 object(*blocker, by).filter(|_| self.matches(*attacker, who, pov))
             }
             (Trigger::BecomesBlocked(f), Event::BecameBlocked { attacker }) => object(*attacker, f),
+            (Trigger::Transforms(f), Event::Transformed { object: o, .. }) => object(*o, f),
             (
                 Trigger::DealsDamage {
                     source,
@@ -173,15 +174,12 @@ impl Look<'_> {
 impl Game {
     /// Finds the abilities in `map` that the event triggers.
     pub(crate) fn collect_triggers(&mut self, ev: &Event, map: &CharMap, looking_back: bool) {
-        let look = Look { g: self, map };
+        let look = Look::new(self, map);
         let mut found = vec![];
         for (&id, c) in map {
             for a in &c.abilities {
                 let Ability::Triggered(t) = &**a else { continue };
-                let pov = Pov {
-                    you: c.controller,
-                    source: Some(id),
-                };
+                let pov = Pov::new(c.controller, id);
                 let Some(about) = look.triggers(&t.when, ev, pov, looking_back) else {
                     continue;
                 };
@@ -191,8 +189,8 @@ impl Game {
                     that_player: about.player,
                     amount: about.amount as i32,
                     follow: about.follow,
-                    x: o.map_or(0, |o| o.x),
-                    kicked: o.is_some_and(|o| o.kicked),
+                    x: o.map_or(0, |o| o.cast.x),
+                    cast: o.map(|o| o.cast.clone()).unwrap_or_default(),
                     ..EffectCtx::new(id, c.controller)
                 };
                 if t.condition.as_ref().is_some_and(|c| !look.condition(c, &ctx)) {

@@ -6,7 +6,7 @@
 //! any decision.
 
 use crate::card::*;
-use crate::cast::Casting;
+use crate::cast::{CastInfo, Casting};
 use crate::chars::*;
 use crate::combat::{Combat, DamageTask};
 use crate::commander::Commander;
@@ -108,8 +108,11 @@ pub struct Object {
     pub sick: bool,
     pub(crate) loyalty_used: bool,
     pub(crate) used_this_turn: Vec<usize>,
-    pub x: u32,
-    pub kicked: bool,
+    /// The face that is up: 0 for the card itself, 1 for the first of its
+    /// other faces.
+    pub side: u8,
+    /// How it was cast, for spells and the permanents they become.
+    pub cast: CastInfo,
     /// Index into [`Game::commanders`].
     pub commander: Option<u8>,
 }
@@ -117,7 +120,7 @@ pub struct Object {
 impl Object {
     /// The card whose printed values this object has now.
     pub fn face(&self) -> CardId {
-        self.copies.unwrap_or(self.card)
+        self.copies.unwrap_or(self.card.on_side(self.side))
     }
 }
 
@@ -134,8 +137,6 @@ pub(crate) struct Lki {
 #[serde(rename_all = "snake_case")]
 pub enum StackKind {
     Spell,
-    /// Cast with flashback: exiled when it leaves the stack.
-    FlashbackSpell,
     Activated,
     Triggered,
 }
@@ -164,7 +165,7 @@ pub struct StackItem {
 
 impl StackItem {
     pub fn is_spell(&self) -> bool {
-        matches!(self.kind, StackKind::Spell | StackKind::FlashbackSpell)
+        self.kind == StackKind::Spell
     }
     pub fn targets(&self) -> impl Iterator<Item = Target> + '_ {
         self.parts.iter().flat_map(|p| p.targets.iter().flatten().copied())
@@ -190,15 +191,10 @@ pub(crate) enum Task {
         queue: VecDeque<Effect>,
     },
     May {
+        player: PlayerId,
         ctx: EffectCtx,
         yes: Vec<Effect>,
         no: Vec<Effect>,
-    },
-    PayOrCounter {
-        player: PlayerId,
-        item: ObjectId,
-        cost: crate::mana::ManaCost,
-        agreed: bool,
     },
     ChooseMana {
         ctx: EffectCtx,
@@ -240,6 +236,10 @@ pub(crate) struct Permission {
     pub object: ObjectId,
     pub player: PlayerId,
     pub free: bool,
+    /// Paid instead of the mana cost.
+    pub cost: Option<Costs>,
+    /// Only this face.
+    pub side: Option<u8>,
     pub until: Duration,
     /// The turn it began.
     pub since: u32,
@@ -327,6 +327,8 @@ pub(crate) struct Move {
     pub tapped: bool,
     pub attach: Option<ObjectId>,
     pub copies: Option<CardId>,
+    /// The face it has there.
+    pub side: u8,
 }
 
 impl Move {
@@ -339,6 +341,7 @@ impl Move {
             tapped: false,
             attach: None,
             copies: None,
+            side: 0,
         }
     }
 }
@@ -545,7 +548,10 @@ impl Game {
             .get(index)
             .cloned()
             .ok_or_else(|| format!("option {index} does not exist, there are {}", d.options.len()))?;
-        if matches!(choice, Choice::Cast(_) | Choice::Activate { .. }) {
+        if matches!(
+            choice,
+            Choice::Cast(_) | Choice::CastAs { .. } | Choice::Activate { .. }
+        ) {
             self.snapshot = None;
             self.snapshot = Some(Box::new(self.clone()));
         }
@@ -704,10 +710,7 @@ impl Game {
             self.refresh();
             let task = self.agenda.pop().expect("the agenda always ends with the turn");
             // These only ask, or say themselves when they change something.
-            let quiet = matches!(
-                task,
-                Task::Priority | Task::Cast(_) | Task::Pick(_) | Task::May { .. } | Task::PayOrCounter { .. }
-            );
+            let quiet = matches!(task, Task::Priority | Task::Cast(_) | Task::Pick(_) | Task::May { .. });
             self.run(task, answer.take());
             self.dirty |= !quiet;
         }
@@ -752,13 +755,7 @@ impl Game {
                     self.diverted.clear();
                 }
             }
-            Task::May { ctx, yes, no } => self.may(ctx, yes, no, answer),
-            Task::PayOrCounter {
-                player,
-                item,
-                cost,
-                agreed,
-            } => self.pay_or_counter(player, item, cost, agreed, answer),
+            Task::May { player, ctx, yes, no } => self.may(player, ctx, yes, no, answer),
             Task::ChooseMana { ctx, options, times } => self.choose_mana(ctx, options, times, answer),
             Task::Pick(p) => self.pick(p, answer),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
@@ -1106,15 +1103,11 @@ impl Game {
         self.passes = 0;
         self.agenda.push(Task::Priority);
         match choice {
-            Choice::PlayLand(id) => {
-                self.players[p.0 as usize].lands_played += 1;
-                self.move_objects(vec![Move {
-                    controller: Some(p),
-                    ..Move::new(id, Zone::Battlefield)
-                }]);
-            }
+            Choice::PlayLand(id) => self.play_land(p, id, 0),
+            Choice::PlayLandAs { object, side, .. } => self.play_land(p, object, side),
             Choice::TapForMana { object, ability, mana } => self.use_mana_ability(p, object, ability, mana),
-            Choice::Cast(id) => self.begin_cast(p, id),
+            Choice::Cast(id) => self.cast_by_way(p, id, 0),
+            Choice::CastAs { object, way, .. } => self.cast_by_way(p, object, way),
             Choice::Activate { object, ability } => self.begin_activate(p, object, ability),
             other => unreachable!("{other:?} is never offered with priority"),
         }
@@ -1122,37 +1115,12 @@ impl Game {
 
     fn priority_options(&self, p: PlayerId) -> Vec<Choice> {
         let mut out = vec![Choice::Pass];
-        let sorcery = self.sorcery_timing(p);
         let pl = self.player(p);
-        for &id in &pl.hand {
-            let def = self.db.card(self.objects[&id].card);
-            if def.is(CardType::Land) {
-                if sorcery && pl.lands_played == 0 {
-                    out.push(Choice::PlayLand(id));
-                }
-            } else if self.can_cast(p, id) {
-                out.push(Choice::Cast(id));
-            }
-        }
-        for &id in pl.graveyard.iter().chain(&pl.command) {
-            if self.can_cast(p, id) {
-                out.push(Choice::Cast(id));
-            }
-        }
-        for x in self.permissions.iter().filter(|x| x.player == p) {
-            let Some(o) = self.objects.get(&x.object) else { continue };
-            let c = if !self.db.card(o.card).is(CardType::Land) {
-                if !self.can_cast(p, x.object) {
-                    continue;
-                }
-                Choice::Cast(x.object)
-            } else if sorcery && pl.lands_played == 0 {
-                Choice::PlayLand(x.object)
-            } else {
-                continue;
-            };
-            if !out.contains(&c) {
-                out.push(c);
+        out.extend(self.land_choices(p));
+        for id in pl.hand.iter().copied().chain(self.cards_elsewhere(p)) {
+            let ways = self.cast_ways(p, id);
+            if !ways.is_empty() {
+                out.extend(self.cast_choices(p, id, &ways, false));
             }
         }
         for id in self
@@ -1169,6 +1137,20 @@ impl Game {
         out
     }
 
+    fn play_land(&mut self, p: PlayerId, id: ObjectId, side: u8) {
+        self.players[p.0 as usize].lands_played += 1;
+        self.move_objects(vec![Move {
+            controller: Some(p),
+            side,
+            ..Move::new(id, Zone::Battlefield)
+        }]);
+    }
+
+    fn cast_by_way(&mut self, p: PlayerId, id: ObjectId, way: usize) {
+        let way = self.cast_ways(p, id).swap_remove(way);
+        self.begin_cast(p, id, way);
+    }
+
     pub(crate) fn sorcery_timing(&self, p: PlayerId) -> bool {
         p == self.active && self.step.is_main() && self.stack.is_empty()
     }
@@ -1176,10 +1158,7 @@ impl Game {
     // ---- State changes that everything else is built from ----
 
     pub(crate) fn look(&self) -> Look<'_> {
-        Look {
-            g: self,
-            map: &self.cache,
-        }
+        Look::new(self, &self.cache)
     }
 
     /// Brings characteristics up to date if anything changed.
@@ -1240,6 +1219,7 @@ impl Game {
         ObjectId(self.next_id)
     }
 
+    /// The side of `card` is the face it starts with.
     pub(crate) fn new_object(&mut self, card: CardId, owner: PlayerId, zone: Zone) -> ObjectId {
         let id = self.new_id();
         let timestamp = self.tick();
@@ -1247,7 +1227,8 @@ impl Game {
             id,
             Object {
                 id,
-                card,
+                card: card.front(),
+                side: card.side(),
                 owner,
                 controller: owner,
                 token: self.db.card(card).token,
@@ -1263,8 +1244,7 @@ impl Game {
                 sick: true,
                 loyalty_used: false,
                 used_this_turn: vec![],
-                x: 0,
-                kicked: false,
+                cast: CastInfo::default(),
                 commander: None,
             },
         );
@@ -1310,6 +1290,10 @@ impl Game {
             if m.to == Zone::Graveyard && before.contains_key(&m.id) && self.exiled_instead(m.id) {
                 m.to = Zone::Exile;
             }
+            let gone = m.to != Zone::Battlefield && self.objects.get(&m.id).is_some_and(|o| o.cast.exile_after);
+            if gone && self.objects[&m.id].zone == Zone::Stack {
+                m.to = Zone::Exile; // Flashback and the like (rule 702.34a).
+            }
             if matches!(m.to, Zone::Hand | Zone::Library) && self.diverted.contains(&(m.id, true)) {
                 m.to = Zone::Command;
             }
@@ -1351,10 +1335,11 @@ impl Game {
                 }
                 if m.to == Zone::Battlefield {
                     o.copies = m.copies;
+                    o.side = m.side;
                     if from == Zone::Stack {
                         o.copies = m.copies.or(old.copies);
-                        o.x = old.x;
-                        o.kicked = old.kicked;
+                        o.side = old.side;
+                        o.cast = old.cast.clone();
                     }
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.tapped = m.tapped;
@@ -1362,6 +1347,7 @@ impl Game {
                     self.enters_with(id);
                 } else if m.to == Zone::Stack {
                     o.controller = m.controller.unwrap_or(old.owner);
+                    o.side = m.side;
                 }
             }
             let hidden = |z: Zone| matches!(z, Zone::Library | Zone::Hand);
@@ -1410,8 +1396,8 @@ impl Game {
         let o = &self.objects[&id];
         let def = self.db.card(o.face()).clone();
         let ctx = EffectCtx {
-            x: o.x,
-            kicked: o.kicked,
+            x: o.cast.x,
+            cast: o.cast.clone(),
             ..EffectCtx::new(id, o.controller)
         };
         if let Some(n) = def.loyalty {
@@ -1448,14 +1434,7 @@ impl Game {
         look.chars(id).is_some_and(|c| c.is_creature())
             && self.cache.iter().any(|(src, c)| {
                 c.abilities.iter().any(|a| match &**a {
-                    Ability::ExileInsteadOfDying(f) => look.matches(
-                        id,
-                        f,
-                        Pov {
-                            you: c.controller,
-                            source: Some(*src),
-                        },
-                    ),
+                    Ability::ExileInsteadOfDying(f) => look.matches(id, f, Pov::new(c.controller, *src)),
                     _ => false,
                 })
             })
@@ -1486,10 +1465,7 @@ impl Game {
     ) -> u32 {
         let (mut times, mut plus) = (1u32, 0u32);
         for (id, c) in self.cache.iter() {
-            let pov = Pov {
-                you: c.controller,
-                source: Some(*id),
-            };
+            let pov = Pov::new(c.controller, *id);
             for (t, p) in c.abilities.iter().filter_map(|a| change(a, pov)) {
                 times = times.saturating_mul(t);
                 plus = plus.saturating_add(p);

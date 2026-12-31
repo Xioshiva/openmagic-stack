@@ -52,7 +52,7 @@ fn leaving_during_every_kind_of_choice() {
             ]}})),
         ),
         (
-            "pay_kicker",
+            "pay_extra",
             spell(json!({"kicker": "{1}", "spell": {"effects": [{"draw": {}}]}})),
         ),
         (

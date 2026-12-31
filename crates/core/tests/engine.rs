@@ -165,25 +165,27 @@ fn a_saved_game_refuses_other_cards() {
 
 #[test]
 fn taking_back_restores_everything() {
-    let mut rng = Rng::new(3);
-    let mut g = new_game(2, 3);
     let mut undone = 0;
-    while let Some(d) = g.decision().cloned() {
-        let i = rng.below(d.options.len());
-        let before = serde_json::to_string(&g).unwrap();
-        let starts = matches!(d.options[i], Choice::Cast(_) | Choice::Activate { .. });
-        g.choose(i).unwrap();
-        if starts && g.can_take_back() {
-            g.take_back().unwrap();
-            assert_eq!(before, serde_json::to_string(&g).unwrap());
-            undone += 1;
+    for seed in 0..4 {
+        let mut rng = Rng::new(seed);
+        let mut g = new_game(2, seed);
+        while let Some(d) = g.decision().cloned() {
+            let i = rng.below(d.options.len());
+            let before = serde_json::to_string(&g).unwrap();
+            let starts = matches!(d.options[i], Choice::Cast(_) | Choice::Activate { .. });
             g.choose(i).unwrap();
-        }
-        if g.history().len() > 1500 {
-            break;
+            if starts && g.can_take_back() {
+                g.take_back().unwrap();
+                assert_eq!(before, serde_json::to_string(&g).unwrap());
+                undone += 1;
+                g.choose(i).unwrap();
+            }
+            if g.history().len() > 1000 {
+                break;
+            }
         }
     }
-    assert!(undone > 5);
+    assert!(undone > 15, "{undone}");
 }
 
 #[test]

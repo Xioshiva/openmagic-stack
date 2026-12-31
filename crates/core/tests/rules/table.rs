@@ -272,6 +272,41 @@ impl Table {
         assert!(targets.next().is_none(), "too many targets given");
     }
 
+    /// Answers with the first option until somebody has priority again.
+    pub fn whatever(&mut self) {
+        while !self.has_priority() {
+            self.submit(self.options()[0].clone());
+        }
+    }
+
+    /// The ways to cast this card right now, as (face, way).
+    pub fn ways(&self, name: &str) -> Vec<(String, String)> {
+        let view = self.game.view(self.player_to_act());
+        let all = view.casting.iter().filter(|w| self.game.name(w.object) == name);
+        all.map(|w| (self.face(w), w.by.clone())).collect()
+    }
+    fn face(&self, w: &CastOption) -> String {
+        let card = self.game.object(w.object).unwrap().card;
+        self.game.db().card(card.on_side(w.side)).name.clone()
+    }
+
+    /// Starts casting this face of a card from anywhere: `by` is "flashback"
+    /// or another way, or empty.
+    pub fn cast_by(&mut self, p: PlayerId, face: &str, by: &str) {
+        self.give_priority(p);
+        let view = self.game.view(p);
+        let found = view.casting.iter().find(|w| w.by == by && self.face(w) == face);
+        let w = found.unwrap_or_else(|| panic!("cannot cast {face} by {by:?}: {:?}", view.casting));
+        let this = |c: &&Choice| match c {
+            Choice::Cast(id) => (*id, 0) == (w.object, w.way),
+            Choice::CastAs { object, way, .. } => (*object, *way) == (w.object, w.way),
+            _ => false,
+        };
+        let choice = self.options().iter().find(this).unwrap().clone();
+        self.submit(choice);
+        self.announce(&[]);
+    }
+
     /// Passes until the top of the stack has left it.
     pub fn resolve(&mut self) {
         let top = self.game.stack().last().expect("the stack is empty").id;

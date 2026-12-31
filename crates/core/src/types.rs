@@ -24,14 +24,28 @@ id_type!(
     u8
 );
 id_type!(
-    /// The position of a card definition inside a [`crate::CardDb`].
+    /// A card definition inside a [`crate::CardDb`], and which of its sides:
+    /// the front has the position of the card as its number.
     CardId,
     u32
 );
 
 impl CardId {
+    const SIDE: u32 = 28;
+
     pub(crate) fn index(self) -> usize {
-        self.0 as usize
+        self.front().0 as usize
+    }
+    /// The card itself: the front of a double-faced card, both halves of a split card.
+    pub fn front(self) -> CardId {
+        CardId(self.0 & ((1 << Self::SIDE) - 1))
+    }
+    /// 0 for the card itself, 1 for the first of its other faces.
+    pub fn side(self) -> u8 {
+        (self.0 >> Self::SIDE) as u8
+    }
+    pub fn on_side(self, side: u8) -> CardId {
+        CardId(self.front().0 | (side as u32) << Self::SIDE)
     }
 }
 

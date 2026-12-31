@@ -33,9 +33,12 @@ it, so 35,000 cards load in about a tenth of a second.
 | `name`, `cost`, `types`, `supertypes`, `subtypes` | `cost` like `{X}{2}{U}{W/B}`; leave it out for lands and tokens |
 | `power`, `toughness`, `loyalty` | |
 | `colors` | Only when different from the cost, as for tokens: `["W"]` |
-| `keywords` | `"flying"`, `{"ward": "{2}"}`, `{"equip": "{1}"}`, `{"protection": {"color": "R"}}`, `{"cycling": "{2}"}` ... |
+| `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"cycling": COST}` ... |
 | `spell` | What an instant or sorcery does: a *body* |
-| `additional_costs`, `kicker`, `flashback` | |
+| `additional_costs` | A list of costs that always have to be paid |
+| `optional_costs`, `kicker` | See [Optional costs](#optional-costs) |
+| `ways`, `flashback` | See [Other ways to cast](#other-ways-to-cast) |
+| `layout`, `faces` | See [Cards with several faces](#cards-with-several-faces) |
 | `enchant` | For Auras: a filter |
 | `abilities` | See below |
 | `token` | `true` for tokens; effects name them in `create_token` |
@@ -44,26 +47,108 @@ it, so 35,000 cards load in about a tenth of a second.
 ## Bodies
 
 `{"targets": [...], "effects": [...]}`, or
-`{"modes": [{"text", "targets", "effects"}, ...], "choose": 1}`.
+`{"modes": [{"text", "targets", "effects", "cost"}, ...], "choose": 1}`.
 
-A target is `{"what": KIND, "min": 1, "max": 1, "another": false}`. `KIND` is
-`"any_target"`, `{"permanent": FILTER}`, `{"player": "opponent"}`, `{"spell": FILTER}`
-or `{"card_in": {"zone": "graveyard", "filter": FILTER}}`. Effects refer to
-targets by position: `{"target": 0}`.
+- `choose` is how many modes to pick, and any value: `{"if": {"is": "kicked", "then": 2, "else": 1}}`.
+  `at_least` is the fewest, so "one or both" is `"choose": 2, "at_least": 1`. `"repeat": true` allows
+  the same mode again. A mode can have a `cost` of its own.
+- A body can have both: `targets` and `effects` outside the modes come first.
+
+A target is `{"what": KIND, "min": 1, "max": 1, "another": false}`, where `min` and `max` are
+values, such as `"x"`. `KIND` is `"any_target"`, `{"permanent": FILTER}`, `{"player": "opponent"}`,
+`{"spell": FILTER}`, `{"ability": FILTER}` (an ability on the stack, by its source),
+`{"card_in": {"zone": "graveyard", "filter": FILTER}}`, or several of them: `{"any_of": [KIND, KIND]}`.
+Effects refer to targets by position: `{"target": 0}`.
 
 To divide damage while casting, add `"divide": 3` to the target and use the effect
 `{"damage_divided": 0}`.
+
+## Costs
+
+A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pay_life": 2}`,
+`[{"mana": "{1}"}, "tap", {"sacrifice": {"what": {"type": "creature"}}}]`.
+
+| Part | Meaning |
+|---|---|
+| `{"mana": "{1}{G}"}`, `"tap"`, `"untap"` | |
+| `"sacrifice_this"`, `"discard_this"`, `"exile_this"`, `"return_this"` | |
+| `{"sacrifice": {"what": FILTER, "count": 1}}`, `return`, `tap_others` | Permanents of the player who pays |
+| `{"discard": {"what": FILTER, "count": 1, "random": false}}`, `"discard_hand"`, `reveal` | Other cards from the hand |
+| `{"exile": {"what": FILTER, "from": "graveyard", "count": 1}}` | Other cards of the player |
+| `{"mill": 2}`, `{"exile_top": 1}`, `{"pay_life": 2}` | |
+| `{"remove_counters": {"kind": "charge", "count": 1, "from": FILTER}}`, `add_counters` | On this permanent, or removed from any that match `from` |
+| `{"loyalty": -2}`, `"loyalty_minus_x"` | |
+| `{"one_of": [COST, COST]}` | The player chooses |
+
+Numbers in costs are values, so `"x"` works everywhere. Effects can use what was given up with the
+selector `"paid"`: `{"power_of": "paid"}`.
+
+### Optional costs
+
+`"optional_costs": [{"name": "buyback", "cost": COST, "repeat": false}]`. The names are up to you;
+`buyback` is the only one that does something by itself. Conditions and values ask for them:
+`{"paid": "entwine"}`, `{"times_paid": "multikicker"}`. `"kicker": COST` and the condition
+`"kicked"` are short forms.
+
+### Other ways to cast
+
+`"ways": [{"name": "evoke", "cost": COST, ...}]`, where everything but the name is optional:
+
+| Field | Meaning |
+|---|---|
+| `cost` | Instead of the mana cost. Without it, the mana cost stays |
+| `from` | Where the card is: `"graveyard"`, `"exile"`. Without it, wherever the card can be cast normally |
+| `if` | Only then |
+| `spell` | A body that replaces the usual one, as for overload |
+| `flash` | At any time an instant could be cast |
+| `exile_after` | The card is exiled when it leaves the stack |
+| `side` | Casts one of the other faces |
+
+The condition `{"cast_as": "evoke"}` asks for it, for the spell and for the permanent it becomes.
+`"flashback": COST` is a short form. Escape, for example, is
+`{"name": "escape", "from": "graveyard", "cost": [{"mana": "{2}{R}"}, {"exile": {"count": 3}}]}`.
+
+### Paying during an effect
+
+`{"pay": {"who": "you", "cost": COST, "times": 1, "then": [EFFECTS], "else": [EFFECTS]}}` covers
+"you may pay ... if you do" and "... unless you pay". With `"who": "each_opponent"` everybody
+decides, and `"that_player"` in the effects is who was asked. `{"counter_unless_pays": {"what":
+SELECTOR, "cost": COST}}` does the same for a spell or ability.
+
+## Cards with several faces
+
+The card is the front. `faces` holds the others, each a definition with a name of its own, and
+`layout` says how they belong together:
+
+| Layout | |
+|---|---|
+| `transform` | The back only shows on the battlefield, through `{"transform": SELECTOR}` or `"transformed": true` in `put_onto_battlefield` |
+| `modal` | Either side can be played |
+| `split`, `fuse`, `aftermath` | The card only has a name; both halves are in `faces` |
+| `adventure`, `omen` | The other part is in `faces` |
+| `prototype` | The smaller version is in `faces`, with all characteristics |
+| `flip` | The face replaces the card for good through `{"transform": SELECTOR}` |
+
+A deck or a search uses the name of the front. In the messages of the engine, a card number with
+`2^28` added stands for the first of the other faces, twice that for the second (`CardId::side`).
 
 ## Abilities
 
 - `{"activated": {"cost": ["tap", {"mana": "{1}"}], "do": BODY, "sorcery_speed": false, "once_per_turn": false}}`.
   Loyalty abilities use the cost `{"loyalty": -2}`.
-- `{"triggered": {"when": TRIGGER, "if": CONDITION, "do": BODY}}`
+- `{"triggered": {"when": TRIGGER, "if": CONDITION, "do": BODY}}`. "Whenever this blocks" is
+  `{"blocks": FILTER}` and happens once. When "that creature" is the one on the other side, use
+  `blocks_one` and `blocked_by`, which happen for each creature.
 - `{"static": {"affects": FILTER, "gives": [MODIFICATION], "if": CONDITION}}`
 - `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`
 - `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent
 - `{"change_damage": {"from": FILTER, "to": "opponent", "times": 2, "plus": 0}}`
-- `{"exile_instead_of_dying": FILTER}`, `{"change_cost": {"spells": FILTER, "by": -1}}`
+- `{"exile_instead_of_dying": FILTER}`
+- `{"change_cost": {"spells": FILTER, "by": VALUE, "who": "you", "if": CONDITION}}`: generic mana. With
+  `"spells": "this"` it stands on the card itself and works while it is cast
+- `{"play_from": {"zone": "library", "what": FILTER}}`: you may play cards from there. Of a library that
+  is the top card
+- `{"see_top_card": {"everyone": false}}`, `{"cast_as_instant": FILTER}`
 - `{"attack_cost": {"cost": "{2}", "planeswalkers": false}}`: what others pay per creature that attacks you
 - `{"change_tokens": {"times": 2, "plus": 0}}`, `{"change_life_gain": {"who": "you", "times": 2}}`,
   `{"change_counters": {"on": FILTER, "kind": "+1/+1", "plus": 1}}`: more than an effect says
@@ -77,7 +162,10 @@ To divide damage while casting, add `"divide": 3` to the target and use the effe
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
   `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`,
   `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`, `{"top_cards": {"count": 2}}`.
-- **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"times": [2, "x"]}` ...
+- **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"times": [2, "x"]}`,
+  `"mana_spent"`, `"colors_spent"`, `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
+- **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`,
+  `{"cast_from": "graveyard"}`, combined with `all`, `any_of` and `not`.
 - **Modifications**: `{"add_pt": [1, 1]}`, `{"set_pt": [0, 1]}`, `{"add_keyword": "flying"}`,
   `"lose_all_abilities"`, `"gain_control"`, `{"rule": "cant_block"}`, `{"block_more": 1}`, `{"blocked_only_by": FILTER}` ...
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,

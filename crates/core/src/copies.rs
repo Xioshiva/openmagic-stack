@@ -45,13 +45,11 @@ impl Game {
         let mut copy = self.stack.iter().chain(&self.past).find(|i| i.id == of)?.clone();
         let id = if copy.is_spell() {
             let old = self.look().object(of)?.clone();
-            let id = self.new_object(old.card, player, Zone::Stack);
+            let id = self.new_object(old.card.on_side(old.side), player, Zone::Stack);
             let o = self.objects.get_mut(&id).unwrap();
             o.token = true;
             o.copies = old.copies;
-            o.x = old.x;
-            o.kicked = old.kicked;
-            copy.kind = StackKind::Spell;
+            o.cast = old.cast;
             copy.source = id;
             copy.ctx.source = id;
             id
@@ -88,7 +86,7 @@ impl Game {
                         slot.contains(x) || (spec.another && part.targets[..t.slot].iter().flatten().any(|y| x == y))
                     };
                     let mut options = vec![Choice::Target(old)];
-                    let legal = self.legal_targets(&spec.what, item.source, item.controller);
+                    let legal = self.look().legal_targets(&spec.what, &item.ctx);
                     options.extend(legal.into_iter().filter(|x| !taken(x)).map(Choice::Target));
                     if options.len() > 1 {
                         let kind = DecisionKind::NewTarget { item: t.item, old };

@@ -100,7 +100,12 @@ async function findLooks(pack, decks) {
     if (!known.has(name)) known.set(name, JSON.parse(engine.card(name)))
     return known.get(name)
   }
-  const looks = { definition: number => read(names[number]), credit: pack.credit, pictures: new Map() }
+  // The highest bits say which face is up: 0 is the card itself, 1 the first of its `faces`.
+  const definition = number => {
+    const card = read(names[number & 0xfffffff])
+    return card.faces?.[(number >>> 28) - 1] ?? card
+  }
+  const looks = { definition, credit: pack.credit, pictures: new Map() }
   if (!pack.pictures) return looks
 
   const { printings = {} } = pack.pictures

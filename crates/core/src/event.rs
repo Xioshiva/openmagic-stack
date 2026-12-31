@@ -106,6 +106,17 @@ pub enum Event {
         source: ObjectId,
         mana: crate::mana::ManaPool,
     },
+    /// A hidden card is shown to everyone.
+    Revealed {
+        player: PlayerId,
+        object: ObjectId,
+        card: CardId,
+    },
+    /// A permanent turned over to its other face.
+    Transformed {
+        object: ObjectId,
+        card: CardId,
+    },
     Tapped {
         object: ObjectId,
     },

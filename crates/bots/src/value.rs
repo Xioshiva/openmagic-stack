@@ -16,7 +16,7 @@ pub fn life_value(life: i32) -> f32 {
     }
 }
 
-const CARD: f32 = 2.2;
+pub const CARD: f32 = 2.2;
 
 fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) -> f32 {
     let p = power.max(0) as f32;
@@ -54,7 +54,7 @@ pub struct Eval<'a> {
     /// Per entry, the amount that is divided among its targets.
     pub divided: Vec<i32>,
     pub x: u32,
-    pub kicked: bool,
+    pub cast: CastInfo,
 }
 
 impl<'a> Eval<'a> {
@@ -67,7 +67,7 @@ impl<'a> Eval<'a> {
             targets: vec![],
             divided: vec![],
             x: 0,
-            kicked: false,
+            cast: CastInfo::default(),
         }
     }
     pub fn with_source(&self, source: Option<&'a CardView>) -> Self {
@@ -168,15 +168,27 @@ impl<'a> Eval<'a> {
             TargetKind::Permanent(f) => permanents(&|c| self.matches(c, f)),
             TargetKind::Player(w) => players(&|p| self.who(*w, p)),
             TargetKind::Spell(f) => {
-                let spells = self
-                    .view
-                    .stack
-                    .iter()
-                    .filter(|i| matches!(i.kind, StackKind::Spell | StackKind::FlashbackSpell));
+                let spells = self.view.stack.iter().filter(|i| i.kind == StackKind::Spell);
                 spells
                     .filter(|i| i.card.is_some_and(|c| self.spell_matches(i, self.db.card(c), f)))
                     .map(|i| Target::Object(i.id))
                     .collect()
+            }
+            TargetKind::Ability(f) => {
+                let abilities = self.view.stack.iter().filter(|i| i.kind != StackKind::Spell);
+                let source = |i: &&StackView| self.view.card(i.source).is_none_or(|c| self.matches(c, f));
+                abilities.filter(source).map(|i| Target::Object(i.id)).collect()
+            }
+            TargetKind::AnyOf(kinds) => {
+                let mut all: Vec<Target> = kinds.iter().flat_map(|k| self.legal_targets(k)).collect();
+                let mut seen = vec![];
+                all.retain(|t| {
+                    !seen.contains(t) && {
+                        seen.push(*t);
+                        true
+                    }
+                });
+                all
             }
             TargetKind::CardIn { zone, filter } => {
                 let cards = match zone {
@@ -334,7 +346,7 @@ impl<'a> Eval<'a> {
     /// Something on the stack, for the player who controls it.
     pub fn stack_item(&self, i: &StackView) -> f32 {
         let mut e = Eval::new(self.view, self.db, i.controller).with_source(self.view.card(i.source));
-        (e.x, e.kicked) = (i.x, i.kicked);
+        (e.x, e.cast) = (i.x, i.cast.clone());
         if let Some(d) = i.card.map(|c| self.db.card(c)).filter(|d| d.is_permanent()) {
             return e.card(d);
         }
@@ -385,7 +397,7 @@ impl<'a> Eval<'a> {
         match s {
             Sel::This => self.source.iter().map(|c| Target::Object(c.id)).collect(),
             Sel::Target(n) => self.targets.get(*n).cloned().unwrap_or_default(),
-            Sel::That | Sel::ThatPlayer | Sel::Last | Sel::TopCards { .. } => vec![],
+            Sel::That | Sel::ThatPlayer | Sel::Last | Sel::Paid | Sel::TopCards { .. } => vec![],
             Sel::Host => self
                 .source
                 .and_then(|c| c.attached_to)
@@ -432,7 +444,7 @@ impl<'a> Eval<'a> {
         self.select(s).into_iter().filter_map(|t| t.player()).collect()
     }
 
-    fn number(&self, v: &Value) -> i32 {
+    pub fn number(&self, v: &Value) -> i32 {
         let sum = |s: &Sel, f: &dyn Fn(&CardView) -> i32| self.cards(s).into_iter().map(f).sum();
         let of = |s: &Sel, f: &dyn Fn(&PlayerSummary) -> i32| {
             self.players(s)
@@ -452,6 +464,20 @@ impl<'a> Eval<'a> {
             Value::LifeOf(s) => of(s, &|p| p.life),
             Value::HandSizeOf(s) => of(s, &|p| p.hand_size as i32),
             Value::CountersOn { on, kind } => sum(on, &|c| c.counters.get(kind).copied().unwrap_or(0) as i32),
+            Value::TimesPaid(name) => self.cast.times_paid(name) as i32,
+            Value::ManaSpent => match self.cast.spent.total() {
+                0 => self.source.map_or(0, |c| c.now.mana_value as i32),
+                n => n as i32,
+            },
+            Value::ColorsSpent => match self.cast.spent.total() {
+                0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
+                _ => self.cast.spent.0.iter().take(5).filter(|n| **n > 0).count() as i32,
+            },
+            Value::If {
+                condition,
+                then,
+                otherwise,
+            } => self.number(if self.condition(condition) { then } else { otherwise }),
             Value::Plus(v) => v.iter().map(|v| self.number(v)).sum(),
             Value::Times(v) => v.iter().map(|v| self.number(v)).product(),
         }
@@ -460,7 +486,11 @@ impl<'a> Eval<'a> {
     fn condition(&self, c: &Condition) -> bool {
         match c {
             Condition::AtLeast(a, b) => self.number(a) >= self.number(b),
-            Condition::Kicked => self.kicked,
+            Condition::Kicked => self.cast.kicked(),
+            Condition::Paid(name) => self.cast.times_paid(name) > 0,
+            Condition::CastAs(name) => self.cast.way == *name,
+            Condition::WasCast => self.cast.from.is_some(),
+            Condition::CastFrom(zone) => self.cast.from == Some(*zone),
             Condition::YourTurn => self.view.active == self.you,
             Condition::Matches(s, f) => {
                 let c = self.cards(s);
@@ -468,6 +498,7 @@ impl<'a> Eval<'a> {
             }
             Condition::Not(c) => !self.condition(c),
             Condition::All(v) => v.iter().all(|c| self.condition(c)),
+            Condition::AnyOf(v) => v.iter().any(|c| self.condition(c)),
         }
     }
 
@@ -655,7 +686,41 @@ impl<'a> Eval<'a> {
                     .map_or(0.0, |c| self.sign(c.now.controller) * self.as_host(c));
                 bonus * (self.sign(host.now.controller) * self.as_host(host) - old)
             }
-            Effect::May { effects, otherwise } => self.effects(effects).max(self.effects(otherwise)),
+            Effect::May {
+                who,
+                effects,
+                otherwise,
+            } => {
+                let each = self.players(who).into_iter().map(|p| {
+                    let (yes, no) = (self.effects(effects), self.effects(otherwise));
+                    if p == self.you {
+                        yes.max(no)
+                    } else {
+                        yes.min(no)
+                    }
+                });
+                each.sum()
+            }
+            Effect::Pay {
+                who,
+                cost,
+                then,
+                otherwise,
+                ..
+            } => {
+                let each = self.players(who).into_iter().map(|p| {
+                    let mut e = self.clone();
+                    e.you = p;
+                    let price = self.sign(p) * e.costs(cost);
+                    let (yes, no) = (self.effects(then) + price, self.effects(otherwise));
+                    if p == self.you {
+                        yes.max(no)
+                    } else {
+                        yes.min(no)
+                    }
+                });
+                each.sum()
+            }
             Effect::If {
                 condition,
                 then,
@@ -687,23 +752,39 @@ impl<'a> Eval<'a> {
     }
 
     /// The value of costs other than mana, usually negative.
+    pub fn costs(&self, c: &Costs) -> f32 {
+        self.extra_costs(&c.0) - 0.4 * c.mana().mana_value() as f32
+    }
+
     pub fn extra_costs(&self, costs: &[Cost]) -> f32 {
+        let count = |v: &Value| self.number(v).max(0) as f32;
         let one = |c: &Cost| match c {
-            Cost::Mana(_) | Cost::Tap => 0.0,
-            Cost::SacrificeThis | Cost::ExileThis => match self.source {
+            Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } => 0.0,
+            Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => match self.source {
                 Some(c) if c.zone == Zone::Battlefield => -self.permanent(c),
                 _ => 0.0,
             },
             Cost::Sacrifice { what, count } => self.effect(&Effect::Sacrifice {
                 who: Sel::You,
                 what: what.clone(),
-                count: Value::N(*count as i32),
+                count: count.clone(),
             }),
             Cost::DiscardThis => -CARD,
-            Cost::Discard { count } => -1.6 * *count as f32,
-            Cost::PayLife(n) => self.life(self.you, -(*n as i32)),
-            Cost::RemoveCounters { count, .. } => -0.5 * *count as f32,
+            Cost::Discard { count: n, .. } => -1.6 * count(n),
+            Cost::DiscardHand => -1.6 * self.view.players[self.you.0 as usize].hand_size as f32,
+            Cost::Exile { from, count: n, .. } => match from {
+                Zone::Hand => -CARD * count(n),
+                _ => -0.1 * count(n),
+            },
+            Cost::Return { count: n, .. } => -count(n),
+            Cost::TapOthers { count: n, .. } => -0.4 * count(n),
+            Cost::Mill(n) | Cost::ExileTop(n) => -0.05 * count(n),
+            Cost::PayLife(n) => self.life(self.you, -self.number(n)),
+            Cost::RemoveCounters { count: n, .. } => -0.5 * count(n),
+            Cost::AddCounters { count: n, .. } => -0.5 * count(n),
             Cost::Loyalty(n) => 0.4 * *n as f32,
+            Cost::LoyaltyMinusX => -0.4 * self.x as f32,
+            Cost::OneOf(all) => all.iter().map(|c| self.costs(c)).fold(f32::MIN, f32::max),
         };
         costs.iter().map(one).sum()
     }

@@ -6,7 +6,11 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 
 - Setup, London mulligan (103), turn structure with every step (500 to 514), repeated cleanup steps (514.3a), extra turns
 - Priority and the stack (117, 405), state-based actions 704.5a to d, f to j, m, n, p, q
-- Casting and activating with modes, kicker, X, targets, additional costs and flashback (601, 602), taking back an unfinished action (734.1)
+- Casting and activating with modes, X, targets, additional, optional and alternative costs of any kind (601, 602, 118),
+  taking back an unfinished action (734.1)
+- Paying while something resolves (118.12, 608.2f)
+- Transforming and modal double-faced cards (712), split cards with fuse and aftermath (709), Adventures (715),
+  Omens (720), prototypes (718) and flip cards (710)
 - Mana abilities (605), hybrid costs, cost increases and reductions
 - Resolving, illegal targets, last known information (608)
 - Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510),
@@ -26,7 +30,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule
 - Keywords: deathtouch, defender, double strike, equip, first strike, flash, flashback, flying, haste, hexproof,
   indestructible, infect, kicker, lifelink, menace, protection, prowess, reach, shroud, toxic, trample, vigilance, ward,
-  wither, cycling
+  wither, cycling. Written as costs or ways to cast: buyback, entwine, escape, evoke, multikicker, overload, spree and similar ones
 
 ## Works in a simplified way
 
@@ -47,6 +51,6 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 
 - Permanents that become copies later, text changes (layer 3), face-down cards (708)
 - Replacement of draws (614), abilities that work from the command zone
-- Alternative costs other than flashback, Phyrexian mana, snow mana
-- Double-faced cards, Sagas, Adventures, battles and other special layouts (709 to 723)
+- Phyrexian mana, snow mana, mana that can only be spent on something, convoke, delve and improvise
+- Sagas, Classes, battles and other special layouts (709 to 723)
 - Phasing, teams and limited range of influence (801, 805 to 811)

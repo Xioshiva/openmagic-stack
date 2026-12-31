@@ -2,7 +2,7 @@
 //! from a list of legal options. Bigger choices, such as declaring attackers,
 //! are a series of these that ends with [`Choice::Done`].
 
-use crate::card::Effect;
+use crate::card::{Costs, Effect};
 use crate::damage::DamageSpec;
 use crate::mana::ManaPool;
 use crate::types::*;
@@ -26,7 +26,19 @@ pub enum DecisionKind {
     /// Act, or pass priority.
     Priority,
     ChooseMode,
-    PayKicker,
+    /// Pay this optional cost, such as "kicker"?
+    PayExtra {
+        name: String,
+        cost: String,
+    },
+    /// Which of these costs to pay; the options are their positions.
+    ChooseCost {
+        costs: Vec<String>,
+    },
+    /// Objects to pay this cost with, apart from sacrificing and discarding.
+    PayWith {
+        cost: String,
+    },
     ChooseX,
     ChooseTarget {
         source: ObjectId,
@@ -82,6 +94,16 @@ pub enum DecisionKind {
     PayToSave {
         item: ObjectId,
         cost: String,
+        pay: Costs,
+    },
+    /// Pay this while something resolves?
+    MayPay {
+        source: ObjectId,
+        cost: String,
+        pay: Costs,
+        /// What happens on yes, and on no.
+        then: Vec<Effect>,
+        otherwise: Vec<Effect>,
     },
     ChooseMana,
     /// Several effects change the same damage: which one applies first
@@ -118,7 +140,21 @@ pub enum Choice {
     Mulligan,
     Pass,
     PlayLand(ObjectId),
+    /// Another face of a card, as a land.
+    PlayLandAs {
+        object: ObjectId,
+        side: u8,
+        name: String,
+    },
     Cast(ObjectId),
+    /// Cast it in another way: `by` is "flashback", "escape" and so on, or
+    /// empty if only the face is another one. `name` is the name of that face.
+    CastAs {
+        object: ObjectId,
+        way: usize,
+        name: String,
+        by: String,
+    },
     Activate {
         object: ObjectId,
         ability: usize,
