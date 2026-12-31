@@ -21,6 +21,7 @@ import instead  # noqa: F401
 import itself
 import keywords
 import mana  # noqa: F401
+import digging  # noqa: F401 (after picking)
 import players
 import statics
 import triggers
@@ -46,6 +47,10 @@ def clean(card):
         names.append(short)
         if " " in short and "Creature" in card["type_line"]:
             names.append(short.split()[0])
+    # 'Equipped creature has "{T}, Sacrifice Blazing Torch: ..."' is not about the creature that has it.
+    own = re.compile(r"(?<![\w-])(?<!named )(?:" + "|".join(map(re.escape, names)) + r")(?![\w-])")
+    t = re.sub(r"^(?:[\w ']+ \u2014 )?(?=equipped|enchanted|as long as (?:equipped|enchanted)).+", lambda line: re.sub(
+        r'"[^"]+"', lambda q: own.sub("that giver", q[0]), line[0]), t, flags=re.I | re.M)
     for n in names:
         if len(n) > 2 and n.lower() not in ("the",) and n.lower() not in SUBTYPES:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", "~", t)
@@ -70,6 +75,7 @@ class Converter:
     def __init__(self):
         self.tokens = fx.Tokens()
         self.x_cost = False  # whether the card is cast for {X}
+        self.x_cycling = False  # whether it is cycled for {X}
         self.printed = None  # power and toughness of the card, if they have a star
 
     # ---- One line of a permanent, or a quoted ability ----
@@ -324,7 +330,9 @@ class Converter:
             if "if" not in a:
                 raise err or Unsupported("trigger: " + whole)
         a["do"] = self.do(text, c)
-        if c.has_x and not (self.x_cost and a["when"] in ({"enters": "this"}, {"casts_spell": {"what": "this"}})):
+        known = (self.x_cost and a["when"] in ({"enters": "this"}, {"casts_spell": {"what": "this"}})
+                 or self.x_cycling and a["when"] == {"cycles": {"what": "this"}})
+        if c.has_x and not known:
             raise Unsupported("X in a trigger: " + whole)
         order = ("when", "while", "one_or_more", "nth", "once_per_turn", "from", "if", "do")
         return {"triggered": {k: a[k] for k in order if k in a}}
@@ -396,7 +404,7 @@ class Converter:
                 raise Unsupported("line: " + whole)
         rest = m[2]
         c.it = f if f in ("this", "host") else None
-        g = fx.gives(rest, c, self.quoted)
+        g = fx.others(fx.gives(rest, c, self.quoted), f)
         if c.has_x:
             raise Unsupported("X in a static ability: " + whole)
         s = {"affects": f, "gives": g}
@@ -459,6 +467,7 @@ class Converter:
         words.TOPICS = chosen.topics(" ".join(clean(card)))
         cost = card.get("mana_cost") or ""
         self.x_cost = "{X}" in cost
+        self.x_cycling = bool(re.search(r"Cycling \S*\{X\}", card["oracle_text"]))
         self.layout, self.side = layout, side
         # What keywords leave for later, when the rest is known.
         self.other_texts, self.awaken, self.rebound, self.backup = [], None, False, None

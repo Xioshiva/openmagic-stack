@@ -69,6 +69,27 @@ pub enum DecisionKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         moved: Option<ObjectId>,
     },
+    /// Choose a card or permanent, with [`Choice::Done`] if that is enough.
+    Pick {
+        source: ObjectId,
+        /// How many more can be chosen.
+        left: u32,
+        /// What happens next. In it, `last` and `picked` are what is chosen
+        /// here, and `rest` is what is left.
+        then: Vec<Effect>,
+    },
+    /// Which of the two piles is chosen. Options are "the first pile" and "the
+    /// second pile"; the other one is `rest` in `then`.
+    ChoosePile {
+        source: ObjectId,
+        piles: [Vec<ObjectId>; 2],
+        then: Vec<Effect>,
+    },
+    /// Nothing to decide: these cards are shown to you, see
+    /// [`crate::PlayerView::looking_at`].
+    Look {
+        source: ObjectId,
+    },
     /// Who gets another counter of each kind (rule 701.34).
     Proliferate,
     /// Which permanent to copy; [`Choice::Done`] copies nothing.

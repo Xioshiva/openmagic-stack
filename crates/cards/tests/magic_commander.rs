@@ -158,7 +158,8 @@ fn check(g: &Game, cards: usize) {
 
 /// Nobody gets priority before all state-based actions are done (rules 704.3 to 704.6).
 fn settled(g: &Game) {
-    for p in g.players().iter().filter(|p| !p.lost) {
+    let goes_on = |p: &&Player| !p.lost && !g.has_rule(p.id, &PlayerRule::CantLose);
+    for p in g.players().iter().filter(goes_on) {
         assert!(p.life > 0 && p.poison() < POISON, "{} has lost", p.id);
     }
     for c in g.commanders() {

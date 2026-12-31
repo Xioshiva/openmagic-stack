@@ -11,6 +11,22 @@ KW = "|".join(sorted(KEYWORDS, key=len, reverse=True))
 PT = r"([+-](?:\d+|x))/([+-](?:\d+|x))"
 MANA = r"(?:\{[^{}]+\})+"
 
+def begin(c, who, zone, mark="pool", it=True):
+    """The next words can be about these cards, which are `last` now."""
+    mark = Mark(mark)
+    c.pool = {"who": who, "zone": zone, "mark": mark, "rest": False}
+    c.moved, c.last = None, mark
+    if it:
+        c.it = "last"
+    if who != "you" and zone in ("library", "hand"):
+        c.they = who
+
+
+class Mark(str):
+    """What `last` holds. A new one for each set of cards, so that others that
+    are "moved" as well are not taken for these."""
+
+
 class Ctx:
     """What earlier words of the same ability have introduced."""
 
@@ -24,9 +40,11 @@ class Ctx:
         self.spell = spell
         self.amount = amount  # whether "that much" means something
         self.x = None         # "where X is ..."
+        self.meant = None     # the same, for the sentences after it
         self.has_x = False
         self.moved = None     # `it` was moved by the previous effect, so it is `last` now
         self.last = None      # what `last` holds: "tokens", "moved" ...
+        self.swept = False    # whether a whole group was destroyed or returned
         self.gone = "last"    # where a sacrificed or discarded object is found: "paid" if it was a cost
         self.instants = instants  # "that spell" is an instant or sorcery
         self.about_spell = about_spell  # `that` is a spell on the stack
@@ -38,19 +56,26 @@ class Ctx:
         self.tapped = False   # untapped creatures were tapped as a cost
         self.event = it       # what the trigger is about
         self.shuffles = False  # a search was read, but not the shuffling after it
+        self.prior = None     # the effects so far, where the last sentence began, and what everything meant before it
         self.offer = None     # the text of the last "you may ..."
+        self.offered = None   # and what everything meant before it
         self.rolled = None    # "coins", "dice" or "one" (die): what was flipped or rolled
         self.flips = 0        # how many coins
         self.energy = False   # {E} was part of a cost
         self.counters = False  # counters were removed as a cost
+        self.counted = False  # a number of things was chosen: "that many"
+        self.pool = None      # the cards that were looked at or revealed, see picking.py
+        self.inside = None    # the effects of the latest "if ..., ..." about a group
+        self.either = None    # what "it" and the like meant before the latest "if ..., ..."
+        self.picks = None     # what has to be chosen before the instruction that is being read
 
     def save(self):
         """What reading some words may change, to try again another way."""
-        return list(self.targets), self.it, self.they, self.moved, self.last, self.group, self.pair
+        return list(self.targets), self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool
 
     def load(self, saved):
         self.targets[:] = saved[0]
-        self.it, self.they, self.moved, self.last, self.group, self.pair = saved[1:]
+        self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool = saved[1:]
 
     def fresh(self):
         """For an ability with its own targets that comes from this one."""
@@ -92,6 +117,11 @@ def check_mana(s):
 NUMBERS = []
 
 
+# Objects that are chosen without a target: functions of the text and the
+# context, or None.
+CHOSEN = []
+
+
 def extra(t, c):
     for f in NUMBERS:
         r = f(t, c)
@@ -123,6 +153,8 @@ def value(t, c):
     if t == "x":
         if c.x is not None:
             return c.x
+        if c.meant is not None:
+            return c.meant
         c.has_x = True
         return "x"
     if t in ("that much", "that many", "that amount", "that damage") and c.amount:
@@ -220,7 +252,7 @@ def count(t, c):
     m = re.fullmatch(r"mana spent to cast (?:~|it|this spell)", t)
     if m and c.it in (None, "this"):
         return "mana_spent"
-    m = re.fullmatch(KIND + r" counters? on (~|it|that creature|enchanted creature|equipped creature)", t)
+    m = re.fullmatch(KIND + r" counters? on (~|it|that creature|enchanted creature|equipped creature|that giver)", t)
     if m:
         return {"counters_on": {"on": known(m[2], c), "kind": counter_kind(m[1], t)}}
     m = re.fullmatch(r"(card type|color|basic land type|mana value|name)s? among (.+)", t) or re.fullmatch(
@@ -287,15 +319,32 @@ MENTIONED = re.compile(r"(?:each of |both of |all of )?(?:them|(?:that|those) (?
 def known(t, c):
     """An object that has been mentioned before; no new targets."""
     t = t.strip().lower()
+    if c.last == "milled" and (t.startswith("the milled") or t in ("that card", "those cards") and c.event != "that"):
+        return "last"
     if t == "~":
         return "this"
-    if t in HOST:
+    if t == "that giver":
+        return "giver"
+    if t == "that spell" and c.about_spell and c.event == "that" and c.it in ("picked", "last"):
+        return "that"
+    if t in HOST or t == "the creature" and c.event == "host":
         return "host"
+    if c.it == "last" and c.last in ("pool", "found", "milled", "chosen") and re.fullmatch(
+            r"(?:that|those|the) (?:creature|permanent|land|artifact|enchantment|planeswalker)s?", t):
+        # A card in a hand or library is no creature, so it is what was mentioned before that.
+        old = [i for i, x in enumerate(c.targets) if "permanent" in str(x["what"])]
+        return {"target": old[0]} if len(old) == 1 and c.event != "that" else fail("unclear", t)
+    if c.it == "last" and "each_" in str(c.pool and c.pool["who"]) and c.last is c.pool["mark"] and t in ("it", "that card", "the card"):
+        fail("unclear", t)
     if t in ("the sacrificed creature", "the sacrificed permanent", "the sacrificed artifact") and c.last == "sacrificed" \
             or t == "the discarded card" and c.last == "discarded" or t == "the exiled card" and c.last == "exiled" and c.gone == "paid":
         return c.gone
-    if re.fullmatch(r"the chosen \w+", t) and len(c.targets) == 1:
-        return {"target": 0}
+    if re.fullmatch(r"the chosen \w+", t):
+        if c.last == "chosen" and c.it in ("last", "picked"):
+            return c.it
+        if len(c.targets) == 1 and "player" not in str(c.targets[0]["what"]):
+            return {"target": 0}
+        fail("unclear", t)
     if t in ("it", "them", "they", "itself") or MENTIONED.fullmatch(t):
         if c.last == "sacrificed" and c.paid and t in ("that card", "that creature", "that permanent", "it") and not isinstance(c.it, dict):
             fail("unclear", t)
@@ -439,6 +488,28 @@ def target_phrase(t, c):
     return c.target({"permanent": all_of([f] + extra)}, lo, hi, another)
 
 
+def each(t, c):
+    """ "creatures you control", "other creatures" """
+    f = exact_noun(t, c=c)
+    if not t.startswith("other "):
+        return {"each": f}
+    # Other than what was chosen before, not than the source.
+    but = None
+    if c.last == "chosen" or c.it == "picked":
+        but = "picked"
+    elif c.it == "last" and (c.last == "tokens" or c.last == "moved" and c.spell):
+        but = "last"
+    elif c.it == "last" and c.last == "moved" and not c.swept:
+        fail("unclear", t)
+    elif c.spell and len(c.targets) == 1:
+        but = {"target": 0}
+    if but is None:
+        return {"each": f}
+    if isinstance(but, dict) and "permanent" not in str(c.targets[0]["what"]):
+        fail("group", t)
+    return {"except": [{"each": exact_noun(t[6:], c=c)}, but]}
+
+
 def objects(t, c):
     """Targets, groups or things mentioned before. Becomes the new "it"."""
     low = t.lower().strip()
@@ -448,8 +519,12 @@ def objects(t, c):
         if m:
             if re.search(r"\b(cards?|spells?|players?|opponents?(?! controls?\b)|tokens? created)\b", m[1]):
                 fail("group", t)
-            s = {"each": exact_noun(m[1], c=c)}
+            s = each(m[1], c)
         else:
+            for f in CHOSEN:
+                s = f(low, c)
+                if s is not None:
+                    return s
             s = known(low, c)
             if c.pair and low.startswith("that "):
                 c.pair = None  # Now it is clear what "it" means.

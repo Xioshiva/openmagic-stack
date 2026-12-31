@@ -41,6 +41,7 @@ mod leaving;
 mod mana;
 mod pay;
 mod payment;
+mod picking;
 mod players;
 mod question;
 mod random;

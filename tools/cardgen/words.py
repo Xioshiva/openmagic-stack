@@ -251,6 +251,7 @@ SUFFIXES = [
     (r"(?:that isn't|that's not|that aren't) (legendary|colorless|attacking|token)", lambda m, c: {"not": word_filter(m[1])}),
     (r"(?:that isn't|that's not) an? ([a-z]+)", lambda m, c: {"not": known_type(m[1])}),
     (r"other than ~", lambda m, c: "other"),
+    (r"other than that giver", lambda m, c: {"not": "giver"}),
     (r"named ~", lambda m, c: {"named": SELF}),
     # What happened this turn.
     (r"(?:that was |that were )?dealt damage by ~ this turn", lambda m, c: this_turn({"deals_damage": {"source": "this", "to": "creature"}})),

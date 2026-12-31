@@ -172,6 +172,13 @@ pub(crate) struct Limited {
 }
 
 impl Characteristics {
+    /// The object whose static ability gives it this ability.
+    pub(crate) fn giver(&self, index: usize) -> Option<ObjectId> {
+        self.given.iter().find_map(|(i, giver)| match giver {
+            Giver::Object(id) if *i == index => Some(*id),
+            _ => None,
+        })
+    }
     /// What to remember when this ability is used, if that matters.
     pub(crate) fn limited(&self, index: usize) -> Option<Limited> {
         let ability = self.abilities.get(index)?;

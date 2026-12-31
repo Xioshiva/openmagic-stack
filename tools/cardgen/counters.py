@@ -244,7 +244,7 @@ def p_energy(m, c):
     return {"pay_counters": costs.counted({"kind": "energy"}, "x" if m["any"] else energy(m, c))}
 
 
-@costs.part(r"remove (?P<n>any number of|all)(?: (?P<kind>(?!counter)" + KIND[1:] + r")? counters from ~")
+@costs.part(r"remove (?P<n>any number of|all)(?: (?P<kind>(?!counter)" + KIND[1:] + r")? counters from (?P<on>~|that giver)")
 def p_remove(m, c):
     e, n = {}, m["n"].lower()
     if m["kind"]:
@@ -252,8 +252,13 @@ def p_remove(m, c):
     elif n == "all":
         fail("cost", m[0])
     c.counters = True
+    on = "this" if m["on"] == "~" else "giver"
+    if on == "giver":
+        if n != "all":
+            fail("cost", m[0])
+        return {"remove_counters": {**e, "count": {"counters_on": {"on": on, **e}}, "from": on}}
     if n == "all":
-        return {"remove_counters": {**e, "count": {"counters_on": {"on": "this", **e}}}}
+        return {"remove_counters": {**e, "count": {"counters_on": {"on": on, **e}}}}
     return {"remove_counters": {**e, "count": "x"}}
 
 

@@ -322,6 +322,7 @@ impl Game {
                     continue;
                 }
                 let mut ctx = EffectCtx::new(id, p);
+                ctx.giver = c.giver(ability);
                 let n = |v: &Value, ctx: &EffectCtx| look.value(v, ctx).max(0) as u32;
                 let harm = harm(s.more);
                 let life = s.life.map_or(0, |v| n(v, &ctx)) + harm;
@@ -544,7 +545,7 @@ impl Game {
             return None;
         };
         let chars = self.look().shared_chars(object)?;
-        let used = chars.limited(ability);
+        let (used, giver) = (chars.limited(ability), chars.giver(ability));
         let ability = chars.abilities[ability].clone();
         let Ability::Activated(a) = &*ability else { return None };
         let s = simple_mana(a)?;
@@ -567,6 +568,7 @@ impl Game {
         }
         let mut ctx = EffectCtx::new(object, p);
         ctx.paid = with.into_iter().collect();
+        ctx.giver = giver;
         ctx.ability = Some(ability.clone());
         let queue = s.more.to_vec().into();
         Some(Task::Effects { ctx, queue })

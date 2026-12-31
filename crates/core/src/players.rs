@@ -155,7 +155,8 @@ impl Game {
         out
     }
 
-    pub(crate) fn has_rule(&self, p: PlayerId, rule: &PlayerRule) -> bool {
+    /// Whether an effect gives this player this rule, such as "can't lose".
+    pub fn has_rule(&self, p: PlayerId, rule: &PlayerRule) -> bool {
         self.look().has_rule(p, rule)
     }
 

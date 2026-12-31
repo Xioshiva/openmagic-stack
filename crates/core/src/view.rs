@@ -171,8 +171,9 @@ pub struct PlayerView {
     pub may_play: Vec<(ObjectId, bool)>,
     /// What each way to cast among the viewer's options costs right now.
     pub casting: Vec<CastOption>,
-    /// Library cards the viewer can see: the ones to choose from, and top
-    /// cards that something shows them.
+    /// Cards in libraries and other hands that the viewer can see: the ones to
+    /// choose from, what is being looked at, and top cards that something shows
+    /// them.
     pub looking_at: Vec<CardView>,
     /// Who has to decide.
     pub waiting_for: Option<PlayerId>,
@@ -304,7 +305,12 @@ impl Game {
                 _ => None,
             })
             .collect();
-        for id in self.shown_top_cards(viewer) {
+        let shown = self
+            .shown
+            .iter()
+            .filter(|(p, id)| *p == viewer && self.objects.contains_key(id));
+        let shown = shown.map(|(_, id)| *id);
+        for id in shown.chain(self.shown_top_cards(viewer)) {
             if looking_at.iter().all(|c| c.id != id) {
                 looking_at.push(self.card_view(id, viewer));
             }

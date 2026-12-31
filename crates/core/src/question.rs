@@ -49,6 +49,23 @@ impl Game {
                     None => format!("{what} of {} do you remove?", name(object)),
                 }
             }
+            DecisionKind::Pick { source, left, .. } => {
+                let more = if *left > 1 {
+                    format!(", up to {left} more")
+                } else {
+                    String::new()
+                };
+                format!("Choose for {}{more}.", name(source))
+            }
+            DecisionKind::ChoosePile { source, piles, .. } => {
+                let pile = |ids: &Vec<ObjectId>| match ids.len() {
+                    0 => "nothing".into(),
+                    _ => ids.iter().map(&name).collect::<Vec<_>>().join(", "),
+                };
+                let (a, b) = (pile(&piles[0]), pile(&piles[1]));
+                format!("Which pile do you choose for {}: {a}; or {b}?", name(source))
+            }
+            DecisionKind::Look { source } => format!("{} shows you these cards.", name(source)),
             DecisionKind::Proliferate => "Choose what gets another counter of each kind that it has.".into(),
             DecisionKind::Choose { source, topic } => {
                 let what = match topic {

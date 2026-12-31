@@ -495,6 +495,8 @@ pub enum Filter {
     Other,
     /// The object the source is attached to.
     Host,
+    /// The permanent whose static ability gives this ability.
+    Giver,
     Type(CardType),
     Supertype(Supertype),
     Subtype(String),
@@ -627,6 +629,9 @@ pub enum Sel {
     Paid,
     /// What the source is attached to.
     Host,
+    /// The permanent whose static ability gives this ability, such as the
+    /// Equipment in `Equipped creature has "Sacrifice this Equipment: ..."`.
+    Giver,
     /// Every matching permanent.
     Each(Filter),
     /// Every matching card in a zone of the chosen players. On the
@@ -634,6 +639,7 @@ pub enum Sel {
     CardsIn {
         zone: Zone,
         who: Box<Sel>,
+        #[serde(default = "any_filter")]
         filter: Filter,
     },
     /// The top cards of each chosen player's library.
@@ -657,6 +663,10 @@ pub enum Sel {
     },
     /// The first ones without the second ones: "each opponent other than ...".
     Except(Box<Sel>, Box<Sel>),
+    /// All of these: "from your hand or graveyard".
+    Together(Vec<Sel>),
+    /// What the latest [`Effect::Pick`] chose, also after other effects.
+    Picked,
     /// The other cards that [`Effect::DigUntil`] turned over: "put the rest
     /// on the bottom of your library".
     Rest,
@@ -1279,6 +1289,9 @@ impl Activated {
                     | Mill { .. }
                     | Search { .. }
                     | DigUntil { .. }
+                    | Pick(_)
+                    | LookAt(_)
+                    | Reveal(_)
                     | Scry(_)
                     | Surveil(_)
                     | PutOnLibrary { .. }
@@ -1357,6 +1370,12 @@ impl From<Triggered> for Ability {
 }
 fn is_false(b: &bool) -> bool {
     !b
+}
+fn is_any(f: &Filter) -> bool {
+    *f == Filter::Any
+}
+fn is_one(v: &Value) -> bool {
+    *v == Value::N(1)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1687,6 +1706,48 @@ pub enum Duration {
     WhileIt(Filter),
 }
 
+/// What was chosen is `last` afterwards, and the others are `rest`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PickSome {
+    /// Who chooses. If they are several, each of them does.
+    #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+    pub who: Sel,
+    pub from: Sel,
+    /// Only these can be chosen.
+    #[serde(default = "any_filter", skip_serializing_if = "is_any")]
+    pub what: Filter,
+    #[serde(default = "value_one", skip_serializing_if = "is_one")]
+    pub count: Value,
+    /// Fewer are fine, and also none.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub up_to: bool,
+    /// As many as they like, instead of `count`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub any_number: bool,
+    /// Every one of them, instead of `count`. Nobody decides anything then.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub all: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<PickLimit>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub random: bool,
+    /// Shows the chosen cards to everyone.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reveal: bool,
+    /// What was `last` before stays in it as well.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub more: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PickLimit {
+    /// "With total mana value 4 or less."
+    Total { of: Quality, at_most: Value },
+    /// "With different names."
+    Different(Quality),
+}
+
 /// What [`Effect::RollDice`] rolls.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Dice {
@@ -1834,6 +1895,8 @@ pub enum Effect {
         exile: bool,
     },
     ShuffleIntoLibrary(Sel),
+    /// These players shuffle their libraries.
+    Shuffle(Sel),
     PutOntoBattlefield {
         what: Sel,
         #[serde(default)]
@@ -2244,6 +2307,20 @@ pub enum Effect {
         what: Sel,
         word: String,
     },
+    /// A player chooses among some cards or permanents without targeting them.
+    Pick(PickSome),
+    /// Of the two piles that are `last` and `rest`, one becomes `last` and the
+    /// other `rest`.
+    ChoosePile {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+    },
+    /// You see these cards, which are `last` then.
+    LookAt(Sel),
+    /// Everyone sees them.
+    Reveal(Sel),
+    /// Their owners discard these cards.
+    DiscardCards(Sel),
     /// The effects happen for one of these after the other. In them, it is
     /// `that` or `that_player`.
     ForEach {

@@ -9,7 +9,7 @@ import itself
 import statics
 import words
 from conditions import condition
-from phrases import N, fail, value
+from phrases import N, fail, objects, value
 from words import COLORS, TYPES, Unsupported, exact_noun
 
 TOPIC = {"color": "color", "creature type": "creature_type", "basic land type": "land_type", "land type": "land_type",
@@ -136,6 +136,21 @@ def i_riot(conv, m, d, c):
 
 RIOT = [{"may": {"do": [{"enter": {"counters": [["+1/+1", 1]]}}],
                  "otherwise": [{"modify": {"what": "this", "gives": [{"add_keyword": "haste"}], "until": "forever"}}]}}]
+
+
+@fx.rule(r"(.+?) (?:(gets? [^ ]+) and )?gains? your choice of (.+) until end of turn")
+def r_one_of(m, c, p):
+    """ "Target creature gains your choice of flying or haste until end of turn." """
+    words_ = [w for w in re.split(r", or |, | or ", m[3].lower()) if w]
+    if len(words_) < 2 or not all(w in words.KEYWORDS for w in words_):
+        fail("choice", m[0])
+    out = [{"choose": {"what": {"word": words_}}}]
+    if m[2]:
+        out += fx.one(m[1] + " " + m[2] + " until end of turn", c, p)
+        s = out[-1]["modify"]["what"]
+    else:
+        s = objects(m[1], c)
+    return out + [{"if": {"is": {"chose": w}, "then": [{"modify": {"what": s, "gives": [{"add_keyword": words.KEYWORDS[w]}]}}]}} for w in words_]
 
 
 # ---- Instructions ----

@@ -58,6 +58,7 @@ def noun(f, one=False):
             return
         if isinstance(f, str):
             {"this": lambda: main.append("this"), "host": lambda: main.append("attached permanent"),
+             "giver": lambda: main.append("giver of this ability"),
              "token": lambda: main.append("token"), "has_counters": lambda: post.append("with counters"),
              "exiled_with_this": lambda: post.append("exiled with this")}.get(f, lambda: pre.append(f))()
             return
@@ -124,7 +125,11 @@ def noun(f, one=False):
 
 # Effects that hold a selector instead of fields.
 OBJECT = {"destroy", "exile", "tap", "untap", "regenerate", "counter", "return_to_hand", "shuffle_into_library", "scry", "surveil",
-          "sacrifice_objects", "new_targets", "lose_game", "extra_turn", "damage_divided", "exile_until_leaves", "skip_turn"}
+          "sacrifice_objects", "new_targets", "lose_game", "extra_turn", "damage_divided", "look_at", "reveal", "discard_cards", "shuffle", "put_into_graveyard", "exile_until_leaves", "skip_turn"}
+
+
+# Effects that hold other effects.
+NESTED = {"may", "if", "pay", "later", "when_you_do", "flip_coins", "roll_dice", "for_each"}
 
 
 class Say:
@@ -163,8 +168,10 @@ class Say:
     def sel(self, s):
         if isinstance(s, str):
             return {"this": "this", "that": "that object", "that_player": "that player", "last": "it", "host": "the attached permanent",
+                    "giver": "the giver of this ability",
                     "you": "you", "each_opponent": "each opponent", "each_player": "each player", "paid": "what was given up",
-                    "damaged": "what was dealt damage this way", "chosen_player": "the chosen player"}[s]
+                    "damaged": "what was dealt damage this way", "chosen_player": "the chosen player", "picked": "what was chosen",
+                    "rest": "the rest", "dug": "all of these cards", "attacked_players": "each player you attacked"}[s]
         k, v = only(s)
         if k == "target":
             return self.target(v) if v < len(self.targets) else "that target"
@@ -173,13 +180,44 @@ class Say:
         if k in ("controller_of", "owner_of"):
             return f"the {k[:-3]} of {self.sel(v)}"
         if k == "cards_in":
-            f = "" if v["filter"] == "any" else noun(v["filter"]) + " "
+            f = "" if v.get("filter", "any") == "any" else noun(v["filter"]) + " "
             if v["zone"] == "battlefield":
-                return f"each {f or 'permanent'}that {self.sel(v['who'])} controls"
-            return f"the {f}cards in the {v['zone']} of {self.sel(v['who'])}"
+                return f"each {f or 'permanent '}that {self.sel(v['who'])} controls"
+            return f"the {f}cards in {self.whose(v['who'])} {v['zone']}"
+        if k == "together":
+            return join([self.sel(x) for x in v], "and")
+        if k == "except":
+            return f"{self.sel(v[0])} except {self.sel(v[1])}"
+        if k == "among":
+            return f"each {noun(v['what'])} among {self.sel(v['those'])}"
         if k == "top_cards":
-            return f"the top {self.val(v.get('count', 1))} cards of the library of {self.sel(v.get('who', 'you'))}"
+            n = self.val(v.get("count", 1))
+            return f"the top {'card' if n == '1' else n + ' cards'} of {self.whose(v.get('who', 'you'))} library"
         return say(s)
+
+    def whose(self, s):
+        """ "your", "target player's" """
+        who = self.sel(s)
+        return "your" if who == "you" else who + "'s"
+
+    def pick(self, v):
+        """What is chosen without a target."""
+        who = "" if v.get("who", "you") == "you" else self.sel(v["who"]) + " "
+        what = "" if v.get("what", "any") == "any" else noun(v["what"]) + " "
+        if isinstance(v["from"], dict) and "each" in v["from"] and not what:
+            what, source = noun(v["from"]["each"]) + " ", ""
+        elif isinstance(v["from"], dict) and ("each" in v["from"] or "except" in v["from"]):
+            source = "from " + self.sel(v["from"])
+        else:
+            what = re.sub(r"\b(permanent|object) ", "card ", what)
+            what += "card " if what and "card " not in what else ""
+            source = {"last": "of these", "rest": "of the rest"}.get(str(v["from"])) or "from " + self.sel(v["from"])
+        n = self.val(v.get("count", 1))
+        n = "any number" if v.get("any_number") else "every" if v.get("all") else "up to " + n if v.get("up_to") else n
+        t = f"{who}choose {n} {what}{source}".rstrip() + (" at random" if v.get("random") else "")
+        for k, x in v.get("limit", {}).items():
+            t += f" with total {say(x['of'])} {self.val(x['at_most'])} or less" if k == "total" else f" with different {say(x)}s"
+        return t + (" and reveal it" if v.get("reveal") else "")
 
     def val(self, v):
         if isinstance(v, int):
@@ -192,7 +230,7 @@ class Say:
         if k == "count":
             return f"the number of {noun(w)}"
         if k == "count_sel":
-            return "how many it is" if w == "last" else f"the number of {self.sel(w)}"
+            return "the number of them" if w == "last" else f"the number of {self.sel(w)}"
         if k == "counters_on":
             return f"the number of {w['kind']} counters on {self.sel(w['on'])}"
         if k == "player_counters":
@@ -221,6 +259,10 @@ class Say:
         if isinstance(c, str):
             return {"kicked": "it was kicked", "your_turn": "it is your turn", "was_cast": "it was cast"}[c]
         k, v = only(c)
+        if k == "at_least" and v in ([{"count_sel": "last"}, 1], [{"count_sel": "picked"}, 1]):
+            return "that happened"
+        if k == "not" and v in [{"at_least": [{"count_sel": x}, 1]} for x in ("last", "picked")]:
+            return "that did not happen"
         if k == "at_least":
             return f"{self.val(v[0])} is at least {self.val(v[1])}"
         if k == "not":
@@ -331,7 +373,22 @@ class Say:
         if k == "return_to_hand":
             return f"return {s(v)} to its owner's hand"
         if k == "put_on_library":
-            return f"put {s(v['what'])} on the {'bottom' if v.get('bottom') else 'top'} of its library"
+            return f"put {s(v['what'])} on the {'bottom' if v.get('bottom') else 'top'} of its library" + (" in a random order" if v.get("random") else "")
+        if k == "pick":
+            return self.pick(v)
+        if k == "dig_until":
+            verb = "exile" if v.get("exile") else "reveal"
+            return f"{verb} cards from the top of {self.whose(v.get('who', 'you'))} library until {n} {noun(v['until'])} card is found"
+        if k == "choose_pile":
+            return f"{'' if v.get('who', 'you') == 'you' else s(v['who']) + ' '}choose one of the two piles"
+        if k in ("look_at", "reveal"):
+            return f"{say(k)} {s(v)}"
+        if k == "discard_cards":
+            return f"discard {s(v)}"
+        if k == "shuffle":
+            return f"shuffle {self.whose(v)} library"
+        if k == "put_into_graveyard":
+            return f"put {s(v)} into its owner's graveyard"
         if k == "shuffle_into_library":
             return f"shuffle {s(v)} into its library"
         if k == "put_onto_battlefield":
@@ -476,6 +533,8 @@ class Say:
             return f"attach {s(v['what'])} to {s(v['to'])}"
         if k == "may" and isinstance(v["do"][0], dict) and [*v["do"][0]] == ["tap"] and v.get("otherwise") == [{"untap": v["do"][0]["tap"]}]:
             return f"tap or untap {s(v['do'][0]['tap'])}"
+        if k == "may" and "otherwise" in v and [*v["otherwise"][0]] == ["put_on_library"] == [*v["do"][0]]:
+            return f"{who}put {s(v['do'][0]['put_on_library']['what'])} on the top or bottom of its library".replace("has to", "chooses to")
         if k == "may":
             t = f"{who.replace('has to', 'may') or 'you may '}{self.all(v['do'])}"
             return t + (f", otherwise {self.all(v['otherwise'])}" if v.get("otherwise") else "")
@@ -496,7 +555,9 @@ class Say:
     def all(self, es):
         global NOW
         before, NOW = NOW, self
-        out = ", then ".join(self.effect(e) for e in es)
+        # "You may draw 1; then discard 1": the second one happens anyway.
+        nested = [isinstance(e, dict) and [*e][0] in NESTED for e in es]
+        out = "".join(("" if i == 0 else "; then " if nested[i - 1] else ", then ") + self.effect(e) for i, e in enumerate(es))
         NOW = before
         return out
 
@@ -776,7 +837,8 @@ def ability(a):
 
 SMOOTH = [(re.compile(a), b) for a, b in (
     (r"\b([Yy]ou) (cast|cycle|draw|discard|sacrifice|gain|lose|attack|scry|surveil|play|commit)(?:s|ies)\b", r"\1 \2"),
-    (r"\bnot object with\b", "without"), (r"\bobject (spells?|cards?)\b", r"\1"), (r"\banything spell\b", "a spell"), (r"\bof you\b", "of yours"),
+    (r"\bnot object with\b", "without"), (r"\bobject (spells?|cards?)\b", r"\1"), (r"\banything spell\b", "a spell"), (r"\bthe life of you\b", "your life total"),
+    (r"\bof you\b", "of yours"),
     (r"\bnot \(not (\([^()]*\))\)", r"\1"), (r"\bobject\b", "permanent"), (r"\bthat that\b", "that"),
     (r"\b(\S+ [0-9A-Za-z+-]+) or less \1 or more\b", r"\1"))]
 

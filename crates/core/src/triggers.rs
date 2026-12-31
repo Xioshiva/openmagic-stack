@@ -467,6 +467,7 @@ impl Game {
                     } as i32,
                     follow: about.follow,
                     ability: Some(a.clone()),
+                    giver: chars.giver(index),
                     x: o.map_or(0, |o| o.cast.x),
                     cast: o.map(|o| o.cast.clone()).unwrap_or_default(),
                     paid: o.map(|o| o.cast.with.clone()).unwrap_or_default(),
@@ -551,6 +552,7 @@ impl Game {
                         && w.ctx.amount == first.ctx.amount
                         && w.ctx.targets == first.ctx.targets
                         && w.ctx.last == first.ctx.last
+                        && w.ctx.picked == first.ctx.picked
                 });
                 if !same {
                     let options = mine

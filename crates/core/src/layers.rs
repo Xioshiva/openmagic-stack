@@ -107,6 +107,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::This
         | Filter::Other
         | Filter::Host
+        | Filter::Giver
         | Filter::Token
         | Filter::Tapped
         | Filter::Attacking
@@ -145,6 +146,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
         Sel::OwnerOf(s) | Sel::Defending(s) => sel_reads(s),
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
+        Sel::Together(all) => all.iter().fold(0, |r, s| r | sel_reads(s)),
         // They all look at who controls the source.
         Sel::You | Sel::EachOpponent => about::CONTROL,
         Sel::This
@@ -155,7 +157,9 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Damaged
         | Sel::Paid
         | Sel::Host
+        | Sel::Giver
         | Sel::ChosenPlayer
+        | Sel::Picked
         | Sel::Rest
         | Sel::Dug
         | Sel::AttackedPlayers
@@ -748,10 +752,8 @@ impl Work<'_> {
                 let Some(c) = m.get_mut(id) else { continue };
                 let c = Arc::make_mut(c);
                 c.modify(g, pov.you, pt);
-                if let (Modification::AddAbility(a), Some(giver)) = (g, giver) {
-                    if a.limits() != (None, false) {
-                        c.given.push((c.abilities.len() - 1, giver));
-                    }
+                if let (Modification::AddAbility(_), Some(giver)) = (g, giver) {
+                    c.given.push((c.abilities.len() - 1, giver));
                 }
             }
         }
