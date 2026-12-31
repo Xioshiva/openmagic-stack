@@ -36,6 +36,12 @@ impl Aims {
             })
     }
 
+    /// What the target can be, for something with one target.
+    fn each(&self) -> impl Iterator<Item = &Target> {
+        let open = self.open.iter().filter(|_| self.chosen.is_empty());
+        self.chosen.iter().chain(open.flat_map(|o| &o.1))
+    }
+
     fn count(&self) -> u32 {
         self.chosen.len() as u32 + self.open.iter().map(|o| o.0).sum::<u32>()
     }
@@ -103,6 +109,54 @@ impl Look<'_> {
 }
 
 impl Game {
+    /// Whether it is cast or activated in the way that this is about, and from
+    /// the right place.
+    fn right_kind(&self, ctx: &EffectCtx, what: Priced, c: &CostChange) -> bool {
+        let named = c.called.as_ref().is_none_or(|n| match what {
+            Priced::Spell => *n == ctx.cast.way,
+            Priced::Ability(a) => a.is_called(n),
+        });
+        let from = ctx.cast.from.filter(|_| matches!(what, Priced::Spell));
+        let from = from.or_else(|| self.objects.get(&ctx.source).map(|o| o.zone));
+        let ability = matches!(what, Priced::Ability(_)) && c.called.is_none();
+        let there = match &c.from[..] {
+            [] => !ability || from == Some(Zone::Battlefield),
+            zones => from.is_some_and(|z| zones.contains(&z)),
+        };
+        named && there
+    }
+
+    /// Whether something elsewhere changes what this costs, apart from its
+    /// conditions.
+    fn change_fits(&self, look: Look, ctx: &EffectCtx, what: Priced, c: &CostChange, pov: Pov) -> bool {
+        let f = match what {
+            Priced::Spell => &c.spells,
+            Priced::Ability(a) if c.except_mana && a.is_mana_ability() => &None,
+            Priced::Ability(_) => &c.abilities,
+        };
+        f.as_ref()
+            .is_some_and(|f| *f != Filter::This && look.matches(ctx.source, f, pov))
+            && self.right_kind(ctx, what, c)
+    }
+
+    /// Ends the rules about the next such spell or ability.
+    pub(crate) fn use_up_changes(&mut self, ctx: &EffectCtx, what: Priced) {
+        let p = ctx.controller;
+        let look = self.look();
+        let used = |f: &FloatingEffect| {
+            let pov = Pov::new(f.controller, f.source);
+            let next = |r: &PlayerRule| matches!(r, PlayerRule::ChangeCost(c) if c.next && self.change_fits(look, ctx, what, c, pov));
+            f.players.contains(&p) && f.rules.iter().any(next)
+        };
+        let used: Vec<u64> = self.floating.iter().filter(|f| used(f)).map(|f| f.timestamp).collect();
+        if !used.is_empty() {
+            for f in self.floating.iter_mut().filter(|f| used.contains(&f.timestamp)) {
+                f.players.retain(|q| *q != p);
+            }
+            self.dirty = true;
+        }
+    }
+
     /// The cost after everything that changes it. `aims` is only asked for if
     /// something depends on the targets.
     pub(crate) fn adjusted_cost(
@@ -116,6 +170,10 @@ impl Game {
         let (p, it) = (ctx.controller, ctx.source);
         let found = OnceCell::new();
         let aims = || found.get_or_init(aims);
+        let about_them = |source: ObjectId, you: PlayerId| EffectCtx {
+            that_player: Some(p),
+            ..EffectCtx::new(source, you)
+        };
         let mut steps: Vec<Step> = vec![];
         let mut at_least = 0;
         let mut apply = |c: &CostChange, own: &EffectCtx| {
@@ -138,8 +196,19 @@ impl Game {
                 let printed = self.objects.get(&id).map(|o| self.db.card(o.face()));
                 less = less.plus(&printed.and_then(|d| d.cost.clone()).unwrap_or_default().with_x(0));
             }
+            // "Where X is the power of the creature it targets."
+            let by = match format!("{:?}", c.by).contains("Target(") {
+                false => look.value(&c.by, own),
+                true => {
+                    let with = |t: &Target| {
+                        let targets = vec![vec![*t]];
+                        look.value(&c.by, &EffectCtx { targets, ..own.clone() })
+                    };
+                    aims().each().map(with).min().unwrap_or(0)
+                }
+            };
             steps.push(Step {
-                by: look.value(&c.by, own) * often.max(0),
+                by: by * often.max(0),
                 more: of(&c.more),
                 less,
                 only_colored: c.only_colored,
@@ -147,35 +216,12 @@ impl Game {
             });
             at_least = at_least.max(c.at_least);
         };
-        let from = ctx.cast.from.filter(|_| matches!(what, Priced::Spell));
-        let from = from.or_else(|| self.objects.get(&it).map(|o| o.zone));
-        let called = |c: &CostChange| {
-            let named = c.called.as_ref().is_none_or(|n| match what {
-                Priced::Spell => *n == ctx.cast.way,
-                Priced::Ability(a) => a.is_called(n),
-            });
-            let ability = matches!(what, Priced::Ability(_)) && c.called.is_none();
-            let there = match &c.from[..] {
-                [] => !ability || from == Some(Zone::Battlefield),
-                zones => from.is_some_and(|z| zones.contains(&z)),
-            };
-            named && there
-        };
-        // From elsewhere.
-        let fits = |c: &CostChange, pov: Pov| {
-            let f = match what {
-                Priced::Spell => &c.spells,
-                Priced::Ability(a) if c.except_mana && a.is_mana_ability() => &None,
-                Priced::Ability(_) => &c.abilities,
-            };
-            f.as_ref()
-                .is_some_and(|f| *f != Filter::This && look.matches(it, f, pov))
-                && called(c)
-        };
+        let called = |c: &CostChange| self.right_kind(ctx, what, c);
+        let fits = |c: &CostChange, pov: Pov| self.change_fits(look, ctx, what, c, pov);
         for (source, c) in self.acting() {
             for a in &c.abilities {
                 let Ability::ChangeCost(a) = &**a else { continue };
-                let own = EffectCtx::new(source, c.controller);
+                let own = about_them(source, c.controller);
                 let itself = matches!(what, Priced::Ability(_)) && a.abilities == Some(Filter::This) && source == it;
                 if a.who.is(p, c.controller) && (itself && called(a) || fits(a, own.pov())) {
                     apply(a, &own);
@@ -184,7 +230,7 @@ impl Game {
         }
         for (rule, own) in look.cost_rules(p) {
             if fits(rule, own.pov()) {
-                apply(rule, &own);
+                apply(rule, &about_them(own.source, own.controller));
             }
         }
         // Its own.

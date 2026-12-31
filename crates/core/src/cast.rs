@@ -179,6 +179,15 @@ impl Casting {
     pub fn chapter(self, chapter: bool) -> Self {
         Casting { chapter, ..self }
     }
+    /// Pays an extra cost once more.
+    fn pay_also(&mut self, extra: &OptionalCost) {
+        self.mana = self.mana.plus(&extra.cost.mana());
+        self.costs.extend(extra.cost.rest().cloned());
+        match self.ctx.cast.paid.iter_mut().find(|p| p.0 == extra.name) {
+            Some(paid) => paid.1 += 1,
+            None => self.ctx.cast.paid.push((extra.name.clone(), 1)),
+        }
+    }
     pub fn is_payment(&self) -> bool {
         self.kind == CastKind::Payment
     }
@@ -449,6 +458,27 @@ impl Game {
         self.payable(&self.bill(c, &ctx), &self.final_mana(c, x), &c.costs, &c.chosen)
     }
 
+    /// How often this extra cost can be paid.
+    fn how_often(&self, c: &Casting, extra: &OptionalCost) -> Vec<u32> {
+        let mut with = c.clone();
+        let mut out = vec![];
+        for n in 0..1000 {
+            if !self.payable(
+                &self.bill(&with, &with.ctx),
+                &ManaCost::default(),
+                &with.costs,
+                &with.chosen,
+            ) {
+                break;
+            }
+            if self.can_go_on(&with, 0) {
+                out.push(n);
+            }
+            with.pay_also(extra);
+        }
+        out
+    }
+
     fn bill<'a>(&'a self, c: &Casting, ctx: &'a EffectCtx) -> Bill<'a> {
         Bill {
             look: self.look(),
@@ -483,13 +513,27 @@ impl Game {
                         c.stage = Stage::OneOf;
                         continue;
                     };
-                    let mut with = c.clone();
-                    with.mana = with.mana.plus(&extra.cost.mana());
-                    with.costs.extend(extra.cost.rest().cloned());
-                    match with.ctx.cast.paid.iter_mut().find(|p| p.0 == extra.name) {
-                        Some(paid) => paid.1 += 1,
-                        None => with.ctx.cast.paid.push((extra.name.clone(), 1)),
+                    if extra.any_number {
+                        if let Some(Choice::Number(n)) = answer.take() {
+                            (0..n).for_each(|_| c.pay_also(&extra));
+                            c.extras.remove(0);
+                            continue;
+                        }
+                        let options = self.how_often(&c, &extra);
+                        if options.iter().all(|n| *n == 0) {
+                            c.extras.remove(0);
+                            continue;
+                        }
+                        let kind = DecisionKind::PayExtra {
+                            name: extra.name.clone(),
+                            cost: extra.cost.to_string(),
+                        };
+                        let options = options.into_iter().map(Choice::Number).collect();
+                        self.ask(p, kind, options, Task::Cast(Box::new(c)));
+                        return;
                     }
+                    let mut with = c.clone();
+                    with.pay_also(&extra);
                     match answer.take() {
                         Some(Choice::Yes) => {
                             c = with;
@@ -1044,6 +1088,9 @@ impl Game {
                     ..Default::default()
                 };
                 if mana.is_mana_ability() {
+                    if let Some(Ability::Activated(a)) = c.ctx.ability.clone().as_deref() {
+                        self.note_mana_ability(p, c.ctx.source, a);
+                    }
                     let queue = c.body.effects.into();
                     self.agenda.push(Task::Effects { ctx: c.ctx, queue });
                     return;
@@ -1052,6 +1099,13 @@ impl Game {
             }
             CastKind::Trigger | CastKind::Payment => (self.new_id(), StackKind::Triggered),
         };
+        match (c.kind, c.ctx.ability.as_deref()) {
+            (CastKind::Spell, _) => self.use_up_changes(&c.ctx, Priced::Spell),
+            (CastKind::Ability { .. }, Some(Ability::Activated(a))) => {
+                self.use_up_changes(&c.ctx, Priced::Ability(a));
+            }
+            _ => {}
+        }
         c.ctx.item = id;
         let source = c.ctx.source;
         self.stack.push(StackItem {

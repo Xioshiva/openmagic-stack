@@ -271,7 +271,9 @@ def a_copy_ability(m, c, p):
     if m[1].lower() == "target triggered ability":
         fail("target", m[0])
     if m[1].lower().startswith("that"):
-        fail("unclear", m[0])
+        if not c.about_spell or c.it != "that":
+            fail("unclear", m[0])
+        return [{"copy_spell": {"what": "that", "new_targets": False}}]
     return [{"copy_spell": {"what": objects(m[1], c), "new_targets": False}}]
 
 

@@ -17,6 +17,7 @@ use crate::titles::Venturing;
 use crate::triggers::Waiting;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// Everything a resolving spell or ability knows.
@@ -356,6 +357,14 @@ impl Look<'_> {
                 .map(|o| o.counters.get(kind).copied().unwrap_or(0) as i32)
                 .sum(),
             Value::Happened(t) => self.happened(t, ctx.pov()).count() as i32,
+            Value::ObjectsOf(t) => {
+                let all: BTreeSet<_> = self.happened(t, ctx.pov()).filter_map(|a| a.that).collect();
+                all.len() as i32
+            }
+            Value::PlayersOf(t) => {
+                let all: BTreeSet<_> = self.happened(t, ctx.pov()).filter_map(|a| a.player).collect();
+                all.len() as i32
+            }
             Value::TotalOf(t) => self.happened(t, ctx.pov()).map(|a| a.amount as i32).sum(),
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
@@ -377,6 +386,7 @@ impl Look<'_> {
                     let s = &self.g.player(p).status;
                     match of {
                         Tally::Speed => s.speed,
+                        Tally::SpellsCast => self.g.spells_cast(p, &Filter::Any, ctx.pov()) as u32,
                         Tally::RingTemptations => s.temptations,
                         Tally::Dungeons => s.completed.len() as u32,
                         Tally::CommanderCasts => {

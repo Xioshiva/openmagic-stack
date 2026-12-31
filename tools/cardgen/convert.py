@@ -24,6 +24,7 @@ import keywords
 import mana  # noqa: F401
 import digging  # noqa: F401 (after picking)
 import players
+import prices
 import statics
 import titles
 import triggers
@@ -225,6 +226,25 @@ class Converter:
             ab.append({"triggered": {"when": {"chapter": [ROMAN.index(x) for x in m[1].split(", ")]}, "do": b}})
             return
         m = RULE_WORD.match(t)
+        if m and m[1] == "Max speed":
+            # It has the ability only as long as the speed is 4 (rule 702.178a).
+            alone = {"keywords": [], "abilities": []}
+            self.line(t[m.end():], alone, kind)
+            if alone["keywords"]:
+                alone["abilities"].append({"static": {"affects": "this", "gives": [{"add_keyword": k} for k in alone["keywords"]]}})
+            if not alone["abilities"] or set(alone) != {"keywords", "abilities"}:
+                raise Unsupported("keyword: Max speed")
+            for a in alone["abilities"]:
+                name, e = next(iter(a.items()))
+                if name == "activated":
+                    e = {**e, "if": both(titles.MAX_SPEED, e.get("if"))}
+                    ab.append({name: {**{x: v for x, v in e.items() if x != "do"}, "do": e["do"]}})
+                elif name == "triggered":
+                    e = {"when": e["when"], "while": both(titles.MAX_SPEED, e.get("while")), **{x: v for x, v in e.items() if x not in ("when", "while")}}
+                    ab.append({name: e})
+                else:
+                    ab.append(self.only_if(a, titles.MAX_SPEED, t))
+            return
         if m:
             ab.append(self.limited(m[1], t[m.end():]))
             return
@@ -245,6 +265,7 @@ class Converter:
     def limited(self, word, t):
         """Activated abilities with a limit in their name."""
         fields = {"Boast": {"once_per_turn": True, "if": ATTACKED}, "Exhaust": {"only_once": True},
+                  "Power-up": {"only_once": True, "costs": [{"if": {"matches": ["this", {"this_turn": {"enters": "any"}}]}, "less_cost_of": "this"}]},
                   "Forecast": {"once_per_turn": True, "if": WINDOWS["during your upkeep"], "from": "hand"}}.get(word)
         m = re.match(r"((?:[^\":]|\{[^}]+\})+): (.+)", t, re.S)
         if not fields or not m:
@@ -256,7 +277,7 @@ class Converter:
         if set(a) & set(fields):
             raise Unsupported("activation limit: " + t)
         body = a.pop("do")
-        return {"activated": {**a, **fields, "do": body}}
+        return {"activated": {**a, "called": prices.name(word), **fields, "do": body}}
 
     def special(self, t, d, kind):
         """Lines about the card itself."""
@@ -267,6 +288,7 @@ class Converter:
     def activated(self, cost, text):
         a = {}
         c = self.ctx(it="this", spell=False)
+        text, changes = prices.of_ability(text, c)
         limits = Limits(text)
         a["cost"] = costs.parse(cost, c)
         c.has_x = False
@@ -280,6 +302,8 @@ class Converter:
         a.update(limits.fields(c))
         if frm:
             a["from"] = frm
+        if changes:
+            a["costs"] = changes
         costs.given(a["cost"], c)
         a["do"] = self.do(limits.text, c)
         if c.has_x and not costs.has_x(a["cost"]):
@@ -319,6 +343,10 @@ class Converter:
             text = (f"if {buried[1]}, " if buried[1] else "") + text[buried.end():]
         elif re.search(r"~ from your graveyard", text, re.I) and "this" not in dict(a["when"] if isinstance(a["when"], dict) else {}).values() and "from" not in a:
             a["from"] = "graveyard"
+        m = re.match(r"if it isn't a mana ability, ", text, re.I)
+        if m and "activates" in a["when"]:
+            a["when"]["activates"]["not_mana"] = True
+            text = text[m.end():]
         if re.match(r"if (?!you do|able)", text, re.I):
             parts = text[3:].split(", ")
             err = None
@@ -348,6 +376,7 @@ class Converter:
             return out
         # What a condition says about this turn is fine.
         says = re.sub(r"^as long as [^\",]+?, |(?:as long as|unless|if) [^\"]+$", "", t, flags=re.I)
+        says = re.sub(r" cost.*? (?:for each|where X is) .+", "", says)
         if re.search(r"until end of turn|this turn", re.sub(r"dealt damage by ~ this turn", "", says)):
             raise Unsupported("line: " + t)
         cond = None
@@ -568,7 +597,14 @@ class Converter:
                 except Unsupported as e:
                     problems.append(e)
                 continue
-            rest.append(ABILITY_WORD.sub("", x))
+            try:
+                x, own = prices.of_spell(ABILITY_WORD.sub("", x), self)
+            except Unsupported as e:
+                problems.append(e)
+                continue
+            d["abilities"] += own
+            if x:
+                rest.append(x)
 
         def text(change=None):
             c = self.ctx(spell=True)
@@ -675,6 +711,10 @@ class Limits:
         if conds:
             out["if"] = conds[0] if len(conds) == 1 else {"all": conds}
         return out
+
+
+def both(a, b):
+    return a if b is None else {"all": [a, b]}
 
 
 BEFORE_ATTACKS = ["upkeep", "draw", "precombat_main", "begin_combat"]

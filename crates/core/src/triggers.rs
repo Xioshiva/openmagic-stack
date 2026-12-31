@@ -387,6 +387,7 @@ impl Look<'_> {
                     of,
                     called: name,
                     targets,
+                    ..
                 },
                 Event::AbilityActivated {
                     player,
@@ -403,6 +404,21 @@ impl Look<'_> {
                 let fits = aimed && who.is(*player, you) && name.as_ref().is_none_or(|n| n == called);
                 match fits && self.matches(*source, of, pov) {
                     true => about(Some(*item), Some(*player), 0),
+                    false => None,
+                }
+            }
+            (
+                Trigger::Activates {
+                    who,
+                    of,
+                    called: name,
+                    targets: None,
+                    not_mana: false,
+                },
+                Event::ManaAbilityUsed { player, source, called },
+            ) if who.is(*player, you) && name.as_ref().is_none_or(|n| n == called) => {
+                match self.matches(*source, of, pov) {
+                    true => about(None, Some(*player), 0),
                     false => None,
                 }
             }

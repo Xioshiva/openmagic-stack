@@ -427,14 +427,42 @@ impl Game {
             ctx: &ctx,
             what: Purpose::Spell,
         };
-        let aims = || look.open_aims(&w.body, &ctx);
-        let mana = self.adjusted_cost(look, &ctx, w.mana.with_x(0), Priced::Spell, &aims);
         if !look.body_possible(&w.body, &ctx) {
             return false;
         }
+        let price = |ctx: &EffectCtx| {
+            let aims = || look.open_aims(&w.body, ctx);
+            self.adjusted_cost(look, ctx, w.mana.with_x(0), Priced::Spell, &aims)
+        };
+        let mana = price(&ctx);
+        // Paying something else can make it cheaper.
+        let face = self.db.card(self.spell_face(id, w));
+        let extras = face
+            .optional_costs
+            .iter()
+            .filter(|e| e.any_number && w.face_down.is_none());
+        let cheaper = |costs: &[Cost], more: &Costs| {
+            extras.clone().any(|extra| {
+                let (mut ctx, mut costs) = (ctx.clone(), costs.to_vec());
+                for n in 1..1000 {
+                    costs.extend(extra.cost.rest().cloned());
+                    ctx.cast.paid = vec![(extra.name.clone(), n)];
+                    let now = price(&ctx);
+                    let bill = Bill { ctx: &ctx, ..bill };
+                    if !self.payable(&bill, &ManaCost::default(), &costs, &[]) {
+                        return false;
+                    }
+                    if now.mana_value() < mana.mana_value() && self.payable(&bill, &now.plus(&more.mana()), &costs, &[])
+                    {
+                        return true;
+                    }
+                }
+                false
+            })
+        };
         let payable = |more: &Costs| {
             let costs: Vec<Cost> = w.costs.iter().chain(more.rest()).cloned().collect();
-            self.payable(&bill, &mana.plus(&more.mana()), &costs, &[])
+            self.payable(&bill, &mana.plus(&more.mana()), &costs, &[]) || cheaper(&costs, more)
         };
         // At least one mode has to be paid for (rule 702.172a).
         let modes = &w.body.modes;

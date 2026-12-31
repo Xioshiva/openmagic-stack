@@ -241,6 +241,10 @@ class Say:
             return " times ".join(self.val(x) for x in w)
         if k == "happened":
             return f"how often this turn \"{when(w)}\""
+        if k == "objects_of":
+            return f"how many permanents were in \"{when(w)}\" this turn"
+        if k == "players_of":
+            return f"how many players were in \"{when(w)}\" this turn"
         if k == "total_of":
             return f"the total this turn \"{when(w)}\""
         if k == "devotion":
@@ -251,7 +255,7 @@ class Say:
             return f"the greatest {say(w['what'])} among {self.sel(w['of'])}"
         if k == "tally":
             what = {"dungeons": "how many dungeons {} completed", "commander_casts": "how often {} cast a commander from the command zone",
-                    "ring_temptations": "how often the Ring tempted {}", "speed": "the speed of {}"}[w["of"]]
+                    "spells_cast": "how many spells {} cast this turn", "ring_temptations": "how often the Ring tempted {}", "speed": "the speed of {}"}[w["of"]]
             return what.format(self.sel(w.get("who", "you")))
         if k == "times_paid":
             return f"how often {w} was paid"
@@ -689,6 +693,10 @@ def when(t):
     if k == "casts_spell":
         t = f"when {WHO[v.get('who', 'you')]} casts {'or copies ' if v.get('copies') else ''}{noun(v.get('what', 'any')).replace('anything', 'a')} spell"
         return t + (f" that targets {noun(v['targets'])}" if "targets" in v else "")
+    if k == "activates":
+        t = f"when {WHO[v.get('who', 'you')]} use{'' if v.get('who', 'you') == 'you' else 's'} " + (f"[{v['called']}] ability" if "called" in v else "an ability")
+        t += (f" of {noun(v['of'])}" if "of" in v else "") + (" that isn't a mana ability" if v.get("not_mana") else "")
+        return t + (f" that targets {noun(v['targets'])}" if "targets" in v else "")
     if k == "becomes_target":
         return f"when {noun(v['what'])} becomes a target" + (" of an opponent" if v["by"] == "opponent" else "")
     if k == "attack_with":
@@ -766,6 +774,8 @@ RULE = {"no_max_hand_size": "no maximum hand size", "any_number_of_lands": "may 
 
 
 def player_rule(r):
+    if isinstance(r, dict) and "change_cost" in r:
+        return cost_change(r["change_cost"])
     if isinstance(r, str):
         return RULE.get(r) or say(r)
     k, v = only(r)
@@ -801,6 +811,46 @@ def player_rule(r):
     return f"{say(k)} {say(v)}"
 
 
+def cost_change(v, own=False):
+    """What costs more or less. `own` is for the cost of the ability itself."""
+    of = PLAIN
+    who = v.get("who", "you")
+    if own:
+        what = "costs"
+    elif "spells" in v:
+        what = "this costs" if v["spells"] == "this" else noun(v["spells"]).replace("anything", "") + " spells " + \
+            {"you": "you cast", "opponent": "opponents cast", "any": "everyone casts"}[who] + " cost"
+    else:
+        f = v["abilities"]
+        what = "activated abilities" + ("" if f == "any" else " of " + noun(f)) + \
+            {"you": " that you activate", "opponent": " that opponents activate", "any": ""}[who] + " cost"
+    if "called" in v:
+        what = f"[{v['called']}] " + what
+    if "from" in v:
+        what += " (from " + " or ".join(ZONE.get(z, "the " + z + " zone") for z in v["from"]) + ")"
+    parts = []
+    if "by" in v:
+        by = v["by"]
+        first = by.get("times", [0])[0] if isinstance(by, dict) else by
+        less = isinstance(first, int) and first < 0
+        n = by if not less else -by if isinstance(by, int) else by["times"][1] if first == -1 else {"times": [-first, by["times"][1]]}
+        parts.append(f"{of.val(n)} generic mana {'less' if less else 'more'}")
+    for k in ("more", "less"):
+        if k in v:
+            parts.append(f"{v[k]} {k}" + (f" for each of {of.val(v['times'])}" if "times" in v else ""))
+    if "less_cost_of" in v:
+        parts.append(f"less by the mana cost of {of.sel(v['less_cost_of'])}")
+    if "at_least" in v:
+        parts.append(f"at least {v['at_least']} mana")
+    t = what + " " + " and ".join(parts)
+    t += " for each target beyond the first" if v.get("each_target") else ""
+    t += f" if it targets {noun(v['targets'])}" if "targets" in v else ""
+    t += f" if {of.cond(v['if'])}" if "if" in v else ""
+    t += " (only colored mana)" if v.get("only_colored") else ""
+    t += " (not mana abilities)" if v.get("except_mana") else ""
+    return (t + (f" (never to less than {v['keeps']} mana)" if v.get("keeps") else "")).strip()
+
+
 def player_rules(v):
     return f"for {PLAIN.sel(v.get('who', 'you')) if NOW is PLAIN else NOW.sel(v.get('who', 'you'))}: " + join([player_rule(r) for r in v["rules"]])
 
@@ -824,6 +874,8 @@ def ability(a):
         t += " (once each turn)" if v.get("once_per_turn") else ""
         t += f" ({v['times_per_turn']} times each turn)" if v.get("times_per_turn") else ""
         t += " (only once)" if v.get("only_once") else ""
+        t += f" ({'; '.join(cost_change(c, True) for c in v['costs'])})" if "costs" in v else ""
+        t = f"[{v['called']}] " + t if "called" in v else t
         t += f" (only if {none.cond(v['if'])})" if "if" in v else ""
         return t + (f" (from {ZONE[v['from']]})" if v.get("from") else "")
     if k == "triggered":
@@ -859,13 +911,7 @@ def ability(a):
     if k == "as_turned_face_up":
         return f"as it is turned face up, {none.all(v)}"
     if k == "change_cost":
-        what = "this costs" if v["spells"] == "this" else noun(v["spells"]).replace("anything", "") + " spells " + \
-            {"you": "you cast", "opponent": "opponents cast", "any": "everyone casts"}[v.get("who", "you")] + " cost"
-        by = v["by"]
-        less = isinstance(by, int) and by < 0 or isinstance(by, dict) and by.get("times", [0])[0] == -1
-        n = -by if isinstance(by, int) and less else by["times"][1] if less else by
-        c = f" if {none.cond(v['if'])}" if "if" in v else ""
-        return f"{what} {none.val(n)} generic mana {'less' if less else 'more'}{c}".strip()
+        return cost_change(v)
     if k == "instead_of_graveyard":
         to = "shuffle it into the library" if v.get("to") == "library" else "exile it"
         return f"if {noun(v['what'])} would go to a graveyard from anywhere, {to} instead"
@@ -935,7 +981,8 @@ def face(d):
         if d.get(k):
             out.append(f"{k} {cost(d[k])}")
     for o in d.get("optional_costs", []):
-        out.append(f"{o['name']} {cost(o['cost'])}" + (" (any number of times)" if o.get("repeat") else ""))
+        name = "you may" if o["name"] == "additional" else o["name"]
+        out.append(f"{name} {cost(o['cost'])}" + (" (any number of times)" if o.get("repeat") or o.get("any_number") else ""))
     for w in d.get("ways", []):
         t = w["name"] + (f" {cost(w['cost'])}" if "cost" in w else "")
         t += f" from {ZONE[w['from']]}" if "from" in w else ""

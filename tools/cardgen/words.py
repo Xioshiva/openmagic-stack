@@ -30,7 +30,8 @@ def read_named():
 NAMED = read_named()
 KEYWORDS = {k: k.replace(" ", "_") for k in (
     "deathtouch,defender,double strike,first strike,flash,flying,haste,hexproof,indestructible,lifelink,menace,"
-    "prowess,reach,shroud,trample,vigilance,wither,infect,convoke,improvise,delve").split(",")}
+    "prowess,reach,shroud,trample,vigilance,wither,infect,convoke,improvise,delve,ascend,daybound,nightbound").split(",")}
+KEYWORDS["start your engines!"] = "start_your_engines"
 IRREGULAR = {"elves": "Elf", "wolves": "Wolf", "dwarves": "Dwarf", "werewolves": "Werewolf", "mercenaries": "Mercenary",
              "allies": "Ally", "faeries": "Faerie", "zombies": "Zombie", "mice": "Mouse", "harpies": "Harpy",
              "pegasi": "Pegasus", "fungi": "Fungus", "homunculi": "Homunculus", "octopuses": "Octopus",
@@ -212,6 +213,11 @@ def the_chosen(w):
     return chosen(the_type()) if w == "type" else chosen({"basic_land_type": "land_type"}.get(w, w))
 
 
+def attacks(m, c):
+    who = {"you": "you", "that player": c and c.they}.get(m[1], "each_opponent") or unsupported(m[0])
+    return {"attacking_near" if m[2] else "attacking_player": who}
+
+
 SUFFIXES = [
     (r"(?:of|that's|that are) (?:the chosen|that) (color|type|creature type|card type|land type|basic land type)", lambda m, c: the_chosen(m[1])),
     (r"(?:that aren't|that isn't|that's not) (?:of )?(?:the chosen|that) (color|type|creature type)", lambda m, c: {"not": the_chosen(m[1])}),
@@ -225,6 +231,7 @@ SUFFIXES = [
     (r"you don't control", lambda m, c: {"controller": "opponent"}),
     (r"you don't own", lambda m, c: {"owner": "opponent"}),
     (r"(?:an opponent controls|your opponents control|opponents control|controlled by your opponents)", lambda m, c: {"controller": "opponent"}),
+    (r"(?:that's |that are )?attacking (you|one of your opponents|your opponents|an opponent|that player)( or (?:a )?planeswalkers? (?:you|they) controls?)?", attacks),
     (r"(that player|defending player|they|that opponent|target player|target opponent) controls?", players_things),
     (r"with (?:base )?(power|toughness|mana value) (x|\d+) (or less|or greater)", lambda m, c: compare(STAT[m[1]], m[3], num(m[2]))),
     (r"with power or toughness (\d+) or less", lambda m, c: {"any_of": [{"power_at_most": int(m[1])}, {"toughness_at_most": int(m[1])}]}),

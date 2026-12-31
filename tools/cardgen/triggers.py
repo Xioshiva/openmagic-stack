@@ -375,6 +375,55 @@ def e_cast(m):
     return event({"casts_spell": w}, a, **more)
 
 
+NAMED = "exhaust|loyalty|boast|power-up|ninjutsu|equip|crew|saddle|outlast|cycling|unearth|embalm|eternalize"
+ON_STACK = {"it": "that", "about_spell": True}
+
+
+def activates(m, called=None, of="any", **more):
+    w = {}
+    who = WHO[m[1]] if m[1] else "any"
+    if who != "you":
+        w["who"] = who
+    if of != "any":
+        w["of"] = of
+    if called:
+        w["called"] = called.lower().replace("-", "_")
+    return event({"activates": {**w, **more}}, {**ON_STACK, "they": "that_player" if who != "you" else None})
+
+
+def whose_ability(t):
+    if t in ("~", "~'s"):
+        return "this"
+    t = re.sub(r"^an? ", "", t)
+    if t in HOST:
+        return "host"
+    if re.search(r"card|without|\{", t):
+        fail("trigger", t)
+    return exact_noun(t)
+
+
+@rule(P + r" activates? (?:an? |~'s )(" + NAMED + r")(?: or (" + NAMED + r"))? ability(?: of (.+))?")
+def e_activates_named(m):
+    of = "this" if "~'s" in m[0] else whose_ability(m[4]) if m[4] else "any"
+    return [activates(m, k, of) for k in (m[2], m[3]) if k]
+
+
+@rule(P + r" activates? an ability(?: of (?P<of>(?:(?!that isn't).)+?))?(?: that targets (?P<at>.+?))?(?P<not> that isn't a mana ability)?(?: that targets (?P<at2>.+?))?")
+def e_activates(m):
+    more = {"not_mana": True} if m["not"] else {}
+    at = m["at"] or m["at2"]
+    if at:
+        if re.search(r"player|opponent|only", at):
+            fail("trigger", m[0])
+        more["targets"] = "this" if at == "~" else "host" if at in HOST else exact_noun(re.sub(r"^an? ", "", at))
+    return activates(m, None, whose_ability(m["of"]) if m["of"] else "any", **more)
+
+
+@rule(r"(?P<x>(?!))?an ability of (.+?) is activated")
+def e_activated(m):
+    return activates(m, None, whose_ability(m[2]))
+
+
 @rule(r"you cast ~")
 def e_cast_this(m):
     return event({"casts_spell": {"what": "this"}}, {"it": "this", "instants": words.INSTANT}, **{"from": "stack"})

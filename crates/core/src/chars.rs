@@ -438,6 +438,14 @@ impl<'a> Look<'a> {
             Filter::ControlledBy(s) => self
                 .controller(id)
                 .is_some_and(|p| self.simple_players(s, pov).contains(&p)),
+            Filter::AttackingPlayer(s) | Filter::AttackingNear(s) => self.g.combat.as_ref().is_some_and(|x| {
+                let near = matches!(f, Filter::AttackingNear(_));
+                let who = self.simple_players(s, pov);
+                let at = |a: &crate::combat::Attacker| {
+                    a.id == id && who.contains(&a.defending) && (near || a.defender.player().is_some())
+                };
+                x.attackers.iter().any(at)
+            }),
             Filter::OwnedBy(s) => self.simple_players(s, pov).contains(&o.owner),
             // A permanent that is not a creature has no power, whatever is
             // printed on it (rule 208.3).

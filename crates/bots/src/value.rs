@@ -193,6 +193,9 @@ impl<'a> Eval<'a> {
             Filter::ControlledByPlayer(p) => c.now.controller == *p,
             // Which player it is about is not known here.
             Filter::ControlledBy(_) | Filter::OwnedBy(_) => true,
+            Filter::AttackingPlayer(_) | Filter::AttackingNear(_) => {
+                self.view.combat.iter().any(|a| a.attacker == c.id)
+            }
             Filter::PowerAtLeast(n) => c.now.power.is_some_and(|p| p >= self.number(n)),
             Filter::PowerAtMost(n) => c.now.power.is_some_and(|p| p <= self.number(n)),
             Filter::ToughnessAtMost(n) => c.now.toughness.is_some_and(|p| p <= self.number(n)),
@@ -673,7 +676,7 @@ impl<'a> Eval<'a> {
             // Close enough: some of them are alike.
             Value::Kinds { of, .. } => self.cards(of).len().min(3) as i32,
             Value::CountersOn { on, kind } => sum(on, &|c| c.counters.get(kind).copied().unwrap_or(0) as i32),
-            Value::Happened(_) | Value::TotalOf(_) => 1,
+            Value::Happened(_) | Value::TotalOf(_) | Value::ObjectsOf(_) | Value::PlayersOf(_) => 1,
             Value::TimesPaid(name) => self.cast.times_paid(name) as i32,
             Value::ManaSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.mana_value as i32),
@@ -687,6 +690,7 @@ impl<'a> Eval<'a> {
             Value::Tally { who, of: what } => of(who, &|p| {
                 let n = match what {
                     Tally::Speed => p.status.speed,
+                    Tally::SpellsCast => 1,
                     Tally::RingTemptations => p.status.temptations,
                     Tally::Dungeons => p.status.completed.len() as u32,
                     Tally::CommanderCasts => p.commanders.iter().map(|c| c.casts).sum(),

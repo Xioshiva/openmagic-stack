@@ -550,6 +550,12 @@ def c_graveyard_moved(m, c):
     return often({"moves": {"what": f, **({"from": "graveyard"} if "left" in m[3] else {"to": "graveyard"})}}, m["q"])
 
 
+@rule(QUANTITY + r"(.+?) (?:is|are) (attacking (?:you|one of your opponents|an opponent|that player)(?: or (?:a )?planeswalkers? (?:you|they) controls?)?)")
+def c_attacking(m, c):
+    f = exact_noun(("another " if m["q"] == "another" else "") + m[2] + " " + m[3], c=c)
+    return compare({"count": f}, *quantity(m["q"]))
+
+
 DID = {"attacked": {"attacks": "this"}, "blocked": {"blocks": "this"}, "attack": {"attacks": "this"}, "block": {"blocks": "this"},
        "entered": {"enters": "this"}, "entered the battlefield": {"enters": "this"}, "enter the battlefield": {"enters": "this"},
        "was dealt damage": {"is_dealt_damage": "this"}, "dealt damage to an opponent": {"deals_damage": {"source": "this", "to": "opponent"}},

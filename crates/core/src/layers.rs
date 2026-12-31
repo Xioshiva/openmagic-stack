@@ -96,7 +96,11 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::Chosen(Topic::Color) => about::COLORS,
         Filter::Chosen(_) => about::TYPES,
         Filter::ControlledBy(s) => about::CONTROL | sel_reads(s),
-        Filter::OwnedBy(s) | Filter::Blocks(s) | Filter::BlockedBy(s) => sel_reads(s),
+        Filter::OwnedBy(s)
+        | Filter::Blocks(s)
+        | Filter::BlockedBy(s)
+        | Filter::AttackingPlayer(s)
+        | Filter::AttackingNear(s) => sel_reads(s),
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
             about::POWER | about::TYPES | value_reads(v)
         }
@@ -177,7 +181,9 @@ fn value_reads(v: &Value) -> u8 {
         Value::CountSel(s) | Value::ManaValueOf(s) | Value::LifeOf(s) | Value::HandSizeOf(s) | Value::PoisonOf(s) => {
             sel_reads(s)
         }
-        Value::Devotion(_) | Value::Happened(_) | Value::TotalOf(_) => about::CONTROL,
+        Value::Devotion(_) | Value::Happened(_) | Value::TotalOf(_) | Value::ObjectsOf(_) | Value::PlayersOf(_) => {
+            about::CONTROL
+        }
         Value::Kinds { of, what } | Value::Greatest { of, what } => quality_reads(*what) | sel_reads(of),
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),

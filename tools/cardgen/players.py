@@ -227,9 +227,9 @@ def p_no_abilities(m, c):
     return who_is(m[1], c), [{"cant_activate": e}], at_time(m["time"])
 
 
-@clause(r"(?P<what>(?!~).*?spells?(?: .+?)??)(?P<you> you control| you cast)? can't be countered")
+@clause(r"(?P<what>(?!~).*?spells?(?: .+?)??)(?P<you> you control| you cast)?(?P<more> (?:with|that) .+?)? can't be countered")
 def p_safe_spells(m, c):
-    return "you" if m["you"] else "each_player", [{"spells_cant_be_countered": spell(m["what"], c)}], None
+    return "you" if m["you"] else "each_player", [{"spells_cant_be_countered": spell(m["what"] + (m["more"] or ""), c)}], None
 
 
 # ---- What can't happen to them ----

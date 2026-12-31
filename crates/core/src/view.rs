@@ -569,6 +569,7 @@ impl Game {
             } => {
                 format!("{player} casts {}{}", self.card_name(*card), list(targets))
             }
+            Event::ManaAbilityUsed { player, source, .. } => format!("{player} uses {}", self.name(*source)),
             Event::AbilityActivated {
                 player,
                 source,

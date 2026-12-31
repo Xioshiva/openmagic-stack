@@ -44,47 +44,6 @@ def when(e, cond):
     return e
 
 
-# ---- Costs of spells ----
-
-@rule(r"(?:if (?P<if1>[^,]+), )?~ costs \{(?P<n>\d+|X)\} (?P<way>less|more) to cast(?: if (?P<if2>.+)| for each (?P<each>.+)|, where X is (?P<x>.+))?")
-def s_own_cost(m, c, p):
-    if (m["n"].upper() == "X") != bool(m["x"]):
-        fail("cost change", m[0])
-    v = value(m["x"], c) if m["x"] else int(m["n"])
-    if m["each"]:
-        v = times(count(m["each"], c), v)
-    cond = m["if1"] or m["if2"]
-    if cond and re.search(r"\btargets?\b", cond):
-        fail("cost change", m[0])
-    e = {"spells": "this", "by": v if m["way"] == "more" else negative(v)}
-    return [{"change_cost": when(e, condition(cond, c) if cond else None)}]
-
-
-WHOSE = {"you cast": "you", "your opponents cast": "opponent", "opponents cast": "opponent", None: "any"}
-
-
-@rule(r"(the (?P<nth>first|second) )?(?P<a>.*?)spells?(?P<b> .+?)??(?: (?P<who>you cast|your opponents cast|opponents cast))?(?P<d> .+?)??(?P<each> each turn)?"
-      r" costs? \{(?P<n>\d+)\} (?P<way>less|more) to cast(?: for each (?P<for>.+))?")
-def s_cost(m, c, p):
-    who = WHOSE[m["who"].lower() if m["who"] else None]
-    f = exact_noun(m["a"] + "spells" + (m["b"] or "") + (m["d"] or ""), "stack", c=c)
-    v = int(m["n"])
-    if m["for"]:
-        v = times(count(m["for"], c), v)
-    e = {"spells": f, "by": v if m["way"] == "more" else negative(v)}
-    if who != "you":
-        e["who"] = who
-    if bool(m["nth"]) != bool(m["each"]):
-        fail("cost change", m[0])
-    if m["nth"]:
-        if who != "you":
-            fail("cost change", m[0])
-        cast = happened({"casts_spell": {} if f == "any" else {"what": f}})
-        k = {"first": 0, "second": 1}[m["nth"].lower()]
-        e["if"] = {"not": {"at_least": [cast, 1]}} if k == 0 else {"all": [{"at_least": [cast, k]}, {"not": {"at_least": [cast, k + 1]}}]}
-    return [{"change_cost": e}]
-
-
 # ---- More, or nothing, of something ----
 
 AMOUNT = r"(?:(?P<double>twice that (?:much|many)|double that (?:much|many|damage))|that (?:much|many)(?: life| damage| of those tokens)? plus (?P<plus>" + N + r"))"

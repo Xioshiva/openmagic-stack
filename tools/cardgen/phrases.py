@@ -182,6 +182,15 @@ def value(t, c):
     m = re.fullmatch(r"(?:the )?(?:greatest|highest) (power|toughness|mana value) among (.+)", t)
     if m:
         return {"greatest": {"of": group(m[2], c), "what": m[1].replace(" ", "_")}}
+    if t == "the power of the creature it targets" and c.aims:
+        return {"power_of": {"target": 0}}
+    if t == "the greatest mana value of a commander you own on the battlefield or in the command zone":
+        mine = {"all": ["commander", {"owner": "you"}]}
+        return {"greatest": {"of": {"together": [{"each": mine}, {"cards_in": {"zone": "command", "who": "you", "filter": "commander"}}]},
+                             "what": "mana_value"}}
+    m = re.fullmatch(r"the total amount of (noncombat )?damage dealt to your opponents this turn", t)
+    if m:
+        return total({"deals_damage": {"source": "any", "to": "opponent", **({"noncombat_only": True} if m[1] else {})}})
     m = re.fullmatch(r"your devotion to (\w+)(?: and (?:to )?(\w+))?", t)
     if m and all(w in EVERY_COLOR for w in m.groups() if w):
         return {"devotion": [EVERY_COLOR[w] for w in m.groups() if w]}
@@ -262,9 +271,26 @@ def count(t, c):
     m = re.fullmatch(r"differently named (.+)", t)
     if m:
         return {"kinds": {"of": group(m[1], c), "what": "name"}}
-    m = re.fullmatch(r"(?:life|1 life) (you|your opponents) (gained|lost) this turn", t)
+    m = re.fullmatch(r"(?:life|1 life) (you|your opponents)(?:'ve| have)? (gained|lost) this turn", t)
     if m:
-        return value(t.replace("1 ", ""), c)
+        return value(f"life {m[1]} {m[2]} this turn", c)
+    m = re.fullmatch(r"(.+?) that attacked this turn", t)
+    if m:
+        return {"objects_of": {"attacks": exact_noun(m[1], c=c)}}
+    m = re.fullmatch(r"(.+?) you attacked with this turn", t)
+    if m:
+        return {"objects_of": {"attacks": all_of([exact_noun(m[1], c=c), {"controller": "you"}])}}
+    if t in ("opponent you attacked this turn", "opponents you attacked this turn"):
+        return {"players_of": {"attacks_player": {"what": {"controller": "you"}, "whom": "opponent"}}}
+    if re.fullmatch(r"opponents? who (?:was|were) dealt damage this turn", t):
+        return {"players_of": {"deals_damage": {"source": "any", "to": "opponent"}}}
+    if re.fullmatch(r"cards? you've cycled or discarded this turn", t):
+        return happened({"discards": "you"})
+    if t in ("colors of the creature it targets", "color of the creature it targets"):
+        return {"kinds": {"of": {"target": 0}, "what": "color"}}
+    m = re.fullmatch(KIND + r" counters? on the creature it targets", t)
+    if m and c.aims:
+        return {"counters_on": {"on": {"target": 0}, "kind": counter_kind(m[1], t)}}
     m = re.fullmatch(r"(.+?) that (?:died|was put into a graveyard from the battlefield|were put into graveyards from the battlefield)"
                      r"( under your control)? this turn", t)
     if m:
@@ -284,6 +310,9 @@ def count(t, c):
     m = re.fullmatch(r"(.+?) (?:you've sacrificed|you sacrificed) this turn", t)
     if m:
         return happened({"sacrifices": {"what": exact_noun(m[1], c=c)}})
+    m = re.fullmatch(r"(.+?) sacrificed this turn", t)
+    if m:
+        return happened({"sacrifices": {"who": "any", "what": exact_noun(m[1], c=c)}})
     m = re.fullmatch(r"(.+? cards?) put into your graveyard(?: from anywhere)? this turn", t)
     if m:
         return happened({"moves": {"what": all_of([exact_noun(m[1], "graveyard", c=c), {"not": "token"}, {"owner": "you"}]), "to": "graveyard"}})

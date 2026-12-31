@@ -21,7 +21,7 @@ use crate::entering::{Arrival, Entering, Then};
 use crate::event::*;
 use crate::face_down::FaceDown;
 use crate::held::Held;
-use crate::history::{looks_back, reaches_out, works_outside, Batch, Limited, Past};
+use crate::history::{looks_back, reaches_out, watches_mana, works_outside, Batch, Limited, Past};
 use crate::layers::defines_power;
 use crate::mana::{AnyMana, Mana, ManaPool};
 use crate::payment::{Purpose, Reserved};
@@ -406,6 +406,9 @@ pub struct Game {
     pub(crate) this_turn: Vec<Arc<Past>>,
     /// Whether some static ability may depend on it.
     pub(crate) looks_back: bool,
+    /// Whether any card triggers when mana abilities are used.
+    #[serde(default)]
+    pub(crate) watches_mana: bool,
     /// Whether some trigger works outside the battlefield.
     pub(crate) outside: bool,
     /// Triggers for "one or more" that the current events set off already.
@@ -535,6 +538,7 @@ impl Game {
             defines: db.any_side(&used, defines_power),
             reaches: db.any_side(&used, reaches_out),
             looks_back: db.any_side(&used, looks_back),
+            watches_mana: db.any_side(&used, watches_mana),
             outside: db.any_side(&used, works_outside),
             used,
             db,
@@ -668,6 +672,7 @@ impl Game {
         g.events.clear();
         g.this_turn.clear();
         g.looks_back = g.db.any_side(&g.used, looks_back);
+        g.watches_mana = g.db.any_side(&g.used, watches_mana);
         g.outside = g.db.any_side(&g.used, works_outside);
         g.pending = None;
         g.agenda.clear();

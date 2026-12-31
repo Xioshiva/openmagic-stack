@@ -89,6 +89,13 @@ pub enum Event {
     ActionTakenBack {
         player: PlayerId,
     },
+    /// Only if something waits for it.
+    ManaAbilityUsed {
+        player: PlayerId,
+        source: ObjectId,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        called: String,
+    },
     AbilityActivated {
         player: PlayerId,
         source: ObjectId,

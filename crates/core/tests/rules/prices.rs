@@ -342,7 +342,7 @@ fn cheaper_spells_this_turn() {
     assert!(!t.castable("Ogre"));
 }
 
-/// "Whenever you activate an equip ability", but not for mana abilities.
+/// "Whenever you activate an equip ability".
 #[test]
 fn triggers_when_abilities_are_activated() {
     let sword = card(
@@ -357,7 +357,7 @@ fn triggers_when_abilities_are_activated() {
     let mut t = table(vec![
         sword,
         walker,
-        watcher("Any", json!({"activates": {}})),
+        watcher("Any", json!({"activates": {"not_mana": true}})),
         watcher("Equips", json!({"activates": {"called": "equip"}})),
         watcher(
             "Loyal",
@@ -380,4 +380,175 @@ fn triggers_when_abilities_are_activated() {
     t.whatever();
     t.resolve_all();
     assert_eq!((t.life(A), t.life(B)), (25, 22));
+}
+
+/// Mana abilities count unless the text says something else, also those that
+/// are used while a spell is cast.
+#[test]
+fn triggers_for_mana_abilities() {
+    let once = card(
+        "Once",
+        json!({"types": ["artifact"], "abilities": [{"activated": {"cost": ["tap"], "called": "exhaust", "only_once": true,
+            "do": {"effects": [{"add_mana": {"mana": ["{G}"]}}]}}}]}),
+    );
+    let song = with(instant("Song", &[], json!([{"scry": 1}])), json!({"cost": "{1}{G}"}));
+    let mut t = table(vec![
+        once,
+        song,
+        watcher("Any", json!({"activates": {}})),
+        watcher("Other", json!({"activates": {"not_mana": true}})),
+        watcher("Tired", json!({"activates": {"called": "exhaust"}})),
+        watcher("Theirs", json!({"activates": {"who": "opponent"}})),
+    ])
+    .field(A, &["Once", "Rock", "Any", "Other", "Tired"])
+    .field(B, &["Theirs"])
+    .hand(A, &["Song"])
+    .start();
+    t.cast(A, "Song", &[]);
+    t.whatever();
+    t.resolve_all();
+    // Two mana abilities, one of them an exhaust ability.
+    assert_eq!((t.life(A), t.life(B)), (23, 22));
+}
+
+// ---- More of the same ----
+
+/// "As an additional cost to cast this spell, you may sacrifice any number of
+/// creatures. This spell costs {2} less to cast for each of them."
+#[test]
+fn less_for_each_sacrifice() {
+    let feast = card(
+        "Feast",
+        json!({"cost": "{6}{R}", "types": ["sorcery"],
+            "optional_costs": [{"name": "creatures", "cost": [{"sacrifice": {"what": {"type": "creature"}}}], "any_number": true}],
+            "abilities": [{"change_cost": {"spells": "this", "by": {"times": [-2, {"times_paid": "creatures"}]}}}],
+            "spell": {"effects": [{"gain_life": {"amount": {"times_paid": "creatures"}}}]}}),
+    );
+    let start = |mana: &[&str], creatures: &[&str]| {
+        let field: Vec<&str> = mana.iter().chain(creatures).copied().collect();
+        table(vec![feast.clone()]).field(A, &field).hand(A, &["Feast"]).start()
+    };
+    let numbers = |t: &Table| -> Vec<u32> {
+        let n = |c: &Choice| match c {
+            Choice::Number(n) => *n,
+            c => panic!("{c:?}"),
+        };
+        t.options().iter().map(n).collect()
+    };
+    let begin = |t: &mut Table| {
+        let cast = t
+            .options()
+            .iter()
+            .find(|c| matches!(c, Choice::Cast(_)))
+            .unwrap()
+            .clone();
+        t.submit(cast);
+        assert_eq!(t.asked(), "pay_extra");
+    };
+    // Three mana: at least two have to go. More than needed is fine.
+    let mut t = start(&["Garnet", "Rock", "Rock"], &["Bear", "Bear", "Bird", "Bird"]);
+    begin(&mut t);
+    assert_eq!(numbers(&t), [2, 3, 4]);
+    t.submit(Choice::Number(3));
+    let bears = t.all_on_field("Bear");
+    for id in [bears[0], bears[1], t.all_on_field("Bird")[0]] {
+        assert_eq!(t.asked(), "sacrifice");
+        t.submit(Choice::Object(id));
+    }
+    t.whatever();
+    t.resolve();
+    assert_eq!(t.life(A), 23);
+    assert!(!t.lives("Bear") && t.all_on_field("Bird").len() == 1);
+    assert_eq!(tapped(&t, &["Rock", "Garnet"]), 1);
+    // Too few, or without the red mana that nothing takes away.
+    assert!(!start(&["Garnet", "Rock"], &["Bear", "Bear"]).castable("Feast"));
+    assert!(!start(&["Rock", "Rock"], &["Bear", "Bear", "Bear", "Bear"]).castable("Feast"));
+    // With enough mana, none is fine.
+    let mut t = start(&["Garnet", "Rock", "Rock", "Rock", "Rock", "Rock", "Rock"], &["Bear"]);
+    begin(&mut t);
+    assert_eq!(numbers(&t), [0, 1]);
+}
+
+/// "The next creature spell you cast this turn costs {2} less to cast."
+#[test]
+fn only_the_next_one() {
+    let hurry = instant(
+        "Hurry",
+        &[],
+        json!([{"rules_for": {"rules": [{"change_cost": {"spells": {"type": "creature"}, "by": -2, "next": true}}]}}]),
+    );
+    let song = instant("Song", &[], json!([{"gain_life": {"amount": 1}}]));
+    let ogre = with(creature("Ogre", 3, 3), json!({"cost": "{3}"}));
+    let mut t = table(vec![hurry, song, ogre])
+        .field(A, &["Rock"; 4])
+        .hand(A, &["Hurry", "Hurry", "Song", "Ogre", "Ogre"])
+        .start();
+    t.cast_and_resolve(A, "Hurry", &[]);
+    t.cast_and_resolve(A, "Song", &[]);
+    t.cast_and_resolve(A, "Ogre", &[]);
+    assert_eq!(tapped(&t, &["Rock"]), 1);
+    // The other one costs {3} again.
+    t.cast_and_resolve(A, "Ogre", &[]);
+    assert_eq!(tapped(&t, &["Rock"]), 4);
+    // It is only about this turn.
+    t.cast_and_resolve(A, "Hurry", &[]);
+    t.go_to_turn(3, Step::PrecombatMain);
+    assert!(!t.castable("Ogre"));
+}
+
+/// "Each spell a player casts costs {1} more to cast for each other spell that
+/// player has cast this turn."
+#[test]
+fn more_for_who_casts_a_lot() {
+    let damper =
+        lord(json!({"spells": "any", "who": "any", "by": {"tally": {"who": "that_player", "of": "spells_cast"}}}));
+    let song = instant("Song", &[], json!([{"gain_life": {"amount": 1}}]));
+    let mut t = table(vec![damper, song])
+        .field(A, &["Lord", "Rock", "Rock", "Rock"])
+        .field(B, &["Rock"])
+        .hand(A, &["Song", "Song", "Song", "Song"])
+        .hand(B, &["Song", "Song"])
+        .start();
+    for all in [0, 1, 3] {
+        t.cast_and_resolve(A, "Song", &[]);
+        assert_eq!(tapped(&t, &["Rock"]), all);
+    }
+    t.cast_and_resolve(B, "Song", &[]);
+    assert_eq!((t.life(A), t.life(B)), (23, 21));
+}
+
+/// "Costs {1} less to cast for each creature that attacked this turn", and "for
+/// each opponent you attacked".
+#[test]
+fn less_for_who_attacked() {
+    let cheer = |name: &str, change: Json| {
+        card(
+            name,
+            json!({"cost": "{4}", "types": ["instant"], "abilities": [{"change_cost": change}],
+                "spell": {"effects": [{"gain_life": {"amount": 1}}]}}),
+        )
+    };
+    let attacks = json!({"attacks": {"type": "creature"}});
+    let cards = vec![
+        cheer(
+            "Cheer",
+            json!({"spells": "this", "by": {"times": [-1, {"objects_of": attacks}]}}),
+        ),
+        cheer(
+            "Jeer",
+            json!({"spells": "this", "by": {"times": [-1, {"players_of": attacks}]}}),
+        ),
+    ];
+    let mut t = table(cards)
+        .field(A, &["Bear", "Bird", "Rock", "Rock", "Rock", "Rock", "Rock"])
+        .hand(A, &["Cheer", "Jeer"])
+        .start();
+    t.go_to_attackers();
+    t.attack(&["Bear", "Bird"]);
+    t.give_priority(A);
+    t.cast_and_resolve(A, "Cheer", &[]);
+    assert_eq!(tapped(&t, &["Rock"]), 2);
+    t.give_priority(A);
+    t.cast_and_resolve(A, "Jeer", &[]);
+    assert_eq!(tapped(&t, &["Rock"]), 5);
 }

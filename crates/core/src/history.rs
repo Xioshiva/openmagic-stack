@@ -264,7 +264,21 @@ impl Game {
 /// Whether any part of a card asks what happened this turn.
 pub(crate) fn looks_back(card: &CardDef) -> bool {
     let text = format!("{card:?}");
-    ["Happened(", "TotalOf(", "ThisTurn("].iter().any(|w| text.contains(w))
+    [
+        "Happened(",
+        "TotalOf(",
+        "ObjectsOf(",
+        "PlayersOf(",
+        "ThisTurn(",
+        "SpellsCast",
+    ]
+    .iter()
+    .any(|w| text.contains(w))
+}
+
+/// Whether something in it triggers when mana abilities are used.
+pub(crate) fn watches_mana(card: &CardDef) -> bool {
+    format!("{card:?}").contains("not_mana: false")
 }
 
 /// Whether a card has triggers that work outside the battlefield.

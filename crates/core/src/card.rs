@@ -200,6 +200,10 @@ pub struct OptionalCost {
     /// Whether it can be paid any number of times.
     #[serde(default)]
     pub repeat: bool,
+    /// The same, but the player says at once how often. The spell may cost
+    /// less for it: "sacrifice any number of creatures".
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub any_number: bool,
 }
 
 /// Another way to cast a card (rules 118.9, 601.2b, 601.3).
@@ -427,6 +431,8 @@ pub enum Tally {
     Dungeons,
     /// How often they cast their commanders from the command zone.
     CommanderCasts,
+    /// Spells that they cast this turn.
+    SpellsCast,
 }
 
 impl Keyword {
@@ -522,6 +528,10 @@ pub enum Filter {
     /// One of these players controls it: "target creature that player controls".
     ControlledBy(Box<Sel>),
     OwnedBy(Box<Sel>),
+    /// Attacks one of these players: "creature attacking you".
+    AttackingPlayer(Box<Sel>),
+    /// Attacks them or a permanent of theirs.
+    AttackingNear(Box<Sel>),
     PowerAtLeast(Box<Value>),
     PowerAtMost(Box<Value>),
     ToughnessAtMost(Box<Value>),
@@ -720,6 +730,11 @@ pub enum Value {
     Happened(Box<Trigger>),
     /// The sum of the amounts, such as life gained this turn.
     TotalOf(Box<Trigger>),
+    /// How many different objects this has happened to this turn: "creatures
+    /// that attacked this turn".
+    ObjectsOf(Box<Trigger>),
+    /// The same for players: "opponents you attacked this turn".
+    PlayersOf(Box<Trigger>),
     /// How often this optional cost was paid.
     TimesPaid(String),
     /// Mana spent to cast it, and the number of different colours in it.
@@ -1174,6 +1189,9 @@ pub struct CostChange {
     /// In the end it costs at least this much mana.
     #[serde(skip_serializing_if = "is_zero")]
     pub at_least: u32,
+    /// Only for the next one, in a rule that ends after it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub next: bool,
 }
 impl Default for CostChange {
     fn default() -> Self {
@@ -1195,6 +1213,7 @@ impl Default for CostChange {
             times: Value::N(1),
             keeps: 0,
             at_least: 0,
+            next: false,
         }
     }
 }
@@ -1685,6 +1704,9 @@ pub enum Trigger {
         /// Only if one of the targets matches.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         targets: Option<Filter>,
+        /// "That isn't a mana ability."
+        #[serde(default, skip_serializing_if = "is_false")]
+        not_mana: bool,
     },
     PlaysLand {
         #[serde(default = "yes_you")]

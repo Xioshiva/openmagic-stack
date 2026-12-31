@@ -28,6 +28,9 @@ YOURS = {"all": ["commander", {"owner": "you"}]}
 BEARER = {"all": ["ring_bearer", {"controller": "you"}]}
 
 
+MAX_SPEED = at_least(tally("speed"), 4)
+
+
 # ---- What happens ----
 
 def gain(who, title, c):
@@ -176,6 +179,11 @@ def c_bearer(m, c):
     return none(r) if m[2] else r
 
 
+@when(r"you have max speed")
+def c_speed(m, c):
+    return MAX_SPEED
+
+
 # ---- How often ----
 
 def often(t, c):
@@ -183,6 +191,8 @@ def often(t, c):
         return tally("commander_casts")
     if re.fullmatch(r"dungeons? you(?:'ve| have) completed", t):
         return tally("dungeons")
+    if t == "your speed":
+        return tally("speed")
     if re.fullmatch(r"times? the ring has tempted you", t):
         return tally("ring_temptations")
     return None

@@ -6,6 +6,7 @@ use crate::chars::*;
 use crate::costs::*;
 use crate::decision::*;
 use crate::effects::EffectCtx;
+use crate::event::Event;
 use crate::game::*;
 use crate::mana::*;
 use crate::types::*;
@@ -564,6 +565,7 @@ impl Game {
             self.pay_costs(&mut EffectCtx::new(object, p), &a.cost, &chosen);
         }
         self.add_mana(p, object, mana, snow, rule);
+        self.note_mana_ability(p, object, a);
         if s.more.is_empty() {
             return None;
         }
@@ -573,6 +575,17 @@ impl Game {
         ctx.ability = Some(ability.clone());
         let queue = s.more.to_vec().into();
         Some(Task::Effects { ctx, queue })
+    }
+
+    /// Tells whatever waits for abilities to be activated.
+    pub(crate) fn note_mana_ability(&mut self, player: PlayerId, source: ObjectId, a: &Activated) {
+        if self.watches_mana {
+            self.emit(Event::ManaAbilityUsed {
+                player,
+                source,
+                called: a.called.clone(),
+            });
+        }
     }
 
     fn help(&mut self, by: Help, objects: Vec<ObjectId>) {

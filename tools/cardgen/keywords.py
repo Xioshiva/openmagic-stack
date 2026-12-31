@@ -179,8 +179,8 @@ def x_equip_only(self, m, d):
     attach(d, [{"mana": check_mana(m[2].upper())}], f)
 
 
-def attach(d, cost, f):
-    ability(d, {"activated": {"cost": cost, "sorcery_speed": True, "do": {
+def attach(d, cost, f, **more):
+    ability(d, {"activated": {"cost": cost, "called": "equip", "sorcery_speed": True, **more, "do": {
         "effects": [{"attach": {"what": "this", "to": {"target": 0}}}], "targets": [{"what": {"permanent": f}}]}}})
 
 

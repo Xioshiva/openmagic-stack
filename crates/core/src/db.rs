@@ -79,6 +79,7 @@ fn write_out(d: &mut CardDef) {
             name: "kicker".into(),
             cost,
             repeat: false,
+            any_number: false,
         };
         d.optional_costs.insert(0, kicker);
     }

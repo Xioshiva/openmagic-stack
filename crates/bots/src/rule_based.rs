@@ -599,6 +599,8 @@ impl Agent for RuleBot {
                     .or(find(options, &Choice::Done))
                     .unwrap_or(0)
             }
+            // As little as possible.
+            DecisionKind::PayExtra { .. } if matches!(options[0], Choice::Number(_)) => 0,
             DecisionKind::PayExtra { name, .. } => {
                 let times = |list: &[(String, u32)]| list.iter().find(|p| p.0 == *name).map_or(0, |p| p.1);
                 let paid = view.announcing.as_ref().map_or(0, |a| times(&a.cast.paid));
