@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Serves the game page together with an AI agent: node addons/agent/server.js claude
+// Serves the game page together with an AI agent: node addons/agent/server.js claude-code
 // The page sends questions to /agent. The key stays here.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'

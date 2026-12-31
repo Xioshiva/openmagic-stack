@@ -56,7 +56,9 @@ import json, sys
 
 for line in sys.stdin:
     message = json.loads(line)
+    # message["question"]: what is asked, as text
     # message["options"]: every legal option as text
+    # message["events"]: what this player saw happen since the last message, as texts
     # message["view"]: all that this player may see; the options as data
     #                  are in message["view"]["decision"]["options"]
     if not message["options"]:  # the game is over
@@ -69,6 +71,12 @@ for line in sys.stdin:
 cargo run --release -p rules-cli -- selfplay 100 --a "cmd:python3 my_bot.py" --b rules
 ```
 
-This is also the way in for language models and for machine learning. The last message
+A program may also answer with `rules` or `random`. Then that bot takes this decision.
+
+This is also the way in for machine learning. The last message
 of a game has no options and holds the result. The program then has five seconds to
 save what it learned. `selfplay --json` scores it.
+
+## Language models
+
+[`addons/agent`](../addons/agent/README.md) lets Claude and other AI agents play, here and in the browser.

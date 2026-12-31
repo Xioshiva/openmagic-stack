@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Lets an AI agent play in the terminal program, which starts this file for each
-// game: rules-cli play --b "cmd:node addons/agent/cli.js claude"
+// game: rules-cli play --b "cmd:node addons/agent/cli.js claude-code"
 // See docs/BOTS.md for the messages.
 import { createInterface } from 'node:readline'
 import { connect, readArguments, usage } from './agents.js'

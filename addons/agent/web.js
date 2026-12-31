@@ -2,7 +2,7 @@
 // asks through whichever of these is there:
 // - Claude itself, when the page is published as an artifact on claude.ai. This
 //   uses the account of whoever has the page open, and asks them first.
-// - the small server next to this file: node addons/agent/server.js
+// - the small server next to this file, server.js
 import { AgentPlayer } from './player.js'
 
 const final = message => Object.assign(new Error(message), { final: true })
@@ -48,7 +48,7 @@ async function findAgent() {
   if (sample) return { ask: askClaude(sample) }
   const server = await fetch('/agent').then(r => (r.ok ? r.json() : null)).catch(() => null)
   if (server?.agent) return { ...server.options, ask: askServer }
-  throw new Error('There is no AI agent here. Start one on your computer with "node addons/agent/server.js claude" and open the page it names, see addons/agent/README.md.')
+  throw new Error('There is no AI agent here. addons/agent/README.md says how to start one on your computer.')
 }
 
 const player = (name, level) => ({
