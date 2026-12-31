@@ -5,6 +5,7 @@
 //! ...) number the scenarios.
 
 mod arrivals;
+mod bans;
 mod becoming;
 mod casting;
 mod choosing;
@@ -18,6 +19,7 @@ mod counting;
 mod face_down;
 mod faces;
 mod groups;
+mod guarded;
 mod history;
 mod lasting;
 mod layers;

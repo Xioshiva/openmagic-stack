@@ -300,7 +300,6 @@ fn recover() {
 
 /// Rule 702.110b: the creature exploits only while it is on the battlefield.
 #[test]
-#[ignore = "card: exploits also when it is gone"]
 fn exploit() {
     for gone in [false, true] {
         let mut t = duel((&["Memnite"], &["Stitched Assistant"]), (&[], &["Murder"]));
@@ -323,7 +322,6 @@ fn exploit() {
 /// Rule 702.123a: without counters there are tokens, also when the creature
 /// cannot get counters any more.
 #[test]
-#[ignore = "card: gives nothing when it is gone"]
 fn fabricate() {
     let mut t = duel((&[], &["Glint-Sleeve Artisan"]), (&[], &["Shock"]));
     t.cast(A, "Glint-Sleeve Artisan", &[]);
