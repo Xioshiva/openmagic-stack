@@ -172,9 +172,9 @@ def t_roll(m):
     e = {"who": WHO[m[1]]}
     more = {}
     if m["n"]:
-        if not m["more"]:
-            fail("trigger", m[0])
         e["at_least"] = int(m["n"])
+        if not m["more"]:
+            e["at_most"] = int(m["n"])
     elif "natural" in m[2]:
         if m["top"] and m["top"] != "20":
             fail("trigger", m[0])

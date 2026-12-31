@@ -1666,6 +1666,19 @@ impl Game {
                 self.flip_coins(&who, n, until_lose, win, lose, ctx);
             }
             Effect::RollDice { who, dice } => self.roll_dice(&who, dice, ctx),
+            Effect::OpenAttraction { who, count } => {
+                let n = num(self, &count) as usize;
+                let who = self.look().players(&who, &ctx);
+                let all = who.iter().rev().flat_map(|p| std::iter::repeat_n(*p, n));
+                self.agenda.extend(all.map(Task::OpenAttraction));
+            }
+            Effect::NoteObjects(s) => {
+                let ids = self.look().objects(&s, &ctx);
+                if let Some(o) = self.objects.get_mut(&ctx.source) {
+                    o.noted.extend(ids);
+                    self.dirty = true;
+                }
+            }
             Effect::Proliferate => self.begin_to_proliferate(ctx.controller),
             Effect::Pick(how) => self.begin_to_pick(how, &ctx),
             Effect::ChoosePile { who, face_down } => self.choose_pile(&who, face_down, &ctx),

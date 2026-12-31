@@ -74,6 +74,7 @@ def noun(f, one=False):
              "attached_to_own": lambda: main.append("own"),
              "exiled_with_this": lambda: post.append("exiled with this"),
              "outside_identity": lambda: pre.append("(other colors than in your commander's identity)"),
+             "noted": lambda: post.append("remembered by this"),
              "single_target": lambda: post.append("with a single target"),
              "no_abilities": lambda: post.append("with no abilities"),
              "has_adventure": lambda: post.append("with an Adventure"),
@@ -640,6 +641,8 @@ class Say:
                 return f" until you pay {v}, which you may do any time you have priority"
             if k == "while":
                 return f" for as long as {self.cond(v)}"
+            if k == "end_of_turn_or":
+                return " this turn, or until " + when(v).removeprefix("when ")
             return f" for as long as {'this' if k == 'while_this' else 'it'} is {noun(v)}"
         return {"forever": "", "end_of_combat": " this combat", "your_next_upkeep": " until your next upkeep", "your_next_turn": " until your next turn", "end_of_your_next_turn": " until the end of your next turn"}.get(u, " this turn")
 
@@ -721,6 +724,7 @@ class Say:
             return f"the life total of {s(v.get('who', 'you'))} becomes {val(v['to'])}"
         if k == "phase_out":
             t = f"{s(v['what'])} phases out" + (" until this leaves the battlefield" if v.get("until_this_leaves") else "")
+            t += " until " + when(v["until"]).removeprefix("when ") if "until" in v else ""
             t += ", tapped as it phases in" if v.get("tapped") else ""
             return t + (f" while each phased-out {noun(v['back'])} phases in" if "back" in v else "")
         if k == "exchange_control":
@@ -863,6 +867,12 @@ class Say:
             t = f"{who}flip " + ("coins until one is lost" if v.get("until_lose") else f"{n} coins")
             t += f"; for each one won, {self.all(v['win'])}" if v.get("win") else ""
             return t + (f"; for each one lost, {self.all(v['lose'])}" if v.get("lose") else "")
+        if k == "open_attraction":
+            return f"{who}open {'an Attraction' if n == '1' else n + ' Attractions'}"
+        if k == "note_objects":
+            return f"this remembers {s(v)}"
+        if k == "roll_dice" and v.get("visit"):
+            return f"{who}roll to visit your Attractions"
         if k == "roll_dice":
             t = f"{who}roll {n} dice with {val(v['sides'])} sides" + (f" plus {val(v['plus'])}" if v.get("plus") else "")
             t += ", choose one result" if v.get("choose") else ""
@@ -1197,8 +1207,10 @@ def when(t):
     if k == "flips_coin":
         return f"when {WHO[v.get('who', 'you')]} " + {None: "flips a coin", True: "wins a coin flip", False: "loses a coin flip"}[v.get("won")]
     if k == "rolls_dice":
-        more = f" with {v['at_least']} or more" if "at_least" in v else " with the highest number" if v.get("highest") else ""
-        return f"when {WHO[v.get('who', 'you')]} rolls a die{more}"
+        low, high = v.get("at_least"), v.get("at_most")
+        more = f" with a {low}" if low and low == high else f" with {low} or more" if low else f" with {high} or less" if high else ""
+        more += " with the highest number" if v.get("highest") else ""
+        return f"when {WHO[v.get('who', 'you')]} rolls a die{more}{' to visit their Attractions' if v.get('to_visit') else ''}"
     if k == "taps_for_mana":
         what, mana = noun(v.get("what", "any")), mana_of(v["mana"]).replace("one mana", "mana") if "mana" in v else "mana"
         who = WHO[v.get("who", "any")]
@@ -1713,6 +1725,8 @@ def face(d):
         out.append("enchant " + {"any": "player"}.get(d["enchant_player"], d["enchant_player"]))
     if d.get("companion"):
         out.append("companion if " + deck_rule(d["companion"]))
+    if d.get("lights"):
+        out.append("lit up: " + " or ".join(", ".join(str(n) for n in v) for v in d["lights"]))
     if d.get("beginning"):
         out.append(beginning(d["beginning"]))
     if d.get("cast_if"):

@@ -109,6 +109,10 @@ pub struct CardDef {
     /// What a conspiracy changes about how the game starts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beginning: Option<Box<Beginning>>,
+    /// The numbers that are lit up on an Attraction, for each version of the
+    /// card (rule 718.1).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lights: Vec<Vec<u8>>,
     /// The names of the two cards that a melded permanent is made of.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub melds: Vec<String>,
@@ -743,6 +747,8 @@ pub enum Filter {
     HasAttached(Box<Filter>),
     /// Paired with another creature (rule 702.95b).
     Paired,
+    /// Remembered by this permanent, see [`Effect::NoteObjects`].
+    Noted,
     /// It is attached to this.
     AttachedTo(Box<Sel>),
     /// It is attached to a permanent of its own controller, as Auras have to be
@@ -2657,9 +2663,14 @@ pub enum Trigger {
         who: Who,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at_least: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
         /// Only the highest number on the die.
         #[serde(default, skip_serializing_if = "is_false")]
         highest: bool,
+        /// Only to visit Attractions.
+        #[serde(default, skip_serializing_if = "is_false")]
+        to_visit: bool,
     },
     Attacks(Filter),
     /// Attacks one of these players, or one of their planeswalkers too.
@@ -3163,6 +3174,8 @@ pub enum Restriction {
 pub enum Duration {
     #[default]
     EndOfTurn,
+    /// "Until end of turn, or until any player rolls a 1, whichever comes first."
+    EndOfTurnOr(Box<Trigger>),
     /// Until this combat phase ends, or the next one if there is none now.
     EndOfCombat,
     /// Until your next turn begins.
@@ -3280,6 +3293,9 @@ pub struct PhaseOut {
     /// controller untaps.
     #[serde(default, skip_serializing_if = "is_false")]
     pub until_this_leaves: bool,
+    /// They phase in as this happens instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<Box<Trigger>>,
     /// They are tapped as they phase in.
     #[serde(default, skip_serializing_if = "is_false")]
     pub tapped: bool,
@@ -3300,9 +3316,26 @@ pub struct Dice {
     /// The player picks one of the results.
     #[serde(default, skip_serializing_if = "is_false")]
     pub choose: bool,
+    /// The players roll to visit their Attractions (rule 701.52).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub visit: bool,
     /// What happens for each result.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub results: Vec<RollResult>,
+}
+
+impl Dice {
+    /// One of them.
+    pub fn new(sides: Value) -> Self {
+        Dice {
+            sides,
+            count: value_one(),
+            plus: zero(),
+            choose: false,
+            visit: false,
+            results: vec![],
+        }
+    }
 }
 
 fn is_no_value(v: &Value) -> bool {
@@ -4227,6 +4260,16 @@ pub enum Effect {
     TheRingTempts(Sel),
     /// Their speed increases by 1 (rule 702.179).
     SpeedUp(Sel),
+    /// These players open Attractions (rule 701.51). They roll to visit them with
+    /// [`Dice::visit`].
+    OpenAttraction {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    /// This permanent remembers these objects, for [`Filter::Noted`].
+    NoteObjects(Sel),
     /// It becomes day or night (rule 732).
     SetTime(DayTime),
     /// An emblem with these abilities, which work from the command zone (rule 114).
@@ -4343,6 +4386,12 @@ impl CardDef {
         let conspiracy = self.is(CardType::Conspiracy);
         if self.beginning.is_some() && !conspiracy {
             return bad("only conspiracies have a `beginning`".into());
+        }
+        if self.is_attraction() == self.lights.is_empty() {
+            return bad("Attractions need `lights`, and nothing else has them".into());
+        }
+        if !self.lights.iter().flatten().all(|n| (1..=6).contains(n)) {
+            return bad("only the numbers 1 to 6 can be lit up".into());
         }
         if conspiracy && (self.cost.is_some() || self.spell.is_some()) {
             return bad("is a conspiracy, so it has no cost and no `spell` part".into());

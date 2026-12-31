@@ -686,7 +686,7 @@ something of this kind. A copy of a permanent spell becomes a token.
 
 **Phasing**: `{"phase_out": {"what": SELECTOR}}`. More fields: `until_this_leaves` (it stays away until the source
 leaves), `tapped` (it phases in tapped), and `back` (a filter: phased-out permanents like this phase in at the same time).
-What phased out is `last`, and `{"modify": {"what": "last", "gives": [{"rule": "cant_phase_in"}], "until": ...}}` keeps it
+With `"until": TRIGGER` it stays away until that happens. What phased out is `last`, and `{"modify": {"what": "last", "gives": [{"rule": "cant_phase_in"}], "until": ...}}` keeps it
 away. The rule for players `cant_phase_in` keeps everything away, and the restriction `cant_phase_out` keeps a permanent
 here. (Another restriction of this kind is `cant_be_sacrificed`, which counts for costs as well.) The keyword is `"phasing"`; the triggers are `{"does": {"what": FILTER, "word": "phases out"}}` and `"phases in"`.
 
@@ -731,6 +731,18 @@ starts face down and has one or two chosen names, `{"chosen": "name"}`, which ot
 Two conditions are made for conspiracies: `"pool_used"` (no card but basic lands was left outside the game when it started) and
 `{"first_upkeep": SELECTOR}` (these players together had one upkeep so far). "At the beginning of the first upkeep" has the
 latter as its `while`, with `"each_player"`.
+
+## Attractions
+
+A card with the subtype `"Attraction"` has `lights`, the numbers that are lit up on each version of it: `[[2, 6], [3, 6]]`. It
+belongs into the Attraction deck of a player (`attractions` of a seat), as `"Name"` for any version or as `"Name (2, 6)"` for
+one of them. Instead of into a hand, a library or a graveyard it goes to the command zone.
+
+- `{"open_attraction": {"count": 1, "who": "you"}}`
+- `{"roll_dice": {"sides": 6, "visit": true}}` rolls to visit your Attractions. That happens by itself in the first main phase
+- "Visit" is `{"triggered": {"when": {"does": {"who": "you", "word": "visits an Attraction", "what": "this"}}, "do": ...}}`. The
+  other words are `"opens an Attraction"` and `"claims a prize"`; the last one is up to the card, as an effect of the same form
+- `{"rolls_dice": {"at_least": 6, "at_most": 6, "to_visit": true}}` triggers when a 6 decides what is visited
 
 ## Face-down cards
 
@@ -928,6 +940,8 @@ More for "each player ...":
 - `{"add_up": VALUE}` adds to a sum for `"that_player"`, and `{"added_up": SELECTOR}` is the sum for these players. "Each player
   may pay any amount of mana. Then each player searches for up to X cards, where X is the total amount paid this way" is a
   `pay` with `"then": [{"add_up": "x"}]` and `{"added_up": "each_player"}` after it
+- `{"note_objects": SELECTOR}` remembers these permanents for as long as the source is there, for the filter `"noted"`: "that
+  hasn't been phased out with this"
 - `{"note": "one"}` makes `{"chose": "one"}` true until the next note: "repeat this process until no one does"
 - `{"starting_with": SELECTOR}` is everybody in turn order from this player on, and `{"left_of": SELECTOR}` and
   `{"right_of": SELECTOR}` are the next and the last player in turn order
@@ -1022,7 +1036,7 @@ The trigger `"players_finish_voting"` knows the same.
 - **How long** a `modify` lasts, in `until`: `"end_of_turn"` (if left out), `"your_next_turn"` and
   `"your_next_upkeep"` (until it begins), `"end_of_your_next_turn"`, `"forever"`, `{"while_this": FILTER}` ("for as long as you control this" is
   `{"while_this": {"controller": "you"}}`), `{"while_it": FILTER}` ("for as long as it has a flood counter on it") and
-  `{"while": CONDITION}`, `"end_of_combat"`, and `{"until_paid": "{W}"}`, which its controller can pay whenever they have priority
+  `{"while": CONDITION}`, `"end_of_combat"`, `{"end_of_turn_or": TRIGGER}` (whichever comes first), and `{"until_paid": "{W}"}`, which its controller can pay whenever they have priority
   and nobody can respond to. Once it is over, it does not come back.
 - **An Aura for a while**: what an ability says about itself is `"lose_this_ability"` ("this loses this ability"), and
   `{"enchants": FILTER}` gives "enchant ..." to what becomes an Aura. Together with `set_types`, `add_subtype` and an `attach` effect

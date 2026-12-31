@@ -13,6 +13,7 @@ mod asking;
 mod asking_more;
 mod at_once;
 mod at_one_time;
+mod attractions;
 mod bands;
 mod bands_more;
 mod bans;

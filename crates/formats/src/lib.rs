@@ -2,7 +2,7 @@
 //! numbers a game starts with. Implement [`Format`] for your own, or fill in
 //! [`DeckRules`], which is plain data.
 
-use rules_core::{CardDb, CardType, Color, GameConfig, Supertype};
+use rules_core::{name_and_lights, CardDb, CardType, Color, GameConfig, Supertype};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
@@ -65,6 +65,10 @@ pub struct DeckRules {
     /// for its size, and some make the deck smaller.
     #[serde(default)]
     pub conspiracies: bool,
+    /// How many cards an Attraction deck needs, if there is one (rule 718.2).
+    /// They all have different names in formats with `max_copies`.
+    #[serde(default)]
+    pub min_attractions: u32,
 }
 fn two() -> usize {
     2
@@ -82,6 +86,7 @@ impl DeckRules {
             max_sideboard: Some(15),
             max_copies: Some(4),
             conspiracies: false,
+            min_attractions: 10,
             ..Self::open()
         }
     }
@@ -100,6 +105,7 @@ impl DeckRules {
             max_sideboard: Some(0),
             max_copies: Some(1),
             conspiracies: false,
+            min_attractions: 10,
             ..Self::open()
         }
     }
@@ -111,6 +117,7 @@ impl DeckRules {
             id: "limited".into(),
             name: "Limited".into(),
             min_main: 40,
+            min_attractions: 3,
             ..Self::open()
         }
     }
@@ -131,6 +138,43 @@ impl DeckRules {
             allowed: None,
             banned: vec![],
             conspiracies: true,
+            min_attractions: 0,
+        }
+    }
+}
+
+impl DeckRules {
+    fn check_attractions(&self, deck: &Deck, db: &CardDb, out: &mut Vec<Problem>) {
+        let n = Deck::count(&deck.attractions);
+        if n > 0 && n < self.min_attractions as u64 {
+            let message = format!(
+                "the Attraction deck has {n} cards and needs at least {}",
+                self.min_attractions
+            );
+            out.push(Problem { card: None, message });
+        }
+        let mut copies: BTreeMap<&str, u32> = BTreeMap::new();
+        for (entry, n) in &deck.attractions {
+            let (name, lights) = name_and_lights(entry);
+            *copies.entry(name).or_default() += n;
+            let known = db.find(name).and_then(|id| db.read(id).ok());
+            let message = match (known, lights) {
+                (None, _) => format!("{name} is not a known card"),
+                (Some(c), _) if !c.is_attraction() => format!("{name} is not an Attraction"),
+                (Some(c), Some(l)) if !c.lights.contains(&l) => {
+                    format!("no {name} has just these numbers lit up: {l:?}")
+                }
+                _ if self.banned.iter().any(|b| b == name) => format!("{name} is banned"),
+                _ => continue,
+            };
+            let card = Some(name.to_string());
+            out.push(Problem { card, message });
+        }
+        for (name, n) in copies.into_iter().filter(|(_, n)| *n > 1 && self.max_copies.is_some()) {
+            out.push(Problem {
+                card: Some(name.to_string()),
+                message: format!("{n} copies of {name}, at most 1 is allowed in an Attraction deck"),
+            });
         }
     }
 }
@@ -233,6 +277,10 @@ impl Format for DeckRules {
                 card(format!("{name} is a token and cannot be in a deck"));
                 continue;
             }
+            if def.is_attraction() {
+                card(format!("{name} belongs into the Attraction deck"));
+                continue;
+            }
             if def.is(CardType::Conspiracy) {
                 if !self.conspiracies {
                     card(format!("{name} is a conspiracy, which this format does not have"));
@@ -263,6 +311,7 @@ impl Format for DeckRules {
                 card(format!("{n} copies of {name}, at most {max} are allowed"));
             }
         }
+        self.check_attractions(deck, db, &mut out);
         out
     }
 }

@@ -12,6 +12,10 @@ pub struct Deck {
     pub commanders: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sideboard: Vec<(String, u32)>,
+    /// An Attraction deck: "Name", or "Name (2, 6)" for the version of the card
+    /// on which these numbers are lit up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attractions: Vec<(String, u32)>,
 }
 
 impl Deck {
@@ -22,7 +26,7 @@ impl Deck {
 
 /// Reads the usual text form: one `4 Card Name` (or `4x Card Name`) per line
 /// and the sideboard after a line that says `Sideboard`, a commander after
-/// `Commander`. `//` and `#` start comment lines.
+/// `Commander`, and Attractions after `Attractions`. `//` and `#` start comment lines.
 impl FromStr for Deck {
     type Err = String;
 
@@ -43,6 +47,10 @@ impl FromStr for Deck {
                     part = "side";
                     continue;
                 }
+                "attraction" | "attractions" => {
+                    part = "attraction";
+                    continue;
+                }
                 "commander" | "commanders" => {
                     part = "commander";
                     continue;
@@ -57,6 +65,7 @@ impl FromStr for Deck {
             match part {
                 "main" => deck.main.push(entry),
                 "side" => deck.sideboard.push(entry),
+                "attraction" => deck.attractions.push(entry),
                 _ if entry.1 == 1 => deck.commanders.push(entry.0),
                 _ => return Err(format!("line {}: a deck has one of each commander", i + 1)),
             }
@@ -77,9 +86,11 @@ impl fmt::Display for Deck {
         for (name, n) in &self.main {
             writeln!(f, "{n} {name}")?;
         }
-        if !self.sideboard.is_empty() {
-            writeln!(f, "\nSideboard")?;
-            for (name, n) in &self.sideboard {
+        for (title, cards) in [("Sideboard", &self.sideboard), ("Attractions", &self.attractions)] {
+            if !cards.is_empty() {
+                writeln!(f, "\n{title}")?;
+            }
+            for (name, n) in cards {
                 writeln!(f, "{n} {name}")?;
             }
         }

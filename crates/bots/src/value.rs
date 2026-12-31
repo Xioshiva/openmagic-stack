@@ -278,6 +278,7 @@ impl<'a> Eval<'a> {
             Filter::ToughnessAtMost(n) => c.now.toughness.is_some_and(|p| p <= self.number(n)),
             Filter::MoreToughnessThanPower => c.now.toughness > c.now.power,
             Filter::Paired => c.paired_with.is_some(),
+            Filter::Noted => false,
             Filter::AttachedToOwn => {
                 let host = c.attached_to.and_then(|id| self.view.card(id));
                 host.is_some_and(|h| h.now.controller == c.now.controller)
@@ -1648,6 +1649,11 @@ impl<'a> Eval<'a> {
             Effect::Venture { who, .. } => self.players(who).into_iter().map(|p| 2.5 * self.sign(p)).sum(),
             Effect::TheRingTempts(s) => self.players(s).into_iter().map(|p| 2.0 * self.sign(p)).sum(),
             Effect::SpeedUp(s) => self.players(s).into_iter().map(|p| self.sign(p)).sum(),
+            Effect::OpenAttraction { who, count } => {
+                let each = 1.5 * self.number(count) as f32;
+                self.players(who).into_iter().map(|p| self.sign(p) * each).sum()
+            }
+            Effect::NoteObjects(_) => 0.0,
             Effect::SetTime(_) => 0.0,
             Effect::Emblem { who, .. } => self.players(who).into_iter().map(|p| 4.0 * self.sign(p)).sum(),
             Effect::Pick(how) => self.pick(how, &[]),

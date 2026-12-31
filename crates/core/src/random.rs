@@ -16,6 +16,8 @@ pub(crate) struct Rolled {
     pub player: PlayerId,
     dice: Vec<u32>,
     results: Vec<RollResult>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    visit: bool,
     ctx: EffectCtx,
 }
 
@@ -96,6 +98,7 @@ impl Game {
                     sides,
                     natural,
                     result: *r,
+                    visit: dice.visit,
                 });
             }
             all.push((player, rolls));
@@ -106,6 +109,7 @@ impl Game {
                 player,
                 dice: dice_,
                 results: dice.results.clone(),
+                visit: dice.visit,
                 ctx: ctx.about(who, player),
             };
             if dice.choose && rolled.dice.len() > 1 {
@@ -145,6 +149,9 @@ impl Game {
                 ..r.ctx.clone()
             };
             self.run_apart(ctx, r.player, rows.collect());
+        }
+        for n in r.dice.iter().filter(|_| r.visit) {
+            self.visit(r.player, *n);
         }
     }
 

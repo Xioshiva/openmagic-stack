@@ -20,6 +20,7 @@ import battles  # noqa: F401
 import casting  # noqa: F401
 import chance
 import chosen
+import attractions
 import conspiracy
 import copying  # noqa: F401
 import trading  # noqa: F401
@@ -137,7 +138,7 @@ def clean(card):
         elif n == card["name"]:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
-    t = conspiracy.tidy(naming.tidy(odds.plainer(friends.tidy(curses.tidy(t)))))
+    t = attractions.tidy(conspiracy.tidy(naming.tidy(odds.plainer(friends.tidy(curses.tidy(t))))))
     t = given.with_costs(t.replace("\u2212", "-").replace("\u2019", "'"))
     if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
         t = nameless(t)
@@ -797,6 +798,8 @@ class Converter:
         if right:
             subs = right.replace("Time Lord", "Time_Lord").split()
             d["subtypes"] = [s.replace("_", " ") for s in subs]
+            if "Attraction" in subs:
+                d["lights"] = attractions.lights(card)
         if "battle" in types:
             if not str(card.get("defense", "")).isdigit():
                 raise Unsupported("defense: X")

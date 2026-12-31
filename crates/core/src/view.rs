@@ -42,6 +42,9 @@ pub struct CardView {
     /// The creature that it is paired with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paired_with: Option<ObjectId>,
+    /// The numbers that are lit up on this Attraction.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lights: Vec<u8>,
     pub text: String,
     /// Whether this card is somebody's commander.
     pub commander: bool,
@@ -150,6 +153,9 @@ pub struct PlayerSummary {
     pub marked: Vec<Mana>,
     pub hand_size: usize,
     pub library_size: usize,
+    /// How many cards are left in the Attraction deck.
+    #[serde(default, skip_serializing_if = "no_cards")]
+    pub attractions_left: usize,
     pub graveyard: Vec<CardView>,
     /// Cards in the command zone.
     pub command: Vec<CardView>,
@@ -170,6 +176,10 @@ pub struct PlayerSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<Room>,
     pub lost: bool,
+}
+
+fn no_cards(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -306,6 +316,7 @@ impl Game {
             attached_to: o.attached_to,
             on_player: o.on_player,
             paired_with: o.paired_with,
+            lights: o.lights().to_vec(),
             text,
             commander: o.commander.is_some() && self.sees(viewer, id),
             face_down: o.face_down,
@@ -407,6 +418,7 @@ impl Game {
                     marked: p.marked.clone(),
                     hand_size: p.hand.len(),
                     library_size: p.library.len(),
+                    attractions_left: p.attractions.len(),
                     graveyard: cards(&p.graveyard),
                     command: cards(&p.command),
                     commanders: self.commanders_of(p.id, viewer),
@@ -740,6 +752,7 @@ impl Game {
                 sides,
                 natural,
                 result,
+                ..
             } => match natural == result {
                 true => format!("{player} rolls {result} on a d{sides}"),
                 false => format!("{player} rolls {natural} on a d{sides}, which makes {result}"),

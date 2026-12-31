@@ -180,7 +180,7 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::TargetsOnly(kind) | Filter::Targets(kind) => kind_reads(kind),
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
         Filter::RingBearer | Filter::AttachedToOwn => about::CONTROL,
-        Filter::Paired => 0,
+        Filter::Paired | Filter::Noted => 0,
     }
 }
 

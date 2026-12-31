@@ -5,6 +5,7 @@
 //! the program that uses it, and the whole state can be cloned or saved at
 //! any decision.
 
+use crate::attractions::{name_and_lights, Attraction};
 use crate::card::*;
 use crate::cast::{CastInfo, Casting, Offer};
 use crate::chars::*;
@@ -114,6 +115,9 @@ pub struct Player {
     /// There are always more of these outside the game.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) endless: Vec<CardId>,
+    /// The Attraction deck. The last one is on top.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) attractions: Vec<Attraction>,
     /// See [`Condition::PoolUsed`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pool_used: bool,
@@ -205,6 +209,12 @@ pub struct Object {
     /// The creature that it is paired with (rule 702.95).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paired_with: Option<ObjectId>,
+    /// The numbers that are lit up on this Attraction card.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) lights: Vec<u8>,
+    /// See [`Effect::NoteObjects`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) noted: Vec<ObjectId>,
     /// Who protects this battle (rule 310.9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protector: Option<PlayerId>,
@@ -336,6 +346,13 @@ pub(crate) enum Task {
     /// Everybody shuffles and draws.
     Deal,
     Hands(Hands),
+    /// This player opens one.
+    OpenAttraction(PlayerId),
+    /// It has entered, unless something else happened.
+    Opened {
+        player: PlayerId,
+        card: ObjectId,
+    },
     Mulligans {
         waiting: Vec<PlayerId>,
         again: Vec<PlayerId>,
@@ -653,6 +670,9 @@ pub struct SeatCards {
     pub commanders: Vec<String>,
     /// Cards outside the game, which a few cards can fetch.
     pub sideboard: Vec<(String, u32)>,
+    /// The Attraction deck: "Name", or "Name (2, 6)" for the version of the
+    /// card on which these numbers are lit up.
+    pub attractions: Vec<(String, u32)>,
 }
 
 /// One player's side of a position for [`Game::from_position`], by card name.
@@ -669,6 +689,8 @@ pub struct SeatSetup {
     pub commanders: Vec<String>,
     /// Cards outside the game.
     pub sideboard: Vec<String>,
+    /// The Attraction deck. The first entry is the top card.
+    pub attractions: Vec<String>,
 }
 
 /// How long the engine may run without anybody choosing something before it
@@ -773,7 +795,7 @@ impl Game {
         let seat = |(i, deck): (usize, &Vec<(String, u32)>)| SeatCards {
             deck: deck.clone(),
             commanders: commanders.get(i).cloned().unwrap_or_default(),
-            sideboard: vec![],
+            ..SeatCards::default()
         };
         let seats: Vec<SeatCards> = decks.iter().enumerate().map(seat).collect();
         Self::with_seats(db, config, &seats, seed)
@@ -788,7 +810,8 @@ impl Game {
         let names = |s: &SeatCards| -> Vec<String> {
             let cards = s.deck.iter().map(|c| &c.0);
             let all = cards.chain(&s.commanders).chain(s.sideboard.iter().map(|c| &c.0));
-            all.cloned().collect()
+            let more = s.attractions.iter().map(|c| name_and_lights(&c.0).0.to_string());
+            all.cloned().chain(more).collect()
         };
         for name in seats.iter().flat_map(names) {
             used.push(db.find(&name).ok_or_else(|| format!("unknown card {name:?}"))?);
@@ -880,6 +903,9 @@ impl Game {
                     if g.db.card(card).token || g.db.card(card).is(CardType::Dungeon) {
                         return Err(format!("{name} is a token or a dungeon and cannot be in a deck"));
                     }
+                    if g.db.card(card).is_attraction() {
+                        return Err(format!("{name} belongs into the Attraction deck"));
+                    }
                     if g.db.card(card).is(CardType::Conspiracy) && zone == Zone::Library {
                         return Err(format!("{name} is a conspiracy and belongs into the sideboard"));
                     }
@@ -888,6 +914,8 @@ impl Game {
                     }
                 }
             }
+            let each = |(name, n): &(String, u32)| vec![name.clone(); *n as usize];
+            let attractions = g.attraction_deck(&seat.attractions.iter().flat_map(each).collect::<Vec<_>>())?;
             g.players.push(Player {
                 id,
                 life: g.config.starting_life,
@@ -901,6 +929,7 @@ impl Game {
                 companion: None,
                 outside,
                 endless: vec![],
+                attractions,
                 pool_used: false,
                 lands_played: 0,
                 expended: 0,
@@ -962,12 +991,14 @@ impl Game {
                 &s.library,
                 &s.commanders,
                 &s.sideboard,
+                &s.attractions,
             ];
             all.map(|z| z.clone())
         };
         let mut used = vec![];
         for name in seats.iter().flat_map(zones).flatten() {
-            used.push(db.find(&name).ok_or_else(|| format!("unknown card {name:?}"))?);
+            let name = name_and_lights(&name).0;
+            used.push(db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?);
         }
         let mut g = Game::new(db, config, &empty, seed)?;
         g.used = g.db.with_tokens(&used)?;
@@ -994,9 +1025,14 @@ impl Game {
                 (Zone::Battlefield, &seat.battlefield),
                 (Zone::Outside, &seat.sideboard),
             ] {
-                for name in names {
+                for entry in names {
+                    let name = name_and_lights(entry).0;
                     let card = g.db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?;
                     let id = g.new_object(card, p, zone);
+                    if g.db.card(card).is_attraction() {
+                        let version = g.attraction_deck(std::slice::from_ref(entry))?.remove(0);
+                        g.objects.get_mut(&id).unwrap().lights = version.lights;
+                    }
                     g.zone_list(zone, p).unwrap().push(id);
                     if zone == Zone::Battlefield {
                         g.objects.get_mut(&id).unwrap().sick = false;
@@ -1007,6 +1043,9 @@ impl Game {
             for name in &seat.commanders {
                 g.add_commander(p, name, seats.len())?;
             }
+            let mut attractions = g.attraction_deck(&seat.attractions)?;
+            attractions.reverse();
+            g.players[i].attractions = attractions;
             let pl = &mut g.players[i];
             pl.library.reverse();
             pl.drew_from_empty = false;
@@ -1282,6 +1321,8 @@ impl Game {
             Task::Conspiracies(waiting) => self.choose_conspiracies(waiting, answer),
             Task::Deal => self.deal(),
             Task::Hands(h) => self.keep_one_hand(h, answer),
+            Task::OpenAttraction(p) => self.open_attraction(p),
+            Task::Opened { player, card } => self.opened(player, card),
             Task::Mulligans { waiting, again } => self.mulligans(waiting, again, answer),
             Task::Opening(o) => self.go_on_opening(o, answer),
             Task::BeginTurn(p) => self.begin_turn(p),
@@ -1375,7 +1416,7 @@ impl Game {
                 }
                 let (turn, active) = (self.turn, self.active);
                 let over = |until: &Duration, who: PlayerId, since: u32| match until {
-                    Duration::EndOfTurn => true,
+                    Duration::EndOfTurn | Duration::EndOfTurnOr(_) => true,
                     Duration::EndOfYourNextTurn => who == active && since < turn,
                     _ => false,
                 };
@@ -1596,6 +1637,8 @@ impl Game {
                 for id in sagas {
                     self.add_counters(id, counters::LORE, 1, p);
                 }
+                self.agenda.push(Task::Priority);
+                return self.time_to_visit(p);
             }
             Step::Cleanup => {
                 self.agenda.push(Task::CleanupCheck);
@@ -2171,6 +2214,8 @@ impl Game {
                 attached_to: None,
                 on_player: None,
                 paired_with: None,
+                lights: vec![],
+                noted: vec![],
                 protector: None,
                 sick: true,
                 loyalty_used: 0,
@@ -2267,6 +2312,10 @@ impl Game {
                 without.insert(m.id, m.to);
                 m.to = Zone::Command;
             }
+            let stays = matches!(m.to, Zone::Battlefield | Zone::Exile | Zone::Command);
+            if !stays && self.objects.get(&m.id).is_some_and(|o| self.is_attraction_card(o)) {
+                m.to = Zone::Command;
+            }
         }
         for m in plan {
             let Some(old) = self.objects.get(&m.id).cloned() else {
@@ -2321,6 +2370,7 @@ impl Game {
                 }
                 let o = self.objects.get_mut(&id).unwrap();
                 o.token = token;
+                o.lights = old.lights.clone();
                 o.commander = commander.or(other.and_then(|c| c.1));
                 for c in commander.into_iter().chain(other.and_then(|c| c.1)) {
                     self.commanders[c as usize].object = id;
@@ -2959,7 +3009,29 @@ impl Game {
         self.refresh();
         let now = self.cache.clone();
         self.collect_triggers(&ev, &now, false);
+        self.end_with(&ev);
         self.events.push(ev);
+    }
+
+    /// Some effects last until something happens.
+    fn end_with(&mut self, ev: &Event) {
+        let look = self.look();
+        let now = |t: &Trigger, you, source| look.triggers(t, ev, Pov::new(you, source), false).is_some();
+        let over: Vec<u64> = (self.floating.iter())
+            .filter(|f| matches!(&f.until, Duration::EndOfTurnOr(t) if now(t, f.controller, f.source)))
+            .map(|f| f.timestamp)
+            .collect();
+        let waits = |x: &&Phased| {
+            x.until_event
+                .as_ref()
+                .is_some_and(|(t, you, source)| now(t, *you, *source))
+        };
+        let back: Vec<ObjectId> = self.phased.iter().filter(waits).map(|x| x.object.id).collect();
+        if !over.is_empty() {
+            self.floating.retain(|f| !over.contains(&f.timestamp));
+            self.dirty = true;
+        }
+        self.event_frees(&back);
     }
 
     // ---- Ending ----

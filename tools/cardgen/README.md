@@ -14,6 +14,7 @@ cargo test -p rules-cards --features magic
 `cards.json` is a JSON list of card objects with Scryfall's field names. It is not
 part of this repository, because the card texts belong to Wizards of the Coast.
 Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
+Attractions need every print: `attraction_versions` of a card is the list of all its `attraction_lights`.
 
 - **A card is written only if every sentence was understood.** Everything else goes to `failed.json`
   with the part that was not understood. Never make a rule here that skips words.
@@ -92,5 +93,6 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `casting.py` | "you may play that card this turn", "you may cast a spell from among them without paying its mana cost" |
 | `permissions.py` | "you may cast creature spells from the top of your library", "you may pay {0} rather than pay the mana cost" |
 | `hidden.py` | "exile the top card of your library face down", "you may look at that card", "put the exiled card into your hand" |
+| `attractions.py` | "open an Attraction", "visit", prizes, and dice until which something lasts |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |

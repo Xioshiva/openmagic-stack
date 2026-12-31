@@ -14,6 +14,7 @@
 //! ```
 
 mod actions;
+mod attractions;
 mod battles;
 mod builtin;
 mod card;
@@ -77,6 +78,7 @@ mod voting;
 mod ways;
 
 pub use actions::{action_table, ActionInfo, NamedAction};
+pub use attractions::name_and_lights;
 pub use card::*;
 pub use cast::CastInfo;
 pub use chars::{Characteristics, FloatingEffect, Pov};

@@ -291,14 +291,26 @@ impl Look<'_> {
                 about(None, Some(*player), *w as u32)
             }
             (
-                Trigger::RollsDice { who, at_least, highest },
+                Trigger::RollsDice {
+                    who,
+                    at_least,
+                    at_most,
+                    highest,
+                    to_visit,
+                },
                 Event::DiceRolled {
                     player,
                     sides,
                     natural,
                     result,
+                    visit,
                 },
-            ) if who.is(*player, you) && at_least.is_none_or(|n| *result >= n) && (!highest || natural == sides) => {
+            ) if who.is(*player, you)
+                && at_least.is_none_or(|n| *result >= n)
+                && at_most.is_none_or(|n| *result <= n)
+                && (!highest || natural == sides)
+                && (!to_visit || *visit) =>
+            {
                 about(None, Some(*player), *result)
             }
             (
