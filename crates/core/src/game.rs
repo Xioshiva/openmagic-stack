@@ -585,6 +585,9 @@ pub struct Game {
     /// The last one comes next.
     #[serde(default)]
     pub(crate) extra_phases: Vec<ExtraPhase>,
+    /// A combat phase has ended this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) first_combat_over: bool,
     /// What triggers as the next step begins, because the phase is such a one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     phase_begins: Option<(EffectCtx, Vec<Effect>)>,
@@ -784,6 +787,9 @@ pub(crate) struct ExtraPhase {
     pub step: Step,
     /// That is its only one.
     pub alone: bool,
+    /// It comes after the first combat phase of the turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_first: bool,
     /// What triggers as it begins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub begins: Option<(EffectCtx, Vec<Effect>)>,
@@ -793,6 +799,7 @@ impl ExtraPhase {
         ExtraPhase {
             step,
             alone,
+            after_first: false,
             begins: None,
         }
     }
@@ -916,6 +923,7 @@ impl Game {
             time: None,
             cast_last_turn: 0,
             extra_phases: vec![],
+            first_combat_over: false,
             phase_begins: None,
             extra_steps: vec![],
             after_extra: None,
@@ -1573,6 +1581,7 @@ impl Game {
         self.floating = floating;
         self.held.retain(|h| self.objects.contains_key(&h.card));
         self.extra_phases.clear();
+        self.first_combat_over = false;
         self.extra_steps.clear();
         self.after_extra = None;
         self.resume = None;
@@ -1821,7 +1830,12 @@ impl Game {
             return next;
         }
         let next = self.resume.take().unwrap_or(next);
-        match self.extra_phases.pop() {
+        if step == Step::EndCombat {
+            self.first_combat_over = true;
+            self.extra_phases.iter_mut().for_each(|x| x.after_first = false);
+        }
+        let at = self.extra_phases.iter().rposition(|x| !x.after_first);
+        match at.map(|i| self.extra_phases.remove(i)) {
             Some(extra) => {
                 self.resume = Some(next);
                 self.after_extra = extra.alone.then_some((next, true));

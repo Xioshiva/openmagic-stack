@@ -2359,8 +2359,10 @@ impl Game {
                 self.extra_phases
                     .extend(phases.map(|p| ExtraPhase::new(first(p), false)));
             }
-            Effect::ExtraCombat { begins } => self.extra_phases.push(ExtraPhase {
+            Effect::ExtraCombat { after_first: true, .. } if self.first_combat_over => {}
+            Effect::ExtraCombat { begins, after_first } => self.extra_phases.push(ExtraPhase {
                 begins: Some((ctx, begins)),
+                after_first,
                 ..ExtraPhase::new(Step::BeginCombat, false)
             }),
             Effect::ExtraSteps {

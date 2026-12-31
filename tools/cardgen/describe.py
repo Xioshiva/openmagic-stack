@@ -60,6 +60,16 @@ ZONE = {"graveyard": "the graveyard", "exile": "exile", "hand": "the hand", "lib
 OUTLAW = {"any_of": [{"subtype": t} for t in ("Assassin", "Mercenary", "Pirate", "Rogue", "Warlock")]}
 
 
+def plain_verb(t):
+    """ "visits an Attraction" after "you"."""
+    verb, *rest = t.split(" ", 1)
+    for end, instead in (("ies", "y"), ("ches", "ch"), ("shes", "sh"), ("sses", "ss"), ("s", "")):
+        if verb.endswith(end):
+            verb = verb[:-len(end)] + instead
+            break
+    return " ".join([verb, *rest])
+
+
 def noun(f, one=False):
     """A filter as words."""
     pre, main, post = [], [], []
@@ -92,7 +102,14 @@ def noun(f, one=False):
         if f == {"is": {"partner_of": "this"}}:
             post.append("paired with it")
         elif k == "all":
+            exact = [x["mana_value_at_most"] for x in v if isinstance(x, dict) and "mana_value_at_most" in x]
+            exact = [n for n in exact if {"mana_value_at_least": n} in v]
             for x in v:
+                if isinstance(x, dict) and x.get("mana_value_at_least") in exact:
+                    continue
+                if isinstance(x, dict) and x.get("mana_value_at_most") in exact:
+                    post.append(f"with mana value {NOW.val(x['mana_value_at_most'])}")
+                    continue
                 add(x)
         elif k == "any_of":
             if "color" in str(v) and all(isinstance(x, dict) and len(x.get("all", [])) == 5 for x in v):
@@ -761,7 +778,8 @@ class Say:
         if k == "extra_phases":
             return "after this phase there is a new " + join([f"{x} phase" for x in v], "and then a")
         if k == "extra_combat":
-            return "after this phase there is a new combat phase" + (f", and as it begins: {self.all(v['begins'])}" if v.get("begins") else "")
+            now = "the first combat phase this turn" if v.get("after_first") else "this phase"
+            return f"after {now} there is a new combat phase" + (f", and as it begins: {self.all(v['begins'])}" if v.get("begins") else "")
         if k == "extra_steps":
             n = "" if v.get("count", 1) == 1 else f"{val(v['count'])} times "
             return f"after this {'phase' if v.get('after_phase') else 'step'} there is {n}another {say(v['step'])} step"
@@ -1211,7 +1229,7 @@ def when(t):
         return f"when {noun(v['what'])} is put" + t + (f" into {join([ZONE[z] for z in to], 'or')}" if to else " anywhere else")
     if k in ("does", "becomes"):
         what = "" if v.get("what", "any") == "any" and "who" in v else noun(v.get("what", "any"))
-        who = f"{WHO[v['who']]} {v['word']}" if "who" in v else ""
+        who = f"{WHO[v['who']]} {plain_verb(v['word']) if v['who'] == 'you' else v['word']}" if "who" in v else ""
         return f"when {who} {what if 'who' in v else what + ' ' + ('becomes ' if k == 'becomes' else '') + v['word']}".replace("  ", " ").strip()
     if k == "chapter":
         return "chapter " + join([str(x) for x in v])

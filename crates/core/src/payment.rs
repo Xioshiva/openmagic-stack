@@ -53,12 +53,19 @@ pub(crate) struct Bill<'a> {
     pub what: Purpose,
     /// What can't be tapped for it.
     pub busy: &'a [ObjectId],
+    /// Whether X is really the number in `ctx`. If not, any number is fine.
+    pub x_known: bool,
 }
 
 impl<'a> Bill<'a> {
     pub fn new(look: Look<'a>, ctx: &'a EffectCtx, what: Purpose) -> Self {
-        let busy = &[];
-        Bill { look, ctx, what, busy }
+        Bill {
+            look,
+            ctx,
+            what,
+            busy: &[],
+            x_known: false,
+        }
     }
 }
 
@@ -721,12 +728,7 @@ impl Game {
         let others = self.apnap().into_iter().filter(|p| *p != b.ctx.controller);
         let most = |p: PlayerId| {
             let ctx = assisting(b.ctx.source, p);
-            let bill = Bill {
-                look: b.look,
-                ctx: &ctx,
-                what: Purpose::Assist,
-                busy: &[],
-            };
+            let bill = Bill::new(b.look, &ctx, Purpose::Assist);
             let can = |n: &u32| self.can_pay(&bill, &ManaCost::generic(*n), &Reserved::default());
             (p, (1..=cost.generic).take_while(can).count() as u32)
         };

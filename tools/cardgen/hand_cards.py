@@ -64,6 +64,7 @@ def attacks_player(what, whom):
 
 FIRST, SECOND = {"target": 0}, {"target": 1}
 DREW = {"this_turn": {"draws": "you"}}
+VISITED = {"does": {"who": "you", "word": "visits an Attraction", "what": "this"}}
 INSTANT_OR_SORCERY = {"any_of": [{"type": "instant"}, {"type": "sorcery"}]}
 ATTACKER = {"controller_of": "those"}
 OTHER_CREATURE = every(CREATURE, YOURS, "other")
@@ -439,4 +440,24 @@ CARDS = {
     "Suppressor Skyguard": {"85c716": [when(
         attacks_player("any", "you"), {"change_damage": {"how": {"to": "you", "combat": True, "prevent": "that_much"}, "until": "end_of_combat"}}, one_or_more=True,
         **{"if": {"at_least": [{"count_sel": {"except": ["each_opponent", {"together": [ATTACKER, "attacked_players"]}]}}, 1]}})]},
+    # ---- Attractions ----
+    "Swinging Ship": {"1cd14a": [when(VISITED, {"extra_combat": {
+        "after_first": True, "begins": [{"untap": {"each": every(CREATURE, {"this_turn": {"attacks": "any"}})}}]}})]},
+    "Tunnel of Love": {"4d5a2a": [when(
+        VISITED,
+        "Choose an opponent.",
+        {"pick": {"who": "chosen_player", "from": {"each": every(CREATURE, {"controlled_by": "chosen_player"})}}},
+        {"pick": {"from": {"each": every(CREATURE, YOURS)}, "more": True}},
+        {"may": {"do": [
+            {"exile": "last"},
+            {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"put_onto_battlefield": {"what": "last"}}]}},
+        ], "otherwise": [{"fight": [{"among": {"those": "last", "what": YOURS}}, {"among": {"those": "last", "what": {"controlled_by": "chosen_player"}}}]}]}})]},
+    "Myra the Magnificent": {"c85e6e": [activated(
+        [{"mana": "{X}"}, "tap"],
+        {"pick": {"from": {"each": every({"subtype": "Attraction"}, YOURS, {"not": {"has_counter": "midway"}})}}},
+        {"put_counters": {"on": "picked", "kind": "midway"}},
+        {"exile": FIRST},
+        {"later": {"when": {"does": {**VISITED["does"], "what": {"is": "picked"}}}, "every": True, "until": "forever", "do": [
+            {"copy_cards": {"what": "last"}}, {"cast": {"what": "last"}}]}},
+        targets=[grave(INSTANT_OR_SORCERY, {"mana_value_at_most": "x"}, {"mana_value_at_least": "x"})])]},
 }

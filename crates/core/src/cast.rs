@@ -342,7 +342,35 @@ impl Casting {
     }
 }
 
+impl EffectCtx {
+    pub(crate) fn with_x(&self, x: u32) -> Self {
+        let mut ctx = self.clone();
+        (ctx.x, ctx.cast.x) = (x, x);
+        ctx
+    }
+}
+
 impl Look<'_> {
+    /// The numbers that X could be as long as it was not announced. They
+    /// matter for "target creature with mana value X": only the smallest one
+    /// that `works`, or all of them if other costs are about X too.
+    pub(crate) fn open_x(
+        &self,
+        ctx: &EffectCtx,
+        costs: &[Cost],
+        fits: u64,
+        works: impl Fn(&EffectCtx) -> bool,
+    ) -> Vec<u32> {
+        let least = least_x(costs).max(fits.trailing_zeros());
+        if !ctx.cast.costs_x {
+            return Vec::from_iter(works(ctx).then_some(ctx.x));
+        }
+        let all = std::iter::once(least).chain(least + 1..=MOST_MANA_VALUE);
+        let all = all.filter(|x| (*x == least || x_fits(fits, *x)) && works(&ctx.with_x(*x)));
+        let picky = costs.iter().any(picks_by_x);
+        all.take(if picky { usize::MAX } else { 1 }).collect()
+    }
+
     pub fn body_possible(&self, b: &Body, ctx: &EffectCtx) -> bool {
         let mut always = std::iter::once(&b.targets).chain(b.spliced.iter().map(|m| &m.targets));
         if !always.all(|t| self.targets_possible(t, ctx)) {
@@ -548,21 +576,26 @@ impl Game {
                 ..EffectCtx::new(id, p)
             };
             ctx.cast.costs_x = a.mana_cost().x > 0 || uses_x(&a.cost);
-            let ctx = &ctx;
             let what = Purpose::Ability;
-            let payable = || {
+            let payable = |x: u32| {
+                let ctx = &ctx.with_x(x);
                 let aims = || look.open_aims(&a.body, ctx);
                 let price = self.adjusted_cost(
                     look,
                     ctx,
-                    self.settled_mana(&a.mana_cost(), &a.cost, least_x(&a.cost), ctx),
+                    self.settled_mana(&a.mana_cost(), &a.cost, x, ctx),
                     Priced::Ability(a),
                     &aims,
                 );
                 let costs = price.with(&a.cost);
-                self.payable(&Bill::new(look, ctx, what), &price.mana, &costs, &[])
+                let bill = Bill {
+                    x_known: true,
+                    ..Bill::new(look, ctx, what)
+                };
+                self.payable(&bill, &price.mana, &costs, &[])
             };
-            if look.body_possible(&a.body, ctx) && payable() {
+            let possible = |ctx: &EffectCtx| look.body_possible(&a.body, ctx);
+            if look.open_x(&ctx, &a.cost, ANY_X, possible).into_iter().any(payable) {
                 out.push(i);
             }
         }
@@ -726,25 +759,43 @@ impl Game {
         self.agenda.push(Task::Cast(Box::new(c)));
     }
 
-    /// Whether everything announced so far can be paid for.
+    /// Whether everything announced so far can be paid for, with this X or more.
     fn can_go_on(&self, c: &Casting, x: u32) -> bool {
-        let x = x.max(least_x(&c.costs));
-        let mut ctx = c.ctx.clone();
-        (ctx.x, ctx.cast.x) = (x, x);
+        self.can_pay_x(c, x.max(least_x(&c.costs)), false)
+    }
+    fn can_pay_x(&self, c: &Casting, x: u32, x_known: bool) -> bool {
+        let mut ctx = c.ctx.with_x(x);
         ctx.cast.costs_x |= c.costs_x();
         let price = self.final_price(c, x);
-        self.payable(&self.bill(c, &ctx), &price.mana, &price.with(&c.costs), &c.chosen)
+        let bill = Bill {
+            x_known,
+            ..self.bill(c, &ctx)
+        };
+        self.payable(&bill, &price.mana, &price.with(&c.costs), &c.chosen)
     }
 
     /// Whether there are targets if the next extra cost is not paid.
     fn works_without(&self, c: &Casting) -> bool {
-        let works = |c: &Casting| self.look().body_possible(&c.body, &c.ctx);
-        works(c)
+        let possible = |ctx: &EffectCtx| self.look().body_possible(&c.body, ctx);
+        !self.open_x(c, possible).is_empty()
             || c.extras.iter().skip(1).any(|extra| {
                 let mut with = c.clone();
                 with.pay_also(extra);
-                works(&with) && self.can_go_on(&with, 0)
+                self.can_work(&with)
             })
+    }
+
+    /// The numbers that X could be, see [`Look::open_x`].
+    fn open_x(&self, c: &Casting, works: impl Fn(&EffectCtx) -> bool) -> Vec<u32> {
+        let mut ctx = c.ctx.clone();
+        ctx.cast.costs_x |= c.costs_x();
+        self.look().open_x(&ctx, &c.costs, c.fits, works)
+    }
+
+    /// Whether there are targets for a number that can be paid for.
+    fn can_work(&self, c: &Casting) -> bool {
+        let all = self.open_x(c, |ctx| self.look().body_possible(&c.body, ctx));
+        all.into_iter().any(|x| self.can_pay_x(c, x, true))
     }
 
     /// How often this extra cost can be paid.
@@ -828,7 +879,7 @@ impl Game {
                             }
                         }
                         // Then it could need more modes or targets.
-                        None if self.can_go_on(&with, 0) && self.look().body_possible(&with.body, &with.ctx) => {
+                        None if self.can_work(&with) => {
                             let kind = DecisionKind::PayExtra {
                                 name: extra.name.clone(),
                                 cost: extra.cost.to_string(),
@@ -1217,24 +1268,28 @@ impl Game {
         let so_far: usize = c.modes.iter().map(worth).sum();
         // A mode without a cheaper target may be too expensive.
         let matters = c.modes.len() + 1 >= least && self.targets_matter(c);
-        let affordable = |m: usize| {
+        let affordable = |m: usize, x: u32| {
             let mut with = c.clone();
             with.take_mode(m);
             with.stage = Stage::Targets;
-            self.can_go_on(&with, 0)
+            self.can_pay_x(&with, x, true)
         };
         let open: Vec<usize> = (0..c.body.modes.len())
             .filter(|m| c.body.repeat || !c.modes.contains(m))
             .filter(|m| so_far + worth(m) <= most.max(1))
             .filter(|m| look.mode_open(&c.body, *m, &c.ctx))
-            .filter(|m| look.targets_possible(&c.body.modes[*m].targets, &c.ctx))
             .filter(|m| {
+                let targets = &c.body.modes[*m].targets;
                 let free = c.body.price(*m, c.modes.len()).is_none();
                 let mut with = c.clone();
                 with.pay_for_mode(*m);
-                free || self.can_go_on(&with, 0)
+                self.open_x(c, |ctx| look.targets_possible(targets, ctx))
+                    .into_iter()
+                    .any(|x| {
+                        let paid = free && x <= c.ctx.x || self.can_pay_x(&with, x, true);
+                        paid && (!matters || affordable(*m, x))
+                    })
             })
-            .filter(|m| !matters || affordable(*m))
             .collect();
         if !finished && so_far < most {
             if !c.body.repeat && least == most && c.modes.len() + open.len() == most && c.body.modes.len() == most {
@@ -1306,7 +1361,7 @@ impl Game {
         }
         let hand = self.player(c.ctx.controller).hand.iter().copied();
         let new = hand.filter(|id| !c.spliced.contains(id));
-        let works = |with: Casting| self.look().body_possible(&with.body, &with.ctx) && self.can_go_on(&with, 0);
+        let works = |with: Casting| self.can_work(&with);
         new.filter(|id| self.spliced(c, *id).is_some_and(works)).collect()
     }
 

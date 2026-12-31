@@ -650,7 +650,8 @@ picked before there is the effect [`may_play`](#building-blocks).
 - `{"extra_phases": ["combat", "main"]}`: after this phase, in this order. `"beginning"` is untap, upkeep and draw
 - `{"extra_turn": SELECTOR}`. In `{"extra_turn_with": {"who": SELECTOR, "begins": [EFFECTS]}}` and `{"extra_combat": {"begins":
   [EFFECTS]}}` these effects happen as that turn or combat phase begins: "during that turn, damage can't be prevented". The
-  condition `"extra_turn"` is true in every extra turn
+  condition `"extra_turn"` is true in every extra turn. With `"after_first": true` the combat phase comes after the first one
+  of this turn, if that is not over
 
 ## Emblems, and abilities outside the battlefield
 

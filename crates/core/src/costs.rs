@@ -301,6 +301,9 @@ impl Game {
     /// Whether the whole cost can be paid, given the objects `chosen` so far.
     /// With assist others may be willing to help.
     pub(crate) fn payable(&self, bill: &Bill, mana: &ManaCost, costs: &[Cost], chosen: &[Vec<ObjectId>]) -> bool {
+        if bill.x_known {
+            return self.payable_for_x(bill, mana, costs, chosen);
+        }
         // As long as X is not known, some X has to work.
         let least = least_x(costs);
         if bill.ctx.x < least && !costs.iter().any(picks_by_x) {

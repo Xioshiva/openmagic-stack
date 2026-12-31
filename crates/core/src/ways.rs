@@ -869,18 +869,27 @@ impl Game {
         ctx.cast.any_mana = w.any_mana;
         ctx.cast.way = w.name.clone();
         ctx.cast.costs_x = w.mana.x > 0 || uses_x(&w.costs);
-        let bill = Bill::new(look, &ctx, Purpose::Spell);
-        let possible = look.body_possible(&w.body, &ctx);
-        // "If the gift was promised, instead ..." can have other targets.
-        if !possible && w.extras.is_empty() {
-            return false;
+        let all = look.open_x(&ctx, &w.costs, w.fits, |ctx| look.body_possible(&w.body, ctx));
+        if all.is_empty() {
+            // "If the gift was promised, instead ..." can have other targets.
+            let ctx = ctx.with_x(w.fits.trailing_zeros());
+            return !w.extras.is_empty() && self.can_pay_with(p, look, w, &ctx, false);
         }
-        let least = w.fits.trailing_zeros();
+        all.into_iter()
+            .any(|x| self.can_pay_with(p, look, w, &ctx.with_x(x), true))
+    }
+
+    /// The same for one X. `possible` says whether there are targets for it.
+    fn can_pay_with(&self, p: PlayerId, look: Look, w: &CastWay, ctx: &EffectCtx, possible: bool) -> bool {
+        let bill = Bill {
+            x_known: possible,
+            ..Bill::new(look, ctx, Purpose::Spell)
+        };
         let price = |ctx: &EffectCtx| {
             let aims = || look.open_aims(&w.body, ctx);
-            self.adjusted_cost(look, ctx, w.mana.with_x(least), Priced::Spell, &aims)
+            self.adjusted_cost(look, ctx, w.mana.with_x(ctx.x), Priced::Spell, &aims)
         };
-        let Price { mana, plus } = price(&ctx);
+        let Price { mana, plus } = price(ctx);
         // Paying something else can make it cheaper.
         let extras = w.extras.iter().filter(|e| e.any_number);
         let cheaper = |costs: &[Cost], more: &Costs| {
@@ -924,10 +933,10 @@ impl Game {
         // At least one mode has to be paid for (rule 702.172a).
         let modes = &w.body.modes;
         let no_cost = Costs::default();
-        match look.fewest_modes(&w.body, &ctx) > 0 && modes.iter().any(|m| m.cost.is_some()) {
+        match look.fewest_modes(&w.body, ctx) > 0 && modes.iter().any(|m| m.cost.is_some()) {
             true => modes
                 .iter()
-                .any(|m| look.targets_possible(&m.targets, &ctx) && payable(m.cost.as_ref().unwrap_or(&no_cost))),
+                .any(|m| look.targets_possible(&m.targets, ctx) && payable(m.cost.as_ref().unwrap_or(&no_cost))),
             false => payable(&no_cost),
         }
     }

@@ -4379,6 +4379,10 @@ pub enum Effect {
     /// An extra combat phase, and what triggers at the beginning of it.
     ExtraCombat {
         begins: Vec<Effect>,
+        /// Not after this phase but after the first combat phase of this turn.
+        /// If that is over, there is no extra one.
+        #[serde(default, skip_serializing_if = "is_false")]
+        after_first: bool,
     },
     /// "End the turn" (rule 725).
     End(Ending),

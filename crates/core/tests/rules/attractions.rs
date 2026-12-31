@@ -337,3 +337,33 @@ fn a_deck_of_their_own() {
     }
     assert_eq!(first.len(), 3);
 }
+
+/// "After the first combat phase this turn, there's an additional combat phase": also when it
+/// is said during that phase, and nothing once it is over.
+#[test]
+fn after_the_first_combat() {
+    let more = json!([{"extra_combat": {"after_first": true, "begins": [{"gain_life": {"amount": 1}}]}}]);
+    let table = || {
+        game(vec![instant("More", &[], more.clone())])
+            .hand(A, &["More", "More"])
+            .start()
+    };
+    let combats = |t: &mut Table| {
+        let before = t.life(A);
+        t.go_to_turn(2, Step::Upkeep);
+        t.life(A) - before
+    };
+    let mut t = table();
+    t.cast_and_resolve(A, "More", &[]);
+    assert_eq!(combats(&mut t), 1);
+    let mut t = table();
+    t.cast_and_resolve(A, "More", &[]);
+    t.to(Step::BeginCombat);
+    assert_eq!(t.life(A), 20);
+    t.cast_and_resolve(A, "More", &[]);
+    assert_eq!(combats(&mut t), 2);
+    let mut t = table();
+    t.to(Step::PostcombatMain);
+    t.cast_and_resolve(A, "More", &[]);
+    assert_eq!((t.game.step(), combats(&mut t)), (Step::PostcombatMain, 0));
+}

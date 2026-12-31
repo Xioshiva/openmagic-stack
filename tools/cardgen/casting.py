@@ -45,6 +45,12 @@ def exiled(t, c):
     return s
 
 
+@fx.rule(r"if any of those cards remain exiled, (put them (?:on|into) .+)")
+def r_remaining(m, c, p):
+    """Cards that were played are other objects by then."""
+    return fx.body(m[1], c, p)
+
+
 @fx.SENTENCES.append
 def allowed(t, c, p, before):
     """ "You may play that card this turn." None if it is something else."""

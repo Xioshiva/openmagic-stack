@@ -6,6 +6,7 @@ mod aiming;
 mod as_it_is;
 mod asking;
 mod asking_more;
+mod attractions;
 mod battles;
 mod battles_more;
 mod by_hand;
