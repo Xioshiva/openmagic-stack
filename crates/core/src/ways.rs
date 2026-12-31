@@ -88,39 +88,54 @@ impl Game {
             })
             .collect();
         out.sort_by_key(|a| !a.free);
-        let own = o.owner == p;
-        let usual = match o.zone {
-            Zone::Hand => own,
-            Zone::Command => own && o.commander.is_some(),
-            Zone::Graveyard | Zone::Library | Zone::Exile => own && self.may_play_from(p, id),
-            _ => false,
-        };
-        if usual && out.is_empty() {
-            out.push(Allowed {
-                tax: if o.zone == Zone::Command {
-                    self.commander_tax(id)
-                } else {
-                    0
-                },
+        if o.owner != p || !out.is_empty() {
+            return out;
+        }
+        match o.zone {
+            Zone::Hand => out.push(Allowed::default()),
+            Zone::Command if o.commander.is_some() => out.push(Allowed {
+                tax: self.commander_tax(id),
                 ..Allowed::default()
-            });
+            }),
+            Zone::Graveyard | Zone::Library | Zone::Exile => {
+                out.extend(self.may_play_from(p, id).into_iter().map(|side| Allowed {
+                    side: Some(side),
+                    ..Allowed::default()
+                }));
+            }
+            _ => {}
         }
         out
     }
 
-    /// Whether a permanent of `p` lets them play this card from its zone.
-    fn may_play_from(&self, p: PlayerId, id: ObjectId) -> bool {
-        let zone = self.objects[&id].zone;
-        if zone == Zone::Library && self.player(p).library.last() != Some(&id) {
-            return false;
+    /// The faces of this card that permanents of `p` let them play from where
+    /// it is. Each one is looked at by itself (rules 712.8c, 716.3a).
+    fn may_play_from(&self, p: PlayerId, id: ObjectId) -> Vec<u8> {
+        let o = &self.objects[&id];
+        if o.zone == Zone::Library && self.player(p).library.last() != Some(&id) {
+            return vec![];
         }
-        let look = self.look();
-        self.controlled_by(p).any(|s| {
-            self.cache[&s].abilities.iter().any(|a| match &**a {
-                Ability::PlayFrom { zone: z, what } => *z == zone && look.matches(id, what, Pov::new(p, s)),
-                _ => false,
-            })
-        })
+        let mut open: Vec<(&Filter, Pov)> = vec![];
+        for s in self.controlled_by(p) {
+            for a in &self.cache[&s].abilities {
+                match &**a {
+                    Ability::PlayFrom { zone, what } if *zone == o.zone => open.push((what, Pov::new(p, s))),
+                    _ => {}
+                }
+            }
+        }
+        if open.is_empty() {
+            return vec![];
+        }
+        let mut sides = self.playable_sides(o.card, o.zone);
+        sides.retain(|side| {
+            let look = Look {
+                guise: Some((id, o.card.on_side(*side))),
+                ..self.look()
+            };
+            open.iter().any(|(what, pov)| look.matches(id, what, *pov))
+        });
+        sides
     }
 
     /// Cards `p` might be able to play from anywhere but the hand.
@@ -129,7 +144,7 @@ impl Game {
         let mut out = pl.graveyard.clone();
         out.extend(&pl.command);
         out.extend(self.exile.iter().filter(|id| self.objects[id].owner == p));
-        out.extend(pl.library.last().filter(|id| self.may_play_from(p, **id)));
+        out.extend(pl.library.last().filter(|id| !self.may_play_from(p, **id).is_empty()));
         for x in self.permissions.iter().filter(|x| x.player == p) {
             if self.objects.contains_key(&x.object) && !out.contains(&x.object) {
                 out.push(x.object);
@@ -219,7 +234,8 @@ impl Game {
             }
         }
         // A 2/2 creature spell without anything else, for {3} (rule 702.37c).
-        for a in allowed.iter().filter(|a| !a.free && a.cost.is_none()) {
+        let front = |a: &&Allowed| a.side.is_none_or(|s| s == 0);
+        for a in allowed.iter().filter(front).filter(|a| !a.free && a.cost.is_none()) {
             if let Some((how, name)) = self.db.card(card).cast_face_down() {
                 out.push(CastWay {
                     side: 0,
@@ -340,7 +356,22 @@ impl Game {
         let look = self.as_cast(id, w);
         let ctx = EffectCtx::new(id, p);
         let mana = self.adjusted_cost(look, &ctx, w.mana.with_x(0));
-        look.body_possible(&w.body, &ctx) && self.payable(&ctx, &mana, &w.costs, &[])
+        if !look.body_possible(&w.body, &ctx) {
+            return false;
+        }
+        let payable = |more: &Costs| {
+            let costs: Vec<Cost> = w.costs.iter().chain(more.rest()).cloned().collect();
+            self.payable(&ctx, &mana.plus(&more.mana()), &costs, &[])
+        };
+        // At least one mode has to be paid for (rule 702.172a).
+        let modes = &w.body.modes;
+        let no_cost = Costs::default();
+        match look.fewest_modes(&w.body, &ctx) > 0 && modes.iter().any(|m| m.cost.is_some()) {
+            true => modes
+                .iter()
+                .any(|m| look.targets_possible(&m.targets, &ctx) && payable(m.cost.as_ref().unwrap_or(&no_cost))),
+            false => payable(&no_cost),
+        }
     }
 
     /// Cost after static increases and reductions (rule 601.2f).
@@ -384,13 +415,15 @@ impl Game {
         if !self.sorcery_timing(p) || self.player(p).lands_played > 0 {
             return out;
         }
-        let elsewhere = self.cards_elsewhere(p);
-        let elsewhere = elsewhere
-            .into_iter()
-            .filter(|id| self.allowed(p, *id).iter().any(|a| !a.only_cast));
-        for id in self.player(p).hand.iter().copied().chain(elsewhere) {
+        for id in self.player(p).hand.iter().copied().chain(self.cards_elsewhere(p)) {
             let o = &self.objects[&id];
-            for side in self.playable_sides(o.card, o.zone) {
+            let mut sides = self.playable_sides(o.card, o.zone);
+            if o.zone != Zone::Hand {
+                let allowed = self.allowed(p, id);
+                let open = |s: &u8| allowed.iter().any(|a| !a.only_cast && a.side.is_none_or(|x| x == *s));
+                sides.retain(open);
+            }
+            for side in sides {
                 let face = self.db.card(o.card.on_side(side));
                 if face.is(CardType::Land) {
                     out.push(match side {

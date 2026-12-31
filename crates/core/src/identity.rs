@@ -85,7 +85,10 @@ impl Symbols {
 
     fn body(&mut self, b: &Body) {
         self.effects(&b.effects);
-        b.modes.iter().for_each(|m| self.effects(&m.effects));
+        for m in &b.modes {
+            m.cost.iter().for_each(|c| self.costs(c));
+            self.effects(&m.effects);
+        }
     }
 
     fn effects(&mut self, all: &[Effect]) {

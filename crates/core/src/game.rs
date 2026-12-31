@@ -117,9 +117,12 @@ pub struct Object {
     /// Not controlled continuously since its controller's turn began (rule 302.6).
     pub sick: bool,
     pub(crate) loyalty_used: bool,
-    pub(crate) used_this_turn: Vec<usize>,
-    /// Abilities that can be activated only once.
-    pub(crate) used_up: Vec<usize>,
+    /// Its abilities with a limit for each turn that were used.
+    pub(crate) used_this_turn: Vec<Arc<Ability>>,
+    /// The same for those that can be activated only once.
+    pub(crate) used_up: Vec<Arc<Ability>>,
+    /// The last [`ObjectId`] when it last turned over.
+    pub(crate) turned: ObjectId,
     /// The face that is up: 0 for the card itself, 1 for the first of its
     /// other faces.
     pub side: u8,
@@ -641,6 +644,21 @@ impl Game {
         *self = *snap;
         let player = self.pending.as_ref().map_or(self.priority, |d| d.player);
         Ok(vec![Event::ActionTakenBack { player }])
+    }
+
+    /// The same when it turns out that it is not possible. It is not offered
+    /// again in this decision.
+    pub(crate) fn rewind(&mut self, player: PlayerId) {
+        let Some(before) = self.snapshot.take() else { return };
+        // The choices so far stay part of the replay.
+        let history = std::mem::take(&mut self.history);
+        let tried = history[before.history.len()] as usize;
+        *self = *before;
+        self.history = history;
+        if let Some(d) = &mut self.pending {
+            d.options.remove(tried);
+        }
+        self.events.push(Event::ActionTakenBack { player });
     }
 
     /// Events since the last call. [`Game::choose`] already returns them; this
@@ -1326,6 +1344,7 @@ impl Game {
                 loyalty_used: false,
                 used_this_turn: vec![],
                 used_up: vec![],
+                turned: ObjectId(0),
                 cast: CastInfo::default(),
                 commander: None,
             },
@@ -1481,12 +1500,17 @@ impl Game {
     pub(crate) fn enters_with(&mut self, id: ObjectId) {
         let o = &self.objects[&id];
         let loyalty = self.db.card(o.face()).loyalty;
-        let base = self.db.base_of(o).clone();
         let ctx = EffectCtx {
             x: o.cast.x,
             cast: o.cast.clone(),
             ..EffectCtx::new(id, o.controller)
         };
+        // What already changes it counts, for example because it is a Mountain
+        // there and nothing else (rule 614.12).
+        let mut base = self.db.base_of(o).clone();
+        if base.abilities.iter().any(|a| a.about_entering()) || self.gives_ways_to_enter() {
+            base = self.compute_characteristics().remove(&id).unwrap_or(base);
+        }
         if let Some(n) = loyalty {
             self.add_counters(id, counters::LOYALTY, n);
         }
@@ -1517,6 +1541,18 @@ impl Game {
                 self.add_counters(id, &k, n);
             }
         }
+    }
+
+    /// Whether something gives others an ability about how they enter.
+    fn gives_ways_to_enter(&self) -> bool {
+        let gives = |m: &Modification| matches!(m, Modification::AddAbility(a) if a.about_entering());
+        let floating = self.floating.iter().flat_map(|f| &f.gives);
+        let all = self.cache.values().flat_map(|c| &c.abilities);
+        let standing = all.filter_map(|a| match &**a {
+            Ability::Static(s) => Some(&s.gives),
+            _ => None,
+        });
+        floating.chain(standing.flatten()).any(gives)
     }
 
     fn exiled_instead(&self, id: ObjectId) -> bool {

@@ -93,7 +93,6 @@ fn playable(t: &Table) -> Vec<String> {
 /// Rule 701.27g: an ability of a permanent turns it over only if it has not
 /// turned since the ability went on the stack. A spell always does.
 #[test]
-#[ignore = "engine: the second time turns it over again"]
 fn using_the_ability_twice_turns_it_over_once() {
     let mut t = game(vec![villager(), turn_over()])
         .field(A, &["Villager"])
@@ -110,7 +109,6 @@ fn using_the_ability_twice_turns_it_over_once() {
 /// The same with the spell in between: it turned since the ability went on the
 /// stack, so the ability is ignored.
 #[test]
-#[ignore = "engine: an ability turns over what turned over since it was activated"]
 fn turned_over_in_response() {
     let mut t = game(vec![villager(), turn_over()])
         .field(A, &["Villager"])
@@ -124,7 +122,6 @@ fn turned_over_in_response() {
 /// Rule 202.3b: the back has the mana value of the front, but something that
 /// copies the back has mana value 0. The copy itself cannot turn over (701.27d).
 #[test]
-#[ignore = "engine: has the mana value of the front"]
 fn a_copy_of_the_back() {
     let mut t = game(vec![villager(), mirror(), turn_over()])
         .field(A, &["Villager"])
@@ -353,7 +350,6 @@ fn mage() -> Json {
 /// Rules 712.8c, 712.9: what allows casting creatures from the library does not
 /// allow playing the land on the back.
 #[test]
-#[ignore = "engine: only the front is looked at, then every side is allowed"]
 fn casting_creatures_from_the_library_is_not_playing_lands() {
     let t = game(vec![mage(), permit("Oracle", "library", json!({"type": "creature"}))])
         .field(A, &["Oracle"])
@@ -365,7 +361,6 @@ fn casting_creatures_from_the_library_is_not_playing_lands() {
 /// Rule 712.9: "you may play lands from your graveyard" allows playing the back
 /// of a creature card as a land, and nothing else.
 #[test]
-#[ignore = "engine: only the front is looked at"]
 fn playing_the_land_on_the_back_from_the_graveyard() {
     let mut t = game(vec![
         mage(),
@@ -392,7 +387,6 @@ fn knight() -> Json {
 /// Rule 716.3a: only the part that is cast is looked at, so an Adventure is
 /// not a creature spell.
 #[test]
-#[ignore = "engine: only the creature is looked at, then every side is allowed"]
 fn casting_creatures_from_the_library_is_not_going_on_an_adventure() {
     let t = game(vec![knight(), permit("Oracle", "library", json!({"type": "creature"}))])
         .field(A, &["Oracle"])
@@ -404,7 +398,6 @@ fn casting_creatures_from_the_library_is_not_going_on_an_adventure() {
 /// Rule 716.3a: a creature card with an Adventure can be cast from the
 /// graveyard as a sorcery, if that is allowed.
 #[test]
-#[ignore = "engine: only the creature is looked at"]
 fn casting_only_the_adventure_from_the_graveyard() {
     let mut t = game(vec![
         knight(),
@@ -421,7 +414,6 @@ fn casting_only_the_adventure_from_the_graveyard() {
 /// Rule 716.3d: whoever controlled the Adventure may play the card afterwards,
 /// also if somebody else owns it.
 #[test]
-#[ignore = "engine: the owner may cast it from exile, not who cast the Adventure"]
 fn an_adventure_with_a_borrowed_card() {
     let borrow = instant(
         "Borrow",
@@ -662,7 +654,6 @@ fn student() -> Json {
 
 /// Rules 110.5, 707.2: being flipped is a status, and a copy does not get it.
 #[test]
-#[ignore = "engine: being flipped is copied"]
 fn a_copy_of_a_flipped_creature_is_not_flipped() {
     let mut t = game(vec![student(), twin(), turn_over()])
         .field(A, &["Student"])
@@ -675,7 +666,6 @@ fn a_copy_of_a_flipped_creature_is_not_flipped() {
 
 /// Rules 707.2, 710.2: something that copies a flip card can be flipped, too.
 #[test]
-#[ignore = "engine: the card below the copy decides whether it can flip"]
 fn flipping_a_copy() {
     let mut t = game(vec![student(), mirror(), turn_over()])
         .field(A, &["Student"])
@@ -695,7 +685,6 @@ fn flipping_a_copy() {
 /// Rules 903.4, 903.4d, 903.4e: every mana symbol counts, also on the other
 /// faces and in the costs of modes.
 #[test]
-#[ignore = "engine: the costs of modes are left out"]
 fn colour_identity_of_everything_on_the_card() {
     let identity = |c: Json| -> Vec<Color> {
         let mut db = CardDb::new();

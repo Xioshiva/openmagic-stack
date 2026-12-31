@@ -333,7 +333,6 @@ fn a_creature_that_becomes_a_forest() {
 /// Rules 614.12, 305.7: what already changes the permanent counts before it
 /// enters. A land that is a Mountain there has lost "enters tapped".
 #[test]
-#[ignore = "engine: only the printed text counts"]
 fn a_tapland_that_enters_as_a_mountain() {
     let gate = land(
         "Gate",
@@ -354,7 +353,6 @@ fn a_tapland_that_enters_as_a_mountain() {
 /// Rule 614.12: a creature that has no abilities on the battlefield does not
 /// enter with counters, and nothing triggers.
 #[test]
-#[ignore = "engine: only the printed text counts"]
 fn entering_without_abilities() {
     let beast = with(
         creature("Beast", 2, 2),
@@ -375,7 +373,6 @@ fn entering_without_abilities() {
 /// Rule 614.12: it also works the other way round. An ability that an effect
 /// gives to all creatures counts for one that is about to enter.
 #[test]
-#[ignore = "engine: only the printed text counts"]
 fn entering_with_a_given_ability() {
     let school = law(
         "School",
@@ -472,7 +469,6 @@ fn a_land_creature_without_abilities() {
 /// Rule 205.3d: something that is not a creature cannot become a Zombie. If it
 /// becomes a creature as well, it can (rule 613.8a), whatever came first.
 #[test]
-#[ignore = "engine: gives creature types to anything"]
 fn a_creature_type_needs_a_creature() {
     let zombies = law(
         "Plague",

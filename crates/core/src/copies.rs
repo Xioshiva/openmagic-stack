@@ -8,7 +8,7 @@ use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
-use crate::layers::fixed_numbers;
+use crate::layers::{fixed_numbers, subtypes_last};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -43,7 +43,7 @@ impl Copied {
         }
         self.base.get_or_init(|| {
             let mut c = (**db.base(self.card)).clone();
-            for m in &self.except {
+            for m in subtypes_last(self.except.iter()) {
                 c.modify(m, PlayerId(0), fixed_numbers(m));
             }
             Arc::new(c)
@@ -60,16 +60,25 @@ impl Object {
 
 impl Game {
     /// What a copy of this object is (rule 707.2). A copy of a face-down card
-    /// is a face-up creature without a name (rule 707.2b).
-    pub(crate) fn copy_of(&self, id: ObjectId, except: Vec<Modification>) -> Option<Arc<Copied>> {
+    /// is a face-up creature without a name (rule 707.2b), and being flipped is
+    /// not copied (rule 710.2).
+    pub(crate) fn copy_of(&self, id: ObjectId, except: Vec<Modification>, token: bool) -> Option<Arc<Copied>> {
         let look = self.look();
         let o = look.object(id)?;
         let mut all = match o.copied().filter(|_| o.face_down.is_none()) {
             Some(c) => c.except.clone(),
             None => vec![],
         };
+        let mut card = o.face();
+        match self.db.card(card.front()).layout {
+            Layout::Flip => card = card.front(),
+            // Only a token gets both faces, and with them the mana value of the
+            // front (rules 202.3b, 707.8a).
+            Layout::Transform if card.side() > 0 && !token => all.push(Modification::NoManaCost),
+            _ => {}
+        }
         all.extend(except);
-        Some(Arc::new(Copied::new(o.face(), all)))
+        Some(Arc::new(Copied::new(card, all)))
     }
 
     /// Modifications as they begin: with their numbers (rule 611.2d), and with

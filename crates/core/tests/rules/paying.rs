@@ -57,7 +57,6 @@ fn pay_for_everything(t: &mut Table) {
 /// Rules 702.172a, 118.3: at least one mode has to be paid for, so without
 /// enough mana for any of them the spell cannot be cast.
 #[test]
-#[ignore = "engine: offered without mana for any mode, and then the card is lost"]
 fn spree_without_mana_for_a_mode() {
     let c = spell(
         "Heist",
@@ -76,7 +75,6 @@ fn spree_without_mana_for_a_mode() {
 /// Rules 702.33g, 601.2c, 734.1: with kicker the spell needs a second target.
 /// If there is none, it cannot be kicked, but nothing is lost by trying.
 #[test]
-#[ignore = "engine: the card is lost"]
 fn a_kicked_spell_without_enough_targets() {
     let c = spell(
         "Split",
@@ -95,7 +93,7 @@ fn a_kicked_spell_without_enough_targets() {
     assert!(!t.lives("Bear") && !t.lives("Wolf"), "both with kicker");
 
     let mut t = game(cards()).field(B, &["Bear"]).hand(A, &["Split"]).start();
-    t.cast(A, "Split", &[]);
+    t.cast(A, "Split", &[t.target("Bear")]);
     pay_for_everything(&mut t);
     let on_stack = t.game.stack().len();
     assert_eq!(t.holds(A, "Split"), on_stack == 0, "cast or taken back, but not lost");
@@ -106,7 +104,6 @@ fn a_kicked_spell_without_enough_targets() {
 /// Rules 702.42a, 700.2a: entwine means choosing every mode, which is not
 /// possible if one of them has no target.
 #[test]
-#[ignore = "engine: the card is lost"]
 fn entwine_without_a_target_for_each_mode() {
     let c = spell(
         "Both",
@@ -249,7 +246,6 @@ fn sacrificing_the_target() {
 /// Rule 400.7j: an effect can find the card that was sacrificed for its cost in
 /// the graveyard.
 #[test]
-#[ignore = "engine: \"paid\" does not find the card in the graveyard"]
 fn returning_what_was_sacrificed() {
     let c = spell(
         "Rescue",
