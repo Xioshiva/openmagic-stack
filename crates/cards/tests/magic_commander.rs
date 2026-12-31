@@ -164,10 +164,12 @@ fn check(g: &Game, cards: usize) {
 fn settled(g: &Game) {
     let goes_on = |p: &&Player| !p.lost && !g.has_rule(p.id, &PlayerRule::CantLose);
     for p in g.players().iter().filter(goes_on) {
-        assert!(p.life > 0 && p.poison() < POISON, "{} has lost", p.id);
+        let alive = p.life > 0 || g.has_rule(p.id, &PlayerRule::NoLossFromLife);
+        assert!(alive && p.poison() < POISON, "{} has lost", p.id);
     }
     for c in g.commanders() {
-        let hit = |(p, n): (usize, &u32)| *n >= COMMANDER_DAMAGE && !g.players()[p].lost;
+        let players: Vec<bool> = g.players().iter().map(|p| goes_on(&p)).collect();
+        let hit = |(p, n): (usize, &u32)| *n >= COMMANDER_DAMAGE && players[p];
         assert!(
             !c.damage.iter().enumerate().any(hit),
             "somebody has lost to a commander"
