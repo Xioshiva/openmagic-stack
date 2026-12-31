@@ -69,6 +69,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Keyword actions as data (701): amass, airbend, blight, bolster, clash, connive, discover, earthbend, endure, exert,
   explore, learn, populate, recruit and [others](KEYWORDS.md)
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)
+- Conspiracies (103.2e, 315, 905.4) with hidden and double agenda (702.106). The draft itself (905.1) is not part of the engine
 - Spells that come back every turn: epic (702.50) and paradigm (702.192)
 - Assist (702.132), see below
 - Reconfigure (702.151) and other ways to take Equipment off (701.3d), teamwork (702.194), behold (701.4), cards that go from
@@ -92,6 +93,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   it is drawn, such as miracle (702.94)
 - Vehicles and mounts: crew and saddle with any number of creatures (702.122, 702.171)
 - Sagas (715), also when several chapters come at once
+- Soulbond (702.95) and piles (700.3), also face-down ones that are shuffled
 - Phasing (702.26, 502.1), and Sagas with read ahead (702.155)
 - Battles and Sieges (310), with whoever protects them (704.5w, x) and the other side cast for free
 - Mutate and merged permanents (702.140, 731), meld cards (701.42, 713)

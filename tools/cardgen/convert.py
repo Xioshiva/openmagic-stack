@@ -20,6 +20,7 @@ import battles  # noqa: F401
 import casting  # noqa: F401
 import chance
 import chosen
+import conspiracy
 import copying  # noqa: F401
 import trading  # noqa: F401
 import costs
@@ -27,6 +28,8 @@ import counters  # noqa: F401
 import curses
 import decks
 import defending
+import soulbond
+import twopiles  # noqa: F401
 import damage  # noqa: F401
 import effects as fx
 import fighting  # noqa: F401
@@ -72,6 +75,7 @@ import piles  # noqa: F401
 import phasing  # noqa: F401
 import rare
 import shown  # noqa: F401 (after picking, thisway)
+import naming
 import odds  # after shown
 import rooms  # noqa: F401
 import merging
@@ -88,7 +92,7 @@ import windows
 import words
 import chain  # noqa: F401 (last, for what no other rule reads)
 from conditions import at_least
-from words import (COLORS, KEYWORDS, SUBTYPES, SUPER, TYPES, Unsupported, all_of, any_of, exact_noun, learn_subtypes,
+from words import (COLORS, KEYWORDS, OTHER_TYPES, SUBTYPES, SUPER, TYPES, Unsupported, all_of, any_of, exact_noun, learn_subtypes,
                    noun_phrase, number)
 
 MANA = fx.MANA
@@ -133,7 +137,7 @@ def clean(card):
         elif n == card["name"]:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
-    t = odds.plainer(friends.tidy(curses.tidy(t)))
+    t = conspiracy.tidy(naming.tidy(odds.plainer(friends.tidy(curses.tidy(t)))))
     t = given.with_costs(t.replace("\u2212", "-").replace("\u2019", "'"))
     if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
         t = nameless(t)
@@ -605,7 +609,7 @@ class Converter:
     def static(self, t):
         t = t.strip().rstrip(".")
         out = same.line(self, t) or players.elsewhere(self, t) or players.searchers(t) or drawing.line(self, t) or drawing.shown(self, t) \
-            or defending.line(self, t)
+            or defending.line(self, t) or soulbond.line(self, t)
         if out:
             return out
         # What a condition says about this turn is fine.
@@ -764,7 +768,7 @@ class Converter:
 
     def face(self, card, layout="normal", side=0):
         words.SELF = self.name = card["name"]
-        words.TOPICS = chosen.topics(" ".join(clean(card)))
+        words.TOPICS = chosen.topics(" ".join(clean(card))) | conspiracy.topics(card["oracle_text"])
         cost = card.get("mana_cost") or ""
         self.x_cost = "{X}" in cost
         self.marks, self.notes = 0, []
@@ -780,7 +784,7 @@ class Converter:
         for w in left.lower().split():
             if w in SUPER:
                 supers.append(w)
-            elif w in TYPES:
+            elif w in TYPES or w in OTHER_TYPES:
                 types.append(w)
             else:
                 raise Unsupported("card type: " + w)

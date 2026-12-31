@@ -661,6 +661,7 @@ impl<'a> Look<'a> {
                 to.is_some_and(|to| self.simple_objects(s, pov).contains(&to))
                     || o.on_player.is_some_and(|p| self.simple_players(s, pov).contains(&p))
             }
+            Filter::Paired => o.paired_with.is_some(),
             Filter::AttachedToOwn => {
                 let mine = |id| self.controller(id);
                 o.attached_to.is_some_and(|to| mine(to) == mine(id))

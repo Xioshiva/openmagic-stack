@@ -39,6 +39,9 @@ pub struct CardView {
     /// The player that this Aura is attached to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_player: Option<PlayerId>,
+    /// The creature that it is paired with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paired_with: Option<ObjectId>,
     pub text: String,
     /// Whether this card is somebody's commander.
     pub commander: bool,
@@ -302,12 +305,13 @@ impl Game {
             counters: o.counters.clone(),
             attached_to: o.attached_to,
             on_player: o.on_player,
+            paired_with: o.paired_with,
             text,
             commander: o.commander.is_some() && self.sees(viewer, id),
             face_down: o.face_down,
             secret,
             known_as: known_as.unwrap_or_default(),
-            chosen: o.choices().cloned(),
+            chosen: o.choices().filter(|_| self.sees(viewer, id)).cloned(),
             exiled_by: o.exiled_by,
             doors: self.door_views(id),
             under: o.below().collect(),

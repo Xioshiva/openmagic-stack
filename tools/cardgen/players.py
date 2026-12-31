@@ -183,6 +183,16 @@ def p_cant_cast(m, c):
     return who_is(m[1], c), [{"cant_cast": e}], at_time(m["time"])
 
 
+@clause(r"spells and abilities your opponents control can't cause you to (discard cards)?(?: or )?(sacrifice permanents)?")
+def p_spared(m, c):
+    return "you", [{"cant_be_made_to": ["discard"] * bool(m[1]) + ["sacrifice"] * bool(m[2])}], None
+
+
+@clause(r"lands (with .+?) can't be played")
+def p_not_played(m, c):
+    return "each_player", [{"cant_play": exact_noun("lands " + m[1], "hand", c=c)}], None
+
+
 @clause(r"(?P<what>.*?spells(?: with .+)?) can't be cast")
 def p_not_cast(m, c):
     return "each_player", [{"cant_cast": {"what": spell(m["what"], c)}}], None
@@ -319,7 +329,7 @@ def p_skip(m, c):
 # ---- As abilities and as effects ----
 
 # Other lines that begin with "creatures" or "you" have rules of their own.
-HINT = (r"(?=.*(?:can't (?:cast|be cast|activate|play|gain life|lose life|lose the game|win|search|get counters|draw|attack you|be prevented|change)\b|"
+HINT = (r"(?=.*(?:can't (?:cast|be cast|activate|play|gain life|lose life|lose the game|win|search|get counters|draw|attack you|be prevented|change|cause)\b|"
         r"maximum hand size|may play (?:an|any|up|one|two|three)|\"legend rule\"|lose the game for|unspent|skips? (?:your|their)|reduces it to 1|"
         r"spells?\b.* can't be countered|cast .*spells only|(?:you|players?|opponents?) (?:have|has) (?:hexproof|shroud|protection)))")
 

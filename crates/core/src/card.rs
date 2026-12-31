@@ -3,6 +3,7 @@
 
 use crate::actions::NamedAction;
 use crate::companions::DeckRule;
+use crate::conspiracies::Beginning;
 use crate::copies::Copied;
 use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
@@ -105,6 +106,9 @@ pub struct CardDef {
     /// Companion: what the starting deck has to be like (rule 702.139).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub companion: Option<DeckRule>,
+    /// What a conspiracy changes about how the game starts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beginning: Option<Box<Beginning>>,
     /// The names of the two cards that a melded permanent is made of.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub melds: Vec<String>,
@@ -737,6 +741,8 @@ pub enum Filter {
     HasCounters,
     /// Something that matches is attached to it, such as an Equipment.
     HasAttached(Box<Filter>),
+    /// Paired with another creature (rule 702.95b).
+    Paired,
     /// It is attached to this.
     AttachedTo(Box<Sel>),
     /// It is attached to a permanent of its own controller, as Auras have to be
@@ -852,6 +858,8 @@ pub enum ChooseWhat {
     CardType(Vec<CardType>),
     /// The name of a card that matches. Looks at types and supertypes only.
     Name(Filter),
+    /// The name of one of these.
+    NameOf(Sel),
     Player(Sel),
     /// From the first number to the second.
     Number(Value, Value),
@@ -958,6 +966,8 @@ pub enum Sel {
     RightOf(Box<Sel>),
     ControllerOf(Box<Sel>),
     OwnerOf(Box<Sel>),
+    /// The creature that this one is paired with (rule 702.95b).
+    PartnerOf(Box<Sel>),
     /// Chosen with [`Effect::Choose`].
     ChosenPlayer,
     /// The player that this Aura is attached to.
@@ -1242,6 +1252,11 @@ pub enum Condition {
     YourTurn,
     /// You took the first turn of the game, or will take it.
     StartingPlayer,
+    /// These players together had one upkeep so far, or it is now.
+    FirstUpkeep(Sel),
+    /// No card was left outside the game when it started, except for basic lands
+    /// and what a conspiracy brought.
+    PoolUsed,
     /// It is the turn of one of these players.
     TurnOf(Sel),
     /// The current step is one of these.
@@ -1677,6 +1692,11 @@ pub enum PlayerRule {
     ExtraLands(u32),
     AnyNumberOfLands,
     CantPlayLands,
+    /// Lands like this.
+    CantPlay(Filter),
+    /// Spells and abilities of opponents can't make them do this. It also can't be
+    /// chosen when such a spell or ability offers it.
+    CantBeMadeTo(Vec<Forced>),
     /// Matching spells, or more than `limit` of them each turn. `from` limits
     /// it to spells from these zones.
     CantCast {
@@ -3118,6 +3138,8 @@ pub enum Restriction {
     CantBeCountered,
     CantBeRegenerated,
     CantPhaseOut,
+    /// Not for costs either.
+    CantBeSacrificed,
     /// It can be given to a permanent that is phased out.
     CantPhaseIn,
     /// You may choose not to untap it during your untap step.
@@ -3158,6 +3180,31 @@ pub enum Duration {
     WhileThis(Filter),
     /// For each object, as long as it matches.
     WhileIt(Filter),
+}
+
+/// See [`PlayerRule::CantBeMadeTo`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Forced {
+    Sacrifice,
+    Discard,
+}
+
+/// Of two piles, those that the player who chooses doesn't see.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaceDownPiles {
+    #[default]
+    None,
+    /// The one that is `rest`.
+    Rest,
+    Both,
+}
+
+impl FaceDownPiles {
+    fn none(&self) -> bool {
+        *self == FaceDownPiles::None
+    }
 }
 
 /// What was chosen is `last` afterwards, and the others are `rest`.
@@ -3543,6 +3590,9 @@ pub enum Effect {
         or_more: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         random: bool,
+        /// What was chosen before still counts as well.
+        #[serde(default, skip_serializing_if = "is_false")]
+        adds: bool,
     },
     /// Only inside of `as_enters`: how the permanent enters.
     Enter {
@@ -3636,7 +3686,11 @@ pub enum Effect {
         /// They have ward {2}.
         #[serde(default)]
         cloak: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        tapped: bool,
     },
+    /// Shuffles cards in exile that are face down, so that nobody knows which is which.
+    ShufflePile(Sel),
     /// Manifest one of your top two cards, the other goes to the graveyard.
     ManifestDread,
     /// Exiles cards face down. Only these players may look at them, or nobody.
@@ -3970,6 +4024,12 @@ pub enum Effect {
     },
     /// These stay on the battlefield, attached to nothing (rule 701.3d).
     Unattach(Sel),
+    /// Pairs two creatures of yours for as long as both remain that (rule 702.95).
+    Pair {
+        #[serde(default = "sel_this")]
+        what: Sel,
+        with: Sel,
+    },
     /// This card in exile is encoded on a permanent (rule 702.99b), which is its
     /// `host` from now on.
     Encode {
@@ -4032,6 +4092,9 @@ pub enum Effect {
     ChoosePile {
         #[serde(default = "sel_you", skip_serializing_if = "is_you")]
         who: Sel,
+        /// Which piles are face down for that player.
+        #[serde(default, skip_serializing_if = "FaceDownPiles::none")]
+        face_down: FaceDownPiles,
     },
     /// You see these cards, which are `last` then.
     LookAt(Sel),
@@ -4199,7 +4262,12 @@ impl CardDef {
         self.enchant.is_some() || self.enchant_player.is_some()
     }
     pub fn is_permanent(&self) -> bool {
-        let never = [CardType::Instant, CardType::Sorcery, CardType::Dungeon];
+        let never = [
+            CardType::Instant,
+            CardType::Sorcery,
+            CardType::Dungeon,
+            CardType::Conspiracy,
+        ];
         !never.iter().any(|t| self.is(*t))
     }
 
@@ -4272,6 +4340,13 @@ impl CardDef {
         if self.is_permanent() && self.spell.is_some() {
             return bad("is a permanent, so it cannot have a `spell` part".into());
         }
+        let conspiracy = self.is(CardType::Conspiracy);
+        if self.beginning.is_some() && !conspiracy {
+            return bad("only conspiracies have a `beginning`".into());
+        }
+        if conspiracy && (self.cost.is_some() || self.spell.is_some()) {
+            return bad("is a conspiracy, so it has no cost and no `spell` part".into());
+        }
         let dungeon = self.is(CardType::Dungeon);
         if dungeon == self.rooms.is_empty() {
             return bad("`rooms` and the dungeon type must be used together".into());
@@ -4287,7 +4362,8 @@ impl CardDef {
             }
             r.body.validate().or_else(bad)?;
         }
-        if !dungeon && !self.is_permanent() && self.spell.is_none() {
+        let cast = self.is(CardType::Instant) || self.is(CardType::Sorcery);
+        if cast && self.spell.is_none() {
             return bad("is an instant or sorcery without a `spell` part".into());
         }
         if self.subtypes.iter().any(|s| s == "Aura") != self.is_aura() {

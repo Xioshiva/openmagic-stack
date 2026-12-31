@@ -50,7 +50,10 @@ def what(t):
         return {"card_type": sorted(TYPES)}, "card_type", 1
     if types(t):
         return {"card_type": types(t)}, "card_type", 1
-    m = re.fullmatch(r"an? (.*?) ?card name( other than a basic land card name)?", t)
+    m = re.fullmatch(r"a card type other than (\w+)(?: or (\w+))?", t)
+    if m and all(w in TYPES for w in m.groups() if w):
+        return {"card_type": sorted(set(TYPES) - set(m.groups()))}, "card_type", 1
+    m = re.fullmatch(r"an? ((?:(?! and ).)*?) ?card name( other than a basic land card name)?", t)
     if m:
         f = exact_noun(m[1] + " card", "hand") if m[1] else "any"
         if m[2]:
@@ -85,6 +88,10 @@ def topics(text):
             w = None
         if w:
             out.add(w[1])
+    if "choose the name of" in text.lower():
+        out.add("name")
+    if re.search(r"\bchooses? a number between \d", text.lower()):
+        out.add("number")
     return out - {None}
 
 

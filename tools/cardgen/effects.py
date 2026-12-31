@@ -634,6 +634,7 @@ def restrictions(t, c):
         "don't untap during their controllers' untap steps": ["doesnt_untap"],
         "don't untap during your untap step": ["doesnt_untap"],
         "can't phase in": ["cant_phase_in"], "can't phase out": ["cant_phase_out"],
+        "can't be sacrificed": ["cant_be_sacrificed"], "can't be sacrificed this turn": ["cant_be_sacrificed"],
     }
     if t in table:
         return [{"rule": r} for r in table[t]]
@@ -1434,6 +1435,9 @@ def after_choice(t, c, p, before):
             fail("if you do", t)
         cond = {"at_least": [{"count_sel": "last"}, 1]}
         return [{"if": {"is": {"not": cond} if no else cond, "then": sentence(m[4], c, p, [])}}]
+    if name == "discard_cards" and e == "last" and no and m[1].lower() == "if" and m[2].lower() != "you":
+        # "That player discards a card with that name. If they can't, you draw a card."
+        return [{"if": {"is": {"not": {"at_least": [{"count_sel": "last"}, 1]}}, "then": sentence(m[4], c, p, [])}}]
     if (m[2].lower() == "you") != yours:
         fail("if you do", t)
     if name == "modify" and "as_resolves" in str(e["gives"][0].get("add_ability")) and m[1].lower() == "if" and not no:

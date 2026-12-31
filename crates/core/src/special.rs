@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SpecialAction {
-    /// Turn a face-down permanent face up (rule 116.2b).
+    /// Turn a face-down permanent face up, or a conspiracy (rules 116.2b, 116.2j).
     TurnFaceUp,
     /// Exile a card from the hand face down, to cast it on a later turn for
     /// its foretell cost (rule 702.143).
@@ -68,6 +68,16 @@ impl Game {
                     action: SpecialAction::TurnFaceUp,
                     cost,
                     then,
+                });
+            }
+        }
+        for &object in &self.player(p).command {
+            if self.objects[&object].face_down.is_some() {
+                out.push(Special {
+                    object,
+                    action: SpecialAction::TurnFaceUp,
+                    cost: Costs(vec![]),
+                    then: vec![Effect::TurnFaceUp(Sel::This)],
                 });
             }
         }

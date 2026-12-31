@@ -263,7 +263,7 @@ impl Game {
                 name: PREPARED.into(),
                 ..Allowed::default()
             }),
-            Zone::Graveyard | Zone::Library | Zone::Exile => {
+            Zone::Graveyard | Zone::Library | Zone::Exile | Zone::Outside => {
                 let more = self.may_play_from(p, id);
                 out.extend(more);
             }
@@ -472,6 +472,11 @@ impl Game {
         let prepared = self.prepared_spells(p).filter(|id| self.objects[id].owner != p);
         out.extend(prepared);
         out.extend(pl.library.last().filter(|id| !self.may_play_from(p, **id).is_empty()));
+        if self.may_play(p).any(|(rule, ..)| rule.from == Some(Zone::Outside)) {
+            let inside = |id: &&ObjectId| self.may_come_in(&self.objects[id]);
+            let own = pl.outside.iter().filter(inside);
+            out.extend(own.filter(|id| !self.may_play_from(p, **id).is_empty()));
+        }
         if self.may_play(p).any(|(rule, ..)| rule.anyones) {
             for q in self.players.iter().filter(|q| q.id != p) {
                 out.extend(q.graveyard.iter().filter(|id| !self.may_play_from(p, **id).is_empty()));
@@ -943,22 +948,27 @@ impl Game {
                 _ => self.allowed(p, id),
             };
             if !allowed.is_empty() {
-                out.extend(self.as_land(id, &allowed));
+                out.extend(self.as_land(p, id, &allowed));
             }
         }
         out
     }
 
     /// The choices to play a card as a land. Without `allowed` with any face.
-    pub(crate) fn as_land(&self, id: ObjectId, allowed: &[Allowed]) -> Vec<Choice> {
+    pub(crate) fn as_land(&self, p: PlayerId, id: ObjectId, allowed: &[Allowed]) -> Vec<Choice> {
         let o = &self.objects[&id];
         let mut sides = self.playable_sides(o);
         let lands = |a: &Allowed| !a.only_cast && a.face_down != Some(true);
         let fits = |s: &u8| allowed.iter().any(|a| lands(a) && a.side.is_none_or(|x| x == *s));
         sides.retain(|s| allowed.is_empty() || fits(s));
         let choice = |side: u8| {
-            let face = self.db.card(o.card.on_side(side));
-            face.is(CardType::Land).then(|| match side {
+            let (card, whole) = (o.card.on_side(side), side == 0);
+            let face = self.db.card(card);
+            let forbidden = || {
+                let look = self.look_as(p, id, self.db.base(card));
+                self.land_forbidden(p, id, if whole { self.look() } else { look })
+            };
+            (face.is(CardType::Land) && !forbidden()).then(|| match side {
                 0 => Choice::PlayLand(id),
                 _ => Choice::PlayLandAs {
                     object: id,

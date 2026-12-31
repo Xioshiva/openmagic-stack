@@ -367,3 +367,60 @@ fn untapping_others() {
     t.resolve_all();
     assert_eq!(t.life(A), 21);
 }
+
+/// "This can't be sacrificed": not for an effect and not for a cost. "Spells and
+/// abilities your opponents control can't cause you to sacrifice permanents."
+#[test]
+fn nothing_to_sacrifice() {
+    let give_up = json!([{"sacrifice": {"who": "each_player", "what": {"type": "creature"}}}]);
+    let unless = json!([{"pay": {"who": "each_opponent", "cost": [{"sacrifice": {"what": {"type": "creature"}}}],
+        "else": [{"lose_life": {"who": "each_opponent", "amount": 3}}]}}]);
+    let safe = json!({"static": {"affects": "this", "gives": [{"rule": "cant_be_sacrificed"}]}});
+    let spared = json!({"rules_for": {"rules": [{"cant_be_made_to": ["sacrifice", "discard"]}]}});
+    let altar = json!({"activated": {"cost": [{"sacrifice": {"what": {"type": "creature"}}}], "do": {"effects": [{"draw": {}}]}}});
+    let cards = || {
+        vec![
+            with(creature("Rock", 1, 1), json!({"abilities": [safe]})),
+            creature("Bear", 2, 2),
+            card("Angel", json!({"types": ["enchantment"], "abilities": [spared]})),
+            card("Altar", json!({"types": ["artifact"], "abilities": [altar]})),
+            instant("Edict", &[], give_up.clone()),
+            instant("Toll", &[], unless.clone()),
+            instant("Rot", &[], json!([{"discard": {"who": "each_player", "count": 1}}])),
+        ]
+    };
+    let mut t = game(cards())
+        .field(A, &["Rock", "Altar"])
+        .field(B, &["Rock", "Bear"])
+        .hand(A, &["Edict", "Toll"])
+        .start();
+    assert!(t.activations("Altar").is_empty());
+    t.cast_and_resolve(A, "Edict", &[]);
+    assert!(!t.lives("Bear"));
+    assert_eq!(t.all_on_field("Rock").len(), 2);
+    t.cast_and_resolve(A, "Toll", &[]);
+    assert_eq!(t.life(B), 17);
+
+    // Edict and Rot come from an opponent of B, and B has nothing to choose.
+    let mut t = game(cards())
+        .field(A, &["Bear"])
+        .field(B, &["Angel", "Bear", "Altar"])
+        .hand(A, &["Edict", "Toll", "Rot", "Rock"])
+        .hand(B, &["Edict", "Rock"])
+        .start();
+    t.cast_and_resolve(A, "Toll", &[]);
+    assert_eq!((t.life(B), t.all_on_field("Bear").len()), (17, 2));
+    t.cast(A, "Rot", &[]);
+    t.resolve();
+    assert_eq!((t.asked().as_str(), t.player_to_act()), ("discard", A));
+    t.submit(Choice::Object(t.in_hand(A, "Rock")));
+    assert_eq!((t.asked().as_str(), t.hand_size(A), t.hand_size(B)), ("priority", 1, 2));
+    t.cast_and_resolve(A, "Edict", &[]);
+    assert_eq!(t.now("Bear").controller, B);
+    assert_eq!(t.all_on_field("Bear").len(), 1);
+    // Their own spells and costs are something else.
+    t.give_priority(B);
+    assert!(!t.activations("Altar").is_empty());
+    t.cast_and_resolve(B, "Edict", &[]);
+    assert!(!t.lives("Bear"));
+}

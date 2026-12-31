@@ -229,6 +229,7 @@
 {"id":"Goblin 1/1 BR","colors":["B","R"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Goblin"],"name":"Goblin","token":true,"text":"No abilities."}
 {"id":"Goblin 1/1 R","colors":["R"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Goblin"],"name":"Goblin","token":true,"text":"No abilities."}
 {"id":"Goblin 1/1 R #1","colors":["R"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Goblin"],"abilities":[{"static":{"affects":{"all":[{"type":"creature"},{"controller":"you"}]},"gives":[{"rule":"must_attack"}]}}],"name":"Goblin","token":true,"text":"Creature you control must attack."}
+{"id":"Goblin 1/1 R #2","colors":["R"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Goblin"],"abilities":[{"static":{"affects":"this","gives":[{"rule":"cant_block"}]}}],"name":"Goblin","token":true,"text":"This can't block."}
 {"id":"Goblin 1/1 R haste","colors":["R"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Goblin"],"keywords":["haste"],"name":"Goblin","token":true,"text":"Haste."}
 {"id":"Goblin 2/1 R haste","colors":["R"],"power":2,"toughness":1,"types":["creature"],"subtypes":["Goblin"],"keywords":["haste"],"name":"Goblin","token":true,"text":"Haste."}
 {"id":"Goblin Army 0/0 B","colors":["B"],"power":0,"toughness":0,"types":["creature"],"subtypes":["Goblin","Army"],"name":"Goblin Army","token":true,"text":"No abilities."}
@@ -516,6 +517,7 @@
 {"id":"Soldier 1/1 W","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Soldier"],"name":"Soldier","token":true,"text":"No abilities."}
 {"id":"Soldier 1/1 W enchantment creature","colors":["W"],"power":1,"toughness":1,"types":["enchantment","creature"],"subtypes":["Soldier"],"name":"Soldier","token":true,"text":"No abilities."}
 {"id":"Soldier 1/1 W lifelink","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Soldier"],"keywords":["lifelink"],"name":"Soldier","token":true,"text":"Lifelink."}
+{"id":"Soldier 1/2 W defender","colors":["W"],"power":1,"toughness":2,"types":["creature"],"subtypes":["Soldier"],"keywords":["defender"],"name":"Soldier","token":true,"text":"Defender."}
 {"id":"Soldier 2/2 R","colors":["R"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Soldier"],"name":"Soldier","token":true,"text":"No abilities."}
 {"id":"Soldier 2/2 R firebending-1","colors":["R"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Soldier"],"keywords":[{"firebending":1}],"name":"Soldier","token":true,"text":"Firebending 1."}
 {"id":"Soldier 2/2 W","colors":["W"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Soldier"],"name":"Soldier","token":true,"text":"No abilities."}

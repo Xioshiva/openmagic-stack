@@ -306,6 +306,13 @@
     "text": "A Time Lord Doctor without other creature types can be a second commander besides this."
   },
   {
+    "name": "double_agenda",
+    "text": "Start the game with this face down in the command zone and secretly choose two different card names. You may turn it face up any time and reveal the names.",
+    "is": {
+      "abilities": [{"as_enters": [{"choose": {"what": {"name": "any"}, "count": 2}}]}]
+    }
+  },
+  {
     "name": "dredge",
     "takes": ["number"],
     "text": "If you would draw a card, you may mill so many cards instead and return this card from your graveyard to your hand.",
@@ -608,6 +615,13 @@
         {"name": "harmonize", "cost": "$cost", "from": "graveyard", "exile_after": true},
         {"name": "harmonize", "cost": "$cost", "from": "graveyard", "exile_after": true, "plus": [{"tap_others": {"what": {"type": "creature"}}}, {"less_for_it": {"power_of": "paid"}}]}
       ]
+    }
+  },
+  {
+    "name": "hidden_agenda",
+    "text": "Start the game with this face down in the command zone and secretly choose a card name. You may turn it face up any time and reveal the name.",
+    "is": {
+      "abilities": [{"as_enters": [{"choose": {"what": {"name": "any"}}}]}]
     }
   },
   {
@@ -1113,6 +1127,33 @@
       ],
       "abilities": [
         {"as_enters": [{"if": {"is": {"cast_as": "sneak"}, "then": [{"enter": {"tapped": true, "attacking": {"like": "paid"}}}]}}]}
+      ]
+    }
+  },
+  {
+    "name": "soulbond",
+    "text": "When this or another creature enters under your control, you may pair the two if neither is paired. They stay paired as long as you control both.",
+    "is": {
+      "abilities": [
+        {"triggered": {
+          "when": {"enters": "this"},
+          "if": {"all": [
+            {"matches": [{"each": "this"}, {"all": [{"type": "creature"}, {"controller": "you"}, {"not": "paired"}]}]},
+            {"at_least": [{"count": {"all": [{"type": "creature"}, {"controller": "you"}, {"not": "paired"}, "other"]}}, 1]}
+          ]},
+          "do": {"effects": [
+            {"pick": {"from": {"each": {"all": [{"type": "creature"}, {"controller": "you"}, {"not": "paired"}, "other"]}}, "up_to": true}},
+            {"pair": {"with": "picked"}}
+          ]}
+        }},
+        {"triggered": {
+          "when": {"enters": {"all": [{"type": "creature"}, {"controller": "you"}, "other"]}},
+          "if": {"all": [
+            {"matches": [{"each": "this"}, {"all": [{"type": "creature"}, {"controller": "you"}, {"not": "paired"}]}]},
+            {"matches": ["that", {"all": [{"type": "creature"}, {"controller": "you"}, {"not": "paired"}]}]}
+          ]},
+          "do": {"effects": [{"may": {"do": [{"pair": {"with": "that"}}]}}]}
+        }}
       ]
     }
   },

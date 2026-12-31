@@ -53,6 +53,7 @@ mod sums;
 mod table;
 mod this_way;
 mod turned_over;
+mod two_piles;
 mod waiting;
 mod when_you_do;
 mod who_and_when;

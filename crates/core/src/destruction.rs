@@ -38,9 +38,10 @@ impl Game {
 
     /// What becomes of permanents that would be destroyed at the same time. If
     /// there is more than one way out for one of them, its controller has to
-    /// choose first (rule 616.1).
+    /// choose first (rule 616.1), the active player before the others.
     fn fate(&self, ids: &[ObjectId], by_effect: bool) -> Result<Fate, (ObjectId, Vec<Choice>)> {
         let (mut gone, mut saved): Fate = (vec![], vec![]);
+        let mut open = vec![];
         let mut todo: VecDeque<(ObjectId, bool)> = ids.iter().map(|id| (*id, by_effect)).collect();
         while let Some((id, by_effect)) = todo.pop_front() {
             if self.is_sturdy(id) || gone.contains(&id) || saved.iter().any(|(x, _)| *x == id) {
@@ -55,7 +56,10 @@ impl Game {
                 [only] => only.clone(),
                 _ => match self.ways_chosen.iter().find(|(x, w)| *x == id && ways.contains(w)) {
                     Some((_, way)) => way.clone(),
-                    None => return Err((id, ways)),
+                    None => {
+                        open.push((id, ways));
+                        continue;
+                    }
                 },
             };
             if let Choice::Object(aura) = way {
@@ -63,7 +67,14 @@ impl Game {
             }
             saved.push((id, way));
         }
-        Ok((gone, saved))
+        let turn = |(id, _): &(ObjectId, Vec<Choice>)| {
+            let p = self.look().controller(*id);
+            self.apnap().iter().position(|x| Some(*x) == p)
+        };
+        match open.into_iter().min_by_key(turn) {
+            Some(question) => Err(question),
+            None => Ok((gone, saved)),
+        }
     }
 
     /// Carries out what happens instead. Returns what is still destroyed.

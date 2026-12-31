@@ -15,6 +15,8 @@ NUM = {w: i for i, w in enumerate(
 NUM.update({"a": 1, "an": 1, "twenty-five": 25, "thirty": 30, "forty": 40, "fifty": 50})
 COLORS = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
 TYPES = {"artifact", "battle", "creature", "enchantment", "instant", "kindred", "land", "planeswalker", "sorcery"}
+# Types of cards that are never cast or played.
+OTHER_TYPES = {"conspiracy"}
 SUPER = {"basic", "legendary", "snow", "world"}
 
 
@@ -119,7 +121,7 @@ MULTI = {"any_of": [{"all": [{"color": a}, {"color": b}]} for i, a in enumerate(
 
 KW = "|".join(sorted(KEYWORDS, key=len, reverse=True))
 # Also those that other cards look for only by name: "creatures with shadow".
-BY_NAME = {k: v["name"] for k, v in NAMED.items() if k != "landwalk"} | {k: k for k in ("cycling", "morph", "equip", "ward", "foretell", "plot")}
+BY_NAME = {k: v["name"] for k, v in NAMED.items() if k != "landwalk"} | {k: k for k in ("cycling", "morph", "disguise", "equip", "ward", "foretell", "plot")}
 KW_OR_NAME = "|".join(sorted([*KEYWORDS, *BY_NAME], key=len, reverse=True))
 
 
@@ -553,7 +555,7 @@ def noun_phrase(text, zone="battlefield", c=None):
             if m:
                 got = f(m, c)
                 if len(nouns) > 1 and m[0].startswith(("with", "that ", "that's", "other")) and "control" not in m[0] \
-                        and not re.search("mana value|counter|exactly|this turn|same|shares?|n't share|single target", m[0]):
+                        and not re.search("mana value|counter|exactly|this turn|same|shares?|n't share|single target|chosen name", m[0]):
                     # "artifact or creature with flying": only creatures have flying.
                     if "keyword" not in str(got):
                         raise Unsupported("noun: " + text)

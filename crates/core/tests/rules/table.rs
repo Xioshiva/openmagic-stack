@@ -144,7 +144,11 @@ impl Setup {
     }
 
     pub fn start(self) -> Table {
-        let mut game = Game::from_position(self.db(), self.config, &self.seats, 1).unwrap();
+        self.start_with(1)
+    }
+    /// With another seed, so that chance has other results.
+    pub fn start_with(self, seed: u64) -> Table {
+        let mut game = Game::from_position(self.db(), self.config, &self.seats, seed).unwrap();
         game.take_events();
         Table { game, log: vec![] }
     }

@@ -180,6 +180,7 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::TargetsOnly(kind) | Filter::Targets(kind) => kind_reads(kind),
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
         Filter::RingBearer | Filter::AttachedToOwn => about::CONTROL,
+        Filter::Paired => 0,
     }
 }
 
@@ -211,7 +212,9 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::TopCards { who, count } => sel_reads(who) | value_reads(count),
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
-        Sel::OwnerOf(s) | Sel::Defending(s) | Sel::AttackedBy(s) | Sel::TargetsOf(s) => sel_reads(s),
+        Sel::OwnerOf(s) | Sel::PartnerOf(s) | Sel::Defending(s) | Sel::AttackedBy(s) | Sel::TargetsOf(s) => {
+            sel_reads(s)
+        }
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
         Sel::Together(all) => all.iter().fold(0, |r, s| r | sel_reads(s)),
         Sel::PlayersWho(s, c) => sel_reads(s) | condition_reads(c),
@@ -321,7 +324,8 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::AtLeast(a, b) => value_reads(a) | value_reads(b),
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::AreAmong(a, b) => sel_reads(a) | sel_reads(b),
-        Condition::YourTurn | Condition::StartingPlayer => about::CONTROL,
+        Condition::YourTurn | Condition::StartingPlayer | Condition::PoolUsed => about::CONTROL,
+        Condition::FirstUpkeep(s) => sel_reads(s),
         Condition::TurnOf(s) => sel_reads(s),
         Condition::CameSinceUpkeep(s) => about::CONTROL | sel_reads(s),
         Condition::HasTitle { who, .. } => sel_reads(who),

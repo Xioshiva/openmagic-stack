@@ -11,6 +11,7 @@ use crate::chars::*;
 use crate::chosen::{Choosing, Chosen};
 use crate::combat::{Combat, DamageTask};
 use crate::commander::Commander;
+use crate::conspiracies::Hands;
 use crate::copies::{Copied, Retarget};
 use crate::counting::Taking;
 use crate::damage::DamageEvent;
@@ -110,6 +111,12 @@ pub struct Player {
     /// The sideboard.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outside: Vec<ObjectId>,
+    /// There are always more of these outside the game.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) endless: Vec<CardId>,
+    /// See [`Condition::PoolUsed`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) pool_used: bool,
     /// The card in the sideboard that they showed before the game, until they
     /// have paid for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -195,6 +202,9 @@ pub struct Object {
     /// The player that this Aura is attached to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_player: Option<PlayerId>,
+    /// The creature that it is paired with (rule 702.95).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paired_with: Option<ObjectId>,
     /// Who protects this battle (rule 310.9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protector: Option<PlayerId>,
@@ -319,8 +329,13 @@ impl StackItem {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Task {
-    /// These players can still show a companion. Then everybody draws.
+    /// These players can still show a companion.
     Companions(Vec<PlayerId>),
+    /// These players can still start with a conspiracy.
+    Conspiracies(Vec<PlayerId>),
+    /// Everybody shuffles and draws.
+    Deal,
+    Hands(Hands),
     Mulligans {
         waiting: Vec<PlayerId>,
         again: Vec<PlayerId>,
@@ -531,7 +546,7 @@ pub struct Game {
     pub(crate) combat: Option<Combat>,
     pub(crate) active: PlayerId,
     /// Whose regular turn came last; extra turns do not change the order.
-    regular: PlayerId,
+    pub(crate) regular: PlayerId,
     /// Who took the first turn of the game.
     pub(crate) first: PlayerId,
     pub(crate) extra_turns: Vec<PlayerId>,
@@ -865,6 +880,9 @@ impl Game {
                     if g.db.card(card).token || g.db.card(card).is(CardType::Dungeon) {
                         return Err(format!("{name} is a token or a dungeon and cannot be in a deck"));
                     }
+                    if g.db.card(card).is(CardType::Conspiracy) && zone == Zone::Library {
+                        return Err(format!("{name} is a conspiracy and belongs into the sideboard"));
+                    }
                     for _ in 0..*count {
                         list.push(g.new_object(card, id, zone));
                     }
@@ -882,6 +900,8 @@ impl Game {
                 command: vec![],
                 companion: None,
                 outside,
+                endless: vec![],
+                pool_used: false,
                 lands_played: 0,
                 expended: 0,
                 draws: Draws::default(),
@@ -912,18 +932,12 @@ impl Game {
         g.events.push(Event::GameStarted { first });
         let has = |id: &ObjectId| g.db.card(g.objects[id].card).companion.is_some();
         let companions = g.players.iter().flat_map(|p| &p.outside).any(has);
-        for p in g.apnap() {
-            g.shuffle(p);
-            if !companions {
-                g.draw_hand(p);
-            }
+        let plots = |id: &ObjectId| g.db.card(g.objects[id].card).is(CardType::Conspiracy);
+        let conspiracies = g.players.iter().flat_map(|p| &p.outside).any(plots);
+        g.agenda.push(Task::Deal);
+        if conspiracies {
+            g.agenda.push(Task::Conspiracies(g.apnap()));
         }
-        g.agenda.push(Task::BeginTurn(first));
-        g.agenda.push(Task::Opening(Opening::new(g.apnap())));
-        g.agenda.push(Task::Mulligans {
-            waiting: g.apnap(),
-            again: vec![],
-        });
         if companions {
             g.agenda.push(Task::Companions(g.apnap()));
         }
@@ -1265,6 +1279,9 @@ impl Game {
         self.begin_batch();
         match task {
             Task::Companions(waiting) => self.choose_companions(waiting, answer),
+            Task::Conspiracies(waiting) => self.choose_conspiracies(waiting, answer),
+            Task::Deal => self.deal(),
+            Task::Hands(h) => self.keep_one_hand(h, answer),
             Task::Mulligans { waiting, again } => self.mulligans(waiting, again, answer),
             Task::Opening(o) => self.go_on_opening(o, answer),
             Task::BeginTurn(p) => self.begin_turn(p),
@@ -1428,7 +1445,7 @@ impl Game {
         if let Some(&p) = waiting.first() {
             let taken = self.player(p).mulligans;
             let mut options = vec![Choice::Keep];
-            if taken < self.config.starting_hand {
+            if taken < self.starting_hand(p) {
                 options.push(Choice::Mulligan);
             }
             self.ask(
@@ -1931,6 +1948,44 @@ impl Game {
         }
     }
 
+    /// Two creatures of this player that are not paired yet (rule 702.95c).
+    pub(crate) fn pair(&mut self, a: ObjectId, b: ObjectId, p: PlayerId) {
+        let free = |id: ObjectId| {
+            let c = self.cache.get(&id);
+            c.is_some_and(|c| c.is_creature() && c.controller == p) && self.objects[&id].paired_with.is_none()
+        };
+        if a == b || !free(a) || !free(b) {
+            return;
+        }
+        for (one, other) in [(a, b), (b, a)] {
+            self.objects.get_mut(&one).unwrap().paired_with = Some(other);
+        }
+        self.dirty = true;
+    }
+
+    /// Creatures are not paired any more once one of them is gone, is no
+    /// creature or has another controller (rule 702.95e).
+    fn part_pairs(&mut self) -> bool {
+        let mut over = vec![];
+        for id in &self.battlefield {
+            let Some(other) = self.objects[id].paired_with else {
+                continue;
+            };
+            // What phases out is not seen any more, either (rule 702.26f).
+            let together = match (self.cache.get(id), self.cache.get(&other)) {
+                (Some(a), Some(b)) => a.is_creature() && b.is_creature() && a.controller == b.controller,
+                _ => false,
+            };
+            over.extend((!together).then_some([*id, other]));
+        }
+        for id in over.iter().flatten() {
+            if let Some(o) = self.objects.get_mut(id) {
+                o.paired_with = None;
+            }
+        }
+        !over.is_empty()
+    }
+
     /// Ends effects that last "for as long as" something is true (rule 611.2b).
     fn end_what_is_over(&mut self) -> bool {
         let gone: Vec<bool> = (self.permissions.iter())
@@ -1984,7 +2039,7 @@ impl Game {
         }
         let old = self.cache.clone();
         self.work_out();
-        while self.end_what_is_over() {
+        while self.end_what_is_over() || self.part_pairs() {
             self.work_out();
         }
         self.note_seen();
@@ -2115,6 +2170,7 @@ impl Game {
                 counter_times: BTreeMap::new(),
                 attached_to: None,
                 on_player: None,
+                paired_with: None,
                 protector: None,
                 sick: true,
                 loyalty_used: 0,
@@ -2217,6 +2273,10 @@ impl Game {
                 out.push(None);
                 continue;
             };
+            if self.is_conspiracy(&old) {
+                out.push(Some(m.id)); // They never leave (rule 315.3).
+                continue;
+            }
             let (_, mut lki) = self.last_known(m.id).unwrap();
             self.objects.remove(&m.id);
             if let Some(list) = self.zone_list(old.zone, old.owner) {
@@ -2315,9 +2375,10 @@ impl Game {
             }
             let hidden = |z: Zone| matches!(z, Zone::Library | Zone::Hand | Zone::Outside);
             // A face-down card is shown when it leaves (rule 708.9).
-            let secret = hidden(from) || old.face_down == Some(FaceDown::Exiled);
+            let blank = [FaceDown::Exiled, FaceDown::Agenda].map(Some);
+            let secret = hidden(from) || blank.contains(&old.face_down);
             let shown = match new.map(|id| &self.objects[&id]) {
-                Some(o) if o.face_down == Some(FaceDown::Exiled) => None,
+                Some(o) if blank.contains(&o.face_down) => None,
                 Some(o) if m.to == Zone::Battlefield || o.face_down.is_some() => Some(o.face()),
                 _ => (!(secret && hidden(m.to))).then(|| old.true_face()),
             };
@@ -2360,6 +2421,9 @@ impl Game {
                     part: true,
                 });
                 lki.others.push(id);
+            }
+            if from == Zone::Outside {
+                self.one_more_outside(card, old.owner);
             }
             others.extend(&lki.others);
             lki.became = new;
@@ -2822,7 +2886,7 @@ impl Game {
 
     /// A new hand, before the game begins (rule 103.5).
     pub(crate) fn draw_hand(&mut self, p: PlayerId) {
-        for _ in 0..self.config.starting_hand {
+        for _ in 0..self.starting_hand(p) {
             self.draw_one(p);
         }
     }
@@ -2901,6 +2965,7 @@ impl Game {
     // ---- Ending ----
 
     pub(crate) fn finish(&mut self, result: GameResult) {
+        self.show_agendas(&self.players.iter().map(|p| p.id).collect::<Vec<_>>());
         self.result = Some(result);
         self.pending = None;
         self.snapshot = None;

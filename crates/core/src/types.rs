@@ -155,6 +155,8 @@ impl<'de> Deserialize<'de> for Zones {
 pub enum CardType {
     Artifact,
     Battle,
+    /// Stays in the command zone for the whole game (rule 315).
+    Conspiracy,
     Creature,
     /// Waits outside the game until somebody ventures into it (rule 309).
     Dungeon,
@@ -167,9 +169,10 @@ pub enum CardType {
 }
 
 impl CardType {
-    pub const ALL: [CardType; 10] = [
+    pub const ALL: [CardType; 11] = [
         CardType::Artifact,
         CardType::Battle,
+        CardType::Conspiracy,
         CardType::Creature,
         CardType::Dungeon,
         CardType::Enchantment,

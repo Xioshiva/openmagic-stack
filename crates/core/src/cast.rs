@@ -648,7 +648,7 @@ impl Game {
         };
         let lands = o.play && o.left > 0 && self.active == o.player;
         if lands && self.player(o.player).lands_played < self.land_limit(o.player) {
-            options.extend(o.objects.iter().flat_map(|id| self.as_land(*id, &[])));
+            options.extend(o.objects.iter().flat_map(|id| self.as_land(o.player, *id, &[])));
         }
         if options.is_empty() {
             if o.rest {

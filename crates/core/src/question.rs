@@ -111,6 +111,7 @@ impl Game {
             DecisionKind::Companion => {
                 "Which companion do you show? You can put it into your hand for {3} later.".into()
             }
+            DecisionKind::Conspiracy => "Which conspiracy do you start the game with?".into(),
             DecisionKind::Assist { spell } if matches!(d.options[0], Choice::Number(_)) => {
                 format!("How much mana do you pay for {}?", name(spell))
             }

@@ -41,9 +41,11 @@ pub(crate) struct Piles {
     pub player: PlayerId,
     source: ObjectId,
     piles: [Vec<ObjectId>; 2],
+    #[serde(default)]
+    face_down: FaceDownPiles,
 }
 
-const PILES: [&str; 2] = ["the first pile", "the second pile"];
+pub(crate) const PILES: [&str; 2] = ["the first pile", "the second pile"];
 
 fn targets(ids: &[ObjectId]) -> Vec<Target> {
     ids.iter().copied().map(Target::Object).collect()
@@ -331,7 +333,7 @@ impl Game {
     }
 
     /// See [`Effect::ChoosePile`].
-    pub(crate) fn choose_pile(&mut self, who: &Sel, ctx: &EffectCtx) {
+    pub(crate) fn choose_pile(&mut self, who: &Sel, face_down: FaceDownPiles, ctx: &EffectCtx) {
         let Some(player) = self.look().players(who, ctx).first().copied() else {
             return;
         };
@@ -341,12 +343,18 @@ impl Game {
             player,
             source: ctx.source,
             piles,
+            face_down,
         }));
     }
 
     pub(crate) fn take_pile(&mut self, p: Piles, answer: Option<Choice>) {
         let Some(answer) = answer else {
-            self.show(p.player, &p.piles.concat());
+            let seen = match p.face_down {
+                FaceDownPiles::None => 2,
+                FaceDownPiles::Rest => 1,
+                FaceDownPiles::Both => 0,
+            };
+            self.show(p.player, &p.piles[..seen].concat());
             let kind = DecisionKind::ChoosePile {
                 source: p.source,
                 piles: p.piles.clone(),

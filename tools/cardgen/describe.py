@@ -54,7 +54,7 @@ def keyword(k):
 
 
 ZONE = {"graveyard": "the graveyard", "exile": "exile", "hand": "the hand", "library": "the library", "battlefield": "the battlefield",
-        "stack": "the stack", "command": "the command zone"}
+        "stack": "the stack", "command": "the command zone", "outside": "outside the game"}
 
 
 OUTLAW = {"any_of": [{"subtype": t} for t in ("Assassin", "Mercenary", "Pirate", "Rogue", "Warlock")]}
@@ -88,7 +88,9 @@ def noun(f, one=False):
             pre.append("suspended")
             return
         k, v = only(f)
-        if k == "all":
+        if f == {"is": {"partner_of": "this"}}:
+            post.append("paired with it")
+        elif k == "all":
             for x in v:
                 add(x)
         elif k == "any_of":
@@ -295,6 +297,8 @@ class Say:
             return "the monarch"
         if k == "players_who":
             return f"{self.sel(v[0])} for whom {self.cond(v[1])}"
+        if k == "partner_of":
+            return f"the creature paired with {self.sel(v)}"
         if k == "among":
             return f"each {noun(v['what'])} among {self.sel(v['those'])}"
         if k == "top_cards":
@@ -456,8 +460,11 @@ class Say:
         if isinstance(c, str):
             return {"kicked": "it was kicked", "your_turn": "it is your turn", "was_cast": "it was cast", "done": "that happened",
                     "cast_off_time": "it was cast at a time when a sorcery couldn't have been",
-                    "starting_player": "you are the starting player"}[c]
+                    "starting_player": "you are the starting player",
+                    "pool_used": "no card was left outside the game when it started"}[c]
         k, v = only(c)
+        if k == "first_upkeep":
+            return "it is the first upkeep of " + self.sel(v)
         if k == "at_least" and v in ([{"count_sel": "last"}, 1], [{"count_sel": "picked"}, 1], [{"count_sel": "moved"}, 1]):
             return "that happened"
         if k == "not" and v in [{"at_least": [{"count_sel": x}, 1]} for x in ("last", "picked", "moved")]:
@@ -473,6 +480,10 @@ class Say:
             (n, least), no = v[0]["at_least"], v[1]["not"]
             if isinstance(no, dict) and "at_least" in no and no["at_least"][0] == n and "counters_on" in n:
                 return self.on_it(n["counters_on"], f"{least} to {no['at_least'][1] - 1}")
+        if k == "matches" and v[1] == "paired":
+            return f"{self.sel(v[0])} is paired"
+        if k == "matches" and v == [{"partner_of": "this"}, v[1]]:
+            return f"this is paired with a {noun(v[1])}"
         if k == "matches":
             if v[0] == {"each": "this"}:
                 return "this is still there" + (f" as {noun(v[1])}" if v[1] != "any" else "")
@@ -562,7 +573,7 @@ class Say:
                             "may_stay_tapped": "may stay tapped in the untap step", "loyalty_twice": "can use loyalty abilities twice each turn", "exiled_instead_of_dying": "is exiled if it would go to the graveyard",
                             "cant_activate_but_mana": "can't use activated abilities except mana abilities",
                             "cant_activate": "can't use activated abilities", "cant_activate_with_tap": "can't use activated abilities with {T} in the cost",
-                            "cant_phase_in": "can't phase in", "cant_phase_out": "can't phase out", "exiled_instead_of_leaving": "is exiled if it would leave the battlefield"}.get(v) or say(v))
+                            "cant_phase_in": "can't phase in", "cant_phase_out": "can't phase out", "cant_be_sacrificed": "can't be sacrificed", "exiled_instead_of_leaving": "is exiled if it would leave the battlefield"}.get(v) or say(v))
             elif k == "block_more":
                 out.append(f"can block {v} more")
             elif k == "blocked_only_by":
@@ -677,7 +688,12 @@ class Say:
                 return f"{verb} cards from the top of {self.whose(v.get('who', 'you'))} library until their total mana value is {n} or greater"
             return f"{verb} cards from the top of {self.whose(v.get('who', 'you'))} library until {n} {noun(v['until'])} card is found"
         if k == "choose_pile":
-            return f"{'' if v.get('who', 'you') == 'you' else s(v['who']) + ' '}choose one of the two piles"
+            seen = {"rest": ", without seeing the second one", "both": ", without seeing either"}.get(v.get("face_down"), "")
+            return f"{'' if v.get('who', 'you') == 'you' else s(v['who']) + ' '}choose one of the two piles{seen}"
+        if k == "shuffle_pile":
+            return f"shuffle {s(v)} as a face-down pile"
+        if k == "pair":
+            return f"pair {s(v.get('what', 'this'))} with {s(v['with'])}"
         if k in ("look_at", "reveal"):
             return f"{say(k)} {s(v)}"
         if k == "discard_cards":
@@ -795,7 +811,7 @@ class Say:
             t = f"{s(v.get('what', 'this'))} becomes a copy of {s(v['of'])}{until}"
             return t + (f", except it {self.mods(v['except'])}" if v.get("except") else "")
         if k == "manifest":
-            return f"{'cloak' if v.get('cloak') else 'manifest'} {s(v['what'])}"
+            return f"{'cloak' if v.get('cloak') else 'manifest'} {s(v['what'])}{' tapped' if v.get('tapped') else ''}"
         if k in ("turn_face_up", "turn_face_down"):
             return f"turn {s(v)} {say(k[5:])}"
         if k == "exile_face_down":
@@ -890,6 +906,7 @@ class Say:
             return f"for each kind of counter on {self.sel(v['on'])} (the chosen one): {self.all(v['do'])}"
         if k == "choose":
             t = f"{'' if v.get('who', 'you') == 'you' else s(v['who']) + ' '}choose {offer(v['what'])}"
+            t += ", next to those chosen before" if v.get("adds") else ""
             if v.get("or_more"):
                 return t + (", or several" if v.get("count", 1) == 1 else ", any number")
             return t + (f", {n} different ones" if v.get("count", 1) != 1 else "") + (" at random" if v.get("random") else "")
@@ -997,6 +1014,8 @@ def offer(w):
         return f"a number from {PLAIN.val(v[0])} to {PLAIN.val(v[1])}"
     if k == "name":
         return f"the name of a {noun(v)} card".replace("anything card", "card")
+    if k == "name_of":
+        return f"the name of one of {PLAIN.sel(v)}"
     if k == "counter_kind":
         return f"a kind of counter on {PLAIN.sel(v)}"
     if k == "new_counter_kind":
@@ -1306,6 +1325,10 @@ def player_rule(r):
         t = f"can't cast {noun(v.get('what', 'any')).replace('anything', '')} spells".replace("  ", " ")
         t += f" from {join([ZONE.get(z, z) for z in v['from']], 'or')}" if "from" in v else ""
         return t + (f" beyond {v['limit']} each turn" if "limit" in v else "")
+    if k == "cant_be_made_to":
+        return f"effects of opponents can't make them {join(v, 'or')}"
+    if k == "cant_play":
+        return f"can't play {re.sub('card$', 'land', noun(v))}"
     if k == "cast_as_sorcery":
         return f"can cast {noun(v).replace('anything', '')} spells only when they could cast a sorcery".replace("  ", " ")
     if k == "cant_activate":
@@ -1660,6 +1683,23 @@ def deck_rule(rule):
             "shared_type": lambda: f"each {cards()} in your starting deck shares a card type"}[k]()
 
 
+def beginning(b):
+    out = []
+    if "deck" in b:
+        out.append("you can use this only if " + deck_rule(b["deck"]))
+    if "smaller_deck" in b:
+        out.append(f"your deck needs {b['smaller_deck']} cards less")
+    if "hand" in b:
+        out.append(f"your starting hand has {b['hand']} cards")
+    if "more_hands" in b:
+        out.append("draw another hand before mulligans and keep only one of them")
+    if b.get("starts"):
+        out.append("you take the first turn")
+    if "endless" in b:
+        out.append(f"you have any number of {join(b['endless'], 'and')} cards outside the game")
+    return "; ".join(out)
+
+
 def face(d):
     NOTES[:] = d.get("as_cast", [])
     out = []
@@ -1673,6 +1713,8 @@ def face(d):
         out.append("enchant " + {"any": "player"}.get(d["enchant_player"], d["enchant_player"]))
     if d.get("companion"):
         out.append("companion if " + deck_rule(d["companion"]))
+    if d.get("beginning"):
+        out.append(beginning(d["beginning"]))
     if d.get("cast_if"):
         out.append("can be cast only if " + PLAIN.cond(d["cast_if"]))
     if d.get("additional_costs"):

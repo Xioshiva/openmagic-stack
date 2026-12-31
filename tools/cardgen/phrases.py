@@ -248,6 +248,8 @@ def value(t, c):
         return {m[2].replace(" ", "_") + "_of": gone(m[1], c) or known(m[1], c)}
     if t in ("your life total",):
         return {"life_of": "you"}
+    if t == "the chosen number" and "number" in words.TOPICS:
+        return "chosen_number"
     m = re.fullmatch(r"(?:the )?(?:amount of |total )?life (you|your opponents|you've|an opponent) (gained|lost)" + THIS_TURN, t)
     if m:
         who = "you" if m[1].startswith("you") and "opp" not in m[1] else "opponent"

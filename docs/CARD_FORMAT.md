@@ -43,6 +43,7 @@ it, so 35,000 cards load in about a tenth of a second.
 | `layout`, `faces` | See [Cards with several faces](#cards-with-several-faces) |
 | `enchant`, `enchant_player` | For Auras: a filter, or `"any"` or `"opponent"` for Auras that enchant players. See [Auras on players](#auras-on-players) |
 | `companion` | What the starting deck has to be like. See [Companions](#companions) |
+| `beginning` | What a conspiracy changes about how the game starts. See [Conspiracies](#conspiracies) |
 | `abilities` | See below |
 | `token` | `true` for tokens; effects name them in `create_token` |
 | `melds`, `mana_value` | See [Cards that meld](#cards-that-meld) |
@@ -412,6 +413,7 @@ Targets are chosen before a cost is paid, so the engine only offers those for wh
 | `"basic_land_type"`, `"land_type"` | `{"chosen": "land_type"}` |
 | `{"card_type": ["artifact", "land"]}` | `{"chosen": "card_type"}` |
 | `{"name": FILTER}`: a card with such types | `{"chosen": "name"}` |
+| `{"name_of": SELECTOR}`: the name of one of these | the same |
 | `{"player": SELECTOR}` | `{"chosen": "player"}` (controlled by that player), the selector `"chosen_player"` |
 | `{"number": [VALUE, VALUE]}` | `{"chosen": "number"}` (mana value), the value `"chosen_number"` |
 | `{"word": ["Dawn", "Dusk"]}` | the condition `{"chose": "Dawn"}` |
@@ -422,6 +424,8 @@ Targets are chosen before a cost is paid, so the engine only offers those for wh
 `"or_more": true` lets the player choose `count` of them or more: "the color or colors of your choice". "For each player,
 choose friend or foe" is `{"choose": {"what": {"player": "each_player"}, "count": 0, "or_more": true}}`: those are the
 friends, and `{"players_who": ["each_player", {"are_among": ["whom", "chosen_player"]}]}` asks for them.
+
+`"adds": true` keeps what this chose before: "with a name chosen for this" is about all of its names.
 
 With several players as `who`, everybody chooses, and `{"chosen": ...}` matches what any of them said. In a `for_each` it is
 only what that player said.
@@ -469,7 +473,8 @@ Whoever chooses from hidden cards sees all of them, also those that don't match.
 
 - `{"look_at": SELECTOR}` shows cards to you and `{"reveal": SELECTOR}` to everyone. They are `"last"` then
 - `{"discard_cards": SELECTOR}`: their owners discard these cards
-- `{"choose_pile": {"who": "you"}}`: of the two piles `"last"` and `"rest"`, the chosen one becomes `"last"`
+- `{"choose_pile": {"who": "you"}}`: of the two piles `"last"` and `"rest"`, the chosen one becomes `"last"`. With
+  `"face_down": "rest"` whoever chooses doesn't see the second pile, with `"both"` neither
 - `{"shuffle": SELECTOR}`: these players shuffle their libraries
 - `{"put_into_graveyard": SELECTOR}`, `{"put_on_library": {"what": SELECTOR, "bottom": true, "random": true}}`. With
   `"shuffled": true` the library is shuffled first ("then shuffle and put that card on top"), and `"under": 2` puts it
@@ -555,6 +560,8 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `{"ignores_hexproof": FILTER}`, `"ignores_hexproof_of_opponents"` | Can target these permanents, or opponents, as though they didn't have hexproof |
 | `"no_max_hand_size"`, `{"max_hand_size": VALUE}`, `{"change_hand_size": VALUE}` | |
 | `{"extra_lands": 1}`, `"any_number_of_lands"`, `"cant_play_lands"` | On each of their turns |
+| `{"cant_play": FILTER}` | Lands like this |
+| `{"cant_be_made_to": ["sacrifice", "discard"]}` | Spells and abilities of opponents can't cause them to do it, also not as a choice or a cost |
 | `{"cant_cast": {"what": FILTER, "from": ["graveyard"], "limit": 1}}` | Every part can be left out. With `limit`, not more than that many each turn |
 | `{"spells_gain": {"what": FILTER, "gives": [MODIFICATION], "next": true}}` | Spells like that have it as they are cast. With `next` only the next one |
 | `{"cast_as_sorcery": FILTER}` | Only when they could cast a sorcery |
@@ -681,7 +688,7 @@ something of this kind. A copy of a permanent spell becomes a token.
 leaves), `tapped` (it phases in tapped), and `back` (a filter: phased-out permanents like this phase in at the same time).
 What phased out is `last`, and `{"modify": {"what": "last", "gives": [{"rule": "cant_phase_in"}], "until": ...}}` keeps it
 away. The rule for players `cant_phase_in` keeps everything away, and the restriction `cant_phase_out` keeps a permanent
-here. The keyword is `"phasing"`; the triggers are `{"does": {"what": FILTER, "word": "phases out"}}` and `"phases in"`.
+here. (Another restriction of this kind is `cant_be_sacrificed`, which counts for costs as well.) The keyword is `"phasing"`; the triggers are `{"does": {"what": FILTER, "word": "phases out"}}` and `"phases in"`.
 
 **Exchanges**: `{"exchange_control": [SELECTOR, SELECTOR]}`, of permanents or spells, or `[{"target": 0}]` with both as its
 targets. What changed hands is `last`; that is nothing if the exchange is impossible.
@@ -703,20 +710,45 @@ the format asks for, `min_deck` in the configuration of the game). A player with
 the first hands are drawn. Two filters are made for this: `"has_activated"` (an activated ability) and
 `"repeats_mana_symbol"`.
 
+## Conspiracies
+
+A card with the type `conspiracy` belongs into the sideboard. Before the first hands are drawn, its owner is asked whether to
+start with it in the command zone, where it stays. All of its abilities work there, `as_enters` happens as it is put
+there, and an activated ability needs `"from": "command"`. With the keywords `"hidden_agenda"` and `"double_agenda"` it
+starts face down and has one or two chosen names, `{"chosen": "name"}`, which others see once it is turned face up.
+
+`beginning` holds what it changes about the start of the game; every field can be left out:
+
+| Field | Meaning |
+|---|---|
+| `"deck": RULE` | It can only be used with such a deck, as for [companions](#companions) |
+| `"smaller_deck": 5` | The deck needs so many cards less. Formats look at this |
+| `"hand": 5` | The size of the starting hand |
+| `"more_hands": 1` | Draw another hand as well, and keep only one of them before mulligans |
+| `"starts": true` | Take the first turn |
+| `"endless": ["Forest"]` | There are always more of these cards outside the game |
+
+Two conditions are made for conspiracies: `"pool_used"` (no card but basic lands was left outside the game when it started) and
+`{"first_upkeep": SELECTOR}` (these players together had one upkeep so far). "At the beginning of the first upkeep" has the
+latter as its `while`, with `"each_player"`.
+
 ## Face-down cards
 
 The keywords `morph`, `megamorph` and `disguise` do everything by themselves: casting the card face down for {3}
-and turning it up. Effects: `{"manifest": {"what": SELECTOR, "cloak": false}}` for cards from anywhere,
+and turning it up. Effects: `{"manifest": {"what": SELECTOR, "cloak": false, "tapped": false}}` for cards from anywhere,
 `"manifest_dread"`, `{"turn_face_up": SELECTOR}`, `{"turn_face_down": SELECTOR}` and
 `{"exile_face_down": {"what": SELECTOR, "seen_by": "you", "by_controller": true}}`. Without `seen_by` nobody may look
-at them, with `by_controller` whoever controls the permanent that exiled them may. A player who picks a card that they
-may not look at gets one of those at random (406.4). The trigger `{"turned_face_up": "this"}`, the ability
+at them, with `by_controller` whoever controls the permanent that exiled them may. `{"shuffle_pile": "last"}` mixes such cards so
+that nobody knows which is which. A player who picks a card that they may not look at gets one of those at random (406.4). The trigger `{"turned_face_up": "this"}`, the ability
 `{"as_turned_face_up": [EFFECTS]}` (before anyone can respond) and the filter `"face_down"` belong to them. The filter
 `{"card_type": "creature"}` is about the card itself, whatever it looks like: "if it's a creature card". Players do
 `"manifests dread"` (to the card that went to the graveyard) and `"turns a permanent face up"`, see `does`.
 
 `{"put_onto_battlefield": {"what": SELECTOR, "face_down": [MODIFICATIONS]}}` puts any card there as a 2/2 creature, or as
 what the modifications make of that: `[{"add_type": "artifact"}, {"set_creature_types": ["Cyberman"]}]`.
+
+Soulbond is a keyword as well. `{"pair": {"what": "this", "with": SELECTOR}}` pairs two creatures of yours for as long as
+both remain that, the filter `"paired"` finds them, and `{"partner_of": "this"}` is the other one.
 
 The rule `{"may_look_at": FILTER}` lets players look at face-down cards: `{"rules_for": {"rules": [{"may_look_at":
 "exiled_with_this"}]}}`. Who could look at a card in exile once may go on doing so (406.3), and nobody can play a face-down

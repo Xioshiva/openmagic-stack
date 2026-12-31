@@ -257,9 +257,12 @@ impl Sel {
                 Sel::CardsIn { who, filter, .. } => who.about(like) || filter.about(like),
                 Sel::Among { those, what } => those.about(like) || what.about(like),
                 Sel::TopCards { who, count } => who.about(like) || count.about(like),
-                Sel::ControllerOf(s) | Sel::OwnerOf(s) | Sel::Defending(s) | Sel::AttackedBy(s) | Sel::TargetsOf(s) => {
-                    s.about(like)
-                }
+                Sel::ControllerOf(s)
+                | Sel::OwnerOf(s)
+                | Sel::PartnerOf(s)
+                | Sel::Defending(s)
+                | Sel::AttackedBy(s)
+                | Sel::TargetsOf(s) => s.about(like),
                 Sel::Except(a, b) => a.about(like) || b.about(like),
                 Sel::Together(all) => all.iter().any(|s| s.about(like)),
                 Sel::PlayersWho(s, _) => s.about(like),

@@ -171,6 +171,9 @@ pub enum DecisionKind {
     KeepLegend,
     /// Which card is their companion, or none (rule 103.2b).
     Companion,
+    /// Which conspiracy do you put into the command zone? Asked again until the
+    /// answer is [`Choice::Done`].
+    Conspiracy,
     /// Assist: who may help to pay for the spell, and that player is then asked
     /// for a number: how much generic mana they pay (rule 702.132a).
     Assist {

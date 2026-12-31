@@ -11,6 +11,7 @@ use crate::subtypes::{CREATURE, LAND};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// The latest choices of each kind.
@@ -105,12 +106,22 @@ impl Game {
         who: &Sel,
         what: ChooseWhat,
         (count, or_more): (u32, bool),
-        random: bool,
+        (random, adds): (bool, bool),
         ctx: &EffectCtx,
     ) {
+        if adds {
+            // The rest of the effect knows the earlier ones as well.
+            let before = self.look().choices_for(ctx.pov());
+            for t in &mut self.agenda {
+                match t {
+                    Task::Effects { ctx: c, .. } if c.item == ctx.item => c.chosen = before.clone(),
+                    _ => {}
+                }
+            }
+        }
         let players = self.look().players(who, ctx);
         for (i, p) in players.into_iter().enumerate().rev() {
-            self.one_chooses(p, what.clone(), (count, or_more), (random, i > 0), ctx);
+            self.one_chooses(p, what.clone(), (count, or_more), (random, adds || i > 0), ctx);
         }
     }
 
@@ -149,6 +160,11 @@ impl Game {
                 (Topic::CardType, all.collect())
             }
             ChooseWhat::Name(f) => (Topic::Name, words(&self.db.names_like(f))),
+            ChooseWhat::NameOf(s) => {
+                let these = look.objects(s, ctx).into_iter().filter_map(|id| look.chars(id));
+                let names: BTreeSet<&String> = these.map(|c| &c.name).filter(|n| !n.is_empty()).collect();
+                (Topic::Name, names.into_iter().cloned().map(Choice::Word).collect())
+            }
             ChooseWhat::Player(s) => {
                 let players = look.players(s, ctx).into_iter();
                 (Topic::Player, players.map(Choice::Player).collect())
@@ -274,7 +290,9 @@ impl Game {
         if let Some(a) = self.arrival(c.source) {
             update(&mut a.chosen);
         }
-        if let Some(o) = self.objects.get_mut(&c.source).filter(|o| o.zone == Zone::Battlefield) {
+        let keeps = |o: &Object| o.zone == Zone::Battlefield || self.is_conspiracy(o);
+        let keeps = self.objects.get(&c.source).is_some_and(keeps);
+        if let Some(o) = self.objects.get_mut(&c.source).filter(|_| keeps) {
             match o.becomes.clone() {
                 None => update(&mut o.chosen),
                 Some(copied) => {

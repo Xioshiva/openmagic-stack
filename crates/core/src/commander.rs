@@ -49,6 +49,10 @@ impl Game {
         }
         let card = self.db.card(o.card);
         let inside = |x: &&Object| x.owner == o.owner && !x.token && x.zone != Zone::Outside;
+        // A conspiracy can't be brought into the game (rule 315.3).
+        if card.is(CardType::Conspiracy) {
+            return false;
+        }
         !any || card.color_identity().is_subset(&colors)
             && !self
                 .objects

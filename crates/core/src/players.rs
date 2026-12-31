@@ -107,7 +107,10 @@ impl Game {
         };
         for p in self.players.iter().filter(|p| !p.lost) {
             let emblems = p.command.iter().map(|id| &self.objects[id]);
-            let acts = |o: &&Object| o.is_emblem() || p.status.dungeon.is_some_and(|(id, _)| id == o.id);
+            let acts = |o: &&Object| {
+                let plots = || o.face_down.is_none() && self.is_conspiracy(o);
+                o.is_emblem() || p.status.dungeon.is_some_and(|(id, _)| id == o.id) || plots()
+            };
             emblems.filter(acts).for_each(|o| add(o, None));
         }
         if self.reaches {
@@ -262,6 +265,28 @@ impl Game {
             }
         }
         n
+    }
+
+    /// Whether an opponent's spell or ability tries to make a player do what it can't.
+    pub(crate) fn spared(&self, p: PlayerId, what: Forced) -> bool {
+        self.cause().is_some_and(|c| c.controller != p)
+            && self.any_rule(
+                p,
+                |r| matches!(&r.rule, PlayerRule::CantBeMadeTo(all) if all.contains(&what)),
+            )
+    }
+
+    pub(crate) fn can_sacrifice(&self, p: PlayerId, id: ObjectId) -> bool {
+        let safe = |c: &Arc<Characteristics>| c.restricted(Restriction::CantBeSacrificed);
+        !self.cache.get(&id).is_some_and(safe) && !self.spared(p, Forced::Sacrifice)
+    }
+
+    /// Whether something forbids playing this face of a land.
+    pub(crate) fn land_forbidden(&self, p: PlayerId, id: ObjectId, look: Look) -> bool {
+        self.any_rule(p, |r| match &r.rule {
+            PlayerRule::CantPlay(what) => look.matches(id, what, r.pov()),
+            _ => false,
+        })
     }
 
     /// Whether something forbids casting this, which `look` shows as the spell
@@ -430,6 +455,7 @@ impl Look<'_> {
                 from: from.clone(),
                 limit: *limit,
             },
+            PlayerRule::CantPlay(x) => PlayerRule::CantPlay(f(x)),
             PlayerRule::CastAsSorcery(x) => PlayerRule::CastAsSorcery(f(x)),
             PlayerRule::CantActivate { what, mana, cards } => PlayerRule::CantActivate {
                 what: f(what),

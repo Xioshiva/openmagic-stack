@@ -27,6 +27,8 @@ pub enum FaceDown {
     Cloak,
     /// In exile. It has no characteristics at all.
     Exiled,
+    /// A conspiracy in the command zone, also without any (rule 315.5b).
+    Agenda,
 }
 
 impl FaceDown {
@@ -37,7 +39,7 @@ impl FaceDown {
                 + match self {
                     FaceDown::Morph | FaceDown::Manifest => 0,
                     FaceDown::Disguise | FaceDown::Cloak => 1,
-                    FaceDown::Exiled => 2,
+                    FaceDown::Exiled | FaceDown::Agenda => 2,
                 },
         )
     }
@@ -173,6 +175,13 @@ impl Game {
         let Some(o) = self.objects.get(&id).filter(|o| o.face_down.is_some()) else {
             return;
         };
+        if o.face_down == Some(FaceDown::Agenda) {
+            let card = o.true_face();
+            self.objects.get_mut(&id).unwrap().face_down = None;
+            self.dirty = true;
+            self.refresh();
+            return self.emit(Event::TurnedFaceUp { object: id, card });
+        }
         let card = o.card.on_side(o.side);
         let permanent = self.db.card(card).is_permanent() && self.parts_can_turn_up(o);
         let controller = self.cache[&id].controller;
@@ -235,14 +244,35 @@ impl Game {
     }
 
     /// Puts cards onto the battlefield face down (rules 701.40, 701.58).
-    pub(crate) fn manifest(&mut self, cards: Vec<ObjectId>, controller: PlayerId, how: FaceDown) -> Vec<Target> {
+    pub(crate) fn manifest(
+        &mut self,
+        cards: Vec<ObjectId>,
+        controller: PlayerId,
+        how: FaceDown,
+        tapped: bool,
+    ) -> Vec<Target> {
         let put = |id| Move {
+            tapped,
             controller: Some(controller),
             face_down: Some(how),
             ..Move::new(id, Zone::Battlefield)
         };
         let new = self.move_objects(cards.into_iter().map(put).collect());
         new.into_iter().flatten().map(Target::Object).collect()
+    }
+
+    /// Mixes these face-down cards in exile. The objects stay the same, but
+    /// which card is which of them is new.
+    pub(crate) fn shuffle_pile(&mut self, pile: &[ObjectId]) {
+        let mut cards: Vec<Object> = pile.iter().map(|id| self.objects[id].clone()).collect();
+        self.rng.shuffle(&mut cards);
+        for (id, o) in pile.iter().zip(cards) {
+            if let Some(c) = o.commander {
+                self.commanders[c as usize].object = *id;
+            }
+            self.objects.insert(*id, Object { id: *id, ..o });
+        }
+        self.dirty = true;
     }
 
     /// "Put it onto the battlefield face down." Any card can be, and one with morph

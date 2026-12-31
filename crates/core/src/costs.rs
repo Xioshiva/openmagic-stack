@@ -168,7 +168,9 @@ impl Game {
         match cost {
             Cost::Sacrifice { what, count, power } => {
                 let power = power.as_ref().map(|v| look.value(v, ctx));
-                found(mine(what), count, Use::Gone).map(|c| Candidates { power, ..c })
+                let mut all = mine(what);
+                all.retain(|id| self.can_sacrifice(p, *id));
+                found(all, count, Use::Gone).map(|c| Candidates { power, ..c })
             }
             Cost::Return { what, count } => found(mine(what), count, Use::Gone),
             Cost::TapOthers { what, count, power } => {
@@ -386,7 +388,8 @@ impl Game {
                 Cost::Tap => self.can_tap(source),
                 Cost::Untap => self.can_untap(source),
                 Cost::DiscardThis => o.is_some_and(|o| o.zone == Zone::Hand),
-                Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis | Cost::ThisToBottom => o.is_some(),
+                Cost::SacrificeThis => o.is_some() && self.can_sacrifice(ctx.controller, source),
+                Cost::ExileThis | Cost::ReturnThis | Cost::ThisToBottom => o.is_some(),
                 Cost::PayLife(_) => r.life == 0 || self.life_to_pay(ctx.controller) >= r.life,
                 Cost::Discard { count, .. } => pl.hand.iter().filter(|c| **c != source).count() >= n(count) as usize,
                 Cost::Mill(v) | Cost::ExileTop(v) => pl.library.len() >= n(v) as usize,

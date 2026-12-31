@@ -24,7 +24,7 @@ pub enum DeckRule {
 }
 
 impl Game {
-    fn deck_fits(&self, p: PlayerId, companion: ObjectId, rule: &DeckRule) -> bool {
+    pub(crate) fn deck_fits(&self, p: PlayerId, companion: ObjectId, rule: &DeckRule) -> bool {
         let leaders = self.commanders.iter().filter(|c| c.owner == p).map(|c| c.object);
         let deck: Vec<ObjectId> = self.player(p).library.iter().copied().chain(leaders).collect();
         let look = self.look();
@@ -78,9 +78,6 @@ impl Game {
                 return self.ask(p, DecisionKind::Companion, options, Task::Companions(waiting));
             }
             waiting.remove(0);
-        }
-        for p in self.apnap() {
-            self.draw_hand(p);
         }
     }
 }

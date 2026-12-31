@@ -77,6 +77,7 @@ impl Game {
         self.drop_tasks(p);
         self.dirty = true;
         self.refresh();
+        self.show_agendas(&[p]);
         let owned: Vec<ObjectId> = self.objects.values().filter(|o| o.owner == p).map(|o| o.id).collect();
         // Spells they cast with cards of others go to exile, also unfinished ones.
         let on_stack = |o: &&Object| o.zone == Zone::Stack && o.owner != p && o.controller == p;
@@ -163,7 +164,8 @@ impl Game {
                 players.retain(|q| *q != p);
                 true
             }
-            Task::Companions(waiting) => {
+            Task::Hands(h) => h.player != p,
+            Task::Companions(waiting) | Task::Conspiracies(waiting) => {
                 waiting.retain(|q| *q != p);
                 true
             }

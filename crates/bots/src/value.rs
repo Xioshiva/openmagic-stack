@@ -22,7 +22,7 @@ fn counter_worth(kind: &str) -> f32 {
 fn player_rule(r: &PlayerRule) -> f32 {
     use PlayerRule::*;
     match r {
-        CantPlayLands | CantCast { .. } | CastAsSorcery(_) | CantActivate { .. } | SkipStep(_) => -1.5,
+        CantPlayLands | CantPlay(_) | CantCast { .. } | CastAsSorcery(_) | CantActivate { .. } | SkipStep(_) => -1.5,
         CantGainLife
         | CantWin
         | CantGetCounters
@@ -277,6 +277,7 @@ impl<'a> Eval<'a> {
             Filter::PowerAtMost(n) => c.now.power.is_some_and(|p| p <= self.number(n)),
             Filter::ToughnessAtMost(n) => c.now.toughness.is_some_and(|p| p <= self.number(n)),
             Filter::MoreToughnessThanPower => c.now.toughness > c.now.power,
+            Filter::Paired => c.paired_with.is_some(),
             Filter::AttachedToOwn => {
                 let host = c.attached_to.and_then(|id| self.view.card(id));
                 host.is_some_and(|h| h.now.controller == c.now.controller)
@@ -855,6 +856,14 @@ impl<'a> Eval<'a> {
                 all.extend(self.select(s).into_iter().filter_map(|t| t.player()));
                 players(all)
             }
+            Sel::PartnerOf(s) => {
+                let partner = |c: &&CardView| {
+                    c.paired_with
+                        .and_then(|o| self.view.card(o))
+                        .map(|c| Target::Object(c.id))
+                };
+                self.cards(s).iter().filter_map(partner).collect()
+            }
             Sel::OwnerOf(s) => players(self.cards(s).iter().map(|c| c.owner).collect()),
         }
     }
@@ -1026,7 +1035,7 @@ impl<'a> Eval<'a> {
             Condition::CastOffTime => self.cast.off_time,
             Condition::CastFrom(zone) => self.cast.from == Some(*zone),
             Condition::YourTurn => self.view.active == self.you,
-            Condition::StartingPlayer => false,
+            Condition::StartingPlayer | Condition::FirstUpkeep(_) | Condition::PoolUsed => false,
             Condition::TurnOf(s) => self.select(s).contains(&Target::Player(self.view.active)),
             Condition::During(steps) => steps.contains(&self.view.step),
             Condition::AreAmong(some, all) => {
@@ -1498,7 +1507,7 @@ impl<'a> Eval<'a> {
                 };
                 self.damage(b, a.now.pow().max(0)) + self.damage(a, b.now.pow().max(0))
             }
-            Effect::Encode { .. } => 1.0,
+            Effect::Encode { .. } | Effect::Pair { .. } => 1.0,
             Effect::Unattach(s) => {
                 let host = |c: &CardView| c.attached_to.and_then(|o| self.view.card(o));
                 let loses = |c: &&CardView| host(c).map_or(0.0, |h| self.sign(h.now.controller));

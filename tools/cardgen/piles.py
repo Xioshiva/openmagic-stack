@@ -36,6 +36,7 @@ def tidy(t):
     # "If it's a land card, ... If it's a nonland card, ..."
     t = re.sub(r"\b(If (?:it|that card)(?:'s| is) an? (non)?(\w+) card, [^.\"]+\.) If (?:it|that card)(?:'s| is) an? (non)?\3 card, ",
                lambda m: m[1] + " If that is not so, " if bool(m[2]) != bool(m[4]) else m[0], t)
+    t = t.replace("If you do, shuffle that pile and put it back on top", "Shuffle that pile and put it back on top")
     # "Shuffle your library, then exile the top card."
     t = re.sub(r"\b(shuffle your library, then (?:exile|reveal) the top (?:\w+ )?cards?)(?=$|[.,])", r"\1 of your library", t, flags=re.I)
     t = re.sub(r"\b(shuffle your library, then (?:exile|reveal) cards from the top of) it\b", r"\1 your library", t, flags=re.I)

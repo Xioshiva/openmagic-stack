@@ -61,6 +61,10 @@ pub struct DeckRules {
     pub allowed: Option<Vec<String>>,
     #[serde(default)]
     pub banned: Vec<String>,
+    /// Whether the sideboard can have conspiracies (rule 315). They don't count
+    /// for its size, and some make the deck smaller.
+    #[serde(default)]
+    pub conspiracies: bool,
 }
 fn two() -> usize {
     2
@@ -77,6 +81,7 @@ impl DeckRules {
             min_main: 60,
             max_sideboard: Some(15),
             max_copies: Some(4),
+            conspiracies: false,
             ..Self::open()
         }
     }
@@ -94,6 +99,18 @@ impl DeckRules {
             max_main: Some(100),
             max_sideboard: Some(0),
             max_copies: Some(1),
+            conspiracies: false,
+            ..Self::open()
+        }
+    }
+
+    /// Decks from a draft or from sealed boosters: at least 40 cards, and
+    /// everything else is the sideboard (rules 100.2b, 100.4b).
+    pub fn limited() -> Self {
+        DeckRules {
+            id: "limited".into(),
+            name: "Limited".into(),
+            min_main: 40,
             ..Self::open()
         }
     }
@@ -113,6 +130,7 @@ impl DeckRules {
             max_copies: None,
             allowed: None,
             banned: vec![],
+            conspiracies: true,
         }
     }
 }
@@ -138,8 +156,16 @@ impl Format for DeckRules {
         let mut out = vec![];
         let mut whole = |message: String| out.push(Problem { card: None, message });
         let main = Deck::count(&deck.main) + deck.commanders.len() as u64;
-        let side = Deck::count(&deck.sideboard);
         let read = |name: &String| db.read(db.find(name)?).ok();
+        let is_plot = |name: &String| read(name).is_some_and(|c| c.is(CardType::Conspiracy));
+        let mut side = Deck::count(&deck.sideboard);
+        let mut min_main = self.min_main as u64;
+        for (name, n) in deck.sideboard.iter().filter(|(name, _)| is_plot(name)) {
+            side -= *n as u64;
+            let begins = read(name).and_then(|c| c.beginning.as_ref());
+            let less = begins.map_or(0, |b| b.smaller_deck as u64);
+            min_main = min_main.saturating_sub(less * *n as u64);
+        }
         if self.commander {
             match &deck.commanders[..] {
                 [_] => {}
@@ -157,11 +183,8 @@ impl Format for DeckRules {
         if !self.commander && !deck.commanders.is_empty() && self.max_copies.is_some() {
             whole("this format has no commanders".into());
         }
-        if main < self.min_main as u64 {
-            whole(format!(
-                "the main deck has {main} cards and needs at least {}",
-                self.min_main
-            ));
+        if main < min_main {
+            whole(format!("the main deck has {main} cards and needs at least {min_main}"));
         }
         if let Some(max) = self.max_main.filter(|m| main > *m as u64) {
             whole(format!("the main deck has {main} cards and may have at most {max}"));
@@ -210,6 +233,14 @@ impl Format for DeckRules {
                 card(format!("{name} is a token and cannot be in a deck"));
                 continue;
             }
+            if def.is(CardType::Conspiracy) {
+                if !self.conspiracies {
+                    card(format!("{name} is a conspiracy, which this format does not have"));
+                } else if deck.main.iter().any(|(c, _)| c == name) || deck.commanders.iter().any(|c| c == name) {
+                    card(format!("{name} is a conspiracy and belongs into the sideboard"));
+                }
+                continue;
+            }
             // Two of them were looked at together.
             let alone = self.commander && matches!(&deck.commanders[..], [c] if c == name);
             if alone && !commanders::can_lead(def) {
@@ -238,5 +269,10 @@ impl Format for DeckRules {
 
 /// The formats that ship with the engine.
 pub fn builtin() -> Vec<DeckRules> {
-    vec![DeckRules::sixty_card(), DeckRules::commander(), DeckRules::open()]
+    vec![
+        DeckRules::sixty_card(),
+        DeckRules::commander(),
+        DeckRules::limited(),
+        DeckRules::open(),
+    ]
 }

@@ -39,6 +39,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"devour": {"number": N, "filter": FILTER}}` | As this enters, you may sacrifice any number of these. It gets so many +1/+1 counters for each. |
 | `{"disturb": COST}` | You may cast this card from your graveyard turned over for this cost. |
 | `"doctors_companion"` | A Time Lord Doctor without other creature types can be a second commander besides this. |
+| `"double_agenda"` | Start the game with this face down in the command zone and secretly choose two different card names. You may turn it face up any time and reveal the names. |
 | `{"dredge": N}` | If you would draw a card, you may mill so many cards instead and return this card from your graveyard to your hand. |
 | `{"echo": COST}` | At your upkeep, if this came under your control since your last upkeep began, sacrifice it unless you pay this. |
 | `{"embalm": COST}` | Exile this card from your graveyard: create a token copy of it that is a white Zombie without a mana cost. Only as a sorcery. |
@@ -69,6 +70,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"graft": N}` | This enters with so many +1/+1 counters. Whenever another creature enters, you may move one of them onto it. |
 | `"gravestorm"` | When you cast this spell, copy it for each permanent that was put into a graveyard this turn. You may choose new targets for the copies. |
 | `{"harmonize": COST}` | You may cast this card from your graveyard for its harmonize cost. You may tap a creature to take its power off the generic mana. Then exile the card. |
+| `"hidden_agenda"` | Start the game with this face down in the command zone and secretly choose a card name. You may turn it face up any time and reveal the name. |
 | `{"hideaway": N}` | When this enters, look at that many cards from the top of your library, exile one of them face down, and put the rest on the bottom in a random order. You may look at the exiled card. |
 | `"horsemanship"` | Only creatures with horsemanship can block this. |
 | `{"impending": {"number": N, "cost": COST}}` | You may cast this for its impending cost. Then it enters with this many time counters, loses one at each of your end steps, and is not a creature until all are gone. |
@@ -118,6 +120,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"siege"` | An opponent protects this battle; you and others can attack it. When its last defense counter is removed, exile it, then you may cast it with its other side up without paying its mana cost. |
 | `"skulk"` | Creatures with more power can't block this. |
 | `{"sneak": COST}` | During your declare blockers step, you may cast this for its sneak cost if you also return an unblocked attacker to its owner's hand. A permanent enters tapped and attacking. |
+| `"soulbond"` | When this or another creature enters under your control, you may pair the two if neither is paired. They stay paired as long as you control both. |
 | `{"soulshift": N}` | When this dies, you may return a Spirit card with this mana value or less from your graveyard to your hand. |
 | `{"spectacle": COST}` | You may cast this for its spectacle cost if an opponent lost life this turn. |
 | `{"splice": {"cost": COST, "filter": FILTER}}` | As you cast a matching spell, you may show this card in your hand and pay its splice cost as well. The spell then also does what this card says. |

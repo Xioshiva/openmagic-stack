@@ -190,6 +190,7 @@ impl RuleBot {
                 let e = e.with_source(Some(card));
                 let def = e.db.card(card.secret.unwrap_or(card.card));
                 let (value, when) = match action {
+                    SpecialAction::TurnFaceUp if card.zone == Zone::Command => (1.0, When::Early),
                     SpecialAction::TurnFaceUp => (e.card(def) - e.permanent(card), When::AfterCombat),
                     // It can be cast later for less, so this is only for mana that is left.
                     SpecialAction::Foretell => (0.8, When::AfterCombat),

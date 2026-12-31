@@ -543,6 +543,14 @@ impl Look<'_> {
                 all
             }
             Sel::ChosenPlayer => self.chosen_players(ctx.pov()).into_iter().map(Target::Player).collect(),
+            Sel::PartnerOf(s) => {
+                let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                let there = |id: &ObjectId| self.chars(*id).is_some();
+                of.filter_map(|o| o.paired_with)
+                    .filter(there)
+                    .map(Target::Object)
+                    .collect()
+            }
             Sel::OwnerOf(s) => self
                 .select(s, ctx)
                 .into_iter()
@@ -764,6 +772,8 @@ impl Look<'_> {
             Condition::CastFrom(zone) => ctx.cast.from == Some(*zone),
             Condition::YourTurn => self.g.active == ctx.controller,
             Condition::StartingPlayer => self.g.first == ctx.controller,
+            Condition::FirstUpkeep(s) => self.g.is_first_upkeep(&self.players(s, ctx)),
+            Condition::PoolUsed => self.g.player(ctx.controller).pool_used,
             Condition::TurnOf(s) => self.select(s, ctx).contains(&Target::Player(self.g.active)),
             Condition::During(steps) => steps.contains(&self.g.step),
             Condition::AreAmong(some, all) => {
@@ -1270,7 +1280,8 @@ impl Game {
                 self.let_them_draw(each, ctx.applied);
             }
             Effect::Discard { who, count, random } => {
-                let players = self.amounts(&who, &count, &ctx);
+                let mut players = self.amounts(&who, &count, &ctx);
+                players.retain(|(p, _)| !self.spared(*p, Forced::Discard));
                 if random {
                     let mut all = vec![];
                     for (p, n) in players {
@@ -1316,7 +1327,8 @@ impl Game {
                 count,
                 or_more,
                 random,
-            } => self.choose_something(&who, what, (count, or_more), random, &ctx),
+                adds,
+            } => self.choose_something(&who, what, (count, or_more), (random, adds), &ctx),
             Effect::Enter {
                 tapped,
                 counters,
@@ -1656,7 +1668,7 @@ impl Game {
             Effect::RollDice { who, dice } => self.roll_dice(&who, dice, ctx),
             Effect::Proliferate => self.begin_to_proliferate(ctx.controller),
             Effect::Pick(how) => self.begin_to_pick(how, &ctx),
-            Effect::ChoosePile { who } => self.choose_pile(&who, &ctx),
+            Effect::ChoosePile { who, face_down } => self.choose_pile(&who, face_down, &ctx),
             Effect::LookAt(s) => self.look_at(&s, &ctx),
             Effect::Reveal(s) => self.reveal_all(&s, &ctx),
             Effect::DiscardCards(s) => self.discard_cards(&s, &ctx),
@@ -1719,9 +1731,13 @@ impl Game {
                     }
                 }
                 for id in self.live(&s, &ctx) {
-                    if let Some(o) = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Exile) {
-                        o.face_down = None;
-                        self.dirty = true;
+                    match self.objects.get_mut(&id) {
+                        Some(o) if o.zone == Zone::Exile => {
+                            o.face_down = None;
+                            self.dirty = true;
+                        }
+                        Some(o) if o.zone == Zone::Command => self.turn_face_up(id, 0),
+                        _ => {}
                     }
                 }
             }
@@ -1730,10 +1746,14 @@ impl Game {
                     self.turn_face_down(id);
                 }
             }
-            Effect::Manifest { what, cloak } => {
+            Effect::ShufflePile(s) => {
+                let cards = self.live(&s, &ctx);
+                self.shuffle_pile(&cards);
+            }
+            Effect::Manifest { what, cloak, tapped } => {
                 let how = if cloak { FaceDown::Cloak } else { FaceDown::Manifest };
                 let cards = self.live(&what, &ctx);
-                let new = self.manifest(cards, ctx.controller, how);
+                let new = self.manifest(cards, ctx.controller, how, tapped);
                 self.set_last(new);
             }
             Effect::ManifestDread => self.manifest_dread(ctx.controller),
@@ -1916,7 +1936,8 @@ impl Game {
                     // "A creature" means one of the sacrificing player's.
                     let pov = Pov::new(p, ctx.source);
                     let from = self.controlled_by(p);
-                    let from = from.filter(|id| self.look().matches(*id, &what, pov)).collect();
+                    let from = from.filter(|id| self.look().matches(*id, &what, pov) && self.can_sacrifice(p, *id));
+                    let from = from.collect();
                     let then = PickThen::Sacrifice(Together::default());
                     Pick::new(p, DecisionKind::Sacrifice, from, min, max, then)
                 });
@@ -1928,14 +1949,15 @@ impl Game {
                 let mine: Vec<ObjectId> = self
                     .on_battlefield(&s, &ctx)
                     .into_iter()
-                    .filter(|id| self.cache[id].controller == ctx.controller)
+                    .filter(|id| self.cache[id].controller == ctx.controller && self.can_sacrifice(ctx.controller, *id))
                     .collect();
                 self.sacrifice(ctx.controller, mine.clone());
                 self.set_last(mine.iter().copied().map(Target::Object).collect());
                 self.set_moved(mine);
             }
             Effect::ControllerSacrifices(s) => {
-                let all = self.on_battlefield(&s, &ctx);
+                let mut all = self.on_battlefield(&s, &ctx);
+                all.retain(|id| self.can_sacrifice(self.cache[id].controller, *id));
                 self.begin_batch();
                 for id in &all {
                     let player = self.cache[id].controller;
@@ -2033,6 +2055,12 @@ impl Game {
                     _ => {}
                 };
                 self.changing(&a, |o| (o.attached_to, o.on_player), attach);
+            }
+            Effect::Pair { what, with } => {
+                let (a, b) = (self.on_battlefield(&what, &ctx), self.on_battlefield(&with, &ctx));
+                if let (Some(a), Some(b)) = (a.first(), b.first()) {
+                    self.pair(*a, *b, ctx.controller);
+                }
             }
             Effect::Unattach(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
@@ -2568,7 +2596,8 @@ impl Game {
         self.discard_together(vec![(player, ids)])
     }
 
-    pub(crate) fn discard_together(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>) -> Vec<Target> {
+    pub(crate) fn discard_together(&mut self, mut each: Vec<(PlayerId, Vec<ObjectId>)>) -> Vec<Target> {
+        each.retain(|(p, _)| !self.spared(*p, Forced::Discard));
         let who: Vec<PlayerId> = each.iter().flat_map(|(p, ids)| ids.iter().map(|_| *p)).collect();
         // Madness (rule 702.35a), and cards that an opponent better doesn't touch.
         let by = self.cause().map(|ctx| ctx.controller);
@@ -2877,7 +2906,12 @@ impl Game {
                 .all(|(p, n)| has(p) >= n as usize)
         };
         match first {
-            Some(Effect::Discard { who, count, .. }) => enough(who, count, &|p| self.player(p).hand.len()),
+            Some(Effect::Discard { who, count, .. }) => {
+                enough(who, count, &|p| match self.spared(p, Forced::Discard) {
+                    true => 0,
+                    false => self.player(p).hand.len(),
+                })
+            }
             Some(Effect::Sacrifice {
                 who,
                 what,
@@ -2885,7 +2919,8 @@ impl Game {
                 any_number: false,
             }) => enough(who, count, &|p| {
                 let pov = Pov::new(p, ctx.source);
-                self.controlled_by(p).filter(|id| look.matches(*id, what, pov)).count()
+                let mine = self.controlled_by(p).filter(|id| look.matches(*id, what, pov));
+                mine.filter(|id| self.can_sacrifice(p, *id)).count()
             }),
             // Rules 121.2b and 121.3. An empty library does not matter.
             Some(Effect::Draw { who, count }) => enough(who, count, &|p| self.may_draw(p)),
@@ -3172,7 +3207,7 @@ impl Game {
             }
             PickThen::ManifestDread { cards } => {
                 let rest = cards.into_iter().filter(|c| !picked.contains(c));
-                let new = self.manifest(picked.clone(), p.player, FaceDown::Manifest);
+                let new = self.manifest(picked.clone(), p.player, FaceDown::Manifest, false);
                 let gone = self.move_objects(rest.map(|id| Move::new(id, Zone::Graveyard)).collect());
                 self.set_last(new);
                 self.emit(Event::PlayerDid {

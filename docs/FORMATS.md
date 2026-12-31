@@ -26,9 +26,12 @@ that can lead a deck together: with partner and its variants, a Background or a 
 They count for `min_main` and `max_main`, and all cards must fit their colours.
 Cards that say so can be there in greater numbers than `max_copies`.
 
+`"conspiracies": true` allows conspiracies in the sideboard, where they don't count for its size.
+
 Built in: `sixty_card` (at least 60 cards, sideboard up to 15, up to four copies),
 `commander` (two to six players, 100 cards with the commander, one copy of each, 40
-life) and `open` (any known cards, for tests).
+life), `limited` (at least 40 cards, with everything else in the sideboard, as after a
+draft) and `open` (any known cards, for tests).
 
 `Deck` also reads and writes text lists:
 

@@ -506,12 +506,12 @@ def p_discard_it(m, c, p):
     return [{"discard_cards": "last"}]
 
 
-@fx.rule(PL + r" discards? all (.+? cards?.*)")
+@fx.rule(PL + r" discards? all ((?:.+? )?cards?\b.*)")
 def p_discard_all(m, c, p):
     who = player(m[1], c)
     if not live(c) or c.pool["zone"] != "hand" or who != c.pool["who"]:
         fail("discard", m[0])
-    f = exact_noun(m[2].lower(), "graveyard", c=c)
+    f = exact_noun(m[2].lower().removesuffix(" revealed this way"), "graveyard", c=c)
     c.moved, c.it, c.last = None, "last", "discarded"
     return [{"discard_cards": {"among": {"those": "last", "what": f}}}]
 
@@ -736,6 +736,18 @@ def p_shuffle(m, c, p):
 
 # ---- Two piles ----
 
+def choose_pile(who, c):
+    """Somebody chooses one of the two piles, which is `last` then."""
+    if c.last != "piles":
+        fail("piles", who)
+    who, first = an_opponent(c) if who in ("an opponent", "an opponent's") else (("you" if who in ("you", "your") else c.they or fail("player", who)), [])
+    e = {"who": who} if who != "you" else {}
+    if c.pool.get("face_down"):
+        e["face_down"] = c.pool["face_down"]
+    c.last = "pile"
+    return first + [{"choose_pile": e}]
+
+
 @fx.rule(r"(?:(an opponent|target opponent|that player|you) )?separates? (?:them|those cards|the revealed cards) into two piles")
 def p_piles(m, c, p):
     low = (m[1] or "you").lower()
@@ -751,11 +763,8 @@ def p_piles(m, c, p):
 @fx.rule(r"(?:(an opponent|target opponent|that player|that opponent|you) )?chooses? one of (?:those|the) piles")
 def p_pile(m, c, p):
     low = (m[1] or "you").lower()
-    if c.last != "piles":
-        fail("piles", m[0])
-    who, first = an_opponent(c) if low == "an opponent" else (player(low, c), [])
-    c.last = "pile"
-    return first + [{"choose_pile": {"who": who}}]
+    who = "their" if low not in ("an opponent", "you") and player(low, c) else low
+    return choose_pile(who, c)
 
 
 @fx.rule(r"put (one|that) pile (.+?) and the other (.+)")
@@ -765,7 +774,7 @@ def p_put_piles(m, c, p):
     a, b = DEST.fullmatch(m[2].lower()), DEST.fullmatch(m[3].lower())
     if not a or not b:
         fail("piles", m[0])
-    first = [] if c.last == "pile" else [{"choose_pile": {}}]
+    first = [] if c.last == "pile" else choose_pile("you", c)
     out = first + [goes("last", a, c), goes("rest", b, c)]
     c.moved, c.it, c.last = None, None, "moved"
     c.pool = {**c.pool, "rest": None}

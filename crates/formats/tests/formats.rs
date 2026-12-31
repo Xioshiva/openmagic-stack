@@ -396,3 +396,24 @@ fn a_companion_next_to_a_commander_deck() {
     assert_eq!(with("1 Stranger"), 1, "red");
     assert_eq!(f.config().min_deck, 100);
 }
+
+/// Conspiracies are for limited play and stay out of the deck (rule 315).
+#[test]
+fn conspiracies() {
+    let mut db = CardDb::new();
+    let cards = r#"[
+      {"name": "Plan", "types": ["conspiracy"], "beginning": {"smaller_deck": 5}},
+      {"name": "Forest", "types": ["land"], "supertypes": ["basic"], "subtypes": ["Forest"]}
+    ]"#;
+    for card in serde_json::from_str::<Vec<rules_core::CardDef>>(cards).unwrap() {
+        db.add(card).unwrap();
+    }
+    let wrong = |f: DeckRules, list: &str| f.check(&list.parse().unwrap(), &db).len();
+    let limited = DeckRules::limited;
+    assert_eq!(wrong(limited(), "40 Forest"), 0);
+    assert_eq!(wrong(limited(), "39 Forest"), 1);
+    assert_eq!(wrong(limited(), "30 Forest\nSideboard\n2 Plan"), 0);
+    assert_eq!(wrong(limited(), "29 Forest\nSideboard\n2 Plan"), 1);
+    assert_eq!(wrong(limited(), "40 Forest\n1 Plan"), 1);
+    assert_eq!(wrong(DeckRules::sixty_card(), "60 Forest\nSideboard\n1 Plan"), 1);
+}

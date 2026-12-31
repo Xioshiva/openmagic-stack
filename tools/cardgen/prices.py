@@ -353,4 +353,10 @@ def the_next(t, c, p, before):
     return [{"rules_for": {"rules": [{"change_cost": {**change(e, m, "", c), "next": True}}]}}]
 
 
-SENTENCES += [for_a_while, the_next]
+def of_that_name(t, c, p, before):
+    """ "Spells with the chosen name cost {1} less to cast this turn." """
+    m = re.fullmatch(r"(spells with the chosen name) (cost .+ this turn)", t, re.I)
+    return m and for_a_while(f"{m[1]} players cast {m[2]}", c, p, before)
+
+
+SENTENCES += [for_a_while, the_next, of_that_name]
