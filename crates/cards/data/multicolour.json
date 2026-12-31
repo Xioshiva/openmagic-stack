@@ -1,0 +1,17 @@
+[
+  {"name": "Skyguard Tactician", "cost": "{1}{W}{U}", "types": ["creature"], "subtypes": ["Bird", "Soldier"], "power": 2, "toughness": 2, "keywords": ["flying"],
+   "abilities": [{"static": {"affects": {"all": ["other", {"type": "creature"}, {"controller": "you"}, {"keyword": "flying"}]}, "gives": [{"add_pt": [1, 1]}]}}],
+   "text": "Flying. Your other creatures with flying get +1/+1."},
+  {"name": "Verdict of Ash", "cost": "{B}{R}", "types": ["instant"],
+   "spell": {"targets": [{"what": {"permanent": {"any_of": [{"type": "creature"}, {"type": "planeswalker"}]}}}], "effects": [{"damage": {"amount": 3, "to": {"target": 0}}}, {"discard": {"who": {"controller_of": {"target": 0}}}}]},
+   "text": "3 damage to target creature or planeswalker. Its controller discards a card."},
+  {"name": "Wildroot Raider", "cost": "{R/G}{R/G}", "types": ["creature"], "subtypes": ["Elf", "Warrior"], "power": 2, "toughness": 2,
+   "abilities": [{"static": {"affects": "this", "gives": [{"add_keyword": "haste"}], "if": {"at_least": [{"count": {"all": ["other", {"type": "creature"}, {"controller": "you"}]}}, 1]}}}],
+   "text": "Haste while you control another creature."},
+  {"name": "Sister Oriane, Lifekeeper", "cost": "{1}{G}{W}", "types": ["creature"], "supertypes": ["legendary"], "subtypes": ["Human", "Cleric"], "power": 2, "toughness": 3,
+   "abilities": [{"triggered": {"when": {"gains_life": "you"}, "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1", "count": 1}}]}}}],
+   "text": "Legendary. Whenever you gain life, put a +1/+1 counter on this."},
+  {"name": "Whispers Below the Weir", "cost": "{U}{B}", "types": ["sorcery"],
+   "spell": {"effects": [{"surveil": 2}, {"draw": {"count": 1}}]},
+   "text": "Surveil 2, then draw a card."}
+]
