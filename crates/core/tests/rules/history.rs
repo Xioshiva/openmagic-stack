@@ -348,3 +348,39 @@ fn how_many_attacked() {
     assert_eq!(gains(&mut t, "Times"), 4);
     assert_eq!(gains(&mut t, "Players"), 2);
 }
+
+/// "Return all creature cards in your graveyard that were put there from the
+/// battlefield this turn": not one that was discarded or that died earlier, and
+/// not one that has left the graveyard since (rule 400.7).
+#[test]
+fn put_there_this_turn() {
+    let died = json!({"this_turn": {"moves": {"what": "any", "from": "battlefield", "to": "graveyard"}}});
+    let buried =
+        json!({"cards_in": {"zone": "graveyard", "who": "you", "filter": {"all": [{"type": "creature"}, died]}}});
+    let kill = instant("Kill", &[a_creature()], json!([{"destroy": {"target": 0}}]));
+    let mut t = game(vec![
+        creature("Bear", 2, 2),
+        creature("Wolf", 3, 3),
+        creature("Elk", 4, 4),
+        kill,
+        instant("Drop", &[], json!([{"discard": {}}])),
+        instant("Rise", &[], json!([{"put_onto_battlefield": {"what": buried}}])),
+    ])
+    .field(A, &["Bear", "Wolf"])
+    .hand(A, &["Kill", "Kill", "Drop", "Rise", "Rise", "Elk"])
+    .start();
+    t.cast_and_resolve(A, "Kill", &[t.target("Bear")]);
+    t.go_to_turn(3, Step::PrecombatMain);
+    t.cast_and_resolve(A, "Kill", &[t.target("Wolf")]);
+    t.cast(A, "Drop", &[]);
+    t.resolve();
+    let elk = t
+        .options()
+        .iter()
+        .find(|c| matches!(c, Choice::Object(id) if t.game.name(*id) == "Elk"));
+    let elk = elk.unwrap().clone();
+    t.submit(elk);
+    assert!(t.in_graveyard(A, "Elk"));
+    t.cast_and_resolve(A, "Rise", &[]);
+    assert_eq!(["Bear", "Wolf", "Elk"].map(|n| t.lives(n)), [false, true, false]);
+}

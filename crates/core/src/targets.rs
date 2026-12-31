@@ -153,6 +153,7 @@ impl Sel {
                 Sel::ControllerOf(s) | Sel::OwnerOf(s) | Sel::Defending(s) => s.about(like),
                 Sel::Except(a, b) => a.about(like) || b.about(like),
                 Sel::Together(all) => all.iter().any(|s| s.about(like)),
+                Sel::PlayersWho(s, _) => s.about(like),
                 _ => false,
             }
     }
@@ -163,6 +164,8 @@ impl Value {
         match self {
             Value::Count(f) => f.about(like),
             Value::CountSel(s)
+            | Value::DoneTo(s)
+            | Value::ExcessOn(s)
             | Value::PowerOf(s)
             | Value::ToughnessOf(s)
             | Value::ManaValueOf(s)
@@ -171,10 +174,12 @@ impl Value {
             | Value::PoisonOf(s)
             | Value::ManaSpentOn(s)
             | Value::CountersOn { on: s, .. }
+            | Value::HappenedTo { who: s, .. }
             | Value::Kinds { of: s, .. }
             | Value::Greatest { of: s, .. }
             | Value::Alike { of: s, .. } => s.about(like),
             Value::Plus(v) | Value::Times(v) => v.iter().any(|v| v.about(like)),
+            Value::Half { of, .. } => of.about(like),
             Value::If { then, otherwise, .. } => then.about(like) || otherwise.about(like),
             _ => false,
         }

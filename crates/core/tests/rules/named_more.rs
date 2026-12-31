@@ -2342,7 +2342,6 @@ fn amplify_with_changelings() {
 /// Rules 702.101a, 702.101b: each instance asks for itself. Life that nobody
 /// lost is not gained.
 #[test]
-#[ignore = "engine: extort gains life for opponents who cannot lose any (702.101a)"]
 fn extort_and_players_who_lose_no_life() {
     let shield = enchantment(
         "Shield",

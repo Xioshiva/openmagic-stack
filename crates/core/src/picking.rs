@@ -284,12 +284,6 @@ impl Game {
         };
         // The cards are other objects as soon as they are discarded.
         let each: Vec<_> = self.apnap().into_iter().map(of).collect();
-        let mut new = vec![];
-        for (p, mine) in each {
-            if !mine.is_empty() {
-                new.extend(self.discard(p, mine));
-            }
-        }
-        self.set_last(new);
+        self.discard_and_remember(each);
     }
 }

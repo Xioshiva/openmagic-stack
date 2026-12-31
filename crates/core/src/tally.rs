@@ -91,6 +91,7 @@ impl Look<'_> {
                 .map(String::from)
                 .collect(),
             Quality::Controller => BTreeSet::from([format!("{:?}", c.controller)]),
+            Quality::Owner => self.object(id).map(|o| format!("{:?}", o.owner)).into_iter().collect(),
             Quality::Power => number(c.power),
             Quality::Toughness => number(c.toughness),
             Quality::ManaValue => number(Some(self.mana_value(id) as i32)),

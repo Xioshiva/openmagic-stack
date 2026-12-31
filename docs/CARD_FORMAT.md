@@ -532,7 +532,8 @@ something gets that mark. `{"any_of": [TRIGGER, TRIGGER]}` is one ability with s
 ### What happened this turn
 
 The same patterns ask about the past. `{"happened": TRIGGER}` is how often it happened this turn, `{"total_of": TRIGGER}`
-adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that"` was in such an event.
+adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that"` was in such an event. With `moves` it matches the card in its new
+zone: "that was put there from the battlefield this turn" is `{"this_turn": {"moves": {"what": "any", "from": "battlefield", "to": "graveyard"}}}`.
 `{"objects_of": TRIGGER}` and `{"players_of": TRIGGER}` are how many different ones there were:
 
 - "if a creature died this turn": `{"at_least": [{"happened": {"dies": {"type": "creature"}}}, 1]}`
@@ -541,13 +542,52 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   `{"this_turn": {"deals_damage": {"source": "this", "to": "creature"}}}`
 - "for each creature that attacked this turn": `{"objects_of": {"attacks": {"type": "creature"}}}`
 
+## What an effect did
+
+These selectors and values are for the effects after it, in the same spell or ability:
+
+- `"moved"`: what the latest effect destroyed, exiled, sacrificed, discarded, milled or returned, as it was before, tokens
+  too. "For each creature destroyed this way" is `{"count_sel": {"among": {"those": "moved", "what": {"type": "creature"}}}}`,
+  and `{"controller_of": "that"}` in a `for_each` over it is who controlled it. `{"moved_to": "graveyard"}` leaves out what went
+  elsewhere, such as a creature that was exiled instead of dying
+- `"last"` are the cards in their new zone, so use it to do something with them: "return the exiled cards"
+- `"affected"`: the players and permanents that the latest effect dealt damage to, or that lost or gained life or drew.
+  `{"done_to": SELECTOR}` is how much: "you gain life equal to the life lost this way" is `{"done_to": "affected"}`.
+  `{"excess_on": SELECTOR}` is the excess damage (rule 120.10)
+- `"agreed"`: the players who said yes to the latest `may` or `pay`
+
+```json
+{"effects": [
+  {"lose_life": {"who": "each_opponent", "amount": 3}},
+  {"gain_life": {"amount": {"done_to": "affected"}}}
+]}
+```
+
+Tokens that one `for_each` makes are created at the same time, and what each player discards or sacrifices leaves at the
+same time, after everybody has chosen (rule 101.4).
+
+## Not the same for each player
+
+In the amount of an effect for several players, `"whom"` is the one it is about: "each player loses 1 life for each creature
+they control" is `{"lose_life": {"who": "each_player", "amount": {"count": {"all": [{"type": "creature"}, {"controlled_by": "whom"}]}}}}`.
+
+- `{"players_who": ["each_opponent", CONDITION]}` are those for whom it is true, with `"whom"` in the condition:
+  "each opponent who has three or more poison counters"
+- `{"half": {"of": VALUE, "rounded_up": true}}`: "half their life, rounded up"
+- `{"happened_to": {"what": TRIGGER, "who": "whom"}}` counts what happened this turn to these players: "each opponent who was
+  dealt damage this turn". With `"total": true` it adds up the amounts
+- `{"pick": {"who": "each_player", "from": {"cards_in": {"zone": "hand", "who": "that_player"}}, "up_to": true}}`: everybody
+  chooses, and the next effect moves all of the cards at once ("each player may put a land card from their hand ...")
+
+Nobody can say yes to a `may` that starts with discarding or sacrificing more than there is (rule 608.2d).
+
 ## Building blocks
 
 - **Filters** test one object: `"any"`, `"this"`, `"other"`, `"host"`, `{"type": "creature"}`,
   `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
   `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `{"may_be_cast": "foretell"}` (a foretold card), `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
   `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ..., and with `"another": true` it is one of them itself),
-  `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
+  `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"in_zone": "graveyard"}`, `{"owner": "you"}`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
   combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,

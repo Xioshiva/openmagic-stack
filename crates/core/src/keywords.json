@@ -395,7 +395,7 @@
     "text": "Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain as much.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"casts_spell": {}}, "do": {"effects": [{"pay": {"cost": "{W/B}", "then": [{"lose_life": {"who": "each_opponent", "amount": 1}}, {"gain_life": {"amount": {"count_sel": "each_opponent"}}}]}}]}}}
+        {"triggered": {"when": {"casts_spell": {}}, "do": {"effects": [{"pay": {"cost": "{W/B}", "then": [{"lose_life": {"who": "each_opponent", "amount": 1}}, {"gain_life": {"amount": {"done_to": "affected"}}}]}}]}}}
       ]
     }
   },

@@ -465,7 +465,9 @@ impl Game {
                     };
                     self.move_objects(top.into_iter().map(away).collect());
                 }
-                Cost::PayLife(v) => self.lose_life(p, n(self, v)),
+                Cost::PayLife(v) => {
+                    self.lose_life(p, n(self, v));
+                }
                 Cost::RemoveCounters { kind: None, .. } => {}
                 Cost::RemoveCounters {
                     kind: Some(kind),

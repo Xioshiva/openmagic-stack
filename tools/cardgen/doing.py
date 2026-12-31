@@ -404,6 +404,7 @@ def then(text, c, p, about):
     for own in (False, True):
         n = c.fresh() if own else copy.copy(c)
         n.targets = [] if own else list(c.targets)
+        n.acts = list(c.acts)
         n.has_x = False
         n.spell = False
         for k in ("they", "amount", "instants", "about_spell", "pair", "aims", "aimed"):

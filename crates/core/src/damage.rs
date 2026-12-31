@@ -219,8 +219,40 @@ impl Game {
         open.len() > 1 && (first == 3 || open.iter().any(|c| kind(c) != first))
     }
 
+    /// How much more than lethal damage each permanent is dealt (rule 120.10).
+    fn excess(&self, dealt: &[DamageSpec]) -> Vec<(Target, u32)> {
+        let mut out = vec![];
+        for (id, c) in self.cache.iter() {
+            let to: Vec<_> = dealt.iter().filter(|d| d.target == Target::Object(*id)).collect();
+            if to.is_empty() {
+                continue;
+            }
+            let total: u32 = to.iter().map(|d| d.amount).sum();
+            let deadly = |d: &DamageSpec| self.look().chars(d.source).is_some_and(|c| c.has(&Keyword::Deathtouch));
+            let mut over = vec![];
+            if c.is_creature() {
+                let left = (c.tough() - self.objects[id].damage as i32).max(0) as u32;
+                let lethal = if to.iter().any(|d| deadly(d)) {
+                    left.min(1)
+                } else {
+                    left
+                };
+                over.push(total.saturating_sub(lethal));
+            }
+            if c.is(CardType::Planeswalker) {
+                let loyalty = self.objects[id].counters.get(counters::LOYALTY).copied();
+                over.push(total.saturating_sub(loyalty.unwrap_or(0)));
+            }
+            if let Some(n) = over.into_iter().max().filter(|n| *n > 0) {
+                out.push((Target::Object(*id), n));
+            }
+        }
+        out
+    }
+
     fn finish_damage(&mut self, dealt: Vec<DamageSpec>) {
-        self.set_damaged(dealt.iter().map(|d| d.target).collect());
+        let amounts: Vec<_> = dealt.iter().map(|d| (d.target, d.amount)).collect();
+        self.set_damaged(&amounts, self.excess(&dealt));
         // Results first, for everything, then what they trigger.
         let mut lost = vec![0; dealt.len()];
         for (at, d) in dealt.iter().enumerate() {

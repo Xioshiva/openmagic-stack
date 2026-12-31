@@ -205,7 +205,7 @@ def given(parts, c):
     """Tells the context what `paid` holds."""
     names = [GIVEN[k] for p in parts if isinstance(p, dict) for k in p if k in GIVEN]
     if len(names) == 1:
-        c.last, c.paid, c.gone = names[0], True, "paid"
+        c.last, c.paid, c.gone, c.cost = names[0], True, "paid", names[0]
     if "tap_others" in json.dumps(parts):
         c.tapped = True
 

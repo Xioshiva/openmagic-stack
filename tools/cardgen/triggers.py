@@ -272,7 +272,8 @@ def e_attacks_player(m):
         w["planeswalkers"] = True
     if m[1]:
         return event({"attacks_player": w}, {"it": None, "they": "that_player" if whom != "you" else None, "amount": True}, one_or_more=True)
-    return event({"attacks_player": w}, about(f, they="that_player" if whom != "you" else None))
+    a = about(f, they="that_player" if whom != "you" else None)
+    return event({"attacks_player": w}, {**a, "event_word": "attacks"} if f == "this" else a)
 
 
 @rule(r"(.+?) (blocks|becomes blocked by|blocks or becomes blocked by) (an? .*creature.*|a wall|a .+ or .+)")

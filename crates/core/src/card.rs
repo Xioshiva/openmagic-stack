@@ -559,6 +559,8 @@ pub enum Filter {
     ControlledByPlayer(PlayerId),
     /// Exiled by an effect or a cost of the source (rule 607.2a).
     ExiledWithThis,
+    /// It is in this zone: "a creature card put into a graveyard this way".
+    InZone(Zone),
     /// The Ring-bearer of whoever controls it (rule 701.54e).
     RingBearer,
     /// It is one of these: "when that creature dies".
@@ -661,6 +663,16 @@ pub enum Sel {
     Last,
     /// What the latest damage of this spell or ability was dealt to.
     Damaged,
+    /// What the latest effect that destroyed, sacrificed, discarded or moved
+    /// something moved, as it was before: "for each creature destroyed this
+    /// way, its controller ...". Tokens are among them.
+    Moved,
+    /// Only those that went to this zone.
+    MovedTo(Zone),
+    /// Who or what was dealt damage by the latest effect that dealt damage,
+    /// made players gain or lose life or let them draw; or who gained life,
+    /// lost life or drew cards because of it.
+    Affected,
     /// What was sacrificed, discarded, exiled... to pay the costs.
     Paid,
     /// What the source is attached to.
@@ -710,6 +722,15 @@ pub enum Sel {
     Dug,
     /// Players who searched a library during this spell or ability.
     Searched,
+    /// Players who took the latest `may` or paid for the latest `pay`: "for
+    /// each opponent who does".
+    Agreed,
+    /// Those of these players for whom something is true. In the condition,
+    /// `whom` is the player: "each opponent who controls an artifact".
+    PlayersWho(Box<Sel>, Box<Condition>),
+    /// In an amount for several players or permanents, the one that gets it:
+    /// "each opponent loses life equal to the number of cards in their hand".
+    Whom,
     /// Players that were attacked with creatures this combat.
     AttackedPlayers,
     /// The defending player for each of these attackers.
@@ -728,6 +749,12 @@ pub enum Value {
     /// Permanents that match.
     Count(Filter),
     CountSel(Sel),
+    /// How much damage these were dealt, life they lost or gained or cards they
+    /// drew because of the latest effect that did such a thing.
+    DoneTo(Sel),
+    /// How much of the latest damage to these permanents was excess damage
+    /// (rule 120.10).
+    ExcessOn(Sel),
     PowerOf(Sel),
     ToughnessOf(Sel),
     ManaValueOf(Sel),
@@ -747,6 +774,12 @@ pub enum Value {
     Alike {
         of: Sel,
         what: Quality,
+    },
+    /// Half of a number, rounded down unless it says otherwise.
+    Half {
+        of: Box<Value>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        rounded_up: bool,
     },
     /// The highest number, or 0 if nothing matches.
     Greatest {
@@ -771,6 +804,14 @@ pub enum Value {
     ObjectsOf(Box<Trigger>),
     /// The same for players: "opponents you attacked this turn".
     PlayersOf(Box<Trigger>),
+    /// How often this has happened to these players this turn, or the sum of
+    /// the amounts: "each opponent who lost 3 or more life this turn".
+    HappenedTo {
+        what: Box<Trigger>,
+        who: Sel,
+        #[serde(default, skip_serializing_if = "is_false")]
+        total: bool,
+    },
     /// How often this optional cost was paid.
     TimesPaid(String),
     /// Mana spent to cast it, and the number of different colours in it.
@@ -827,6 +868,7 @@ pub enum Quality {
     Toughness,
     ManaValue,
     Controller,
+    Owner,
     /// Of players.
     Life,
 }

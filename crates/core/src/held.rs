@@ -19,7 +19,8 @@ pub(crate) struct Held {
 impl Game {
     pub(crate) fn exile_until_leaves(&mut self, what: &Sel, ctx: &EffectCtx) {
         if !self.cache.contains_key(&ctx.source) {
-            return self.set_last(vec![]);
+            self.set_last(vec![]);
+            return self.set_moved(vec![]);
         }
         let ids = self.live(what, ctx);
         let from: Vec<Zone> = ids.iter().map(|id| self.objects[id].zone).collect();

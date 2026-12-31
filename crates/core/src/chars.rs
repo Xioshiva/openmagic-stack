@@ -474,6 +474,7 @@ impl<'a> Look<'a> {
             Filter::Marked(word) => c.marks.contains(word),
             Filter::Chosen(topic) => self.matches(id, &self.chosen_filter(*topic, pov), pov),
             Filter::ControlledByPlayer(p) => self.controller(id) == Some(*p),
+            Filter::InZone(z) => o.zone == *z,
             Filter::ExiledWithThis => o.zone == Zone::Exile && o.exiled_by.is_some() && o.exiled_by == pov.source,
             Filter::HasCounters => o.counters.values().any(|n| *n > 0),
             Filter::Goaded => c.is_goaded(),
@@ -504,7 +505,14 @@ impl<'a> Look<'a> {
                 let on = |o: &Object| o.attached_to == Some(id);
                 self.g.objects.get(a).is_some_and(on) && self.matches(*a, f, pov)
             }),
-            Filter::ThisTurn(t) => self.happened(t, pov).any(|a| a.that == Some(id)),
+            Filter::ThisTurn(t) => {
+                // A card that was put into a graveyard is a new object there.
+                let went = matches!(**t, Trigger::Moves { .. });
+                let now = |old: ObjectId| self.g.lki.get(&old).and_then(|l| l.became);
+                self.happened(t, pov)
+                    .filter_map(|a| a.that)
+                    .any(|that| that == id || went && now(that) == Some(id))
+            }
             Filter::All(v) => v.iter().all(|f| self.matches(id, f, pov)),
             Filter::AnyOf(v) => v.iter().any(|f| self.matches(id, f, pov)),
             Filter::Not(f) => !self.matches(id, f, pov),

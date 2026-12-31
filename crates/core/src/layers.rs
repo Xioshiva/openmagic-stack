@@ -127,6 +127,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::HasCounters
         | Filter::FaceDown
         | Filter::ExiledWithThis
+        | Filter::InZone(_)
         | Filter::Goaded
         | Filter::Marked(_)
         | Filter::Commander
@@ -147,7 +148,7 @@ fn quality_reads(q: Quality) -> u8 {
         Quality::Color => about::COLORS,
         Quality::Power | Quality::Toughness => about::POWER,
         Quality::Controller => about::CONTROL,
-        Quality::Name | Quality::ManaValue | Quality::Life => 0,
+        Quality::Name | Quality::ManaValue | Quality::Owner | Quality::Life => 0,
     }
 }
 
@@ -161,6 +162,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::OwnerOf(s) | Sel::Defending(s) => sel_reads(s),
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
         Sel::Together(all) => all.iter().fold(0, |r, s| r | sel_reads(s)),
+        Sel::PlayersWho(s, c) => sel_reads(s) | condition_reads(c),
         // They all look at who controls the source.
         Sel::You | Sel::EachOpponent => about::CONTROL,
         Sel::This
@@ -169,6 +171,9 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::ThatPlayer
         | Sel::Last
         | Sel::Damaged
+        | Sel::Affected
+        | Sel::Moved
+        | Sel::MovedTo(_)
         | Sel::Paid
         | Sel::Host
         | Sel::Giver
@@ -178,6 +183,8 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Rest
         | Sel::Dug
         | Sel::Searched
+        | Sel::Agreed
+        | Sel::Whom
         | Sel::AttackedPlayers
         | Sel::EachPlayer => 0,
     }
@@ -186,9 +193,13 @@ fn sel_reads(s: &Sel) -> u8 {
 fn value_reads(v: &Value) -> u8 {
     match v {
         Value::Count(f) => filter_reads(f),
-        Value::CountSel(s) | Value::ManaValueOf(s) | Value::LifeOf(s) | Value::HandSizeOf(s) | Value::PoisonOf(s) => {
-            sel_reads(s)
-        }
+        Value::CountSel(s)
+        | Value::DoneTo(s)
+        | Value::ExcessOn(s)
+        | Value::ManaValueOf(s)
+        | Value::LifeOf(s)
+        | Value::HandSizeOf(s)
+        | Value::PoisonOf(s) => sel_reads(s),
         Value::Devotion(_) | Value::Happened(_) | Value::TotalOf(_) | Value::ObjectsOf(_) | Value::PlayersOf(_) => {
             about::CONTROL
         }
@@ -196,11 +207,13 @@ fn value_reads(v: &Value) -> u8 {
         | Value::Alike { of, what }
         | Value::Greatest { of, what }
         | Value::Least { of, what } => quality_reads(*what) | sel_reads(of),
+        Value::HappenedTo { who, .. } => about::CONTROL | sel_reads(who),
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),
         Value::ManaSpentOn(s) => sel_reads(s),
         Value::Tally { who, .. } => sel_reads(who),
         Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),
+        Value::Half { of, .. } => value_reads(of),
         Value::If {
             condition,
             then,

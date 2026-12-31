@@ -139,7 +139,7 @@ with what it is if a card does not say it. An action that takes only one thing g
 | `earthbend` (`number`, `what`) | This land of yours also becomes a 0/0 creature with haste and gets so many +1/+1 counters. When it dies or is exiled, it comes back tapped under your control. |
 | `empower_jace` (`number`, `token`) | If you control no Jace planeswalker token, create this one. Then a Jace planeswalker token of yours gets so many loyalty counters. |
 | `endure` (`number`, `token`, `what`: `"this"`) | Its controller puts so many +1/+1 counters on it, or creates this token with that size instead. |
-| `exert` (`what`: `"this"`) | It does not untap in its controller's next untap step. |
+| `exert` (`what`: `"this"`) | It does not untap in your next untap step. |
 | `explore` (`what`: `"this"`) | Its controller reveals the top card of their library. A land goes to their hand. Otherwise, this gets a +1/+1 counter, and the card can go to the graveyard. |
 | `harness` (`what`: `"this"`) | It becomes harnessed. |
 | `learn` | You may discard a card and draw one. If you did not, you may put a Lesson of yours from outside the game into your hand. |

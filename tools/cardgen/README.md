@@ -46,6 +46,11 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `searching.py` | searches that say more than "put it into your hand, then shuffle", and the shuffling after them |
 | `alike.py` | "with the same name as that card", "that share a creature type", "controlled by different players" |
 | `digging.py` | "until you reveal a land card", searches of hand, graveyard and library, "then sacrifices the rest" |
+| `thisway.py` | "destroyed this way", "the life lost this way": what the words before did |
+| `foreach.py` | "for each creature you control, create ...", "for each opponent who doesn't ..." |
+| `theirs.py` | "each player who controls a creature", "half their life", "cards in their hand" for each of several players |
+| `piles.py` | "all creature cards from your graveyard", "that were put there this turn", "discard any number of cards" |
+| `doing.py` | keyword actions as costs, "twice", "repeat this process" |
 | `fighting.py` | who has to, can and can't attack and block |
 | `prices.py` | "costs {1} less", "equip abilities cost ..." |
 | `casting.py` | "you may play that card this turn" |
