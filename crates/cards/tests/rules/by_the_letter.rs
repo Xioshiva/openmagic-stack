@@ -61,7 +61,6 @@ fn one_thing_for_each_colour() {
 
 /// One target, and one more for each time it was kicked (rules 601.2c, 702.33c).
 #[test]
-#[ignore = "card: a kicker that was paid twice adds no targets"]
 fn one_target_more_for_each_kick() {
     let mut t = duel((&[], &["Comet Storm"]), (&["Grizzly Bears", "Memnite"], &[]));
     t.give_priority(A);
@@ -134,7 +133,6 @@ fn an_untapped_mountain() {
 /// Haste for a creature that was put onto the battlefield from a graveyard, but not for one that was cast
 /// from the hand.
 #[test]
-#[ignore = "card: gives haste to every nontoken creature"]
 fn not_from_the_hand() {
     let hand = ["Grizzly Bears", "Reanimate", "Shock"];
     let mut t = duel((&["Chainer, Nightmare Adept"], &hand), (&[], &[]));
@@ -154,7 +152,6 @@ fn not_from_the_hand() {
 
 /// Its controller taps the permanent or you get a Vampire, which is no choice if it is tapped already.
 #[test]
-#[ignore = "card: a permanent that is tapped already can be tapped for it"]
 fn tapped_already() {
     for (tapped_before, answer) in [(false, Choice::Yes), (false, Choice::No), (true, Choice::Yes)] {
         let mut t = duel((&["Charismatic Conqueror"], &[]), (&[], &["Sol Ring"]));
@@ -307,7 +304,6 @@ fn five_colours_less() {
 
 /// An artifact land is played as a land and never cast (rule 305.9), so it can't use the artifact's turn.
 #[test]
-#[ignore = "card: a second land can be played in place of the artifact"]
 fn an_artifact_land_is_a_land() {
     let field = ["Muldrotha, the Gravetide", "Exploration"];
     let buried = [
@@ -605,7 +601,6 @@ fn assassins_get_another_way() {
 
 /// Cast during combat there is no main phase that the new combat phases could follow.
 #[test]
-#[ignore = "card: adds the combat phases outside a main phase too"]
 fn after_which_main_phase() {
     for in_combat in [true, false] {
         let demon = "Hellcarver Demon";

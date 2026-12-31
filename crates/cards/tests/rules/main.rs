@@ -35,6 +35,7 @@ mod jailer;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;
+mod letter_and_spirit;
 mod levels;
 mod meanings;
 mod merged_more;
