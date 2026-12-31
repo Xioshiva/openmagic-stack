@@ -122,7 +122,7 @@ fn danse_macabre() {
         let mut t = s.start_with(seed);
         t.cast(A, "Danse Macabre", &[]);
         t.resolve();
-        assert_eq!(t.asked(), "choose", "{:#?}", t.log);
+        assert_eq!(t.asked(), "pick");
         assert!(!t.lives("Craw Wurm") && !t.lives("Grizzly Bears"));
         let offered = t.options().iter().filter(|c| matches!(c, Choice::Object(_)));
         assert_eq!(offered.count(), 2, "not the Angel");
