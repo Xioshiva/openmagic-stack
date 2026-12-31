@@ -140,7 +140,11 @@ impl Game {
         // This is about the card, even if it is a copy of something else.
         let card = self.db.card(o.card.on_side(o.side));
         if let (true, true, Some(cost)) = (how.is_manifest(), card.is(CardType::Creature), &card.cost) {
-            out.push((cost.clone().into(), turn));
+            let cost = cost.clone().into();
+            // For its morph cost it is the same.
+            if out.iter().all(|(c, _)| *c != cost) {
+                out.push((cost, turn));
+            }
         }
         out
     }

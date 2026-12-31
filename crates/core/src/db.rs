@@ -402,7 +402,9 @@ impl CardDb {
         let mut out = BTreeSet::new();
         for e in self.cards.iter().filter(|e| !e.token) {
             let mut note = |d: &CardDef| {
-                if !d.name.is_empty() && !d.types.is_empty() && could_match(d, f) {
+                // Of a split card only one half can be named (rule 201.4b).
+                let whole = d.name.contains(" // ");
+                if !d.name.is_empty() && !whole && !d.types.is_empty() && could_match(d, f) {
                     out.insert(d.name.clone());
                 }
             };

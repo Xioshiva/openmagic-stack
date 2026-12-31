@@ -111,7 +111,7 @@ def main():
             cards.setdefault(c["card_faces"][0]["name"], c)
     folder = pathlib.Path(sys.argv[2])
     read = lambda f: [json.loads(x) for x in (folder / f).read_text().splitlines()]
-    tokens = {t["id"]: t for t in read("tokens.jsonl")}
+    tokens = {t.get("id", t["name"]): t for t in read("tokens.jsonl")}
     kinds = collections.defaultdict(list)
     for d in read("cards.jsonl"):
         for p in problems(cards[d["name"]], d, tokens):

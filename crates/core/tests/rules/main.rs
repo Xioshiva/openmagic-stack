@@ -74,6 +74,7 @@ mod repeats;
 mod requirements;
 mod results;
 mod rooms;
+mod rooms_more;
 mod sagas;
 mod searching;
 mod secrets;

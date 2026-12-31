@@ -111,7 +111,10 @@ impl Game {
             // Without a name they do not have the same one (rule 201.2a).
             let legend = c.supertypes.contains(&Supertype::Legendary) && !c.name.is_empty();
             if legend && !self.ignores_legend_rule(c.controller, id) {
-                legends.entry((c.controller, c.name.clone())).or_default().push(id);
+                // One name in common is enough (rule 201.2b).
+                for name in c.name.split(" // ") {
+                    legends.entry((c.controller, name.to_string())).or_default().push(id);
+                }
             }
         }
         // Only the newest Role of a player stays on a permanent (rule 704.5y).
@@ -122,13 +125,15 @@ impl Game {
         }
         // Everything happens at once, so which legends stay is asked first.
         let over = self.living().len() <= losers.len() + 1;
-        let mut choose = vec![];
+        let mut choose: Vec<(PlayerId, Vec<ObjectId>)> = vec![];
         for ((p, _), ids) in legends.into_iter().filter(|(_, ids)| ids.len() > 1) {
             if losers.iter().any(|(q, _)| *q == p) {
                 continue;
             }
             match ids.iter().find(|id| self.kept.contains(id)) {
                 Some(keep) => gone.extend(ids.iter().filter(|id| *id != keep)),
+                // Two copies of a Room with both names are asked about once.
+                None if choose.iter().any(|(_, same)| *same == ids) => {}
                 None => choose.push((p, ids)),
             }
         }
@@ -162,16 +167,6 @@ impl Game {
         {
             return None;
         }
-        for (id, n) in cancel {
-            self.remove_counters(id, counters::PLUS_ONE, n);
-            self.remove_counters(id, counters::MINUS_ONE, n);
-        }
-        for id in fallen {
-            self.stop_bestowing(id);
-        }
-        for id in detach {
-            self.objects.get_mut(&id).unwrap().attached_to = None;
-        }
         let destroyed = self.regenerate(destroyed);
         for id in &destroyed {
             self.events.push(Event::Destroyed { object: *id });
@@ -185,6 +180,23 @@ impl Game {
             gone.push(object);
         }
         self.move_objects(gone.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
+        // All of this happens at the same time. What left looks back at how
+        // everything was (rules 603.10a, 704.3), so the rest comes after it.
+        let stays = |id: &ObjectId| self.objects.contains_key(id);
+        cancel.retain(|(id, _)| stays(id));
+        fallen.retain(stays);
+        detach.retain(stays);
+        for (id, n) in cancel {
+            self.remove_counters(id, counters::PLUS_ONE, n);
+            self.remove_counters(id, counters::MINUS_ONE, n);
+        }
+        for id in fallen {
+            self.stop_bestowing(id);
+        }
+        for id in detach {
+            self.objects.get_mut(&id).unwrap().attached_to = None;
+            self.dirty = true;
+        }
         if !losers.is_empty() {
             self.lose(&losers);
         }
