@@ -34,6 +34,8 @@ Some files mix two or more rules on purpose:
 - `crowns.rs`: the monarch, dungeons, the Ring, rad counters, the city's blessing and speed, when players leave,
   creatures change control and abilities are countered. Also random games with all of it
 - `nights.rs`: day and night with copies, lost abilities, face-down cards, extra and skipped turns
+- `named_more.rs`: the keywords of `keywords.json` with countered spells, stolen, copied and returned creatures,
+  lost abilities, several instances, planeswalkers and creatures that are gone
 - `bans.rs`: rules for players, emblems, cards held in exile and extra phases
 - `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
 

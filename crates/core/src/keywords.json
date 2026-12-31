@@ -336,7 +336,7 @@
         {"name": "evoke", "cost": "$cost"}
       ],
       "abilities": [
-        {"triggered": {"when": {"enters": "this"}, "if": {"cast_as": "evoke"}, "do": {"effects": [{"sacrifice_objects": "this"}]}}}
+        {"triggered": {"when": {"enters": "this"}, "if": {"cast_as": "evoke"}, "do": {"effects": [{"controller_sacrifices": "this"}]}}}
       ]
     }
   },

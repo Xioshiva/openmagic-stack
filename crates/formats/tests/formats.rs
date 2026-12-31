@@ -214,6 +214,148 @@ fn two_commanders() {
     assert!(!legal(&["Ann", "Ben", "Cat"]) && !legal(&[]));
 }
 
+/// Rules 702.124 and 903: what else holds for a deck with two commanders.
+#[test]
+fn decks_with_two_commanders() {
+    let mut db = CardDb::new();
+    let mut add = |name: &str, fields: serde_json::Value| {
+        let mut card = serde_json::json!({
+            "name": name, "cost": "{1}", "types": ["creature"], "supertypes": ["legendary"], "power": 1, "toughness": 1
+        });
+        for (k, v) in fields.as_object().unwrap() {
+            card[k] = v.clone();
+        }
+        db.add(serde_json::from_value(card).unwrap()).unwrap();
+    };
+    use serde_json::json;
+    let with = |name: &str| json!([{"partner_with": {"named": name}}]);
+    add("Ann", json!({"cost": "{W}", "keywords": ["partner"]}));
+    add("Ben", json!({"cost": "{U}", "keywords": ["partner"]}));
+    add("Low", json!({"supertypes": [], "keywords": ["partner"]}));
+    add("Dan", json!({"cost": "{W}", "keywords": with("Eve")}));
+    add("Eve", json!({"cost": "{B}", "keywords": with("Dan")}));
+    add(
+        "Ida",
+        json!({"keywords": ["partner", {"partner_with": {"named": "Joe"}}, "choose_a_background"]}),
+    );
+    add("Joe", json!({"keywords": with("Ida")}));
+    add("Kim", json!({"keywords": ["survivors"]}));
+    add("Lee", json!({"keywords": ["character_select"]}));
+    add("Max", json!({"keywords": ["character_select"]}));
+    add(
+        "Past",
+        json!({"types": ["enchantment"], "subtypes": ["Background"], "cost": "{G}"}),
+    );
+    add(
+        "Fame",
+        json!({"types": ["enchantment"], "subtypes": ["Background"], "supertypes": []}),
+    );
+    add("Gus", json!({"cost": "{R}", "keywords": ["choose_a_background"]}));
+    add("Hal", json!({"keywords": ["doctors_companion"]}));
+    add("Pat", json!({"keywords": ["doctors_companion"]}));
+    add("Who", json!({"subtypes": ["Time Lord", "Doctor"]}));
+    add("Vet", json!({"subtypes": ["Doctor"]}));
+    add(
+        "Mel",
+        json!({"types": ["planeswalker"], "loyalty": 3, "keywords": ["can_be_commander", "partner"]}),
+    );
+    add(
+        "Nan",
+        json!({"types": ["planeswalker"], "loyalty": 3, "keywords": ["can_be_commander", "partner"]}),
+    );
+    add(
+        "Rock",
+        json!({"types": ["land"], "supertypes": ["basic"], "cost": null, "colors": []}),
+    );
+    for (name, cost) in [("Sun", "{W}"), ("Sea", "{U}"), ("Both", "{W}{U}"), ("Fire", "{R}")] {
+        add(name, json!({"supertypes": [], "cost": cost}));
+    }
+    let check = |commanders: &[&str], main: &[(&str, u32)]| -> Vec<String> {
+        let deck = Deck {
+            commanders: commanders.iter().map(|n| n.to_string()).collect(),
+            main: main.iter().map(|(n, count)| (n.to_string(), *count)).collect(),
+            ..Deck::default()
+        };
+        let all = DeckRules::commander().check(&deck, &db);
+        all.into_iter().map(|p| p.message).collect()
+    };
+    let fits = |a: &str, b: &str| {
+        let one = check(&[a, b], &[("Rock", 98)]).is_empty();
+        assert_eq!(one, check(&[b, a], &[("Rock", 98)]).is_empty(), "{a} and {b}");
+        one
+    };
+    // Any of its abilities can be used, but both need the same one.
+    for (a, b) in [
+        ("Ann", "Ben"),
+        ("Dan", "Eve"),
+        ("Ida", "Joe"),
+        ("Ida", "Ann"),
+        ("Ida", "Past"),
+        ("Lee", "Max"),
+        ("Hal", "Who"),
+        ("Mel", "Nan"),
+        ("Mel", "Ann"),
+    ] {
+        assert!(fits(a, b), "{a} and {b}");
+    }
+    for (a, b) in [
+        ("Ann", "Low"),
+        ("Ann", "Joe"),
+        ("Kim", "Lee"),
+        ("Gus", "Fame"),
+        ("Gus", "Hal"),
+        ("Hal", "Pat"),
+        ("Hal", "Vet"),
+        ("Hal", "Past"),
+        ("Past", "Past"),
+        ("Ann", "Ann"),
+        ("Who", "Vet"),
+    ] {
+        assert!(!fits(a, b), "{a} and {b}");
+    }
+    // Both count for the 100 cards, for the one copy of each and for the colours.
+    assert!(check(&["Ann", "Ben"], &[("Rock", 95), ("Sun", 1), ("Sea", 1), ("Both", 1)]).is_empty());
+    for (main, problem) in [
+        (
+            vec![("Rock", 99)],
+            "the main deck has 101 cards and may have at most 100",
+        ),
+        (vec![("Rock", 97)], "the main deck has 99 cards and needs at least 100"),
+        (vec![("Rock", 97), ("Ben", 1)], "2 copies of Ben, at most 1 are allowed"),
+        (
+            vec![("Rock", 97), ("Fire", 1)],
+            "Fire has a colour that the commander does not have",
+        ),
+    ] {
+        assert_eq!(check(&["Ann", "Ben"], &main), [problem]);
+    }
+    // One that could have a partner can also lead alone, a Background cannot.
+    assert!(check(&["Ann"], &[("Rock", 98), ("Sun", 1)]).is_empty());
+    assert!(!check(&["Ann"], &[("Rock", 98), ("Sea", 1)]).is_empty());
+    assert!(!check(&["Past"], &[("Rock", 99)]).is_empty());
+}
+
+/// Rule 702.124j: "two legendary cards". Some pairs that name each other are not.
+#[test]
+#[ignore = "engine: two cards with \"partner with\" that are not legendary can lead a deck (702.124j)"]
+fn partners_that_are_not_legendary() {
+    let mut db = CardDb::new();
+    for (name, other) in [("Cub", "Den"), ("Den", "Cub")] {
+        let card = serde_json::json!({"name": name, "cost": "{1}", "types": ["creature"], "power": 1, "toughness": 1,
+                                      "keywords": [{"partner_with": {"named": other}}]});
+        db.add(serde_json::from_value(card).unwrap()).unwrap();
+    }
+    let deck = Deck {
+        commanders: vec!["Cub".into(), "Den".into()],
+        ..Deck::default()
+    };
+    let rules = DeckRules {
+        min_main: 1,
+        ..DeckRules::commander()
+    };
+    assert!(!rules.check(&deck, &db).is_empty());
+}
+
 /// Cards that say how many of them a deck can have.
 #[test]
 fn many_copies() {
