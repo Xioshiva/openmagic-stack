@@ -1066,6 +1066,17 @@ pub enum Ability {
     /// These effects happen after everything else that this spell does, and
     /// may put it somewhere else than into the graveyard: rebound.
     AsResolves(Vec<Effect>),
+    /// This happens as you draw a card, which is `that`. It works on the
+    /// battlefield, and with `{"in": {"zone": "hand", ...}}` for the card itself.
+    AsDrawn {
+        #[serde(default = "any_filter")]
+        what: Filter,
+        /// Only for the first card you draw each turn.
+        #[serde(default, skip_serializing_if = "is_false")]
+        first: bool,
+        #[serde(rename = "do")]
+        effects: Vec<Effect>,
+    },
     /// Matching permanents that would die are exiled instead.
     ExileInsteadOfDying(Filter),
     /// Matching cards and tokens go to exile, or are shuffled into the library,
@@ -1236,6 +1247,8 @@ pub enum PlayerRule {
     CantGetCounters,
     /// No more cards than this each turn.
     DrawLimit(u32),
+    /// "If you would draw a card, ... instead" (rule 614.11).
+    InsteadOfDraw(Arc<InsteadOfDraw>),
     CantSearch,
     /// When they search a library, they only see this many cards from its top.
     SearchesTop(u32),
@@ -1261,6 +1274,31 @@ pub enum PlayerRule {
 }
 
 /// How much more or less spells or abilities cost (rules 118.7, 601.2f).
+/// What happens instead when a player would draw a card. In the effects, it is
+/// `that_player`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InsteadOfDraw {
+    /// "You may".
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub optional: bool,
+    /// "The next time": the rule ends then.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub once: bool,
+    /// Only the first time each turn.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub first: bool,
+    /// "Except the first one you draw in each of your draw steps".
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub except_first_in_draw_step: bool,
+    /// Instead of all of the cards that are drawn at once, if they are so many.
+    /// `amount` is how many they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_least: Option<u32>,
+    #[serde(rename = "do")]
+    pub effects: Vec<Effect>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct CostChange {
@@ -2918,13 +2956,23 @@ impl CardDef {
             Ability::AsEnters(effects)
             | Ability::AsTurnedFaceUp(effects)
             | Ability::AsAttacks(effects)
-            | Ability::AsResolves(effects) => Some(Body {
-                effects: effects.clone(),
-                ..Body::default()
-            }),
+            | Ability::AsDrawn { effects, .. }
+            | Ability::AsResolves(effects) => Some(effects),
             _ => None,
         });
-        for body in entering {
+        let instead = self.abilities.iter().filter_map(|a| match &**a {
+            Ability::RulesFor { rules, .. } => Some(rules.iter()),
+            _ => None,
+        });
+        let instead = instead.flatten().filter_map(|r| match r {
+            PlayerRule::InsteadOfDraw(i) => Some(&i.effects),
+            _ => None,
+        });
+        for effects in entering.chain(instead) {
+            let body = Body {
+                effects: effects.clone(),
+                ..Body::default()
+            };
             body.validate().or_else(bad)?;
         }
         for body in self.spell.iter().chain(ways).chain(abilities) {

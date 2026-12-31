@@ -208,6 +208,12 @@ def amount(what, s, c):
     return {"count_sel": {"cards_in": {"zone": zone, "who": s, "filter": f}}}
 
 
+@rule(r"(?:(your|a) library has " + QUANTITY + r"cards? in it|there are no cards in your library)")
+def c_library(m, c):
+    many = lambda s: {"count_sel": {"cards_in": {"zone": "library", "who": s}}}
+    return players("you" if m[1] != "a" else "a player", c, lambda s: compare(many(s), *quantity(m["q"] or "no")))
+
+
 @rule(PLAYER + r" (?:has|have) (?:(" + N + r") or )?more (life|cards in hand|cards in (?:your|their) graveyard) than (you|each opponent|any opponent|each other player|an opponent|that player)")
 def c_has_more(m, c):
     return players(m["who"], c, lambda s: more(lambda p: amount(m[3], p, c), s, m[4], c, number(m[2]) if m[2] else 1))

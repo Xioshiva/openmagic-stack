@@ -37,6 +37,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"devour": {"number": N, "filter": FILTER}}` | As this enters, you may sacrifice any number of these. It gets so many +1/+1 counters for each. |
 | `{"disturb": COST}` | You may cast this card from your graveyard turned over for this cost. |
 | `"doctors_companion"` | A Time Lord Doctor without other creature types can be a second commander besides this. |
+| `{"dredge": N}` | If you would draw a card, you may mill so many cards instead and return this card from your graveyard to your hand. |
 | `{"echo": COST}` | At your upkeep, if this came under your control since your last upkeep began, sacrifice it unless you pay this. |
 | `{"embalm": COST}` | Exile this card from your graveyard: create a token copy of it that is a white Zombie without a mana cost. Only as a sorcery. |
 | `"enlist"` | As this attacks, you may tap a creature of yours that does not attack and could. If you do, this gets its power until end of turn. |
@@ -73,6 +74,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"mayhem": COST}` | You may cast this card from your graveyard for this cost if you discarded it this turn. |
 | `"melee"` | Whenever this attacks, it gets +1/+1 until end of turn for each opponent that you attacked this combat. |
 | `"mentor"` | Whenever this attacks, put a +1/+1 counter on target attacker with less power. |
+| `{"miracle": COST}` | You may reveal this card as you draw it if it's the first card you've drawn this turn. When you do, you may cast it for its miracle cost. |
 | `{"modular": N}` | This enters with so many +1/+1 counters. When it dies, you may put as many on target artifact creature as it had. |
 | `{"more_than_meets_the_eye": COST}` | You may cast this turned over for this cost. |
 | `"myriad"` | Whenever this attacks, you may create a token copy for each other opponent that attacks them. The tokens are exiled at end of combat. |

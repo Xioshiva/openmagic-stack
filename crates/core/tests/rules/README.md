@@ -46,6 +46,7 @@ Some files mix two or more rules on purpose:
 - `prices_more.rs`: changed costs with hybrid mana, X, extra costs, free spells, convoke, morph, foretell, modes and
   copies, and mana abilities that change the board
 - `later.rs`: spells that are cast in another way or at another time: rebound, madness, suspend, bestow, split second
+- `drawing.rs`: what happens instead of drawing a card, and as one is drawn: dredge, miracle, changed and stolen draws
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test

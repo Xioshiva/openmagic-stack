@@ -92,9 +92,19 @@ impl Symbols {
             Ability::AsTurnedFaceUp(effects)
             | Ability::AsEnters(effects)
             | Ability::AsAttacks(effects)
+            | Ability::AsDrawn { effects, .. }
             | Ability::AsResolves(effects) => self.effects(effects),
+            Ability::RulesFor { rules, .. } => self.rules(rules),
             Ability::In { ability, .. } => self.ability(ability),
             _ => {}
+        }
+    }
+
+    fn rules(&mut self, all: &[PlayerRule]) {
+        for r in all {
+            if let PlayerRule::InsteadOfDraw(i) = r {
+                self.effects(&i.effects);
+            }
         }
     }
 
@@ -134,6 +144,7 @@ impl Symbols {
                 Effect::MayPlay { cost: Some(c), .. } => self.costs(c),
                 Effect::Action(a) => self.effects(a.effects()),
                 Effect::WhenYouDo(b) => self.body(b),
+                Effect::RulesFor { rules, .. } => self.rules(rules),
                 Effect::Later { effects, .. } | Effect::ForEach { effects, .. } | Effect::Repeat { effects, .. } => {
                     self.effects(effects)
                 }

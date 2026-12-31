@@ -286,6 +286,22 @@
     "text": "A Time Lord Doctor without other creature types can be a second commander besides this."
   },
   {
+    "name": "dredge",
+    "takes": ["number"],
+    "text": "If you would draw a card, you may mill so many cards instead and return this card from your graveyard to your hand.",
+    "is": {
+      "abilities": [
+        {"in": {"zone": "graveyard", "ability": {"rules_for": {
+          "rules": [{"instead_of_draw": {"optional": true, "do": [
+            {"mill": {"count": "$number"}},
+            {"return_to_hand": "this"}
+          ]}}],
+          "if": {"at_least": [{"count_sel": {"cards_in": {"zone": "library", "who": "you"}}}, "$number"]}
+        }}}}
+      ]
+    }
+  },
+  {
     "name": "echo",
     "takes": ["cost"],
     "text": "At your upkeep, if this came under your control since your last upkeep began, sacrifice it unless you pay this.",
@@ -636,6 +652,21 @@
     "is": {
       "abilities": [
         {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"put_counters": {"on": {"target": 0}, "kind": "+1/+1"}}, {"does": {"word": "mentors"}}], "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, "attacking", {"not": {"power_at_least": {"power_of": "this"}}}]}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "miracle",
+    "takes": ["cost"],
+    "text": "You may reveal this card as you draw it if it's the first card you've drawn this turn. When you do, you may cast it for its miracle cost.",
+    "is": {
+      "abilities": [
+        {"in": {"zone": "hand", "ability": {"as_drawn": {"what": "this", "first": true, "do": [
+          {"may": {"do": [
+            {"reveal": "this"},
+            {"when_you_do": {"effects": [{"cast": {"what": "this", "cost": "$cost", "by": "miracle"}}]}}
+          ]}}
+        ]}}}}
       ]
     }
   },

@@ -309,6 +309,9 @@ pub struct FloatingEffect {
     pub players: Vec<PlayerId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<PlayerRule>,
+    /// What the effect knows, if its rules do something later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ctx: Option<Arc<EffectCtx>>,
     pub until: Duration,
     /// The turn it began.
     pub since: u32,

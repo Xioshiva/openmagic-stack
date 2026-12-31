@@ -20,6 +20,7 @@ mod costs;
 mod counters;
 mod counting;
 mod crowns;
+mod drawing;
 mod each_of_them;
 mod face_down;
 mod faces;

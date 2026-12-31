@@ -58,6 +58,7 @@ impl Game {
                 format!("Choose for {}{more}.", name(source))
             }
             DecisionKind::WhichNext { source, .. } => format!("Which one is next for {}?", name(source)),
+            DecisionKind::InsteadOfDraw { .. } => "You would draw a card. What do you do instead?".into(),
             DecisionKind::ChoosePile { source, piles, .. } => {
                 let pile = |ids: &Vec<ObjectId>| match ids.len() {
                     0 => "nothing".into(),

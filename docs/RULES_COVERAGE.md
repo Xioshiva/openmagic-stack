@@ -62,6 +62,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   the mana cost of the card as their cost
 - Madness (702.35), split second (702.61), suspend (702.62) with time counters on cards in exile (122.1), rebound (702.88)
   and bestow (702.103)
+- Drawing one card at a time, what happens instead (121.6, 614.11), dredge (702.52), and what can be done with a card as
+  it is drawn, such as miracle (702.94)
 - Vehicles and mounts: crew and saddle with any number of creatures (702.122, 702.171)
 - Sagas (714), also when several chapters come at once
 - Layers 1, 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
@@ -82,7 +84,6 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   the offer to put it into the command zone instead (903.9b)
 - When a pool holds several kinds of mana, the engine picks which one pays generic costs
 - Mana abilities that cost mana can be activated with priority, but not while something is being paid for (605.3a)
-- Several players discarding or sacrificing at once do so one after the other in APNAP order (101.4)
 - Other replacement effects exist only as the ones above, those about how something enters, and exile instead of dying
 - "Choose a card name" offers the names of the cards that this copy of the engine knows
 - A regeneration shield is used before a shield counter; the player is not asked (616.1)
@@ -94,6 +95,6 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 ## Not there yet
 
 - Text changes (layer 3)
-- Replacement of draws (614), abilities that work from the command zone
+- Abilities that work from the command zone
 - Classes, battles and other special layouts (709 to 723)
 - Phasing, teams and limited range of influence (801, 805 to 811)

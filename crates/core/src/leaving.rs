@@ -133,6 +133,7 @@ impl Game {
             Task::Effects { ctx, .. } | Task::ChooseMana { ctx, .. } => ctx.controller != p,
             Task::MayCast(o) => o.player != p,
             Task::Pick(x) => x.player != p,
+            Task::Drawing(x) => x.player != p,
             Task::OneByOne(x) => x.ctx.controller != p,
             Task::Choosing(c) => c.player != p,
             Task::Rolled(r) => r.player != p,

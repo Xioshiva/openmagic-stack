@@ -16,6 +16,7 @@ use crate::counting::Taking;
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
+use crate::drawing::{Drawing, Draws};
 use crate::effects::{EffectCtx, OneByOne, Pick, PickThen, Shield};
 use crate::entering::{Arrival, Entering, Then};
 use crate::event::*;
@@ -99,6 +100,8 @@ pub struct Player {
     pub mulligans: u32,
     pub lost: bool,
     pub(crate) drew_from_empty: bool,
+    #[serde(default)]
+    pub(crate) draws: Draws,
     /// When their last two upkeeps began.
     #[serde(default)]
     pub(crate) upkeeps: [u64; 2],
@@ -278,6 +281,7 @@ pub(crate) enum Task {
     },
     Pick(Pick),
     OneByOne(Box<OneByOne>),
+    Drawing(Drawing),
     Choosing(Choosing),
     Rolled(Rolled),
     Select(Selecting),
@@ -669,6 +673,7 @@ impl Game {
                 command: vec![],
                 outside,
                 lands_played: 0,
+                draws: Draws::default(),
                 mulligans: 0,
                 lost: false,
                 drew_from_empty: false,
@@ -691,7 +696,7 @@ impl Game {
         g.events.push(Event::GameStarted { first });
         for p in g.apnap() {
             g.shuffle(p);
-            g.draw(p, g.config.starting_hand);
+            g.draw_hand(p);
         }
         g.agenda.push(Task::BeginTurn(first));
         g.agenda.push(Task::Mulligans {
@@ -1061,6 +1066,7 @@ impl Game {
             } => self.choose_mana(ctx, options, times, rule, answer),
             Task::Pick(p) => self.pick(p, answer),
             Task::OneByOne(all) => self.do_next(all),
+            Task::Drawing(d) => self.go_on_drawing(d, answer),
             Task::Choosing(c) => self.go_on_choosing(c, answer),
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Select(s) => self.select_some(s, answer),
@@ -1166,7 +1172,7 @@ impl Game {
                 let hand = self.player(p).hand.clone();
                 self.move_objects(hand.into_iter().map(|c| Move::new(c, Zone::Library)).collect());
                 self.shuffle(p);
-                self.draw(p, self.config.starting_hand);
+                self.draw_hand(p);
                 self.players[p.0 as usize].mulligans += 1;
             }
             self.agenda.push(Task::Mulligans {
@@ -1201,6 +1207,7 @@ impl Game {
         self.turn += 1;
         for pl in &mut self.players {
             pl.lands_played = 0;
+            pl.draws = Draws::default();
         }
         let cache = self.cache.clone();
         for (id, o) in self.objects.iter_mut() {
@@ -1235,6 +1242,7 @@ impl Game {
             return;
         }
         self.step = s;
+        self.forget_draws(false);
         self.dirty = true; // Something may depend on the step.
         self.passes = 0;
         self.priority = p;
@@ -1270,7 +1278,9 @@ impl Game {
                 return;
             }
             Step::Draw => {
-                self.draw(p, 1);
+                self.agenda.push(Task::Priority);
+                self.start_drawing(p, 1, vec![]);
+                return;
             }
             Step::PrecombatMain => {
                 // Rule 715.3c.
@@ -2209,22 +2219,11 @@ impl Game {
         self.events.push(Event::Shuffled { player: p });
     }
 
-    /// Draws one card at a time (rule 121.2).
-    /// Gives back how many there were.
-    pub(crate) fn draw(&mut self, p: PlayerId, n: u32) -> u32 {
-        for drawn in 0..n {
-            if !self.can_draw(p) {
-                return drawn;
-            }
-            let Some(&top) = self.player(p).library.last() else {
-                self.players[p.0 as usize].drew_from_empty = true;
-                return drawn;
-            };
-            if let Some(card) = self.move_objects(vec![Move::new(top, Zone::Hand)])[0] {
-                self.emit(Event::Drew { player: p, card });
-            }
+    /// A new hand, before the game begins (rule 103.5).
+    pub(crate) fn draw_hand(&mut self, p: PlayerId) {
+        for _ in 0..self.config.starting_hand {
+            self.draw_one(p);
         }
-        n
     }
 
     /// Gives back how much it was in the end.

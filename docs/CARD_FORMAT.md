@@ -407,10 +407,25 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"no_loss_from_life"`, `"cant_lose"`, `"cant_win"` | The first one: 0 or less life is no reason to lose |
 | `"cant_get_counters"`, `{"draw_limit": 1}`, `"cant_search"` | |
 | `{"searches_top": 4}` | Searches only that many cards of a library |
+| `{"instead_of_draw": {"do": [EFFECTS]}}` | "If you would draw a card, ... instead", see below |
 | `{"skip_step": "untap"}` | `"begin_combat"` stands for the whole combat phase |
 | `{"keeps_mana": ["G"]}` | Unspent mana of these types stays |
 | `{"change_cost": {...}}` | See [What costs more or less](#what-costs-more-or-less) |
 | `{"no_legend_rule": FILTER}`, `{"cant_prevent_damage": FILTER}` | The second one is about damage from matching sources, whoever it is dealt to |
+
+`instead_of_draw` is about one card each time, for `"that_player"`, who chooses if several of these fit. No effects at all
+mean that the draw is skipped. A draw in `do` can be changed by others again, but not by this one. Its other fields:
+
+| Field | Meaning |
+|---|---|
+| `"optional": true` | "You may instead" |
+| `"except_first_in_draw_step": true` | "Except the first one you draw in each of your draw steps" |
+| `"first": true` | "The first time you would draw a card each turn" |
+| `"once": true` | "The next time you would draw a card this turn": for the effect `rules_for` |
+| `"at_least": 2` | "If you would draw two or more cards": all of them at once, and `"that_much"` is how many |
+
+`{"as_drawn": {"first": true, "what": FILTER, "do": [EFFECTS]}}` is an ability for "reveal the first card you draw each
+turn as you draw it". The card is `"that"`. For the card itself it is put into `{"in": {"zone": "hand", ...}}`.
 
 - `{"set_life": {"who": SELECTOR, "to": VALUE}}`, `{"exchange_life": [SELECTOR, SELECTOR]}`
 - `{"skip_turn": SELECTOR}`, `{"skip_step": {"who": SELECTOR, "step": "draw"}}`: the next one

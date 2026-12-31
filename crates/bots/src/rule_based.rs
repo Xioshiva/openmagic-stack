@@ -735,6 +735,14 @@ impl Agent for RuleBot {
                 })
             }
             DecisionKind::WhichNext { .. } => 0,
+            DecisionKind::InsteadOfDraw { instead } => {
+                let worth = |c: &Choice| {
+                    let Choice::Object(o) = c else { return CARD };
+                    let i = options.iter().position(|x| x == c).unwrap_or(0);
+                    e.clone().with_source(view.card(*o)).effects(&instead[i])
+                };
+                best(options, worth)
+            }
             DecisionKind::ChoosePile { source, piles, then } => {
                 let e = e.with_source(view.card(*source));
                 let worth = |pile: &[ObjectId]| pile.iter().map(|o| self.pick_value(&e, *o, then)).sum::<f32>();
