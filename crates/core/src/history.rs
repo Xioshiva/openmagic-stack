@@ -128,11 +128,26 @@ impl Game {
 }
 
 impl Object {
-    /// Whether an ability was used as often as it can be (rule 602.5b).
-    pub(crate) fn used_up(&self, a: &Activated, index: usize) -> bool {
-        let today = self.used_this_turn.iter().filter(|i| **i == index).count() as u32;
-        let most = if a.once_per_turn { Some(1) } else { a.times_per_turn };
-        most.is_some_and(|n| today >= n) || (a.only_once && self.used_up.contains(&index))
+    /// Whether an ability was used as often as it can be (rule 602.5b). Among
+    /// equal ones the first are used first.
+    pub(crate) fn used_up(&self, abilities: &[Arc<Ability>], index: usize) -> bool {
+        let a = &abilities[index];
+        let (each_turn, only_once) = a.limits();
+        let used = |list: &[Arc<Ability>]| list.iter().filter(|b| *b == a).count() as u32;
+        let nth = |per: u32| (used(&abilities[..index]) + 1) * per;
+        each_turn.is_some_and(|n| used(&self.used_this_turn) >= nth(n)) || (only_once && used(&self.used_up) >= nth(1))
+    }
+
+    /// Remembers that an ability was used, if that matters.
+    pub(crate) fn note_use(&mut self, ability: Option<Arc<Ability>>) {
+        let Some(a) = ability else { return };
+        let (each_turn, only_once) = a.limits();
+        if each_turn.is_some() {
+            self.used_this_turn.push(a.clone());
+        }
+        if only_once {
+            self.used_up.push(a);
+        }
     }
 }
 

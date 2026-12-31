@@ -67,7 +67,6 @@ fn a_used_ability_stays_used_for_the_next_controller() {
 /// Rule 602.5c: the limit belongs to one ability. It stays used up when another
 /// ability of the creature goes away, and says nothing about a new one.
 #[test]
-#[ignore = "engine: counts by position, so the use moves on to another ability"]
 fn a_used_ability_among_changing_ones() {
     let mut t = game(vec![
         creature("Monk", 1, 1),
@@ -96,7 +95,6 @@ fn a_used_ability_among_changing_ones() {
 
 /// The same for a triggered ability that triggers only once each turn.
 #[test]
-#[ignore = "engine: counts by position, so the use moves on to another ability"]
 fn a_used_trigger_among_changing_ones() {
     let once = |n: i32| json!({"triggered": {"when": {"casts_spell": {}}, "once_per_turn": true, "do": {"effects": gain(json!(n))}}});
     let mut t = game(vec![

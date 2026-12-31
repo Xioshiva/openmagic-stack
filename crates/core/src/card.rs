@@ -808,6 +808,22 @@ fn battlefield() -> Zone {
     Zone::Battlefield
 }
 
+impl Ability {
+    /// How often it can be used each turn, and whether it works only once.
+    pub(crate) fn limits(&self) -> (Option<u32>, bool) {
+        match self {
+            Ability::Activated(a) if a.once_per_turn => (Some(1), a.only_once),
+            Ability::Activated(a) => (a.times_per_turn, a.only_once),
+            Ability::Triggered(t) => (t.once_per_turn.then_some(1), false),
+            _ => (None, false),
+        }
+    }
+    /// Whether it says how something enters.
+    pub(crate) fn about_entering(&self) -> bool {
+        matches!(self, Ability::EntersWith { .. })
+    }
+}
+
 impl Activated {
     /// Rule 605.1a: no target, could add mana, not a loyalty ability, and
     /// moves no card to or from a library.

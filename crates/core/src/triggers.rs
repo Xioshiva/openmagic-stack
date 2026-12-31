@@ -379,11 +379,11 @@ impl Game {
                 {
                     continue;
                 }
-                if t.once_per_turn && o.is_some_and(|o| o.used_this_turn.contains(&index)) {
-                    continue;
-                }
                 if t.once_per_turn {
-                    used.push((id, index));
+                    if o.is_some_and(|o| o.used_up(abilities, index)) {
+                        continue;
+                    }
+                    used.push((id, a.clone()));
                 }
                 if t.one_or_more {
                     first.push((key, self.waiting.len() + found.len()));
@@ -413,9 +413,9 @@ impl Game {
         for (at, more) in again {
             self.waiting[at].ctx.amount += more as i32;
         }
-        for (id, index) in used {
+        for (id, ability) in used {
             if let Some(o) = self.objects.get_mut(&id) {
-                o.used_this_turn.push(index);
+                o.note_use(Some(ability));
             }
         }
     }
