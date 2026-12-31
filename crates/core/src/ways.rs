@@ -38,6 +38,8 @@ pub(crate) struct Allowed {
     pub tax: u32,
     /// Only this face.
     pub side: Option<u8>,
+    /// Only face down, or only face up.
+    pub face_down: Option<bool>,
     pub name: String,
     pub exile_after: bool,
     pub at_sorcery_speed: bool,
@@ -98,10 +100,7 @@ impl Game {
                 ..Allowed::default()
             }),
             Zone::Graveyard | Zone::Library | Zone::Exile => {
-                out.extend(self.may_play_from(p, id).into_iter().map(|side| Allowed {
-                    side: Some(side),
-                    ..Allowed::default()
-                }));
+                out.extend(self.may_play_from(p, id));
             }
             _ => {}
         }
@@ -109,8 +108,9 @@ impl Game {
     }
 
     /// The faces of this card that permanents of `p` let them play from where
-    /// it is. Each one is looked at by itself (rules 712.8c, 716.3a).
-    fn may_play_from(&self, p: PlayerId, id: ObjectId) -> Vec<u8> {
+    /// it is. Each one is looked at by itself, and so is the face-down spell
+    /// (rules 702.37c, 712.8c, 716.3a).
+    fn may_play_from(&self, p: PlayerId, id: ObjectId) -> Vec<Allowed> {
         let o = &self.objects[&id];
         if o.zone == Zone::Library && self.player(p).library.last() != Some(&id) {
             return vec![];
@@ -127,15 +127,31 @@ impl Game {
         if open.is_empty() {
             return vec![];
         }
-        let mut sides = self.playable_sides(o.card, o.zone);
-        sides.retain(|side| {
+        let allows = |card: CardId| {
             let look = Look {
-                guise: Some((id, o.card.on_side(*side))),
+                guise: Some((id, card)),
                 ..self.look()
             };
             open.iter().any(|(what, pov)| look.matches(id, what, *pov))
-        });
-        sides
+        };
+        let mut sides = self.playable_sides(o.card, o.zone);
+        sides.retain(|side| allows(o.card.on_side(*side)));
+        let mut out: Vec<Allowed> = sides
+            .into_iter()
+            .map(|side| Allowed {
+                side: Some(side),
+                face_down: Some(false),
+                ..Allowed::default()
+            })
+            .collect();
+        let hidden = self.db.card(o.card.front()).cast_face_down();
+        if hidden.is_some_and(|(how, _)| allows(how.card())) {
+            out.push(Allowed {
+                face_down: Some(true),
+                ..Allowed::default()
+            });
+        }
+        out
     }
 
     /// Cards `p` might be able to play from anywhere but the hand.
@@ -196,7 +212,7 @@ impl Game {
                 .as_ref()
                 .is_none_or(|c| self.look().simple_condition(c, pov))
         };
-        for a in allowed {
+        for a in allowed.iter().filter(|a| a.face_down != Some(true)) {
             let sides = a.side.map_or_else(|| self.playable_sides(card, o.zone), |s| vec![s]);
             for side in sides {
                 let face = self.db.card(card.on_side(side));
@@ -234,7 +250,7 @@ impl Game {
             }
         }
         // A 2/2 creature spell without anything else, for {3} (rule 702.37c).
-        let front = |a: &&Allowed| a.side.is_none_or(|s| s == 0);
+        let front = |a: &&Allowed| a.side.is_none_or(|s| s == 0) && a.face_down != Some(false);
         for a in allowed.iter().filter(front).filter(|a| !a.free && a.cost.is_none()) {
             if let Some((how, name)) = self.db.card(card).cast_face_down() {
                 out.push(CastWay {
@@ -420,8 +436,8 @@ impl Game {
             let mut sides = self.playable_sides(o.card, o.zone);
             if o.zone != Zone::Hand {
                 let allowed = self.allowed(p, id);
-                let open = |s: &u8| allowed.iter().any(|a| !a.only_cast && a.side.is_none_or(|x| x == *s));
-                sides.retain(open);
+                let lands = |a: &Allowed| !a.only_cast && a.face_down != Some(true);
+                sides.retain(|s| allowed.iter().any(|a| lands(a) && a.side.is_none_or(|x| x == *s)));
             }
             for side in sides {
                 let face = self.db.card(o.card.on_side(side));

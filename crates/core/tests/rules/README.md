@@ -24,6 +24,9 @@ Some files mix two or more rules on purpose:
 - `paying.rs`: costs and ways to cast that cannot be carried out, or that change the target
 - `memory.rs`: what counts for a turn, when things change controller or abilities
 - `becoming.rs`: permanents that become something else, in combat, attached or entering
+- `shapes.rs`: permanents that become copies for a while
+- `secrets.rs`: face-down cards with copies, layers, combat, commanders and other zones
+- `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
 
 Scenarios R4 and R5 (two effects that change damage) are in `../effects.rs`. Random games with
 everything mixed are in `../engine.rs` and `../commander.rs`. What the engine cannot express
