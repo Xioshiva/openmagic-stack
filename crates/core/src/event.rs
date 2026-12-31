@@ -1,6 +1,6 @@
 //! What happened. Interfaces, sound and logs follow the game through these.
 
-use crate::card::Title;
+use crate::card::{Door, Title};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -215,6 +215,13 @@ pub enum Event {
         player: PlayerId,
         dungeon: ObjectId,
         room: usize,
+    },
+    /// A door of a Room is unlocked, and `whole` if the other one was already.
+    Unlocked {
+        player: PlayerId,
+        object: ObjectId,
+        door: Door,
+        whole: bool,
     },
     DungeonCompleted {
         player: PlayerId,

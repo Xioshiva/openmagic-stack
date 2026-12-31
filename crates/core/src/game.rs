@@ -16,6 +16,7 @@ use crate::counting::Taking;
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
+use crate::doors::DoorTask;
 use crate::drawing::{Drawing, Draws};
 use crate::effects::{EffectCtx, OneByOne, Pick, PickThen, Shield};
 use crate::entering::{Arrival, Entering, Then};
@@ -139,6 +140,10 @@ pub struct Object {
     /// What an effect made it a copy of. Follows from the floating effects.
     pub becomes: Option<Arc<Copied>>,
     pub face_down: Option<FaceDown>,
+    /// What it is while it is face down, if an effect said more than that
+    /// (rule 708.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) looks: Option<Arc<Copied>>,
     /// Players who may look at it, apart from the controller of a permanent.
     pub(crate) seen_by: Vec<PlayerId>,
     /// So may whoever controls the permanent that exiled it (rule 702.75a).
@@ -183,6 +188,9 @@ pub struct Object {
     /// The face that is up: 0 for the card itself, 1 for the first of its
     /// other faces.
     pub side: u8,
+    /// The unlocked doors of a Room: 1 for the left one and 2 for the right one.
+    #[serde(default, skip_serializing_if = "no_doors")]
+    pub doors: u8,
     /// How it was cast, for spells and the permanents they become.
     pub cast: CastInfo,
     /// Index into [`Game::commanders`].
@@ -196,6 +204,10 @@ pub struct Object {
     /// What an emblem says.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+}
+
+fn no_doors(n: &u8) -> bool {
+    *n == 0
 }
 
 impl Object {
@@ -298,6 +310,7 @@ pub(crate) enum Task {
     Rolled(Rolled),
     Select(Selecting),
     Pile(Piles),
+    Door(DoorTask),
     /// Somebody looked at cards.
     Seen,
     Proliferate(Proliferating),
@@ -531,6 +544,8 @@ pub(crate) struct Move {
     /// The face it has there.
     pub side: u8,
     pub face_down: Option<FaceDown>,
+    /// See [`Object::looks`].
+    pub looks: Option<Arc<Copied>>,
     /// Who may look at it in exile.
     pub seen_by: Vec<PlayerId>,
     pub seen_with: bool,
@@ -555,6 +570,7 @@ impl Move {
             copies: None,
             side: 0,
             face_down: None,
+            looks: None,
             seen_by: vec![],
             seen_with: false,
             chosen: None,
@@ -1108,6 +1124,7 @@ impl Game {
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Select(s) => self.select_some(s, answer),
             Task::Pile(p) => self.take_pile(p, answer),
+            Task::Door(t) => self.go_on_with_door(t, answer),
             Task::Seen => {}
             Task::Proliferate(p) => self.proliferate(p, answer),
             Task::Taking(t) => self.take_picked(t, answer),
@@ -1761,6 +1778,7 @@ impl Game {
                 id,
                 card: card.front(),
                 side: card.side(),
+                doors: 0,
                 owner,
                 controller: owner,
                 came: timestamp,
@@ -1768,6 +1786,7 @@ impl Game {
                 copies: None,
                 becomes: None,
                 face_down: None,
+                looks: None,
                 seen_by: vec![],
                 seen_with: false,
                 zone,
@@ -1840,6 +1859,7 @@ impl Game {
         self.begin_batch();
         let mut out = vec![];
         let mut entered: Vec<ObjectId> = vec![];
+        let mut opened = vec![];
         let mut moved: Vec<Event> = vec![];
         let mut plan = moves;
         let mut to_shuffle: BTreeSet<PlayerId> = BTreeSet::new();
@@ -1898,6 +1918,7 @@ impl Game {
                     self.commanders[c as usize].object = id;
                 }
                 o.face_down = m.face_down;
+                o.looks = m.looks;
                 o.seen_by = m.seen_by;
                 o.seen_with = m.seen_with;
                 o.exiled_by = m.by.filter(|_| m.to == Zone::Exile);
@@ -1920,6 +1941,7 @@ impl Game {
                     o.chosen = m.chosen;
                     self.enters_with(id, &entered, &m.counters, m.with.as_ref());
                     entered.push(id);
+                    opened.extend(self.note_doors(id).map(|d| (id, d)));
                     // What was exiled as it was cast or as it entered (rule 607.2).
                     for e in self.exile.clone() {
                         let o = self.objects.get_mut(&e).unwrap();
@@ -1971,6 +1993,11 @@ impl Game {
                 self.collect_entered_counters(id, &now);
             }
             self.events.push(ev);
+        }
+        for (id, door) in opened {
+            if let Some(p) = self.look().controller(id) {
+                self.unlocked(p, id, door);
+            }
         }
         to_shuffle.into_iter().for_each(|p| self.shuffle(p));
         out

@@ -66,6 +66,7 @@ Some files mix two or more rules on purpose:
 - `kept_more.rs`: cards exiled face down with what they lose, commanders, thieves, tokens and players who leave
 - `asking_more.rs`: the questions of `asking.rs` with extra turns, copies, doubled tokens and several players
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
+- `rooms.rs`: Rooms with doors that are unlocked and locked, in every zone, and copies of them
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

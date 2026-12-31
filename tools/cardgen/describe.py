@@ -62,7 +62,8 @@ def noun(f, one=False):
              "token": lambda: main.append("token"), "has_counters": lambda: post.append("with counters"),
              "exiled_with_this": lambda: post.append("exiled with this"),
              "single_target": lambda: post.append("with a single target"),
-             "on_battlefield": lambda: post.append("on the battlefield")}.get(f, lambda: pre.append(f))()
+             "has_locked_door": lambda: post.append("with a locked door"),
+             "on_battlefield": lambda: post.append("on the battlefield")}.get(f, lambda: pre.append(f.replace("_", "-")))()
             return
         if f == OUTLAW:
             main.append("outlaw")
@@ -91,6 +92,8 @@ def noun(f, one=False):
             main.append(v)
         elif k == "supertype":
             pre.append(v)
+        elif k == "card_type":
+            main.append(v + " card itself")
         elif k == "color":
             pre.append(COLOR[v])
         elif k == "not":
@@ -300,6 +303,8 @@ class Say:
             return " times ".join(self.val(x) for x in w)
         if k == "happened":
             return f"how often this turn \"{when(w)}\""
+        if k == "unlocked_doors":
+            return f"the number of unlocked doors of {noun(w)}"
         if k == "objects_of":
             return f"how many permanents were in \"{when(w)}\" this turn"
         if k == "players_of":
@@ -526,7 +531,8 @@ class Say:
                 t for x, t in (("tapped", " tapped"), ("attacking", " attacking"), ("transformed", " with its back up"),
                                ("yours", " under your control")) if v.get(x)) + (
                 " with " + join([f"{val(n)} {kind} counters" for kind, n in v["counters"]], "and") if v.get("counters") else "") + (
-                f" attached to {s(v['attached_to'])}" if v.get("attached_to") else "")
+                f" attached to {s(v['attached_to'])}" if v.get("attached_to") else "") + (
+                (" face down" + (f", where it {self.mods(v['face_down'])}" if v["face_down"] else "")) if "face_down" in v else "")
         if k == "exile_until_leaves":
             return f"exile {s(v)} until this leaves the battlefield"
         if k == "rules_for":
@@ -604,6 +610,9 @@ class Say:
             return f"exile {s(v['what'])} face down" + (f", {s(v['seen_by'])} may look at it" if "seen_by" in v else "")
         if k in ("prepare", "unprepare"):
             return f"{s(v)} becomes {k}d"
+        if k == "change_door":
+            door = f"the {v['door']} door" if "door" in v else "a door"
+            return f"{'lock or unlock' if v['how'] == 'either' else v['how']} {door} of {s(v['what'])}"
         if k == "copy_cards":
             return f"copy the card {s(v['what'])}" + (f", {n} times" if v.get("count", 1) != 1 else "")
         if k == "copy_spell":
@@ -781,6 +790,8 @@ def mana_of(of):
 def spend_on(on):
     if on == "anything_else":
         return "pay for anything else that is not a spell"
+    if on in ("unlock", "turn_face_up"):
+        return {"unlock": "unlock doors", "turn_face_up": "turn permanents face up"}[on]
     k, v = only(on)
     if k == "any_of":
         return join([spend_on(x) for x in v], "or")
@@ -877,6 +888,10 @@ def when(t):
         return f"when {WHO[v.get('who', 'you')]} gets {v.get('kind', '')} counters".replace("  ", " ")
     if k == "gains_title":
         return f"when {WHO[v.get('who', 'you')]} gets {TITLE[v['title']]}".replace("you gets", "you get")
+    if k == "unlocks":
+        what = {"this_door": "this door", "whole_room": "the last locked door of a Room"}[v["what"]]
+        who = WHO[v.get("who", "you")]
+        return f"when {who} unlock{'' if who == 'you' else 's'} {what}"
     if k in ("ring_tempts", "ventures", "completes_dungeon"):
         t = {"ring_tempts": "the Ring tempts {}", "ventures": "{} venture into a dungeon", "completes_dungeon": "{} complete a dungeon"}[k]
         return "when " + t.format(WHO[v])

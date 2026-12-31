@@ -26,6 +26,8 @@ pub enum SpecialAction {
     /// Exile a card from the hand with time counters, to cast it for free when
     /// they are gone (rule 702.62).
     Suspend,
+    /// Pay the cost of a locked door of a Room (rule 709.5e).
+    Unlock(Door),
 }
 
 /// A special action that a player could take.
@@ -62,6 +64,21 @@ impl Game {
                 });
             }
         }
+        let rooms = self.controlled_by(p).filter(|_| self.sorcery_timing(p));
+        for (object, door) in rooms.flat_map(|id| self.doors(id, false).into_iter().map(move |d| (id, d))) {
+            let card = self.objects[&object].true_face().on_side(door.side());
+            let Some(mana) = &self.db.card(card).cost else { continue };
+            out.push(Special {
+                object,
+                action: SpecialAction::Unlock(door),
+                cost: Costs(vec![Cost::Mana(mana.clone())]),
+                then: vec![Effect::ChangeDoor {
+                    what: Sel::This,
+                    how: DoorChange::Unlock,
+                    door: Some(door),
+                }],
+            });
+        }
         for &id in &self.player(p).hand {
             let mana = self.db.card(self.objects[&id].card).cost.as_ref();
             for k in self.look().chars(id).iter().flat_map(|c| &c.keywords) {
@@ -92,7 +109,7 @@ impl Game {
             let bill = Bill {
                 look: self.look(),
                 ctx: &s.ctx(p),
-                what: Purpose::Other,
+                what: Purpose::Action(s.action),
             };
             self.payable(&bill, &s.cost.mana().with_x(least_x(&s.cost.0)), &s.cost.0, &[])
         };
@@ -111,7 +128,7 @@ impl Game {
             otherwise: vec![],
             save: None,
         };
-        let pay = Casting::payment(ctx, &s.cost, paying).agreed();
+        let pay = Casting::payment(ctx, &s.cost, paying).agreed().for_action(s.action);
         self.agenda.push(Task::Cast(Box::new(pay)));
     }
 }

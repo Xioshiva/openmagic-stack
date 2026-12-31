@@ -125,6 +125,9 @@ pub enum Layout {
     /// A split card whose second half is only cast from the graveyard, and
     /// exiled afterwards (rule 702.127).
     Aftermath,
+    /// A split card that is a permanent: only the doors that are unlocked have
+    /// their name, cost and abilities on the battlefield (rule 709.5).
+    Room,
     /// A permanent with an Adventure as its face (rule 715).
     Adventure,
     /// A permanent with a spell of which copies can be cast (rule 723).
@@ -135,6 +138,33 @@ pub enum Layout {
     Flip,
     /// The face has the other cost, colour, power and toughness (rule 718).
     Prototype,
+}
+
+/// One half of a Room (rule 709.5j).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Door {
+    Left,
+    Right,
+}
+
+/// What [`Trigger::Unlocks`] waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unlocked {
+    /// The door that has this ability. It is `door` once the card is read.
+    ThisDoor,
+    Door(Door),
+    /// Any Room of which both doors are unlocked now.
+    WholeRoom,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DoorChange {
+    Unlock,
+    Lock,
+    Either,
 }
 
 /// A room of a dungeon. What it does triggers when the player gets there.
@@ -558,6 +588,11 @@ pub enum Filter {
     /// Something that matches is attached to it, such as an Equipment.
     HasAttached(Box<Filter>),
     FaceDown,
+    /// What the card itself is, also while it is face down: "if it's a
+    /// creature card".
+    CardType(CardType),
+    /// A Room with a door that is locked.
+    HasLockedDoor,
     /// Marked with this word by [`Modification::Mark`], such as "saddled".
     Marked(String),
     /// It has what was chosen with [`Effect::Choose`]: "creatures of the chosen
@@ -853,6 +888,8 @@ pub enum Value {
     CastThisGame(Option<String>),
     /// The life total that players start the game with.
     StartingLife,
+    /// Unlocked doors of permanents like this (rule 709.5j).
+    UnlockedDoors(Box<Filter>),
     /// Creatures in the party of these players (rule 700.8).
     Party(Sel),
     /// The total power of the creatures that were declared as attackers this
@@ -1688,6 +1725,10 @@ pub enum SpendOn {
     Ability(Filter),
     /// For whatever is neither a spell nor an ability, such as ward.
     AnythingElse,
+    /// To unlock doors (rule 709.5e).
+    Unlock,
+    /// To turn permanents face up.
+    TurnFaceUp,
     AnyOf(Vec<SpendOn>),
 }
 
@@ -1906,6 +1947,12 @@ pub enum Trigger {
     /// Ventures into a dungeon.
     Ventures(Who),
     CompletesDungeon(Who),
+    /// Unlocks a door of a Room (rules 709.5h, 709.5i). `that` is the Room.
+    Unlocks {
+        #[serde(default = "yes_you")]
+        who: Who,
+        what: Unlocked,
+    },
     /// The Ring tempts this player. `that` is the Ring-bearer.
     RingTempts(Who),
     /// Day becomes night or night becomes day.
@@ -2499,6 +2546,10 @@ pub enum Effect {
         /// stays where it is (rule 303.4g).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         attached_to: Option<Sel>,
+        /// Face down, whatever card it is, as a 2/2 creature that is changed like
+        /// this: "They're 2/2 Cyberman artifact creatures" (rule 708.2).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        face_down: Option<Vec<Modification>>,
     },
     /// Turns double-faced permanents over, or flips a flip card.
     Transform(Sel),
@@ -2661,6 +2712,14 @@ pub enum Effect {
     /// These permanents become prepared, if they have a spell for it (rule 723.3a).
     Prepare(Sel),
     Unprepare(Sel),
+    /// Unlocks or locks a door of each of these Rooms (rules 709.5f, 709.5g).
+    ChangeDoor {
+        what: Sel,
+        how: DoorChange,
+        /// Which one it is. Otherwise you choose.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        door: Option<Door>,
+    },
     /// Copies a spell or ability on the stack (rule 707.10).
     CopySpell {
         /// Who gets the copies and chooses their new targets.
@@ -3089,7 +3148,10 @@ impl CardDef {
     /// Checks mistakes that the JSON shape alone does not catch.
     pub fn validate(&self) -> Result<(), String> {
         let bad = |m: &str| Err(format!("{}: {m}", self.key()));
-        let halves = matches!(self.layout, Layout::Split | Layout::Fuse | Layout::Aftermath);
+        let halves = matches!(
+            self.layout,
+            Layout::Split | Layout::Fuse | Layout::Aftermath | Layout::Room
+        );
         let faces = match self.layout {
             Layout::Normal => 0,
             _ if halves => 2,
@@ -3110,6 +3172,10 @@ impl CardDef {
             }
         } else {
             self.validate_face()?;
+        }
+        let shared = |f: &CardDef| (f.types.clone(), f.subtypes.clone(), f.supertypes.clone());
+        if self.layout == Layout::Room && shared(&self.faces[0]) != shared(&self.faces[1]) {
+            return bad("the doors of a Room have the same types");
         }
         match self.layout {
             Layout::Prototype => Ok(()), // Takes the rest from the card.
@@ -3305,6 +3371,9 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
             Effect::Modify { gives, .. }
             | Effect::BecomeCopy { except: gives, .. }
             | Effect::CreateToken { except: gives, .. }
+            | Effect::PutOntoBattlefield {
+                face_down: Some(gives), ..
+            }
             | Effect::CreateCopy { except: gives, .. } => {
                 for g in gives.iter() {
                     let Modification::AddAbility(a) = g else { continue };

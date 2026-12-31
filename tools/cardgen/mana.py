@@ -46,7 +46,13 @@ def ability(t, c):
 def spend_on(t, c):
     """ "cast creature spells or activate abilities of creatures" """
     out = []
-    for x in re.split(r"(?:, or |, and | or |, )(?:to )?(?=(?:cast|activate|pay|foretell|unlock|turn|on) )", t.lower()):
+    for x in re.split(r"(?:, or |, and | or | and |, )(?:to )?(?=(?:cast|activate|pay|foretell|unlock|turn|on) )", t.lower()):
+        if re.fullmatch(r"(?:to )?unlock (?:a door|doors)", x):
+            out.append("unlock")
+            continue
+        if re.fullmatch(r"(?:to )?turn (?:a permanent|permanents|creatures) face up", x):
+            out.append("turn_face_up")
+            continue
         m = re.fullmatch(r"(?:to )?(cast|activate) (.+)", x)
         if not m:
             fail("mana rule", t)

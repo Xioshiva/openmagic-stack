@@ -2,7 +2,7 @@
 //! from a list of legal options. Bigger choices, such as declaring attackers,
 //! are a series of these that ends with [`Choice::Done`].
 
-use crate::card::{Costs, Effect, Topic};
+use crate::card::{Costs, Door, Effect, Topic};
 use crate::damage::DamageSpec;
 use crate::mana::{Help, ManaCost, ManaPool};
 use crate::special::SpecialAction;
@@ -95,6 +95,10 @@ pub enum DecisionKind {
         source: ObjectId,
         piles: [Vec<ObjectId>; 2],
         then: Vec<Effect>,
+    },
+    /// Which door of a Room is unlocked or locked.
+    ChooseDoor {
+        source: ObjectId,
     },
     /// Search your library as well, and not only the other zones?
     SearchToo {
@@ -275,6 +279,11 @@ pub enum Choice {
     /// A creature type, a name or another word.
     Word(String),
     Player(PlayerId),
+    /// One half of a Room.
+    Door {
+        object: ObjectId,
+        door: Door,
+    },
     Mana(ManaPool),
     /// An effect that changes an event, by its source and position.
     Replacement {

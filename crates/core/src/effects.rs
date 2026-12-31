@@ -527,6 +527,10 @@ impl Look<'_> {
                 all.filter(named).count() as i32
             }
             Value::StartingLife => self.g.config.starting_life,
+            Value::UnlockedDoors(f) => {
+                let there = self.map.keys().filter(|id| self.matches(**id, f, ctx.pov()));
+                there.map(|id| self.g.doors(*id, true).len() as i32).sum()
+            }
             Value::Party(s) => self.players(s, ctx).into_iter().map(|p| self.party(p) as i32).sum(),
             Value::AttackPower => self.g.combat.as_ref().map_or(0, |c| c.attack_power),
             Value::ManaSpentOn(s) => {
@@ -953,8 +957,12 @@ impl Game {
                 transformed,
                 counters,
                 attached_to,
+                face_down,
             } => {
                 let mut ids = self.live(&what, &ctx);
+                if let Some(looks) = face_down {
+                    return self.put_face_down(ids, yours.then_some(ctx.controller), tapped, looks, &ctx);
+                }
                 if transformed {
                     // Other cards stay where they are (rule 701.28f).
                     ids.retain(|id| self.db.card(self.objects[id].card).layout == Layout::Transform);
@@ -1139,6 +1147,10 @@ impl Game {
                 self.set_last(made.into_iter().map(Target::Object).collect());
             }
             Effect::Prepare(s) => self.live(&s, &ctx).into_iter().for_each(|id| self.prepare(id)),
+            Effect::ChangeDoor { what, how, door } => {
+                let ids = self.live(&what, &ctx);
+                self.change_doors(ids, how, door, &ctx);
+            }
             Effect::Unprepare(s) => self.live(&s, &ctx).into_iter().for_each(|id| self.unprepare(id)),
             Effect::CopySpell {
                 who,
@@ -1356,7 +1368,16 @@ impl Game {
             Effect::TurnFaceUp(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
                     let x = if id == ctx.source { ctx.x } else { 0 };
+                    let was = self.objects[&id].face_down.is_some();
                     self.turn_face_up(id, x);
+                    if was && self.objects[&id].face_down.is_none() {
+                        self.emit(Event::PlayerDid {
+                            player: ctx.controller,
+                            word: "turns a permanent face up".into(),
+                            object: Some(id),
+                            amount: 0,
+                        });
+                    }
                 }
                 for id in self.live(&s, &ctx) {
                     if let Some(o) = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Exile) {
@@ -2530,8 +2551,14 @@ impl Game {
             PickThen::ManifestDread { cards } => {
                 let rest = cards.into_iter().filter(|c| !picked.contains(c));
                 let new = self.manifest(picked.clone(), p.player, FaceDown::Manifest);
-                self.move_objects(rest.map(|id| Move::new(id, Zone::Graveyard)).collect());
+                let gone = self.move_objects(rest.map(|id| Move::new(id, Zone::Graveyard)).collect());
                 self.set_last(new);
+                self.emit(Event::PlayerDid {
+                    player: p.player,
+                    word: "manifests dread".into(),
+                    object: gone.into_iter().flatten().next(),
+                    amount: 0,
+                });
             }
         }
     }

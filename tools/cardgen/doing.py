@@ -268,13 +268,13 @@ def e_thing(m):
 
 
 DEED = {"discover": "discovers", "amass": "amasses", "blight": "blights", "earthbend": "earthbends", "airbend": "airbends",
-        "forage": "forages", "collect evidence": "collects evidence", "win a clash": "wins a clash", "clash": "clashes"}
+        "manifest dread": "manifests dread", "forage": "forages", "collect evidence": "collects evidence", "win a clash": "wins a clash", "clash": "clashes"}
 
 
-@trigger(P + " (" + "|".join(k if k.endswith("evidence") or "clash" in k and " " in k else k + "s?" for k in sorted(DEED, key=len, reverse=True)) + ")")
+@trigger(P + " (" + "|".join(k if k.endswith(("evidence", "dread")) or "clash" in k and " " in k else k + "s?" for k in sorted(DEED, key=len, reverse=True)) + ")")
 def e_deed(m):
     word = DEED.get(m[2]) or DEED.get(m[2][:-1]) or fail("trigger", m[0])
-    a = {"it": None, "they": "that_player" if m[1] != "you" else None, "amount": word == "discovers", "event_word": word}
+    a = {"it": "that" if m[2] == "manifest dread" else None, "they": "that_player" if m[1] != "you" else None, "amount": word == "discovers", "event_word": word}
     return event({"does": {"who": WHO[m[1]], "word": word}}, a)
 
 
@@ -296,6 +296,11 @@ RESOLVED = {"happened": {"does": {"what": "this", "word": "resolves"}}}
 @when(r"(?:this|it)(?: is|'s) the (first|second|third|fourth|fifth) time this ability has resolved this turn")
 def c_resolved(m, c):
     return compare(RESOLVED, "==", triggers.ORDINALS[m[1]])
+
+
+@when(r"this is the first or second time this ability has resolved this turn")
+def c_resolved_twice(m, c):
+    return compare(RESOLVED, "<=", 2)
 
 
 @phrases.NUMBERS.append

@@ -9,6 +9,7 @@ use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
 use crate::mana::*;
+use crate::special::SpecialAction;
 use crate::types::*;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ use std::sync::Arc;
 pub(crate) enum Purpose {
     Spell,
     Ability,
+    Action(SpecialAction),
     Other,
 }
 
@@ -429,7 +431,9 @@ impl Game {
         match on {
             SpendOn::Spell(f) => b.what == Purpose::Spell && is(f),
             SpendOn::Ability(f) => b.what == Purpose::Ability && is(f),
-            SpendOn::AnythingElse => b.what == Purpose::Other,
+            SpendOn::AnythingElse => matches!(b.what, Purpose::Other | Purpose::Action(_)),
+            SpendOn::Unlock => matches!(b.what, Purpose::Action(SpecialAction::Unlock(_))),
+            SpendOn::TurnFaceUp => b.what == Purpose::Action(SpecialAction::TurnFaceUp),
             SpendOn::AnyOf(all) => all.iter().any(|on| self.may_spend(b, on)),
         }
     }

@@ -67,7 +67,7 @@ def a_suspect(m, c, p):
 
 @rule(r"manifest dread")
 def a_dread(m, c, p):
-    c.moved = c.it = None
+    c.moved, c.it, c.last = None, "last", "moved"
     return ["manifest_dread"]
 
 
@@ -81,7 +81,7 @@ def a_manifest(m, c, p):
     return [{"manifest": e}]
 
 
-@rule(r"turn (~|it|that creature|target .+?) (face up|face down)")
+@rule(r"turn (~|it|that creature|target .+?|an? .+?) (face up|face down)")
 def a_turn(m, c, p):
     return [{"turn_" + m[2].lower().replace(" ", "_"): objects(m[1], c)}]
 

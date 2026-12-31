@@ -482,6 +482,8 @@ impl<'a> Look<'a> {
             Filter::Named(n) => c.name.split(" // ").any(|name| name == n),
             Filter::HasCounter(k) => o.counters.get(k).is_some_and(|n| *n > 0),
             Filter::FaceDown => o.face_down.is_some(),
+            Filter::CardType(t) => self.g.db.card(o.card.on_side(o.side)).is(*t),
+            Filter::HasLockedDoor => !self.g.doors(id, false).is_empty(),
             Filter::Marked(word) => c.marks.contains(word),
             Filter::Chosen(topic) => self.matches(id, &self.chosen_filter(*topic, pov), pov),
             Filter::ControlledByPlayer(p) => self.controller(id) == Some(*p),

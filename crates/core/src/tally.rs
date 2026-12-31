@@ -78,7 +78,12 @@ impl Look<'_> {
         let seen: BTreeSet<String> = match what {
             // Nameless objects have no name in common, and none of their own (rule 201.2b).
             Quality::Name => {
-                let names = of.iter().filter_map(|id| self.chars(*id)).map(|c| c.name.clone());
+                let there = |id: &&ObjectId| self.object(**id).is_some_and(|o| o.zone == Zone::Battlefield);
+                let whole = |id: &ObjectId| self.chars(*id).map(|c| c.name.clone());
+                // A Room with two unlocked doors has two names (ruling).
+                let (field, others): (Vec<ObjectId>, Vec<ObjectId>) = of.iter().partition(there);
+                let names = field.iter().flat_map(|id| self.traits(*id, what));
+                let names = names.chain(others.iter().filter_map(whole));
                 names.filter(|n| !n.is_empty()).collect()
             }
             _ => of.iter().flat_map(|id| self.traits(*id, what)).collect(),

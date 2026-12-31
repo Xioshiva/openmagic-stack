@@ -967,7 +967,7 @@ def joined(t, c, p):
             if not re.match(r"(?:~|it|you|that|they|each|target|its|draw|gain|lose|put|create|destroy|exile|return|tap|untap|scry|"
                             r"surveil|goad|discard|mill|sacrifice|search|shuffle|counter|reveal|look|choose|separate|up to|copy|attach|investigate|regenerate|deal|prevent|those|defending|"
                             r"enchanted|equipped|add|remove|all|creatures|other|gain|get|proliferate|double|move|flip|roll|distribute|after|there|skip|"
-                            r"amass|populate|clash|bolster|discover|earthbend|airbend|blight|learn|recruit|empower|incubate|manifest|repeat|venture|support)", b, re.I):
+                            r"amass|populate|clash|bolster|discover|earthbend|airbend|blight|learn|recruit|empower|incubate|manifest|repeat|venture|support|turn)", b, re.I):
                 raise Unsupported("joint: " + t)
             subject = None
             if re.match(r"(?:draws?|gains?|loses?|discards?|mills?|creates?|sacrifices?|reveals?|exiles?|puts?|shuffles?|returns?|chooses?|searches|"
@@ -1222,7 +1222,16 @@ def may(t, c, p):
             return [{"may": {"do": joined(q[1] + " " + verb, c, p)}}]
         if not re.match(r"pay\b|reveal\b|forage\b|collect evidence\b|blight\b", what, re.I):
             c.offer, c.offered = what, c.save()
-            do = joined(what, c, p)
+            try:
+                do = joined(what, c, p)
+            except Unsupported:
+                if not re.search(r" or " + costs.VERB, what, re.I):
+                    raise
+                # "You may discard a card or sacrifice a land": paid like a cost.
+                parts, n = offered(c)
+                e = pay("you", parts, n, c)
+                paid(parts, c)
+                return [e]
             for f in OPTIONAL:
                 out = f(do, c)
                 if out:

@@ -92,6 +92,7 @@
 {"id":"Dalek 3/3 B artifact creature menace","name":"Dalek","types":["artifact","creature"],"subtypes":["Dalek"],"colors":["B"],"power":3,"toughness":3,"keywords":["menace"],"token":true,"text":"Menace."}
 {"id":"Demon 0/0 B flying","name":"Demon","types":["creature"],"subtypes":["Demon"],"colors":["B"],"power":0,"toughness":0,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Demon 5/5 B flying","name":"Demon","types":["creature"],"subtypes":["Demon"],"colors":["B"],"power":5,"toughness":5,"keywords":["flying"],"token":true,"text":"Flying."}
+{"id":"Demon 6/6 B flying","name":"Demon","types":["creature"],"subtypes":["Demon"],"colors":["B"],"power":6,"toughness":6,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Demon 6/6 B flying trample #1","name":"Demon","types":["creature"],"subtypes":["Demon"],"colors":["B"],"power":6,"toughness":6,"keywords":["flying","trample"],"abilities":[{"triggered":{"when":{"step_begins":{"step":"upkeep"}},"do":{"effects":[{"sacrifice":{"what":{"all":[{"type":"creature"},"other"]}}},{"if":{"is":{"not":{"at_least":[{"count_sel":"last"},1]}},"then":[{"damage":{"amount":6,"to":"you"}}]}}]}}}],"token":true,"text":"Flying, trample. At your upkeep: sacrifice 1 other creature, then if that did not happen: 6 damage to you."}
 {"id":"Demon Berserker 2/3 R menace","name":"Demon Berserker","types":["creature"],"subtypes":["Demon","Berserker"],"colors":["R"],"power":2,"toughness":3,"keywords":["menace"],"token":true,"text":"Menace."}
 {"id":"Deserter 0/1 W","name":"Deserter","types":["creature"],"subtypes":["Deserter"],"colors":["W"],"power":0,"toughness":1,"token":true,"text":"No abilities."}
@@ -435,6 +436,7 @@
 {"id":"Spider 2/4 B reach","name":"Spider","types":["creature"],"subtypes":["Spider"],"colors":["B"],"power":2,"toughness":4,"keywords":["reach"],"token":true,"text":"Reach."}
 {"id":"Spike 1/1 G","name":"Spike","types":["creature"],"subtypes":["Spike"],"colors":["G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Spirit 0/0 G","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["G"],"power":0,"toughness":0,"token":true,"text":"No abilities."}
+{"id":"Spirit 0/0 U flying","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["U"],"power":0,"toughness":0,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Spirit 0/0 W","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["W"],"power":0,"toughness":0,"token":true,"text":"No abilities."}
 {"id":"Spirit 1/1 C","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Spirit 1/1 C #1","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":[],"power":1,"toughness":1,"abilities":[{"static":{"affects":"this","gives":[{"blocks_only":{"not":{"all":[{"type":"creature"},{"not":{"subtype":"Spirit"}}]}}},{"blocked_only_by":{"not":{"all":[{"type":"creature"},{"not":{"subtype":"Spirit"}}]}}}]}}],"token":true,"text":"This can only block permanent not non-Spirit creature and can only be blocked by permanent not non-Spirit creature."}
@@ -445,6 +447,7 @@
 {"id":"Spirit 2/2 R menace","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["R"],"power":2,"toughness":2,"keywords":["menace"],"token":true,"text":"Menace."}
 {"id":"Spirit 2/2 RW","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["R","W"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Spirit 2/2 W flying","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["W"],"power":2,"toughness":2,"keywords":["flying"],"token":true,"text":"Flying."}
+{"id":"Spirit 3/1 W flying","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["W"],"power":3,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Spirit 3/2 RW","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["R","W"],"power":3,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Spirit 3/3 W flying","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["W"],"power":3,"toughness":3,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Spirit 4/4 W flying","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["W"],"power":4,"toughness":4,"keywords":["flying"],"token":true,"text":"Flying."}

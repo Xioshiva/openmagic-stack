@@ -67,6 +67,7 @@ impl Game {
                 let (a, b) = (pile(&piles[0]), pile(&piles[1]));
                 format!("Which pile do you choose for {}: {a}; or {b}?", name(source))
             }
+            DecisionKind::ChooseDoor { source } => format!("Which door do you choose for {}?", name(source)),
             DecisionKind::Look { source } => format!("{} shows you these cards.", name(source)),
             DecisionKind::SearchToo { source } => format!("Search a library as well for {}?", name(source)),
             DecisionKind::Proliferate => "Choose what gets another counter of each kind that it has.".into(),

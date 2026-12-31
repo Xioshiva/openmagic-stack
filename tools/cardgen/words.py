@@ -304,6 +304,8 @@ def word_filter(w):
         return {"supertype": w}
     if w in ("tapped", "attacking", "blocking", "colorless", "token", "goaded", "commander"):
         return w
+    if w == "face-down":
+        return "face_down"
     if w == "untapped":
         return {"not": "tapped"}
     if w == "prepared":
@@ -498,6 +500,10 @@ def named(rest):
 
 
 def exact_noun(text, zone="battlefield", c=None):
+    # "A basic land card or a Gate card": what follows is only about the second one.
+    two = re.fullmatch(r"([^,]+?\bcard) or (?:an? )?([^,]*?\bcard\b(?! (?:from|in|you) )[^,]*)", text) if zone != "stack" else None
+    if two and " with " not in two[1]:
+        return any_of([exact_noun(x, zone, c) for x in two.groups()])
     f, rest = noun_phrase(text, zone, c)
     if rest:
         raise Unsupported("noun: " + text)

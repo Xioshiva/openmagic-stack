@@ -28,6 +28,7 @@ mod counting;
 mod damage;
 mod db;
 mod decision;
+mod doors;
 mod drawing;
 mod effects;
 mod elsewhere;

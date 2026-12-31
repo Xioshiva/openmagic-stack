@@ -14,6 +14,7 @@ use crate::pay::Paying;
 use crate::payment::{simple_mana, Bill, Paid, Purpose, Reserved, Spent};
 use crate::prepared::PREPARED;
 use crate::pricing::{Aims, Priced};
+use crate::special::SpecialAction;
 use crate::targets::{number, TargetSet};
 use crate::types::*;
 use crate::view::Announcement;
@@ -161,6 +162,9 @@ pub(crate) struct Casting {
     paying: Option<Paying>,
     /// A chapter ability of a Saga.
     chapter: bool,
+    /// What is paid for, if that is a special action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    action: Option<SpecialAction>,
     /// Numbers that X can be, see [`Game::what_fits`].
     #[serde(default = "any_x")]
     fits: u64,
@@ -195,6 +199,7 @@ impl Casting {
             ready: 0,
             paying: None,
             chapter: false,
+            action: None,
             fits: ANY_X,
         }
     }
@@ -213,6 +218,10 @@ impl Casting {
             stage: Stage::Extras,
             ..self
         }
+    }
+    pub fn for_action(self, action: SpecialAction) -> Self {
+        let action = Some(action);
+        Casting { action, ..self }
     }
     pub fn chapter(self, chapter: bool) -> Self {
         Casting { chapter, ..self }
@@ -233,7 +242,7 @@ impl Casting {
         match self.kind {
             CastKind::Spell => Purpose::Spell,
             CastKind::Ability { .. } | CastKind::Trigger => Purpose::Ability,
-            CastKind::Payment => Purpose::Other,
+            CastKind::Payment => self.action.map_or(Purpose::Other, Purpose::Action),
         }
     }
 }

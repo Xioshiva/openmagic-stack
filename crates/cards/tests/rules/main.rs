@@ -20,6 +20,7 @@ mod permissions;
 mod permissions_more;
 mod real;
 mod results;
+mod rooms;
 mod searching;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]

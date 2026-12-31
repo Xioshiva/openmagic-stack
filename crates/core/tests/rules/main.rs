@@ -64,6 +64,7 @@ mod prices_more;
 mod repeats;
 mod requirements;
 mod results;
+mod rooms;
 mod sagas;
 mod searching;
 mod secrets;

@@ -193,6 +193,7 @@ The card is the front. `faces` holds the others, each a definition with a name o
 | `transform` | The back only shows on the battlefield, through `{"transform": SELECTOR}` or `"transformed": true` in `put_onto_battlefield` |
 | `modal` | Either side can be played |
 | `split`, `fuse`, `aftermath` | The card only has a name; both halves are in `faces` |
+| `room` | A Room: like `split`, with both doors in `faces` and the same types on both; see [Rooms](#rooms) |
 | `adventure`, `omen` | The other part is in `faces` |
 | `prototype` | The smaller version is in `faces`, with all characteristics |
 | `flip` | The face replaces the card for good through `{"transform": SELECTOR}` |
@@ -200,6 +201,20 @@ The card is the front. `faces` holds the others, each a definition with a name o
 
 A deck or a search uses the name of the front. In the messages of the engine, a card number with
 `2^28` added stands for the first of the other faces, twice that for the second (`CardId::side`).
+
+### Rooms
+
+On the battlefield a Room only has the name, the cost and the abilities of the doors that are unlocked (709.5). Casting
+a half unlocks its door, and the other one can be unlocked for its mana cost at sorcery speed. All of that needs nothing
+in the definition. What belongs to it:
+
+- The trigger `{"unlocks": {"what": "this_door"}}` ("when you unlock this door") and `"whole_room"` ("whenever you fully
+  unlock a Room").
+- `{"change_door": {"what": SELECTOR, "how": "unlock"}}`, with `"lock"` or `"either"`. The controller of the effect
+  chooses a door unless `"door": "left"` or `"right"` says which one.
+- The value `{"unlocked_doors": FILTER}` and the filter `"has_locked_door"`. "Different names among unlocked doors" are
+  just the names of these permanents.
+- Mana with the rule `{"only": "unlock"}`; `"turn_face_up"` is the same for turning permanents face up.
 
 ## Abilities
 
@@ -533,7 +548,12 @@ and turning it up. Effects: `{"manifest": {"what": SELECTOR, "cloak": false}}` f
 `{"exile_face_down": {"what": SELECTOR, "seen_by": "you", "by_controller": true}}`. Without `seen_by` nobody may look
 at them, with `by_controller` whoever controls the permanent that exiled them may. A player who picks a card that they
 may not look at gets one of those at random (406.4). The trigger `{"turned_face_up": "this"}`, the ability
-`{"as_turned_face_up": [EFFECTS]}` (before anyone can respond) and the filter `"face_down"` belong to them.
+`{"as_turned_face_up": [EFFECTS]}` (before anyone can respond) and the filter `"face_down"` belong to them. The filter
+`{"card_type": "creature"}` is about the card itself, whatever it looks like: "if it's a creature card". Players do
+`"manifests dread"` (to the card that went to the graveyard) and `"turns a permanent face up"`, see `does`.
+
+`{"put_onto_battlefield": {"what": SELECTOR, "face_down": [MODIFICATIONS]}}` puts any card there as a 2/2 creature, or as
+what the modifications make of that: `[{"add_type": "artifact"}, {"set_creature_types": ["Cyberman"]}]`.
 
 The rule `{"may_look_at": FILTER}` lets players look at face-down cards: `{"rules_for": {"rules": [{"may_look_at":
 "exiled_with_this"}]}}`. Who could look at a card in exile once may go on doing so (406.3), and nobody can play a face-down

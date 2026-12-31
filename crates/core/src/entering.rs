@@ -501,6 +501,7 @@ impl Game {
             self.battlefield.push(a.object);
             self.enters_with(a.object, &made, &a.counters, a.with.as_ref());
             made.push(a.object);
+            self.note_doors(a.object);
         }
         self.dirty = true;
         self.refresh();

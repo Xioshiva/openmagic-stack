@@ -41,6 +41,8 @@ import hidden  # noqa: F401
 import howcast  # noqa: F401
 import landed  # noqa: F401
 import piles  # noqa: F401
+import rooms  # noqa: F401
+import either  # noqa: F401 the last one
 import titles
 import triggers
 import words
@@ -584,6 +586,8 @@ class Converter:
                 layout = "aftermath"
             elif re.search(r"^Fuse\b", text, re.M):
                 layout = "fuse"
+            elif all("Room" in f["subtypes"] for f in map(lambda f: {"subtypes": [], **f}, faces)):
+                layout = "room"
             return {"name": card["name"], "types": [], "layout": layout, "faces": faces}
         if layout == "adventure":
             layout = {"Adventure": "adventure", "Omen": "omen"}[faces[1]["subtypes"][0]]
@@ -625,7 +629,7 @@ class Converter:
             d["subtypes"] = [s.replace("_", " ") for s in subs]
         if "battle" in types:
             raise Unsupported("card type: battle")
-        if {"Room", "Class", "Case"} & set(d.get("subtypes", [])):
+        if {"Class", "Case"} & set(d.get("subtypes", [])):
             raise Unsupported("subtype: " + right)
         if card.get("color_indicator"):
             d["colors"] = card["color_indicator"]

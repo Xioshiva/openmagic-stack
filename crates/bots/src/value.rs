@@ -221,6 +221,9 @@ impl<'a> Eval<'a> {
             Filter::Goaded => c.now.is_goaded(),
             Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
             Filter::FaceDown => c.face_down.is_some(),
+            // What a face-down card is, only its owner knows.
+            Filter::CardType(t) => c.face_down.is_none() && c.now.is(*t),
+            Filter::HasLockedDoor => c.doors.iter().any(|d| !d.unlocked),
             Filter::Commander => c.commander,
             Filter::Is(s) => self.select(s).contains(&Target::Object(c.id)),
             Filter::OnBattlefield => c.zone == Zone::Battlefield,
@@ -779,6 +782,10 @@ impl<'a> Eval<'a> {
             },
             Value::StartingLife => 20,
             Value::CastThisGame(_) => 1,
+            Value::UnlockedDoors(f) => {
+                let there = self.view.battlefield.iter().filter(|c| self.matches(c, f));
+                there.flat_map(|c| &c.doors).filter(|d| d.unlocked).count() as i32
+            }
             Value::Party(_) => 2,
             // What pack tactics asks for.
             Value::AttackPower => 6,
@@ -1273,6 +1280,10 @@ impl<'a> Eval<'a> {
             },
             Effect::CopyCards { .. } => 0.0,
             Effect::Prepare(_) => 2.0,
+            Effect::ChangeDoor { how, .. } => match how {
+                DoorChange::Lock => 0.0,
+                DoorChange::Unlock | DoorChange::Either => 2.5,
+            },
             Effect::Unprepare(_) => 0.5,
             Effect::CopySpell { who, count: n, .. } => {
                 let each = self.players(who).into_iter().map(|p| self.sign(p));

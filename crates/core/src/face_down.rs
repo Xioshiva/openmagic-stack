@@ -3,6 +3,7 @@
 
 use crate::card::*;
 use crate::chars::Characteristics;
+use crate::copies::Copied;
 use crate::decision::DecisionKind;
 use crate::effects::{EffectCtx, Pick, PickThen};
 use crate::event::Event;
@@ -61,6 +62,15 @@ impl Object {
     /// The card whose printed values this object would have face up.
     pub(crate) fn true_face(&self) -> CardId {
         self.copied().map_or(self.card.on_side(self.side), |c| c.card)
+    }
+
+    /// What it is now, if that is not just what a card says: a copy, or something
+    /// face down that is no ordinary 2/2 creature.
+    pub(crate) fn shown(&self) -> Option<&Arc<Copied>> {
+        match self.face_down {
+            Some(_) => self.looks.as_ref(),
+            None => self.copied(),
+        }
     }
 }
 
@@ -169,7 +179,7 @@ impl Game {
             });
             return;
         }
-        o.face_down = None;
+        (o.face_down, o.looks) = (None, None);
         o.timestamp = timestamp;
         o.cast.x = x;
         self.dirty = true;
@@ -222,11 +232,35 @@ impl Game {
         new.into_iter().flatten().map(Target::Object).collect()
     }
 
+    /// "Put it onto the battlefield face down." Any card can be, and one with morph
+    /// can be turned up again (rule 708.3).
+    pub(crate) fn put_face_down(
+        &mut self,
+        ids: Vec<ObjectId>,
+        who: Option<PlayerId>,
+        tapped: bool,
+        looks: Vec<Modification>,
+        ctx: &EffectCtx,
+    ) {
+        let how = FaceDown::Morph;
+        let looks = self.settled(looks, ctx);
+        let looks = (!looks.is_empty()).then(|| Arc::new(Copied::new(how.card(), looks)));
+        let put = |id| Move {
+            controller: who,
+            face_down: Some(how),
+            looks: looks.clone(),
+            tapped,
+            ..Move::new(id, Zone::Battlefield)
+        };
+        self.move_and_remember(ids, put);
+    }
+
     /// Looks at the top two cards, manifests one of them and puts the other
     /// into the graveyard (rule 701.62).
     pub(crate) fn manifest_dread(&mut self, p: PlayerId) {
         let cards: Vec<ObjectId> = self.player(p).library.iter().rev().take(2).copied().collect();
         if cards.is_empty() {
+            self.set_last(vec![]);
             return;
         }
         let then = PickThen::ManifestDread { cards: cards.clone() };

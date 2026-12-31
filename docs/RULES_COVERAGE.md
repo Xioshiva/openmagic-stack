@@ -10,7 +10,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   taking back an unfinished action (734.1)
 - Paying while something resolves (118.12, 608.2f)
 - Transforming and modal double-faced cards (712), split cards with fuse and aftermath (709), Adventures (715),
-  Omens (720), prototypes (718) and flip cards (710)
+  Omens (720), prototypes (718), flip cards (710) and Rooms with their doors (709.5)
 - Mana abilities (605) with other costs and effects
 - Costs of spells and abilities that change (118.7, 601.2f): by generic or coloured mana, for targets, for equip or other
   named abilities, for how something is cast, up to a least amount, or for the next spell only
@@ -100,5 +100,5 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 
 - Text changes (layer 3)
 - Abilities that work from the command zone
-- Classes, battles and other special layouts (709 to 723)
+- Classes, battles and other special layouts (716 to 719), mutate and meld
 - Phasing, teams and limited range of influence (801, 805 to 811)

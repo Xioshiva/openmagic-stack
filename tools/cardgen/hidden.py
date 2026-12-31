@@ -34,7 +34,7 @@ def let_look(before, t):
 def face_down(t, c, p, before):
     """ "Exile the top card of your library face down." """
     all_ = list(FACE_DOWN.finditer(t))
-    if not all_ or '"' in t:
+    if not all_ or '"' in t or re.search(r"\bbattlefield(?: (?:under|its|your|their|owner's|owners'|control))* face down", t, re.I):
         return None
     if len(all_) > 1 or len(re.findall(r"\bexil", t, re.I)) != 1:
         fail("face down", t)

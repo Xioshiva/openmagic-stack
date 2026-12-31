@@ -211,6 +211,23 @@ impl Look<'_> {
             {
                 about(None, Some(*player), 0)
             }
+            (
+                Trigger::Unlocks { who, what },
+                Event::Unlocked {
+                    player,
+                    object,
+                    door,
+                    whole,
+                },
+            ) if who.is(*player, you) => {
+                let this = pov.source == Some(*object);
+                let is = match what {
+                    Unlocked::ThisDoor => this,
+                    Unlocked::Door(d) => this && d == door,
+                    Unlocked::WholeRoom => *whole,
+                };
+                is.then(|| about(Some(*object), Some(*player), 0)).flatten()
+            }
             (Trigger::Ventures(w), Event::Ventured { player, .. })
             | (Trigger::CompletesDungeon(w), Event::DungeonCompleted { player, .. })
                 if w.is(*player, you) =>

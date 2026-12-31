@@ -55,6 +55,18 @@ pub struct CardView {
     /// What exiled it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exiled_by: Option<ObjectId>,
+    /// The doors of a Room on the battlefield.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doors: Vec<DoorView>,
+}
+
+/// One half of a Room (rule 709.5). Only an unlocked one does something.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DoorView {
+    pub name: String,
+    pub cost: Option<ManaCost>,
+    pub text: String,
+    pub unlocked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -259,6 +271,7 @@ impl Game {
             known_as: known_as.unwrap_or_default(),
             chosen: o.choices().cloned(),
             exiled_by: o.exiled_by,
+            doors: self.door_views(id),
         }
     }
 
@@ -406,7 +419,9 @@ impl Game {
     /// cards in hidden zones.
     pub fn name(&self, id: ObjectId) -> String {
         if let Some(c) = self.look().chars(id) {
-            return if c.name.is_empty() {
+            return if let (true, Some(room)) = (c.name.is_empty(), self.room(id)) {
+                format!("{} (locked)", self.card_name(room))
+            } else if c.name.is_empty() {
                 NAMELESS.into()
             } else {
                 c.name.clone()
@@ -476,6 +491,9 @@ impl Game {
                     SpecialAction::Foretell => format!("Foretell {name} ({cost})"),
                     SpecialAction::Plot => format!("Plot {name} ({cost})"),
                     SpecialAction::Suspend => format!("Suspend {name} ({cost})"),
+                    SpecialAction::Unlock(door) => {
+                        format!("Unlock {} #{} ({cost})", self.door_name(*object, *door), object.0)
+                    }
                 }
             }
             Choice::TapForMana {
@@ -518,6 +536,14 @@ impl Game {
             Choice::Number(n) => n.to_string(),
             Choice::Color(c) => c.name().into(),
             Choice::Word(w) => w.clone(),
+            Choice::Door { object, door } => {
+                let open = self.objects.get(object).is_some_and(|o| o.is_open(*door));
+                format!(
+                    "{} {}",
+                    if open { "Lock" } else { "Unlock" },
+                    self.door_name(*object, *door)
+                )
+            }
             Choice::Player(p) => p.to_string(),
             Choice::Mana(m) => format!("Add {m}"),
             Choice::Trigger { source, index } => format!("Trigger of {} ({})", with_id(source), index + 1),
@@ -623,6 +649,9 @@ impl Game {
                 let room = &self.db.card(card).rooms.get(*room)?.name;
                 format!("{player} ventures into {room} ({})", self.card_name(card))
             }
+            Event::Unlocked {
+                player, object, door, ..
+            } => format!("{player} unlocks {}", self.door_name(*object, *door)),
             Event::DungeonCompleted { player, card } => format!("{player} completes {}", self.card_name(*card)),
             Event::SpeedChanged { player, speed } => format!("{player} has speed {speed}"),
             Event::TimeChanged { now, .. } => match now {

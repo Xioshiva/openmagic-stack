@@ -181,7 +181,7 @@ impl Game {
             Layout::Prepare => vec![o.side],
             Layout::Normal | Layout::Transform | Layout::Flip => vec![0],
             Layout::Modal | Layout::Adventure | Layout::Omen | Layout::Prototype => vec![0, 1],
-            Layout::Split => vec![1, 2],
+            Layout::Split | Layout::Room => vec![1, 2],
             Layout::Fuse if zone == Zone::Hand => vec![1, 2, 0],
             Layout::Fuse => vec![1, 2],
             Layout::Aftermath => vec![1],

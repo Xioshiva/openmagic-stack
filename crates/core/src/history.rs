@@ -36,7 +36,9 @@ impl Event {
                 let objects = targets.iter().filter_map(|t| t.object());
                 objects.chain([*spell]).collect()
             }
-            Event::Sacrificed { object, .. } | Event::TurnedFaceUp { object, .. } => vec![*object],
+            Event::Sacrificed { object, .. } | Event::TurnedFaceUp { object, .. } | Event::Unlocked { object, .. } => {
+                vec![*object]
+            }
             Event::TokenCreated { token, .. } => vec![*token],
             Event::Blocked { blocker, attacker, .. } => vec![*blocker, *attacker],
             Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
@@ -360,6 +362,7 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::GainsTitle { .. }
             | Trigger::Ventures(_)
             | Trigger::CompletesDungeon(_)
+            | Trigger::Unlocks { .. }
             | Trigger::RingTempts(_)
             | Trigger::FlipsCoin { .. }
             | Trigger::RollsDice { .. }

@@ -35,6 +35,17 @@ fn prepare(def: CardDef) -> Result<Ready, String> {
     let (card, faces) = sides.split_first_mut().unwrap();
     match card.layout {
         Layout::Split | Layout::Fuse | Layout::Aftermath => join_halves(card, faces),
+        Layout::Room => {
+            join_doors(card, faces);
+            let locked = CardDef {
+                types: card.types.clone(),
+                subtypes: card.subtypes.clone(),
+                supertypes: card.supertypes.clone(),
+                colors: Some(vec![]),
+                ..Default::default()
+            };
+            sides.push(locked);
+        }
         // The flipped half has the same cost, and so the same colours (rule 710.1c).
         Layout::Flip => faces[0].cost = card.cost.clone(),
         Layout::Prototype => {
@@ -52,8 +63,8 @@ fn prepare(def: CardDef) -> Result<Ready, String> {
         _ => {}
     }
     let bestow = |k: &Keyword| matches!(k, Keyword::Named(k) if k.name == "bestow");
-    if card.layout == Layout::Normal && card.keywords.iter().any(bestow) {
-        let aura = bestowed(card);
+    if sides[0].layout == Layout::Normal && sides[0].keywords.iter().any(bestow) {
+        let aura = bestowed(&sides[0]);
         sides.push(aura);
     }
     let turns = sides[0].layout == Layout::Transform;
@@ -105,6 +116,29 @@ fn write_out(d: &mut CardDef) {
         };
         d.optional_costs.insert(0, kicker);
     }
+}
+
+/// The same for a Room with both doors unlocked.
+fn join_doors(card: &mut CardDef, doors: &mut [CardDef]) {
+    let which = [Door::Left, Door::Right];
+    for (d, door) in doors.iter_mut().zip(which) {
+        for a in &mut d.abilities {
+            if let Ability::Triggered(t) = Arc::make_mut(a) {
+                t.when.belongs_to(door);
+            }
+        }
+        card.abilities.extend(d.abilities.iter().cloned());
+        card.keywords.extend(d.keywords.iter().cloned());
+        if let Some(c) = &d.colors {
+            card.colors.get_or_insert_default().extend(c);
+        }
+    }
+    let all: Vec<&str> = doors.iter().map(|d| &*d.text).collect();
+    card.text = all.join(" // ");
+    card.types = doors[0].types.clone();
+    card.subtypes = doors[0].subtypes.clone();
+    card.supertypes = doors[0].supertypes.clone();
+    card.cost = doors.iter().filter_map(|h| h.cost.clone()).reduce(|a, b| a.plus(&b));
 }
 
 /// Outside the stack, a split card has the characteristics of both halves
@@ -305,10 +339,11 @@ impl CardDb {
     /// Whether this is a side that a card only has while it is bestowed. It is
     /// not one of its faces.
     pub(crate) fn is_bestowed(&self, id: CardId) -> bool {
-        id.side() as usize > self.card(id.front()).faces.len()
+        let card = self.card(id.front());
+        card.layout == Layout::Normal && id.side() as usize > card.faces.len()
     }
     pub(crate) fn base_of<'a>(&'a self, o: &'a Object) -> &'a Arc<Characteristics> {
-        match o.copied().filter(|_| o.face_down.is_none()) {
+        match o.shown() {
             Some(c) => c.base(self),
             None => self.base(o.face()),
         }

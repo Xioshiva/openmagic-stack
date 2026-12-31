@@ -39,6 +39,8 @@ def whose(t, c):
         return "you", []
     if t == "an opponent's":
         return an_opponent(c)
+    if t == "a":
+        return "each_player", []
     if t == "their":
         return (c.they or fail("player", t)), []
     return player(t[:-2], c), []
@@ -301,7 +303,7 @@ def part(t, c, may, verb="put", first=True, who=None):
     if verb == "shuffle":
         return shuffled(t, c)
     if verb == "reveal":
-        q = re.fullmatch(r"(.+?),? and put (?:it|them|that card|those cards) (.+)", t)
+        q = re.fullmatch(r"(.+?),? and put (?:it|them|that card|those cards|the revealed cards?) (.+)", t)
         if not q:
             return choices(t, c, may, reveal=True, **more)
         d = DEST.fullmatch(q[2]) or fail("choice", t)
@@ -414,6 +416,21 @@ def p_moves(m, c, p):
     return out
 
 
+@fx.rule(r"put (?:a|the) card you put into your graveyard this way into your hand")
+def p_milled(m, c, p):
+    if c.event_word != "manifests dread":
+        fail("unclear", m[0])
+    c.it = c.moved = None
+    return [{"return_to_hand": "that"}]
+
+
+@fx.rule(r"return (.+? from among (?:them|the (?:milled|exiled) cards|those cards)) (?:(to your hand)|(to the battlefield)( tapped)?)")
+def p_return(m, c, p):
+    """ "Return a permanent card from among them to your hand." """
+    to = "into your hand" if m[2] else "onto the battlefield" + (m[4] or "")
+    return fx.one(f"put {m[1]} {to}", c, p)
+
+
 @fx.SENTENCES.append
 def may_choose(t, c, p, before):
     """ "You may put a land card from among them onto the battlefield." """
@@ -506,7 +523,7 @@ def c_picked(m, c):
 # ---- Permanents and cards that are chosen without a target ----
 
 CHOSEN = re.compile(r"(?:(?P<upto>up to )?(?P<n>" + N + r"|x) |(?P<other>another) |(?P<any>any number of ))(?P<what>.+?)(?P<random> at random)?")
-FROM = re.compile(r"(.*?\bcards?)( (?!at random\b).+?)?(?: at random)? (?:from|in) (your|their|that player's|target player's|target opponent's) (hand|graveyard)(?: (?:or|and/or|or their|or your) (hand|graveyard))?( .+)?")
+FROM = re.compile(r"(.*?\bcards?)( (?!at random\b).+?)?(?: at random)? (?:from|in) (your|their|that player's|target player's|target opponent's|a) (hand|graveyard)(?: (?:or|and/or|or their|or your) (hand|graveyard))?( .+)?")
 
 
 def chosen(t, c):

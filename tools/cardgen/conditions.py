@@ -1,4 +1,5 @@
 """What stands after "if", "as long as" and "only if"."""
+import json
 import re
 
 from phrases import KIND, N, EVERY_COLOR, count, fail, group, happened, known, player, total, value
@@ -589,7 +590,15 @@ def c_is(m, c):
         # Still about the card that was turned over, whatever happened since.
         c.it, c.moved = "picked", None
     f = quality(m[4], c)
-    r = {"matches": [about(m, c), f]}
+    s = about(m, c)
+    if m[4].endswith(" card") and (s == "that" and c.event_word == "face-down dies"
+                                   or isinstance(s, dict) and "target" in s and '"face_down"' in json.dumps(c.targets[s["target"]])):
+        # The card, not the face-down permanent.
+        kinds = f.get("any_of", [f]) if isinstance(f, dict) else [f]
+        if not all(isinstance(k, dict) and [*k] == ["type"] for k in kinds):
+            fail("condition", m[0])
+        f = any_of([{"card_type": k["type"]} for k in kinds])
+    r = {"matches": [s, f]}
     if m[4] == "attacking alone":
         r = both(r, compare({"count": "attacking"}, "==", 1))
     return none(r) if m[2] or m[3] else r

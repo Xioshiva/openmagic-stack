@@ -147,6 +147,9 @@ impl Symbols {
                 Effect::Modify { gives, .. }
                 | Effect::BecomeCopy { except: gives, .. }
                 | Effect::CreateToken { except: gives, .. }
+                | Effect::PutOntoBattlefield {
+                    face_down: Some(gives), ..
+                }
                 | Effect::CreateCopy { except: gives, .. } => self.modifications(gives),
                 Effect::MayPlay { cost: Some(c), .. } => self.costs(c),
                 Effect::Action(a) => self.effects(a.effects()),

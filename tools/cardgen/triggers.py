@@ -193,6 +193,8 @@ def e_object(m):
             a["they"] = "that_player"
         if name == "is_dealt_damage":
             a["amount"] = True
+        if name == "dies" and "face_down" in str(f):
+            a["event_word"] = "face-down dies"
         out.append(event({name: f}, a))
     return out
 

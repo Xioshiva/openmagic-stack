@@ -6,6 +6,7 @@ use crate::cast::CastInfo;
 use crate::chars::{Characteristics, FloatingEffect};
 use crate::db::CardDb;
 use crate::decision::*;
+use crate::doors::copied_rooms;
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
@@ -30,6 +31,9 @@ pub struct Copied {
     /// For flip cards: what it is once it is flipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) flipped: Option<Arc<Copied>>,
+    /// For Rooms: what it is with these doors unlocked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) rooms: Vec<Arc<Copied>>,
     #[serde(skip)]
     base: OnceLock<Arc<Characteristics>>,
 }
@@ -47,6 +51,7 @@ impl Copied {
             except,
             one_face: false,
             flipped: None,
+            rooms: vec![],
             base: OnceLock::new(),
         }
     }
@@ -85,7 +90,9 @@ impl Object {
     /// flipped belongs to the permanent, not to what it copies (rule 110.5c).
     pub(crate) fn copied(&self) -> Option<&Arc<Copied>> {
         let copied = self.becomes.as_ref().or(self.copies.as_ref())?;
-        copied.flipped.as_ref().filter(|_| self.flipped).or(Some(copied))
+        let room = copied.rooms.get(self.doors as usize);
+        let other = copied.flipped.as_ref().filter(|_| self.flipped);
+        room.or(other).or(Some(copied))
     }
 }
 
@@ -102,7 +109,7 @@ impl Game {
     pub(crate) fn copy_of(&self, id: ObjectId, except: Vec<Modification>, token: bool) -> Option<Arc<Copied>> {
         let look = self.look();
         let o = look.object(id)?;
-        let mut all = match o.copied().filter(|_| o.face_down.is_none()) {
+        let mut all = match o.shown() {
             Some(c) => c.except.clone(),
             None => vec![],
         };
@@ -121,6 +128,11 @@ impl Game {
         Some(Arc::new(match layout {
             Layout::Flip => Copied {
                 flipped: Some(Arc::new(Copied::new(card.on_side(1), all.clone()))),
+                ..Copied::new(card.front(), all)
+            },
+            // Which doors are unlocked is not copied.
+            Layout::Room if o.zone != Zone::Stack => Copied {
+                rooms: copied_rooms(card.front(), &all),
                 ..Copied::new(card.front(), all)
             },
             _ => Copied {

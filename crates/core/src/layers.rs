@@ -127,6 +127,8 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::HasCounter(_)
         | Filter::HasCounters
         | Filter::FaceDown
+        | Filter::CardType(_)
+        | Filter::HasLockedDoor
         | Filter::ExiledWithThis
         | Filter::InZone(_)
         | Filter::Goaded
@@ -226,6 +228,7 @@ fn value_reads(v: &Value) -> u8 {
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),
         Value::ManaSpentOn(s) | Value::SpentOf { on: Some(s), .. } => sel_reads(s),
+        Value::UnlockedDoors(f) => filter_reads(f),
         Value::Party(s) => about::TYPES | about::CONTROL | sel_reads(s),
         Value::Tally { who, .. } => sel_reads(who),
         Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),

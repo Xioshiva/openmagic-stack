@@ -103,14 +103,16 @@ def permission(t, c):
         t = t[m.end():]
     cond = conds[0] if len(conds) == 1 else {"all": conds} if conds else None
     # "You may pay {0} rather than pay the mana cost for spells you cast."
-    m = (re.fullmatch(r"(?P<who>you) may (?P<cost>.+?) rather than pay the mana cost for (?P<what>.+?spells?) (?:that )?you cast(?: from (?P<hand>your hand))?(?P<more> .+)?", t, re.I)
+    m = (re.fullmatch(r"(?P<who>you) may (?P<cost>.+?) rather than pay the mana cost for (?P<what>.+?spells?) (?:that )?you cast(?: from (?P<hand>your hand|exile))?(?P<more> .+)?", t, re.I)
          or re.fullmatch(r"rather than pay the mana cost for (?P<what>a spell), (?P<who>its controller) may (?P<cost>.+)", t, re.I)
          or re.fullmatch(r"(?P<who>you) may (?P<cost>.+?) rather than pay the mana cost for (?P<what>spells)(?: you cast)?(?P<more> .+)?", t, re.I))
     if m:
         g = m.groupdict()
         paid = instead(g["cost"], c)
         what = exact_noun(re.sub(r"^an? ", "", (g["what"] + (g.get("more") or "")).lower()), "stack", c=c)
-        if g.get("hand"):
+        if g.get("hand") == "exile":
+            what = all_of([what, {"in_zone": "exile"}])  # Only cards that may be cast from there anyway.
+        elif g.get("hand"):
             e["from"] = "hand"
         if what != "any":
             e["what"] = what
