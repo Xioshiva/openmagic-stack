@@ -480,6 +480,8 @@ impl Work<'_> {
         self.stale = false;
         self.statics.clear();
         for (&id, c) in self.m.iter().chain(&self.g.beyond) {
+            // A card that is on its way to the battlefield is gone from the graveyard.
+            let Some(o) = self.g.objects.get(&id) else { continue };
             for (i, a) in c.abilities.iter().enumerate() {
                 let Ability::Static(s) = &**a else { continue };
                 let (ptr, nth) = index_of(&c.abilities, i);
@@ -488,7 +490,7 @@ impl Work<'_> {
                 self.statics.push(Standing {
                     key,
                     ability: a.clone(),
-                    time: self.g.objects[&id].timestamp.max(given.unwrap_or(0)),
+                    time: o.timestamp.max(given.unwrap_or(0)),
                     defining: given.is_none() && is_defining(s),
                 });
             }

@@ -833,6 +833,14 @@ impl Game {
             Some(v) => look.value(v, &c.ctx).max(0) as usize,
             None => most,
         };
+        // A mode without a cheaper target may be too expensive.
+        let matters = c.modes.len() + 1 >= least && self.targets_matter(c);
+        let affordable = |m: usize| {
+            let mut with = c.clone();
+            with.modes.push(m);
+            with.stage = Stage::Targets;
+            self.can_go_on(&with, 0)
+        };
         let open: Vec<usize> = (0..c.body.modes.len())
             .filter(|m| c.body.repeat || !c.modes.contains(m))
             .filter(|m| look.targets_possible(&c.body.modes[*m].targets, &c.ctx))
@@ -845,6 +853,7 @@ impl Game {
                 with.costs.extend(cost.rest().cloned());
                 self.can_go_on(&with, 0)
             })
+            .filter(|m| !matters || affordable(*m))
             .collect();
         if !finished && c.modes.len() < most {
             if !c.body.repeat && least == most && c.modes.len() + open.len() == most && c.body.modes.len() == most {
@@ -1058,6 +1067,7 @@ impl Game {
                 o.cast = c.ctx.cast.clone();
                 if let (Some(Zone::Command), Some(i)) = (c.ctx.cast.from, o.commander) {
                     self.commanders[i as usize].casts += 1;
+                    self.dirty = true;
                 }
                 (c.ctx.source, StackKind::Spell)
             }

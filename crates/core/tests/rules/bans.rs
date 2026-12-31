@@ -608,3 +608,38 @@ fn poison_for_a_player_without_counters() {
     t.to(Step::PostcombatMain);
     assert_eq!((t.life(A), t.life(B), t.game.player(B).poison()), (23, 18, 0));
 }
+
+/// Rules 604.1, 500.1: a rule that depends on the step begins and ends with it.
+#[test]
+fn a_ban_during_combat() {
+    let calm = enchantment(
+        "Calm",
+        json!([{"rules_for": {"who": "each_player", "rules": [{"cant_cast": {}}], "if": {"during": [
+            "begin_combat", "declare_attackers", "declare_blockers", "first_strike_damage", "combat_damage", "end_combat"
+        ]}}}]),
+    );
+    let mut t = game(vec![
+        calm,
+        instant("Song", &[], json!([{"gain_life": {"amount": 1}}])),
+        creature("Bear", 2, 2),
+    ])
+    .field(A, &["Calm", "Bear"])
+    .hand(A, &["Song"])
+    .start();
+    for (step, can) in [
+        (Step::PrecombatMain, true),
+        (Step::BeginCombat, false),
+        (Step::DeclareAttackers, false),
+        (Step::CombatDamage, false),
+        (Step::EndCombat, false),
+        (Step::PostcombatMain, true),
+        (Step::End, true),
+    ] {
+        if step == Step::DeclareAttackers {
+            t.attack(&["Bear"]);
+        }
+        t.to(step);
+        t.give_priority(A);
+        assert_eq!(t.castable("Song"), can, "{step:?}");
+    }
+}

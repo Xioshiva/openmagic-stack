@@ -1223,6 +1223,7 @@ impl Game {
             return;
         }
         self.step = s;
+        self.dirty = true; // Something may depend on the step.
         self.passes = 0;
         self.priority = p;
         if s == Step::BeginCombat {

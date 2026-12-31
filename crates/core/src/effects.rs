@@ -254,8 +254,11 @@ impl Look<'_> {
                 .collect(),
             Sel::CardsIn { zone, who, filter } => {
                 let players = self.players(who, ctx);
+                // A card that is being cast is on the stack as its cost is worked out.
+                let leaves = self.guise.map(|(id, _)| id).filter(|_| *zone != Zone::Battlefield);
                 g.objects
                     .values()
+                    .filter(|o| Some(o.id) != leaves)
                     .filter(|o| {
                         let whose = match zone {
                             Zone::Battlefield => self.controller(o.id),
@@ -369,7 +372,10 @@ impl Look<'_> {
             Value::HandSizeOf(s) => self
                 .players(s, ctx)
                 .into_iter()
-                .map(|p| self.g.player(p).hand.len() as i32)
+                .map(|p| {
+                    let stays = |id: &&ObjectId| self.guise.is_none_or(|(x, _)| x != **id);
+                    self.g.player(p).hand.iter().filter(stays).count() as i32
+                })
                 .sum(),
             Value::PoisonOf(s) => self
                 .players(s, ctx)
