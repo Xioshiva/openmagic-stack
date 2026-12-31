@@ -30,6 +30,7 @@ mod mana;
 mod memory;
 mod multiplayer;
 mod named;
+mod named_more;
 mod nights;
 mod paying;
 mod players;
