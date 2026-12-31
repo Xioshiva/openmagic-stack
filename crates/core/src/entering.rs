@@ -51,6 +51,9 @@ pub(crate) struct Arrival {
     /// It stays where it is.
     pub stays: bool,
     pub asked: Asked,
+    /// What it became a copy of on the way, one after the other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copied: Vec<ObjectId>,
 }
 
 impl Arrival {
@@ -71,6 +74,7 @@ impl Arrival {
             instead: None,
             stays: false,
             asked: Asked::Nothing,
+            copied: vec![],
         }
     }
 }
@@ -256,7 +260,8 @@ impl Game {
         let pov = Pov::new(a.controller, object);
         let look = self.look();
         let there = self.objects.values().filter(|o| o.zone == copy.from);
-        let from = there.map(|o| o.id).filter(|o| look.matches(*o, &copy.of, pov));
+        let new = there.map(|o| o.id).filter(|id| !a.copied.contains(id));
+        let from = new.filter(|id| look.matches(*id, &copy.of, pov));
         let ctx = EffectCtx {
             x: self.objects[&object].cast.x,
             ability: Some(ability.clone()),

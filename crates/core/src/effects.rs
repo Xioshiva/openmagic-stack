@@ -10,6 +10,7 @@ use crate::damage::DamageSpec;
 use crate::decision::*;
 use crate::drawing::Applied;
 use crate::elsewhere::own_cost;
+use crate::entering::Asked;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
@@ -1208,7 +1209,7 @@ impl Game {
                 let items = self.look().objects(&s, &ctx);
                 self.agenda.extend(items.into_iter().map(ask));
             }
-            Effect::ChangeTargets { of, to, only } => {
+            Effect::ChangeTargets { of, to, only, one } => {
                 let look = self.look();
                 let items = look.objects(&of, &ctx);
                 let mut new = to.as_ref().map(|to| look.select(to, &ctx));
@@ -1217,9 +1218,11 @@ impl Game {
                     all.retain(|t| look.is_kind(&kind, *t, ctx.pov()));
                     new = Some(all);
                 }
-                let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, Change::Must(new.clone()), false));
+                let change = if one { Change::One(new) } else { Change::Must(new) };
+                let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, change.clone(), false));
                 self.agenda.extend(items.into_iter().map(ask));
             }
+            Effect::ExchangeControl(all) => self.exchange_control(&all, &ctx),
             Effect::Cast {
                 who,
                 what,
@@ -1887,6 +1890,11 @@ impl Game {
             return;
         }
         let gives = self.settled(gives, ctx);
+        if gives.contains(&Modification::GainControl) {
+            for id in &objects {
+                self.take_from_stack(*id, ctx.controller);
+            }
+        }
         // What does not change characteristics is also true for what matches later.
         let open = |g: &Modification| match g {
             Modification::Rule(_)
@@ -2558,6 +2566,12 @@ impl Game {
                 let Some(id) = picked.first().copied() else { return };
                 let copies = self.copy_of(id, except, false);
                 if let Some(a) = self.arrival(object) {
+                    // What it is now may be able to copy something again. The
+                    // extra is lost then (rules 707.5, 707.9e).
+                    if copies.is_some() {
+                        a.copied.push(id);
+                        a.asked = Asked::Nothing;
+                    }
                     a.with = (copies.is_some() && !with.is_empty()).then_some((with, id));
                     a.copies = copies;
                 }

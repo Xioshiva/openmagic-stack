@@ -543,6 +543,8 @@ class Say:
             return player_rules(v) + self.until(v.get("until"))
         if k == "set_life":
             return f"the life total of {s(v.get('who', 'you'))} becomes {val(v['to'])}"
+        if k == "exchange_control":
+            return "exchange control of " + " and ".join(s(x) for x in v)
         if k == "exchange_life":
             return f"{s(v[0])} and {s(v[1])} exchange life totals"
         if k == "skip_turn":
@@ -626,7 +628,7 @@ class Say:
             t += f", except it {self.mods(v['except'])}" if v.get("except") else ""
             return t + (", without new targets" if v.get("new_targets") is False else "")
         if k == "change_targets":
-            t = f"change the targets of {s(v['of'])}"
+            t = f"change {'one of ' if v.get('one') else ''}the targets of {s(v['of'])}"
             return t + (f" to {s(v['to'])}" if "to" in v else "") + (f" to another {self.kind(v['only'])}" if "only" in v else "")
         if k == "may_play":
             until = {"end_of_your_next_turn": " until the end of your next turn", "your_next_turn": " until your next turn", "forever": ""}

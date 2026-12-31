@@ -473,7 +473,7 @@ def noun_phrase(text, zone="battlefield", c=None):
             if m:
                 got = f(m, c)
                 if len(nouns) > 1 and m[0].startswith(("with", "that ", "that's", "other")) and "control" not in m[0] \
-                        and not re.search("mana value|counter|exactly|this turn|same|shares?|n't share", m[0]):
+                        and not re.search("mana value|counter|exactly|this turn|same|shares?|n't share|single target", m[0]):
                     # "artifact or creature with flying": only creatures have flying.
                     if "keyword" not in str(got):
                         raise Unsupported("noun: " + text)

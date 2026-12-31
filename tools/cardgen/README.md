@@ -35,6 +35,9 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `becomes.py`, `tokens.py` | "a 3/3 blue Frog creature with flying", tokens |
 | `keywords.py` | keyword abilities and keywords that are costs |
 | `statics.py` | abilities that work all the time |
+| `trading.py` | Exchanging control, "change the target" |
+| `windows.py` | When something may be cast or activated, and by whom; parties |
+| `merging.py` | Mutate, meld, and "from your graveyard using its ... ability" |
 | `instead.py` | "exile it instead", "doesn't untap", counters |
 | `itself.py` | how the card is cast and how it enters |
 | `mana.py` | what mana can be spent on, and mana of a colour that depends on something |

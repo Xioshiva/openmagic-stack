@@ -2787,7 +2787,13 @@ pub enum Effect {
         /// "The new target must be a creature."
         #[serde(default, skip_serializing_if = "Option::is_none")]
         only: Option<TargetKind>,
+        /// "Change a target": only one of them (rule 115.7b).
+        #[serde(default, skip_serializing_if = "is_false")]
+        one: bool,
     },
+    /// Two players exchange control of these permanents or spells (rule
+    /// 701.12b). `last` is what changed hands, nothing if that is impossible.
+    ExchangeControl(Vec<Sel>),
     /// You may choose new targets for a spell or ability (rule 115.7d).
     NewTargets(Sel),
     /// `who` may cast these cards now, in any order. `last` is what was cast.

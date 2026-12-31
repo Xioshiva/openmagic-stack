@@ -608,6 +608,16 @@ pub(crate) enum Settled {
     Busy,
 }
 
+/// Whether a condition is about what the permanent itself is like.
+fn about_this(c: &Condition) -> bool {
+    match c {
+        Condition::Matches(Sel::This, _) => true,
+        Condition::Not(c) => about_this(c),
+        Condition::All(all) | Condition::AnyOf(all) => all.iter().any(about_this),
+        _ => false,
+    }
+}
+
 impl Game {
     /// Starts a game. Each deck is a list of card names and counts. The same
     /// arguments and the same choices always give the same game.
@@ -2156,7 +2166,15 @@ impl Game {
                 prepared,
                 condition,
             } = how;
-            let look = self.look();
+            // What it will be there counts as well: "if it's a creature".
+            let there = condition
+                .as_ref()
+                .filter(|c| about_this(c))
+                .map(|_| self.compute_characteristics());
+            let look = match &there {
+                Some(map) => Look { map, ..self.look() },
+                None => self.look(),
+            };
             if condition.as_ref().is_some_and(|c| !look.condition(c, &ctx)) {
                 continue;
             }

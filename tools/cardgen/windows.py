@@ -71,6 +71,8 @@ def window(t, c):
     m = re.fullmatch(r"before " + MOMENT, t)
     if m:
         return before(m[1])
+    if t == "not during combat":
+        return [{"not": {"during": COMBAT}}]
     if t == "after combat":
         return [{"during": STEPS[9:]}, begun("end_combat")]
     raise Unsupported("activation limit: " + t)

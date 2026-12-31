@@ -333,7 +333,6 @@ fn dualcaster_mage_and_twinflame() {
 
 /// Commandeer and Aethersnatch: whoever controls the spell now is "you" for it.
 #[test]
-#[ignore = "engine: the controller of an instant or sorcery spell doesn't change"]
 fn commandeer_and_aethersnatch() {
     for name in ["Commandeer", "Aethersnatch"] {
         let mut t = plain((&[], &["Divination"]), (&[], &[name]));

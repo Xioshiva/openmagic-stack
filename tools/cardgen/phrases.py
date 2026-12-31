@@ -569,7 +569,7 @@ def aim(low, c):
         fail("target", low)
     m = re.fullmatch(r"(.*?)spells?( .+)?", what)
     if m:
-        if re.search(r"\babilit", what) or "that target" in (m[2] or ""):
+        if re.search(r"\babilit", what) or re.search("that target(?!s only)", m[2] or ""):
             fail("target", low)
         return c.target({"spell": all_of([exact_noun(what, "stack", c=c)] + extra)}, lo, hi, another)
     if what in ("player", "players", "opponent", "opponents"):
@@ -579,7 +579,7 @@ def aim(low, c):
     if re.search(r"\bability|player(?! controls)", what):
         fail("target", low)
     f = exact_noun(what, c=c)
-    if "card" in re.findall(r"[a-z]+", what):
+    if "card" in re.findall(r"[a-z]+", what.replace("card type", "")):
         fail("target", low)
     return c.target({"permanent": all_of([f] + extra)}, lo, hi, another)
 

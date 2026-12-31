@@ -16,6 +16,7 @@ import casting  # noqa: F401
 import chance
 import chosen
 import copying  # noqa: F401
+import trading  # noqa: F401
 import costs
 import counters  # noqa: F401
 import effects as fx
@@ -72,7 +73,8 @@ def clean(card):
         short = re.split(r", | the | of | from ", card["name"])[0]
         names.append(short)
         if " " in short and "Creature" in card["type_line"]:
-            names.append(short.split()[0])
+            first, *_, last = short.split()
+            names += [f"{first} {last}", first]  # "Captain Kirk"
     # 'Equipped creature has "{T}, Sacrifice Blazing Torch: ..."' is not about the creature that has it.
     own = re.compile(r"(?<![\w-])(?<!named )(?:" + "|".join(map(re.escape, names)) + r")(?![\w-])")
     t = re.sub(r"^(?:[\w ']+ \u2014 )?(?=equipped|enchanted|as long as (?:equipped|enchanted)).+", lambda line: re.sub(
@@ -789,6 +791,7 @@ class Limits:
         self.modes = "\n" + modes if modes else ""
         self.by = None
         while True:
+            text = re.sub(r"(?<=\. )You can't activate this ability during combat(?=\.$)", "Activate only not during combat", text)
             m = re.search(r"(?:^|\.? )(activate only [^.]+|activate no more than [^.]+)\.$", text, re.I)
             if not m:
                 m = windows.USERS.search(text)

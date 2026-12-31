@@ -136,7 +136,6 @@ fn a_copy_of_the_copy() {
 /// Rule 707.9e: something that enters as a copy of a card that itself may enter as a copy
 /// can go on. The extra of the first one is lost then.
 #[test]
-#[ignore = "engine: it is asked only once, and stays a copy of the other one"]
 fn copied_again() {
     for red in [marked("Red", "red"), digger()] {
         for again in [false, true] {
@@ -165,7 +164,6 @@ fn a_land_for_a_moment() {
 
 /// Rule 614.12: with an effect on all lands it enters as a creature.
 #[test]
-#[ignore = "engine: it is not a creature yet as the condition is checked"]
 fn a_creature_from_the_start() {
     copy_of_a_hut(&["Hut", "Life"], &[("+1/+1", 1)]);
 }

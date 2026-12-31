@@ -72,6 +72,7 @@ Some files mix two or more rules on purpose:
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 - `rooms.rs`: Rooms with doors that are unlocked and locked, in every zone, and copies of them
 - `merging.rs`: mutate and meld, with tokens, copies, face-down and double-faced parts, commanders and saved games
+- `trading.rs`: control that is exchanged, also of spells, and one or all targets that change
 - `windows.rs`: "cast this spell only ...", abilities that others may use, mana "only as an instant"
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test

@@ -1291,6 +1291,7 @@ impl<'a> Eval<'a> {
                 2.5 * count(n) * each.sum::<f32>()
             }
             Effect::NewTargets(_) | Effect::ChangeTargets { .. } => 0.5,
+            Effect::ExchangeControl(_) => 1.0,
             Effect::ExileAfter(_) => 0.0,
             // Its targets are not known yet, so nothing can be worked out.
             Effect::WhenYouDo(_) => 1.5,

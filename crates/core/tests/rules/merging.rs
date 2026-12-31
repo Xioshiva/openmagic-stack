@@ -188,7 +188,7 @@ fn they_come_back_apart() {
     t.resolve();
     t.submit(Choice::Target(Target::Object(id)));
     t.resolve_all();
-    assert_eq!(names(&t, &t.game.exile().to_vec()), ["Beast", "Phoenix"]);
+    assert_eq!(names(&t, t.game.exile()), ["Beast", "Phoenix"]);
     let jail = t.on_field("Jail");
     t.cast_and_resolve(A, "Axe", &[Target::Object(jail)]);
     assert_eq!(names(&t, t.game.battlefield()), ["Beast", "Phoenix", "Rock"]);
@@ -449,7 +449,7 @@ fn what_can_not_be_melded() {
     t.cast_and_resolve(A, "Wave", &[Target::Object(left)]);
     t.activate(A, "Right", &[]);
     t.resolve_all();
-    assert_eq!(names(&t, &t.game.exile().to_vec()), ["Right"]);
+    assert_eq!(names(&t, t.game.exile()), ["Right"]);
     assert!(t.game.battlefield().is_empty());
     assert_eq!(life(&t, A), 20);
 }

@@ -83,6 +83,7 @@ mod targets_more;
 mod this_way;
 mod titles;
 mod together;
+mod trading;
 mod triggers;
 mod turn;
 mod types;

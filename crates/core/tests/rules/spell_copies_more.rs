@@ -94,7 +94,6 @@ fn swapped_targets() {
 
 /// Rule 115.7a: if one of the targets can't be changed, none of them are.
 #[test]
-#[ignore = "engine: it changes those that it can"]
 fn all_or_none() {
     let both = instant(
         "Both",
@@ -204,7 +203,6 @@ fn whose_targets() {
 /// "Gain control of target spell. You may choose new targets for it" (rulings). An old
 /// target can stay although it is illegal by then.
 #[test]
-#[ignore = "engine: the targets are still those of the player who cast it"]
 fn targets_of_a_stolen_spell() {
     let steal = json!([
         {"modify": {"what": {"target": 0}, "gives": ["gain_control"], "until": "forever"}},
@@ -226,7 +224,6 @@ fn targets_of_a_stolen_spell() {
 /// Whoever gains control of a spell is "you" for it, and gets the permanent. The card is
 /// still somebody else's (rule 108.3).
 #[test]
-#[ignore = "engine: an instant goes on for the player who cast it"]
 fn a_stolen_spell() {
     let steal = instant(
         "Steal",

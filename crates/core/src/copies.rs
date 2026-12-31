@@ -215,8 +215,11 @@ pub(crate) enum Change {
     No,
     /// The player may choose another one.
     May,
-    /// They have to if there is another one, of these if there is a list.
+    /// Every one has to become another one, of these if there is a list, or
+    /// none of them changes (rule 115.7a).
     Must(Option<Vec<Target>>),
+    /// The same with only one of them (rule 115.7b).
+    One(Option<Vec<Target>>),
 }
 
 /// Goes through the targets of something on the stack.
@@ -249,7 +252,140 @@ impl Retarget {
     }
 }
 
+/// Looks for other targets for everything at once.
+struct Search<'a> {
+    set: TargetSet<'a>,
+    old: &'a [Vec<Target>],
+    only: Option<&'a [Target]>,
+}
+
+impl Search<'_> {
+    /// What the next one, which belongs to this entry, can be. It gives up
+    /// looking ahead after some `steps`.
+    fn open(&self, chosen: &mut Vec<Vec<Target>>, slot: usize, steps: &mut u32) -> Vec<Target> {
+        let mut new = self.set.legal(slot, chosen).into_owned();
+        new.retain(|x| self.goes(chosen, slot, *x));
+        new.retain(|x| {
+            chosen[slot].push(*x);
+            let ok = self.rest(chosen, slot, steps);
+            chosen[slot].pop();
+            ok
+        });
+        new
+    }
+
+    fn goes(&self, chosen: &[Vec<Target>], slot: usize, x: Target) -> bool {
+        let old = self.old[slot][chosen[slot].len()];
+        x != old && self.only.is_none_or(|o| o.contains(&x)) && self.set.goes(slot, x, chosen)
+    }
+
+    /// Whether everything after these can change.
+    fn rest(&self, chosen: &mut Vec<Vec<Target>>, from: usize, steps: &mut u32) -> bool {
+        let Some(slot) = (from..self.old.len()).find(|s| chosen[*s].len() < self.old[*s].len()) else {
+            return true;
+        };
+        if *steps == 0 {
+            return true;
+        }
+        *steps -= 1;
+        let new = self.set.legal(slot, chosen).into_owned();
+        new.into_iter().any(|x| {
+            self.goes(chosen, slot, x) && {
+                chosen[slot].push(x);
+                let ok = self.rest(chosen, slot, steps);
+                chosen[slot].pop();
+                ok
+            }
+        })
+    }
+}
+
 impl Game {
+    /// What this one target can become while the others stay.
+    fn one_changes(&self, at: usize, t: &Retarget) -> Vec<Target> {
+        let item = &self.stack[at];
+        let part = &item.parts[t.part];
+        let old = part.targets[t.slot][t.n];
+        // As if it had not been chosen yet.
+        let mut chosen = part.targets.clone();
+        chosen[t.slot].remove(t.n);
+        let all = TargetSet::new(self.look(), &item.ctx, &part.specs);
+        let mut new = all.legal(t.slot, &chosen).into_owned();
+        new.retain(|x| *x != old && all.goes(t.slot, *x, &chosen));
+        if let Change::One(Some(only)) = &t.change {
+            new.retain(|x| only.contains(x));
+        }
+        new
+    }
+
+    /// Whether one of the targets after this can change.
+    fn more_can_change(&self, at: usize, t: &Retarget) -> bool {
+        let parts = self.stack[at].parts.iter().enumerate();
+        let all = parts.flat_map(|(part, p)| {
+            let slots = p.targets.iter().enumerate();
+            slots.flat_map(move |(slot, s)| (0..s.len()).map(move |n| (part, slot, n)))
+        });
+        let mut later = all.filter(|x| *x > (t.part, t.slot, t.n));
+        later.any(|(part, slot, n)| {
+            let next = Retarget {
+                part,
+                slot,
+                n,
+                ..t.clone()
+            };
+            !self.one_changes(at, &next).is_empty()
+        })
+    }
+
+    /// Whoever gains control of something on the stack is "you" for it.
+    pub(crate) fn take_from_stack(&mut self, id: ObjectId, player: PlayerId) {
+        let Some(i) = self.stack.iter_mut().find(|i| i.id == id) else {
+            return;
+        };
+        (i.controller, i.ctx.controller) = (player, player);
+        if let Some(o) = self.objects.get_mut(&id) {
+            o.controller = player;
+        }
+        self.dirty = true;
+    }
+
+    /// Two players get what the other one controls of these (rule 701.12b).
+    /// Without all of them, or if nobody would get anything new, nothing
+    /// happens.
+    pub(crate) fn exchange_control(&mut self, all: &[Sel], ctx: &EffectCtx) {
+        let look = self.look();
+        let there = |id: &ObjectId| {
+            let zone = look.object(*id).map(|o| o.zone);
+            zone.is_none_or(|z| matches!(z, Zone::Battlefield | Zone::Stack))
+        };
+        let live = |s: &Sel| self.live(s, ctx).into_iter().filter(there).collect();
+        let ids: Vec<Vec<ObjectId>> = all.iter().map(live).collect();
+        let mut both = ids.iter().flatten().map(|id| (*id, look.controller(*id)));
+        let both: Option<Vec<(ObjectId, PlayerId)>> = both.by_ref().map(|(id, p)| Some((id, p?))).collect();
+        let both = both.filter(|_| ids.iter().all(|x| !x.is_empty())).unwrap_or_default();
+        let mut players: Vec<PlayerId> = both.iter().map(|x| x.1).collect();
+        players.sort();
+        players.dedup();
+        let done = match players[..] {
+            [a, b] => both.iter().map(|(id, p)| (*id, if *p == a { b } else { a })).collect(),
+            _ => vec![],
+        };
+        for (id, controller) in &done {
+            let ctx = EffectCtx {
+                controller: *controller,
+                ..ctx.clone()
+            };
+            self.modify(
+                vec![*id],
+                None,
+                vec![Modification::GainControl],
+                Duration::Forever,
+                &ctx,
+            );
+        }
+        self.set_last(done.into_iter().map(|(id, _)| Target::Object(id)).collect());
+    }
+
     /// Puts a copy on top of the stack. It has the same choices as the original
     /// and is controlled by `player`. It is not cast. The original may have
     /// left the stack already (rule 608.2h). Of a permanent spell it becomes a
@@ -314,7 +450,44 @@ impl Game {
         }
     }
 
+    /// The other targets that this one can become, so that the rest can change
+    /// as well. Everything before it did already.
+    fn all_change(&self, at: usize, t: &Retarget, only: Option<&[Target]>) -> Vec<Target> {
+        let item = &self.stack[at];
+        let part = &item.parts[t.part];
+        let set = TargetSet::new(self.look(), &item.ctx, &part.specs);
+        let mut chosen = part.targets[..t.slot].to_vec();
+        chosen.push(part.targets[t.slot][..t.n].to_vec());
+        chosen.resize(part.targets.len(), vec![]);
+        let search = Search {
+            set,
+            old: &part.targets,
+            only,
+        };
+        search.open(&mut chosen, t.slot, &mut 5_000)
+    }
+
+    /// Whether all targets can become other ones.
+    fn can_change_all(&self, at: usize, only: Option<&[Target]>) -> bool {
+        let parts = self.stack[at].parts.iter().enumerate();
+        let mut parts = parts.filter_map(|(part, p)| Some((part, p.targets.iter().position(|s| !s.is_empty())?)));
+        parts.all(|(part, slot)| {
+            let first = Retarget {
+                part,
+                slot,
+                ..Retarget::new(ObjectId(0), PlayerId(0), Change::May, false)
+            };
+            !self.all_change(at, &first, only).is_empty()
+        })
+    }
+
     pub(crate) fn new_targets(&mut self, mut t: Retarget, mut answer: Option<Choice>) {
+        if let (Change::Must(only), None, (0, 0, 0)) = (&t.change, &answer, (t.part, t.slot, t.n)) {
+            let at = self.stack.iter().position(|i| i.id == t.item);
+            if !at.is_some_and(|at| self.can_change_all(at, only.as_deref())) {
+                return;
+            }
+        }
         while let Some(at) = self.stack.iter().position(|i| i.id == t.item) {
             let item = &self.stack[at];
             let Some(part) = item.parts.get(t.part) else { break };
@@ -330,17 +503,15 @@ impl Game {
                 Some(Choice::Target(new)) => new,
                 _ if t.change == Change::No => old,
                 _ => {
-                    // As if it had not been chosen yet.
-                    let mut chosen = part.targets.clone();
-                    chosen[t.slot].remove(t.n);
-                    let look = self.look();
-                    let all = TargetSet::new(look, &item.ctx, &part.specs);
-                    let mut new = all.legal(t.slot, &chosen).into_owned();
-                    new.retain(|x| *x != old && all.goes(t.slot, *x, &chosen));
-                    if let Change::Must(Some(only)) = &t.change {
-                        new.retain(|x| only.contains(x));
-                    }
-                    let keep = t.change == Change::May || new.is_empty();
+                    let new = match &t.change {
+                        Change::Must(only) => self.all_change(at, &t, only.as_deref()),
+                        _ => self.one_changes(at, &t),
+                    };
+                    let keep = match &t.change {
+                        Change::Must(_) => new.is_empty(),
+                        Change::One(_) => new.is_empty() || self.more_can_change(at, &t),
+                        _ => true,
+                    };
                     let mut options = Vec::from_iter(keep.then_some(Choice::Target(old)));
                     options.extend(new.into_iter().map(Choice::Target));
                     if options.len() > 1 {
@@ -363,6 +534,9 @@ impl Game {
                 share.0 = new;
             }
             t.n += 1;
+            if new != old && matches!(t.change, Change::One(_)) {
+                break;
+            }
         }
         let Some(by) = self.stack.iter().find(|i| i.id == t.item).map(|i| i.controller) else {
             return;

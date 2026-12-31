@@ -556,8 +556,12 @@ the ability that says so.
 **Spells and abilities**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true, "except": [...]}}` puts
 copies on the stack, and `last` are the copies then. With `"aimed_at": SELECTOR` there is one copy for each of
 these that the spell could target, and that is its only target. `{"new_targets": SELECTOR}` lets you choose new targets,
-and `{"change_targets": {"of": SELECTOR, "to": SELECTOR, "only": KIND}}` changes them if possible: to these, or to
+and `{"change_targets": {"of": SELECTOR, "to": SELECTOR, "only": KIND}}` changes all of them, or none if that is
+impossible, and with `"one": true` only one of them: to these, or to
 something of this kind. A copy of a permanent spell becomes a token.
+
+**Exchanges**: `{"exchange_control": [SELECTOR, SELECTOR]}`, of permanents or spells, or `[{"target": 0}]` with both as its
+targets. What changed hands is `last`; that is nothing if the exchange is impossible.
 
 **Cards**: `{"copy_cards": {"what": SELECTOR, "count": 1}}` makes copies next to the cards, which can be cast while
 something resolves (`cast`, with `last`) and are gone afterwards.

@@ -288,8 +288,10 @@ def a_shuffle(m, c, p):
 
 # ---- Spells ----
 
-@rule(r"you may choose new targets for (target .+?|that spell|it)")
+@rule(r"you may choose new targets for (target .+?|that spell|the spell|it)")
 def a_new_targets(m, c, p):
+    if m[1].lower() == "the spell":
+        return [{"new_targets": "that" if c.about_spell else fail("effect", m[0])}]
     return [{"new_targets": objects(m[1], c)}]
 
 
