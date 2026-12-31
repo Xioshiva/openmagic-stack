@@ -19,6 +19,22 @@ pub(crate) struct Waiting {
     pub ctx: EffectCtx,
 }
 
+impl Waiting {
+    pub fn is_chapter(&self) -> bool {
+        matches!(&*self.ability, Ability::Triggered(t) if !t.when.chapters().is_empty())
+    }
+}
+
+impl Trigger {
+    /// The chapter numbers of a chapter ability.
+    pub(crate) fn chapters(&self) -> &[u32] {
+        match self {
+            Trigger::Chapter(n) => n,
+            _ => &[],
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct About {
     pub that: Option<ObjectId>,
@@ -98,6 +114,17 @@ impl Look<'_> {
                     count,
                 },
             ) if kind.as_ref().is_none_or(|kind| kind == k) => object(*o, what).map(|a| About { amount: *count, ..a }),
+            (Trigger::Chapter(numbers), Event::CountersAdded { object: o, kind, count })
+                if pov.source == Some(*o) && kind == counters::LORE =>
+            {
+                let now = self.object(*o)?.counters.get(kind).copied().unwrap_or(0);
+                let reached = numbers.iter().filter(|n| **n <= now && **n + count > now);
+                let amount = reached.count() as u32;
+                (amount > 0).then(|| About {
+                    amount,
+                    ..About::default()
+                })
+            }
             (Trigger::CommitsCrime(w), ev) => {
                 let (player, targets) = match ev {
                     Event::SpellCast { player, targets, .. }
@@ -196,7 +223,8 @@ impl Look<'_> {
                     follow: true,
                 })
             }
-            (Trigger::Transforms(f), Event::Transformed { object: o, .. }) => object(*o, f),
+            (Trigger::Transforms(f), Event::Transformed { object: o, .. })
+            | (Trigger::TurnedFaceUp(f), Event::TurnedFaceUp { object: o, .. }) => object(*o, f),
             (
                 Trigger::DealsDamage {
                     source,
@@ -360,11 +388,14 @@ impl Game {
                 if t.one_or_more {
                     first.push((key, self.waiting.len() + found.len()));
                 }
-                found.push(Waiting {
+                // Once for each chapter that was reached.
+                let times = if t.when.chapters().is_empty() { 1 } else { about.amount };
+                let waiting = Waiting {
                     controller: you,
                     ability: a.clone(),
                     ctx,
-                });
+                };
+                found.extend((0..times).map(|_| waiting.clone()));
             }
         }
         // Delayed triggers happen once and keep what they knew (rule 603.7).
@@ -432,12 +463,9 @@ impl Game {
             }
         };
         let w = self.waiting.remove(index);
+        let chapter = w.is_chapter();
         let Ability::Triggered(t) = &*w.ability else { return };
-        self.agenda.push(Task::Cast(Box::new(Casting::new(
-            CastKind::Trigger,
-            t.body.clone(),
-            t.condition.clone(),
-            w.ctx,
-        ))));
+        let c = Casting::new(CastKind::Trigger, t.body.clone(), t.condition.clone(), w.ctx);
+        self.agenda.push(Task::Cast(Box::new(c.chapter(chapter))));
     }
 }

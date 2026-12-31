@@ -22,6 +22,8 @@ enum Use {
 pub(crate) struct Candidates {
     pub objects: Vec<ObjectId>,
     pub count: u32,
+    /// Creatures with this total power instead of a number of them.
+    pub power: Option<i32>,
     how: Use,
 }
 
@@ -73,16 +75,18 @@ impl Game {
             Some(Candidates {
                 objects,
                 count: n(count),
+                power: None,
                 how,
             })
         };
         match cost {
             Cost::Sacrifice { what, count } => found(mine(what), count, Use::Gone),
             Cost::Return { what, count } => found(mine(what), count, Use::Gone),
-            Cost::TapOthers { what, count } => {
+            Cost::TapOthers { what, count, power } => {
                 let mut c = mine(what);
                 c.retain(|id| !self.objects[id].tapped && !(all.contains(&Cost::Tap) && *id == source));
-                found(c, count, Use::Tapped)
+                let power = power.as_ref().map(|v| look.value(v, ctx));
+                found(c, count, Use::Tapped).map(|c| Candidates { power, ..c })
             }
             Cost::Discard {
                 what,
@@ -118,6 +122,14 @@ impl Game {
         }
     }
 
+    /// Whether these objects pay the whole cost that `cands` are for.
+    pub(crate) fn enough(&self, cands: &Candidates, chosen: &[ObjectId]) -> bool {
+        match cands.power {
+            Some(n) => chosen.iter().map(|id| self.cache[id].pow()).sum::<i32>() >= n && (n <= 0 || !chosen.is_empty()),
+            None => chosen.len() >= cands.count as usize,
+        }
+    }
+
     /// Whether the whole cost can be paid, given the objects `chosen` so far.
     pub(crate) fn payable(&self, ctx: &EffectCtx, mana: &ManaCost, costs: &[Cost], chosen: &[Vec<ObjectId>]) -> bool {
         // Each choice has to lead to a cost that can be paid.
@@ -142,6 +154,7 @@ impl Game {
             if let Some(Candidates {
                 objects: mut cands,
                 count,
+                power,
                 how,
             }) = self.cost_candidates(ctx, c, costs)
             {
@@ -160,10 +173,24 @@ impl Game {
                 }
                 // Prefer giving up things that are not needed for mana.
                 cands.sort_by_key(|c| self.mana_source(*c).map_or(0, |s| if s.sacrifices { 2 } else { 1 }));
-                if cands.len() < need {
+                if let Some(goal) = power {
+                    let pow = |id: &ObjectId| self.cache[id].pow();
+                    let mut missing = goal - chosen.get(i).into_iter().flatten().map(pow).sum::<i32>();
+                    cands.retain(|id| pow(id) > 0);
+                    cands.sort_by_key(|id| (self.mana_source(*id).is_some(), -pow(id)));
+                    cands.retain(|id| {
+                        let use_it = missing > 0;
+                        missing -= if use_it { pow(id) } else { 0 };
+                        use_it
+                    });
+                    if missing > 0 {
+                        return false;
+                    }
+                } else if cands.len() < need {
                     return false;
+                } else {
+                    cands.truncate(need);
                 }
-                cands.truncate(need);
                 match how {
                     Use::Gone => leaving.extend(cands),
                     Use::Tapped => busy.extend(cands),

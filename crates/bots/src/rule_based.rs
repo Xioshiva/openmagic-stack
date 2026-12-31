@@ -166,6 +166,29 @@ impl RuleBot {
                     object: *object,
                 })
             }
+            Choice::Special { object, action, cost } => {
+                let card = e.view.card(*object)?;
+                let mana = cost.mana().with_x(0).mana_value();
+                let e = e.with_source(Some(card));
+                let def = e.db.card(card.secret.unwrap_or(card.card));
+                let (value, when) = match action {
+                    SpecialAction::TurnFaceUp => (e.card(def) - e.permanent(card), When::AfterCombat),
+                    // It can be cast later for less, so this is only for mana that is left.
+                    SpecialAction::Foretell => (0.8, When::AfterCombat),
+                    SpecialAction::Plot => (0.5 * e.card(def), When::AfterCombat),
+                };
+                let value = value + e.extra_costs(&cost.0);
+                Some(Candidate {
+                    option,
+                    mana,
+                    when,
+                    plan: Plan {
+                        value,
+                        ..Plan::default()
+                    },
+                    object: *object,
+                })
+            }
             _ => None,
         }
     }
@@ -174,7 +197,8 @@ impl RuleBot {
         let card = e.view.card(object)?;
         let ways = &e.view.casting;
         let w = ways.iter().find(|w| w.object == object && w.way == way)?;
-        let def = e.db.card(card.card.on_side(w.side)).clone();
+        let face = w.face_down.map_or(card.card.on_side(w.side), |f| f.card());
+        let def = e.db.card(face).clone();
         let mut e = e.with_source(Some(card));
         e.cast.way = w.by.clone();
         e.cast.from = Some(card.zone);
@@ -587,12 +611,29 @@ impl Agent for RuleBot {
                 },
             },
             // These ask which cards to give up, so take the least wanted ones.
-            DecisionKind::Discard | DecisionKind::Sacrifice | DecisionKind::PayWith { .. } => {
-                best(options, |c| match c {
-                    Choice::Object(o) => -wanted(o),
-                    _ => 0.0,
-                })
-            }
+            DecisionKind::Discard | DecisionKind::Sacrifice => best(options, |c| match c {
+                Choice::Object(o) => -wanted(o),
+                _ => 0.0,
+            }),
+            // What cannot attack anyway is best for tapping.
+            DecisionKind::PayWith { .. } => best(options, |c| match c {
+                Choice::Object(o) => {
+                    -wanted(o)
+                        - if view.card(*o).is_some_and(|c| c.sick) {
+                            0.0
+                        } else {
+                            5.0
+                        }
+                }
+                _ => 0.0,
+            }),
+            DecisionKind::ChooseToManifest => best(options, |c| match c {
+                Choice::Object(o) => {
+                    let def = view.card(*o).map(|c| e.db.card(c.card));
+                    def.map_or(0.0, |d| if d.is(CardType::Creature) { e.card(d) } else { 0.0 })
+                }
+                _ => 0.0,
+            }),
             DecisionKind::ToBottom | DecisionKind::ToGraveyard => best(options, |c| match c {
                 Choice::Object(o) => 1.8 - wanted(o),
                 _ => 0.0,
@@ -819,6 +860,10 @@ fn spell_timing(b: &Body, instant: bool) -> When {
         );
         short || matches!(x, Effect::PreventDamage { .. } | Effect::PreventAllCombatDamage)
     };
+    let animates = |x: &Effect| matches!(x, Effect::Modify { gives, .. } if gives.contains(&Modification::AddType(CardType::Creature)));
+    if all().any(animates) {
+        return When::Early;
+    }
     if all().any(|x| matches!(x, Effect::PutCounters { .. })) {
         return When::Early; // Growing helps from this turn's attack on.
     }

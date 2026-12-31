@@ -36,6 +36,8 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Wither | Keyword::Toxic(_) => 0.7,
             Keyword::Infect => 0.3 * p,
             Keyword::Flash | Keyword::Equip(_) | Keyword::Cycling(_) => 0.0,
+            Keyword::Morph(_) | Keyword::Megamorph(_) | Keyword::Disguise(_) => 0.2,
+            Keyword::Foretell(_) | Keyword::Plot(_) | Keyword::Crew(_) | Keyword::Saddle(_) => 0.0,
         };
     }
     v
@@ -129,6 +131,8 @@ impl<'a> Eval<'a> {
             Filter::Named(n) => c.now.name == *n,
             Filter::HasCounter(k) => c.counters.get(k).is_some_and(|n| *n > 0),
             Filter::HasCounters => c.counters.values().any(|n| *n > 0),
+            Filter::FaceDown => c.face_down.is_some(),
+            Filter::Marked(word) => c.now.marks.contains(word),
             Filter::HasAttached(f) => {
                 let on = |a: &&CardView| a.attached_to == Some(c.id);
                 self.view.battlefield.iter().filter(on).any(|a| self.matches(a, f))
@@ -272,7 +276,7 @@ impl<'a> Eval<'a> {
 
     fn copy_bonus(&self, d: &CardDef) -> f32 {
         let copied = d.abilities.iter().filter_map(|a| match &**a {
-            Ability::EntersAsCopy(f) => Some(f),
+            Ability::EntersAsCopy(c) if c.from == Zone::Battlefield => Some(&c.of),
             _ => None,
         });
         let values = copied.flat_map(|f| self.view.battlefield.iter().filter(move |c| self.matches(c, f)));
@@ -803,6 +807,7 @@ impl<'a> Eval<'a> {
                 _ => -0.1 * count(n),
             },
             Cost::Return { count: n, .. } => -count(n),
+            Cost::TapOthers { power: Some(n), .. } => -0.3 * count(n),
             Cost::TapOthers { count: n, .. } => -0.4 * count(n),
             Cost::Mill(n) | Cost::ExileTop(n) => -0.05 * count(n),
             Cost::PayLife(n) => self.life(self.you, -self.number(n)),
@@ -880,8 +885,25 @@ impl<'a> Eval<'a> {
         self.lanes(None).map_or(vec![], |(l, lives)| outcome(&l, lives).1)
     }
 
+    /// What it is worth to make a creature of a vehicle or a land now: only an
+    /// attack this turn counts.
+    fn animated(&self, c: &CardView, gives: &[Modification]) -> f32 {
+        let set = gives.iter().find_map(|m| match m {
+            Modification::SetPt(Some(p), _) => Some(self.number(p)),
+            _ => None,
+        });
+        let attacks = self.view.active == self.you && self.view.step == Step::PrecombatMain;
+        if c.sick || c.tapped || !attacks {
+            return 0.0;
+        }
+        0.5 * set.unwrap_or(c.now.pow()).max(0) as f32
+    }
+
     fn modify(&self, c: &CardView, gives: &[Modification], until: Duration) -> f32 {
         let side = self.sign(c.now.controller);
+        if !c.now.is_creature() && gives.contains(&Modification::AddType(CardType::Creature)) {
+            return side * self.animated(c, gives);
+        }
         let mut b = Boost::default();
         let mut steal = false;
         for m in gives {

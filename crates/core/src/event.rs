@@ -131,6 +131,18 @@ pub enum Event {
         object: ObjectId,
         card: CardId,
     },
+    TurnedFaceUp {
+        object: ObjectId,
+        card: CardId,
+    },
+    TurnedFaceDown {
+        object: ObjectId,
+    },
+    /// It is a copy of something else now.
+    BecameCopy {
+        object: ObjectId,
+        card: CardId,
+    },
     Tapped {
         object: ObjectId,
     },

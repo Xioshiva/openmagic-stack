@@ -438,3 +438,151 @@ fn a_commander_that_is_a_copy() {
     t.yes();
     assert!(t.in_command(A, "Shape").is_some());
 }
+
+// ---- Permanents that become copies ----
+
+/// Becomes a copy of a creature until end of turn, "except it has this ability".
+fn shifter() -> Json {
+    let effect = json!({"become_copy": {
+        "of": {"target": 0}, "except": ["this_ability"], "until": "end_of_turn",
+    }});
+    with(
+        creature("Shifter", 1, 1),
+        json!({"abilities": [{"activated": {
+            "cost": [],
+            "do": {"targets": [{"what": a_creature()}], "effects": [effect]},
+        }}]}),
+    )
+}
+
+/// Rules 707.2, 707.4, 707.9a, 613.2: a permanent that becomes a copy stays the
+/// same object with its counters. It has not entered the battlefield.
+#[test]
+fn becoming_a_copy_for_a_turn() {
+    let grow = instant(
+        "Grow",
+        &[a_creature()],
+        json!([{"put_counters": {"on": {"target": 0}, "kind": "+1/+1"}}]),
+    );
+    let bear = with(
+        creature("Bear", 2, 2),
+        json!({
+            "keywords": ["trample"],
+            "abilities": [trigger(json!({"enters": "this"}), json!([{"gain_life": {"amount": 7}}]))],
+        }),
+    );
+    let mut t = game(vec![shifter(), bear, creature("Giant", 6, 6), grow])
+        .field(A, &["Shifter", "Bear", "Giant"])
+        .hand(A, &["Grow"])
+        .start();
+    let me = t.on_field("Shifter");
+    t.cast_and_resolve(A, "Grow", &[Target::Object(me)]);
+    let (bear, giant) = (t.target("Bear"), t.target("Giant"));
+    t.activate(A, "Shifter", &[bear]);
+    t.resolve_all();
+    let c = t.game.characteristics(me).unwrap().clone();
+    assert_eq!((&*c.name, c.pow(), c.tough()), ("Bear", 3, 3));
+    assert!(c.has(&Keyword::Trample));
+    assert_eq!(c.abilities.len(), 2, "that of the Bear and its own");
+    assert_eq!(t.life(A), 20);
+    // It can do it again, and the latest effect counts.
+    let again = Choice::Activate { object: me, ability: 1 };
+    t.submit(again);
+    t.submit(Choice::Target(giant));
+    t.resolve_all();
+    let c = t.game.characteristics(me).unwrap();
+    assert_eq!((&*c.name, c.pow(), c.has(&Keyword::Trample)), ("Giant", 7, false));
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!(t.on_field("Shifter"), me);
+    assert_eq!(t.pt("Shifter"), (2, 2));
+}
+
+/// Rules 707.9, 707.9b: what a copy is "except" can be copied too, and it does
+/// not go away with the original.
+#[test]
+fn exceptions_are_copied() {
+    let zombie = instant(
+        "Raise",
+        &[a_creature()],
+        json!([{"create_copy": {"of": {"target": 0}, "except": [
+            {"set_pt": [4, 4]}, {"set_colors": ["B"]}, {"set_creature_types": ["Zombie"]},
+            {"add_keyword": "haste"}, {"set_name": "Husk"}, "no_mana_cost",
+        ]}}]),
+    );
+    let bear = with(
+        creature("Bear", 2, 2),
+        json!({"cost": "{1}{G}", "subtypes": ["Bear"], "keywords": ["trample"]}),
+    );
+    let doom = instant("Doom", &[a_creature()], json!([{"destroy": {"target": 0}}]));
+    let mut t = game(vec![bear, zombie, twin(), doom])
+        .field(A, &["Bear"])
+        .hand(A, &["Raise", "Twin", "Doom"])
+        .start();
+    let bear = t.target("Bear");
+    t.cast_and_resolve(A, "Raise", &[bear]);
+    t.cast_and_resolve(A, "Doom", &[bear]);
+    let husk = t.target("Husk");
+    t.cast_and_resolve(A, "Twin", &[husk]);
+    let all = t.all_on_field("Husk");
+    assert_eq!(all.len(), 2);
+    for id in all {
+        let c = t.game.characteristics(id).unwrap();
+        assert_eq!((c.pow(), c.tough(), c.mana_value), (4, 4, 0));
+        assert!(c.is_a("Zombie") && !c.is_a("Bear"));
+        assert!(c.has(&Keyword::Haste) && c.has(&Keyword::Trample));
+        assert!(c.colors.iter().eq([&Color::B]));
+    }
+}
+
+/// Rules 613.2, 613.4: other effects apply on top of a copy, also older ones.
+#[test]
+fn copies_come_before_other_effects() {
+    let shrink = instant(
+        "Shrink",
+        &[a_creature()],
+        json!([{"modify": {"what": {"target": 0}, "gives": [{"set_pt": [0, 3]}, {"add_keyword": "flying"}]}}]),
+    );
+    let mut t = game(vec![shifter(), creature("Giant", 6, 6), shrink])
+        .field(A, &["Shifter", "Giant"])
+        .hand(A, &["Shrink"])
+        .start();
+    let me = t.on_field("Shifter");
+    let giant = t.target("Giant");
+    t.cast_and_resolve(A, "Shrink", &[Target::Object(me)]);
+    t.activate(A, "Shifter", &[giant]);
+    t.resolve_all();
+    let c = t.game.characteristics(me).unwrap();
+    assert_eq!((&*c.name, c.pow(), c.tough()), ("Giant", 0, 3));
+    assert!(c.has(&Keyword::Flying));
+}
+
+/// Rule 707.5: entering as a copy of a card in a graveyard, with something extra.
+#[test]
+fn entering_as_a_copy_with_exceptions() {
+    let digger = with(
+        creature("Digger", 0, 1),
+        json!({"abilities": [{"enters_as_copy": {
+            "of": {"type": "creature"}, "from": "graveyard", "except": [{"add_keyword": "haste"}],
+        }}]}),
+    );
+    let boar = with(
+        creature("Boar", 3, 2),
+        json!({"abilities": [trigger(json!({"enters": "this"}), json!([{"gain_life": {"amount": 1}}]))]}),
+    );
+    let doom = instant("Doom", &[a_creature()], json!([{"destroy": {"target": 0}}]));
+    let mut t = game(vec![digger, boar, doom])
+        .field(A, &["Boar"])
+        .hand(A, &["Digger", "Doom"])
+        .start();
+    let boar = t.target("Boar");
+    t.cast_and_resolve(A, "Doom", &[boar]);
+    t.cast(A, "Digger", &[]);
+    t.resolve();
+    assert_eq!(t.asked(), "choose_copy");
+    let dead = t.options()[0].clone();
+    t.submit(dead);
+    t.resolve_all();
+    assert_eq!(t.pt("Boar"), (3, 2));
+    assert!(t.now("Boar").has(&Keyword::Haste));
+    assert_eq!(t.life(A), 21);
+}

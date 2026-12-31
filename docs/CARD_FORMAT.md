@@ -33,7 +33,7 @@ it, so 35,000 cards load in about a tenth of a second.
 | `name`, `cost`, `types`, `supertypes`, `subtypes` | `cost` like `{X}{2}{U}{W/B}`; leave it out for lands and tokens |
 | `power`, `toughness`, `loyalty` | |
 | `colors` | Only when different from the cost, as for tokens: `["W"]` |
-| `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"cycling": COST}` ... |
+| `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"cycling": COST}`, `{"morph": COST}`, `megamorph`, `disguise`, `foretell`, `plot`, `{"crew": 3}`, `{"saddle": 2}` ... |
 | `spell` | What an instant or sorcery does: a *body* |
 | `additional_costs` | A list of costs that always have to be paid |
 | `optional_costs`, `kicker` | See [Optional costs](#optional-costs) |
@@ -72,7 +72,7 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 |---|---|
 | `{"mana": "{1}{G}"}`, `"tap"`, `"untap"` | |
 | `"sacrifice_this"`, `"discard_this"`, `"exile_this"`, `"return_this"` | |
-| `{"sacrifice": {"what": FILTER, "count": 1}}`, `return`, `tap_others` | Permanents of the player who pays |
+| `{"sacrifice": {"what": FILTER, "count": 1}}`, `return`, `tap_others` | Permanents of the player who pays. `tap_others` with `"power": 3` instead of a count: creatures with that much power together |
 | `{"discard": {"what": FILTER, "count": 1, "random": false}}`, `"discard_hand"`, `reveal` | Other cards from the hand |
 | `{"exile": {"what": FILTER, "from": "graveyard", "count": 1}}` | Other cards of the player |
 | `{"mill": 2}`, `{"exile_top": 1}`, `{"pay_life": 2}` | |
@@ -143,7 +143,9 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
   See [Triggers](#triggers) for the rest.
 - `{"static": {"affects": FILTER, "gives": [MODIFICATION], "if": CONDITION}}`
 - `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`
-- `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent
+- `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent. In full:
+  `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION]}}`
+- `{"as_turned_face_up": [EFFECTS]}`: see [Face-down cards](#face-down-cards)
 - `{"change_damage": {"from": FILTER, "to": "opponent", "times": 2, "plus": 0}}`
 - `{"exile_instead_of_dying": FILTER}`
 - `{"change_cost": {"spells": FILTER, "by": VALUE, "who": "you", "if": CONDITION}}`: generic mana. With
@@ -154,6 +156,27 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
 - `{"attack_cost": {"cost": "{2}", "planeswalkers": false}}`: what others pay per creature that attacks you
 - `{"change_tokens": {"times": 2, "plus": 0}}`, `{"change_life_gain": {"who": "you", "times": 2}}`,
   `{"change_counters": {"on": FILTER, "kind": "+1/+1", "plus": 1}}`: more than an effect says
+
+## Copies
+
+`{"create_copy": {"of": SELECTOR, "count": 1, "except": [...]}}` makes tokens, and
+`{"become_copy": {"what": "this", "of": SELECTOR, "until": "end_of_turn", "except": [...]}}` changes a permanent;
+without `until` it stays that way. `except` is a list of modifications that later copies have too:
+`[{"set_name": "Husk"}, {"set_pt": [4, 4]}, {"add_keyword": "haste"}, "no_mana_cost"]`. `"this_ability"` in it is
+the ability that says so.
+
+## Face-down cards
+
+The keywords `morph`, `megamorph` and `disguise` do everything by themselves: casting the card face down for {3}
+and turning it up. Effects: `{"manifest": {"what": SELECTOR, "cloak": false}}` for cards from anywhere,
+`"manifest_dread"`, `{"turn_face_up": SELECTOR}`, `{"turn_face_down": SELECTOR}` and
+`{"exile_face_down": {"what": SELECTOR, "seen_by": "you"}}`. The trigger `{"turned_face_up": "this"}`, the ability
+`{"as_turned_face_up": [EFFECTS]}` (before anyone can respond) and the filter `"face_down"` belong to them.
+
+## Sagas
+
+A Saga has the subtype and one trigger for each chapter: `{"triggered": {"when": {"chapter": [1, 2]}, "do": BODY}}`.
+Its lore counters and its end come by themselves.
 
 ## Triggers
 
@@ -210,6 +233,9 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
 - **Abilities that define** power, toughness, colour or creature types work in every zone. They affect `"this"`, have no
   condition and give only `{"define_pt": [VALUE, VALUE]}`, `{"set_colors": [...]}` or `"every_creature_type"`.
   `{"define_pt": [VALUE, null]}` keeps the printed toughness; print 0 for a `*`.
+- **Marks** are words for things like "saddled", "monstrous" and "suspected": the modification
+  `{"mark": "monstrous"}` gives one, usually with `"until": "forever"`, and the filter `{"marked": "monstrous"}` asks for it.
+  `saddle` marks as `saddled`.
 - **Counters** named like `+1/+1` or like a keyword (`flying`, `trample` ...) have their effect by themselves.
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
@@ -217,7 +243,8 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   happens once and remembers this effect's targets and `"last"`.
 
 - **Playing cards**: `{"cast": {"what": SELECTOR, "free": true}}` offers cards right now;
-  `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while.
+  `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `cost`
+  (instead of the mana cost), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands).
 - **Copies on the stack**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true}}`,
   `{"new_targets": {"target": 0}}`.
 - **"When you do"**: `{"when_you_do": BODY}` puts an ability with its own targets on the stack afterwards.
