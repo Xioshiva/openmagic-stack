@@ -31,7 +31,6 @@ fn offers_block(t: &Table, blocker: &str, attacker: &str) -> bool {
 /// Rules 101.4, 903.9a: when commanders of several players die together, the
 /// active player decides first.
 #[test]
-#[ignore = "engine: the last player is asked about their commander first"]
 fn commanders_that_die_together() {
     let boss = |name| keywords(legend(name, 3, 3), &["flash"]);
     let wipe = instant("Wipe", &[], json!([{"destroy": {"each": {"type": "creature"}}}]));
@@ -58,7 +57,6 @@ fn commanders_that_die_together() {
 
 /// Rules 101.4, 704.5j: the same for the legend rule.
 #[test]
-#[ignore = "engine: the last player chooses a legend first"]
 fn legend_rule_for_several_players() {
     let queen = with(legend("Queen", 2, 2), json!({"token": true, "cost": null}));
     let court = instant(
@@ -403,7 +401,6 @@ fn menace_and_another_restriction() {
 
 /// Rule 509.3a: "whenever this blocks" triggers once, however many creatures it blocks.
 #[test]
-#[ignore = "engine: 'whenever this blocks' triggers once per blocked creature"]
 fn blocking_two_creatures_is_one_block() {
     let mut t = game(vec![
         creature("Bear", 2, 2),
@@ -424,7 +421,6 @@ fn blocking_two_creatures_is_one_block() {
 /// Rule 702.19b: lethal damage counts what other attackers assign in the same
 /// step, whichever of them was declared first.
 #[test]
-#[ignore = "engine: trample ignores damage of attackers declared later"]
 fn trample_counts_damage_of_other_attackers() {
     for order in [["Bear", "Ox"], ["Ox", "Bear"]] {
         let mut t = game(vec![
@@ -673,7 +669,6 @@ fn free_spells_and_extra_costs() {
 /// Rule 603.12: "when you do" needs the thing to be done. Agreeing to
 /// sacrifice a creature without having one is not enough.
 #[test]
-#[ignore = "engine: 'when you do' also triggers if nothing was done"]
 fn when_you_do_without_doing_it() {
     let altar = card(
         "Altar",
@@ -696,7 +691,6 @@ fn when_you_do_without_doing_it() {
 /// creature with lethal damage sees the legend rule put another one into the
 /// graveyard.
 #[test]
-#[ignore = "engine: the legend rule acts after the other state-based actions"]
 fn the_legend_rule_and_lethal_damage_together() {
     let ghoul = with(
         creature("Ghoul", 2, 2),

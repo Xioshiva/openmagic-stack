@@ -1,0 +1,162 @@
+//! Losing and leaving a game that may go on without the player (rules 104, 800.4).
+
+use crate::card::*;
+use crate::chars::FloatingEffect;
+use crate::event::*;
+use crate::game::*;
+use crate::types::*;
+
+impl Game {
+    /// The player leaves the game (rule 104.3a). Works at any time, also while
+    /// somebody has to decide something: whoever is still there is asked again,
+    /// and what the player was in the middle of does not happen.
+    pub fn concede(&mut self, player: PlayerId) -> Result<Vec<Event>, String> {
+        if self.result.is_some() || self.players.get(player.0 as usize).is_none_or(|p| p.lost) {
+            return Err("that player is not in the game".into());
+        }
+        let snapshot = self.snapshot.take();
+        if let Some(mut s) = snapshot {
+            s.remove_player(player);
+            // The snapshot was made when the acting player had priority.
+            let acting = self.priority;
+            if acting == player && s.result.is_none() {
+                *self = *s;
+                self.events.insert(0, Event::ActionTakenBack { player });
+                return Ok(self.take_events());
+            }
+            self.snapshot = Some(s);
+        }
+        self.remove_player(player);
+        if self.result.is_none() {
+            if let Some(s) = &mut self.snapshot {
+                s.events.clear();
+            }
+        }
+        Ok(self.take_events())
+    }
+
+    /// Takes the player out and asks the open question again, if there still is one.
+    fn remove_player(&mut self, player: PlayerId) {
+        self.pending = None;
+        self.lose(&[(player, LossReason::Conceded)]);
+        self.advance(None);
+    }
+
+    /// Whether this player already passed since the last action.
+    fn has_passed(&self, p: PlayerId) -> bool {
+        let n = self.players.len();
+        let before = (1..n).map(|i| PlayerId(((self.priority.0 as usize + n - i) % n) as u8));
+        let mut passed = before.filter(|q| !self.player(*q).lost).take(self.passes);
+        passed.any(|q| q == p)
+    }
+
+    pub(crate) fn lose(&mut self, losers: &[(PlayerId, LossReason)]) {
+        self.passes -= losers.iter().filter(|(p, _)| self.has_passed(*p)).count();
+        for (p, reason) in losers {
+            self.players[p.0 as usize].lost = true;
+            self.events.push(Event::PlayerLost {
+                player: *p,
+                reason: *reason,
+            });
+        }
+        match self.living()[..] {
+            [] => self.finish(GameResult::Draw),
+            [w] => self.finish(GameResult::Won(w)),
+            _ => losers.iter().for_each(|(p, _)| self.clear_away(*p)),
+        }
+    }
+
+    /// Rule 800.4a: everything the player owns leaves with them.
+    fn clear_away(&mut self, p: PlayerId) {
+        self.drop_tasks(p);
+        self.dirty = true;
+        self.refresh();
+        let owned: Vec<ObjectId> = self.objects.values().filter(|o| o.owner == p).map(|o| o.id).collect();
+        // Spells they cast with cards of others go to exile, also unfinished ones.
+        let on_stack = |o: &&Object| o.zone == Zone::Stack && o.owner != p && o.controller == p;
+        let mut stray: Vec<ObjectId> = self.objects.values().filter(on_stack).map(|o| o.id).collect();
+        self.stack
+            .retain(|i| i.controller != p && !(i.is_spell() && owned.contains(&i.id)));
+        self.waiting.retain(|w| w.controller != p);
+        self.delayed.retain(|w| w.controller != p);
+        self.permissions.retain(|x| x.player != p);
+        // Effects that give them control end first. What is left was put onto
+        // the battlefield under their control.
+        self.floating
+            .retain(|f| !(f.controller == p && f.gives.contains(&Modification::GainControl)));
+        let theirs = |id: &&ObjectId| {
+            let o = &self.objects[id];
+            o.owner != p && o.controller == p && self.cache[id].controller == p
+        };
+        stray.extend(self.battlefield.iter().filter(theirs));
+        for id in owned {
+            self.remove_from_combat(id);
+            let lki = self.last_known(id);
+            self.lki.extend(lki);
+            self.objects.remove(&id);
+            self.battlefield.retain(|i| *i != id);
+            self.exile.retain(|i| *i != id);
+        }
+        let pl = &mut self.players[p.0 as usize];
+        pl.library.clear();
+        pl.hand.clear();
+        pl.graveyard.clear();
+        pl.command.clear();
+        self.dirty = true;
+        self.refresh();
+        self.move_objects(stray.into_iter().map(|id| Move::new(id, Zone::Exile)).collect());
+        self.dirty = true;
+        self.refresh();
+    }
+
+    /// Removes what the player was doing or being asked from the agenda.
+    fn drop_tasks(&mut self, p: PlayerId) {
+        let active = self.active;
+        let mut damage = false;
+        self.agenda.retain_mut(|t| match t {
+            Task::Cast(c) => c.controller() != p,
+            Task::Effects { ctx, .. } | Task::May { ctx, .. } | Task::ChooseMana { ctx, .. } => ctx.controller != p,
+            Task::PayOrCounter { player, .. } | Task::MayCast { player, .. } => *player != p,
+            Task::Pick(x) => x.player != p,
+            Task::NewTargets(t) => t.player != p,
+            Task::PayToAttack(_) => active != p,
+            Task::Blockers(players) => {
+                players.retain(|q| *q != p);
+                true
+            }
+            Task::Mulligans { waiting, again } => {
+                waiting.retain(|q| *q != p);
+                again.retain(|q| *q != p);
+                true
+            }
+            Task::Damage(_) => {
+                damage = true;
+                false
+            }
+            _ => true,
+        });
+        if damage {
+            // Assigned again, without the creatures that left.
+            self.agenda.push(Task::AssignAgain);
+        }
+    }
+
+    /// Rule 800.4m: effects that last until a turn of this player end when
+    /// that turn would have begun.
+    pub(crate) fn skip_turn_of(&mut self, p: PlayerId) {
+        let turn = |d: Duration| matches!(d, Duration::YourNextTurn | Duration::EndOfYourNextTurn);
+        self.floating
+            .retain(|f: &FloatingEffect| !(f.controller == p && turn(f.until)));
+        self.dirty = true;
+    }
+
+    /// Rule 800.4c: permanents that would come under the control of somebody
+    /// who left the game are exiled.
+    pub(crate) fn exile_what_nobody_controls(&mut self) -> bool {
+        let gone = |id: &&ObjectId| self.player(self.cache[id].controller).lost;
+        let ids: Vec<ObjectId> = self.battlefield.iter().filter(gone).copied().collect();
+        let any = !ids.is_empty();
+        self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Exile)).collect());
+        any
+    }
+}

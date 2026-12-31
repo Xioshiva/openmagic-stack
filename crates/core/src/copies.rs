@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Retarget {
     item: ObjectId,
-    player: PlayerId,
+    pub player: PlayerId,
     /// The target it is at: part, entry and position.
     part: usize,
     slot: usize,
@@ -39,11 +39,12 @@ impl Retarget {
 
 impl Game {
     /// Puts a copy on top of the stack. It has the same choices as the original
-    /// and is controlled by `player`. It is not cast.
+    /// and is controlled by `player`. It is not cast. The original may have
+    /// left the stack already (rule 608.2h).
     pub(crate) fn copy_on_stack(&mut self, of: ObjectId, player: PlayerId) -> Option<ObjectId> {
-        let mut copy = self.stack.iter().find(|i| i.id == of)?.clone();
+        let mut copy = self.stack.iter().chain(&self.past).find(|i| i.id == of)?.clone();
         let id = if copy.is_spell() {
-            let old = self.objects[&of].clone();
+            let old = self.look().object(of)?.clone();
             let id = self.new_object(old.card, player, Zone::Stack);
             let o = self.objects.get_mut(&id).unwrap();
             o.token = true;

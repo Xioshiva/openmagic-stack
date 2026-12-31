@@ -31,6 +31,8 @@ pub struct EffectCtx {
     pub amount: i32,
     /// Result of the previous effect.
     pub last: Vec<Target>,
+    /// Whether the previous effect did anything, for "when you do".
+    pub did: bool,
     /// The trigger is about a zone change, so it finds the card in its new
     /// zone (rule 603.6).
     pub follow: bool,
@@ -50,6 +52,7 @@ impl EffectCtx {
             that_player: None,
             amount: 0,
             last: vec![],
+            did: true,
             follow: false,
         }
     }
@@ -86,8 +89,9 @@ pub(crate) enum PickThen {
         to: Zone,
         tapped: bool,
     },
-    /// Legend rule: the ones not picked leave.
-    KeepLegend(Vec<ObjectId>),
+    /// Legend rule: the others leave together with everything else that
+    /// state-based actions take away.
+    KeepLegend,
     /// Put this Aura onto the battlefield attached to the pick.
     PutAura {
         aura: ObjectId,
@@ -302,6 +306,7 @@ impl Game {
         if let Some(Task::Effects { ctx, .. }) =
             self.agenda.iter_mut().rev().find(|t| matches!(t, Task::Effects { .. }))
         {
+            ctx.did = !last.is_empty();
             ctx.last = last;
         }
     }
@@ -524,6 +529,7 @@ impl Game {
                     });
                 }
             }
+            Effect::WhenYouDo(_) if !ctx.did => {}
             Effect::WhenYouDo(body) => {
                 let ability = Arc::new(Ability::Triggered(Triggered {
                     when: Trigger::WhenYouDo,
@@ -842,7 +848,11 @@ impl Game {
 
     fn move_and_remember(&mut self, ids: Vec<ObjectId>, f: impl Fn(ObjectId) -> Move) {
         // Spells leave the stack as items too.
-        self.stack.retain(|i| !(i.is_spell() && ids.contains(&i.id)));
+        for id in &ids {
+            if self.stack.iter().any(|i| i.is_spell() && i.id == *id) {
+                self.off_stack(*id);
+            }
+        }
         let new = self.move_objects(ids.into_iter().map(f).collect());
         self.set_last(objs(new));
     }
@@ -1048,7 +1058,7 @@ impl Game {
                 return;
             }
         }
-        let item = self.stack.remove(at);
+        let item = self.off_stack(id).unwrap();
         self.events.push(Event::Countered { item: id });
         if item.is_spell() {
             let to = if item.kind == StackKind::FlashbackSpell {
@@ -1235,10 +1245,8 @@ impl Game {
                 }
                 self.shuffle(p.player);
             }
-            PickThen::KeepLegend(group) => {
-                let gone = group.into_iter().filter(|g| !picked.contains(g));
-                let moves = gone.map(|id| Move::new(id, Zone::Graveyard)).collect();
-                self.move_objects(moves);
+            PickThen::KeepLegend => {
+                self.kept.extend(picked);
             }
             PickThen::EnterAsCopy {
                 object,
@@ -1249,7 +1257,7 @@ impl Game {
                     return;
                 }
                 let copies = picked.first().and_then(|id| self.look().object(*id)).map(|o| o.face());
-                self.stack.retain(|i| i.id != object);
+                self.off_stack(object);
                 let m = Move {
                     controller: Some(controller),
                     tapped,

@@ -185,7 +185,6 @@ fn x_and_kicker_of_a_copied_creature() {
 /// Rules 113.7a, 608.2h, 707.10: "when you cast this, copy it" works even if
 /// the spell was countered before.
 #[test]
-#[ignore = "engine: a spell that left the stack cannot be copied"]
 fn copying_a_spell_that_was_countered() {
     let storm = card(
         "Storm",

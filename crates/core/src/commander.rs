@@ -60,7 +60,10 @@ impl Game {
     /// exile. Their owners are asked once.
     pub(crate) fn commanders_to_save(&mut self) -> Vec<Task> {
         let mut out = vec![];
-        for c in &mut self.commanders {
+        let order = self.apnap();
+        let mut all: Vec<&mut Commander> = self.commanders.iter_mut().collect();
+        all.sort_by_key(|c| order.iter().position(|p| *p == c.owner));
+        for c in all {
             let Some(o) = self.objects.get(&c.object) else { continue };
             if matches!(o.zone, Zone::Graveyard | Zone::Exile) && c.asked != Some(o.id) {
                 c.asked = Some(o.id);

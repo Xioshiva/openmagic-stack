@@ -26,6 +26,7 @@ mod effects;
 mod event;
 mod game;
 mod identity;
+mod leaving;
 mod mana;
 mod rng;
 mod sba;

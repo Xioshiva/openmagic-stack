@@ -159,7 +159,6 @@ fn leaving_during_every_kind_of_choice() {
 /// Rule 800.4a: a player who has left has nothing to sacrifice. Leaving the
 /// game is not dying.
 #[test]
-#[ignore = "engine: the last choice of a leaving player is still carried out"]
 fn leaving_instead_of_sacrificing() {
     let edict = instant(
         "Edict",
@@ -182,7 +181,6 @@ fn leaving_instead_of_sacrificing() {
 
 /// Rule 800.4a: the same for discarding.
 #[test]
-#[ignore = "engine: the last choice of a leaving player is still carried out"]
 fn leaving_instead_of_discarding() {
     let rot = instant("Rot", &[], json!([{"discard": {"who": "each_opponent"}}]));
     let mut t = game(vec![
@@ -206,7 +204,6 @@ fn leaving_instead_of_discarding() {
 
 /// Rule 800.4a: both legends leave the game, so neither goes to the graveyard.
 #[test]
-#[ignore = "engine: the last choice of a leaving player is still carried out"]
 fn leaving_instead_of_choosing_a_legend() {
     let twin = instant("Twin", &[a_creature()], json!([{"create_copy": {"of": {"target": 0}}}]));
     let mut t = game(vec![twin, mourner(), legend("Queen", 2, 2)])
@@ -226,7 +223,6 @@ fn leaving_instead_of_choosing_a_legend() {
 /// Rules 104.3a, 800.4a: a spell that was not finished when its player left
 /// was never cast.
 #[test]
-#[ignore = "engine: the last choice of a leaving player is still carried out"]
 fn leaving_while_casting() {
     let snipe = with(
         instant("Snipe", &[a_creature()], json!([{"destroy": {"target": 0}}])),
@@ -262,7 +258,6 @@ fn leaving_while_casting() {
 /// Rule 800.4a: the creatures of the attacking player leave with them, so
 /// they deal no combat damage.
 #[test]
-#[ignore = "engine: the last choice of a leaving player is still carried out"]
 fn leaving_while_dividing_combat_damage() {
     let mut t = game(vec![
         keywords(creature("Ox", 5, 5), &["trample"]),
@@ -287,7 +282,6 @@ fn leaving_while_dividing_combat_damage() {
 
 /// Rule 800.4a: attackers that were not all chosen yet never attacked.
 #[test]
-#[ignore = "engine: the last choice of a leaving player is still carried out"]
 fn leaving_while_declaring_attackers() {
     let mut t = game(vec![
         creature("Bear", 2, 2),
@@ -345,7 +339,6 @@ fn leaving_while_declaring_blockers() {
 /// Rules 506.4, 800.4e: an attacker stays an attacking creature when the
 /// player it attacks leaves. It only has nobody to damage.
 #[test]
-#[ignore = "engine: attackers of a player who left are removed from combat"]
 fn attackers_of_a_gone_player_still_attack() {
     let mut t = game(vec![creature("Bear", 2, 2)])
         .players(3)
@@ -418,7 +411,6 @@ fn leaving_while_ordering_triggers() {
 /// Rule 800.4c: when an effect that gives control ends and the player who
 /// would get the permanent back has left, it is exiled.
 #[test]
-#[ignore = "engine: a player who left gets control back"]
 fn control_does_not_go_back_to_a_player_who_left() {
     let mut t = game(vec![creature("Bear", 2, 2), kill(), raise(), steal("end_of_turn")])
         .players(3)
@@ -440,7 +432,6 @@ fn control_does_not_go_back_to_a_player_who_left() {
 /// Rule 800.4a: first the effects that give the player control end, then what
 /// they still control is exiled. Here that is only the borrowed Aura.
 #[test]
-#[ignore = "engine: control from a borrowed Aura does not end first"]
 fn control_effects_end_before_things_are_exiled() {
     let yoke = card(
         "Yoke",
@@ -472,7 +463,6 @@ fn control_effects_end_before_things_are_exiled() {
 
 /// Rule 800.4m: "until your next turn" ends when that turn would have begun.
 #[test]
-#[ignore = "engine: 'until your next turn' never ends for a player who left"]
 fn until_the_next_turn_of_a_player_who_left() {
     let bless = instant(
         "Bless",
@@ -496,7 +486,6 @@ fn until_the_next_turn_of_a_player_who_left() {
 /// Rules 113.7a, 608.2h: an ability uses the last known information about its
 /// source, also when the source left the game with its owner.
 #[test]
-#[ignore = "engine: no last known information about what a leaving player owned"]
 fn abilities_of_creatures_whose_owner_left() {
     let giant = with(
         keywords(creature("Giant", 5, 5), &["lifelink"]),

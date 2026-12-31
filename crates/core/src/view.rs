@@ -407,7 +407,9 @@ impl Game {
             Event::Attacked { attacker, defender } => {
                 format!("{} attacks {}", self.name(*attacker), self.target_name(*defender))
             }
-            Event::Blocked { blocker, attacker } => format!("{} blocks {}", self.name(*blocker), self.name(*attacker)),
+            Event::Blocked { blocker, attacker, .. } => {
+                format!("{} blocks {}", self.name(*blocker), self.name(*attacker))
+            }
             Event::PlayerLost { player, reason } => format!("{player} loses ({reason:?})"),
             Event::GameOver {
                 result: GameResult::Won(p),

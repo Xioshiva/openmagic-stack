@@ -445,8 +445,21 @@ pub enum Trigger {
     /// Leaves the battlefield for any zone.
     Leaves(Filter),
     Attacks(Filter),
+    /// Blocks, however many creatures it blocks at once.
     Blocks(Filter),
+    /// For each creature that is blocked; `that` is the attacker.
+    BlocksOne {
+        who: Filter,
+        #[serde(default = "any_filter")]
+        what: Filter,
+    },
     BecomesBlocked(Filter),
+    /// For each creature that blocks it; `that` is the blocker.
+    BlockedBy {
+        who: Filter,
+        #[serde(default = "any_filter")]
+        by: Filter,
+    },
     DealsDamage {
         source: Filter,
         to: DamageTo,
