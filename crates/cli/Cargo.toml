@@ -8,7 +8,7 @@ license.workspace = true
 
 [dependencies]
 rules-core.workspace = true
-rules-cards.workspace = true
+rules-cards = { workspace = true, features = ["magic"] }
 rules-bots.workspace = true
 rules-formats.workspace = true
 serde_json.workspace = true
