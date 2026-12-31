@@ -16,7 +16,7 @@ use std::sync::Arc;
 pub(crate) struct Ruled {
     pub player: PlayerId,
     pub rule: PlayerRule,
-    you: PlayerId,
+    pub you: PlayerId,
     pub source: ObjectId,
     /// The effect that this is from, if it is not a permanent.
     pub lasting: Option<u64>,

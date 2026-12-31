@@ -321,6 +321,8 @@ fn more_umbra_armor() {
     for name in ["Shell", "Shell", "Shove"] {
         t.cast_and_resolve(A, name, &[bear]);
     }
+    // Which of the two is a choice.
+    t.whatever();
     assert!(t.lives("Bear"));
     assert_eq!(t.all_on_field("Shell").len(), 1);
 }

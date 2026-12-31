@@ -256,6 +256,54 @@ pub fn can_block(e: &Eval, blocker: ObjectId, attacker: ObjectId) -> bool {
         && !e.protected(a, b)
 }
 
+/// How much it helps an attacker to join another one, or its band. What can
+/// block one of them then blocks them all, but its damage goes where their own
+/// player wants it.
+pub fn band_worth(e: &Eval, creature: ObjectId, with: ObjectId) -> f32 {
+    let of = |id: ObjectId| e.view.combat.iter().find(|a| a.attacker == id);
+    let (Some(new), Some(old)) = (of(creature), of(with)) else {
+        return 0.0;
+    };
+    let mates = |a: &&AttackView| a.attacker == with || a.band.is_some() && a.band == old.band;
+    let band = e.view.combat.iter().filter(mates).map(|a| a.attacker);
+    let fighter = |id| e.view.card(id).map(|c| Fighter::new(e, c, None));
+    let all: Vec<Fighter> = band.chain([new.attacker]).filter_map(fighter).collect();
+    let foes = e.view.battlefield.iter();
+    let foes: Vec<&CardView> = foes.filter(|c| c.now.controller != e.you && !c.tapped).collect();
+    let blockers = |f: &Fighter| foes.iter().filter(|b| can_block(e, b.id, f.id)).count();
+    if all.iter().any(|f| blockers(f) == 0) {
+        return 0.0;
+    }
+    let strongest = foes.iter().filter(|b| all.iter().any(|f| can_block(e, b.id, f.id)));
+    let hit = strongest.map(|b| Fighter::new(e, b, None).power).max().unwrap_or(0);
+    let dies = |f: &&Fighter| f.left <= hit && !f.indestructible;
+    let loses = |f: &Fighter| if dies(&f) { f.value } else { 0.0 };
+    // Alone the best of them could die, together only the least.
+    let most = all.iter().map(loses).fold(0.0, f32::max);
+    let least = all.iter().map(loses).fold(f32::MAX, f32::min);
+    let unblocked = all.iter().map(|f| f.power).min().unwrap_or(0);
+    most - least - 0.3 * unblocked as f32
+}
+
+/// Which of the creatures that this one fights with takes its damage best.
+pub fn takes_best(e: &Eval, by: ObjectId, damage: u32) -> Option<ObjectId> {
+    let deadly = e.view.card(by).is_some_and(|c| c.now.has(&Keyword::Deathtouch));
+    let mut all = vec![];
+    for a in &e.view.combat {
+        if a.attacker == by {
+            all.extend(&a.blockers);
+        } else if a.blockers.contains(&by) {
+            all.push(a.attacker);
+        }
+    }
+    let all = all.into_iter().filter_map(|id| e.view.card(id));
+    let all = all.map(|c| Fighter::new(e, c, None)).map(|f| {
+        let dies = !f.indestructible && (deadly || f.left <= damage as i32);
+        (if dies { f.value } else { 0.0 }, f.id)
+    });
+    all.min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
+}
+
 /// What the opponent's next attack would cost, if only `home` can block.
 /// `gone` are creatures that died before that.
 fn swing_back(e: &Eval, foe: PlayerId, gone: &[ObjectId], home: &[Fighter], lives: Lives) -> f32 {

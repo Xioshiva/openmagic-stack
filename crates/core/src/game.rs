@@ -27,6 +27,7 @@ use crate::held::Held;
 use crate::history::{looks_back, reaches_out, watches_mana, works_outside, Batch, Limited, Past};
 use crate::layers::defines_power;
 use crate::mana::{AnyMana, Mana, ManaPool};
+use crate::mastery::{Mastery, Reign};
 use crate::merging::Component;
 use crate::payment::Mixing;
 use crate::payment::{Purpose, Reserved};
@@ -59,6 +60,8 @@ pub struct GameConfig {
     pub first_player: Option<PlayerId>,
     /// Combat damage from one commander that makes a player lose (rule 903.10a).
     pub commander_damage: u32,
+    /// How many cards a deck needs, for a companion that wants more.
+    pub min_deck: u32,
 }
 
 impl Default for GameConfig {
@@ -71,6 +74,7 @@ impl Default for GameConfig {
             free_mulligan: None,
             first_player: None,
             commander_damage: 21,
+            min_deck: 60,
         }
     }
 }
@@ -80,6 +84,7 @@ impl GameConfig {
     pub fn commander() -> Self {
         GameConfig {
             starting_life: 40,
+            min_deck: 100,
             ..Self::default()
         }
     }
@@ -103,6 +108,10 @@ pub struct Player {
     /// The sideboard.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outside: Vec<ObjectId>,
+    /// The card in the sideboard that they showed before the game, until they
+    /// have paid for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) companion: Option<ObjectId>,
     pub lands_played: u32,
     /// Mana that they spent on spells this turn.
     #[serde(default)]
@@ -121,6 +130,9 @@ pub struct Player {
     /// Every spell that they have cast.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) has_cast: Vec<CardId>,
+    /// The spells of this player that have resolved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) resolved: Vec<CardId>,
     /// Steps and turns that they skip the next time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) skips: Vec<Step>,
@@ -302,6 +314,8 @@ impl StackItem {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Task {
+    /// These players can still show a companion. Then everybody draws.
+    Companions(Vec<PlayerId>),
     Mulligans {
         waiting: Vec<PlayerId>,
         again: Vec<PlayerId>,
@@ -389,6 +403,11 @@ pub(crate) enum Task {
     AssignAgain,
     DealDamage(DamageEvent),
     WearOff,
+    /// One of these happens instead of destroying it.
+    WayOut {
+        object: ObjectId,
+        ways: Vec<Choice>,
+    },
     CleanupCheck,
     /// The turn or this combat phase ends as soon as everything that has to be
     /// checked is (rule 725).
@@ -420,6 +439,28 @@ pub(crate) struct Permission {
     pub source: ObjectId,
     /// The turn it began.
     pub since: u32,
+}
+
+impl Permission {
+    /// To play it as usual, as long as it is there.
+    pub fn new(object: ObjectId, player: PlayerId, source: ObjectId, since: u32) -> Self {
+        Permission {
+            object,
+            player,
+            free: false,
+            cost: None,
+            by: String::new(),
+            side: None,
+            later: false,
+            at_sorcery_speed: false,
+            only_cast: false,
+            any_mana: AnyMana::No,
+            exile_after: false,
+            until: Duration::Forever,
+            source,
+            since,
+        }
+    }
 }
 
 /// A rule that lets a player play one card each turn, and where it is from.
@@ -528,6 +569,12 @@ pub struct Game {
     /// Whether any card cares about permanents being tapped for mana.
     #[serde(default)]
     pub(crate) watches_taps: bool,
+    /// What is done about permanents that are about to be destroyed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) ways_chosen: Vec<(ObjectId, Choice)>,
+    /// Who controls whom.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) masteries: Vec<Mastery>,
     /// Whether any ability triggers because something is true (rule 603.8).
     #[serde(default)]
     pub(crate) watches_states: bool,
@@ -732,6 +779,8 @@ impl Game {
             watches_taps: db.any_side(&used, watches_taps),
             watches_states: db.any_side(&used, watches_states),
             resolving: None,
+            masteries: vec![],
+            ways_chosen: vec![],
             giving: None,
             outside: db.any_side(&used, works_outside),
             used,
@@ -821,6 +870,7 @@ impl Game {
                 hand: vec![],
                 graveyard: vec![],
                 command: vec![],
+                companion: None,
                 outside,
                 lands_played: 0,
                 expended: 0,
@@ -833,6 +883,7 @@ impl Game {
                 skip_turns: 0,
                 turns: 0,
                 has_cast: vec![],
+                resolved: vec![],
                 status: Status::default(),
             });
             for name in &seat.commanders {
@@ -847,15 +898,22 @@ impl Game {
         g.active = first;
         g.regular = first;
         g.events.push(Event::GameStarted { first });
+        let has = |id: &ObjectId| g.db.card(g.objects[id].card).companion.is_some();
+        let companions = g.players.iter().flat_map(|p| &p.outside).any(has);
         for p in g.apnap() {
             g.shuffle(p);
-            g.draw_hand(p);
+            if !companions {
+                g.draw_hand(p);
+            }
         }
         g.agenda.push(Task::BeginTurn(first));
         g.agenda.push(Task::Mulligans {
             waiting: g.apnap(),
             again: vec![],
         });
+        if companions {
+            g.agenda.push(Task::Companions(g.apnap()));
+        }
         g.advance(None);
         Ok(g)
     }
@@ -1062,13 +1120,14 @@ impl Game {
             Choice::Object(id) => Some(*id),
             _ => None,
         }));
+        let eyes = self.eyes(viewer);
         for p in 0..g.players.len() {
             let pl = &g.players[p];
             let mut ids = pl.library.clone();
-            if pl.id != viewer {
+            if !eyes.contains(&pl.id) {
                 ids.extend(&pl.hand);
             }
-            let secret = |o: &&Object| o.owner == pl.id && o.face_down.is_some() && !g.knows(viewer, o.id);
+            let secret = |o: &&Object| o.owner == pl.id && o.face_down.is_some() && !self.sees(viewer, o.id);
             ids.extend(g.objects.values().filter(secret).map(|o| o.id));
             // Cards the viewer is looking at right now stay as they are.
             ids.retain(|id| !seen.contains(id));
@@ -1179,12 +1238,20 @@ impl Game {
 
     pub(crate) fn ask(&mut self, player: PlayerId, kind: DecisionKind, options: Vec<Choice>, then: Task) {
         debug_assert!(!options.is_empty(), "no options for {kind:?}");
-        self.pending = Some(Decision { player, kind, options });
         self.agenda.push(then);
+        let master = self.master_of(player);
+        self.pending = Some(Decision {
+            player: master,
+            acts_for: (master != player).then_some(player),
+            kind,
+            options,
+        });
     }
 
     fn run(&mut self, task: Task, answer: Option<Choice>) {
+        self.begin_batch();
         match task {
+            Task::Companions(waiting) => self.choose_companions(waiting, answer),
             Task::Mulligans { waiting, again } => self.mulligans(waiting, again, answer),
             Task::BeginTurn(p) => self.begin_turn(p),
             Task::BeginStep(s) => self.begin_step(s),
@@ -1197,6 +1264,11 @@ impl Game {
                 self.bless();
                 self.keep_time();
                 if let Some(e) = queue.pop_front() {
+                    if let Some(question) = self.before_destroying(&e, &ctx) {
+                        queue.push_front(e);
+                        self.agenda.push(Task::Effects { ctx, queue });
+                        return self.agenda.push(question);
+                    }
                     if let Some((object, to)) = self.commander_about_to_move(&e, &ctx) {
                         queue.push_front(e);
                         self.agenda.push(Task::Effects { ctx, queue });
@@ -1260,6 +1332,7 @@ impl Game {
             Task::Damage(d) => self.combat_damage(d, answer),
             Task::AssignAgain => self.start_combat_damage(self.step == Step::FirstStrikeDamage),
             Task::DealDamage(d) => self.run_damage(d, answer),
+            Task::WayOut { object, ways } => self.choose_way_out(object, ways, answer),
             Task::WearOff => {
                 // Rule 514.2.
                 let away = self.phased.iter_mut().map(|x| &mut x.object);
@@ -1383,7 +1456,9 @@ impl Game {
         self.extra_steps.clear();
         self.after_extra = None;
         self.resume = None;
-        self.past.clear();
+        // Something may still copy it later.
+        let waits = |i: &StackItem| delayed.iter().any(|d| d.waiting.ctx.source == i.id);
+        self.past.retain(|i| i.is_spell() && waits(i));
         let ended = (self.active, Arc::new(std::mem::take(&mut self.this_turn)));
         self.last_turns.retain(|(p, _)| *p != ended.0);
         self.last_turns.push(ended);
@@ -1397,6 +1472,8 @@ impl Game {
         self.dirty = true;
         self.active = p;
         self.turn += 1;
+        self.mastery_ends(Reign::NextTurn);
+        self.mastery_begins(p, Reign::NextTurn);
         self.players[p.0 as usize].turns += 1;
         for pl in &mut self.players {
             pl.lands_played = 0;
@@ -1440,6 +1517,7 @@ impl Game {
         self.passes = 0;
         self.priority = p;
         if s == Step::BeginCombat {
+            self.mastery_begins(p, Reign::NextCombat);
             self.combat = Some(Combat::default());
         }
         if s == Step::Upkeep {
@@ -1530,6 +1608,7 @@ impl Game {
 
     fn combat_ends(&mut self) {
         self.combat = None;
+        self.mastery_ends(Reign::NextCombat);
         // Rule 511.3.
         self.floating.retain(|f| f.until != Duration::EndOfCombat);
         self.permissions.retain(|x| x.until != Duration::EndOfCombat);

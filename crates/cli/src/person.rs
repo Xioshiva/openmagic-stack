@@ -127,6 +127,9 @@ fn print_table(v: &PlayerView) {
         for c in &p.command {
             println!("  In the command zone: {} #{}", c.now.name, c.id.0);
         }
+        if let Some(c) = &p.companion {
+            println!("  Companion: {} #{}", c.now.name, c.id.0);
+        }
         for c in v.players.iter().flat_map(|o| &o.commanders) {
             let damage = c.damage[p.id.0 as usize];
             if damage > 0 {
@@ -160,7 +163,16 @@ fn print_table(v: &PlayerView) {
         println!("On the stack: {} ({})", i.name, i.controller);
     }
     println!("Your hand:");
-    for c in &v.hand {
+    print_hand(&v.hand);
+    for p in v.players.iter().filter(|p| p.controlled_by == Some(v.viewer)) {
+        println!("You control {} for now. Their hand:", p.id);
+        let theirs = |c: &&CardView| c.zone == Zone::Hand && c.owner == p.id;
+        print_hand(v.looking_at.iter().filter(theirs));
+    }
+}
+
+fn print_hand<'a>(cards: impl IntoIterator<Item = &'a CardView>) {
+    for c in cards {
         let size = match (c.now.power, c.now.toughness) {
             (Some(p), Some(t)) => format!(" {p}/{t}"),
             _ => String::new(),

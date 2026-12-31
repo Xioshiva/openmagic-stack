@@ -11,6 +11,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"amplify": N}` | As this enters, reveal any number of cards from your hand that share a creature type with it. It gets so many +1/+1 counters for each. |
 | `{"annihilator": N}` | Whenever this attacks, the defending player sacrifices so many permanents. |
 | `"any_number_in_deck"` | A deck can have any number of these. |
+| `"assist"` | Another player can pay some or all of the generic mana for this spell. |
 | `"bargain"` | As you cast this spell, you may sacrifice an artifact, an enchantment or a token. |
 | `"battle_cry"` | Whenever this attacks, each other attacker gets +1/+0 until end of turn. |
 | `{"beam_me_up": COST}` | You may cast this card as an instant or sorcery from your graveyard for this cost if you also return a creature of yours to its owner's hand. Then it is exiled. |
@@ -46,6 +47,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"encore": COST}` | Exile this card from your graveyard: for each opponent, create a token copy that attacks them this turn if able. The tokens have haste and are sacrificed at the next end step. Only as a sorcery. |
 | `"enlist"` | As this attacks, you may tap a creature of yours that does not attack and could. If you do, this gets its power until end of turn. |
 | `{"entwine": COST}` | You may pay this on top of the other costs to choose all modes instead of one. |
+| `"epic"` | You can't cast spells for the rest of the game. At the beginning of each of your upkeeps you copy this spell without epic, and may choose new targets for the copy. |
 | `{"escape": COST}` | You may cast this card from your graveyard for this cost. |
 | `{"eternalize": COST}` | Exile this card from your graveyard: create a token copy of it that is a 4/4 black Zombie without a mana cost. Only as a sorcery. |
 | `{"evoke": COST}` | You may cast this for its evoke cost. Then it is sacrificed when it enters. |
@@ -90,6 +92,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"number_in_deck": N}` | A deck can have up to this many of these. |
 | `{"offspring": COST}` | You may pay this on top of the other costs. If you do, a 1/1 token copy comes along when the creature enters. |
 | `{"outlast": COST}` | Tap this: put a +1/+1 counter on it. Only as a sorcery. |
+| `"paradigm"` | It is exiled as it resolves. If it is the first spell of yours with this name that resolves, you may cast a copy of it for free at the beginning of each of your first main phases. |
 | `"partner"` | Two cards with this can be the commanders of one deck. |
 | `{"partner_with": FILTER}` | When this enters, target player may put a card with that name from their library into their hand. Both can be commanders of one deck. |
 | `"persist"` | When this dies without a -1/-1 counter, it comes back with one. |

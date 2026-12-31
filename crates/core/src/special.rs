@@ -8,6 +8,7 @@ use crate::effects::EffectCtx;
 use crate::elsewhere::own_cost;
 use crate::game::*;
 use crate::keywords::Moment;
+use crate::mana::ManaCost;
 use crate::pay::Paying;
 use crate::payment::{Bill, Purpose};
 use crate::types::*;
@@ -30,6 +31,8 @@ pub enum SpecialAction {
     Unlock(Door),
     /// Pay to end what this did (rule 116.2d).
     EndEffect,
+    /// Pay {3} to put the companion into the hand (rule 702.139a).
+    Companion,
 }
 
 /// A special action that a player could take.
@@ -76,6 +79,13 @@ impl Game {
                 });
             }
         }
+        let companion = self.companion(p).filter(|_| self.sorcery_timing(p));
+        out.extend(companion.map(|object| Special {
+            object,
+            action: SpecialAction::Companion,
+            cost: Costs(vec![Cost::Mana(ManaCost::generic(3))]),
+            then: vec![Effect::ReturnToHand(Sel::This)],
+        }));
         let rooms = self.controlled_by(p).filter(|_| self.sorcery_timing(p));
         for (object, door) in rooms.flat_map(|id| self.doors(id, false).into_iter().map(move |d| (id, d))) {
             let card = self.objects[&object].true_face().on_side(door.side());

@@ -107,8 +107,12 @@ def noun(f, one=False):
             main.append(v + " card itself")
         elif k == "color":
             pre.append(COLOR[v])
+        elif k == "odd":
+            post.append(f"with an odd {say(v)}")
         elif k == "not":
-            if isinstance(v, str):
+            if isinstance(v, dict) and "odd" in v:
+                post.append(f"with an even {say(v['odd'])}")
+            elif isinstance(v, str):
                 pre.append("non-" + v)
             elif only(v)[0] in ("type", "subtype", "supertype"):
                 pre.append("non-" + only(v)[1])
@@ -588,6 +592,8 @@ class Say:
             return self.pick(v)
         if k == "dig_until":
             verb = "exile" if v.get("exile") else "reveal"
+            if v.get("by_mana_value"):
+                return f"{verb} cards from the top of {self.whose(v.get('who', 'you'))} library until their total mana value is {n} or greater"
             return f"{verb} cards from the top of {self.whose(v.get('who', 'you'))} library until {n} {noun(v['until'])} card is found"
         if k == "choose_pile":
             return f"{'' if v.get('who', 'you') == 'you' else s(v['who']) + ' '}choose one of the two piles"
@@ -624,6 +630,9 @@ class Say:
             return "exchange control of " + " and ".join(s(x) for x in v)
         if k == "exchange_life":
             return f"{s(v[0])} and {s(v[1])} exchange life totals"
+        if k == "control_player":
+            t = f"you make every decision of {s(v['who'])} during their next {'turn' if v['during'] == 'next_turn' else 'combat phase'}"
+            return t + (", and after that turn they get another one" if v.get("extra_turn") else "")
         if k == "skip_turn":
             return f"{s(v)} skip{'s' * (v != 'you')} the next turn"
         if k == "skip_step":
@@ -664,7 +673,9 @@ class Say:
         if k == "transform":
             return f"transform {s(v)}"
         if k == "cast":
-            t = "you may " + ("play " if v.get("play") else "cast ") + (f"{val(v['count'])} of " if "count" in v else "") + s(v["what"])
+            many = v.get("rest") and "count" not in v and v["what"] == "last"
+            t = "you may " + ("play " if v.get("play") else "cast ") + (f"{val(v['count'])} of " if "count" in v else "")
+            t += "any number of them" if many else s(v["what"])
             t += " as " + noun(v["spell"]).replace("anything", "") + " spells" if "spell" in v else ""
             t += f" by paying {cost(v['cost'])}" if "cost" in v else ""
             t += " with its other side up" if v.get("transformed") else ""
@@ -711,7 +722,7 @@ class Say:
             door = f"the {v['door']} door" if "door" in v else "a door"
             return f"{'lock or unlock' if v['how'] == 'either' else v['how']} {door} of {s(v['what'])}"
         if k == "copy_cards":
-            return f"copy the card {s(v['what'])}" + (f", {n} times" if v.get("count", 1) != 1 else "")
+            return f"copy the card {s(v['what'])}" + (f", {n} times" if v.get("count", 1) != 1 else "") + (f", into {v['into']}" if "into" in v else "")
         if k == "copy_spell":
             t = f"copy {s(v['what'])}" + (f", {n} times" if v.get("count", 1) != 1 else "")
             t = (f"{s(v['who'])} has to " if "who" in v else "") + t
@@ -1189,6 +1200,10 @@ def player_rule(r):
             t = f"{'the first time each turn that' if v.get('first') else 'if'} they would draw {what}"
         t += ", except the first one in their draw step" if v.get("except_first_in_draw_step") else ""
         return t + (", they may instead do this: " if v.get("optional") else ", this happens instead: ") + (NOW.all(v["do"]) if v["do"] else "nothing")
+    if k == "controlled_while_searching":
+        return "makes no decisions while searching their own library, you do"
+    if k == "exiles_what_they_find":
+        return "exiles what they find in their own library, and you may play it from there with mana of any color"
     if k == "skip_step":
         return f"skips every {STEP.get(v, say(v) + ' step')}"
     if k == "keeps_mana":
@@ -1503,6 +1518,14 @@ def whole(d):
     return text
 
 
+def deck_rule(rule):
+    k, v = only(rule)
+    cards = lambda: noun(v).replace("object", "card")
+    return {"every": lambda: "your starting deck has only " + cards(), "larger": lambda: f"your starting deck has {v} cards more than it needs",
+            "different_names": lambda: f"each {cards()} in your starting deck has a different name",
+            "shared_type": lambda: f"each {cards()} in your starting deck shares a card type"}[k]()
+
+
 def face(d):
     NOTES[:] = d.get("as_cast", [])
     out = []
@@ -1514,6 +1537,8 @@ def face(d):
         out.append("enchant " + noun(d["enchant"]))
     if d.get("enchant_player"):
         out.append("enchant " + {"any": "player"}.get(d["enchant_player"], d["enchant_player"]))
+    if d.get("companion"):
+        out.append("companion if " + deck_rule(d["companion"]))
     if d.get("cast_if"):
         out.append("can be cast only if " + PLAIN.cond(d["cast_if"]))
     if d.get("additional_costs"):

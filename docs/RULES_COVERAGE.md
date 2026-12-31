@@ -25,8 +25,10 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Casting for free or from exile, casting while something else resolves (107.3b, 118.6a, 608.2g), and rules that let
   players cast from the graveyard, the top of the library or exile, or for another cost (118.9, 601.3)
 - Things given up that make a spell cheaper: emerge (702.119) and harmonize (702.180)
+- Controlling another player for a turn, for a combat phase or while they search (724), with everything that they can see
 - Ending the turn (725.1) or the combat phase (725.2), detain (701.35), provoke (702.39), and effects that last until a player pays
-- Splice onto other spells (702.47), cipher (702.99), umbra armor (702.89), firebending, waterbending and mana that a
+- Splice onto other spells (702.47), cipher (702.99), umbra armor (702.89) with a choice of what
+  saves a permanent (616.1), firebending, waterbending and mana that a
   player has spent this turn (expend)
 - Copies of spells and abilities on the stack, new targets (707.10, 115.7), copies of permanent spells (608.3f), copies for
   everything that a spell could target (707.10d, e) and changed targets
@@ -65,7 +67,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Extra phases and steps (500.8, 500.9), skipped steps, phases and turns (614.10), setting and exchanging life totals (119.5, 701.12)
 - Keyword actions as data (701): amass, airbend, blight, bolster, clash, connive, discover, earthbend, endure, exert,
   explore, learn, populate, recruit and [others](KEYWORDS.md)
-- Cards from outside the game (108.5, 400.11): a sideboard for each player
+- Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)
+- Spells that come back every turn: epic (702.50) and paradigm (702.192)
+- Assist (702.132), see below
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)
 - Face-down spells and permanents (708): morph, megamorph, disguise, manifest, cloak, manifest dread, and cards exiled
@@ -103,8 +107,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Other replacement effects exist only as the ones above, those about how something enters, and exile instead of dying
 - "Choose a card name" offers the names of the cards that this copy of the engine knows
 - A permanent that something says enters untapped enters untapped, without asking for the order (616.1)
-- A regeneration shield is used before a shield counter; the player is not asked (616.1)
 - When a card could go to exile and to another zone instead of the graveyard, its own ability comes first (616.1)
+- With assist another player says how much they pay before the caster uses any mana abilities (601.2g)
 - When several sources hit at once, prevention shields stop damage in a fixed order (615.7)
 - Tokens stop existing as they leave the battlefield instead of at the next check (704.5d); triggers still see them
 - An endless loop without any choice is a draw. Loops that contain choices are not detected (733)

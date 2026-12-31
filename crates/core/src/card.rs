@@ -2,9 +2,11 @@
 //! written as JSON; see `docs/CARD_FORMAT.md`.
 
 use crate::actions::NamedAction;
+use crate::companions::DeckRule;
 use crate::copies::Copied;
 use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
+use crate::mastery::Reign;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -100,6 +102,9 @@ pub struct CardDef {
     /// condition `as_cast`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub as_cast: Vec<Condition>,
+    /// Companion: what the starting deck has to be like (rule 702.139).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub companion: Option<DeckRule>,
     /// The names of the two cards that a melded permanent is made of.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub melds: Vec<String>,
@@ -674,6 +679,10 @@ pub enum Filter {
     BaseToughness(i32),
     /// Its power, toughness or mana value is odd. Zero is even.
     Odd(Quality),
+    /// It has an activated ability, wherever that works.
+    HasActivated,
+    /// A mana symbol is more than once in its mana cost.
+    RepeatsManaSymbol,
     /// It is odd or even, whichever of these words was chosen.
     OddAsChosen(Quality),
     ManaValueAtLeast(Box<Value>),
@@ -1011,6 +1020,9 @@ pub enum Value {
     },
     /// How many spells you have cast this game, or only those with this name.
     CastThisGame(Option<String>),
+    /// How many spells of yours with the name of this one have resolved this
+    /// game. This one counts as soon as it resolves.
+    TimesResolved,
     /// The life total that players start the game with.
     StartingLife,
     /// How many colours are in your commanders' colour identity.
@@ -1530,6 +1542,12 @@ pub enum PlayerRule {
     /// "If you would draw a card, ... instead" (rule 614.11).
     InsteadOfDraw(Arc<InsteadOfDraw>),
     CantSearch,
+    /// Whoever this rule is from makes the decisions while this player
+    /// searches their library (rule 724.2).
+    ControlledWhileSearching,
+    /// They exile the cards that they find in their library, and whoever this
+    /// rule is from may play these with mana of any colour.
+    ExilesWhatTheyFind,
     /// Permanents that phased out under their control stay phased out.
     CantPhaseIn,
     /// When they search a library, they only see this many cards from its top.
@@ -3146,6 +3164,9 @@ pub enum Effect {
         until: Filter,
         #[serde(default = "value_one")]
         count: Value,
+        /// `count` is their total mana value.
+        #[serde(default, skip_serializing_if = "is_false")]
+        by_mana_value: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         exile: bool,
     },
@@ -3372,6 +3393,9 @@ pub enum Effect {
         what: Sel,
         #[serde(default = "value_one")]
         count: Value,
+        /// Puts the copies there instead. The original may be gone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        into: Option<Zone>,
     },
     /// These permanents become prepared, if they have a spell for it (rule 723.3a).
     Prepare(Sel),
@@ -3777,6 +3801,14 @@ pub enum Effect {
         amount: Option<Value>,
     },
     ExtraTurn(Sel),
+    /// "You control target player during that player's next turn" (rule 724).
+    ControlPlayer {
+        who: Sel,
+        during: Reign,
+        /// "After that turn, that player takes an extra turn."
+        #[serde(default, skip_serializing_if = "is_false")]
+        extra_turn: bool,
+    },
     /// These players skip their next turn.
     SkipTurn(Sel),
     /// They skip this step the next time. `begin_combat` stands for the phase.

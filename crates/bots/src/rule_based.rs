@@ -72,6 +72,24 @@ impl RuleBot {
         }
     }
 
+    /// What to choose for a player whom this bot controls (rule 724): nothing
+    /// useful, and otherwise what costs them most.
+    fn misplay(&self, e: &Eval, them: PlayerId, options: &[Choice]) -> usize {
+        for nothing in [Choice::Pass, Choice::Done, Choice::No, Choice::AutoPay] {
+            if let Some(i) = find(options, &nothing) {
+                return i;
+            }
+        }
+        best(options, |c| match c {
+            Choice::Object(o) | Choice::Target(Target::Object(o)) => {
+                let theirs = e.view.card(*o).is_none_or(|c| c.now.controller == them);
+                self.wanted(e, *o) * if theirs { 1.0 } else { -1.0 }
+            }
+            Choice::Player(p) | Choice::Target(Target::Player(p)) if *p == them => 1.0,
+            _ => 0.0,
+        })
+    }
+
     // ---- Priority ----
 
     fn priority(&mut self, view: &PlayerView, options: &[Choice]) -> usize {
@@ -177,6 +195,7 @@ impl RuleBot {
                     SpecialAction::Foretell => (0.8, When::AfterCombat),
                     SpecialAction::Plot => (0.5 * e.card(def), When::AfterCombat),
                     SpecialAction::Suspend => (0.6 * e.card(def), When::AfterCombat),
+                    SpecialAction::Companion => (0.8 * e.card(def), When::AfterCombat),
                     SpecialAction::EndEffect => (-0.1, When::AfterCombat),
                     SpecialAction::Unlock(door) => {
                         let half = e.db.card(card.card.front().on_side(*door as u8 + 1));
@@ -594,6 +613,9 @@ impl Agent for RuleBot {
         let db = self.db.clone();
         let e = Eval::new(view, &db, view.viewer);
         let options = &d.options;
+        if let Some(p) = d.acts_for {
+            return self.misplay(&e, p, options);
+        }
         let wanted = |o: &ObjectId| self.wanted(&e, *o);
         let first = |c: Choice| find(options, &c).unwrap_or(0);
         match &d.kind {
@@ -631,6 +653,23 @@ impl Agent for RuleBot {
             DecisionKind::PayMana { .. } => first(Choice::AutoPay),
             DecisionKind::DeclareAttackers => self.attack(&e, options),
             DecisionKind::DeclareBlockers => self.block(&e, options),
+            DecisionKind::FormBands => best(options, |c| match c {
+                Choice::Band { creature, with } => combat::band_worth(&e, *creature, *with),
+                _ => 0.0,
+            }),
+            // With a band one says oneself what happens to it.
+            DecisionKind::AssignDamage {
+                attacker,
+                to: Target::Object(o),
+                remaining,
+            } if view.card(*o).is_some_and(|c| c.now.controller == view.viewer) => {
+                let all = combat::takes_best(&e, *attacker, *remaining) == Some(*o);
+                best(options, |c| match c {
+                    Choice::Number(n) if all => *n as f32,
+                    Choice::Number(n) => -(*n as f32),
+                    _ => 0.0,
+                })
+            }
             DecisionKind::AssignDamage {
                 attacker,
                 to,
@@ -804,6 +843,11 @@ impl Agent for RuleBot {
             }
             // From a hand it costs no more than before.
             DecisionKind::CommandZone { to, .. } => first(if *to == Zone::Hand { Choice::No } else { Choice::Yes }),
+            // Words don't cost a permanent.
+            DecisionKind::SaveIt { .. } => best(options, |c| match c {
+                Choice::Object(o) => -view.card(*o).map_or(0.0, |c| e.permanent(c)),
+                _ => 0.0,
+            }),
             // It was worth a card before, and does not cost the card.
             DecisionKind::Splice { .. } => 0,
             DecisionKind::MayCast { free, .. } => {

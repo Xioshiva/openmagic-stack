@@ -68,6 +68,10 @@ pub struct EventLine {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct DecisionView {
     pub kind: DecisionKind,
+    /// The player whose decision this is, if the seat makes it for somebody
+    /// they control. The options are about that player's cards then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acts_for: Option<PlayerId>,
     /// The kind in plain English, such as "Choose a target for Ember Bolt."
     pub question: String,
     pub options: Vec<OptionView>,
@@ -176,6 +180,7 @@ impl Session {
         let decision = view.decision.take().map(|d| DecisionView {
             question: self.game.question(&d),
             kind: d.kind,
+            acts_for: d.acts_for,
             options: d
                 .options
                 .into_iter()

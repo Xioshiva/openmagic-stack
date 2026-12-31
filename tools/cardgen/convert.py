@@ -25,6 +25,7 @@ import trading  # noqa: F401
 import costs
 import counters  # noqa: F401
 import curses
+import decks
 import damage  # noqa: F401
 import effects as fx
 import fighting  # noqa: F401
@@ -79,7 +80,7 @@ from words import (COLORS, KEYWORDS, SUBTYPES, SUPER, TYPES, Unsupported, all_of
 MANA = fx.MANA
 ABILITY_WORD = re.compile(r"^(?:(?:~'s )?[A-Z][A-Za-z'!,-]*(?: (?:[a-zA-Z'!-]+|\d+)){0,4}) \u2014 (?=[A-Z~{])")
 # Words before a dash that change the rules, unlike ability words.
-RULE_WORD = re.compile(r"^(Boast|Exhaust|Forecast|Power-up|Max speed|Companion|To solve|Solved|Harness|Station|\u221e|[IVX, ]+) \u2014 ")
+RULE_WORD = re.compile(r"^(Boast|Exhaust|Forecast|Power-up|Max speed|To solve|Solved|Harness|Station|\u221e|[IVX, ]+) \u2014 ")
 NAMED = ("artifact|aura|battle|card|case|class|creature|enchantment|equipment|land|permanent|planeswalker|room|saga|siege|spacecraft|"
          "spell|token|vehicle")
 
@@ -124,6 +125,8 @@ def clean(card):
         t = nameless(t)
     t = re.sub(r"(Whenever you cast) a spell, if it's the (first|second|third) (\w+) spell you cast this turn,", r"\1 your \2 \3 spell each turn,", t)
     t = re.sub(r"\b(each (?:(?:other|legendary) )?" + KINDS + ") and (" + KINDS + r")\b(?! token)", r"\1 or \2", t)
+    # Nobody plays in teams here, and then a player is their own team.
+    t = re.sub(r"\byour team controls\b", "you control", t)
     # Its static abilities do nothing elsewhere anyway.
     t = re.sub(r"(becomes blocked by a |blocks a )(Wall)(,[^.\n]+?\bthat )Wall\b", r"\1\2\3creature", t)
     t = re.sub(r"(blocks or becomes blocked by [^.,\n]+, [^.\n]+?)the other creature\b", r"\1that creature", t)
@@ -356,6 +359,9 @@ class Converter:
 
     def line(self, t, d, kind):
         ab = d["abilities"]
+        if t.startswith("Companion \u2014 "):
+            d["companion"] = decks.companion(t.split(" \u2014 ")[1])
+            return
         if self.keyword_line(t, d):
             return
         m = re.match(r"([IVX]+(?:, [IVX]+)*) \u2014 (.+)", t, re.S)
@@ -569,7 +575,7 @@ class Converter:
 
     def static(self, t):
         t = t.strip().rstrip(".")
-        out = same.line(self, t) or players.elsewhere(self, t) or drawing.line(self, t) or drawing.shown(self, t)
+        out = same.line(self, t) or players.elsewhere(self, t) or players.searchers(t) or drawing.line(self, t) or drawing.shown(self, t)
         if out:
             return out
         # What a condition says about this turn is fine.

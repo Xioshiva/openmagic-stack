@@ -709,15 +709,15 @@ impl Game {
             if seen.as_ref().is_none_or(|s| s.0 != id) {
                 let ways = match self.agenda.last() {
                     Some(Task::MayCast(o)) => self.offered_ways(o, id),
-                    _ => self.cast_ways(d.player, id),
+                    _ => self.cast_ways(d.whose(), id),
                 };
                 seen = Some((id, ways));
             }
             let Some(w) = seen.as_ref().and_then(|s| s.1.get(i)) else {
                 continue;
             };
-            let look = self.as_cast(d.player, id, w);
-            let mut ctx = EffectCtx::new(id, d.player);
+            let look = self.as_cast(d.whose(), id, w);
+            let mut ctx = EffectCtx::new(id, d.whose());
             ctx.cast.way = w.name.clone();
             let mana = self.adjusted_cost(look, &ctx, w.mana.clone(), Priced::Spell, &|| {
                 look.open_aims(&w.body, &ctx)

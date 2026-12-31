@@ -35,6 +35,17 @@ def d_until(m, c, p):
     return [{"dig_until": e}]
 
 
+@fx.rule(r"(?:" + PL + r" )?(?:exiles?|puts?) cards from the top of (?:your|their) library until (?:you|they|that player)(?: have| has)? exiled? cards with total mana value "
+         r"(" + N + r"|x) or greater(?: this way)?")
+def d_until_total(m, c, p):
+    who = player(m[1] or "you", c)
+    e = {"until": "any", "count": value(m[2], c), "by_mana_value": True, "exile": True}
+    begin(c, who, "exile", "moved")
+    if who != "you":
+        e, c.they = {"who": who, **e}, who
+    return [{"dig_until": e}]
+
+
 @fx.rule(r"search " + r"(your|its owner's|its controller's|[a-z]+ (?:player|opponent)'s) graveyard, hand,? and library for (?:(up to )?(" + N + r")|(any number of|all)) "
          r"(cards?.+?),? and exile (?:them|it|those cards|that card)")
 def d_everywhere(m, c, p):

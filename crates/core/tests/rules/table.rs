@@ -133,7 +133,7 @@ impl Setup {
         self
     }
 
-    fn db(&self) -> Arc<CardDb> {
+    pub fn db(&self) -> Arc<CardDb> {
         let mut db = CardDb::new();
         let pebble = json!({"name": PEBBLE, "types": ["land"]});
         for c in std::iter::once(&pebble).chain(&self.cards) {
@@ -179,7 +179,12 @@ impl Table {
     pub fn options(&self) -> &[Choice] {
         &self.game.decision().expect("the game is over").options
     }
+    /// The player whose decision it is, even if somebody else makes it.
     pub fn player_to_act(&self) -> PlayerId {
+        self.game.decision().expect("the game is over").whose()
+    }
+    /// Who makes the decision.
+    pub fn asked_player(&self) -> PlayerId {
         self.game.decision().expect("the game is over").player
     }
 

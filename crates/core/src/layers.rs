@@ -132,6 +132,8 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Odd(_)
         | Filter::OddAsChosen(_)
         | Filter::BaseToughness(_) => about::POWER | about::TYPES,
+        Filter::HasActivated => about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN,
+        Filter::RepeatsManaSymbol => 0,
         Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => value_reads(v),
         Filter::All(v) | Filter::AnyOf(v) => v.iter().fold(0, |r, f| r | filter_reads(f)),
         Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) | Filter::Keeps(f) => filter_reads(f),
@@ -288,6 +290,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::StartingLife
         | Value::IdentityColors
         | Value::CastThisGame(_)
+        | Value::TimesResolved
         | Value::AttackPower
         | Value::SpentOf { on: None, .. } => 0,
     }

@@ -11,7 +11,7 @@ use crate::event::Event;
 use crate::game::*;
 use crate::mana::{AnyMana, ManaCost, ManaPool};
 use crate::pay::Paying;
-use crate::payment::{simple_mana, Bill, Paid, Purpose, Reserved, Spent};
+use crate::payment::{assisting, simple_mana, Bill, Paid, Purpose, Reserved, Spent};
 use crate::prepared::PREPARED;
 use crate::pricing::{Aims, Priced};
 use crate::special::SpecialAction;
@@ -45,8 +45,18 @@ enum Stage {
     Targets,
     Divide,
     CostChoices,
+    /// Another player may help to pay (rule 702.132a).
+    Assist,
     Mana,
     Finish,
+}
+
+/// Another player pays a part of the mana.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Assistant {
+    player: PlayerId,
+    /// What they still have to pay, once they have said how much it is.
+    cost: Option<ManaCost>,
 }
 
 /// How a spell was cast. The permanent it becomes remembers it (rule 607.2q).
@@ -176,6 +186,8 @@ pub(crate) struct Casting {
     /// Numbers that X can be, see [`Game::what_fits`].
     #[serde(default = "any_x")]
     fits: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    assistant: Option<Assistant>,
 }
 
 fn any_x() -> u64 {
@@ -210,6 +222,7 @@ impl Casting {
             chapter: false,
             action: None,
             fits: ANY_X,
+            assistant: None,
         }
     }
     pub fn payment(ctx: EffectCtx, cost: &Costs, paying: Paying) -> Self {
@@ -830,7 +843,7 @@ impl Game {
                         c.mana = c
                             .mana
                             .cheaper(self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen).saves);
-                        c.stage = Stage::Mana;
+                        c.stage = Stage::Assist;
                         continue;
                     }
                     if let Cost::RemoveCounters {
@@ -943,6 +956,12 @@ impl Game {
                     };
                     self.ask(p, kind, options, Task::Cast(Box::new(c)));
                     return;
+                }
+                Stage::Assist => {
+                    if !self.assist(&mut c, answer.take()) {
+                        return;
+                    }
+                    c.stage = Stage::Mana;
                 }
                 Stage::Mana => {
                     if !c.mana.is_free() {
@@ -1095,6 +1114,60 @@ impl Game {
 
     /// Notes mana that somebody spent on a spell. "Whenever you expend 4" is
     /// about the fourth of a turn (rule 700.14).
+    /// Whether that is settled. The amount is said before the caster uses mana
+    /// abilities, not after it.
+    fn assist(&mut self, c: &mut Casting, answer: Option<Choice>) -> bool {
+        let spell = c.ctx.source;
+        let kind = DecisionKind::Assist { spell };
+        let (player, cost, answer) = match (c.assistant.take(), answer) {
+            (None, None) => {
+                let mut who = self.assistants(&self.bill(c, &c.ctx), &c.mana);
+                who.retain(|(_, n)| *n > 0);
+                if who.is_empty() {
+                    return true;
+                }
+                let who = who.into_iter().map(|(p, _)| Choice::Target(Target::Player(p)));
+                let options = [Choice::Done].into_iter().chain(who).collect();
+                self.ask(c.controller(), kind, options, Task::Cast(Box::new(c.clone())));
+                return false;
+            }
+            (None, Some(Choice::Target(Target::Player(player)))) => {
+                let who = self.assistants(&self.bill(c, &c.ctx), &c.mana);
+                let most = who.iter().find(|(p, _)| *p == player).map_or(0, |(_, n)| *n);
+                c.assistant = Some(Assistant { player, cost: None });
+                let options = (0..=most).map(Choice::Number).collect();
+                self.ask(player, kind, options, Task::Cast(Box::new(c.clone())));
+                return false;
+            }
+            (None, _) => return true,
+            (Some(a), Some(Choice::Number(n))) if a.cost.is_none() => {
+                c.mana = c.mana.without_generic(n);
+                (a.player, ManaCost::generic(n), None)
+            }
+            (Some(a), answer) => (a.player, a.cost.unwrap_or_default(), answer),
+        };
+        if cost.is_free() {
+            return true;
+        }
+        let mut again = Box::new(c.clone());
+        let again = |cost| {
+            let cost = Some(cost);
+            again.assistant = Some(Assistant { player, cost });
+            Task::Cast(again)
+        };
+        let ctx = assisting(spell, player);
+        match self.pay_mana(Purpose::Assist, &ctx, cost, &Reserved::default(), answer, again) {
+            Paid::Yes(spent) => {
+                self.expend(player, spent.mana.total());
+                self.note_mana(&mut c.ctx, spent);
+                true
+            }
+            Paid::NotYet => false,
+            // Cannot happen, because they were only asked for what they have.
+            Paid::Impossible => true,
+        }
+    }
+
     fn expend(&mut self, player: PlayerId, mana: u32) {
         let pl = &mut self.players[player.0 as usize];
         let before = pl.expended;
@@ -1111,10 +1184,10 @@ impl Game {
                 ctx.cast.gained.push((r.gives.clone(), r.until.clone()));
             }
         }
-        ctx.cast.spent = spent.mana;
-        ctx.cast.snow_spent = spent.snow;
-        ctx.cast.treasure_spent = spent.treasure;
-        ctx.cast.creature_spent = spent.creature;
+        ctx.cast.spent.add(&spent.mana);
+        ctx.cast.snow_spent += spent.snow;
+        ctx.cast.treasure_spent += spent.treasure;
+        ctx.cast.creature_spent += spent.creature;
     }
 
     /// Something cannot be put on the stack after all. A trigger is removed
@@ -1462,6 +1535,10 @@ impl Game {
             return;
         }
         self.events.push(Event::Resolved { item: id });
+        if item.is_spell() {
+            let card = self.objects[&id].face();
+            self.players[item.controller.0 as usize].resolved.push(card);
+        }
         if let Some(with) = self.mutates(&item) {
             return self.ask_how_to_merge(item.controller, id, with);
         }
@@ -1518,20 +1595,9 @@ impl Game {
             // Whoever cast it can cast it from there as the permanent later (rule 716.3d).
             if let Some(object) = self.move_objects(vec![Move::new(id, Zone::Exile)])[0] {
                 self.permissions.push(Permission {
-                    object,
-                    player: item.controller,
-                    free: false,
-                    cost: None,
                     side: Some(0),
-                    until: Duration::Forever,
-                    source: object,
-                    since: self.turn,
-                    by: String::new(),
-                    later: false,
-                    at_sorcery_speed: false,
                     only_cast: true,
-                    any_mana: AnyMana::No,
-                    exile_after: false,
+                    ..Permission::new(object, item.controller, object, self.turn)
                 });
             }
         } else if side == 1 && layout == Layout::Omen {

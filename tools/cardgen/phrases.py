@@ -408,6 +408,10 @@ def known(t, c):
         return "that"
     if t in HOST or t == "the creature" and c.event == "host":
         return "host"
+    if t == "that card" and (c.pool or {}).get("dug") and c.last in ("moved", "found") and isinstance(c.it, dict) and "target" in c.it \
+            and not re.search("card_in|spell", str(c.targets[c.it["target"]]["what"])):
+        # "... until you exile a nonland card. ~ deals damage to any target equal to that card's mana value."
+        return "last"
     if c.it == "last" and (c.last in ("pool", "found", "milled", "chosen") or c.last == "moved" and c.targets and top_exiled(c)) and re.fullmatch(
             r"(?:that|those|the) (?:creature|permanent|land|artifact|enchantment|planeswalker)s?", t):
         # A card in a hand or library is no creature, so it is what was mentioned before that.

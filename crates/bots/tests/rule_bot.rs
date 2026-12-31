@@ -20,6 +20,9 @@ const EXTRA: &str = r#"[
   {"name": "Sharpshooter", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1,
     "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {
       "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"damage": {"amount": 1, "to": {"target": 0}}}]}}}]},
+  {"name": "Bannerman", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1, "keywords": ["banding"]},
+  {"name": "Old Champion", "cost": "{4}{R}", "types": ["creature"], "power": 4, "toughness": 4},
+  {"name": "Stone Giant", "cost": "{5}{R}", "types": ["creature"], "power": 5, "toughness": 5},
   {"name": "Free Pump", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1,
     "abilities": [{"activated": {"cost": [{"mana": "{0}"}], "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}]}}}]},
   {"name": "Captain of Fire", "cost": "{R}", "types": ["planeswalker"], "loyalty": 3, "abilities": [
@@ -183,6 +186,31 @@ fn understands_cards_it_has_never_seen() {
     let log = turn(side(20, &["Wings"], &["Mountain", "Timber Bear"]), foe());
     assert!(log.contains("Wings targeting Timber Bear"), "{log}");
     assert!(log.contains("Timber Bear attacks"), "{log}");
+}
+
+/// Attacks and blocks whenever it can, and leaves everything else to the bot.
+struct Eager(Box<dyn Agent>);
+impl Agent for Eager {
+    fn choose(&mut self, v: &PlayerView, d: &Decision) -> usize {
+        let fight = |c: &Choice| matches!(c, Choice::Attack { .. } | Choice::Block { .. });
+        let fight = d.options.iter().position(fight);
+        fight.unwrap_or_else(|| self.0.choose(v, d))
+    }
+}
+
+/// In a band the least useful creature takes the damage.
+#[test]
+fn a_band_saves_the_best_creature() {
+    let log = first_turn(
+        [
+            side(20, &[], &["Bannerman", "Old Champion"]),
+            side(20, &[], &["Stone Giant"]),
+        ],
+        [Box::new(Eager(bot())), Box::new(Eager(bot()))],
+    );
+    assert!(log.contains("Bannerman goes to Graveyard"), "{log}");
+    assert!(log.contains("Stone Giant goes to Graveyard"), "{log}");
+    assert!(!log.contains("Old Champion goes to Graveyard"), "{log}");
 }
 
 #[test]

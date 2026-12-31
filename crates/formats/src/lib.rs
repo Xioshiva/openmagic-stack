@@ -128,7 +128,10 @@ impl Format for DeckRules {
         self.min_players..=self.max_players
     }
     fn config(&self) -> GameConfig {
-        self.config.clone()
+        GameConfig {
+            min_deck: self.min_main,
+            ..self.config.clone()
+        }
     }
 
     fn check(&self, deck: &Deck, db: &CardDb) -> Vec<Problem> {
@@ -163,7 +166,15 @@ impl Format for DeckRules {
         if let Some(max) = self.max_main.filter(|m| main > *m as u64) {
             whole(format!("the main deck has {main} cards and may have at most {max}"));
         }
-        if let Some(max) = self.max_sideboard.filter(|m| side > *m as u64) {
+        // A companion is not one of the 100 cards.
+        let companion = || {
+            deck.sideboard
+                .iter()
+                .filter_map(|(c, _)| read(c))
+                .all(|c| c.companion.is_some())
+        };
+        let alone = side == 1 && self.commander && companion();
+        if let Some(max) = self.max_sideboard.filter(|m| side > *m as u64 && !alone) {
             whole(format!("the sideboard has {side} cards and may have at most {max}"));
         }
 

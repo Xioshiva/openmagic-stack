@@ -214,7 +214,16 @@ impl Game {
     }
 
     /// Whether the whole cost can be paid, given the objects `chosen` so far.
+    /// With assist others may be willing to help.
     pub(crate) fn payable(&self, bill: &Bill, mana: &ManaCost, costs: &[Cost], chosen: &[Vec<ObjectId>]) -> bool {
+        self.payable_alone(bill, mana, costs, chosen) || {
+            let others = self.assistants(bill, mana);
+            let most = others.iter().map(|(_, n)| *n).max().unwrap_or(0);
+            most > 0 && self.payable_alone(bill, &mana.without_generic(most), costs, chosen)
+        }
+    }
+
+    fn payable_alone(&self, bill: &Bill, mana: &ManaCost, costs: &[Cost], chosen: &[Vec<ObjectId>]) -> bool {
         let ctx = bill.ctx;
         // Each choice has to lead to a cost that can be paid.
         if let Some(i) = costs.iter().position(|c| matches!(c, Cost::OneOf(_))) {
@@ -445,6 +454,7 @@ impl Game {
         for (i, cost) in order {
             let picked = chosen.get(i).cloned().unwrap_or_default();
             paid.extend(&picked);
+            self.begin_batch();
             match cost {
                 Cost::Mana(_) | Cost::OneOf(_) => {}
                 Cost::Tap => self.tap(source),

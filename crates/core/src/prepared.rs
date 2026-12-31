@@ -28,13 +28,19 @@ impl Game {
         id
     }
 
-    /// Copies cards in the zone where they are. The copies are gone if nobody
-    /// casts them right away (rule 704.5e).
-    pub(crate) fn copy_cards(&mut self, ids: &[ObjectId], count: u32, owner: PlayerId) -> Vec<ObjectId> {
+    /// Copies cards in the zone where they are, or into another one. The copies
+    /// are gone if nobody casts them right away (rule 704.5e).
+    pub(crate) fn copy_cards(
+        &mut self,
+        ids: &[ObjectId],
+        count: u32,
+        owner: PlayerId,
+        into: Option<Zone>,
+    ) -> Vec<ObjectId> {
         let mut out = vec![];
         for id in ids {
-            let o = &self.objects[id];
-            let (card, zone) = (o.card.on_side(o.side), o.zone);
+            let Some(o) = self.look().object(*id) else { continue };
+            let (card, zone) = (o.card.on_side(o.side), into.unwrap_or(o.zone));
             if !matches!(zone, Zone::Battlefield | Zone::Stack) {
                 out.extend((0..count).map(|_| self.copy_card(card, owner, zone)));
             }

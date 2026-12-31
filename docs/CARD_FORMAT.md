@@ -42,6 +42,7 @@ it, so 35,000 cards load in about a tenth of a second.
 | `as_cast` | Conditions that the spell remembers from the moment it was cast. See [Other times](#other-times) |
 | `layout`, `faces` | See [Cards with several faces](#cards-with-several-faces) |
 | `enchant`, `enchant_player` | For Auras: a filter, or `"any"` or `"opponent"` for Auras that enchant players. See [Auras on players](#auras-on-players) |
+| `companion` | What the starting deck has to be like. See [Companions](#companions) |
 | `abilities` | See below |
 | `token` | `true` for tokens; effects name them in `create_token` |
 | `melds`, `mana_value` | See [Cards that meld](#cards-that-meld) |
@@ -523,6 +524,7 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"cant_get_counters"`, `{"draw_limit": 1}`, `"cant_search"` | |
 | `{"searches_top": 4}` | Searches only that many cards of a library |
 | `{"instead_of_draw": {"do": [EFFECTS]}}` | "If you would draw a card, ... instead", see below |
+| `"controlled_while_searching"`, `"exiles_what_they_find"` | You make their decisions while they search their own library; what they find there is exiled, and you may play it with mana of any color |
 | `{"skip_step": "untap"}` | `"begin_combat"` stands for the whole combat phase |
 | `{"keeps_mana": ["G"]}` | Unspent mana of these types stays |
 | `{"change_cost": {...}}` | See [What costs more or less](#what-costs-more-or-less) |
@@ -566,6 +568,8 @@ picked before there is the effect [`may_play`](#building-blocks).
 
 - `{"set_life": {"who": SELECTOR, "to": VALUE}}`, `{"exchange_life": [SELECTOR, SELECTOR]}`
 - `{"skip_turn": SELECTOR}`, `{"skip_step": {"who": SELECTOR, "step": "draw"}}`: the next one
+- `{"control_player": {"who": SELECTOR, "during": "next_turn", "extra_turn": true}}`: you make all of their decisions during
+  that turn, or with `"next_combat"` during that combat phase. With `extra_turn` they get another turn after it
 - `{"extra_phases": ["combat", "main"]}`: after this phase, in this order. `"beginning"` is untap, upkeep and draw
 
 ## Emblems, and abilities outside the battlefield
@@ -639,12 +643,21 @@ here. The keyword is `"phasing"`; the triggers are `{"does": {"what": FILTER, "w
 targets. What changed hands is `last`; that is nothing if the exchange is impossible.
 
 **Cards**: `{"copy_cards": {"what": SELECTOR, "count": 1}}` makes copies next to the cards, which can be cast while
-something resolves (`cast`, with `last`) and are gone afterwards.
+something resolves (`cast`, with `last`) and are gone afterwards. With `"into": "exile"` the copies are made there, also of
+a card that is gone. The value `"times_resolved"` counts how often this player has resolved a spell with this name.
 `{"encode": {"what": SELECTOR, "on": SELECTOR}}` ties an exiled card to a creature, which is then its `"host"`
 (the keyword `"cipher"` does all of it).
 
 **Preparation cards**: `{"prepare": SELECTOR}` and `{"unprepare": SELECTOR}`. While a permanent is prepared, its controller
 may cast a copy of the spell in `faces` in the way `"prepared"`. The filter `{"marked": "prepared"}` asks for it.
+
+## Companions
+
+`"companion": RULE` says what every card of the starting deck, with the commander, has to be like: `{"every": FILTER}`,
+`{"different_names": FILTER}` and `{"shared_type": FILTER}` (about the cards that match), or `{"larger": 20}` (cards more than
+the format asks for, `min_deck` in the configuration of the game). A player with such a card in the sideboard is asked before
+the first hands are drawn. Two filters are made for this: `"has_activated"` (an activated ability) and
+`"repeats_mana_symbol"`.
 
 ## Face-down cards
 
@@ -916,7 +929,8 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
 - **One after the other**: `{"for_each": {"of": SELECTOR, "do": [EFFECTS]}}`. In the effects, `"that"` or `"that_player"` is
   the one whose turn it is. Players do it in turn order. With `"in_chosen_order": true` the players who control the
   objects choose which one is next, as for explore and connive.
-- **Digging**: `{"dig_until": {"until": FILTER, "exile": true}}` turns cards over until enough match. Then `"last"` is
+- **Digging**: `{"dig_until": {"until": FILTER, "exile": true}}` turns cards over until enough match, or with
+  `"by_mana_value": true` until their total mana value is `count`. Then `"last"` is
   what was found, `"dug"` are all the cards and `"rest"` the others. `{"put_on_library": {"what": "dug",
   "bottom": true, "random": true}}` puts them back, without `random` in the order that their owner likes, or with
   `"ordered": true` in the order that you like. `"under": 2` is "third from the top", for any value, and

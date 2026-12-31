@@ -133,6 +133,9 @@ pub struct Announcement {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlayerSummary {
     pub id: PlayerId,
+    /// Who makes their decisions now, if they don't (rule 724).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controlled_by: Option<PlayerId>,
     pub life: i32,
     pub poison: u32,
     /// All counters, such as energy.
@@ -148,6 +151,9 @@ pub struct PlayerSummary {
     /// Cards in the command zone.
     pub command: Vec<CardView>,
     pub commanders: Vec<CommanderView>,
+    /// The companion that they can still put into their hand (rule 702.139).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<CardView>,
     pub lands_played: u32,
     /// How many they can play in one turn.
     pub land_limit: u32,
@@ -204,8 +210,8 @@ pub struct PlayerView {
     /// What each way to cast among the viewer's options costs right now.
     pub casting: Vec<CastOption>,
     /// Cards in libraries and other hands that the viewer can see: the ones to
-    /// choose from, what is being looked at, and top cards that something shows
-    /// them.
+    /// choose from, what is being looked at, top cards that something shows them,
+    /// and the hands of players that they control.
     pub looking_at: Vec<CardView>,
     /// Who has to decide.
     pub waiting_for: Option<PlayerId>,
@@ -241,7 +247,8 @@ pub struct CastOption {
 impl PlayerView {
     /// Finds a card or permanent the viewer can see.
     pub fn card(&self, id: ObjectId) -> Option<&CardView> {
-        let others = self.players.iter().flat_map(|p| p.graveyard.iter().chain(&p.command));
+        let others = self.players.iter();
+        let others = others.flat_map(|p| p.graveyard.iter().chain(&p.command).chain(&p.companion));
         self.battlefield
             .iter()
             .chain(&self.phased_out)
@@ -270,7 +277,7 @@ impl Game {
     fn view_of(&self, o: &Object, now: Arc<Characteristics>, viewer: PlayerId) -> CardView {
         let id = o.id;
         let def = self.db.card(o.face());
-        let secret = (o.face_down.is_some() && self.knows(viewer, id)).then(|| o.true_face());
+        let secret = (o.face_down.is_some() && self.sees(viewer, id)).then(|| o.true_face());
         let known_as = secret.map(|card| {
             let real = self.db.card(card);
             let cost = real.cost.as_ref().map(|c| format!(" {c}")).unwrap_or_default();
@@ -296,7 +303,7 @@ impl Game {
             attached_to: o.attached_to,
             on_player: o.on_player,
             text,
-            commander: o.commander.is_some() && self.knows(viewer, id),
+            commander: o.commander.is_some() && self.sees(viewer, id),
             face_down: o.face_down,
             secret,
             known_as: known_as.unwrap_or_default(),
@@ -311,7 +318,8 @@ impl Game {
     fn commanders_of(&self, owner: PlayerId, viewer: PlayerId) -> Vec<CommanderView> {
         let visible = |id: &ObjectId| {
             let zone = self.objects.get(id).map(|o| o.zone);
-            zone.is_some_and(|z| z != Zone::Library && (z != Zone::Hand || owner == viewer)) && self.knows(viewer, *id)
+            let in_hand = || self.eyes(viewer).contains(&owner);
+            zone.is_some_and(|z| z != Zone::Library && (z != Zone::Hand || in_hand())) && self.sees(viewer, *id)
         };
         let mine = self.commanders.iter().filter(|c| c.owner == owner);
         mine.map(|c| CommanderView {
@@ -360,12 +368,18 @@ impl Game {
                 _ => None,
             })
             .collect();
-        let shown = self
-            .shown
-            .iter()
-            .filter(|(p, id)| *p == viewer && self.objects.contains_key(id));
+        // What somebody sees is also there for whoever controls them (rule 724.4).
+        let eyes = self.eyes(viewer);
+        let here = |id: &ObjectId| {
+            self.objects
+                .get(id)
+                .is_some_and(|o| o.zone != Zone::Outside || o.owner == viewer)
+        };
+        let shown = self.shown.iter().filter(|(p, id)| eyes.contains(p) && here(id));
         let shown = shown.map(|(_, id)| *id);
-        for id in shown.chain(self.shown_top_cards(viewer)) {
+        let hands = eyes[1..].iter().flat_map(|p| self.player(*p).hand.clone());
+        let tops = eyes.iter().flat_map(|p| self.shown_top_cards(*p));
+        for id in shown.chain(hands).chain(tops) {
             if looking_at.iter().all(|c| c.id != id) {
                 looking_at.push(self.card_view(id, viewer));
             }
@@ -381,6 +395,7 @@ impl Game {
                 .iter()
                 .map(|p| PlayerSummary {
                     id: p.id,
+                    controlled_by: Some(self.master_of(p.id)).filter(|by| *by != p.id),
                     life: p.life,
                     poison: p.poison(),
                     counters: p.counters.clone(),
@@ -391,6 +406,7 @@ impl Game {
                     graveyard: cards(&p.graveyard),
                     command: cards(&p.command),
                     commanders: self.commanders_of(p.id, viewer),
+                    companion: self.companion(p.id).map(|id| self.card_view(id, viewer)),
                     lands_played: p.lands_played,
                     land_limit: self.land_limit(p.id),
                     rules: self
@@ -536,6 +552,7 @@ impl Game {
                     SpecialAction::Foretell => format!("Foretell {name} ({cost})"),
                     SpecialAction::Plot => format!("Plot {name} ({cost})"),
                     SpecialAction::Suspend => format!("Suspend {name} ({cost})"),
+                    SpecialAction::Companion => format!("Put {name} into your hand ({cost})"),
                     SpecialAction::EndEffect => format!("End the effect of {name} ({cost})"),
                     SpecialAction::Unlock(door) => {
                         format!("Unlock {} #{} ({cost})", self.door_name(*object, *door), object.0)
@@ -677,6 +694,8 @@ impl Game {
             Event::BecameCopy { card, .. } => format!("It becomes a copy of {}", self.card_name(*card)),
             Event::Transformed { object, .. } => format!("It turns into {}", self.name(*object)),
             Event::Did { object, word } => format!("{} {word}", self.name(*object)),
+            // Every mana that is spent on a spell tells this.
+            Event::PlayerDid { word, .. } if word.starts_with("expends ") => return None,
             Event::PlayerDid { player, word, .. } => format!("{player} {word}"),
             Event::Marked { object, word } => format!("{} becomes {word}", self.name(*object)),
             Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),

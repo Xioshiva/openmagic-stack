@@ -371,3 +371,28 @@ fn many_copies() {
     assert!(ok("49 Rat\n7 Dwarf\n4 Bear"));
     assert!(!ok("48 Rat\n8 Dwarf\n4 Bear") && !ok("55 Rat\n5 Bear"));
 }
+
+/// Rule 903.5: a companion is not one of the 100 cards, but keeps to the colours.
+#[test]
+fn a_companion_next_to_a_commander_deck() {
+    let mut db = CardDb::new();
+    let cards = r#"[
+      {"name": "Boss", "cost": "{G}", "types": ["creature"], "supertypes": ["legendary"], "power": 1, "toughness": 1},
+      {"name": "Friend", "cost": "{G}", "types": ["creature"], "power": 1, "toughness": 1, "companion": {"every": "any"}},
+      {"name": "Stranger", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1, "companion": {"every": "any"}},
+      {"name": "Forest", "types": ["land"], "supertypes": ["basic"], "subtypes": ["Forest"]}
+    ]"#;
+    for card in serde_json::from_str::<Vec<rules_core::CardDef>>(cards).unwrap() {
+        db.add(card).unwrap();
+    }
+    let f = DeckRules::commander();
+    let with = |side: &str| {
+        let list = format!("Commander\n1 Boss\nDeck\n99 Forest\nSideboard\n{side}");
+        f.check(&list.parse().unwrap(), &db).len()
+    };
+    assert_eq!(with("1 Friend"), 0);
+    assert_eq!(with("1 Forest"), 1, "not a companion");
+    assert_eq!(with("1 Friend\n1 Forest"), 1);
+    assert_eq!(with("1 Stranger"), 1, "red");
+    assert_eq!(f.config().min_deck, 100);
+}

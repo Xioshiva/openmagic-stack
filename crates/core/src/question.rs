@@ -10,6 +10,14 @@ impl Game {
     /// models. Goes with [`Game::describe`], and is only meant for the player
     /// who decides.
     pub fn question(&self, d: &Decision) -> String {
+        let text = self.plain_question(d);
+        match d.acts_for {
+            Some(p) => format!("For {p}: {text}"),
+            None => text,
+        }
+    }
+
+    fn plain_question(&self, d: &Decision) -> String {
         let name = |o: &ObjectId| self.name_for(d.player, *o);
         let target = |t: &Target| match t {
             Target::Player(p) => p.to_string(),
@@ -98,6 +106,14 @@ impl Game {
             DecisionKind::Venture { enter: true } => "Which dungeon do you enter?".into(),
             DecisionKind::Venture { enter: false } => "Which room do you go to?".into(),
             DecisionKind::LeaveTapped => "Which of these stay tapped?".into(),
+            DecisionKind::Companion => {
+                "Which companion do you show? You can put it into your hand for {3} later.".into()
+            }
+            DecisionKind::Assist { spell } if matches!(d.options[0], Choice::Number(_)) => {
+                format!("How much mana do you pay for {}?", name(spell))
+            }
+            DecisionKind::Assist { spell } => format!("Who may help to pay for {}?", name(spell)),
+            DecisionKind::SaveIt { object } => format!("What happens instead of destroying {}?", name(object)),
             DecisionKind::KeepLegend => "Which one do you keep?".into(),
             DecisionKind::AttachTo { aura } => format!("What does {} attach to?", name(aura)),
             DecisionKind::MergeOnTop { spell, with } => {

@@ -11,10 +11,22 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Decision {
+    /// Who has to answer.
     pub player: PlayerId,
+    /// Whose decision it is, if somebody else makes it for them (rule 724.5).
+    /// Then all of it is about this player: their cards, mana and creatures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acts_for: Option<PlayerId>,
     pub kind: DecisionKind,
     /// Never empty, and every entry is legal.
     pub options: Vec<Choice>,
+}
+
+impl Decision {
+    /// The player that this is about, who usually answers it as well.
+    pub fn whose(&self) -> PlayerId {
+        self.acts_for.unwrap_or(self.player)
+    }
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -147,6 +159,18 @@ pub enum DecisionKind {
     OrderTop,
     /// Legend rule: pick the one to keep.
     KeepLegend,
+    /// Which card is their companion, or none (rule 103.2b).
+    Companion,
+    /// Assist: who may help to pay for the spell, and that player is then asked
+    /// for a number: how much generic mana they pay (rule 702.132a).
+    Assist {
+        spell: ObjectId,
+    },
+    /// It would be destroyed, and more than one thing can happen instead: an
+    /// Aura with umbra armor is destroyed, or what the option says.
+    SaveIt {
+        object: ObjectId,
+    },
     /// The Ring tempts you: which creature is your Ring-bearer (rule 701.54a)?
     RingBearer,
     /// Which room comes next, or with `enter` which dungeon to begin

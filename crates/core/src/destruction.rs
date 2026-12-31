@@ -1,0 +1,132 @@
+//! Destroying permanents, and what is done instead: regeneration (rule 701.19),
+//! shield counters (rule 122.1c) and umbra armor (rule 702.89).
+
+use crate::card::{Effect, Keyword, Restriction};
+use crate::decision::{Choice, DecisionKind};
+use crate::effects::EffectCtx;
+use crate::event::Event;
+use crate::game::*;
+use crate::types::*;
+use std::collections::VecDeque;
+
+const REGENERATE: &str = "regenerate it";
+const SHIELD: &str = "remove a shield counter";
+
+/// What is destroyed, and what happens instead of the rest.
+type Fate = (Vec<ObjectId>, Vec<(ObjectId, Choice)>);
+
+impl Game {
+    fn is_sturdy(&self, id: ObjectId) -> bool {
+        self.cache.get(&id).is_none_or(|c| c.has(&Keyword::Indestructible))
+    }
+
+    /// Everything that can happen instead of destroying it. Shield counters
+    /// only work against effects.
+    fn ways_out(&self, id: ObjectId, by_effect: bool) -> Vec<Choice> {
+        let mut out = vec![];
+        let c = &self.cache[&id];
+        if self.objects[&id].regeneration > 0 && !c.restricted(Restriction::CantBeRegenerated) {
+            out.push(Choice::Word(REGENERATE.into()));
+        }
+        if by_effect && self.has_counter(id, counters::SHIELD) {
+            out.push(Choice::Word(SHIELD.into()));
+        }
+        let armor = |a: &&ObjectId| self.objects[a].attached_to == Some(id) && self.cache[a].has_named("umbra_armor");
+        out.extend(self.battlefield.iter().filter(armor).map(|a| Choice::Object(*a)));
+        out
+    }
+
+    /// What becomes of permanents that would be destroyed at the same time. If
+    /// there is more than one way out for one of them, its controller has to
+    /// choose first (rule 616.1).
+    fn fate(&self, ids: &[ObjectId], by_effect: bool) -> Result<Fate, (ObjectId, Vec<Choice>)> {
+        let (mut gone, mut saved): Fate = (vec![], vec![]);
+        let mut todo: VecDeque<(ObjectId, bool)> = ids.iter().map(|id| (*id, by_effect)).collect();
+        while let Some((id, by_effect)) = todo.pop_front() {
+            if self.is_sturdy(id) || gone.contains(&id) || saved.iter().any(|(x, _)| *x == id) {
+                continue;
+            }
+            let ways = self.ways_out(id, by_effect);
+            let way = match &ways[..] {
+                [] => {
+                    gone.push(id);
+                    continue;
+                }
+                [only] => only.clone(),
+                _ => match self.ways_chosen.iter().find(|(x, w)| *x == id && ways.contains(w)) {
+                    Some((_, way)) => way.clone(),
+                    None => return Err((id, ways)),
+                },
+            };
+            if let Choice::Object(aura) = way {
+                todo.push_back((aura, true));
+            }
+            saved.push((id, way));
+        }
+        Ok((gone, saved))
+    }
+
+    /// Carries out what happens instead. Returns what is still destroyed.
+    pub(crate) fn rescue(&mut self, ids: &[ObjectId], by_effect: bool) -> Vec<ObjectId> {
+        let fate = self.fate(ids, by_effect);
+        self.ways_chosen.clear();
+        // Somebody was asked before, if there was something to choose.
+        let Ok((gone, saved)) = fate else { return vec![] };
+        for (id, way) in saved {
+            match way {
+                Choice::Word(w) if w == SHIELD => self.remove_counters(id, counters::SHIELD, 1),
+                Choice::Word(_) => {
+                    let o = self.objects.get_mut(&id).unwrap();
+                    o.regeneration -= 1;
+                    o.damage = 0;
+                    o.deathtouched = false;
+                    self.events.push(Event::Regenerated { object: id });
+                    self.tap(id);
+                    self.remove_from_combat(id);
+                }
+                _ => {
+                    let o = self.objects.get_mut(&id).unwrap();
+                    o.damage = 0;
+                    o.deathtouched = false;
+                }
+            }
+        }
+        gone
+    }
+
+    /// Destroys permanents at the same time. Returns their new objects.
+    pub(crate) fn destroy(&mut self, ids: &[ObjectId]) -> Vec<Target> {
+        let ids = self.rescue(ids, true);
+        for id in &ids {
+            self.emit(Event::Destroyed { object: *id });
+        }
+        let new = self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
+        new.into_iter().flatten().map(Target::Object).collect()
+    }
+
+    /// What somebody has to choose before this effect destroys anything.
+    pub(crate) fn before_destroying(&self, e: &Effect, ctx: &EffectCtx) -> Option<Task> {
+        let Effect::Destroy(s) = e else { return None };
+        self.which_way_out(&self.on_battlefield(s, ctx), true)
+    }
+
+    pub(crate) fn which_way_out(&self, ids: &[ObjectId], by_effect: bool) -> Option<Task> {
+        let (object, ways) = self.fate(ids, by_effect).err()?;
+        Some(Task::WayOut { object, ways })
+    }
+
+    pub(crate) fn choose_way_out(&mut self, object: ObjectId, ways: Vec<Choice>, answer: Option<Choice>) {
+        let Some(way) = answer else {
+            let Some(p) = self.look().controller(object) else {
+                return;
+            };
+            return self.ask(
+                p,
+                DecisionKind::SaveIt { object },
+                ways.clone(),
+                Task::WayOut { object, ways },
+            );
+        };
+        self.ways_chosen.push((object, way));
+    }
+}

@@ -149,6 +149,18 @@ impl ManaCost {
         r.pips.extend(&o.pips);
         r
     }
+    /// Whether the same symbol is there more than once.
+    pub(crate) fn repeats(&self) -> bool {
+        self.x > 1 || self.pips.iter().enumerate().any(|(i, p)| self.pips[..i].contains(p))
+    }
+    /// What is left once so much generic mana was paid.
+    pub(crate) fn without_generic(&self, n: u32) -> ManaCost {
+        ManaCost {
+            generic: self.generic.saturating_sub(n),
+            least: self.least.saturating_sub(n),
+            ..self.clone()
+        }
+    }
     /// Less, as far as that is there (rule 118.7).
     pub(crate) fn minus(&self, o: &ManaCost) -> ManaCost {
         let mut r = self.clone();

@@ -23,7 +23,15 @@ fn player_rule(r: &PlayerRule) -> f32 {
     use PlayerRule::*;
     match r {
         CantPlayLands | CantCast { .. } | CastAsSorcery(_) | CantActivate { .. } | SkipStep(_) => -1.5,
-        CantGainLife | CantWin | CantGetCounters | CantPhaseIn | DrawLimit(_) | CantSearch | SearchesTop(_) => -0.5,
+        CantGainLife
+        | CantWin
+        | CantGetCounters
+        | CantPhaseIn
+        | DrawLimit(_)
+        | CantSearch
+        | SearchesTop(_)
+        | ControlledWhileSearching
+        | ExilesWhatTheyFind => -0.5,
         InsteadOfDraw(i) if i.effects.is_empty() => -1.5,
         CantLose | CantLoseLife | SurviveDamage | NoLossFromLife => 3.0,
         MaxHandSize(_)
@@ -265,6 +273,8 @@ impl<'a> Eval<'a> {
             Filter::Goaded => c.now.is_goaded(),
             Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
             Filter::FaceDown => c.face_down.is_some(),
+            // Only asked about the cards of a deck, before the game.
+            Filter::HasActivated | Filter::RepeatsManaSymbol => true,
             // What a face-down card is, only its owner knows.
             Filter::CardType(t) => c.face_down.is_none() && c.now.is(*t),
             // The card shows only the side that is up.
@@ -904,7 +914,7 @@ impl<'a> Eval<'a> {
             },
             Value::StartingLife => 20,
             Value::IdentityColors => 2,
-            Value::CastThisGame(_) => 1,
+            Value::CastThisGame(_) | Value::TimesResolved => 1,
             Value::UnlockedDoors(f) => {
                 let there = self.view.battlefield.iter().filter(|c| self.matches(c, f));
                 there.flat_map(|c| &c.doors).filter(|d| d.unlocked).count() as i32
@@ -1484,6 +1494,7 @@ impl<'a> Eval<'a> {
             | Effect::PreventAllCombatDamage
             | Effect::ChangeDamage { .. } => 0.3,
             Effect::ExtraTurn(s) => self.players(s).into_iter().map(|p| 6.0 * self.sign(p)).sum(),
+            Effect::ControlPlayer { who, .. } => self.players(who).into_iter().map(|p| -7.0 * self.sign(p)).sum(),
             Effect::SkipTurn(s) => self.players(s).into_iter().map(|p| -6.0 * self.sign(p)).sum(),
             Effect::SkipStep { who, .. } => self.players(who).into_iter().map(|p| -1.5 * self.sign(p)).sum(),
             Effect::End(Ending::PaidEffect) => 0.0,

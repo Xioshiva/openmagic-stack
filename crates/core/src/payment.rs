@@ -20,9 +20,16 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Purpose {
     Spell,
+    /// A spell of somebody else.
+    Assist,
     Ability,
     Action(SpecialAction),
     Other,
+}
+
+/// For what this player pays of somebody else's spell.
+pub(crate) fn assisting(spell: ObjectId, player: PlayerId) -> EffectCtx {
+    EffectCtx::new(spell, player)
 }
 
 /// Something that has to be paid for.
@@ -520,7 +527,7 @@ impl Game {
     fn may_spend(&self, b: &Bill, on: &SpendOn) -> bool {
         let is = |f: &Filter| b.look.matches(b.ctx.source, f, b.ctx.pov());
         match on {
-            SpendOn::Spell(f) => b.what == Purpose::Spell && is(f),
+            SpendOn::Spell(f) => matches!(b.what, Purpose::Spell | Purpose::Assist) && is(f),
             SpendOn::Ability(f) => b.what == Purpose::Ability && is(f),
             SpendOn::AnythingElse => matches!(b.what, Purpose::Other | Purpose::Action(_)),
             SpendOn::Unlock => matches!(b.what, Purpose::Action(SpecialAction::Unlock(_))),
@@ -631,6 +638,27 @@ impl Game {
         out
     }
 
+    /// The players who may help to pay for a spell with assist, and how much
+    /// each of them could pay of its generic mana.
+    pub(crate) fn assistants(&self, b: &Bill, cost: &ManaCost) -> Vec<(PlayerId, u32)> {
+        let helps = b.what == Purpose::Spell && cost.generic > 0;
+        if !helps || !b.look.chars(b.ctx.source).is_some_and(|c| c.has_named("assist")) {
+            return vec![];
+        }
+        let others = self.apnap().into_iter().filter(|p| *p != b.ctx.controller);
+        let most = |p: PlayerId| {
+            let ctx = assisting(b.ctx.source, p);
+            let bill = Bill {
+                look: b.look,
+                ctx: &ctx,
+                what: Purpose::Assist,
+            };
+            let can = |n: &u32| self.can_pay(&bill, &ManaCost::generic(*n), &Reserved::default());
+            (p, (1..=cost.generic).take_while(can).count() as u32)
+        };
+        others.map(most).collect()
+    }
+
     /// Cards that can be exiled for a spell with delve, the least useful first.
     pub(crate) fn to_delve(&self, b: &Bill, r: &Reserved) -> Vec<ObjectId> {
         let cards = self.player(b.ctx.controller).graveyard.iter().copied();
@@ -665,6 +693,8 @@ impl Game {
         else {
             return None;
         };
+        // Not at the same time as the last one (rule 605.3b).
+        self.begin_batch();
         let chars = self.look().shared_chars(object)?;
         let (used, giver) = (chars.limited(ability), chars.giver(ability));
         let ability = chars.abilities[ability].clone();
@@ -718,6 +748,7 @@ impl Game {
     }
 
     fn help(&mut self, by: Help, objects: Vec<ObjectId>) {
+        self.begin_batch();
         match by {
             Help::Convoke | Help::Improvise | Help::Waterbend => {
                 self.helped.extend(&objects);
@@ -777,7 +808,10 @@ impl Game {
                 if !exiled.is_empty() {
                     self.help(Help::Delve, exiled);
                 }
-                self.lose_life(p, 2 * pay.with_life);
+                for _ in 0..pay.with_life {
+                    self.begin_batch();
+                    self.lose_life(p, 2);
+                }
                 cost = pay.rest;
             }
             _ => {}

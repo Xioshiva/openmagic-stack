@@ -159,6 +159,9 @@ impl Game {
             let ask = |(p, ids)| Pick::new(p, DecisionKind::KeepLegend, ids, 1, 1, PickThen::KeepLegend);
             return Some(choose.into_iter().map(ask).map(Task::Pick).collect());
         }
+        if let Some(task) = self.which_way_out(&destroyed, false).filter(|_| !over) {
+            return Some(vec![task]);
+        }
         if !unprotected.is_empty() && !over {
             let ask = |(player, battle)| Task::Protector { player, battle };
             return Some(unprotected.into_iter().map(ask).collect());
@@ -187,8 +190,7 @@ impl Game {
         {
             return None;
         }
-        let destroyed = self.regenerate(destroyed);
-        let destroyed = self.armored(destroyed);
+        let destroyed = self.rescue(&destroyed, false);
         for id in &destroyed {
             self.emit(Event::Destroyed { object: *id });
         }

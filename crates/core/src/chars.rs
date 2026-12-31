@@ -572,6 +572,16 @@ impl<'a> Look<'a> {
                 _ => Some(self.mana_value(id) as i32),
             }
             .is_some_and(|n| n % 2 != 0),
+            // Basic land types mean a mana ability in every zone (rule 305.6).
+            Filter::HasActivated => {
+                let basic = |t: &(&str, Color)| c.subtypes.contains(t.0);
+                c.is(CardType::Land) && BASIC_LAND_TYPES.iter().any(basic)
+                    || c.abilities.iter().any(|a| matches!(**a, Ability::Activated(_)))
+            }
+            Filter::RepeatsManaSymbol => {
+                let cost = &self.g.db.card(o.card.on_side(o.side)).cost;
+                cost.as_ref().is_some_and(ManaCost::repeats)
+            }
             Filter::OddAsChosen(_) => self.matches(id, &self.settled_filter(f, pov), pov),
             Filter::ManaValueAtLeast(n) => self.mana_value(id) as i32 >= self.simple_value(n, pov),
             Filter::ManaValueAtMost(n) => self.mana_value(id) as i32 <= self.simple_value(n, pov),

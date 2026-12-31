@@ -17,6 +17,7 @@ use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::history::about_the_past;
 use crate::mana::{ManaFrom, ManaPool};
+use crate::mastery::Mastery;
 use crate::pay::Paying;
 use crate::payment::{combinations, Mixing};
 use crate::tapped::Yield;
@@ -598,6 +599,11 @@ impl Look<'_> {
                 let named = |c: &&CardId| name.as_ref().is_none_or(|n| self.g.db.card(**c).name == *n);
                 all.filter(named).count() as i32
             }
+            Value::TimesResolved => {
+                let name = self.chars(ctx.source).map(|c| &c.name);
+                let all = self.g.player(ctx.controller).resolved.iter();
+                all.filter(|c| Some(&self.g.db.card(**c).name) == name).count() as i32
+            }
             Value::StartingLife => self.g.config.starting_life,
             Value::IdentityColors => self.identity(ctx.controller).len() as i32,
             Value::UnlockedDoors(f) => {
@@ -798,7 +804,7 @@ impl Game {
             .collect()
     }
 
-    fn on_battlefield(&self, s: &Sel, ctx: &EffectCtx) -> Vec<ObjectId> {
+    pub(crate) fn on_battlefield(&self, s: &Sel, ctx: &EffectCtx) -> Vec<ObjectId> {
         self.look()
             .objects(s, ctx)
             .into_iter()
@@ -993,7 +999,7 @@ impl Game {
             }
             Effect::Destroy(s) => {
                 let ids = self.on_battlefield(&s, &ctx);
-                let gone = self.destroy(ids.clone());
+                let gone = self.destroy(&ids);
                 self.set_last(gone);
                 self.set_moved(ids);
             }
@@ -1040,10 +1046,11 @@ impl Game {
                 who,
                 until,
                 count,
+                by_mana_value,
                 exile,
             } => {
                 let n = num(self, &count);
-                self.dig_until(&who, &until, n, exile, &ctx);
+                self.dig_until(&who, &until, (n, by_mana_value), exile, &ctx);
             }
             Effect::ShuffleIntoLibrary(s) => {
                 let ids = self.live(&s, &ctx);
@@ -1339,10 +1346,13 @@ impl Game {
                 let orders = self.token_order(&e, &ctx);
                 self.create_tokens(vec![(orders.unwrap_or_default(), ctx)], vec![]);
             }
-            Effect::CopyCards { what, count } => {
-                let ids = self.live(&what, &ctx);
+            Effect::CopyCards { what, count, into } => {
+                let ids = match into {
+                    Some(_) => self.look().objects(&what, &ctx),
+                    None => self.live(&what, &ctx),
+                };
                 let n = num(self, &count);
-                let made = self.copy_cards(&ids, n, ctx.controller);
+                let made = self.copy_cards(&ids, n, ctx.controller, into);
                 self.set_last(made.into_iter().map(Target::Object).collect());
             }
             Effect::Prepare(s) => self.live(&s, &ctx).into_iter().for_each(|id| self.prepare(id)),
@@ -2046,6 +2056,21 @@ impl Game {
                 let players = self.look().players(&s, &ctx);
                 self.extra_turns.extend(players);
             }
+            Effect::ControlPlayer {
+                who,
+                during,
+                extra_turn,
+            } => {
+                for of in self.look().players(&who, &ctx) {
+                    self.masteries.push(Mastery {
+                        of,
+                        by: ctx.controller,
+                        during,
+                        active: false,
+                        extra_turn,
+                    });
+                }
+            }
             Effect::SkipTurn(s) => {
                 for p in self.look().players(&s, &ctx) {
                     self.players[p.0 as usize].skip_turns += 1;
@@ -2296,7 +2321,14 @@ impl Game {
     }
 
     /// See [`Effect::DigUntil`].
-    fn dig_until(&mut self, who: &Sel, until: &Filter, count: u32, exile: bool, ctx: &EffectCtx) {
+    fn dig_until(
+        &mut self,
+        who: &Sel,
+        until: &Filter,
+        (count, by_mana_value): (u32, bool),
+        exile: bool,
+        ctx: &EffectCtx,
+    ) {
         let (mut found, mut dug) = (vec![], vec![]);
         for p in self.look().players(who, ctx) {
             let mut left = count;
@@ -2307,7 +2339,12 @@ impl Game {
                 dug.push(*id);
                 if self.look().matches(*id, until, ctx.pov()) {
                     found.push(*id);
-                    left -= 1;
+                    let counts = if by_mana_value {
+                        self.look().chars(*id).map_or(0, |c| c.mana_value)
+                    } else {
+                        1
+                    };
+                    left = left.saturating_sub(counts);
                 }
             }
         }
@@ -2335,70 +2372,6 @@ impl Game {
             ctx.rest = rest;
             ctx.dug = dug.into_iter().map(Target::Object).collect();
         }
-    }
-
-    /// Destroys permanents at the same time. Returns their new objects.
-    pub(crate) fn destroy(&mut self, ids: Vec<ObjectId>) -> Vec<Target> {
-        let ids: Vec<ObjectId> = ids
-            .into_iter()
-            .filter(|id| self.cache.get(id).is_some_and(|c| !c.has(&Keyword::Indestructible)))
-            .collect();
-        let ids = self.regenerate(ids);
-        let (shielded, ids): (Vec<_>, Vec<_>) = ids.into_iter().partition(|id| self.has_counter(*id, counters::SHIELD));
-        for id in shielded {
-            self.remove_counters(id, counters::SHIELD, 1);
-        }
-        let ids = self.armored(ids);
-        for id in &ids {
-            self.emit(Event::Destroyed { object: *id });
-        }
-        objs(self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect()))
-    }
-
-    /// Uses up regeneration shields. Returns what is still destroyed.
-    pub(crate) fn regenerate(&mut self, ids: Vec<ObjectId>) -> Vec<ObjectId> {
-        let (saved, gone): (Vec<_>, Vec<_>) = ids.into_iter().partition(|id| {
-            let forbidden = |c: &Arc<Characteristics>| c.restricted(Restriction::CantBeRegenerated);
-            self.objects[id].regeneration > 0 && !self.cache.get(id).is_some_and(forbidden)
-        });
-        for id in saved {
-            let o = self.objects.get_mut(&id).unwrap();
-            o.regeneration -= 1;
-            o.damage = 0;
-            o.deathtouched = false;
-            self.events.push(Event::Regenerated { object: id });
-            self.tap(id);
-            self.remove_from_combat(id);
-        }
-        gone
-    }
-
-    /// An Aura with umbra armor is destroyed instead of what it enchants (rule
-    /// 702.89a). Returns what is still destroyed.
-    pub(crate) fn armored(&mut self, ids: Vec<ObjectId>) -> Vec<ObjectId> {
-        let armor = |on: &ObjectId| {
-            let look = self.look();
-            let is = |a: &&ObjectId| {
-                self.objects[a].attached_to == Some(*on) && look.chars(**a).is_some_and(|c| c.has_named("umbra_armor"))
-            };
-            self.battlefield.iter().find(is).copied()
-        };
-        let saved: Vec<(ObjectId, ObjectId)> = ids.iter().filter_map(|id| Some((*id, armor(id)?))).collect();
-        if saved.is_empty() {
-            return ids;
-        }
-        let mut gone = ids;
-        for (id, by) in saved {
-            gone.retain(|x| *x != id);
-            let o = self.objects.get_mut(&id).unwrap();
-            o.damage = 0;
-            o.deathtouched = false;
-            let lasts = |c: &Arc<Characteristics>| c.has(&Keyword::Indestructible);
-            if !gone.contains(&by) && !self.cache.get(&by).is_some_and(lasts) {
-                gone.extend(self.regenerate(vec![by]));
-            }
-        }
-        gone
     }
 
     pub(crate) fn player_did(&mut self, player: PlayerId, word: &str, amount: u32) {
@@ -2932,6 +2905,10 @@ impl Game {
                 self.add_moved(order);
             }
             PickThen::Found { to, tapped } => {
+                let picked = match self.takes_what_is_found(p.player, &picked) {
+                    true => vec![],
+                    false => picked,
+                };
                 match to {
                     Zone::Battlefield => {
                         self.agenda.push(Task::Shuffle(p.player));

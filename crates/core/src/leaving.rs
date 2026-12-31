@@ -85,6 +85,7 @@ impl Game {
         self.waiting.retain(|w| w.controller != p);
         self.delayed.retain(|d| d.waiting.controller != p);
         self.permissions.retain(|x| x.player != p);
+        self.masteries.retain(|m| m.of != p && m.by != p);
         // Effects that give them control end first. What is left was put onto
         // the battlefield under their control.
         self.floating
@@ -159,6 +160,10 @@ impl Game {
             Task::PayToAttack(_) => active != p,
             Task::Blockers(players) => {
                 players.retain(|q| *q != p);
+                true
+            }
+            Task::Companions(waiting) => {
+                waiting.retain(|q| *q != p);
                 true
             }
             Task::Mulligans { waiting, again } => {

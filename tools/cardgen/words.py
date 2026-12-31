@@ -277,7 +277,7 @@ SUFFIXES = [
     (r"enchanted player (?:controls|casts)", lambda m, c: {"controlled_by": "enchanted_player"}),
     (r"you control but don't own", lambda m, c: {"all": [{"controller": "you"}, {"not": {"owner": "you"}}]}),
     (r"you own but don't control", lambda m, c: {"all": [{"owner": "you"}, {"not": {"controller": "you"}}]}),
-    (r"you both own and control", lambda m, c: {"all": [{"owner": "you"}, {"controller": "you"}]}),
+    (r"you (?:both )?own and control", lambda m, c: {"all": [{"owner": "you"}, {"controller": "you"}]}),
     (r"you control", lambda m, c: {"controller": "you"}),
     (r"you own", lambda m, c: {"owner": "you"}),
     (r"you don't control", lambda m, c: {"controller": "opponent"}),

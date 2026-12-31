@@ -53,13 +53,15 @@ An update, for requests that worked:
 (`view` is shortened here. It is the `PlayerView` of the core.)
 
 - `decision` is `null` unless this seat has to decide. `view.waiting_for` says who does. `question` says in plain English what is asked.
+  With `acts_for` this seat decides for that player, whom it controls for now: the options are about that player's cards, and
+  their hand is in `view.looking_at`. `view.players[].controlled_by` tells everybody.
 - `events` are what happened since `seen`, for logs, animations and sound. Ids of
   cards in other players' hands and libraries are `null`.
 - `view.result` is set when the game is over.
 - Cards, `view.stack` and `view.announcing` have a `text` that says what they do. `known_as` of a face-down
   card says what it really is, for players who may know.
 - `view.players[].command` holds the cards in the command zone, `commanders` how often each commander
-  was cast and what combat damage it dealt to each player.
+  was cast and what combat damage it dealt to each player. `companion` is the card that they can still put into their hand.
 - `view.may_play` lists cards that may be played from exile and other unusual places, and whether that is free.
 
 An error, when nothing changed: `{"type": "error", "code": "stale", "message": "..."}`

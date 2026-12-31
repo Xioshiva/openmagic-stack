@@ -415,6 +415,36 @@ def r_skip(m, c, p):
     return [{"skip_step": {"who": who, "step": STEPS[m[4].lower()]}}]
 
 
+# ---- Controlling another player ----
+
+@rule(r"you (?:gain )?control (?:of )?(target player|target opponent|that player) during (?:that player's|their) next (turn|combat phase)")
+def r_control(m, c, p):
+    return [{"control_player": {"who": phrases.player(m[1], c), "during": "next_turn" if m[2].lower() == "turn" else "next_combat"}}]
+
+
+def then_a_turn(t, c, p, before):
+    if not re.fullmatch(r"after that turn, that player takes an extra turn", t, re.I):
+        return None
+    if not before or "control_player" not in before[-1]:
+        fail("extra turn", t)
+    before[-1]["control_player"]["extra_turn"] = True
+    return []
+
+
+fx.SENTENCES.append(then_a_turn)
+
+SEARCHERS = {
+    "you control your opponents while they're searching their libraries": "controlled_while_searching",
+    "while an opponent is searching their library, they exile each card they find. you may play those cards for as long as they remain exiled, "
+    "and you may spend mana as though it were mana of any color to cast them": "exiles_what_they_find",
+}
+
+
+def searchers(t):
+    rule = SEARCHERS.get(t.lower())
+    return rule and rules_for([("each_opponent", [rule], None)])
+
+
 # ---- Life totals ----
 
 @rule(OWNER + r" life total becomes (.+)")

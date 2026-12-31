@@ -44,6 +44,10 @@
     "text": "A deck can have any number of these."
   },
   {
+    "name": "assist",
+    "text": "Another player can pay some or all of the generic mana for this spell."
+  },
+  {
     "name": "bargain",
     "text": "As you cast this spell, you may sacrifice an artifact, an enchantment or a token.",
     "is": {
@@ -389,6 +393,18 @@
     "is": {
       "optional_costs": [
         {"name": "entwine", "cost": "$cost"}
+      ]
+    }
+  },
+  {
+    "name": "epic",
+    "text": "You can't cast spells for the rest of the game. At the beginning of each of your upkeeps you copy this spell without epic, and may choose new targets for the copy.",
+    "is": {
+      "abilities": [
+        {"as_resolves": [
+          {"rules_for": {"rules": [{"cant_cast": {}}], "until": "forever"}},
+          {"later": {"when": {"step_begins": {"step": "upkeep"}}, "every": true, "do": [{"copy_spell": {"what": "this", "except": [{"lose_named": "epic"}]}}]}}
+        ]}
       ]
     }
   },
@@ -832,6 +848,23 @@
     "is": {
       "abilities": [
         {"activated": {"cost": ["$cost", "tap"], "sorcery_speed": true, "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "paradigm",
+    "text": "It is exiled as it resolves. If it is the first spell of yours with this name that resolves, you may cast a copy of it for free at the beginning of each of your first main phases.",
+    "is": {
+      "abilities": [
+        {"as_resolves": [
+          {"if": {"is": {"not": {"at_least": ["times_resolved", 2]}}, "then": [
+            {"later": {"when": {"step_begins": {"step": "precombat_main"}}, "every": true, "do": [
+              {"copy_cards": {"what": "this", "into": "exile"}},
+              {"cast": {"what": "last", "free": true}}
+            ]}}
+          ]}},
+          {"exile": "this"}
+        ]}
       ]
     }
   },

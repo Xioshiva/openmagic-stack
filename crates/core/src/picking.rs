@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Selecting {
     pub player: PlayerId,
+    /// They are searching their own library, and maybe other places with it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub searching: bool,
     ctx: EffectCtx,
     /// Everything it is chosen from, and what can still be chosen.
     all: Vec<ObjectId>,
@@ -120,6 +123,10 @@ impl Game {
             let look = self.look();
             let mut all: Vec<ObjectId> = look.objects(&how.from, &ctx);
             all.retain(|id| self.objects.contains_key(id));
+            // Whoever controls the player can't see those cards (rule 724.4).
+            if self.master_of(p) != p {
+                all.retain(|id| self.objects[id].zone != Zone::Outside);
+            }
             let mut search = vec![];
             if how.search {
                 let mut seen = vec![];
@@ -148,6 +155,7 @@ impl Game {
             };
             let mut s = Selecting {
                 player: p,
+                searching: false,
                 ctx,
                 all,
                 open,
@@ -214,6 +222,7 @@ impl Game {
         }
         for whose in std::mem::take(&mut s.search) {
             self.search(s.player, whose);
+            s.searching |= whose == s.player;
         }
         let first = answer.is_none();
         let mut done = false;
@@ -263,6 +272,9 @@ impl Game {
             self.reveal_these(&s.picked);
         }
         let rest: Vec<ObjectId> = s.all.iter().copied().filter(|id| !s.picked.contains(id)).collect();
+        if s.searching && self.takes_what_is_found(s.player, &s.picked) {
+            s.picked.clear();
+        }
         self.add_last(targets(&s.picked));
         self.note_picked(Some(targets(&s.picked)));
         self.add_rest(targets(&rest));
