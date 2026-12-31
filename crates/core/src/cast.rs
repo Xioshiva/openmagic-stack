@@ -3,7 +3,7 @@
 
 use crate::card::*;
 use crate::chars::*;
-use crate::costs::{least_x, uses_x};
+use crate::costs::{least_x, picks_by_x, uses_x, MOST_MANA_VALUE};
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::entering::{Arrival, Entering, Then};
@@ -108,6 +108,9 @@ pub struct CastInfo {
     /// What was sacrificed, discarded, exiled... to pay the costs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with: Vec<ObjectId>,
+    /// A sorcery couldn't have been cast at that time.
+    #[serde(default, skip_serializing_if = "crate::card::is_false")]
+    pub off_time: bool,
     /// The creatures that convoked it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub convoked: Vec<ObjectId>,
@@ -191,7 +194,7 @@ pub(crate) struct Casting {
     stage: Stage,
     body: Body,
     condition: Option<Condition>,
-    ctx: EffectCtx,
+    pub(crate) ctx: EffectCtx,
     modes: Vec<usize>,
     parts: Vec<Part>,
     /// How many target slots are settled.
@@ -565,6 +568,7 @@ impl Game {
         let from = self.objects[&id].zone;
         self.helped.clear();
         let gave = self.gave_the_way(p, id, &way);
+        let off_time = !self.sorcery_timing(p);
         let new = self.move_objects(vec![Move {
             controller: Some(p),
             side: way.side,
@@ -585,6 +589,7 @@ impl Game {
                 .filter(|g| !g.is_empty())
                 .map(|g| (g, Duration::Forever))
                 .collect(),
+            off_time,
             ..CastInfo::default()
         };
         self.objects.get_mut(&new).unwrap().cast = ctx.cast.clone();
@@ -861,8 +866,15 @@ impl Game {
                     if c.costs_x() {
                         let Some(Choice::Number(x)) = answer.take() else {
                             let mut options = vec![];
+                            let picky = c.costs.iter().any(picks_by_x);
                             for x in least_x(&c.costs)..1000 {
-                                if !self.can_go_on(&c, x) {
+                                if picky && x <= MOST_MANA_VALUE {
+                                    let ctx = EffectCtx { x, ..c.ctx.clone() };
+                                    let mana = self.final_mana(&c, x);
+                                    if !self.payable_for_x(&self.bill(&c, &ctx), &mana, &c.costs, &c.chosen) {
+                                        continue;
+                                    }
+                                } else if picky || !self.can_go_on(&c, x) {
                                     break;
                                 }
                                 if !x_fits(c.fits, x) {
@@ -1027,6 +1039,13 @@ impl Game {
                         }
                     }
                     let enough = self.enough(&cands, &c.chosen[i]);
+                    // Nothing to choose if it takes all of them, such as "sacrifice all lands you control".
+                    let missing = (cands.count as usize).saturating_sub(c.chosen[i].len());
+                    if c.costs[i].takes_all() && cands.power.is_none() && cands.objects.len() == missing {
+                        c.chosen[i].append(&mut cands.objects);
+                        c.ready += 1;
+                        continue;
+                    }
                     // More creatures than needed can crew (rule 702.122a).
                     if enough && (cands.power.is_none() || cands.objects.is_empty()) {
                         c.ready += 1;
@@ -1169,6 +1188,12 @@ impl Game {
             }
         }
         c.modes.sort();
+        // Rule 700.17. A fused spell has both halves, but no modes.
+        let fused = self.look().object(c.ctx.source).map(|o| o.card);
+        let fused = fused.is_some_and(|card| self.db.card(card.on_side(0)).layout == Layout::Fuse);
+        if !c.modes.is_empty() && !fused {
+            self.player_did(p, "faces a dilemma", 1);
+        }
         if c.body.unchosen.is_some() {
             let (body, turn) = (Arc::new(c.body.clone()), self.turn);
             if let Some(o) = self.objects.get_mut(&c.ctx.source) {
@@ -1345,7 +1370,12 @@ impl Game {
     }
 
     fn priced(&self, c: &Casting, x: u32, aims: &dyn Fn(&EffectCtx) -> Aims) -> ManaCost {
-        let cost = c.mana.with_x(x);
+        let mut cost = c.mana.with_x(x);
+        for each in &c.costs {
+            if let Cost::ManaXTimes(m) = each {
+                cost = (0..x).fold(cost, |sum, _| sum.plus(m));
+            }
+        }
         let what = match (c.kind, c.ctx.ability.as_deref()) {
             (CastKind::Spell, _) => Priced::Spell,
             (CastKind::Ability { .. }, Some(Ability::Activated(a))) => Priced::Ability(a),

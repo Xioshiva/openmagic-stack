@@ -39,6 +39,7 @@ mod permissions_more;
 mod phasing;
 mod rare;
 mod rare_more;
+mod rarer;
 mod real;
 mod remembering;
 mod results;

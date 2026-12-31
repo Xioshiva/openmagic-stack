@@ -83,7 +83,7 @@ def quality(t, c):
     m = re.fullmatch(r"((?:that|the) (?:[a-z]+ )?(?:card|spell|creature|permanent|land|artifact|enchantment|planeswalker|token)|the sacrificed [a-z]+)'s "
                      r"(power|toughness|mana value)", t)
     if m:
-        return {m[2].replace(" ", "_") + "_of": known(m[1], c)}
+        return {m[2].replace(" ", "_") + "_of": phrases.gone(m[1], c) or known(m[1], c)}
     m = re.fullmatch(r"their total (power|toughness|mana value)|the total (power|toughness|mana value) of (those (?:creatures|permanents|cards|artifacts)|"
                      r"the (?:discarded|exiled|sacrificed|milled|chosen) (?:creatures|permanents|cards|artifacts))", t)
     if m:

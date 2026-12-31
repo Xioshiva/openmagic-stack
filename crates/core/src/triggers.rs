@@ -3,10 +3,12 @@
 use crate::card::*;
 use crate::cast::{CastKind, Casting};
 use crate::chars::*;
+use crate::damage::DamageSpec;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
+use crate::history::counts_events;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -33,6 +35,23 @@ pub(crate) struct Delayed {
 impl Waiting {
     pub fn is_chapter(&self) -> bool {
         matches!(&*self.ability, Ability::Triggered(t) if !t.when.chapters().is_empty())
+    }
+}
+
+/// Damage from or to one thing at one time counts once, however many others
+/// were part of it: this is that thing. "Whenever this is dealt damage" is about
+/// what is dealt damage, "whenever this deals damage" about the source.
+fn hit_at_once(t: &Trigger, ev: &Event) -> Option<Target> {
+    let Event::Damage { source, to, .. } = ev else {
+        return None;
+    };
+    match t {
+        Trigger::AnyOf(all) => all.iter().find_map(|t| hit_at_once(t, ev)),
+        Trigger::IsDealtDamage(_) | Trigger::IsDealt { source: false, .. } | Trigger::IsDealtExcess { .. } => Some(*to),
+        Trigger::DealsDamage {
+            to: DamageTo::Anything, ..
+        } => Some(Target::Object(*source)),
+        _ => None,
     }
 }
 
@@ -530,8 +549,13 @@ impl Look<'_> {
                     ..
                 },
             ) => {
-                let right_kind = if *combat { !noncombat_only } else { !combat_only };
-                if right_kind
+                let right = |combat: bool| if combat { !noncombat_only } else { !combat_only };
+                let all = |d: &&DamageSpec| d.source == *s && right(d.combat) && self.hits(*to, d.target, you);
+                let much = |n, least, most| match to {
+                    DamageTo::Anything => much(self.at_once(ev, n, all), least, most),
+                    _ => much(n, least, most),
+                };
+                if right(*combat)
                     && much(*amount, *at_least, *at_most)
                     && self.hits(*to, *hit, you)
                     && self.matches(*s, source, pov)
@@ -554,6 +578,7 @@ impl Look<'_> {
                 Trigger::IsDealt {
                     what,
                     by,
+                    source: about_it,
                     combat_only,
                     noncombat_only,
                     at_least,
@@ -566,10 +591,24 @@ impl Look<'_> {
                     ..
                 },
             ) if (if *combat { !noncombat_only } else { !combat_only })
-                && much(*amount, *at_least, None)
                 && (*by == Filter::Any || self.matches(*source, by, pov)) =>
             {
-                object(*o, what).map(|a| About { amount: *amount, ..a })
+                let a = object(*o, what)?;
+                let right = |d: &&DamageSpec| if d.combat { !noncombat_only } else { !combat_only };
+                let by_these = |d: &&DamageSpec| *by == Filter::Any || self.matches(d.source, by, pov);
+                let all = |d: &&DamageSpec| d.target == Target::Object(*o) && right(d) && by_these(d);
+                let total = if *about_it {
+                    *amount
+                } else {
+                    self.at_once(ev, *amount, all)
+                };
+                if !much(total, *at_least, None) {
+                    return None;
+                }
+                match about_it {
+                    true => about(Some(*source), self.controller(*source), *amount),
+                    false => Some(About { amount: *amount, ..a }),
+                }
             }
             (
                 Trigger::IsDealtExcess { what, noncombat_only },
@@ -746,6 +785,15 @@ impl Game {
         // Those of permanents, with the group that "one or more" is about.
         let mut own: Vec<(Waiting, Zone, Option<_>)> = vec![];
         let (mut used, mut again) = (vec![], vec![]);
+        // "If another land entered this turn": also if it comes at the same time.
+        let mut unsure = self.batch.unsure.clone();
+        let true_now = |w: &mut Waiting| {
+            let Ability::Triggered(t) = &*w.ability else {
+                return true;
+            };
+            t.condition.as_ref().is_none_or(|c| look.condition(c, &w.ctx))
+        };
+        own.extend(unsure.extract_if(.., true_now).map(|w| (w, Zone::Battlefield, None)));
         let (more, less) = look.meddlers(ev, looking_back);
         let outside = (self.outside || !self.defined.is_empty()).then(|| self.outside_the_battlefield());
         let everywhere = map
@@ -756,7 +804,10 @@ impl Game {
         for (id, zone, you, chars) in everywhere {
             for (index, a) in chars.abilities.iter().enumerate() {
                 let Ability::Triggered(t) = &**a else { continue };
-                if t.from != zone || t.is_mana_ability() {
+                // A card that is discarded into exile instead looks back just as well.
+                let discarded =
+                    || t.from == Zone::Graveyard && matches!(ev, Event::Discarded { card, .. } if *card == id);
+                if t.from != zone && !discarded() || t.is_mana_ability() {
                     continue;
                 }
                 // Cards that arrive with this very event do not see it when it
@@ -776,11 +827,18 @@ impl Game {
                 };
                 // Each player who is attacked or dealt damage counts on their
                 // own, and so does each permanent or player with new counters.
+                let once = (!t.one_or_more).then(|| hit_at_once(&t.when, ev)).flatten();
+                let attacked = match ev {
+                    Event::Attacked { defender, .. } => Some(*defender),
+                    _ => None,
+                };
                 let group = match t.when {
+                    _ if once.is_some() => once,
                     _ if t.players_too && t.one_or_more => None,
                     _ if t.players_too => about.that.map(Target::Object),
+                    // The player and each of their planeswalkers.
+                    Trigger::AttacksPlayer { .. } | Trigger::AttacksA { .. } => attacked,
                     Trigger::DealsDamage { .. }
-                    | Trigger::AttacksPlayer { .. }
                     | Trigger::DiscardsOne { .. }
                     | Trigger::Sacrifices { .. }
                     | Trigger::Mills { .. }
@@ -793,7 +851,7 @@ impl Game {
                     continue;
                 }
                 let key = (id, index, group);
-                let together = t.one_or_more || t.players_too;
+                let together = t.one_or_more || t.players_too || once.is_some();
                 if let (true, Some(at)) = (together, self.batch.waiting(key)) {
                     again.push((at, about.amount.max(1)));
                     continue;
@@ -824,7 +882,19 @@ impl Game {
                     ctx.amount = look.value(v, &ctx);
                 }
                 let true_now = |c: &Option<Condition>| c.as_ref().is_none_or(|c| look.condition(c, &ctx));
-                if !true_now(&t.condition) || !true_now(&t.only_while) {
+                if !true_now(&t.only_while) {
+                    continue;
+                }
+                if !true_now(&t.condition) {
+                    let past = t.condition.as_ref().is_some_and(counts_events);
+                    if past && !t.once_per_turn && t.nth.is_none() && !together {
+                        let (controller, ability) = (you, a.clone());
+                        unsure.push(Waiting {
+                            controller,
+                            ability,
+                            ctx,
+                        });
+                    }
                     continue;
                 }
                 if t.nth
@@ -848,7 +918,9 @@ impl Game {
                     ability: a.clone(),
                     ctx,
                 };
-                own.extend((0..times).map(|_| (waiting.clone(), zone, t.one_or_more.then_some(key))));
+                own.extend(
+                    (0..times).map(|_| (waiting.clone(), zone, (t.one_or_more || once.is_some()).then_some(key))),
+                );
             }
         }
         let mut seen = vec![];
@@ -873,6 +945,11 @@ impl Game {
             }
             let mut now = d.waiting.clone();
             let about = look.triggers(&t.when, ev, now.ctx.pov(), looking_back)?;
+            let once = hit_at_once(&t.when, ev);
+            let key = once.map(|what| (now.ctx.source, Arc::as_ptr(&d.waiting.ability) as usize, Some(what)));
+            if let Some(at) = key.and_then(|key| self.batch.waiting(key)) {
+                return Some(Err((at, about.amount)));
+            }
             if about.that.is_some() {
                 now.ctx.that = about.that;
                 now.ctx.that_player = about.player;
@@ -881,14 +958,23 @@ impl Game {
                 now.ctx.aimed = about.aimed;
             }
             let true_now = t.condition.as_ref().is_none_or(|c| look.condition(c, &now.ctx));
-            true_now.then_some(now)
+            true_now.then_some(Ok((now, key)))
         };
-        let now: Vec<Option<Waiting>> = self.delayed.iter().map(fires).collect();
+        let now: Vec<Option<Result<_, _>>> = self.delayed.iter().map(fires).collect();
         let mut all = now.iter();
         self.delayed.retain(|d| all.next().unwrap().is_none() || d.every);
-        found.extend(now.into_iter().flatten());
+        for one in now.into_iter().flatten() {
+            match one {
+                Ok((w, key)) => {
+                    seen.extend(key.map(|key| (key, self.waiting.len() + found.len(), 1)));
+                    found.push(w);
+                }
+                Err(more) => again.push(more),
+            }
+        }
         self.waiting.extend(found);
         self.batch.seen.extend(seen);
+        self.batch.unsure = unsure;
         for (at, more) in again {
             for w in &mut self.waiting[at] {
                 w.ctx.amount += more as i32;

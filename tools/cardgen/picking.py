@@ -143,6 +143,7 @@ def p_owner_shuffles(m, c, p):
     if isinstance(s, dict) and c.targets[s["target"]].get("max", 1) != 1:
         fail("shuffle", m[0])
     c.moved, c.it, c.they = None, None, {"owner_of": s}
+    c.away = ("library", s)
     return [{"shuffle_into_library": s}]
 
 

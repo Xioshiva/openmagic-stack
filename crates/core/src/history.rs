@@ -3,9 +3,10 @@
 
 use crate::card::*;
 use crate::chars::*;
+use crate::damage::DamageSpec;
 use crate::event::Event;
 use crate::game::*;
-use crate::triggers::About;
+use crate::triggers::{About, Waiting};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -110,6 +111,10 @@ pub(crate) struct Batch {
     /// Abilities that triggered already, where they are in `waiting`, and how
     /// often they triggered.
     pub seen: Vec<(Key, usize, usize)>,
+    /// Abilities whose "if" about this turn was not true yet when they would have triggered.
+    pub unsure: Vec<Waiting>,
+    /// All the damage that is dealt now.
+    pub damage: Vec<DamageSpec>,
 }
 
 impl Batch {
@@ -124,7 +129,7 @@ impl Game {
     pub(crate) fn begin_batch(&mut self) {
         self.batch = Batch {
             start: self.tick(),
-            seen: vec![],
+            ..Batch::default()
         };
     }
 
@@ -247,6 +252,18 @@ impl Object {
 }
 
 impl<'a> Look<'a> {
+    /// How much of this damage is dealt at the same time as `now`, which is `n` of it.
+    pub(crate) fn at_once(&self, now: &Event, n: u32, which: impl Fn(&&DamageSpec) -> bool) -> u32 {
+        let Event::Damage { source, to, .. } = now else {
+            return n;
+        };
+        let all = &self.g.batch.damage;
+        match all.iter().any(|d| (d.source, d.target, d.amount) == (*source, *to, n)) {
+            true => all.iter().filter(which).map(|d| d.amount).sum(),
+            false => n,
+        }
+    }
+
     /// How many such events there were this turn, for the same player or about
     /// the same object. The current one is among them.
     pub(crate) fn how_many_so_far(&self, t: &Trigger, now: &About, pov: Pov) -> usize {
@@ -363,6 +380,15 @@ pub(crate) fn about_the_past(c: &Condition) -> bool {
         Condition::AtLeast(a, b) => happened(a) && (number(b) || happened(b)) || number(a) && happened(b),
         Condition::All(all) | Condition::AnyOf(all) => all.iter().all(about_the_past),
         Condition::LastTurn { is, .. } => about_the_past(is),
+        _ => false,
+    }
+}
+
+/// Whether this counts events, so that more of them at the same time can make it true.
+pub(crate) fn counts_events(c: &Condition) -> bool {
+    match c {
+        Condition::AtLeast(a, _) => matches!(a, Value::Happened(_) | Value::HappenedTo { .. }),
+        Condition::All(all) | Condition::AnyOf(all) => all.iter().any(counts_events),
         _ => false,
     }
 }

@@ -35,7 +35,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   everything that a spell could target (707.10d, e) and changed targets
 - Copies of cards that are cast (707.12), and preparation cards (723)
 - Triggered abilities, APNAP order, intervening "if", looking back in time, delayed triggers,
-  "whenever ... this turn", "when you do" (603), "one or more" (603.2c), only once each turn, "do this only once each turn" (603.2h), abilities that trigger on the stack or
+  "whenever ... this turn", "when you do" (603), "one or more" and once for each at the same time (603.2c), only once each turn, "do this only once each turn" (603.2h), abilities that trigger on the stack or
   in a graveyard (603.6e)
 - What happened this turn, with objects as they were then: "if a creature died this turn", "your second spell each turn"
 - Limits on activating abilities (602.5b), devotion (700.5), crimes (701.65), cycling triggers (702.29c)
@@ -71,6 +71,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)
 - Spells that come back every turn: epic (702.50) and paradigm (702.192)
 - Assist (702.132), see below
+- Reconfigure (702.151) and other ways to take Equipment off (701.3d), teamwork (702.194), behold (701.4), cards that go from
+  exile back into a graveyard, and other rarer costs (118)
+- Dilemmas (700.17)
 - Votes (701.38), also secret ones, extra votes and votes that somebody else chooses
 - Gifts (702.174), and targets that are only there if one was promised (702.174m)
 - What cards do from the opening hand (103.6)

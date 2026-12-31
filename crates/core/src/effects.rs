@@ -704,6 +704,10 @@ impl Look<'_> {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 of.map(|o| self.cast_info(o).spent.total() as i32).sum()
             }
+            Value::XOf(s) => {
+                let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                of.map(|o| self.cast_info(o).x as i32).sum()
+            }
             Value::Rolled => ctx.rolled.iter().sum::<u32>() as i32,
             Value::HighestRoll => ctx.rolled.iter().max().copied().unwrap_or(0) as i32,
             Value::CountersRemoved => ctx.removed as i32,
@@ -756,6 +760,7 @@ impl Look<'_> {
             Condition::Paid(name) => ctx.cast.times_paid(name) > 0,
             Condition::CastAs(way) => ctx.cast.way == *way,
             Condition::WasCast => ctx.cast.from.is_some(),
+            Condition::CastOffTime => ctx.cast.off_time,
             Condition::CastFrom(zone) => ctx.cast.from == Some(*zone),
             Condition::YourTurn => self.g.active == ctx.controller,
             Condition::StartingPlayer => self.g.first == ctx.controller,
@@ -1243,6 +1248,11 @@ impl Game {
                     self.objects.get_mut(&id).unwrap().stays_tapped = true;
                 }
             }
+            Effect::KeepTapped { who, what } => {
+                for p in self.look().players(&who, &ctx) {
+                    self.players[p.0 as usize].keeps_tapped.push((ctx.source, what.clone()));
+                }
+            }
             Effect::Exert(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
                     self.exert(id, ctx.controller);
@@ -1405,6 +1415,16 @@ impl Game {
                 otherwise,
             } => {
                 let n = num(self, &times) as usize;
+                let source = self.look().object(ctx.source);
+                let mana = source.and_then(|o| self.db.card(o.card.on_side(o.side)).cost.as_ref());
+                // Without a mana cost it can't be paid (rule 118.6).
+                let Some(cost) = own_cost(&cost.0, mana).map(Costs) else {
+                    for player in self.look().players(&who, &ctx).into_iter().rev() {
+                        let ctx = ctx.about(&who, player);
+                        self.go_on_with(ctx, player, otherwise.clone());
+                    }
+                    return;
+                };
                 let cost = Costs(cost.0.iter().cloned().cycle().take(n * cost.0.len()).collect());
                 self.note_agreed(None);
                 for player in self.look().players(&who, &ctx).into_iter().rev() {
@@ -2014,6 +2034,11 @@ impl Game {
                 };
                 self.changing(&a, |o| (o.attached_to, o.on_player), attach);
             }
+            Effect::Unattach(s) => {
+                for id in self.on_battlefield(&s, &ctx) {
+                    self.unattach(id);
+                }
+            }
             Effect::May {
                 who,
                 effects,
@@ -2545,19 +2570,36 @@ impl Game {
 
     pub(crate) fn discard_together(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>) -> Vec<Target> {
         let who: Vec<PlayerId> = each.iter().flat_map(|(p, ids)| ids.iter().map(|_| *p)).collect();
-        // Madness (rule 702.35a).
-        let own = |a: &Arc<Ability>| match &**a {
+        // Madness (rule 702.35a), and cards that an opponent better doesn't touch.
+        let by = self.cause().map(|ctx| ctx.controller);
+        let look = self.look();
+        let own = |p: PlayerId, a: &Arc<Ability>| match &**a {
             Ability::InsteadOfGraveyard {
                 what: Filter::This,
                 to,
                 discarded: true,
-            } => Some(*to),
+                by: who,
+                counters,
+            } if who.is_none_or(|w| by.is_some_and(|by| w.is(by, p))) => Some((*to, counters.clone())),
             _ => None,
         };
-        let look = self.look();
-        let to = |id| look.chars(id).and_then(|c| c.abilities.iter().find_map(own));
-        let to = |id| Move::new(id, to(id).unwrap_or(Zone::Graveyard));
-        let moves = each.into_iter().flat_map(|(_, ids)| ids).map(to).collect();
+        let to = |(p, id): (PlayerId, ObjectId)| {
+            let mut own = look
+                .chars(id)
+                .into_iter()
+                .flat_map(|c| &c.abilities)
+                .filter_map(|a| own(p, a));
+            let (to, counters) = own.next().unwrap_or((Zone::Graveyard, Default::default()));
+            Move {
+                counters: counters.into_iter().collect(),
+                controller: (to == Zone::Battlefield).then_some(p),
+                ..Move::new(id, to)
+            }
+        };
+        let cards = each
+            .into_iter()
+            .flat_map(|(p, ids)| ids.into_iter().map(move |id| (p, id)));
+        let moves = cards.map(to).collect();
         let new = self.move_objects(moves);
         self.begin_batch();
         for (id, player) in new.iter().zip(who) {
@@ -2719,8 +2761,21 @@ impl Game {
         } else {
             self.can_hold(to, what)
         };
-        if !legal || what == to || self.objects[&what].attached_to == Some(to) || self.cache[&what].is_creature() {
+        let c = &self.cache[&what];
+        let stops = c.is_creature() && c.has_named("reconfigure");
+        if !legal || what == to || self.objects[&what].attached_to == Some(to) || c.is_creature() && !stops {
             return;
+        }
+        if stops {
+            // Until it is unattached, whatever happens to its abilities (rule 702.151b).
+            let on = Filter::AttachedTo(Box::new(Sel::Each(Filter::Any)));
+            self.modify(
+                vec![what],
+                None,
+                vec![Modification::RemoveType(CardType::Creature)],
+                Duration::WhileIt(on),
+                &EffectCtx::new(what, self.cache[&what].controller),
+            );
         }
         let timestamp = self.tick();
         let o = self.objects.get_mut(&what).unwrap();

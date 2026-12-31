@@ -169,7 +169,6 @@ fn alone() -> [Json; 2] {
 /// What triggers because something is true has left the stack without doing anything, so it
 /// triggers again (rule 603.8), once.
 #[test]
-#[ignore = "engine: it triggers twice"]
 fn it_is_still_true() {
     let mut t = game([&alone()[..], &[halt()]].concat())
         .field(A, &["Alone"])
@@ -185,7 +184,6 @@ fn it_is_still_true() {
 
 /// The same if it becomes true in the cleanup step, as effects wear off.
 #[test]
-#[ignore = "engine: it triggers twice"]
 fn it_becomes_true_as_effects_wear_off() {
     let wall = card(
         "Wall",
@@ -647,7 +645,6 @@ fn who_pays_for_the_leech() {
 
 /// Each activation is an effect of its own, and to pay for one leaves the other.
 #[test]
-#[ignore = "engine: the first payment ends both"]
 fn a_leech_twice() {
     let wake = instant("Wake", &[a_creature()], json!([{"untap": {"target": 0}}]));
     let mut t = game(vec![leech(), wake, bear(), creature("Ox", 3, 4)])

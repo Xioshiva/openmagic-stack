@@ -380,7 +380,7 @@ def c_attacks_leader(m, c):
 
 @rule(r"you're the defending player")
 def c_defending(m, c):
-    if c.event_word != "attacks" or c.event != "that":
+    if c.event != "that" or not (c.event_word == "attacks" or '"attacks"' in json.dumps(c.when)):
         fail("condition", m[0])
     return {"matches": ["that", {"attacking_near": "you"}]}
 
@@ -509,6 +509,12 @@ def c_kicked(m, c):
 def c_kicked_with(m, c):
     itself(c, m[0])
     return {"paid": "kicker " + m[1].upper()} if m[1] else at_least({"times_paid": "kicker"}, 2)
+
+
+@rule(r"(?:it|~|this spell) was cast using teamwork")
+def c_teamwork(m, c):
+    itself(c, m[0])
+    return {"paid": "teamwork"}
 
 
 @rule(r"the gift was(n't)? promised")

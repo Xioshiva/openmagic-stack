@@ -982,6 +982,17 @@
     }
   },
   {
+    "name": "reconfigure",
+    "takes": ["cost"],
+    "text": "Attach this to another creature you control, or unattach it. Only as a sorcery. While attached it is not a creature.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost"], "sorcery_speed": true, "do": {"effects": [{"attach": {"what": "this", "to": {"target": 0}}}], "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "you"}, "other"]}}}]}}},
+        {"activated": {"cost": ["$cost"], "sorcery_speed": true, "if": {"matches": ["this", {"attached_to": {"each": {"type": "creature"}}}]}, "do": {"effects": [{"unattach": "this"}]}}}
+      ]
+    }
+  },
+  {
     "name": "recover",
     "takes": ["cost"],
     "text": "When a creature goes to your graveyard from the battlefield, you may pay this to return this card from your graveyard to your hand. Otherwise it is exiled.",
@@ -1211,6 +1222,16 @@
             {"modify": {"what": "last", "gives": [{"add_keyword": "haste"}], "until": {"while_it": {"controller": "you"}}}}
           ]}}
         ]}}}
+      ]
+    }
+  },
+  {
+    "name": "teamwork",
+    "takes": ["number"],
+    "text": "As you cast this spell, you may tap creatures you control with this total power.",
+    "is": {
+      "optional_costs": [
+        {"name": "teamwork", "cost": [{"tap_others": {"what": {"type": "creature"}, "power": "$number"}}]}
       ]
     }
   },

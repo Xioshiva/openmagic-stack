@@ -26,6 +26,7 @@ import costs
 import counters  # noqa: F401
 import curses
 import decks
+import defending
 import damage  # noqa: F401
 import effects as fx
 import fighting  # noqa: F401
@@ -41,6 +42,8 @@ import levels
 import making
 import mana  # noqa: F401
 import often  # noqa: F401
+import outside  # noqa: F401
+import payments  # noqa: F401 (after counters)
 import opening  # noqa: F401
 import past  # noqa: F401
 import pairs  # noqa: F401
@@ -68,6 +71,8 @@ import landed  # noqa: F401
 import piles  # noqa: F401
 import phasing  # noqa: F401
 import rare
+import shown  # noqa: F401 (after picking, thisway)
+import odds  # after shown
 import rooms  # noqa: F401
 import merging
 import either  # noqa: F401 the last one
@@ -128,14 +133,23 @@ def clean(card):
         elif n == card["name"]:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
-    t = friends.tidy(curses.tidy(t))
+    t = odds.plainer(friends.tidy(curses.tidy(t)))
     t = given.with_costs(t.replace("\u2212", "-").replace("\u2019", "'"))
     if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
         t = nameless(t)
     t = re.sub(r"(Whenever you cast) a spell, if it's the (first|second|third) (\w+) spell you cast this turn,", r"\1 your \2 \3 spell each turn,", t)
     t = re.sub(r"\b(each (?:(?:other|legendary) )?" + KINDS + ") and (" + KINDS + r")\b(?! token)", r"\1 or \2", t)
+    # "are" would seem to belong to what they do.
+    t = re.sub(r"\bcreatures you control that are (enchanted|equipped|modified|tapped|untapped|attacking|blocking)(?= (?:get|have|gain|can't|assign)s?\b)", r"\1 creatures you control", t)
+    t = re.sub(r"\bCreatures you control that are (enchanted|equipped|modified|tapped|untapped|attacking|blocking)(?= (?:get|have|gain|can't|assign)s?\b)",
+               lambda m: m[1].capitalize() + " creatures you control", t)
+    t = re.sub(r"(^|[.:] |\u2014 |\u2022 )(Creatures|Permanents|All creatures|Destroy all creatures|Return all creatures) of the creature type of your choice\b", r"\1Choose a creature type. \2 of the chosen type", t, flags=re.M)
     # Nobody plays in teams here, and then a player is their own team.
     t = re.sub(r"\byour team controls\b", "you control", t)
+    t = re.sub(r"(~ deals [^\n]*?)\bit also deals\b", r"\1~ deals", t)
+    # "Also" only tells people that it comes on top.
+    t = re.sub(r"(?<=[.,] )((?:~|it|that \w+|those \w+|they) )also (?=(?:gains?|gets?|deals?|has|have)\b)", r"\1", t)
+    t = re.sub(r"(?<=\. )Also put\b", "Put", t)
     # Its static abilities do nothing elsewhere anyway.
     t = re.sub(r"(becomes blocked by a |blocks a )(Wall)(,[^.\n]+?\bthat )Wall\b", r"\1\2\3creature", t)
     t = re.sub(r"(blocks or becomes blocked by [^.,\n]+, [^.\n]+?)the other creature\b", r"\1that creature", t)
@@ -196,7 +210,7 @@ def linked(x, lines):
     if EXILES.search(re.sub(r"\bin exile\b", "", x)):
         return None
     others = [y for y in lines if EXILES.search(re.sub(r"\bin exile\b", "", y))]
-    return "other" if len(others) == 1 and not re.match(r"As an additional cost|Craft|[^\"]*\bexile\b[^:\"]*:", others[0], re.I) else None
+    return "other" if len(others) == 1 and not re.match(r"As an additional cost(?!.*\bbehold)|Craft|[^\"]*\bexile\b[^:\"]*:", others[0], re.I) else None
 
 
 class Converter:
@@ -462,6 +476,7 @@ class Converter:
         text, nonzero = re.subn(r"(^|(?<=\.)) ?X can't be 0\.", "", text)
         limits = Limits(text.strip())
         a["cost"] = costs.parse(cost, c)
+        c.attacks = any(re.fullmatch(r"activate only if (?:~|this card) is attacking", x, re.I) for x in limits.found)
         c.has_x = False
         frm = None
         if re.search(r"exile ~ from your graveyard", cost, re.I):
@@ -480,6 +495,8 @@ class Converter:
         if changes:
             a["costs"] = changes
         costs.given(a["cost"], c)
+        if '"giver"' in json.dumps(a["cost"]) and re.match(r"it deals ", limits.text, re.I):
+            limits.text = "That giver" + limits.text[2:]  # "{T}, Unattach Razor Boomerang: It deals ..."
         if nonzero:
             a["cost"].append("nonzero_x")
         if "if" in a and later.suspended(a["if"]):
@@ -569,7 +586,7 @@ class Converter:
                 raise err or Unsupported("trigger: " + whole)
         if "if" in a and later.suspended(a["if"]):
             a["from"], c.it = "exile", "this"
-            c.compared = a["if"]
+        c.compared = a.get("if")
         a["do"] = self.do(text, c)
         known = (self.x_cost and a["when"] in ({"enters": "this"}, {"casts_spell": {"what": "this"}})
                  or self.x_cycling and a["when"] == {"cycles": {"what": "this"}}
@@ -587,7 +604,8 @@ class Converter:
 
     def static(self, t):
         t = t.strip().rstrip(".")
-        out = same.line(self, t) or players.elsewhere(self, t) or players.searchers(t) or drawing.line(self, t) or drawing.shown(self, t)
+        out = same.line(self, t) or players.elsewhere(self, t) or players.searchers(t) or drawing.line(self, t) or drawing.shown(self, t) \
+            or defending.line(self, t)
         if out:
             return out
         # What a condition says about this turn is fine.
@@ -601,6 +619,7 @@ class Converter:
         whole = t
         m = re.fullmatch(r"(?:as long as|during your turn) ?(.*?), (.+)", t, re.I)
         c = self.ctx(it="this")
+        c.attacks = bool(re.search(r"\bas long as (?:~|it)(?: is|'s) attacking\b", t, re.I))
         m0 = re.fullmatch(r"during your turn, (.+)", t, re.I)
         if m0:
             cond, t = "your_turn", m0[1]

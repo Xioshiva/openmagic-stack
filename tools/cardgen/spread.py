@@ -43,6 +43,8 @@ def r_under(m, c, p):
         fail("library", m[0])
     s = objects(what, c)
     c.moved, c.it = None, None
+    if isinstance(s, dict) and "target" in s:
+        c.away = ("library", s)
     return [{"put_on_library": {"what": s, "under": PLACES.index(m[2].lower()) + 1 if m[2] else value(m[3], c)}}]
 
 

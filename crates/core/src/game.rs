@@ -140,6 +140,9 @@ pub struct Player {
     pub(crate) skips: Vec<Step>,
     #[serde(default)]
     pub(crate) skip_turns: u32,
+    /// What doesn't untap in their next untap step, and because of what.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) keeps_tapped: Vec<(ObjectId, Filter)>,
     /// The monarch, dungeons, the Ring and so on.
     #[serde(default, skip_serializing_if = "is_ordinary")]
     pub status: Status,
@@ -887,6 +890,7 @@ impl Game {
                 drew_from_empty: false,
                 upkeeps: [0; 2],
                 skips: vec![],
+                keeps_tapped: vec![],
                 skip_turns: 0,
                 turns: 0,
                 has_cast: vec![],
@@ -1637,7 +1641,9 @@ impl Game {
                         && f.controller == ctx.controller
                         && matches!(f.until, Duration::UntilPaid(_))
                 };
-                self.floating.retain(|f| !ends(f));
+                if let Some(at) = self.floating.iter().position(ends) {
+                    self.floating.remove(at);
+                }
                 self.dirty = true;
                 return;
             }
@@ -2299,6 +2305,9 @@ impl Game {
                             o.exiled_by = Some(id);
                         }
                     }
+                    // "The permanent it becomes", said before it entered.
+                    let waiting = self.delayed.iter_mut().map(|d| &mut d.waiting.ctx);
+                    waiting.filter(|c| c.source == m.id).for_each(|c| c.source = id);
                 } else if m.to == Zone::Stack {
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.side = m.side;
@@ -2588,6 +2597,7 @@ impl Game {
                 what,
                 to,
                 discarded: false,
+                ..
             } if own == (*what == Filter::This) && look.matches(id, what, pov) => Some(*to),
             _ => None,
         };
@@ -2631,7 +2641,12 @@ impl Game {
                 exerted.push(*id);
             }
         }
-        for id in self.controlled_by(p).collect::<Vec<_>>() {
+        let keeps = std::mem::take(&mut self.players[p.0 as usize].keeps_tapped);
+        let mine: Vec<ObjectId> = self.controlled_by(p).collect();
+        let look = self.look();
+        let kept = |id: &&ObjectId| keeps.iter().any(|(s, f)| look.matches(**id, f, Pov::new(p, *s)));
+        exerted.extend(mine.iter().filter(kept).copied().collect::<Vec<_>>());
+        for id in mine {
             let held = std::mem::take(&mut self.objects.get_mut(&id).unwrap().stays_tapped) || exerted.contains(&id);
             if self.objects[&id].tapped && !held && !self.cache[&id].restricted(Restriction::DoesntUntap) {
                 out.push(id);

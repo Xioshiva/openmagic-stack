@@ -1141,6 +1141,8 @@ pub enum Value {
     AttackPower,
     /// Mana spent to cast these spells or permanents.
     ManaSpentOn(Sel),
+    /// The X that was chosen for this spell.
+    XOf(Sel),
     ChosenNumber,
     /// The total of the dice that were just rolled, or how many flips were won.
     Rolled,
@@ -1234,6 +1236,8 @@ pub enum Condition {
     CastAs(String),
     /// It was cast at all, or from this zone.
     WasCast,
+    /// It was cast at a time when its controller couldn't have cast a sorcery.
+    CastOffTime,
     CastFrom(Zone),
     YourTurn,
     /// You took the first turn of the game, or will take it.
@@ -1299,6 +1303,9 @@ pub enum Cost {
         what: Filter,
         #[serde(default = "value_one")]
         count: Value,
+        /// Any number of creatures with this total power instead of `count`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        power: Option<Value>,
     },
     /// Other cards from the hand.
     Discard {
@@ -1310,6 +1317,8 @@ pub enum Cost {
         random: bool,
     },
     DiscardHand,
+    /// Show the whole hand.
+    RevealHand,
     /// Show this card.
     RevealThis,
     /// The player chooses an opponent, who is `promised` then: "gift a card"
@@ -1333,6 +1342,34 @@ pub enum Cost {
         /// (rule 701.59a).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mana_value: Option<Value>,
+        /// Those that are nearest to the top of the graveyard.
+        #[serde(default, skip_serializing_if = "is_false")]
+        top: bool,
+    },
+    /// Put cards into another zone, on top of the library unless it says otherwise.
+    Put {
+        #[serde(default = "any_filter")]
+        what: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
+        from: Zone,
+        to: Zone,
+        #[serde(default, skip_serializing_if = "is_false")]
+        bottom: bool,
+        /// Also cards that other players own.
+        #[serde(default, skip_serializing_if = "is_false")]
+        anyones: bool,
+    },
+    /// Put this card on the bottom of its owner's library.
+    ThisToBottom,
+    /// Show cards from the hand or choose permanents of yours (rule 701.4).
+    Behold {
+        what: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
+        /// "And exile it".
+        #[serde(default, skip_serializing_if = "is_false")]
+        exile: bool,
     },
     /// Return permanents to their owners' hands.
     Return {
@@ -1348,6 +1385,18 @@ pub enum Cost {
         /// Any number of creatures with this total power instead of `count`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         power: Option<Value>,
+    },
+    /// Untap tapped permanents, also those of other players.
+    UntapOthers {
+        what: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    /// These stay on the battlefield, attached to nothing.
+    Unattach {
+        what: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
     },
     /// Put cards from the top of the library into the graveyard or exile.
     Mill(Value),
@@ -1378,6 +1427,8 @@ pub enum Cost {
     Named(String),
     /// Not a cost itself: X is at least 1.
     NonzeroX,
+    /// This mana X times: "you may pay {2}{R} any number of times".
+    ManaXTimes(ManaCost),
     /// Not a cost itself: what is picked for the cost before this one takes so
     /// much generic mana away, for example `{"mana_value_of": "paid"}` for
     /// emerge.
@@ -1490,6 +1541,12 @@ pub enum Ability {
         /// Only if its owner discards it (rule 702.35a).
         #[serde(default, skip_serializing_if = "is_false")]
         discarded: bool,
+        /// Only if a spell or ability of theirs causes that.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Who>,
+        /// What it enters the battlefield with, by kind.
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        counters: std::collections::BTreeMap<String, u32>,
     },
     /// Matching permanents also untap during each other player's untap step.
     UntapsEachTurn(Filter),
@@ -2427,7 +2484,7 @@ impl From<Triggered> for Ability {
         Ability::Triggered(Box::new(t))
     }
 }
-fn is_false(b: &bool) -> bool {
+pub(crate) fn is_false(b: &bool) -> bool {
     !b
 }
 fn is_any(f: &Filter) -> bool {
@@ -2692,6 +2749,10 @@ pub enum Trigger {
         /// What deals it.
         #[serde(default = "any_filter", skip_serializing_if = "is_any")]
         by: Filter,
+        /// "Whenever a source deals damage to this": once for each source, and
+        /// `that` is the source.
+        #[serde(default, skip_serializing_if = "is_false")]
+        source: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         combat_only: bool,
         #[serde(default, skip_serializing_if = "is_false")]
@@ -3411,6 +3472,13 @@ pub enum Effect {
     Untap(Sel),
     /// It doesn't untap during its controller's next untap step.
     StaysTapped(Sel),
+    /// The permanents that these players control and that match don't untap
+    /// during their next untap step, whenever they come (rule 611.2c).
+    KeepTapped {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        what: Filter,
+    },
     /// These permanents don't untap in your next untap step (rule 701.43).
     Exert(Sel),
     Draw {
@@ -3900,6 +3968,8 @@ pub enum Effect {
         what: Sel,
         to: Sel,
     },
+    /// These stay on the battlefield, attached to nothing (rule 701.3d).
+    Unattach(Sel),
     /// This card in exile is encoded on a permanent (rule 702.99b), which is its
     /// `host` from now on.
     Encode {

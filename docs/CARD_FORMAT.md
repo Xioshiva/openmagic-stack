@@ -114,13 +114,19 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 |---|---|
 | `{"mana": "{1}{G}"}`, `"tap"`, `"untap"` | |
 | `"sacrifice_this"`, `"discard_this"`, `"exile_this"`, `"return_this"` | |
-| `{"sacrifice": {"what": FILTER, "count": 1}}`, `return`, `tap_others` | Permanents of the player who pays. `tap_others` with `"power": 3` instead of a count: creatures with that much power together |
-| `{"discard": {"what": FILTER, "count": 1, "random": false}}`, `"discard_hand"`, `reveal` | Other cards from the hand |
-| `{"exile": {"what": FILTER, "from": "graveyard", "count": 1}}` | Other cards of the player |
+| `{"sacrifice": {"what": FILTER, "count": 1}}`, `return`, `tap_others` | Permanents of the player who pays. `tap_others` and `sacrifice` with `"power": 3` instead of a count: creatures with that much power together |
+| `{"untap_others": {"what": FILTER, "count": 1}}` | Tapped permanents, also those of other players unless the filter says `{"controller": "you"}` |
+| `{"unattach": {"what": "this", "count": 1}}` | They stay on the battlefield, attached to nothing |
+| `{"discard": {"what": FILTER, "count": 1, "random": false}}`, `"discard_hand"`, `reveal`, `"reveal_hand"` | Other cards from the hand, or all of them |
+| `{"behold": {"what": FILTER, "count": 1, "exile": false}}` | Reveal such cards from the hand or choose such permanents of yours |
+| `{"exile": {"what": FILTER, "from": "graveyard", "count": 1}}` | Other cards of the player. With `"top": true` those nearest to the top |
+| `{"put": {"what": FILTER, "count": 1, "from": "graveyard", "to": "library", "bottom": true}}` | From one zone into another. With `"anyones": true` also cards that other players own |
+| `"this_to_bottom"` | This card goes to the bottom of its owner's library |
 | `{"mill": 2}`, `{"exile_top": 1}`, `{"pay_life": 2}` | |
 | `{"remove_counters": {"kind": "charge", "count": 1, "from": FILTER}}`, `add_counters` | On this permanent, or removed from any that match `from`. Without `kind` the player picks the counters. Afterwards `"counters_removed"` is how many there were |
 | `{"loyalty": -2}`, `"loyalty_minus_x"` | |
 | `"nonzero_x"` | "X can't be 0", next to the parts with X |
+| `{"mana_x_times": "{1}{W}"}` | This mana X times: "you may pay {1}{W} any number of times" |
 | `{"its_mana": {}}` | The mana cost of the card itself, for keywords that are given to cards. `{"less": "{2}"}` takes some away, `{"as_generic": true}` is generic mana as much as its mana value |
 | `{"one_of": [COST, COST]}` | The player chooses |
 | `{"waterbend": "{5}"}` | Mana, for which the player may tap artifacts and creatures: each pays for {1}. `{"does": {"who": "you", "word": "waterbends"}}` triggers on it |
@@ -300,8 +306,9 @@ in the definition. What belongs to it:
 - `{"exile_instead_of_dying": FILTER}`: matching permanents that would die are exiled
 - `{"instead_of_dying": {"what": FILTER, "do": [EFFECTS]}}`: the same, and this happens as well. `"that"` is the exiled card
 - `{"instead_of_graveyard": {"what": FILTER, "to": "exile"}}`: from anywhere, also spells and cards that are
-  discarded or milled. `"to": "library"` shuffles them in. With `"what": "this"` it works wherever the card is
-  With `"discarded": true` only as it is discarded, as for madness
+  discarded or milled. `"to": "library"` shuffles them in. With `"what": "this"` it works wherever the card is.
+  With `"discarded": true` only as it is discarded, as for madness, and with `"by": "opponent"` only if a spell or ability of
+  theirs causes that. `"to": "battlefield"` puts it there, with `"counters": {"+1/+1": 2}` if there are any
 - `{"as_resolves": [EFFECTS]}`: what a spell does right after its own effects, which may put it somewhere else than into
   the graveyard. An effect can give it to a spell: "exile it instead of putting it into a graveyard as it resolves"
 - `{"untaps_each_turn": FILTER}`: they also untap during each other player's untap step
@@ -513,7 +520,8 @@ Examples:
 ## Tapped, exiled, protected by counters
 
 - Counters with rules of their own: `stun`, `shield`, `finality`, and keywords such as `flying`.
-- `{"stays_tapped": SELECTOR}`: it doesn't untap during its controller's next untap step. `{"exert": SELECTOR}`: not
+- `{"stays_tapped": SELECTOR}`: it doesn't untap during its controller's next untap step.
+  `{"keep_tapped": {"who": "you", "what": {"type": "land"}}}`: whatever they control then, also what came later. `{"exert": SELECTOR}`: not
   during your next untap step, whoever controls it then. `{"rule": "doesnt_untap"}` is for every untap step,
   `{"rule": "may_stay_tapped"}` asks each time.
 - `{"rule": "loyalty_twice"}`: its loyalty abilities can be used twice each turn.
@@ -722,7 +730,7 @@ card that they can't see, whatever `may_play` says. `turn_face_up` works for car
 `"enchant_player": "any"` stands where other Auras have `enchant`. `"enchanted_player"` is the selector for that player:
 "creatures enchanted player controls" are `{"controlled_by": "enchanted_player"}`, and "whenever enchanted player casts a
 spell" is `{"casts_spell": {"who": "any"}}` with `"while": {"are_among": ["that_player", "enchanted_player"]}`.
-`{"attach": {"what": "this", "to": SELECTOR}}` and `attached_to` in `put_onto_battlefield` take players too.
+`{"unattach": SELECTOR}`, `{"attach": {"what": "this", "to": SELECTOR}}` and `attached_to` in `put_onto_battlefield` take players too.
 
 ## Levels
 
@@ -786,7 +794,8 @@ spell or ability an opponent controls causes you to discard this". `{"countered"
   after it has left the stack
 - `{"becomes_attached": {"what": FILTER, "to": FILTER}}` and `{"becomes_unattached": {"what": "this"}}`: `"that"` is the
   permanent on the other side
-- `{"is_dealt": {"what": "this", "by": FILTER, "combat_only": true, "at_least": 3}}`, and `at_least` and `at_most` in
+- `{"is_dealt": {"what": "this", "by": FILTER, "combat_only": true, "at_least": 3}}`. With `"source": true` it is
+  "whenever a source deals damage to this": once for each source, which is `"that"`. Also `at_least` and `at_most` in
   `deals_damage`: so much at once
 - `{"draws_card": {"who": "opponent", "first_of_draw_step": false}}`: "except the first one they draw in each of their draw steps"
 - `{"attack_with": {"at_least": 2, "exactly": true}}`, and `"total_power": 12`
@@ -936,11 +945,11 @@ The trigger `"players_finish_voting"` knows the same.
   `{"counters_on": {"on": SELECTOR, "kind": "+1/+1"}}` (without `kind` all counters),
   `{"devotion": ["B"]}`, `"identity_colors"` (how many colours your commanders' identity has), `{"command_zone_casts": SELECTOR}` (how often these commanders were cast from there), `{"party": "you"}`, `"starting_life"`, `"attack_power"` (the total power of the creatures that were
   declared as attackers this combat, as they were then),
-  `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
+  `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"x_of": SELECTOR}` (the X that was chosen for this spell), `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
   In a static ability, `"that"` in a value is what gets it: "+1/+1 for each other creature that shares a type with it".
 - **"If you do"**: the condition `"done"` asks whether the effect just before changed anything: something moved, was tapped,
   turned over, attached and so on. For counters taken away use the value `"counters_removed"`.
-- **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`,
+- **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`, `"cast_off_time"` (when a sorcery couldn't have been cast),
   `{"cast_from": "graveyard"}`, `{"turn_of": SELECTOR}`, `{"during": ["upkeep"]}`,
   `{"are_among": [SELECTOR, SELECTOR]}` (each of the first ones is one of the others: "that player is the chosen player"),
   `{"any_player": ["each_opponent", CONDITION]}` (true for one of them, who is `"that_player"` in it), combined with `all`, `any_of` and `not`.

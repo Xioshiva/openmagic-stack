@@ -105,6 +105,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"ravenous"` | This enters with X +1/+1 counters. If X is 5 or more, draw a card when it enters. |
 | `"read_ahead"` | As this Saga enters, choose one of its chapters. It enters with that many lore counters, and the chapters before that one don't happen. |
 | `"rebound"` | If you cast this from your hand, it is exiled as it resolves, and at your next upkeep you may cast it from there for free. |
+| `{"reconfigure": COST}` | Attach this to another creature you control, or unattach it. Only as a sorcery. While attached it is not a creature. |
 | `{"recover": COST}` | When a creature goes to your graveyard from the battlefield, you may pay this to return this card from your graveyard to your hand. Otherwise it is exiled. |
 | `{"reinforce": {"number": N, "cost": COST}}` | Discard this card: put this many +1/+1 counters on a creature. |
 | `{"renown": N}` | When this deals combat damage to a player for the first time, put so many +1/+1 counters on it. Then it is renowned. |
@@ -128,6 +129,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"surge": COST}` | You may cast this for its surge cost if you or a teammate cast another spell this turn. |
 | `"survivors"` | Two cards with this can be the commanders of one deck. |
 | `{"suspend": {"number": N, "cost": COST}}` | Instead of casting this from your hand, pay this cost and exile it with this many time counters. At each of your upkeeps, one is removed. When the last one is, you may cast it for free. Creatures have haste then. |
+| `{"teamwork": N}` | As you cast this spell, you may tap creatures you control with this total power. |
 | `"training"` | Whenever this attacks together with a creature that has more power, put a +1/+1 counter on it. |
 | `{"transfigure": COST}` | Sacrifice this: search your library for a creature card with the same mana value and put it onto the battlefield. Only as a sorcery. |
 | `{"transmute": COST}` | Discard this card: search your library for a card with the same mana value and put it into your hand. Only as a sorcery. |

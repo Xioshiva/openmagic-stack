@@ -383,6 +383,8 @@ def word_filter(w):
         return {"not": "tapped"}
     if w == "face-up":
         return {"not": "face_down"}
+    if w == "kicked":
+        return {"paid": "kicker"}
     if w == "prepared":
         return {"cast_as": "prepared"}  # Only said about spells.
     if w == "blocked" or w == "unblocked":

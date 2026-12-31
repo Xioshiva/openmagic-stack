@@ -73,6 +73,13 @@ impl Game {
         }
         for f in self.floating.iter().filter(|f| f.controller == p) {
             if let Duration::UntilPaid(mana) = &f.until {
+                // Each payment ends only one effect, whichever, as they are the same.
+                if out
+                    .iter()
+                    .any(|s| s.object == f.source && s.action == SpecialAction::EndEffect)
+                {
+                    continue;
+                }
                 out.push(Special {
                     object: f.source,
                     action: SpecialAction::EndEffect,

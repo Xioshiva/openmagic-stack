@@ -210,7 +210,10 @@ def r_bounce(m, c, p):
         t = re.fullmatch(r"all (.+? cards?) from your graveyard", low)
         if t:
             return [{"return_to_hand": {"cards_in": {"zone": "graveyard", "who": "you", "filter": exact_noun(t[1], "graveyard", c=c)}}}]
-    return mover("return_to_hand")(m, c, p)
+    out = mover("return_to_hand")(m, c, p)
+    if re.search(r"to its owner's hand$", m[0], re.I) and "target" in out[0]["return_to_hand"]:
+        c.away = ("hand", out[0]["return_to_hand"])
+    return out
 
 
 @rule(r"return (.+?) (?:from your graveyard |(?<=~ )from its owner's graveyard )?to the battlefield( tapped)?( and attacking)?(?: under (?:its|their) owners?'?s? control| under (your) control)?( tapped)?")
@@ -295,6 +298,8 @@ def r_library(m, c, p):
     if c.shuffles is True:
         # The search has shuffled already, but this is shuffled in as well.
         c.shuffles = {"who": "you", "optional": False}
+    if isinstance(s, dict) and c.targets[s.get("target", 0):] and "target" in s and c.targets[s["target"]].get("max", 1) == 1:
+        c.away = ("library", s)
     e = {"what": s}
     if m[2].lower() == "bottom":
         e["bottom"] = True
@@ -651,7 +656,8 @@ def restrictions(t, c):
         return (restrictions(m[1], c) if m[1] else []) + [{"rule": "cant_activate_but_mana" if m[2] else "cant_activate"}]
     m = re.fullmatch(r"(.+?)(?:, and |,? and |, )(.+)", t)
     if m and re.match(r"(?:can|attacks?|blocks?|must|doesn't|is goaded|are goaded|has|gets?)\b", m[2]) and '"' not in t:
-        return restrictions(m[1], c) + gives(m[2], c, None)
+        first = gives(m[1], c, None) if re.match(r"(?:gets?|has|have|gains?) ", m[1]) else restrictions(m[1], c)
+        return first + gives(m[2], c, None)
     fail("restriction", t)
 
 
@@ -782,7 +788,7 @@ def r_sacrifice(m, c, p):
         n = {"cards_in": {"zone": "battlefield", "who": "whom" if is_group(who) else who, "filter": f}}
         c.it, c.moved, c.last = "last", None, "sacrificed"
         return [{"sacrifice": {"what": f, "count": half({"count_sel": n}, q[2], c), **({"who": who} if who != "you" else {})}}]
-    q = re.fullmatch(r"(" + N + r"|another|x) (.+)", t) or fail("sacrifice", m[0])
+    q = re.fullmatch(r"(" + N + r"|another|x|that many) (.+)", t) or fail("sacrifice", m[0])
     v = 1 if q[1] == "another" else value(q[1], c)
     f = exact_noun(("another " if q[1] == "another" else "") + q[2], c=c)
     e = {"what": f}
@@ -898,7 +904,7 @@ def aimed_at_object(s, c):
     return s in ("this", "that", "it", "last", "host", "picked")
 
 
-@rule(r"attach (.+?) to (.+)")
+@rule(r"attach ((?:up to (?:one|two|three|x) )?.+?) to (.+)")
 def r_attach(m, c, p):
     low = m[1].lower()
     was = c.save()
@@ -1150,7 +1156,7 @@ def where(text, meaning, c, p, before):
 
 # ---- Choices and payments ----
 
-ASKED = (r"(you|that player|that attacking player|enchanted player|they|he or she|each opponent|each player|each other player|target player|target opponent|an opponent|(?:its|that \w+'s|enchanted \w+'s) (?:controller|owner)|"
+ASKED = (r"(you|that player|defending player|that attacking player|enchanted player|they|he or she|each opponent|each player|each other player|target player|target opponent|an opponent|(?:its|that \w+'s|enchanted \w+'s) (?:controller|owner)|"
          r"the controller of (?:that|enchanted) \w+|each (?:other )?(?:player|opponent) who (?:(?!may\b)[a-z']+ )+?(?=may ))")
 
 
@@ -1332,6 +1338,11 @@ def may(t, c, p):
         except Unsupported:
             pass
         c.load(saved)
+    q = whom != "you" and re.fullmatch(r"have (you .+)", what, re.I)
+    if q:
+        do = joined(q[1], c, p)
+        unsure(c)
+        return [{"may": {"who": whom, "do": do}}]
     if whom != "you" and not re.match(r"pay\b", what, re.I):
         c.they, c.asker = "that_player", whom
         verb = third_person(what)
@@ -1466,7 +1477,7 @@ def after_choice(t, c, p, before):
         elif name in ("sacrifice", "discard", "exile", "return_to_hand", "put_onto_battlefield", "pick", "discard_cards") and "who" not in (e if isinstance(e, dict) else {}):
             n = e.get("count", 1) if isinstance(e, dict) else 1
             gone = "moved" if name in ("exile", "return_to_hand") else "last"
-            return [{"if": {"is": {"not": {"at_least": [{"count_sel": gone}, max(n, picked_before(before))]}}, "then": out}}]
+            return [{"if": {"is": {"not": {"at_least": [{"count_sel": gone}, max(n, picked_before(before)) if isinstance(n, int) else n]}}, "then": out}}]
         else:
             fail("if you do", t)
         return []
@@ -1523,6 +1534,8 @@ def reflexive(t, c, p):
     """ "When you do, ...": an ability with its own targets."""
     n = c.fresh()
     n.acts = list(c.acts)
+    if c.times:
+        t, n.x = re.sub(r"\bthat many\b", "X", t), "x"
     b = {"effects": sentence(t, n, p, [])}
     if n.targets:
         b["targets"] = n.targets
@@ -1557,6 +1570,7 @@ def sentence(t, c, p, before):
     try:
         out = one_sentence(t, c, p, before)
         c.earlier = earlier
+        c.named = bool(re.match(r"~ |put [^,]+ on ~$", t.strip().rstrip("."), re.I)) or c.named and bool(re.match(r"it |tap it$", t.strip().rstrip("."), re.I))
         if c.picks and not out:
             fail("choice", t)
         c.acts += c.picks + out

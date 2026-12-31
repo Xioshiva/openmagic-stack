@@ -4,7 +4,7 @@
 use crate::card::{Ability, CardDef, Trigger};
 use crate::chars::Pov;
 use crate::effects::EffectCtx;
-use crate::game::Game;
+use crate::game::{Game, Task};
 use crate::triggers::Waiting;
 use crate::types::ObjectId;
 
@@ -37,8 +37,12 @@ impl Game {
                 }
                 let same = |x: &EffectCtx| x.source == *id && x.ability.as_ref() == Some(a);
                 let resolving = self.resolving.as_ref().is_some_and(|(s, x)| s == id && x == a);
-                let busy =
-                    resolving || self.waiting.iter().any(|w| same(&w.ctx)) || self.stack.iter().any(|x| same(&x.ctx));
+                // On its way to the stack, while its targets are chosen for example.
+                let coming = |t: &Task| matches!(t, Task::Cast(c) if same(&c.ctx));
+                let busy = resolving
+                    || self.waiting.iter().any(|w| same(&w.ctx))
+                    || self.stack.iter().any(|x| same(&x.ctx))
+                    || self.agenda.iter().any(coming);
                 let now = |c: &Option<_>| c.as_ref().is_none_or(|c| look.condition(c, &ctx));
                 if !busy && look.condition(state, &ctx) && now(&t.condition) && now(&t.only_while) {
                     let waiting = Waiting {

@@ -32,7 +32,7 @@ class Ctx:
     """What earlier words of the same ability have introduced."""
 
     def __init__(self, tokens, it=None, they=None, spell=False, amount=False, instants=False, about_spell=False, pair=None,
-                 aims=False, aimed=False, event_word=None):
+                 aims=False, aimed=False, event_word=None, its_x=False):
         self.event_word = event_word  # "clashes" and the like, if that is what happened
         self.clashed = None   # the condition that somebody won the clash
         self.pair = pair      # the other creature of "~ blocks a creature"; "it" is not clear then
@@ -69,6 +69,8 @@ class Ctx:
         self.offered = None   # and what everything meant before it
         self.rolled = None    # "coins", "dice" or "one" (die): what was flipped or rolled
         self.flips = 0        # how many coins
+        self.its_x = its_x    # the event is a spell with {X}, and X is the X of that spell
+        self.times = False    # a cost was paid any number of times
         self.energy = False   # {E} was part of a cost
         self.counters = False  # counters were removed as a cost
         self.counted = False  # a number of things was chosen ("moved": and discarded): "that many"
@@ -100,14 +102,17 @@ class Ctx:
         self.second_player = None  # "the second player" of the Oaths
         self.own_types = False  # each player chose a type or colour of their own
         self.both = None      # two targets that the text tells apart, see pairs.py
+        self.attacks = False  # it only happens while ~ attacks: "defending player"
+        self.named = False    # the latest sentence is about the card itself and names it
+        self.away = None      # what went to a hand or library, where "it" can't be followed
 
     def save(self):
         """What reading some words may change, to try again another way."""
-        return list(self.targets), self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool, len(self.acts)
+        return list(self.targets), self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool, self.named, self.away, len(self.acts)
 
     def load(self, saved):
         self.targets[:] = saved[0]
-        self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool, acts = saved[1:]
+        self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool, self.named, self.away, acts = saved[1:]
         del self.acts[acts:]
 
     def fresh(self):
@@ -188,6 +193,8 @@ def value(t, c):
     if t == "x":
         if c.x is not None:
             return c.x
+        if c.its_x and c.event == "that":
+            return {"x_of": "that"}
         if c.meant is not None:
             return c.meant
         c.has_x = True
@@ -236,9 +243,9 @@ def value(t, c):
     if m:
         return {m[1].replace(" ", "_") + "_of": known(m[2], c)}
     m = re.fullmatch(r"(~|it|that creature|that card|that spell|that permanent|the amassed army|the sacrificed (?:creature|permanent|artifact)|"
-                     r"the discarded card|the exiled card|enchanted creature|equipped creature)(?:'s|s) (power|toughness|mana value)", t)
+                     r"the discarded card|the exiled card|the revealed card|enchanted creature|equipped creature)(?:'s|s) (power|toughness|mana value)", t)
     if m:
-        return {m[2].replace(" ", "_") + "_of": known(m[1], c)}
+        return {m[2].replace(" ", "_") + "_of": gone(m[1], c) or known(m[1], c)}
     if t in ("your life total",):
         return {"life_of": "you"}
     m = re.fullmatch(r"(?:the )?(?:amount of |total )?life (you|your opponents|you've|an opponent) (gained|lost)" + THIS_TURN, t)
@@ -444,7 +451,7 @@ def known(t, c):
     if c.it == "last" and not (c.pool or {}).get("search") and "each_" in str(c.pool and c.pool["who"]) and c.last is c.pool["mark"] and t in ("it", "that card", "the card"):
         fail("unclear", t)
     if t in ("the sacrificed creature", "the sacrificed permanent", "the sacrificed artifact") and c.last == "sacrificed" \
-            or t == "the discarded card" and c.last == "discarded" or t == "the exiled card" and c.last == "exiled" and c.gone == "paid":
+            or c.last == "discarded" and (t == "the discarded card" or t == "that card" and not isinstance(c.it, dict)) or t == "the exiled card" and c.last == "exiled" and c.gone == "paid":
         return c.gone
     if EXILED.fullmatch(t) and not (c.last == "exiled" and c.it is not None):
         import thisway
@@ -453,6 +460,13 @@ def known(t, c):
         if thisway.latest(c, thisway.MOVERS) == "exiled" and thisway.still_last(c):
             return "last"
         fail("unclear", t)
+    if t in ("that permanent or player", "that player or permanent"):
+        # "Choose any target. ... ~ deals damage equal to that card's mana value to that permanent or player."
+        i = [i for i, x in enumerate(c.targets) if x["what"] == "any_target"]
+        return {"target": i[0]} if len(i) == 1 else fail("object", t)
+    if t == "the revealed card":
+        import shown
+        return shown.revealed(c) or fail("unclear", t)
     if t == "the spell" and c.spell:
         old = [i for i, x in enumerate(c.targets) if "spell" in x["what"]]
         return {"target": old[0]} if len(old) == 1 else fail("unclear", t)
@@ -475,7 +489,8 @@ def known(t, c):
         return {"target": old[0]} if len(old) == 1 else "that" if not c.targets and c.event == "that" and not c.about_spell else fail("unclear", t)
     if t in ("it", "them", "they", "itself") or MENTIONED.fullmatch(t):
         if c.last == "sacrificed" and c.paid and t in ("that card", "that creature", "that permanent", "it") and not isinstance(c.it, dict):
-            fail("unclear", t)
+            # "Sacrifice a Food: Put a +1/+1 counter on ~. It gains indestructible until end of turn."
+            return "this" if t == "it" and c.it == "this" and c.named else fail("unclear", t)
         if t.startswith("the exiled") and c.last != "exiled" or t.startswith("the milled") and c.last != "milled":
             fail("unclear", t)
         if c.pair and c.it == "that" and not t.startswith("that"):
@@ -496,6 +511,13 @@ def known(t, c):
             return "that"
         return mention(c.it, c)
     fail("object", t)
+
+
+def gone(t, c):
+    """What went into a library: its last power, its controller and so on are still known."""
+    if t in ("it", "that card", "that creature", "that permanent") and c.it is None and c.away and c.away[0] == "library":
+        return c.away[1]
+    return None
 
 
 # Other ways to say who: (text, c) -> a selector, or None.
@@ -526,6 +548,8 @@ def player(t, c):
             c.they = s if t.startswith("target") else None
             c.group = not t.startswith("target")
         return s
+    if t == "that source's controller" and c.they == {"controller_of": "that"}:
+        return c.they
     if t.startswith(("target player ", "target opponent ")):
         c.they, c.group = c.target((kinds(t[7:], c) or fail("player", t))[0]), False
         return c.they
@@ -540,15 +564,25 @@ def player(t, c):
         return "chosen_player"
     if t in ("that player", "they", "defending player", "that opponent", "the player") and c.they:
         return c.they
+    if t == "defending player" and c.attacks:
+        return {"defending": "this"}
     if t in ("that player", "that opponent") and c.they is None and not c.group and len(c.targets) == 1 and c.targets[0].get("max", 1) == 1 \
             and '{"controller": "opponent"}' in json.dumps(c.targets[0]["what"].get("permanent") if isinstance(c.targets[0]["what"], dict) else ""):
         # "Destroy target creature an opponent controls. That player ..."
         c.they = {"controller_of": {"target": 0}}
         return c.they
+    if t in ("that player", "that opponent") and c.they is None and not c.group and len(c.targets) == 1 and c.targets[0].get("max", 1) == 1:
+        # "Return target permanent to its owner's hand. Then that player ..."
+        # "Exile target card from an opponent's graveyard. ... that player ..."
+        w = c.targets[0]["what"]
+        hand = c.away == ("hand", {"target": 0})
+        if hand and t == "that player" or isinstance(w, dict) and "card_in" in w and not re.search(r'"(?:owner|owned_by|who)": "you"', json.dumps(w)):
+            c.they = {"owner_of": {"target": 0}}
+            return c.they
     m = re.fullmatch(r"(.+?)(?:'s|s'?|s) (controller|owner)", t)
     if m and m[1] in ("it", "that creature", "that permanent", "that spell", "~", "enchanted creature", "that land",
                       "that artifact", "enchanted land", "enchanted permanent", "that card", "that enchantment", "that spell or ability", "that ability") or t == "the exiled card's owner":
-        c.they = {m[2] + "_of": known(m[1], c)}
+        c.they = {m[2] + "_of": gone(m[1], c) or known(m[1], c)}
         return c.they
     m = re.fullmatch(r"the (controller|owner) of (that .+|enchanted .+)", t)
     if m:
@@ -811,6 +845,10 @@ def recipient(t, c):
     if m:
         it, c.they = known(m[1], c), None
         return [{"attacked_by": it}]
+    m = re.fullmatch(r"each of (up to )?(" + N + r"|x) (other )?targets", low)
+    if m and (c.targets or not m[3]):
+        n, c.it = value(m[2], c), None
+        return [c.target("any_target", 0 if m[1] else n, n, bool(m[3]))]
     m = re.fullmatch(r"each creature and each (player|opponent)", low)
     if m:
         return [{"each": {"type": "creature"}}, "each_" + m[1]]

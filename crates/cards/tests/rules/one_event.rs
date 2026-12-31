@@ -27,7 +27,6 @@ fn fight(t: &mut Table, attack: &[&str], block: &[(&str, &str)]) {
 /// Dealt damage by two blockers at once, enrage and the like trigger once (rulings on
 /// Ripjaw Raptor and Boros Reckoner), and they see the total.
 #[test]
-#[ignore = "engine: once for each source"]
 fn dealt_by_two_blockers() {
     let theirs = ["Hill Giant", "Craw Wurm"];
     let mut t = duel((&["Ripjaw Raptor"], &[]), (&theirs, &[]));
@@ -52,7 +51,6 @@ fn dealt_by_two_blockers() {
 /// One creature that hits several creatures and the player deals damage once: two counters
 /// for the Jitte, and one for Five-Alarm Fire (its ruling), whatever it hits.
 #[test]
-#[ignore = "engine: once for each object and player that is hit"]
 fn hitting_two_blockers() {
     let theirs = ["Hill Giant", "Grizzly Bears"];
     let both = [
@@ -146,7 +144,6 @@ fn angrath_minotaur_pirate() {
 
 /// "Lands you control don't untap": also those that come later in the turn (ruling).
 #[test]
-#[ignore = "card: only lands that are there as it resolves"]
 fn hazorets_undying_fury() {
     let mut t = setup((&[], &["Hazoret's Undying Fury", "Adarkar Wastes"]), (&[], &[]))
         .on_top(A, &["Pebble", "Pebble", "Pebble", "Pebble"])
@@ -180,7 +177,6 @@ fn invoke_despair() {
 
 /// If it goes to exile instead, it triggers and comes back from there (ruling).
 #[test]
-#[ignore = "engine: a trigger works from only one zone"]
 fn quagnoth() {
     for replaced in [false, true] {
         let field: &[&str] = if replaced { &["Rest in Peace"] } else { &[] };
@@ -215,7 +211,6 @@ fn professor_onyx() {
 /// One creature with lifelink is one gain of life, however many it hits (ruling on
 /// Wax-Wane Witness), and two of them are two.
 #[test]
-#[ignore = "engine: life is gained once for each object that is hit"]
 fn lifelink_and_the_witness() {
     let theirs = ["Hill Giant", "Grizzly Bears"];
     let mut t = duel(

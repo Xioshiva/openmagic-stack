@@ -224,14 +224,16 @@ def a_its_counters(m, c, p):
     return [{"put_counters_of": {"of": of, "on": objects(m[1], c)}}]
 
 
-@rule(r"distribute (" + N + r"|x) " + KIND + r" counters among (?:(one or two|one, two, or three|any number of)(?: (other))? target (.+))")
+@rule(r"distribute (" + N + r"|x) " + KIND + r" counters among (?:(one or two|one, two, or three|any number of|up to (?:two|three|four|five))(?: (other))? target (.+))")
 def a_distribute(m, c, p):
     v = value(m[1], c)
-    hi = {"one or two": 2, "one, two, or three": 3, "any number of": 99}[m[3].lower()]
+    low = m[3].lower()
+    most = number(low[6:]) if low.startswith("up to") else None
+    hi = most or {"one or two": 2, "one, two, or three": 3, "any number of": 99}[low]
     f = {"all": [exact_noun(m[5], c=c), "other"]} if m[4] else exact_noun(m[5], c=c)
     if m[4] and c.spell:
         fail("target", m[0])
-    s = c.target({"permanent": words.all_of([f])}, 0 if hi == 99 else 1, v if hi == 99 and isinstance(v, int) else hi, divide=v)
+    s = c.target({"permanent": words.all_of([f])}, 0 if hi == 99 or most else 1, v if hi == 99 and isinstance(v, int) else hi, divide=v)
     c.it, c.moved = s, None
     return [{"counters_divided": {"targets": s["target"], "kind": counter_kind(m[2], m[0])}}]
 

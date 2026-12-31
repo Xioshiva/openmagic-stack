@@ -61,6 +61,9 @@ impl ToPick {
     }
 }
 
+/// No card has a higher mana value.
+pub(crate) const MOST_MANA_VALUE: u32 = 16;
+
 /// How many ways to pick objects for costs are tried.
 const PICKS: u32 = 300;
 
@@ -84,22 +87,54 @@ pub(crate) fn uses_x(costs: &[Cost]) -> bool {
     costs.iter().any(|c| {
         use Cost::*;
         match c {
-            LoyaltyMinusX => true,
+            LoyaltyMinusX | ManaXTimes(_) => true,
             Sacrifice { count, .. }
             | Discard { count, .. }
             | Reveal { count, .. }
             | Exile { count, .. }
             | Return { count, .. }
             | TapOthers { count, .. }
+            | Unattach { count, .. }
+            | UntapOthers { count, .. }
+            | Put { count, .. }
+            | Behold { count, .. }
             | RemoveCounters { count, .. }
             | AddCounters { count, .. }
             | PayCounters { count, .. }
             | Mill(count)
             | ExileTop(count)
-            | PayLife(count) => *count == Value::X,
+            | PayLife(count) => *count == Value::X || picks_by_x(c),
             _ => false,
         }
     })
+}
+
+impl Cost {
+    /// "Sacrifice all lands you control": nothing to choose.
+    pub(crate) fn takes_all(&self) -> bool {
+        use Cost::*;
+        match self {
+            Sacrifice { count, .. } | Exile { count, .. } | TapOthers { count, .. } => matches!(count, Value::Count(_)),
+            _ => false,
+        }
+    }
+}
+
+/// "A blue card with mana value X": what can be picked depends on X, so a
+/// higher number can be possible where a lower one is not.
+pub(crate) fn picks_by_x(cost: &Cost) -> bool {
+    fn about_x(f: &Filter) -> bool {
+        match f {
+            Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => **v == Value::X,
+            Filter::All(all) | Filter::AnyOf(all) => all.iter().any(about_x),
+            Filter::Not(f) => about_x(f),
+            _ => false,
+        }
+    }
+    match cost {
+        Cost::Sacrifice { what, .. } | Cost::Discard { what, .. } | Cost::Exile { what, .. } => about_x(what),
+        _ => false,
+    }
 }
 
 impl Game {
@@ -131,7 +166,10 @@ impl Game {
             })
         };
         match cost {
-            Cost::Sacrifice { what, count } => found(mine(what), count, Use::Gone),
+            Cost::Sacrifice { what, count, power } => {
+                let power = power.as_ref().map(|v| look.value(v, ctx));
+                found(mine(what), count, Use::Gone).map(|c| Candidates { power, ..c })
+            }
             Cost::Return { what, count } => found(mine(what), count, Use::Gone),
             Cost::TapOthers { what, count, power } => {
                 let mut c = mine(what);
@@ -148,6 +186,39 @@ impl Game {
                 };
                 found(c, count, Use::Tapped).map(|c| Candidates { power, extra, ..c })
             }
+            Cost::UntapOthers { what, count } => {
+                let all = self.battlefield.iter().copied();
+                let tapped = all.filter(|id| self.objects[id].tapped && fits(id, what));
+                found(tapped.collect(), count, Use::Kept)
+            }
+            Cost::Behold { what, count, exile } => {
+                let mut all = hand(what);
+                all.extend(mine(what));
+                found(all, count, if *exile { Use::Gone } else { Use::Kept })
+            }
+            Cost::Put {
+                what,
+                count,
+                from,
+                anyones,
+                ..
+            } => {
+                let cards = match from {
+                    Zone::Hand => hand(what),
+                    Zone::Battlefield => mine(what),
+                    _ => self
+                        .cards_there(p, *from, *anyones)
+                        .into_iter()
+                        .filter(|id| *id != source && fits(id, what))
+                        .collect(),
+                };
+                found(cards, count, Use::Gone)
+            }
+            Cost::Unattach { what, count } => {
+                let on = |id: &ObjectId| self.objects[id].attached_to.is_some();
+                let all = self.battlefield.iter().copied();
+                found(all.filter(|id| on(id) && fits(id, what)).collect(), count, Use::Kept)
+            }
             Cost::Discard {
                 what,
                 count,
@@ -159,18 +230,22 @@ impl Game {
                 from,
                 count,
                 mana_value,
+                top,
             } => {
-                let cards = match from {
+                let mut cards = match from {
                     Zone::Hand => hand(what),
                     Zone::Battlefield => mine(what),
-                    _ => {
-                        let there = self.objects.values().filter(|o| o.zone == *from && o.owner == p);
-                        there
-                            .map(|o| o.id)
-                            .filter(|id| *id != source && fits(id, what))
-                            .collect()
-                    }
+                    _ => self
+                        .cards_there(p, *from, false)
+                        .into_iter()
+                        .filter(|id| *id != source && fits(id, what))
+                        .collect(),
                 };
+                if *top {
+                    let graveyard = &self.player(p).graveyard;
+                    cards.sort_by_key(|id| std::cmp::Reverse(graveyard.iter().position(|x| x == id)));
+                    cards.truncate(n(count) as usize);
+                }
                 let power = mana_value.as_ref().map(|v| look.value(v, ctx));
                 found(cards, count, Use::Gone).map(|c| Candidates {
                     power,
@@ -191,6 +266,14 @@ impl Game {
             }
             _ => None,
         }
+    }
+
+    fn cards_there(&self, p: PlayerId, zone: Zone, anyones: bool) -> Vec<ObjectId> {
+        let there = self
+            .objects
+            .values()
+            .filter(|o| o.zone == zone && (anyones || o.owner == p));
+        there.map(|o| o.id).collect()
     }
 
     /// The power or the mana value that something has for a cost.
@@ -216,6 +299,26 @@ impl Game {
     /// Whether the whole cost can be paid, given the objects `chosen` so far.
     /// With assist others may be willing to help.
     pub(crate) fn payable(&self, bill: &Bill, mana: &ManaCost, costs: &[Cost], chosen: &[Vec<ObjectId>]) -> bool {
+        // As long as X is not known, some X has to work.
+        let least = least_x(costs);
+        if bill.ctx.x < least && !costs.iter().any(picks_by_x) {
+            let ctx = &EffectCtx {
+                x: least,
+                ..bill.ctx.clone()
+            };
+            return self.payable_for_x(&Bill { ctx, ..*bill }, mana, costs, chosen);
+        }
+        if bill.ctx.x == 0 && costs.iter().any(picks_by_x) {
+            return (least..=MOST_MANA_VALUE).any(|x| {
+                let ctx = &EffectCtx { x, ..bill.ctx.clone() };
+                self.payable_for_x(&Bill { ctx, ..*bill }, mana, costs, chosen)
+            });
+        }
+        self.payable_for_x(bill, mana, costs, chosen)
+    }
+
+    /// The same for the X that `bill` says.
+    pub(crate) fn payable_for_x(&self, bill: &Bill, mana: &ManaCost, costs: &[Cost], chosen: &[Vec<ObjectId>]) -> bool {
         self.payable_alone(bill, mana, costs, chosen) || {
             let others = self.assistants(bill, mana);
             let most = others.iter().map(|(_, n)| *n).max().unwrap_or(0);
@@ -283,7 +386,7 @@ impl Game {
                 Cost::Tap => self.can_tap(source),
                 Cost::Untap => self.can_untap(source),
                 Cost::DiscardThis => o.is_some_and(|o| o.zone == Zone::Hand),
-                Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => o.is_some(),
+                Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis | Cost::ThisToBottom => o.is_some(),
                 Cost::PayLife(_) => r.life == 0 || self.life_to_pay(ctx.controller) >= r.life,
                 Cost::Discard { count, .. } => pl.hand.iter().filter(|c| **c != source).count() >= n(count) as usize,
                 Cost::Mill(v) | Cost::ExileTop(v) => pl.library.len() >= n(v) as usize,
@@ -399,13 +502,16 @@ impl Game {
             r.saves += picked.clone().map(|id| self.saves(ctx, costs, i, id)).sum::<u32>();
             match c {
                 Cost::Tap | Cost::Untap => r.busy.push(ctx.source),
-                Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis | Cost::DiscardThis => {
+                Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis | Cost::DiscardThis | Cost::ThisToBottom => {
                     r.leaving.push(ctx.source)
                 }
                 Cost::TapOthers { .. } => r.busy.extend(picked),
                 Cost::PayLife(v) => r.life += look.value(v, ctx).max(0),
                 Cost::Reveal { .. }
                 | Cost::RevealThis
+                | Cost::Behold { exile: false, .. }
+                | Cost::UntapOthers { .. }
+                | Cost::Unattach { .. }
                 | Cost::PromiseOpponent
                 | Cost::RemoveCounters { .. }
                 | Cost::AddCounters { .. } => {}
@@ -441,6 +547,14 @@ impl Game {
         o.is_some_and(|o| o.zone == Zone::Battlefield && o.tapped) && !self.sick(id)
     }
 
+    fn exile_by(&mut self, source: ObjectId, all: Vec<ObjectId>) {
+        let exile = |id| Move {
+            by: Some(source),
+            ..Move::new(id, Zone::Exile)
+        };
+        self.move_objects(all.into_iter().map(exile).collect());
+    }
+
     /// Pays everything except mana.
     pub(crate) fn pay_costs(&mut self, ctx: &mut EffectCtx, costs: &[Cost], chosen: &[Vec<ObjectId>]) {
         let p = ctx.controller;
@@ -452,8 +566,13 @@ impl Game {
         let mut order: Vec<(usize, &Cost)> = costs.iter().enumerate().collect();
         order.sort_by_key(|(_, c)| match c {
             Cost::Tap | Cost::Untap | Cost::TapOthers { .. } => 0,
-            Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => 1,
-            Cost::Named(_) | Cost::Waterbend(_) | Cost::NonzeroX | Cost::LessForIt(_) | Cost::ItsMana { .. } => 3,
+            Cost::Reveal { .. } | Cost::RevealThis | Cost::RevealHand | Cost::RemoveCounters { .. } => 1,
+            Cost::Named(_)
+            | Cost::Waterbend(_)
+            | Cost::NonzeroX
+            | Cost::ManaXTimes(_)
+            | Cost::LessForIt(_)
+            | Cost::ItsMana { .. } => 3,
             _ => 2,
         });
         for (i, cost) in order {
@@ -496,22 +615,46 @@ impl Game {
                 }
                 Cost::PromiseOpponent => {} // It was said as the spell was cast.
                 Cost::RevealThis => self.reveal(p, source),
+                Cost::RevealHand => {
+                    let hand = self.player(p).hand.clone();
+                    hand.iter().for_each(|id| self.reveal(p, *id));
+                    paid.extend(hand);
+                }
+                Cost::Behold { exile, .. } => {
+                    for id in &picked {
+                        if self.objects.get(id).is_some_and(|o| o.zone == Zone::Hand) {
+                            self.reveal(p, *id);
+                        }
+                    }
+                    if *exile {
+                        self.exile_by(source, picked);
+                    }
+                }
+                Cost::Put { to, bottom, .. } => {
+                    let put = |id| Move {
+                        bottom: *bottom,
+                        ..Move::new(id, *to)
+                    };
+                    self.move_objects(picked.into_iter().map(put).collect());
+                }
+                Cost::ThisToBottom => {
+                    self.move_objects(vec![Move {
+                        bottom: true,
+                        ..Move::new(source, Zone::Library)
+                    }]);
+                }
                 Cost::Reveal { .. } => {
                     for card in picked {
                         self.reveal(p, card);
                     }
                 }
-                Cost::Exile { .. } => {
-                    let exile = |id| Move {
-                        by: Some(source),
-                        ..Move::new(id, Zone::Exile)
-                    };
-                    self.move_objects(picked.into_iter().map(exile).collect());
-                }
+                Cost::Exile { .. } => self.exile_by(source, picked),
                 Cost::Return { .. } => {
                     self.move_objects(picked.into_iter().map(|id| Move::new(id, Zone::Hand)).collect());
                 }
                 Cost::TapOthers { .. } => picked.into_iter().for_each(|id| self.tap(id)),
+                Cost::UntapOthers { .. } => picked.into_iter().for_each(|id| self.untap(id)),
+                Cost::Unattach { .. } => picked.into_iter().for_each(|id| self.unattach(id)),
                 Cost::Mill(v) | Cost::ExileTop(v) => {
                     let to = if matches!(cost, Cost::Mill(_)) {
                         Zone::Graveyard
@@ -571,7 +714,8 @@ impl Game {
                     }
                 }
                 Cost::LoyaltyMinusX => self.remove_counters(source, counters::LOYALTY, ctx.x),
-                Cost::ItsMana { .. } | Cost::NonzeroX | Cost::LessForIt(_) => {} // They were dealt with before.
+                // They were dealt with before.
+                Cost::ItsMana { .. } | Cost::NonzeroX | Cost::ManaXTimes(_) | Cost::LessForIt(_) => {}
             }
         }
         ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();

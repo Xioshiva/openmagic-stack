@@ -181,6 +181,8 @@ def subject(t):
         return "host"
     if t == "your commander":
         return {"all": ["commander", {"owner": "you"}]}
+    if t == "~ or equipped creature":
+        return any_of(["this", "host"])
     m = re.fullmatch(r"~ or (another .+)", t)
     if m:
         return any_of(["this", exact_noun(m[1])])
@@ -391,7 +393,7 @@ FROM = {"your hand": ["hand"], "your graveyard": ["graveyard"], "a graveyard": [
         "anywhere other than your hand": ["library", "graveyard", "exile", "command"]}
 
 
-@rule(P + r" casts? (or copy |or copies )?(an?|your|their|another) (?:(first|second|third|fourth|fifth) )?(.*?spell(?: .+?)??)( each turn)?")
+@rule(P + r" casts? (or copy |or copies )?(an?|your|their|another) (?:(first|second|third|fourth|fifth) )?(.*?spell(?: .+?)??)( each turn| during each opponent's turn)?")
 def e_cast(m):
     who = WHO[m[1]]
     what, targets = m[5], None
@@ -401,6 +403,11 @@ def e_cast(m):
         fail("trigger", m[0])
     if m[4]:
         more["nth"] = ORDINALS[m[4]]
+        if "opponent" in m[6]:
+            more["while"] = {"not": "your_turn"}
+    x = re.search(r" with \{x\} in (?:its|their) mana costs?$", what)
+    if x:
+        what = what[:x.start()]
     q = re.fullmatch(r"(.+?) that targets (?!only )(?:an? (?=.)|(?=another )|one or more )?(.+)", what)
     if q:
         what = q[1]
@@ -415,6 +422,8 @@ def e_cast(m):
     if re.search(r"\byou\b|\btheir\b|\{|during|\bfrom\b|turn|\bx\b", re.sub(r"you (?:control|own)", "", what)):
         fail("trigger", m[0])
     f = exact_noun(what, "stack")
+    if x:
+        f = all_of([f, "x_in_cost"])
     if where:
         f = all_of([f, {"cast_from": where}])
     if f != "any":
@@ -425,6 +434,8 @@ def e_cast(m):
         w["copies"] = True
     pure = f in ({"cast_as": "prepared"}, {"type": "instant"}, {"type": "sorcery"}, {"any_of": [{"type": "instant"}, {"type": "sorcery"}]})
     a = {"it": "that", "they": "that_player" if who != "you" else None, "instants": pure, "about_spell": True}
+    if x and who == "you":
+        a["its_x"] = True  # "Put X +1/+1 counters on ~."
     if targets:
         a["aims"] = True
     if "targets_only" in str(f):

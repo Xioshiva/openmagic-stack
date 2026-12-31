@@ -42,6 +42,10 @@ part(r"\{Q\}")(lambda m, c: "untap")
 part(r"sacrifice ~")(lambda m, c: "sacrifice_this")
 part(r"sacrifice that giver")(lambda m, c: {"sacrifice": {"what": "giver"}})
 part(r"exile that giver")(lambda m, c: {"exile": {"what": "giver", "from": "battlefield"}})
+part(r"unattach that giver")(lambda m, c: {"unattach": {"what": "giver"}})
+part(r"unattach ~")(lambda m, c: {"unattach": {"what": "this"}})
+part(r"unattach an equipment from (~|a creature you control)")(lambda m, c: {"unattach": {"what": all_of(
+    [{"subtype": "Equipment"}, {"attached_to": "this" if m[1] == "~" else {"each": {"all": [{"type": "creature"}, {"controller": "you"}]}}}])}})
 part(r"discard ~")(lambda m, c: "discard_this")
 part(r"exile ~(?: from your (?:graveyard|hand))?")(lambda m, c: "exile_this")
 part(r"return ~ to its owner's hand")(lambda m, c: "return_this")
@@ -159,7 +163,7 @@ def one(t, c):
     raise Unsupported("cost: " + t)
 
 
-VERB = r"(?=\{|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|mill|blight|exert|collect|forage|waterbend)"
+VERB = r"(?=\{|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|mill|blight|exert|collect|forage|waterbend|unattach|untap|behold)"
 
 
 def parse(t, c=None):
@@ -167,7 +171,11 @@ def parse(t, c=None):
     c = c or Ctx(None)
     t = t.strip().rstrip(".")
     out = []
-    t = re.sub(r"\b(sacrifice) ~ and (?=" + N + r" )", r"\1 ~, \1 ", t, flags=re.I)
+    t = re.sub(r"\b(sacrifice|exile) ~ and (?=(?:" + N + r"|another|any number of) )", r"\1 ~, \1 ", t, flags=re.I)
+    t = re.sub(r"\b(exile .+? cards? from your graveyard) and ~", r"\1, exile ~", t, flags=re.I)
+    # "Remove three quest counters from ~ and sacrifice it"
+    t = re.sub(r"(?<=from ~ and )(sacrifice|exile) it\b", r"\1 ~", t, flags=re.I)
+    t = re.sub(r"^(.*\bbehold an? \w+) and exile it$", r"\1 exiling it", t, flags=re.I)
     t, nonzero = re.subn(r"\. x can't be 0$", "", t, flags=re.I)
     m = re.fullmatch(r"(?:pay )?(\{[^ ,]+\}), (\{[^ ,]+\}), or (\{[^ ,]+\})", t, re.I)
     if m:
@@ -206,7 +214,7 @@ def has_x(parts):
 
 
 # What a cost gives up, for "the sacrificed creature" in the effect.
-GIVEN = {"sacrifice": "sacrificed", "discard": "discarded", "exile": "exiled"}
+GIVEN = {"sacrifice": "sacrificed", "discard": "discarded", "exile": "exiled", "reveal": "revealed"}
 
 
 def given(parts, c):

@@ -980,6 +980,7 @@ impl<'a> Eval<'a> {
             Value::Party(_) => 2,
             // What pack tactics asks for.
             Value::AttackPower => 6,
+            Value::XOf(_) => 2,
             Value::CommandZoneCasts(_) => 1,
             Value::Votes(w) => {
                 let word = |v: &Choice| matches!(v, Choice::Word(x) if x == w);
@@ -1022,6 +1023,7 @@ impl<'a> Eval<'a> {
             Condition::Paid(name) => self.cast.times_paid(name) > 0,
             Condition::CastAs(name) => self.cast.way == *name,
             Condition::WasCast => self.cast.from.is_some(),
+            Condition::CastOffTime => self.cast.off_time,
             Condition::CastFrom(zone) => self.cast.from == Some(*zone),
             Condition::YourTurn => self.view.active == self.you,
             Condition::StartingPlayer => false,
@@ -1250,6 +1252,14 @@ impl<'a> Eval<'a> {
                 let cards = self.cards(s);
                 cards
                     .iter()
+                    .map(|c| -self.sign(c.now.controller) * 0.3 * self.permanent(c))
+                    .sum()
+            }
+            Effect::KeepTapped { who, what } => {
+                let cards = self.cards(&Sel::Each(what.clone()));
+                let whose = self.players(who);
+                let theirs = cards.iter().filter(|c| whose.contains(&c.now.controller));
+                theirs
                     .map(|c| -self.sign(c.now.controller) * 0.3 * self.permanent(c))
                     .sum()
             }
@@ -1489,6 +1499,11 @@ impl<'a> Eval<'a> {
                 self.damage(b, a.now.pow().max(0)) + self.damage(a, b.now.pow().max(0))
             }
             Effect::Encode { .. } => 1.0,
+            Effect::Unattach(s) => {
+                let host = |c: &CardView| c.attached_to.and_then(|o| self.view.card(o));
+                let loses = |c: &&CardView| host(c).map_or(0.0, |h| self.sign(h.now.controller));
+                -self.cards(s).iter().map(loses).sum::<f32>()
+            }
             Effect::Attach { what, to } => {
                 let (what, to) = (self.cards(what), self.cards(to));
                 let (Some(a), Some(host)) = (what.first(), to.first()) else {
@@ -1694,13 +1709,27 @@ impl<'a> Eval<'a> {
         let count = |v: &Value| self.number(v).max(0) as f32;
         let one = |c: &Cost| match c {
             Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } | Cost::RevealThis => 0.0,
+            Cost::RevealHand => -0.3,
+            Cost::UntapOthers { .. } | Cost::Behold { exile: false, .. } => 0.0,
+            Cost::Behold { count: n, .. } => -CARD * count(n),
+            Cost::ThisToBottom => -0.1,
+            Cost::Put { from, count: n, .. } => match from {
+                Zone::Hand => -0.6 * CARD * count(n),
+                Zone::Battlefield => -CARD * count(n),
+                _ => -0.1 * count(n),
+            },
+            Cost::Named(_)
+            | Cost::Waterbend(_)
+            | Cost::NonzeroX
+            | Cost::ManaXTimes(_)
+            | Cost::LessForIt(_)
+            | Cost::ItsMana { .. } => 0.0,
             Cost::PromiseOpponent => 0.0,
-            Cost::Named(_) | Cost::Waterbend(_) | Cost::NonzeroX | Cost::LessForIt(_) | Cost::ItsMana { .. } => 0.0,
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => match self.source {
                 Some(c) if c.zone == Zone::Battlefield => -self.permanent(c),
                 _ => 0.0,
             },
-            Cost::Sacrifice { what, count } => self.effect(&Effect::Sacrifice {
+            Cost::Sacrifice { what, count, .. } => self.effect(&Effect::Sacrifice {
                 who: Sel::You,
                 what: what.clone(),
                 count: count.clone(),
@@ -1716,6 +1745,7 @@ impl<'a> Eval<'a> {
                 Zone::Hand => -CARD * count(n),
                 _ => -0.1 * count(n),
             },
+            Cost::Unattach { count: n, .. } => -0.5 * count(n),
             Cost::Return { count: n, .. } => -count(n),
             Cost::TapOthers { power: Some(n), .. } => -0.3 * count(n),
             Cost::TapOthers { count: n, .. } => -0.4 * count(n),

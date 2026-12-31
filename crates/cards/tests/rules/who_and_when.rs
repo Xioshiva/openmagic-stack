@@ -66,7 +66,6 @@ fn mirror_match() {
 
 /// Once for each planeswalker that is attacked (ruling).
 #[test]
-#[ignore = "engine: only once for all planeswalkers"]
 fn oath_of_kaya() {
     let mine = ["Oath of Kaya", "Jace Beleren", "Ajani Goldmane"];
     let mut t = duel((&mine, &[]), (&["Hill Giant", "Grizzly Bears", "Craw Wurm"], &[]));
@@ -286,7 +285,6 @@ fn nine_lives() {
 
 /// Two lands that come at once are each "another land" for the other (ruling).
 #[test]
-#[ignore = "engine: the first land does not see the second"]
 fn tunnel_ignus() {
     let mut t = setup((&["Tunnel Ignus"], &[]), (&[], &["Explosive Vegetation"]))
         .on_top(B, &["Forest", "Forest", "Forest", "Forest"])
@@ -299,7 +297,6 @@ fn tunnel_ignus() {
 
 /// Once for a player, and once for a planeswalker of the same player (ruling).
 #[test]
-#[ignore = "engine: a player and their planeswalkers count as one"]
 fn rigo() {
     let mine = ["Rigo, Streetwise Mentor", "Memnite", "Llanowar Elves"];
     let mut t = duel((&mine, &[]), (&["Jace Beleren"], &[]));

@@ -285,6 +285,7 @@ impl Value {
             | Value::HandSizeOf(s)
             | Value::PoisonOf(s)
             | Value::ManaSpentOn(s)
+            | Value::XOf(s)
             | Value::VotesFor(s)
             | Value::CommandZoneCasts(s)
             | Value::CountersOn { on: s, .. }

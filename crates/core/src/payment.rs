@@ -159,7 +159,11 @@ pub(crate) fn simple_mana(a: &Activated) -> Option<SimpleMana<'_>> {
                 count,
                 from: None,
             } if s.counters.is_none() => s.counters = Some((kind, count)),
-            Cost::Sacrifice { count: Value::N(1), .. }
+            Cost::Sacrifice {
+                count: Value::N(1),
+                power: None,
+                ..
+            }
             | Cost::Return { count: Value::N(1), .. }
             | Cost::Exile { count: Value::N(1), .. }
             | Cost::Discard {

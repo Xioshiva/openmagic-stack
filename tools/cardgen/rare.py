@@ -5,6 +5,7 @@ import conditions
 import costs
 import effects as fx
 import keywords
+import phrases
 from conditions import at_least
 from doing import act
 from phrases import MANA, check_mana
@@ -79,3 +80,38 @@ def with_value(text, c):
 @conditions.rule(r"(you|an opponent) controls? enchanted (?:creature|permanent|land|artifact)")
 def c_host_controller(m, c):
     return {"matches": ["host", {"controller": m[1].split()[-1]}]}
+
+
+@trigger(r"(you|an opponent|a player) faces? a dilemma")
+def t_dilemma(m):
+    who = {"you": "you", "an opponent": "opponent", "a player": "each_player"}[m[1]]
+    return event({"does": {"who": who, "word": DILEMMA}}, {"it": "this"})
+
+
+DILEMMA = "faces a dilemma"
+FACED = {"happened": {"does": {"who": "you", "word": DILEMMA}}}
+
+
+@conditions.rule(r"you(?:'ve)? faced a dilemma this turn")
+def c_dilemma(m, c):
+    return at_least(FACED, 1)
+
+
+@phrases.NUMBERS.append
+def dilemmas(t, c):
+    return FACED if re.fullmatch(r"dilemmas? you've faced this turn", t) else None
+
+
+@trigger(r"you cast a spell using teamwork")
+def t_teamwork(m):
+    return event({"casts_spell": {"what": {"paid": "teamwork"}}}, {"it": "that", "about_spell": True})
+
+
+@fx.rule(r"unattach (?:all equipment from (.+)|(~|it|enchanted equipment|that equipment))")
+def r_unattach(m, c, p):
+    if m[2]:
+        s = fx.on_battlefield(fx.objects(m[2], c), c, m[0])
+        if isinstance(s, dict) and "Equipment" not in str(c.targets[s["target"]]["what"]):
+            s = "picked"  # "You may attach an Equipment you control to that creature. If you do, unattach it ..."
+        return [{"unattach": s}]
+    return [{"unattach": {"each": {"all": [{"subtype": "Equipment"}, {"attached_to": fx.objects(m[1], c)}]}}}]

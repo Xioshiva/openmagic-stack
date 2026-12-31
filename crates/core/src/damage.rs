@@ -555,6 +555,7 @@ impl Game {
         }
         self.dirty = true;
         self.begin_batch();
+        self.batch.damage = dealt.clone();
         for (at, (d, amount)) in dealt.iter().zip(lost).enumerate() {
             // Once for everything that hit the same permanent.
             let last = !dealt[at + 1..].iter().any(|x| x.target == d.target);
@@ -569,11 +570,16 @@ impl Game {
             if let (Target::Player(player), true) = (d.target, amount > 0) {
                 self.emit(Event::LifeLost { player, amount });
             }
-            // Lifelink is part of the damage event (rule 702.15e).
+            // Lifelink is part of the damage event (rule 702.15e), and one source
+            // is one gain of life, whatever it hits (rule 119.9).
             let look = self.look();
             let link = look.chars(d.source).is_some_and(|c| c.has(&Keyword::Lifelink));
+            if dealt[at + 1..].iter().any(|x| x.source == d.source) {
+                continue;
+            }
             if let (true, Some(p)) = (link, look.controller(d.source)) {
-                self.gain_life(p, d.amount);
+                let all = dealt.iter().filter(|x| x.source == d.source);
+                self.gain_life(p, all.map(|x| x.amount).sum());
             }
         }
     }

@@ -269,3 +269,12 @@ def i_from(conv, m, d, c):
 @rule(r"if (?:~ was cast from (?:a graveyard|your graveyard)|you cast ~ from your graveyard), exile it(?: as it resolves)?")
 def i_exile(conv, m, d, c):
     fail("effect", m[0])
+
+
+@rule(r"you may cast ~ as though it had flash\. if you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it "
+      r"at the beginning of the next cleanup step")
+def i_flash_for_a_while(conv, m, d, c):
+    """It is sacrificed later, also if something else gave it flash."""
+    way(d, "flash", None, None, flash=True)
+    cleanup = {"step_begins": {"step": "cleanup", "whose": "any"}}
+    d["abilities"].append({"as_enters": [{"if": {"is": "cast_off_time", "then": [{"later": {"when": cleanup, "do": [{"controller_sacrifices": "this"}]}}]}}]})

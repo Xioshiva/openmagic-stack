@@ -36,6 +36,7 @@ SIMPLE = {
     "can attack your opponents and planeswalkers your opponents control as though those creatures had haste":
         [combat("haste_against", {"near": "each_opponent"})],
     "assigns no combat damage": [{"rule": "no_combat_damage"}],
+    "can't be regenerated": [{"rule": "cant_be_regenerated"}],
     "is goaded": [combat("goaded")], "are goaded": [combat("goaded")],
     "can't attack you": [combat("cant_attack", {"player": "you"})],
     "can't attack you or planeswalkers you control": [combat("cant_attack", {"near": "you"})],
@@ -77,7 +78,7 @@ def limits(t, c):
     if m:
         import aiming
         return aiming.bans(m[1], c)
-    if low in SIMPLE and (low.startswith(("can", "is ", "are "))):
+    if low in SIMPLE and (low.startswith(("can", "is ", "are ", "assigns no"))):
         return SIMPLE[low]
     if able:
         m = re.fullmatch(r"must be blocked by (?:an? )?(.+)", able[1])

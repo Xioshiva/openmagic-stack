@@ -159,10 +159,7 @@ fn discarded_into_exile() {
     // It triggers in the zone that it goes to.
     let when = caused("opponent", json!({"discards_one": {"what": "this"}}));
     let from = |zone: &str| json!({"triggered": {"when": when, "from": zone, "do": {"effects": [{"gain_life": {"amount": 1}}]}}});
-    let golem = with(
-        creature("Golem", 4, 4),
-        json!({"abilities": [from("graveyard"), from("exile")]}),
-    );
+    let golem = with(creature("Golem", 4, 4), json!({"abilities": [from("graveyard")]}));
     let void = card(
         "Void",
         json!({"types": ["enchantment"], "abilities": [{"instead_of_graveyard": {"what": "any", "to": "exile"}}]}),
@@ -327,7 +324,6 @@ fn becomes_unattached() {
 /// "Is dealt 3 or more damage": all that comes at the same time is one event (120.4,
 /// 603.2c), but first strike and normal damage are two.
 #[test]
-#[ignore = "engine: it looks at each source on its own"]
 fn damage_at_once() {
     let ox = with(
         creature("Ox", 1, 20),
@@ -360,7 +356,6 @@ fn damage_at_once() {
 /// "Whenever this is dealt damage" triggers once, with the total, however many creatures
 /// deal damage to it at the same time (603.2c, 510.2).
 #[test]
-#[ignore = "engine: once for each source"]
 fn dealt_by_several() {
     let twice = |n: &str| keywords(creature(n, 2, 5), &["double_strike"]);
     let fight = |when: Json, by: &[&str]| {
@@ -386,7 +381,6 @@ fn dealt_by_several() {
 /// "Whenever this deals damage" triggers once, with the total, however many creatures and
 /// players it hits. "Whenever a creature you control deals damage" does so for each of them.
 #[test]
-#[ignore = "engine: once for each object and player that is hit"]
 fn hitting_several() {
     let effects = json!([{"gain_life": {"amount": {"plus": [10, "that_much"]}}}]);
     let ability = |source: Json| json!({"abilities": [trigger(json!({"deals_damage": {"source": source, "to": "anything"}}), effects.clone())]});

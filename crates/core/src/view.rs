@@ -781,11 +781,33 @@ impl std::fmt::Display for Cost {
             Cost::DiscardThis => write!(f, "discard it"),
             Cost::ExileThis => write!(f, "exile it"),
             Cost::ReturnThis => write!(f, "return it to hand"),
+            Cost::Sacrifice { power: Some(p), .. } => {
+                write!(f, "sacrifice creatures with total power {}", n(p))
+            }
             Cost::Sacrifice { count, .. } => write!(f, "sacrifice {}", n(count)),
             Cost::Discard { count, random, .. } => {
                 write!(f, "discard {}{}", n(count), if *random { " at random" } else { "" })
             }
             Cost::DiscardHand => write!(f, "discard your hand"),
+            Cost::RevealHand => write!(f, "reveal your hand"),
+            Cost::ThisToBottom => write!(f, "put it on the bottom of your library"),
+            Cost::Behold { count, exile, .. } => {
+                write!(f, "behold {}{}", n(count), if *exile { " and exile it" } else { "" })
+            }
+            Cost::Put {
+                count,
+                from,
+                to,
+                bottom,
+                ..
+            } => {
+                let place = if *bottom {
+                    "the bottom of the library"
+                } else {
+                    &format!("{to:?}")
+                };
+                write!(f, "put {} from {from:?} into {place}", n(count))
+            }
             Cost::RevealThis => write!(f, "reveal it"),
             Cost::PromiseOpponent => write!(f, "promise it to an opponent"),
             Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
@@ -797,6 +819,8 @@ impl std::fmt::Display for Cost {
                 write!(f, "exile cards with total mana value {} from {from:?}", n(v))
             }
             Cost::Exile { count, from, .. } => write!(f, "exile {} from {from:?}", n(count)),
+            Cost::UntapOthers { count, .. } => write!(f, "untap {}", n(count)),
+            Cost::Unattach { count, .. } => write!(f, "unattach {}", n(count)),
             Cost::Return { count, .. } => write!(f, "return {} to hand", n(count)),
             Cost::TapOthers { power: Some(p), .. } => write!(f, "tap creatures with total power {}", n(p)),
             Cost::TapOthers { count, .. } => write!(f, "tap {}", n(count)),
@@ -813,6 +837,7 @@ impl std::fmt::Display for Cost {
             Cost::Named(word) => write!(f, "{word}"),
             Cost::Waterbend(m) => write!(f, "waterbend {m}"),
             Cost::NonzeroX => write!(f, "X is not 0"),
+            Cost::ManaXTimes(m) => write!(f, "{m} any number of times"),
             Cost::LessForIt(Value::ManaValueOf(_)) => write!(f, "its mana value less to pay"),
             Cost::LessForIt(Value::PowerOf(_)) => write!(f, "its power less to pay"),
             Cost::LessForIt(_) => write!(f, "less to pay for it"),

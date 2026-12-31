@@ -279,6 +279,7 @@ fn value_reads(v: &Value) -> u8 {
         Value::VotesFor(s)
         | Value::CommandZoneCasts(s)
         | Value::ManaSpentOn(s)
+        | Value::XOf(s)
         | Value::SpentOf { on: Some(s), .. } => sel_reads(s),
         Value::UnlockedDoors(f) => filter_reads(f),
         Value::Party(s) => about::TYPES | about::CONTROL | sel_reads(s),
@@ -336,6 +337,7 @@ fn condition_reads(c: &Condition) -> u8 {
         | Condition::Paid(_)
         | Condition::CastAs(_)
         | Condition::WasCast
+        | Condition::CastOffTime
         | Condition::Chose(_)
         | Condition::AsCast(_)
         | Condition::CastFrom(_) => 0,

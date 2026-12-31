@@ -6,7 +6,7 @@ import effects as fx
 import statics
 from conditions import condition
 from effects import objects, on_battlefield, one
-from phrases import KIND, N, Ctx, count, counter_kind, fail, known, times, value
+from phrases import KIND, N, Ctx, count, counter_kind, fail, known, player, times, value
 from words import all_of, exact_noun, number
 
 HOW_MANY = r"(" + N + r"|x|that many|another)(?: additional)?"
@@ -25,6 +25,10 @@ def subject(t, c):
 
 @fx.rule(r"(.+?) (?:doesn't|don't) untap during (?:its controller's|their controllers?'s?|their|your|that player's) next untap steps?")
 def r_stays_tapped(m, c, p):
+    # "Lands you control": also those that come later.
+    whose = re.fullmatch(r"(?!each |those )(?:all )?(.+?) (you|target player|target opponent|that player) controls?", m[1], re.I)
+    if whose:
+        return [{"keep_tapped": {"who": player(whose[2].lower(), c), "what": exact_noun(whose[1].lower(), c=c)}}]
     return [{"stays_tapped": on_battlefield(subject(m[1], c), c, m[0])}]
 
 
