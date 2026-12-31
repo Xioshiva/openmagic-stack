@@ -42,8 +42,8 @@ fn begin(more: Vec<Json>, deck: &[(&str, u32)], side: [&[(&str, u32)]; 2], seed:
     let names = |all: &[(&str, u32)]| all.iter().map(|(n, c)| (n.to_string(), *c)).collect();
     let seats = side.map(|side| SeatCards {
         deck: names(deck),
-        commanders: vec![],
         sideboard: names(side),
+        ..SeatCards::default()
     });
     let config = GameConfig {
         first_player: Some(A),

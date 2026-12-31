@@ -150,7 +150,7 @@ def e_enters_from(m):
     e, a = moved(m[1], {"from": INTO[m[2]], "to": "battlefield"}, "elsewhere")
     if m[2].startswith("your"):  # A card is put from the graveyard or hand of its owner.
         w = e["when"]["moves"]
-        w["what"] = also(w["what"], {"owner": "you"}) if w["what"] != "this" else "this"
+        w["what"] = also(w["what"], {"owner": "you"})
     return e, a
 
 

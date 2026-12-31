@@ -16,6 +16,8 @@ pub(crate) struct Rolled {
     pub player: PlayerId,
     dice: Vec<u32>,
     results: Vec<RollResult>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    visit: bool,
     ctx: EffectCtx,
 }
 
@@ -96,6 +98,7 @@ impl Game {
                     sides,
                     natural,
                     result: *r,
+                    visit: dice.visit,
                 });
             }
             all.push((player, rolls));
@@ -106,6 +109,7 @@ impl Game {
                 player,
                 dice: dice_,
                 results: dice.results.clone(),
+                visit: dice.visit,
                 ctx: ctx.about(who, player),
             };
             if dice.choose && rolled.dice.len() > 1 {
@@ -145,6 +149,9 @@ impl Game {
                 ..r.ctx.clone()
             };
             self.run_apart(ctx, r.player, rows.collect());
+        }
+        for n in r.dice.iter().filter(|_| r.visit) {
+            self.visit(r.player, *n);
         }
     }
 
@@ -213,6 +220,7 @@ impl Game {
             player,
             kind: kind.into(),
             count,
+            by,
         });
     }
 
@@ -243,11 +251,22 @@ pub(crate) struct Proliferating {
     pub player: PlayerId,
     from: Vec<Target>,
     picked: Vec<Target>,
+    /// How many more times, and who got counters so far.
+    #[serde(default)]
+    again: u32,
+    #[serde(default)]
+    before: Vec<Target>,
 }
 
 impl Game {
     /// Rule 701.34.
     pub(crate) fn begin_to_proliferate(&mut self, player: PlayerId) {
+        let twice = self.look().rules_of(player);
+        let twice = twice.filter(|r| r.rule == PlayerRule::ProliferatesTwice).count() as u32;
+        self.proliferate_again(player, 2u32.saturating_pow(twice) - 1, vec![]);
+    }
+
+    fn proliferate_again(&mut self, player: PlayerId, again: u32, before: Vec<Target>) {
         let players = self
             .apnap()
             .into_iter()
@@ -265,6 +284,8 @@ impl Game {
                 player,
                 from,
                 picked: vec![],
+                again,
+                before,
             },
             None,
         );
@@ -296,5 +317,12 @@ impl Game {
             }
         }
         self.emit(Event::Proliferated { player: p.player });
+        let mut all = p.before;
+        let new = p.picked.into_iter().filter(|t| !all.contains(t)).collect::<Vec<_>>();
+        all.extend(new);
+        match p.again {
+            0 => self.set_last(all),
+            n => self.proliferate_again(p.player, n - 1, all),
+        }
     }
 }

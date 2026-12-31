@@ -10,7 +10,7 @@ use crate::doors::copied_rooms;
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
-use crate::layers::{fixed_numbers, is_defining, subtypes_last};
+use crate::layers::{added, fixed_numbers, is_defining, subtypes_last};
 use crate::targets::TargetSet;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,9 @@ pub struct Copied {
     /// have the other face (rule 707.8a).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub one_face: bool,
+    /// The numbers that are lit up on an Attraction.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lights: Vec<u8>,
     /// For flip cards: what it is once it is flipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) flipped: Option<Arc<Copied>>,
@@ -40,7 +43,8 @@ pub struct Copied {
 
 impl PartialEq for Copied {
     fn eq(&self, o: &Self) -> bool {
-        self.card == o.card && self.except == o.except && self.one_face == o.one_face
+        let same = self.card == o.card && self.except == o.except;
+        same && self.one_face == o.one_face && self.lights == o.lights
     }
 }
 
@@ -50,6 +54,7 @@ impl Copied {
             card,
             except,
             one_face: false,
+            lights: vec![],
             flipped: None,
             rooms: vec![],
             base: OnceLock::new(),
@@ -138,6 +143,7 @@ impl Game {
             },
             _ => Copied {
                 one_face: one_face && token,
+                lights: o.lights().to_vec(),
                 ..Copied::new(card, all)
             },
         }))
@@ -151,7 +157,11 @@ impl Game {
         let gives: Vec<Modification> = gives.map(|m| m.into_owned()).collect();
         let fix = |v: &Value| Value::N(look.value(v, ctx));
         let settle = |m| match m {
-            Modification::AddPt(p, t) => Some(Modification::AddPt(fix(&p), fix(&t))),
+            Modification::AddPt(p, t) => {
+                let is = |c: &Condition| look.condition(c, ctx);
+                let fix = |v: &Value| Value::N(added(v, &|v| look.value(v, ctx), &is));
+                Some(Modification::AddPt(fix(&p), fix(&t)))
+            }
             Modification::SetPt(p, t) => Some(Modification::SetPt(p.as_ref().map(fix), t.as_ref().map(fix))),
             Modification::ThisAbility => ctx.ability.clone().map(Modification::AddAbility),
             Modification::LoseThisAbility => ctx.ability.clone().map(Modification::LoseAbility),
@@ -464,6 +474,7 @@ impl Game {
                 // It was not cast: from nowhere, and nothing was true "as you cast
                 // this spell".
                 c.from = None;
+                c.off_time = false;
                 c.as_cast.clear();
             };
             o.cast = old.cast;

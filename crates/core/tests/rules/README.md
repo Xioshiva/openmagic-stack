@@ -119,6 +119,10 @@ Some files mix two or more rules on purpose:
 - `chosen_names.rs`: the name of one half of a card, of a face-down spell, and abilities of cards with a chosen name
 - `piles.rs`: two piles with nothing in them, with copies, controlled players and everything at once
 - `not_made_to.rs`: what an opponent can't make somebody do, and what can't be sacrificed, with keywords and costs
+- `fittings_more.rs`: reconfigure, teamwork and dilemmas with phasing, animated Equipment, copies and other players
+- `odd_costs_more.rs`: beholding, processing, unattaching and other rare costs with commanders, copies, stun counters and
+  face-down creatures, and spells that ask when they were cast
+- `outside_more.rs`: cards from outside the game with several faces, copied wishes, replaced draws and exile
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

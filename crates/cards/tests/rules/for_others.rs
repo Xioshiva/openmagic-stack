@@ -223,8 +223,8 @@ fn companions() {
         let list = |all: Vec<(&str, u32)>| all.into_iter().map(|(n, c)| (n.to_string(), c)).collect();
         let seat = |side: &[&str]| SeatCards {
             deck: list(deck.to_vec()),
-            commanders: vec![],
             sideboard: list(side.iter().map(|n| (*n, 1)).collect()),
+            ..SeatCards::default()
         };
         let config = GameConfig {
             first_player: Some(A),

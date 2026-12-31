@@ -87,9 +87,10 @@ impl Symbols {
                     self.0.extend(own.flatten());
                 }
             }
-            Ability::AttackCost { cost, .. } => self.mana(cost),
+            Ability::AttackCost(a) => self.costs(&a.toll.cost),
             Ability::EntersAsCopy(c) => self.modifications(&c.except),
             Ability::AsTurnedFaceUp(effects)
+            | Ability::AsTransforms(effects)
             | Ability::AsEnters(effects)
             | Ability::AsAttacks(effects)
             | Ability::AsDrawn { effects, .. }
@@ -107,6 +108,8 @@ impl Symbols {
             match r {
                 PlayerRule::InsteadOfDraw(i) => self.effects(&i.effects),
                 PlayerRule::ChangeCost(c) => self.cost_change(c),
+                PlayerRule::AttackCost(a) => self.costs(&a.toll.cost),
+                PlayerRule::BlockCost(t) => self.costs(&t.cost),
                 PlayerRule::SpellsGain { gives, .. } => self.modifications(gives),
                 PlayerRule::MayPlay(m) => {
                     m.cost.iter().chain(&m.plus).for_each(|c| self.costs(c));
@@ -122,6 +125,9 @@ impl Symbols {
             match m {
                 Modification::AddKeyword(k) => self.keyword(k),
                 Modification::AddAbility(a) => self.ability(a),
+                Modification::Combat(CombatRule::AttackCost(t) | CombatRule::BlockCost { toll: t, .. }) => {
+                    self.costs(&t.cost)
+                }
                 _ => {}
             }
         }

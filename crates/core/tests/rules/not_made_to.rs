@@ -234,7 +234,6 @@ fn rules_of_the_game() {
 /// "{T}, Sacrifice this: Add {G}" can't be used if it can't be sacrificed, and
 /// nothing counts on that mana.
 #[test]
-#[ignore = "engine: that mana still counts for what can be cast"]
 fn a_treasure_that_stays() {
     let chest = card(
         "Chest",

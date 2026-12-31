@@ -14,6 +14,7 @@ cargo test -p rules-cards --features magic
 `cards.json` is a JSON list of card objects with Scryfall's field names. It is not
 part of this repository, because the card texts belong to Wizards of the Coast.
 Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
+Attractions need every print: `attraction_versions` of a card is the list of all its `attraction_lights`.
 
 - **A card is written only if every sentence was understood.** Everything else goes to `failed.json`
   with the part that was not understood. Never make a rule here that skips words.
@@ -23,6 +24,9 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 - `missing.py` ranks what is missing by the number of cards it blocks.
 - The descriptions in the pack come from the definitions (`describe.py`), never from the printed text.
 
+- **Cards by hand**: what only one card says stands in `hand_cards.py`, line by line under the name of the card. The key is a
+  checksum of the printed line (`by_hand.key`), so nothing is used for other words than it was written for. Short parts can
+  be left in words, which are converted as usual.
 - Cards with two faces keep the name of each face, as Scryfall gives it. Split cards also have the
   full name, "Fire // Ice".
 
@@ -92,5 +96,17 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `casting.py` | "you may play that card this turn", "you may cast a spell from among them without paying its mana cost" |
 | `permissions.py` | "you may cast creature spells from the top of your library", "you may pay {0} rather than pay the mana cost" |
 | `hidden.py` | "exile the top card of your library face down", "you may look at that card", "put the exiled card into your hand" |
+| `attractions.py` | "open an Attraction", "visit", prizes, and dice until which something lasts |
+| `tolls.py` | what it costs to attack and to block, and how many creatures can |
+| `turns.py` | extra turns and combat phases, and what is different during them |
+| `defending.py` | "defending player" and "attacking player" where no trigger says who that is |
+| `battles.py`, `bands.py`, `rooms.py` | Battles, banding and attackers that become blocked, Rooms with their doors |
+| `drawing.py` | "if you would draw a card, ... instead", "as you draw it" |
+| `given.py`, `later.py` | what something gives to cards in the hand, graveyard or exile; suspend, foretell and plot |
+| `decks.py`, `outside.py` | companions, cards from outside the game |
+| `either.py`, `shown.py` | "put a counter on it or remove one from it", cards that somebody looks at or shows |
+| `payments.py` | costs that are rarer than those in `costs.py` |
+| `rare.py`, `odds.py`, `staples.py` | words of a single set, small groups that fit nowhere else, and cards that are played a lot |
+| `by_hand.py`, `hand_cards.py` | lines that are written by hand |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |

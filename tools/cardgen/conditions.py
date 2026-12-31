@@ -51,7 +51,11 @@ def condition(t, c):
         if not m:
             continue
         try:
-            return f(m, c)
+            found = f(m, c)
+            kinds = re.findall(r'"kind": "([^"]+)"', json.dumps(found))
+            if len(kinds) == 1:
+                c.lately = kinds[0]
+            return found
         except Unsupported as e:
             why = why or e
             c.targets[:] = saved[0]

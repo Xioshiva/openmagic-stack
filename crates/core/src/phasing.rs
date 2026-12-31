@@ -1,7 +1,7 @@
 //! Phasing (rule 702.26). A phased-out permanent keeps its id and everything
 //! about it, but it is not among the objects of the game until it is back.
 
-use crate::card::{Filter, Modification, PhaseOut, PlayerRule, Restriction};
+use crate::card::{Filter, Modification, PhaseOut, PlayerRule, Restriction, Trigger};
 use crate::chars::{Characteristics, Look};
 use crate::effects::EffectCtx;
 use crate::event::Event;
@@ -24,6 +24,9 @@ pub(crate) struct Phased {
     /// It stays away until this leaves the battlefield, and not longer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     until: Option<ObjectId>,
+    /// It stays away until this happens, for an effect of this player and source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) until_event: Option<(Box<Trigger>, PlayerId, ObjectId)>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     tapped: bool,
     /// Nothing keeps it away any more: what it waited for is gone, or the turn
@@ -102,6 +105,7 @@ impl Game {
                 chars: lki.chars.clone(),
                 with: *with,
                 until,
+                until_event: None,
                 tapped,
                 free: false,
             });
@@ -172,7 +176,8 @@ impl Game {
         let out: Vec<ObjectId> = out.collect();
         let lost = |p: PlayerId| self.player(p).lost;
         let back = self.phased.iter().filter(|x| {
-            let turn = x.until.is_none() && (x.under == p || x.free && lost(x.under));
+            let waits = x.until.is_some() || x.until_event.is_some();
+            let turn = !waits && (x.under == p || x.free && lost(x.under));
             x.with.is_none() && turn && !self.kept_out(x)
         });
         let back = back.map(|x| x.object.id).collect();
@@ -186,6 +191,13 @@ impl Game {
             if x.until == Some(by) {
                 (x.until, x.free) = (None, true);
             }
+        }
+    }
+
+    /// The same for those that wait for something to happen.
+    pub(crate) fn event_frees(&mut self, over: &[ObjectId]) {
+        for x in self.phased.iter_mut().filter(|x| over.contains(&x.object.id)) {
+            (x.until_event, x.free) = (None, true);
         }
     }
 
@@ -229,6 +241,11 @@ impl Game {
             None => vec![],
         };
         let out = self.phase_out(&ids, how.until_this_leaves.then_some(ctx.source), how.tapped);
+        if let Some(t) = &how.until {
+            for x in self.phased.iter_mut().filter(|x| out.contains(&x.object.id)) {
+                x.until_event = Some((t.clone(), ctx.controller, ctx.source));
+            }
+        }
         self.phase_in(back);
         self.set_last(out.into_iter().map(Target::Object).collect());
     }

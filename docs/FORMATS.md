@@ -28,6 +28,9 @@ Cards that say so can be there in greater numbers than `max_copies`.
 
 `"conspiracies": true` allows conspiracies in the sideboard, where they don't count for its size.
 
+An Attraction deck (`attractions`) needs at least `min_attractions` cards. In formats with
+`max_copies`, all of them must have different names.
+
 Built in: `sixty_card` (at least 60 cards, sideboard up to 15, up to four copies),
 `commander` (two to six players, 100 cards with the commander, one copy of each, 40
 life), `limited` (at least 40 cards, with everything else in the sideboard, as after a
@@ -42,6 +45,9 @@ draft) and `open` (any known cards, for tests).
 Sideboard
 2 Ember Bolt
 ```
+
+The other sections are `Commander`, `Companion` and `Attractions`; an Attraction can say which numbers are lit up, as in
+`1 Name (2, 6)`.
 
 A commander stands before the other cards:
 

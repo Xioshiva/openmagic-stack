@@ -151,3 +151,108 @@ fn attached_to_a_protected_creature() {
         assert_eq!((t.lives("Wings"), t.in_graveyard(A, "Wings")), (there, !there));
     }
 }
+
+fn mountain() -> Json {
+    card("Mountain", json!({"types": ["land"], "subtypes": ["Mountain"]}))
+}
+fn worth_x() -> Json {
+    json!({"all": [{"type": "creature"}, {"mana_value_at_most": "x"}, {"mana_value_at_least": "x"}]})
+}
+fn numbers(t: &Table) -> Vec<u32> {
+    let number = |c: &Choice| match c {
+        Choice::Number(n) => *n,
+        c => panic!("{c:?}"),
+    };
+    t.options().iter().map(number).collect()
+}
+
+/// Rules 601.2b-c: X is announced before the targets, so "target creature with mana value
+/// X" can be cast as soon as some X that can be paid for has a target.
+#[test]
+fn x_that_only_the_target_needs() {
+    let trap = with(
+        spell(
+            "Trap",
+            json!([{"what": {"permanent": worth_x()}}]),
+            json!([{"destroy": {"target": 0}}]),
+        ),
+        json!({"cost": "{X}{R}"}),
+    );
+    // Four mana are enough for the creatures that cost {1}, {2} and {3}, but not for {4}.
+    let four = ["Mountain"; 4];
+    let start = |lands: &[&str], other: &[&str]| {
+        let mut t = table(vec![trap.clone(), mountain()])
+            .field(A, lands)
+            .field(B, other)
+            .hand(A, &["Trap"])
+            .start();
+        t.give_priority(A);
+        t
+    };
+    let mut t = start(&four, &["Ash", "Cedar", "Date"]);
+    let id = t.in_hand(A, "Trap");
+    t.submit(Choice::Cast(id));
+    assert_eq!((t.asked().as_str(), numbers(&t)), ("choose_x", vec![1, 3]));
+    t.submit(Choice::Number(3));
+    assert_eq!(names(&t), ["Cedar"]);
+    for (lands, other, yes) in [
+        (4, "Cedar", true),
+        (3, "Cedar", false),
+        (4, "Date", false),
+        (2, "Ash", true),
+    ] {
+        let t = start(&four[..lands], &[other]);
+        let id = t.in_hand(A, "Trap");
+        assert_eq!(t.options().contains(&Choice::Cast(id)), yes, "{lands} {other}");
+    }
+}
+
+/// The same for a mode, for an ability, and if a cost asks for X too.
+#[test]
+fn x_for_targets_and_costs() {
+    let pick = with(
+        card(
+            "Pick",
+            json!({"types": ["instant"], "spell": {"choose": 1, "modes": [
+            {"effects": [{"destroy": {"target": 0}}], "targets": [{"what": {"permanent": worth_x()}}]},
+            {"effects": [{"gain_life": {"amount": "x"}}]}]}}),
+        ),
+        json!({"cost": "{X}{R}"}),
+    );
+    let forge = card(
+        "Forge",
+        json!({"types": ["artifact"], "abilities": [{"activated": {
+            "cost": ["tap", {"sacrifice": {"what": worth_x()}}],
+            "do": {"effects": [{"destroy": {"target": 0}}], "targets": [{"what": {"permanent": {
+                "all": [{"type": "creature"}, {"controller": "opponent"},
+                    {"mana_value_at_most": {"plus": ["x", 1]}}, {"mana_value_at_least": {"plus": ["x", 1]}}]}}}]}}}]}),
+    );
+    let all = || table(vec![pick.clone(), forge.clone(), mountain()]).hand(A, &["Pick"]);
+    // The first mode needs three mana here.
+    for (lands, modes) in [(3, 2), (2, 1)] {
+        let mut t = all().field(A, &["Mountain"; 3][..lands]).field(B, &["Birch"]).start();
+        t.give_priority(A);
+        let id = t.in_hand(A, "Pick");
+        t.submit(Choice::Cast(id));
+        assert_eq!(t.options().len(), modes);
+        if modes == 2 {
+            assert_eq!(t.asked(), "choose_mode");
+            t.submit(Choice::Mode(0));
+            assert_eq!(numbers(&t), [2]);
+        }
+    }
+    // {2} for {3}, but nothing for {1} or {4}.
+    let mut t = all()
+        .field(A, &["Forge", "Birch"])
+        .field(B, &["Ash", "Cedar", "Date"])
+        .start();
+    t.give_priority(A);
+    let use_it = t.activations("Forge")[0].clone();
+    t.submit(use_it);
+    assert_eq!(numbers(&t), [2]);
+    t.submit(Choice::Number(2));
+    assert_eq!(names(&t), ["Cedar"]);
+    let mut t = all().field(A, &["Forge", "Birch"]).field(B, &["Ash", "Date"]).start();
+    t.give_priority(A);
+    assert!(t.activations("Forge").is_empty());
+}

@@ -20,12 +20,15 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   as though it were of another colour or type (609.4b)
 - Resolving, illegal targets, last known information (608)
 - Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510),
-  costs to attack (508.1d), goad (701.15), creatures that must or can't attack or block, with as many requirements
+  anything that attacking or blocking can cost (508.1h, 509.1d), limits on how many creatures attack or block, goad (701.15), creatures that must or can't attack or block, with as many requirements
   obeyed as possible (508.1c, 508.1d, 509.1b, 509.1c), creatures that enter attacking (508.4) or blocking (509.4), attackers that
   become blocked by an effect (509.3c), banding and "bands with other" (702.22), blocking several attackers (509.1, 510.1d)
 - Casting for free or from exile, casting while something else resolves (107.3b, 118.6a, 608.2g), and rules that let
   players cast from the graveyard, the top of the library or exile, or for another cost (118.9, 601.3)
 - Things given up that make a spell cheaper: emerge (702.119) and harmonize (702.180)
+- Life instead of mana of a colour (107.4f), "spend only black mana on X", compleated (702.150)
+- Creatures that leave combat (506.4), and several fights at the same time (701.14)
+- What happens as an extra turn or an extra combat phase begins (500.7, 500.8)
 - Controlling another player for a turn, for a combat phase or while they search (724), with everything that they can see
 - Ending the turn (725.1) or the combat phase (725.2), detain (701.35), provoke (702.39), and effects that last until a player pays
 - Splice onto other spells (702.47), cipher (702.99), umbra armor (702.89) with a choice of what
@@ -43,6 +46,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1)
 - More tokens, counters or life than an effect says (614)
 - Exile or the library instead of the graveyard, for permanents, spells and cards from anywhere (614.6)
+- Excess damage that is dealt to somebody else (120.10), permanents that can't be sacrificed (701.21)
 - Permanents that don't untap once or ever, that may stay tapped, or that untap in every untap step (502.3)
 - Commander (903): command zone, extra cost, colour identity, commander damage, going back to the command zone
 - More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
@@ -70,6 +74,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   explore, learn, populate, recruit and [others](KEYWORDS.md)
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)
 - Conspiracies (103.2e, 315, 905.4) with hidden and double agenda (702.106). The draft itself (905.1) is not part of the engine
+- Attractions and their deck (701.51, 701.52, 702.159, 718)
 - Spells that come back every turn: epic (702.50) and paradigm (702.192)
 - Assist (702.132), see below
 - Reconfigure (702.151) and other ways to take Equipment off (701.3d), teamwork (702.194), behold (701.4), cards that go from

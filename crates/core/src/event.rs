@@ -217,6 +217,8 @@ pub enum Event {
         player: PlayerId,
         kind: String,
         count: u32,
+        /// Who put them there.
+        by: PlayerId,
     },
     PlayerLostCounters {
         player: PlayerId,
@@ -272,6 +274,9 @@ pub enum Event {
         sides: u32,
         natural: u32,
         result: u32,
+        /// The player rolls to visit their Attractions.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        visit: bool,
     },
     CountersAdded {
         object: ObjectId,

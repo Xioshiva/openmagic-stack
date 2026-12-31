@@ -156,6 +156,9 @@ def with_more(t, c, conv):
     return re.sub(r"^,? ?(?:and )?", "", t), out
 
 
+HALVED = re.compile(r"(their|its) power is half that creature's power and \1 toughness is half that creature's toughness", re.I)
+
+
 def except_(t, c, conv):
     """ "it's a Zombie in addition to its other types and it has haste" """
     import effects as fx
@@ -171,6 +174,11 @@ def except_(t, c, conv):
         w = re.sub(r"\bthose creatures aren't\b", "they aren't", w)
         words_[i] = re.sub(r"(?<=\d)(,? and) has ", r"\1 it has ", w)
     t = "".join(words_)
+    m = HALVED.fullmatch(t)
+    if m:
+        # "Except their power is half that creature's power and their toughness is half that creature's toughness"
+        from theirs import half
+        return [{"set_pt": [half({stat + "_of": "that"}, c.rounding or "down", c) for stat in ("power", "toughness")]}]
     for part in re.split(r",? and (?=its? |it's|they're|they have|the token)|, (?=it|the)", t):
         part = part.strip()
         if re.fullmatch(r"(?:it has|they have) this ability", part, re.I):
@@ -229,9 +237,9 @@ def way(d, name, cost, cond=None, **more):
     keywords.way(d, name, cost, **more)
 
 
-@rule(r"(?:if (.+?), )?you may (.+?) rather than pay ~'s mana cost")
+@rule(r"(?:if (.+?), )?you may (.+?) rather than pay ~'s mana cost(?: if (.+))?")
 def i_instead(conv, m, d, c):
-    cond = condition(m[1], c) if m[1] else None
+    cond = condition(m[1] or m[3], c) if m[1] or m[3] else None
     way(d, "other cost", costs.cost(m[2], c), cond)
 
 

@@ -13,7 +13,7 @@ use crate::game::Game;
 use crate::types::*;
 use std::collections::BTreeMap;
 
-fn duty_ctx(d: &CombatDuty) -> EffectCtx {
+pub(crate) fn duty_ctx(d: &CombatDuty) -> EffectCtx {
     EffectCtx::new(d.source, d.you)
 }
 
@@ -219,6 +219,11 @@ impl Game {
                 company: vec![],
             };
             bound |= g.must > 0;
+            // Nobody has to pay for a block (rule 509.1c).
+            let pays = |a: &&&Attacker| !self.block_due(id, &[a.id]).is_free();
+            if !can.is_empty() && attackers.iter().filter(|a| can.contains(&a.id)).all(|a| pays(&a)) {
+                g.must = 0;
+            }
             for (k, a) in attackers.iter().enumerate() {
                 let blocks = |d: &&CombatDuty| match &d.rule {
                     CombatRule::MustBlock(s) => self.look().has_object(s, a.id, &duty_ctx(d)),
@@ -228,7 +233,10 @@ impl Game {
                     CombatRule::Lures(f) => self.look().matches(id, f, duty_ctx(d).pov()),
                     _ => false,
                 };
-                let n = c.combat.iter().filter(blocks).count() + self.duties(a.id).filter(lured).count();
+                let n = match !g.now[k] && pays(&a) {
+                    true => 0,
+                    false => c.combat.iter().filter(blocks).count() + self.duties(a.id).filter(lured).count(),
+                };
                 if can.contains(&a.id) || g.now[k] {
                     bound |= n > 0;
                     g.can[k] = Some(n as u32);
@@ -250,7 +258,8 @@ impl Game {
             let musts = self.duties(a.id).filter_map(|d| match &d.rule {
                 CombatRule::MustBeBlocked(f) => {
                     let ctx = duty_ctx(d);
-                    let fits = |o: &ObjectId| self.look().matches(*o, f, ctx.pov());
+                    let free = |o: &ObjectId| a.blockers.contains(o) || self.block_due(*o, &[a.id]).is_free();
+                    let fits = |o: &ObjectId| self.look().matches(*o, f, ctx.pov()) && free(o);
                     Some(ids.iter().map(fits).collect())
                 }
                 _ => None,

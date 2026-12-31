@@ -10,6 +10,7 @@ use crate::event::Event;
 use crate::game::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 /// How a card came to be face down. That decides what it looks like and how it
@@ -205,24 +206,30 @@ impl Game {
         let face = self.objects[&id].true_face();
         self.dirty = true;
         self.refresh();
-        let mut first = vec![];
-        for a in &self.cache[&id].abilities {
-            if let Ability::AsTurnedFaceUp(effects) = &**a {
-                first.extend(effects.clone());
-            }
-        }
-        let turned = Event::TurnedFaceUp { object: id, card: face };
-        if first.is_empty() {
-            self.emit(turned);
-            return;
-        }
-        // Whatever it becomes now can trigger (rule 708.11).
-        self.agenda.push(Task::Emit(turned));
         let ctx = EffectCtx {
             x,
             ..EffectCtx::new(id, controller)
         };
-        let queue = first.into();
+        let first = |a: &Ability| match a {
+            Ability::AsTurnedFaceUp(effects) => effects.clone(),
+            _ => vec![],
+        };
+        self.emit_after(Event::TurnedFaceUp { object: id, card: face }, ctx, first);
+    }
+
+    /// Tells everybody about this event once these effects of the permanent
+    /// have happened: whatever it becomes by them can trigger (rule 708.11).
+    pub(crate) fn emit_after(&mut self, ev: Event, ctx: EffectCtx, first: impl Fn(&Ability) -> Vec<Effect>) {
+        let queue: VecDeque<Effect> = self.cache[&ctx.source]
+            .abilities
+            .iter()
+            .flat_map(|a| first(a))
+            .collect();
+        if queue.is_empty() {
+            self.emit(ev);
+            return;
+        }
+        self.agenda.push(Task::Emit(ev));
         self.agenda.push(Task::Effects { ctx, queue });
     }
 

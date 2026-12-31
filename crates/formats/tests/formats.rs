@@ -397,6 +397,46 @@ fn a_companion_next_to_a_commander_deck() {
     assert_eq!(f.config().min_deck, 100);
 }
 
+/// Attractions have a deck of their own (rule 718.2).
+#[test]
+fn attraction_decks() {
+    let ride = |i: u32| {
+        serde_json::json!({"name": format!("Ride {i}"), "types": ["artifact"], "subtypes": ["Attraction"],
+            "colors": [], "lights": [[2, 6], [3, 6]]})
+    };
+    let mut db = CardDb::new();
+    let forest =
+        serde_json::json!({"name": "Forest", "types": ["land"], "supertypes": ["basic"], "subtypes": ["Forest"]});
+    for card in (0..10).map(ride).chain([forest]) {
+        db.add(serde_json::from_value(card).unwrap()).unwrap();
+    }
+    let rides = |n: u32| (0..n).map(|i| format!("1 Ride {i}\n")).collect::<String>();
+    let wrong = |f: DeckRules, main: &str, attractions: &str| {
+        let list = format!("{main}\nAttractions\n{attractions}");
+        f.check(&list.parse().unwrap(), &db).len()
+    };
+    let sixty = DeckRules::sixty_card;
+    assert_eq!(wrong(sixty(), "60 Forest", ""), 0);
+    assert_eq!(wrong(sixty(), "60 Forest", &rides(10)), 0);
+    assert_eq!(wrong(sixty(), "60 Forest", &rides(9)), 1, "too few");
+    assert_eq!(
+        wrong(sixty(), "60 Forest", &(rides(10) + "1 Ride 3 (2, 6)")),
+        1,
+        "twice"
+    );
+    assert_eq!(wrong(sixty(), "60 Forest\n1 Ride 0", &rides(10)), 1, "in the deck");
+    assert_eq!(wrong(DeckRules::limited(), "40 Forest", "3 Ride 0 (3, 6)"), 0);
+    assert_eq!(
+        wrong(DeckRules::limited(), "40 Forest", "3 Ride 0 (4, 6)"),
+        1,
+        "no such version"
+    );
+    assert_eq!(wrong(DeckRules::limited(), "40 Forest", "3 Forest"), 1);
+    let deck: Deck = "1 Forest\n\nAttractions\n2 Ride 0 (2, 6)\n".parse().unwrap();
+    assert_eq!(deck.attractions, [("Ride 0 (2, 6)".to_string(), 2)]);
+    assert_eq!(deck.to_string().parse::<Deck>().unwrap(), deck);
+}
+
 /// Conspiracies are for limited play and stay out of the deck (rule 315).
 #[test]
 fn conspiracies() {

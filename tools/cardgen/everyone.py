@@ -19,7 +19,7 @@ NONE = "none"
 def r_join_forces(m, c, p):
     c.they, c.group = None, True
     c.added = m[1].lower()
-    return [{"pay": {"who": "each_player", "cost": [{"mana": "{X}"} if c.added == "mana" else {"pay_life": "x"}], "then": [{"add_up": "x"}]}}]
+    return [{"pay": {"who": {"starting_with": "you"}, "cost": [{"mana": "{X}"} if c.added == "mana" else {"pay_life": "x"}], "then": [{"add_up": "x"}]}}]
 
 
 @phrases.NUMBERS.append

@@ -358,7 +358,7 @@ def anchors(conv, t, d, kind):
 
 def only_if(a, cond, whole):
     name, e = next(iter(a.items()))
-    if name not in ("static", "triggered", "activated", "change_cost"):
+    if name not in ("static", "triggered", "activated", "change_cost", "triggers_again", "rules_for"):
         fail("choice", whole)
     e = {**e, "if": {"all": [cond, e["if"]]} if "if" in e else cond}
     order = [k for k in e if k != "do"] + ["do"] * ("do" in e)

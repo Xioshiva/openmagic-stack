@@ -7,9 +7,8 @@ use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
-use crate::mana::ManaCost;
-use crate::payment::{Bill, Purpose, Reserved};
 use crate::requirements::{Ready, Wall};
+use crate::tolls::Due;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -156,26 +155,27 @@ impl Game {
         out
     }
 
-    /// What this player has to pay if these creatures attack (rule 508.1h).
-    fn attack_cost(&self, attacks: impl Iterator<Item = Target>) -> ManaCost {
-        let mut costs = vec![];
-        for (_, c) in self.acting() {
-            costs.extend(c.abilities.iter().filter_map(|a| match &**a {
-                Ability::AttackCost { cost, planeswalkers } => Some((c.controller, cost, *planeswalkers)),
-                _ => None,
-            }));
-        }
-        let mut total = ManaCost::default();
-        for t in attacks {
-            let defending = self.defending_player(t);
-            for (p, cost, planeswalkers) in &costs {
-                let near = *planeswalkers && self.look().is_player_or_walker(t);
-                if defending == Some(*p) && (near || t.player().is_some()) {
-                    total = total.plus(cost);
+    /// What has to be paid for all these attackers.
+    fn all_attack_due(&self, attackers: &[Attacker]) -> Due {
+        let one = |a: &Attacker| self.attack_due(a.id, a.defender);
+        attackers.iter().map(one).fold(Due::default(), Due::and)
+    }
+
+    /// What this player has to pay for all these blocks.
+    fn all_block_due(&self, p: PlayerId, attackers: &[&Attacker]) -> Due {
+        let mut each: Vec<(ObjectId, Vec<ObjectId>)> = vec![];
+        for a in attackers {
+            for b in &a.blockers {
+                match each.iter_mut().find(|x| x.0 == *b) {
+                    Some(x) => x.1.push(a.id),
+                    None => each.push((*b, vec![a.id])),
                 }
             }
         }
-        total
+        let mine = each
+            .iter()
+            .filter(|(b, _)| self.cache.get(b).is_some_and(|c| c.controller == p));
+        mine.map(|(b, a)| self.block_due(*b, a)).fold(Due::default(), Due::and)
     }
 
     pub(crate) fn declare_attackers(&mut self, answer: Option<Choice>) {
@@ -199,32 +199,19 @@ impl Game {
             // Attackers are tapped before anything is paid.
             let taps = |id: &ObjectId| !self.cache[id].has(&Keyword::Vigilance);
             let busy: Vec<ObjectId> = declared.iter().copied().filter(taps).collect();
-            let defenders: Vec<(Target, ManaCost, bool)> = self
-                .defenders()
-                .into_iter()
-                .map(|d| {
-                    let all = attackers.iter().map(|a| a.defender).chain([d]);
-                    (d, self.attack_cost(all), self.attack_cost([d].into_iter()).is_free())
-                })
-                .collect();
+            let mut defenders = self.defenders();
+            defenders.retain(|d| self.room_to_attack(&attackers, *d));
+            let so_far = self.all_attack_due(&attackers);
             let mut ready = vec![];
             for &attacker in &free {
                 let mut busy = busy.clone();
                 busy.extend(Some(attacker).filter(taps));
-                let r = Reserved {
-                    busy,
-                    ..Reserved::default()
-                };
-                let bill = Bill {
-                    look: self.look(),
-                    ctx: &EffectCtx::new(ObjectId(0), self.active),
-                    what: Purpose::Other,
-                };
                 let mut at = vec![];
-                for (defender, cost, for_free) in &defenders {
-                    let allowed = self.may_attack(attacker, *defender);
-                    if allowed && (cost.is_free() || self.can_pay(&bill, cost, &r)) {
-                        at.push((*defender, self.met_by_attack(attacker, *defender), !for_free));
+                for &defender in defenders.iter().filter(|d| self.may_attack(attacker, **d)) {
+                    let due = self.attack_due(attacker, defender);
+                    let pays = !due.is_free();
+                    if self.can_pay_due(self.active, &so_far.clone().and(due), &busy) {
+                        at.push((defender, self.met_by_attack(attacker, defender), pays));
                     }
                 }
                 ready.push(Ready { id: attacker, at });
@@ -266,10 +253,7 @@ impl Game {
         for a in attackers.iter().rev() {
             self.as_it_attacks(a.id);
         }
-        let cost = self.attack_cost(attackers.iter().map(|a| a.defender));
-        if !cost.is_free() {
-            self.agenda.push(Task::PayToAttack(cost));
-        }
+        self.collect(self.active, self.all_attack_due(&attackers));
     }
 
     /// Every attacker that is alone and can join another one or a band.
@@ -587,18 +571,23 @@ impl Game {
                 self.dirty = true;
             }
         }
-        if answer == Some(Choice::Done) {
-            players.remove(0);
-        }
+        let mut done = answer == Some(Choice::Done);
         let attackers = self.combat.as_ref().map_or(vec![], |c| c.attackers.clone());
         while let Some(&p) = players.first() {
             let mine: Vec<&Attacker> = attackers.iter().filter(|a| a.defending == p).collect();
-            let options = self.block_options(p, &mine);
-            if options.iter().any(|o| *o != Choice::Done) {
-                self.ask(p, DecisionKind::DeclareBlockers, options, Task::Blockers(players));
-                return;
+            if !std::mem::take(&mut done) {
+                let options = self.block_options(p, &mine);
+                if options.iter().any(|o| *o != Choice::Done) {
+                    self.ask(p, DecisionKind::DeclareBlockers, options, Task::Blockers(players));
+                    return;
+                }
             }
             players.remove(0);
+            let due = self.all_block_due(p, &mine);
+            if !due.is_free() {
+                self.agenda.push(Task::Blockers(players));
+                return self.collect(p, due);
+            }
         }
         let mut events = vec![];
         if let Some(c) = &mut self.combat {
@@ -649,10 +638,20 @@ impl Game {
             .collect();
         let blocking = |id: &ObjectId| here.iter().filter(|a| a.blockers.contains(id)).count();
         let mut able: Vec<(ObjectId, usize, Vec<ObjectId>)> = vec![];
+        let room = self.room_to_block(p);
+        let so_far = self.all_block_due(p, &here);
         for id in self.controlled_by(p) {
-            let left = (1 + self.cache[&id].extra_blocks as usize).saturating_sub(blocking(&id));
+            let blocks = blocking(&id);
+            if blocks == 0 && room == 0 {
+                continue;
+            }
+            let left = (1 + self.cache[&id].extra_blocks as usize).saturating_sub(blocks);
             let ok = |a: &&&Attacker| left > 0 && !a.blockers.contains(&id) && self.can_block(id, a.id);
-            let can: Vec<ObjectId> = here.iter().filter(ok).map(|a| a.id).collect();
+            let paid = |a: &&&Attacker| {
+                let due = self.block_due(id, &[a.id]);
+                due.is_free() || self.can_pay_due(p, &so_far.clone().and(due), &[])
+            };
+            let can: Vec<ObjectId> = here.iter().filter(ok).filter(paid).map(|a| a.id).collect();
             if !can.is_empty() {
                 able.push((id, left, can));
             }
@@ -668,7 +667,7 @@ impl Game {
         }
         for (k, a) in here.iter().enumerate() {
             let (min, max) = self.blockers_needed(a.id);
-            let more = able.iter().filter(|(_, _, can)| can.contains(&a.id)).count();
+            let more = able.iter().filter(|(_, _, can)| can.contains(&a.id)).count().min(room);
             let enough = a.blockers.len() + more >= min && a.blockers.len() < max && min <= max;
             if !enough || unfinished.is_some_and(|u| u.id != a.id) {
                 continue;

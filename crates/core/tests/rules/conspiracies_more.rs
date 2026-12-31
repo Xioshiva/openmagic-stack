@@ -57,6 +57,7 @@ fn begin_with(cards: Vec<Json>, deck: &[(&str, u32)], side: &[&str], players: us
             deck: deck.clone(),
             commanders: vec![],
             sideboard: own.iter().map(|n| (n.to_string(), 1)).collect(),
+            ..SeatCards::default()
         });
     }
     let config = GameConfig {

@@ -35,6 +35,7 @@ fn begin(rule: Json, deck: &[(&str, u32)], leaders: &[&str], config: GameConfig)
         deck: names(deck),
         commanders: leaders.iter().map(|n| n.to_string()).collect(),
         sideboard: names(side),
+        ..SeatCards::default()
     };
     let seats = [
         seat(deck, leaders, &[("Friend", 2), ("One", 1)]),

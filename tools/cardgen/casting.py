@@ -45,6 +45,12 @@ def exiled(t, c):
     return s
 
 
+@fx.rule(r"if any of those cards remain exiled, (put them (?:on|into) .+)")
+def r_remaining(m, c, p):
+    """Cards that were played are other objects by then."""
+    return fx.body(m[1], c, p)
+
+
 @fx.SENTENCES.append
 def allowed(t, c, p, before):
     """ "You may play that card this turn." None if it is something else."""
@@ -66,10 +72,11 @@ def allowed(t, c, p, before):
     mana = m[8] or m[9] and "type"
     cast = m[3].lower() == "cast"
     if not times:
-        if who != "you" or not cast or mana:
+        if fx.is_group(who) or not cast or mana:
             fail("may play", t)
         c.moved, c.it, c.last = None, None, "cast"
-        return [{"cast": {"what": what} if m[6] else {"what": what, "free": False}}]
+        e = {"what": what} if m[6] else {"what": what, "free": False}
+        return [{"cast": e if who == "you" else {"who": who, **e}}]
     e = {"what": what}
     if who != "you":
         e["who"] = who
@@ -88,7 +95,7 @@ def allowed(t, c, p, before):
 # ---- Now, while the effect goes on ----
 
 HOW_MANY = r"(?:(?P<one>an?|one of)|up to (?P<most>two|three|four|five)|(?P<any>any number of))"
-HERE = (r"(?P<where>your hand|your graveyard|among (?:them|those(?: exiled)? cards|the (?:exiled|revealed|milled) cards|(?:the )?cards (?:exiled|revealed|milled) this way|"
+HERE = (r"(?P<where>your hand|your graveyard|among (?:them|those(?: exiled| nonland)? cards|the (?:exiled|revealed|milled) cards|(?:the )?(?:nonland )?cards (?:exiled|revealed|milled) this way|"
         r"(?:the )?cards (?:you own )?exiled with ~|cards you own in exile with [a-z ]+ counters on them))")
 QUALITY = r"(?P<%s> (?:with|that shares?) .+?)?"
 NOW = re.compile(r"(?:then,? )?you may cast (?:" + HOW_MANY + r" )?(?P<what>(?:[a-z, /-]+ )?spells?)" + QUALITY % "q1" + " from " + HERE + QUALITY % "q2" +

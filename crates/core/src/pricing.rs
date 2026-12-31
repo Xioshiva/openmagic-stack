@@ -7,6 +7,7 @@ use crate::effects::EffectCtx;
 use crate::game::*;
 use crate::mana::{ManaCost, Pip};
 use crate::types::*;
+use std::borrow::Cow;
 use std::cell::OnceCell;
 
 /// What has a cost.
@@ -14,6 +15,27 @@ use std::cell::OnceCell;
 pub(crate) enum Priced<'a> {
     Spell,
     Ability(&'a Activated),
+}
+
+/// What something costs after all changes.
+pub(crate) struct Price {
+    pub mana: ManaCost,
+    /// What the changes ask for on top, apart from mana.
+    pub plus: Vec<Cost>,
+}
+impl From<ManaCost> for Price {
+    fn from(mana: ManaCost) -> Self {
+        Price { mana, plus: vec![] }
+    }
+}
+impl Price {
+    /// All costs apart from mana, if these are its own.
+    pub fn with<'a>(&self, own: &'a [Cost]) -> Cow<'a, [Cost]> {
+        match self.plus.is_empty() {
+            true => Cow::Borrowed(own),
+            false => own.iter().chain(&self.plus).cloned().collect(),
+        }
+    }
 }
 
 /// The targets, as far as they are known while a cost is worked out. Until
@@ -221,7 +243,7 @@ impl Game {
         mut cost: ManaCost,
         what: Priced,
         aims: &dyn Fn() -> Aims,
-    ) -> ManaCost {
+    ) -> Price {
         let (p, it) = (ctx.controller, ctx.source);
         let found = OnceCell::new();
         let aims = || found.get_or_init(aims);
@@ -231,6 +253,8 @@ impl Game {
         };
         let mut steps: Vec<Step> = vec![];
         let mut at_least = 0;
+        let mut plus = vec![];
+        let mut instead = None;
         let mut apply = |c: &CostChange, own: &EffectCtx| {
             let cheaper = c.less.is_some() || c.less_cost_of.is_some() || matches!(c.by, Value::N(n) if n < 0);
             let is = |f: &Filter| {
@@ -246,6 +270,10 @@ impl Game {
             };
             let times = often * look.value(&c.times, own);
             let of = |m: &Option<ManaCost>| m.as_ref().map(|m| m.times(times)).unwrap_or_default();
+            for _ in 0..times {
+                plus.extend(c.plus.rest().cloned());
+            }
+            instead = instead.take().or(c.instead.clone());
             let mut less = of(&c.less);
             for id in c.less_cost_of.iter().flat_map(|s| look.objects(s, own)) {
                 let printed = self.objects.get(&id).map(|o| self.db.card(o.face()));
@@ -300,6 +328,7 @@ impl Game {
             }
             Priced::Ability(a) => a.costs.iter().for_each(|c| apply(c, ctx)),
         }
+        cost = instead.unwrap_or(cost);
         for s in &steps {
             cost.generic += s.by.max(0) as u32;
             cost = cost.plus(&s.more);
@@ -320,6 +349,6 @@ impl Game {
         {
             cost.least = at_least;
         }
-        cost
+        Price { mana: cost, plus }
     }
 }

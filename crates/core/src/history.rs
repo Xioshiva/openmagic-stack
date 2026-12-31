@@ -234,7 +234,8 @@ impl Object {
         let (each_turn, only_once) = a.ability.limits();
         let used = |list: &[Limited]| list.iter().filter(|b| **b == a).count() as u32;
         let earlier = (0..index).filter(|i| c.limited(*i).as_ref() == Some(&a)).count() as u32;
-        let nth = |per: u32| (earlier + 1) * per;
+        let twice = a.ability.is_called("boast") && c.restricted(Restriction::BoastTwice);
+        let nth = |per: u32| (earlier + 1) * (per + u32::from(twice));
         each_turn.is_some_and(|n| used(&self.used_this_turn) >= nth(n)) || (only_once && used(&self.used_up) >= nth(1))
     }
 

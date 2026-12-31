@@ -467,7 +467,14 @@ impl Look<'_> {
                 by: f(by),
                 planeswalkers: *planeswalkers,
             },
+            PlayerRule::AttackCost(a) => PlayerRule::AttackCost(Box::new(AttackToll {
+                toll: self.settled_toll(&a.toll, ctx),
+                by: f(&a.by),
+                ..(**a).clone()
+            })),
+            PlayerRule::BlockCost(t) => PlayerRule::BlockCost(self.settled_toll(t, ctx)),
             PlayerRule::NoLegendRule(x) => PlayerRule::NoLegendRule(f(x)),
+            PlayerRule::ExiledUnlessCast(x) => PlayerRule::ExiledUnlessCast(f(x)),
             PlayerRule::ExiledInsteadOfGraveyard(x) => PlayerRule::ExiledInsteadOfGraveyard(f(x)),
             PlayerRule::CantTarget(x) => PlayerRule::CantTarget(f(x)),
             PlayerRule::CantPreventDamage(x) => PlayerRule::CantPreventDamage(f(x)),

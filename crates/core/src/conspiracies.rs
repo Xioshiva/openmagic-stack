@@ -179,6 +179,11 @@ impl Game {
             let all_used = self.player(p).outside.iter().all(basic);
             self.players[p.0 as usize].pool_used = all_used;
             self.shuffle(p);
+            let mut attractions = std::mem::take(&mut self.players[p.0 as usize].attractions);
+            if !attractions.is_empty() {
+                self.rng.shuffle(&mut attractions);
+                self.players[p.0 as usize].attractions = attractions;
+            }
             self.draw_hand(p);
             let more: Vec<(ObjectId, u32)> = self.beginnings(p).map(|(id, b)| (id, b.more_hands)).collect();
             let mut hands = vec![self.player(p).hand.clone()];

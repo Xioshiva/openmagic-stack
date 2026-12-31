@@ -23,7 +23,6 @@ fn controller(t: &Table, name: &str) -> Option<PlayerId> {
 /// "If a player has more life than each other player, the player with the most life gains
 /// control of this creature."
 #[test]
-#[ignore = "card: `whom` inside `whom` is one and the same player, so nobody gets it"]
 fn ghazban_ogre() {
     let mut t = setup((&["Ghazbán Ogre"], &[]), (&[], &[])).life(B, 25).start();
     t.go_to_turn(3, Step::Upkeep);
@@ -38,7 +37,6 @@ fn ghazban_ogre() {
 
 /// Among three, and tied for the most as it resolves (ruling: then it does nothing).
 #[test]
-#[ignore = "card: `whom` inside `whom` is one and the same player, so nobody gets it"]
 fn wild_dogs_and_three_players() {
     let table = || {
         real(&["Wild Dogs", "Shock"])
@@ -65,7 +63,6 @@ fn wild_dogs_and_three_players() {
 
 /// The same with creatures, with Wizards and with cards in hand.
 #[test]
-#[ignore = "card: `whom` inside `whom` is one and the same player, so nobody gets it"]
 fn others_with_the_most() {
     let cases: [(&str, &[&str], &[&str]); 3] = [
         ("Wild Mammoth", &["Grizzly Bears", "Hill Giant"], &[]),
@@ -126,7 +123,6 @@ fn combine_guildmage() {
 
 /// Two Cats come with Doubling Season, so the ability triggers twice (ruling).
 #[test]
-#[ignore = "card: triggers once for all the tokens"]
 fn ajani_and_doubling_season() {
     let mut t = duel(
         (&["Doubling Season", "Hill Giant"], &["Ajani, Nacatl Pariah", "Shock"]),
@@ -255,7 +251,6 @@ fn culmination_of_studies() {
 
 /// "If multiple red cards are exiled, all of the damage is dealt as a single event" (ruling).
 #[test]
-#[ignore = "card: deals the damage one after another"]
 fn culmination_of_studies_once() {
     let mut t = setup_and(
         (&["Chandra's Spitfire"], &["Culmination of Studies"]),
@@ -324,7 +319,6 @@ fn druid_of_purification() {
 
 /// Blocking on an opponent's turn, still "starting with you".
 #[test]
-#[ignore = "card: starts with the active player as it blocks"]
 fn mana_charged_dragon_blocks() {
     let mut t = duel((&["Grizzly Bears"], &[]), (&["Mana-Charged Dragon"], &[]));
     t.attack(&["Grizzly Bears"]);
@@ -335,7 +329,6 @@ fn mana_charged_dragon_blocks() {
 
 /// "Each player who sacrificed a creature this way draws two cards": both of them.
 #[test]
-#[ignore = "card: only who sacrificed last draws"]
 fn infernal_offering() {
     let mut t = duel((&["Grizzly Bears"], &["Infernal Offering"]), (&["Hill Giant"], &[]));
     t.cast(A, "Infernal Offering", &[]);
