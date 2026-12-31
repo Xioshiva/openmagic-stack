@@ -20,7 +20,11 @@ Some files mix two or more rules on purpose:
 - `leaving.rs`: players who leave in the middle of a choice
 - `copies.rs`, `together.rs`: copies of copies, and things that leave together
 - `spell_copies.rs`: copies of spells and abilities, of permanent spells, new and changed targets
+- `spell_copies_more.rs`: the same with stolen spells, Auras, other costs and split second, and countered abilities
+- `card_copies.rs`: copies of cards that are cast, with several faces, costs, bans and other zones
+- `as_copies.rs`: permanents that enter as a copy with something extra
 - `prepared.rs`: preparation cards and copies of cards that are cast
+- `prepared_more.rs`: prepared creatures that change, are copied, leave or are cast for other costs
 - `combinations.rs`: Commander with combat and replacement effects
 - `faces.rs`: cards with several faces, with copies, commanders and other zones
 - `paying.rs`: costs and ways to cast that cannot be carried out, or that change the target
