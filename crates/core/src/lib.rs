@@ -19,6 +19,7 @@ mod cast;
 mod chars;
 mod chosen;
 mod combat;
+mod combine;
 mod commander;
 mod copies;
 mod costs;

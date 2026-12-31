@@ -287,7 +287,7 @@ pub struct Mana {
 // ---- The payment solver ----
 
 /// What one mana, or one creature that helps, can pay for: a bit for each kind.
-type Kinds = u32;
+pub(crate) type Kinds = u32;
 /// Bits 0 to 5 are the types of mana, 6 to 11 the same from snow permanents.
 const SNOW: u32 = 6;
 /// Bits 12 to 16 are the colours of helping creatures. Other help only pays
@@ -395,8 +395,6 @@ pub(crate) struct Budget {
     pub delve: u32,
     /// Life that may be spent on Phyrexian symbols.
     pub life: u32,
-    /// How many of the sources cost life.
-    pub painful: usize,
     pub any: AnyMana,
 }
 
@@ -469,12 +467,6 @@ pub(crate) fn solve(b: &Budget, cost: &ManaCost) -> Option<Payment> {
         }
     }
     b.pay(&used, &[], cost)
-}
-
-/// Whether there is any way to pay `cost`.
-pub(crate) fn can_pay(b: &Budget, cost: &ManaCost) -> bool {
-    let all: Vec<usize> = (0..b.sources.len()).collect();
-    b.pay(&all, &[], cost).is_some()
 }
 
 /// Which offers of which sources can be used without making the rest of the
@@ -619,16 +611,6 @@ impl Budget {
             }
         }
         let a = found?;
-        let helps = |u: &Unit| u.kinds & ALL_MANA == 0;
-        let mut rest = ManaCost::generic(a.generic);
-        for (i, p) in a.pips.iter().enumerate() {
-            let by = a.owner.iter().position(|o| *o == Some(i));
-            if by.is_some_and(|u| !helps(&units[u])) {
-                rest.pips.push(*p);
-            }
-        }
-        let help = units.iter().zip(&a.owner).filter(|(u, o)| o.is_none() && helps(u));
-        rest.generic = rest.generic.saturating_sub(help.count() as u32);
         let mut uses = vec![];
         for &i in sources {
             let offer = match chosen.iter().find(|c| c.0 == i) {
@@ -643,6 +625,20 @@ impl Budget {
             };
             uses.push((i, offer));
         }
+        let help = |i: usize| {
+            let offer = uses.iter().find(|x| x.0 == i).map(|x| &self.sources[i][x.1]);
+            offer.is_some_and(|o| matches!(o.gives, Gives::Help(..)))
+        };
+        let helps = |u: &Unit| matches!(u.from, Origin::Source(i) if help(i));
+        let mut rest = ManaCost::generic(a.generic);
+        for (i, p) in a.pips.iter().enumerate() {
+            let by = a.owner.iter().position(|o| *o == Some(i));
+            if by.is_some_and(|u| !helps(&units[u])) {
+                rest.pips.push(*p);
+            }
+        }
+        let help = units.iter().zip(&a.owner).filter(|(u, o)| o.is_none() && helps(u));
+        rest.generic = rest.generic.saturating_sub(help.count() as u32);
         Some(Payment {
             uses,
             spend: self.spend(units, &a),
@@ -767,7 +763,8 @@ mod tests {
         }
     }
     fn can(b: &Budget, c: &str) -> bool {
-        let can = can_pay(b, &cost(c));
+        let all: Vec<usize> = (0..b.sources.len()).collect();
+        let can = b.pay(&all, &[], &cost(c)).is_some();
         assert_eq!(solve(b, &cost(c)).is_some(), can);
         can
     }

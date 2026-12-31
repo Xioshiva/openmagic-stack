@@ -2,6 +2,7 @@
 //! the stack (rules 707, 115.7).
 
 use crate::card::*;
+use crate::cast::CastInfo;
 use crate::chars::{Characteristics, FloatingEffect};
 use crate::db::CardDb;
 use crate::decision::*;
@@ -233,7 +234,14 @@ impl Game {
             o.token = true;
             o.copies = old.copies;
             o.face_down = old.face_down;
+            // No mana was spent on a copy (rule 707.10).
+            let unpaid = |c: &mut CastInfo| {
+                (c.spent, c.snow_spent) = Default::default();
+                c.gained.clear();
+            };
             o.cast = old.cast;
+            unpaid(&mut o.cast);
+            unpaid(&mut copy.ctx.cast);
             copy.source = id;
             copy.ctx.source = id;
             id

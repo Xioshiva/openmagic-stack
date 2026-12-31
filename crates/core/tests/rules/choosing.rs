@@ -451,14 +451,14 @@ fn mana_of_some_color() {
         .hand(A, &["Vista"])
         .commanders(A, &["Queen"])
         .start();
-    assert_eq!(taps(&t, "Reflection"), "{U}{B}", "from the Tower");
+    assert_eq!(taps(&t, "Reflection"), "{W}{U}{B}{G}", "from the Tower and the Orchard");
     assert_eq!(taps(&t, "Orchard"), "{W}{G}{C}");
     assert_eq!(taps(&t, "Tower"), "{U}{B}");
     let id = t.game.view(A).hand[0].id;
     t.submit(Choice::PlayLand(id));
     t.submit(Choice::Color(Color::R));
     assert_eq!(taps(&t, "Vista"), "{R}");
-    assert_eq!(taps(&t, "Reflection"), "{U}{B}{R}");
+    assert_eq!(taps(&t, "Reflection"), "{W}{U}{B}{R}{G}");
 }
 
 /// "Choose two colours at random" asks nobody.

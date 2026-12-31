@@ -50,7 +50,6 @@ fn orchard() -> Json {
 /// Rule 106.7: a land that asks other lands could make what they make, so one
 /// that asks this land can make it too, as in the example of the rule.
 #[test]
-#[ignore = "engine: skips lands that ask others"]
 fn asking_a_land_that_asks_another() {
     let garden = with(orchard(), json!({"name": "Garden"}));
     let cards = vec![garden, mirror(), orchard(), land("Woods", adds(&["{G}"]))];
@@ -80,7 +79,6 @@ fn lands_that_only_ask_each_other() {
 /// Rule 106.7: what a land would make now, but whether its costs can be paid
 /// does not matter.
 #[test]
-#[ignore = "engine: does not look at how much it makes"]
 fn asking_a_land_that_makes_nothing_now() {
     let grove = land(
         "Grove",
@@ -223,7 +221,6 @@ fn a_copied_spell() -> Table {
 /// Rules 106.6, 707.2, 707.10: no mana was spent on a copy, and what mana gave
 /// to the spell is not copied.
 #[test]
-#[ignore = "engine: the copy keeps what mana gave and what was spent"]
 fn a_copy_of_a_spell_with_special_mana() {
     let mut t = a_copied_spell();
     t.resolve_all();
@@ -241,7 +238,6 @@ fn a_copy_of_a_spell_with_special_mana() {
 
 /// Rules 106.6, 707.10: the copy can be countered.
 #[test]
-#[ignore = "engine: the copy keeps what mana gave"]
 fn countering_a_copy_of_a_spell_with_special_mana() {
     let mut t = a_copied_spell();
     let copy = Target::Object(t.game.stack().last().unwrap().id);

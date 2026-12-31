@@ -32,11 +32,16 @@ pub(crate) struct Bill<'a> {
 /// What the other parts of a cost need, so that mana cannot have it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Reserved {
-    /// Objects that leave the zone they are in.
+    /// Objects that leave the zone they are in. Before that, they can be tapped.
     pub leaving: Vec<ObjectId>,
-    /// Objects that get tapped or untapped.
+    /// Objects that get tapped or untapped, so they have to stay until then.
     pub busy: Vec<ObjectId>,
     pub life: i32,
+    /// What mana abilities would have done already, to find out whether the
+    /// rest can be paid then.
+    pub tapped: Vec<ObjectId>,
+    pub gone: Vec<ObjectId>,
+    pub used: Vec<(ObjectId, usize)>,
 }
 
 /// The mana that paid for something.
@@ -159,32 +164,48 @@ impl Look<'_> {
                 let all = self.objects(s, ctx).into_iter().filter_map(|id| self.chars(id));
                 all.flat_map(|c| c.colors.iter().copied()).map(ManaType::from).collect()
             }
-            ManaOf::Lands(f) => self.lands_could_produce(f, ctx, false),
-            ManaOf::LandsAnyType(f) => self.lands_could_produce(f, ctx, true),
+            ManaOf::Lands(f) => self.lands_could_produce(f, ctx, false, &mut vec![]),
+            ManaOf::LandsAnyType(f) => self.lands_could_produce(f, ctx, true, &mut vec![]),
         };
         kinds.into_iter().map(ManaPool::one).collect()
     }
 
-    /// Rule 106.7. Lands that ask the same question add nothing.
-    fn lands_could_produce(&self, f: &Filter, ctx: &EffectCtx, any_type: bool) -> BTreeSet<ManaType> {
+    /// Rule 106.7. A land that asks others only counts them once.
+    fn lands_could_produce(
+        &self,
+        f: &Filter,
+        ctx: &EffectCtx,
+        any_type: bool,
+        asked: &mut Vec<(ObjectId, usize)>,
+    ) -> BTreeSet<ManaType> {
         let mut out = BTreeSet::new();
         for (id, c) in self.map.iter().filter(|(_, c)| c.is(CardType::Land)) {
             if !self.matches(*id, f, ctx.pov()) {
                 continue;
             }
-            for a in &c.abilities {
+            for (i, a) in c.abilities.iter().enumerate() {
                 let Ability::Activated(a) = &**a else { continue };
-                if !a.is_mana_ability() {
+                if !a.is_mana_ability() || asked.contains(&(*id, i)) {
                     continue;
                 }
+                let ctx = EffectCtx::new(*id, c.controller);
                 for e in &a.body.effects {
-                    let Effect::AddMana { mana, of, .. } = e else { continue };
-                    if matches!(of, Some(ManaOf::Lands(_) | ManaOf::LandsAnyType(_))) {
+                    let Effect::AddMana { mana, of, times, .. } = e else {
                         continue;
-                    }
-                    let ctx = EffectCtx::new(*id, c.controller);
-                    for m in self.mana_options(mana, of.as_ref(), &ctx) {
-                        out.extend(ManaType::ALL.into_iter().filter(|t| m.0[*t as usize] > 0));
+                    };
+                    match of {
+                        _ if self.value(times, &ctx) <= 0 => {}
+                        Some(ManaOf::Lands(f) | ManaOf::LandsAnyType(f)) => {
+                            let any_type = matches!(of, Some(ManaOf::LandsAnyType(_)));
+                            asked.push((*id, i));
+                            out.extend(self.lands_could_produce(f, &ctx, any_type, asked));
+                            asked.pop();
+                        }
+                        _ => {
+                            for m in self.mana_options(mana, of.as_ref(), &ctx) {
+                                out.extend(ManaType::ALL.into_iter().filter(|t| m.0[*t as usize] > 0));
+                            }
+                        }
                     }
                 }
             }
@@ -195,28 +216,32 @@ impl Look<'_> {
 }
 
 /// A simple mana ability that could be used now.
-struct Usable {
-    object: ObjectId,
-    ability: usize,
-    rule: Option<Arc<ManaRule>>,
-    snow: bool,
-    taps: bool,
-    goes: bool,
+pub(crate) struct Usable {
+    pub object: ObjectId,
+    pub ability: usize,
+    pub rule: Option<Arc<ManaRule>>,
+    pub snow: bool,
+    pub taps: bool,
+    pub goes: bool,
     /// Life that is paid or lost.
-    life: u32,
-    hurts: bool,
+    pub life: u32,
+    pub hurts: bool,
     /// How often, if the object itself does not limit it.
-    uses: u32,
+    pub uses: u32,
     /// The mana, for each object that could pay for it. `None` if it needs no
     /// other object.
-    gives: Vec<(Option<ObjectId>, Vec<ManaPool>)>,
+    pub gives: Vec<(Option<ObjectId>, Vec<ManaPool>)>,
     /// What happens to that object.
-    how: Use,
-    price: u32,
+    pub how: Use,
+    pub price: u32,
 }
 
 impl Usable {
-    fn offers<'a>(&'a self, with: Option<ObjectId>, mana: &'a [ManaPool]) -> impl Iterator<Item = Offer> + 'a {
+    pub(crate) fn offers<'a>(
+        &'a self,
+        with: Option<ObjectId>,
+        mana: &'a [ManaPool],
+    ) -> impl Iterator<Item = Offer> + 'a {
         mana.iter().map(move |mana| Offer {
             object: self.object,
             gives: Gives::Mana {
@@ -230,14 +255,14 @@ impl Usable {
             hurts: self.hurts,
         })
     }
-    /// The object that it uses up by itself, and offers for it.
-    fn alone(&self) -> bool {
+    /// Whether it uses up the object that has it.
+    pub(crate) fn alone(&self) -> bool {
         self.taps || self.goes
     }
 }
 
 impl Offer {
-    fn choice(&self) -> Choice {
+    pub(crate) fn choice(&self) -> Choice {
         let object = self.object;
         match self.gives {
             Gives::Help(by, color) => Choice::Help { object, by, color },
@@ -251,9 +276,13 @@ impl Offer {
             },
         }
     }
-    /// Whether something leaves the battlefield for it.
-    fn gives_up(&self) -> bool {
-        self.price >= GIVE_UP
+    /// What leaves the battlefield for it.
+    pub(crate) fn gives_up(&self) -> Option<ObjectId> {
+        match (self.price, &self.gives) {
+            (GIVE_UP, _) => Some(self.object),
+            (GIVE_UP_OTHER, Gives::Mana { with, .. }) => *with,
+            _ => None,
+        }
     }
 }
 
@@ -264,54 +293,10 @@ const LIFE: u32 = 4;
 const GIVE_UP: u32 = 6;
 const GIVE_UP_OTHER: u32 = 7;
 
-/// Collects sources so that no object is used twice.
-#[derive(Default)]
-struct Sources {
-    /// What each object can do by itself, once.
-    own: Vec<(ObjectId, ManaSource)>,
-    others: Vec<ManaSource>,
-    /// Objects that another source taps, or gives up.
-    tapped: Vec<ObjectId>,
-    gone: Vec<ObjectId>,
-    life: i32,
-    /// How many of them cost life, and how many may.
-    painful: usize,
-    most_painful: usize,
-}
-
-impl Sources {
-    fn own(&self, id: ObjectId) -> Option<usize> {
-        self.own.iter().position(|(o, _)| *o == id)
-    }
-    /// Only offers that there is enough life for.
-    fn afford(&mut self, mut offers: ManaSource) -> ManaSource {
-        let (life, one_more) = (self.life, self.painful < self.most_painful);
-        offers.retain(|o| o.life == 0 || (one_more && o.life as i32 + i32::from(o.hurts) <= life));
-        let most = offers.iter().map(|o| o.life).max().unwrap_or(0);
-        self.life -= most as i32;
-        self.painful += usize::from(most > 0);
-        offers
-    }
-    fn add_own(&mut self, id: ObjectId, offers: ManaSource) {
-        let offers = self.afford(offers);
-        match self.own(id) {
-            Some(at) => self.own[at].1.extend(offers),
-            None if offers.is_empty() => {}
-            None => self.own.push((id, offers)),
-        }
-    }
-    fn add_other(&mut self, offers: ManaSource) {
-        let offers = self.afford(offers);
-        if !offers.is_empty() {
-            self.others.push(offers);
-        }
-    }
-}
-
 impl Game {
     /// Everything a player could add mana with now, apart from abilities that
     /// need mana themselves.
-    fn usable(&self, p: PlayerId) -> Vec<Usable> {
+    pub(crate) fn usable(&self, p: PlayerId) -> Vec<Usable> {
         let look = self.look();
         let mut out = vec![];
         for id in self.controlled_by(p).chain(self.player(p).hand.iter().copied()) {
@@ -424,7 +409,7 @@ impl Game {
             SpendOn::AnyOf(all) => all.iter().any(|on| self.may_spend(b, on)),
         }
     }
-    fn fits_rule(&self, b: &Bill, rule: Option<&Arc<ManaRule>>) -> bool {
+    pub(crate) fn fits_rule(&self, b: &Bill, rule: Option<&Arc<ManaRule>>) -> bool {
         rule.and_then(|r| r.only.as_ref())
             .is_none_or(|on| self.may_spend(b, on))
     }
@@ -465,7 +450,7 @@ impl Game {
         out
     }
 
-    fn pool_budget(&self, b: &Bill) -> Budget {
+    pub(crate) fn pool_budget(&self, b: &Bill) -> Budget {
         Budget {
             pool: self.pool(b),
             any: self.any_mana(b),
@@ -473,107 +458,8 @@ impl Game {
         }
     }
 
-    /// Everything to pay with, apart from what is reserved. Not more than this
-    /// many of the sources cost life.
-    fn budget(&self, b: &Bill, r: &Reserved, most_painful: usize) -> Budget {
-        let p = b.ctx.controller;
-        let mut out = self.pool_budget(b);
-        let mut all = Sources {
-            life: self.life_to_pay(p) - r.life,
-            most_painful,
-            ..Sources::default()
-        };
-        let mut usable = self.usable(p);
-        usable.retain(|u| {
-            // A card does not pay for itself while it is cast.
-            let itself = b.what == Purpose::Spell && u.object == b.ctx.source;
-            let reserved = (u.taps && r.busy.contains(&u.object)) || (u.goes && r.leaving.contains(&u.object));
-            !itself && !reserved && self.fits_rule(b, u.rule.as_ref())
-        });
-        for u in usable.iter_mut() {
-            u.gives.retain(|(with, _)| {
-                with.is_none_or(|w| {
-                    let used = r.leaving.contains(&w) || (u.how == Use::Tapped && r.busy.contains(&w));
-                    !used && w != b.ctx.source
-                })
-            });
-        }
-        // What an object does by itself comes first...
-        for u in usable.iter().filter(|u| u.gives.first().is_some_and(|g| g.0.is_none())) {
-            let offers: ManaSource = u.offers(None, &u.gives[0].1).collect();
-            if u.alone() {
-                all.add_own(u.object, offers);
-            } else {
-                (0..u.uses).for_each(|_| all.add_other(offers.clone()));
-            }
-        }
-        self.add_helpers(b, r, &mut all);
-        // ... then what needs another object and taps for it...
-        let with_others = || usable.iter().filter(|u| u.gives.first().is_some_and(|g| g.0.is_some()));
-        for u in with_others().filter(|u| u.alone()) {
-            // Another object that is good for nothing else, if there is one.
-            let used = if u.how == Use::Tapped { &all.tapped } else { &all.gone };
-            let idle = |w: &ObjectId| *w != u.object && !used.contains(w) && all.own(*w).is_none();
-            let worth = |w: &ObjectId| (!self.objects[w].token, self.look().mana_value(*w));
-            let idle = u.gives.iter().filter(|g| g.0.as_ref().is_some_and(idle));
-            let best = idle.min_by_key(|g| g.0.as_ref().map(worth));
-            if let Some((Some(w), mana)) = best {
-                match u.how {
-                    Use::Tapped => all.tapped.push(*w),
-                    _ => all.gone.push(*w),
-                }
-                all.add_own(u.object, u.offers(Some(*w), mana).collect());
-            } else if u.how == Use::Tapped && all.own(u.object).is_none() {
-                let busy = |w: &ObjectId| *w != u.object && !used.contains(w);
-                if let Some((Some(w), mana)) = u.gives.iter().find(|g| g.0.as_ref().is_some_and(busy)) {
-                    all.tapped.extend([*w, u.object]);
-                    all.add_own(*w, u.offers(Some(*w), mana).collect());
-                }
-            }
-        }
-        // ... and then what other objects are given up or tapped for.
-        let altar = |id: ObjectId| with_others().any(|u| u.object == id && !u.alone());
-        let mut each: Vec<(ObjectId, ManaSource)> = vec![];
-        for u in with_others().filter(|u| !u.alone()) {
-            for (w, mana) in &u.gives {
-                let w = w.expect("all of them need another object");
-                // Something that is given up can only be used for itself then.
-                if all.gone.contains(&w) || (altar(w) && w != u.object) {
-                    continue;
-                }
-                let offers = u.offers(Some(w), mana);
-                match each.iter_mut().find(|e| e.0 == w) {
-                    Some(e) => e.1.extend(offers),
-                    None => each.push((w, offers.collect())),
-                }
-            }
-        }
-        for (w, offers) in each {
-            let tapped = |o: &Offer| usable.iter().any(|u| u.object == o.object && u.how == Use::Tapped);
-            // Tapping it for mana first and then giving it up is fine.
-            let own = all.own(w).map(|at| &all.own[at].1);
-            let both = own.is_some_and(|s| s.iter().any(|o| o.gives_up() || matches!(o.gives, Gives::Help(..))));
-            if both || offers.iter().any(tapped) {
-                all.add_own(w, offers);
-            } else {
-                all.add_other(offers);
-            }
-        }
-        out.life = all.life.max(0) as u32;
-        out.painful = all.painful;
-        out.sources = all.own.into_iter().map(|s| s.1).chain(all.others).collect();
-        for s in &mut out.sources {
-            s.sort_by_key(|o| o.price);
-        }
-        out.sources.sort_by_key(|s| (s[0].price, s.last().map(|o| o.price)));
-        if self.helps(b, Help::Delve) {
-            out.delve = self.to_delve(b, r).len() as u32;
-        }
-        out
-    }
-
     /// Whether the spell has convoke, improvise or delve.
-    fn helps(&self, b: &Bill, by: Help) -> bool {
+    pub(crate) fn helps(&self, b: &Bill, by: Help) -> bool {
         let keyword = match by {
             Help::Convoke => Keyword::Convoke,
             Help::Improvise => Keyword::Improvise,
@@ -583,15 +469,16 @@ impl Game {
     }
 
     /// Creatures and artifacts that help to pay for the spell.
-    fn add_helpers(&self, b: &Bill, r: &Reserved, all: &mut Sources) {
+    pub(crate) fn helpers(&self, b: &Bill) -> Vec<(ObjectId, ManaSource)> {
         let (convoke, improvise) = (self.helps(b, Help::Convoke), self.helps(b, Help::Improvise));
+        let mut out = vec![];
         if !convoke && !improvise {
-            return;
+            return out;
         }
-        for id in self.controlled_by(b.ctx.controller) {
-            if self.objects[&id].tapped || r.busy.contains(&id) {
-                continue;
-            }
+        for id in self
+            .controlled_by(b.ctx.controller)
+            .filter(|id| !self.objects[id].tapped)
+        {
             let c = &self.cache[&id];
             let offer = |by, color, price| Offer {
                 object: id,
@@ -612,12 +499,15 @@ impl Game {
                     offers.push(offer(Help::Convoke, None, TAP_CREATURE));
                 }
             }
-            all.add_own(id, offers);
+            if !offers.is_empty() {
+                out.push((id, offers));
+            }
         }
+        out
     }
 
     /// Cards that can be exiled for a spell with delve, the least useful first.
-    fn to_delve(&self, b: &Bill, r: &Reserved) -> Vec<ObjectId> {
+    pub(crate) fn to_delve(&self, b: &Bill, r: &Reserved) -> Vec<ObjectId> {
         let cards = self.player(b.ctx.controller).graveyard.iter().copied();
         let mut cards: Vec<ObjectId> = cards
             .filter(|id| *id != b.ctx.source && !r.leaving.contains(id))
@@ -632,37 +522,6 @@ impl Game {
             def.ways.iter().any(|w| w.from == Zone::Graveyard) || def.abilities.iter().any(useful)
         });
         cards
-    }
-
-    pub(crate) fn can_pay(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> bool {
-        self.first_budget(b, cost, r, |budget| can_pay(budget, cost).then_some(()))
-            .is_some()
-    }
-
-    /// The way to pay that the engine picks, if there is one.
-    fn payment(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> Option<(Payment, Budget)> {
-        self.first_budget(b, cost, r, |budget| solve(budget, cost).map(|p| (p, budget.clone())))
-    }
-
-    /// Life may be better spent on the symbols than on mana abilities, so
-    /// this tries again with fewer of those.
-    fn first_budget<T>(
-        &self,
-        b: &Bill,
-        cost: &ManaCost,
-        r: &Reserved,
-        works: impl Fn(&Budget) -> Option<T>,
-    ) -> Option<T> {
-        let mut most = usize::MAX;
-        loop {
-            let budget = self.budget(b, r, most);
-            let found = works(&budget);
-            let last = budget.painful == 0 || !cost.pips.iter().any(|p| p.takes_life());
-            if found.is_some() || last {
-                return found;
-            }
-            most = budget.painful - 1;
-        }
     }
 
     /// Mana abilities resolve at once, without the stack (rule 605.3b).
@@ -707,7 +566,10 @@ impl Game {
 
     fn help(&mut self, by: Help, objects: Vec<ObjectId>) {
         match by {
-            Help::Convoke | Help::Improvise => objects.into_iter().for_each(|id| self.tap(id)),
+            Help::Convoke | Help::Improvise => {
+                self.helped.extend(&objects);
+                objects.into_iter().for_each(|id| self.tap(id));
+            }
             Help::Delve => {
                 let moves = objects.into_iter().map(|id| Move::new(id, Zone::Exile));
                 self.move_objects(moves.collect());
@@ -728,6 +590,12 @@ impl Game {
     ) -> Paid {
         let p = ctx.controller;
         let mut more = vec![];
+        // What helped already was tapped for the cost, after all mana abilities.
+        let beside = |g: &Game| {
+            let mut r = r.clone();
+            r.busy.extend(&g.helped);
+            r
+        };
         match answer {
             Some(c @ Choice::TapForMana { .. }) => more.extend(self.use_mana_ability(p, &c)),
             Some(Choice::Help { object, by, color }) => {
@@ -741,14 +609,12 @@ impl Game {
             Some(Choice::AutoPay) => {
                 let look = self.look();
                 let bill = Bill { look, ctx, what };
-                let Some((pay, budget)) = self.payment(&bill, &cost, r) else {
+                let r = beside(self);
+                let Some((pay, uses)) = self.payment(&bill, &cost, &r) else {
                     return Paid::Impossible;
                 };
-                let mut exiled = self.to_delve(&bill, r);
+                let mut exiled = self.to_delve(&bill, &r);
                 exiled.truncate(pay.delve as usize);
-                let mut uses: Vec<&Offer> = pay.uses.iter().map(|(s, o)| &budget.sources[*s][*o]).collect();
-                // What is given up can be tapped before.
-                uses.sort_by_key(|o| o.gives_up());
                 for o in uses {
                     match o.gives {
                         Gives::Help(by, _) => self.help(by, vec![o.object]),
@@ -774,88 +640,22 @@ impl Game {
         let pool = self.pool_budget(&bill);
         if let Some(pay) = solve(&pool, &cost) {
             let spent: Vec<InPool> = pay.spend.iter().map(|i| pool.pool[*i]).collect();
+            self.helped.clear();
             return Paid::Yes(self.spend(p, &spent));
         }
-        let Some((pay, budget)) = self.payment(&bill, &cost, r) else {
+        let r = beside(self);
+        let Some((pay, uses)) = self.payment(&bill, &cost, &r) else {
             return Paid::Impossible;
         };
-        let lost = pay.uses.iter().map(|(s, o)| budget.sources[*s][*o].life);
-        let life = lost.sum::<u32>() + 2 * pay.with_life;
+        let life = uses.iter().map(|o| o.life).sum::<u32>() + 2 * pay.with_life;
         let mut options = vec![Choice::AutoPay];
-        options.extend(self.ways_to_pay(&bill, &cost, r));
+        options.extend(self.ways_to_pay(&bill, &cost, &r));
         let kind = DecisionKind::PayMana {
             cost: cost.to_string(),
             life,
         };
         self.ask(p, kind, options, again(cost));
         Paid::NotYet
-    }
-
-    /// Everything that can be done by hand so that the rest can still be paid.
-    fn ways_to_pay(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> Vec<Choice> {
-        let budget = self.budget(b, r, usize::MAX);
-        let mut out: Vec<Choice> = useful(&budget, cost).iter().map(|o| o.choice()).collect();
-        if budget.delve > 0 {
-            let one = Budget {
-                delve: budget.delve - 1,
-                ..budget.clone()
-            };
-            if cost.helped(None).is_some_and(|rest| can_pay(&one, &rest)) {
-                let cards = self.to_delve(b, r).into_iter();
-                out.extend(cards.map(|object| Choice::Help {
-                    object,
-                    by: Help::Delve,
-                    color: None,
-                }));
-            }
-        }
-        // The budget has only one way to use each of these.
-        for u in self.usable(b.ctx.controller) {
-            for (with, mana) in &u.gives {
-                let Some(w) = *with else { continue };
-                let (tapped, gone) = (u.how == Use::Tapped, r.leaving.contains(&w));
-                let reserved = (u.taps && r.busy.contains(&u.object)) || (u.goes && r.leaving.contains(&u.object));
-                if reserved || gone || (tapped && r.busy.contains(&w)) || !self.fits_rule(b, u.rule.as_ref()) {
-                    continue;
-                }
-                let mut rest = r.clone();
-                rest.life += u.life as i32;
-                rest.busy.extend(u.taps.then_some(u.object));
-                rest.leaving.extend(u.goes.then_some(u.object));
-                if tapped {
-                    rest.busy.push(w);
-                } else {
-                    rest.busy.push(w);
-                    rest.leaving.push(w);
-                }
-                for o in u.offers(*with, mana) {
-                    if out.contains(&o.choice()) || rest.life > self.life_to_pay(b.ctx.controller) {
-                        continue;
-                    }
-                    let left = self.budget(b, &rest, usize::MAX);
-                    let all: Vec<usize> = (0..left.sources.len()).collect();
-                    if left.pay(&all, &o.units(), cost).is_some() {
-                        out.push(o.choice());
-                    }
-                }
-            }
-        }
-        let mut symbols: Vec<Pip> = cost.pips.iter().copied().filter(|p| p.takes_life()).collect();
-        symbols.dedup();
-        for pip in symbols {
-            let mut less = r.clone();
-            less.life += 2;
-            let enough = self.life_to_pay(b.ctx.controller) >= less.life;
-            let rest = cost.without(pip);
-            let choice = Choice::PayLife(ManaCost {
-                pips: vec![pip],
-                ..ManaCost::default()
-            });
-            if enough && !out.contains(&choice) && rest.is_some_and(|rest| self.can_pay(b, &rest, &less)) {
-                out.push(choice);
-            }
-        }
-        out
     }
 
     fn spend(&mut self, p: PlayerId, spent: &[InPool]) -> Spent {

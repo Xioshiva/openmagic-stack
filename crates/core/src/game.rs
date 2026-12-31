@@ -333,6 +333,9 @@ pub struct Game {
     pub(crate) stack: Vec<StackItem>,
     /// Spells and abilities that left the stack this turn, for copies of them.
     pub(crate) past: Vec<StackItem>,
+    /// What was tapped for convoke or improvise since a spell was announced.
+    #[serde(default)]
+    pub(crate) helped: Vec<ObjectId>,
     /// Answers to the legend rule that were not carried out yet.
     pub(crate) kept: Vec<ObjectId>,
     pub(crate) floating: Vec<FloatingEffect>,
@@ -517,6 +520,7 @@ impl Game {
             exile: vec![],
             stack: vec![],
             past: vec![],
+            helped: vec![],
             kept: vec![],
             floating: vec![],
             shields: vec![],

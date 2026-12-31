@@ -675,7 +675,6 @@ fn check(cases: &[(&str, Option<Also>, &[&str])]) {
 /// others for mana goes last, and something that can help or give mana does one
 /// of them.
 #[test]
-#[ignore = "engine: the engine picks an order that does not work"]
 fn paying_automatically_works() {
     check(&[
         ("{1} improvise", None, &["Petal"]),
@@ -689,7 +688,6 @@ fn paying_automatically_works() {
 
 /// Rules 118.3, 601.2h: nothing that would pay is forgotten.
 #[test]
-#[ignore = "engine: misses these"]
 fn every_way_to_pay_is_found() {
     use Also::*;
     check(&[
@@ -709,7 +707,6 @@ fn every_way_to_pay_is_found() {
 /// Rules 601.2g, 601.2h: mana abilities come before the costs, so a creature
 /// that is sacrificed for mana cannot be tapped for the cost any more.
 #[test]
-#[ignore = "engine: taps it for the cost first"]
 fn mana_comes_before_the_costs() {
     check(&[
         ("{1}", Some(Also::TapCreature), &["Golem", "Altar"]),
@@ -719,7 +716,6 @@ fn mana_comes_before_the_costs() {
 
 /// Rules 601.2g, 702.51a: the same for a creature that helped by convoke.
 #[test]
-#[ignore = "engine: offers it"]
 fn a_helper_gives_no_mana_afterwards() {
     let kinds = kinds();
     let find = |n: &str| kinds.iter().find(|k| k.name == n).unwrap().clone();
@@ -747,7 +743,6 @@ fn a_helper_gives_no_mana_afterwards() {
 
 /// Rule 601.2h: after using what is offered, the rest can still be paid.
 #[test]
-#[ignore = "engine: counts sources that are gone by then"]
 fn every_offer_leads_somewhere() {
     check(&[
         ("{B}", None, &["Vase", "Mill"]),
@@ -760,7 +755,6 @@ fn every_offer_leads_somewhere() {
 /// Rules 118.3, 601.2f to 601.2h, 702.51, 702.66, 702.126: a spell can be cast
 /// if and only if there is a way to pay for it, and the engine finds one.
 #[test]
-#[ignore = "engine: wrong for one board in 60"]
 fn exactly_what_can_be_paid() {
     let number = |name: &str, or: u64| std::env::var(name).ok().and_then(|n| n.parse().ok()).unwrap_or(or);
     let (first, cases) = (number("PAY_SEED", 1), number("PAY_CASES", 2000));

@@ -28,6 +28,16 @@ pub(crate) struct Candidates {
     pub how: Use,
 }
 
+/// A cost that objects still have to be picked for.
+struct ToPick {
+    from: Candidates,
+    /// How many, or how much power.
+    missing: i32,
+}
+
+/// How many ways to pick objects for costs are tried.
+const PICKS: u32 = 300;
+
 pub(crate) fn counters_on(o: &Object, kind: &str) -> u32 {
     o.counters.get(kind).copied().unwrap_or(0)
 }
@@ -151,53 +161,31 @@ impl Game {
         let pl = self.player(p);
         let n = |v: &Value| self.look().value(v, ctx).max(0) as u32;
         let own = |kind: &str| o.map_or(0, |o| counters_on(o, kind));
-        let mut r = self.reserved(ctx, costs, chosen);
+        let r = self.reserved(ctx, costs, chosen);
+        let mut picks: Vec<ToPick> = vec![];
         for (i, c) in costs.iter().enumerate() {
-            if let Some(Candidates {
-                objects: mut cands,
-                count,
-                power,
-                how,
-            }) = self.cost_candidates(ctx, c, costs)
-            {
-                let have = chosen.get(i).map_or(0, |v| v.len()) as u32;
-                let need = count.saturating_sub(have) as usize;
-                match how {
-                    Use::Gone => cands.retain(|c| !r.leaving.contains(c)),
-                    Use::Tapped => cands.retain(|c| !r.leaving.contains(c) && !r.busy.contains(c)),
-                    Use::Kept => {
-                        for used in chosen.get(i).into_iter().flatten() {
-                            if let Some(at) = cands.iter().position(|c| c == used) {
-                                cands.remove(at);
-                            }
-                        }
-                    }
-                }
-                // Prefer giving up things that are not needed for mana.
-                cands.sort_by_key(|c| self.worth_as_mana(*c));
-                if let Some(goal) = power {
-                    let pow = |id: &ObjectId| self.cache[id].pow();
-                    let mut missing = goal - chosen.get(i).into_iter().flatten().map(pow).sum::<i32>();
-                    cands.retain(|id| pow(id) > 0);
-                    cands.sort_by_key(|id| (self.worth_as_mana(*id) > 0, -pow(id)));
-                    cands.retain(|id| {
-                        let use_it = missing > 0;
-                        missing -= if use_it { pow(id) } else { 0 };
-                        use_it
-                    });
-                    if missing > 0 {
+            if let Some(mut cands) = self.cost_candidates(ctx, c, costs) {
+                let have = chosen.get(i).map_or(&[][..], |v| v);
+                let pow = |id: &ObjectId| self.cache[id].pow();
+                let missing = match cands.power {
+                    Some(goal) => goal - have.iter().map(pow).sum::<i32>(),
+                    None => cands.count as i32 - have.len() as i32,
+                };
+                if cands.how == Use::Kept {
+                    if (cands.objects.len() as i32) < cands.count as i32 {
                         return false;
                     }
-                } else if cands.len() < need {
-                    return false;
-                } else {
-                    cands.truncate(need);
+                    continue;
                 }
-                match how {
-                    Use::Gone => r.leaving.extend(cands),
-                    Use::Tapped => r.busy.extend(cands),
-                    Use::Kept => {}
+                // Prefer giving up things that are not needed for mana.
+                match cands.power {
+                    Some(_) => {
+                        cands.objects.retain(|id| pow(id) > 0);
+                        cands.objects.sort_by_key(|id| (self.worth_as_mana(*id) > 0, -pow(id)));
+                    }
+                    None => cands.objects.sort_by_key(|id| self.worth_as_mana(*id)),
                 }
+                picks.push(ToPick { missing, from: cands });
                 continue;
             }
             let ok = match c {
@@ -218,7 +206,85 @@ impl Game {
                 return false;
             }
         }
-        self.can_pay(bill, mana, &r)
+        if picks.is_empty() {
+            return self.can_pay(bill, mana, &r);
+        }
+        self.pick_and_pay(bill, mana, &picks, r)
+    }
+
+    /// Whether objects can be picked so that the mana can still be paid.
+    fn pick_and_pay(&self, bill: &Bill, mana: &ManaCost, picks: &[ToPick], mut r: Reserved) -> bool {
+        // Most of the time the first objects will do.
+        let mut works = |r: &Reserved| self.can_pay(bill, mana, r);
+        if self.try_picks(
+            picks,
+            &|_, _| false,
+            &mut 1,
+            (0, 0, picks[0].missing),
+            &mut r,
+            &mut works,
+        ) {
+            return true;
+        }
+        // Without anything picked it is easier to pay.
+        if !works(&r) {
+            return false;
+        }
+        let mut tries = PICKS;
+        let usable = self.usable_beside(bill, &r);
+        let combiner = self.combiner(bill, mana, &r, &usable);
+        let alike = |a: ObjectId, b: ObjectId| {
+            let same = |p: &ToPick| {
+                p.from.objects.contains(&a) == p.from.objects.contains(&b)
+                    && (p.from.power.is_none() || self.cache[&a].pow() == self.cache[&b].pow())
+            };
+            picks.iter().all(same) && combiner.alike(a, b)
+        };
+        self.try_picks(picks, &alike, &mut tries, (0, 0, picks[0].missing), &mut r, &mut works)
+    }
+
+    /// Goes through the ways to pick objects for the costs `at` and later.
+    /// Those before `from` were left out, and `missing` is what the cost needs.
+    fn try_picks(
+        &self,
+        picks: &[ToPick],
+        alike: &dyn Fn(ObjectId, ObjectId) -> bool,
+        tries: &mut u32,
+        (at, from, missing): (usize, usize, i32),
+        r: &mut Reserved,
+        works: &mut dyn FnMut(&Reserved) -> bool,
+    ) -> bool {
+        let Some(pick) = picks.get(at) else {
+            *tries -= 1;
+            return works(r);
+        };
+        if missing <= 0 {
+            let next = picks.get(at + 1).map_or(0, |p| p.missing);
+            return self.try_picks(picks, alike, tries, (at + 1, 0, next), r, works);
+        }
+        let mut tried: Vec<ObjectId> = vec![];
+        let tapped = pick.from.how == Use::Tapped;
+        for (i, id) in pick.from.objects.iter().enumerate().skip(from) {
+            let too_few = pick.from.power.is_none() && pick.from.objects.len() - i < missing as usize;
+            if *tries == 0 || too_few {
+                return false;
+            }
+            let used = if tapped { &r.busy } else { &r.leaving };
+            if used.contains(id) || tried.iter().any(|t| alike(*t, *id)) {
+                continue;
+            }
+            tried.push(*id);
+            let worth = pick.from.power.map_or(1, |_| self.cache[id].pow());
+            let used = if tapped { &mut r.busy } else { &mut r.leaving };
+            used.push(*id);
+            let found = self.try_picks(picks, alike, tries, (at, i + 1, missing - worth), r, works);
+            let used = if tapped { &mut r.busy } else { &mut r.leaving };
+            used.pop();
+            if found {
+                return true;
+            }
+        }
+        false
     }
 
     /// 2 if a permanent has to go to add mana, 1 if it adds mana otherwise.
@@ -269,7 +335,14 @@ impl Game {
         let source = ctx.source;
         let n = |g: &Game, v: &Value| g.look().value(v, ctx).max(0) as u32;
         let mut paid: Vec<ObjectId> = vec![];
-        for (i, cost) in costs.iter().enumerate() {
+        // Something can be tapped and then sacrificed for the same costs.
+        let mut order: Vec<(usize, &Cost)> = costs.iter().enumerate().collect();
+        order.sort_by_key(|(_, c)| match c {
+            Cost::Tap | Cost::Untap | Cost::TapOthers { .. } => 0,
+            Cost::Reveal { .. } | Cost::RemoveCounters { .. } => 1,
+            _ => 2,
+        });
+        for (i, cost) in order {
             let picked = chosen.get(i).cloned().unwrap_or_default();
             paid.extend(&picked);
             match cost {

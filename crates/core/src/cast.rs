@@ -331,6 +331,7 @@ impl Game {
             Some(_) => vec![],
             None => self.db.card(o.card.on_side(way.side)).optional_costs.clone(),
         };
+        self.helped.clear();
         let new = self.move_objects(vec![Move {
             controller: Some(p),
             side: way.side,
@@ -617,7 +618,15 @@ impl Game {
                         }
                         None => {}
                     }
-                    for used in c.chosen.iter().flatten() {
+                    let same_use = |j: &usize| {
+                        let other = *j != i && !c.chosen[*j].is_empty();
+                        !other
+                            || self
+                                .cost_candidates(&c.ctx, &c.costs[*j], &c.costs)
+                                .is_some_and(|x| x.how == cands.how)
+                    };
+                    let taken: Vec<usize> = (0..c.chosen.len()).filter(same_use).collect();
+                    for used in taken.iter().flat_map(|j| &c.chosen[*j]) {
                         // Objects with several counters are listed several times.
                         if let Some(at) = cands.objects.iter().position(|x| x == used) {
                             cands.objects.remove(at);
