@@ -4,6 +4,7 @@ use crate::card::*;
 use crate::chars::Characteristics;
 use crate::effects::EffectCtx;
 use crate::game::Game;
+use crate::layers::is_defining;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
@@ -297,6 +298,18 @@ impl CardDb {
             let id = CardId(i as u32);
             (id, self.card(id))
         })
+    }
+
+    /// Whether any side of these cards defines its own power or toughness.
+    pub(crate) fn define_power(&self, cards: &[CardId]) -> bool {
+        let defines = |a: &Arc<Ability>| match &**a {
+            Ability::Static(s) => is_defining(s) && s.gives.iter().any(|m| matches!(m, Modification::DefinePt(..))),
+            _ => false,
+        };
+        let sides = |c: &CardId| self.cards[c.index()].ready().unwrap_or_else(|e| panic!("{e}"));
+        cards
+            .iter()
+            .any(|c| sides(c).iter().any(|s| s.0.abilities.iter().any(defines)))
     }
 
     /// Identifies the definitions of these cards, so a saved game is not

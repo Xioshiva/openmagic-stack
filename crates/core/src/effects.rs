@@ -675,7 +675,7 @@ impl Game {
                     .into_iter()
                     .map(|m| match m {
                         Modification::AddPt(p, t) => Modification::AddPt(fix(&p), fix(&t)),
-                        Modification::SetPt(p, t) => Modification::SetPt(fix(&p), fix(&t)),
+                        Modification::SetPt(p, t) => Modification::SetPt(p.as_ref().map(fix), t.as_ref().map(fix)),
                         m => m,
                     })
                     .collect();
@@ -1091,7 +1091,10 @@ impl Game {
             _ => false,
         };
         if turns {
-            self.objects.get_mut(&id).unwrap().side = back.side();
+            let timestamp = self.tick(); // Rule 613.7g.
+            let o = self.objects.get_mut(&id).unwrap();
+            o.side = back.side();
+            o.timestamp = timestamp;
             self.dirty = true;
             self.refresh();
             let card = self.objects[&id].face();

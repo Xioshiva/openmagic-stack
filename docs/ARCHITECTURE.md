@@ -57,7 +57,8 @@ objects (rule 603.10). Damage goes through `Game::deal_damage` the same way.
 | `ways.rs` | What can be cast from where, by which face and for which cost |
 | `costs.rs`, `pay.rs` | Paying costs, also while something resolves |
 | `effects.rs` | Selectors, values and effects |
-| `chars.rs` | Characteristics and layers |
+| `chars.rs` | Characteristics of objects, filters and values |
+| `layers.rs` | The layer system: what continuous effects make of permanents |
 | `combat.rs`, `damage.rs` | Combat and damage |
 | `commander.rs`, `identity.rs` | Commanders, colour identity |
 | `copies.rs` | Copies on the stack, new targets |

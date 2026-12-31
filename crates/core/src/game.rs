@@ -103,6 +103,8 @@ pub struct Object {
     /// Regeneration shields.
     pub(crate) regeneration: u32,
     pub counters: BTreeMap<String, u32>,
+    /// When counters of each kind were last put on it.
+    pub(crate) counter_times: BTreeMap<String, u64>,
     pub attached_to: Option<ObjectId>,
     /// Not controlled continuously since its controller's turn began (rule 302.6).
     pub sick: bool,
@@ -294,6 +296,12 @@ pub struct Game {
     pub(crate) snapshot: Option<Box<Game>>,
     #[serde(skip)]
     pub(crate) cache: Arc<CharMap>,
+    /// The same for cards in other zones that define their own power.
+    #[serde(skip)]
+    pub(crate) defined: CharMap,
+    /// Whether there are such cards in the game.
+    #[serde(skip)]
+    pub(crate) defines: bool,
     #[serde(skip, default = "yes")]
     pub(crate) dirty: bool,
 }
@@ -381,6 +389,7 @@ impl Game {
         let used = db.with_tokens(&used)?;
         let mut g = Game {
             fingerprint: db.fingerprint(&used),
+            defines: db.define_power(&used),
             used,
             db,
             rng: Rng::new(seed),
@@ -417,6 +426,7 @@ impl Game {
             history: vec![],
             snapshot: None,
             cache: Default::default(),
+            defined: Default::default(),
             dirty: true,
             config,
         };
@@ -489,6 +499,7 @@ impl Game {
         let mut g = Game::new(db, config, &empty, seed)?;
         g.used = g.db.with_tokens(&used)?;
         g.fingerprint = g.db.fingerprint(&g.used);
+        g.defines = g.db.define_power(&g.used);
         g.events.clear();
         g.pending = None;
         g.agenda.clear();
@@ -606,10 +617,12 @@ impl Game {
         }
         if let Some(s) = &mut self.snapshot {
             s.db = db.clone();
+            s.defines = db.define_power(&s.used);
             s.dirty = true;
             s.refresh();
         }
         self.db = db;
+        self.defines = self.db.define_power(&self.used);
         self.dirty = true;
         self.refresh();
         Ok(())
@@ -1169,6 +1182,7 @@ impl Game {
         }
         let new = self.compute_characteristics();
         let old = std::mem::replace(&mut self.cache, Arc::new(new));
+        self.defined = self.defined_elsewhere();
         self.dirty = false;
         // A change of control makes a creature summoning sick and removes it from combat.
         let changed: Vec<ObjectId> = self
@@ -1240,6 +1254,7 @@ impl Game {
                 deathtouched: false,
                 regeneration: 0,
                 counters: BTreeMap::new(),
+                counter_times: BTreeMap::new(),
                 attached_to: None,
                 sick: true,
                 loyalty_used: false,
@@ -1482,8 +1497,10 @@ impl Game {
         if count == 0 {
             return;
         }
+        let now = self.tick();
         if let Some(o) = self.objects.get_mut(&id) {
             *o.counters.entry(kind.into()).or_insert(0) += count;
+            o.counter_times.insert(kind.into(), now);
             self.dirty = true;
             self.events.push(Event::CountersAdded {
                 object: id,

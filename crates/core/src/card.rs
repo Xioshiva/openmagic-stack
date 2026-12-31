@@ -793,7 +793,18 @@ pub enum Modification {
     GainControl,
     /// Layer 4.
     AddType(CardType),
+    RemoveType(CardType),
+    /// Loses its other card types.
+    SetTypes(Vec<CardType>),
     AddSubtype(String),
+    /// Loses its other creature types.
+    SetCreatureTypes(Vec<String>),
+    /// Becomes a land of these basic types and loses its other abilities
+    /// (rule 305.7).
+    SetLandTypes(Vec<String>),
+    EveryCreatureType,
+    AddSupertype(Supertype),
+    RemoveSupertype(Supertype),
     /// Layer 5.
     AddColor(Color),
     SetColors(Vec<Color>),
@@ -802,10 +813,11 @@ pub enum Modification {
     RemoveKeyword(Keyword),
     AddAbility(Arc<Ability>),
     LoseAllAbilities,
-    /// Layer 7a: characteristic-defining power and toughness.
-    DefinePt(Value, Value),
+    /// Layer 7a: characteristic-defining power and toughness. `null` keeps
+    /// what is printed.
+    DefinePt(Option<Value>, Option<Value>),
     /// Layer 7b.
-    SetPt(Value, Value),
+    SetPt(Option<Value>, Option<Value>),
     /// Layer 7c.
     AddPt(Value, Value),
     /// Layer 7d.

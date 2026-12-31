@@ -254,7 +254,6 @@ fn control_effects_pile_up() {
 /// Rule 613.8a: "you control enchanted creature" depends on who controls the
 /// Aura. Taking the Aura takes the creature.
 #[test]
-#[ignore = "engine: a stolen Aura still gives control to its old controller"]
 fn stealing_the_aura_that_steals() {
     let mut t = game(vec![creature("Bear", 2, 2), yoke(), steal("Take", "forever")])
         .players(3)
@@ -385,7 +384,6 @@ fn losing_the_ability_that_gives_abilities() {
 /// Rule 613.7a: an ability that an effect gave is as new as that effect, even
 /// if the creature that has it is older than other effects.
 #[test]
-#[ignore = "engine: a granted static ability has the timestamp of its creature"]
 fn a_granted_ability_has_the_time_of_its_effect() {
     let any = json!({"type": "creature"});
     let shrink = law("Shrink", any.clone(), json!([{"set_pt": [1, 1]}]));
@@ -408,7 +406,6 @@ fn a_granted_ability_has_the_time_of_its_effect() {
 /// Rule 613.8a in layer 7c: "creatures with power 4 or more get +1/+1" depends
 /// on other effects and counters that raise power.
 #[test]
-#[ignore = "engine: no dependency in layer 7"]
 fn power_effects_wait_for_each_other() {
     let strong = law("Strong", json!({"power_at_least": 4}), json!([{"add_pt": [1, 1]}]));
     let banner = law("Banner", yours(), json!([{"add_pt": [2, 2]}]));
@@ -423,7 +420,6 @@ fn power_effects_wait_for_each_other() {
 /// Rules 613.4c, 613.7c: counters are part of layer 7c, too. Here they are
 /// older than the effect, so it sees them.
 #[test]
-#[ignore = "engine: counters apply after all other effects of layer 7c"]
 fn power_effects_see_counters() {
     let strong = law("Strong", json!({"power_at_least": 4}), json!([{"add_pt": [1, 1]}]));
     let grown = with(
@@ -485,7 +481,6 @@ fn copying_a_land_that_is_a_creature_now() {
 /// Rule 604.3: an ability that defines power and toughness works everywhere,
 /// for example in a graveyard. Without it, they are 0.
 #[test]
-#[ignore = "engine: abilities that define power do nothing outside the battlefield"]
 fn defined_power_in_every_zone() {
     let horde = with(
         creature("Horde", 0, 0),

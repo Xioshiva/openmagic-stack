@@ -1,9 +1,11 @@
-//! Characteristics of objects and the layer system (rule 613).
+//! What objects are, and the filters that test it. The layers are in `layers.rs`.
 
 use crate::card::*;
 use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
+use crate::layers::is_defining;
 use crate::mana::ManaCost;
+use crate::subtypes::subtype_of;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +21,9 @@ pub struct Characteristics {
     pub types: BTreeSet<CardType>,
     pub supertypes: BTreeSet<Supertype>,
     pub subtypes: BTreeSet<String>,
+    /// It has every creature type, on top of `subtypes` (rule 702.73).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub every_creature_type: bool,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     pub keywords: Vec<Keyword>,
@@ -45,6 +50,7 @@ impl Characteristics {
             types: def.types.iter().copied().collect(),
             supertypes: def.supertypes.iter().copied().collect(),
             subtypes: def.subtypes.iter().cloned().collect(),
+            every_creature_type: false,
             power: def.power,
             toughness: def.toughness,
             keywords: def.keywords.clone(),
@@ -55,6 +61,16 @@ impl Characteristics {
         };
         let kws: Vec<_> = c.keywords.iter().filter_map(keyword_ability).collect();
         c.abilities.extend(kws);
+        // Colours and types that an ability defines are there in every zone.
+        // Power and toughness can change all the time, so the layers do those.
+        for a in &def.abilities {
+            let Ability::Static(s) = &**a else { continue };
+            for m in s.gives.iter().filter(|_| is_defining(s)) {
+                if !matches!(m, Modification::DefinePt(..)) {
+                    c.modify(m, PlayerId(0), [None, None]);
+                }
+            }
+        }
         c
     }
     pub fn is(&self, t: CardType) -> bool {
@@ -62,6 +78,10 @@ impl Characteristics {
     }
     pub fn is_creature(&self) -> bool {
         self.is(CardType::Creature)
+    }
+    /// Whether it has this creature type, land type or other subtype.
+    pub fn is_a(&self, subtype: &str) -> bool {
+        self.subtypes.contains(subtype) || (self.every_creature_type && subtype_of(subtype) == CardType::Creature)
     }
     pub fn has(&self, k: &Keyword) -> bool {
         self.keywords.contains(k)
@@ -142,7 +162,7 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
     Some(Arc::new(a))
 }
 
-fn basic_land_ability(c: Color) -> Arc<Ability> {
+pub(crate) fn basic_land_ability(c: Color) -> Arc<Ability> {
     static CELL: OnceLock<Vec<Arc<Ability>>> = OnceLock::new();
     CELL.get_or_init(|| {
         Color::ALL
@@ -185,45 +205,6 @@ pub struct FloatingEffect {
     pub until: Duration,
     /// The turn it began.
     pub since: u32,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Layer {
-    Control,
-    Type,
-    Color,
-    Ability,
-    PtDefine,
-    PtSet,
-    PtModify,
-    PtSwitch,
-    Rules,
-}
-const LAYERS: [Layer; 9] = [
-    Layer::Control,
-    Layer::Type,
-    Layer::Color,
-    Layer::Ability,
-    Layer::PtDefine,
-    Layer::PtSet,
-    Layer::PtModify,
-    Layer::PtSwitch,
-    Layer::Rules,
-];
-
-fn layer_of(m: &Modification) -> Layer {
-    use Modification::*;
-    match m {
-        GainControl => Layer::Control,
-        AddType(_) | AddSubtype(_) => Layer::Type,
-        AddColor(_) | SetColors(_) => Layer::Color,
-        AddKeyword(_) | RemoveKeyword(_) | AddAbility(_) | LoseAllAbilities => Layer::Ability,
-        DefinePt(..) => Layer::PtDefine,
-        SetPt(..) => Layer::PtSet,
-        AddPt(..) => Layer::PtModify,
-        SwitchPt => Layer::PtSwitch,
-        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) => Layer::Rules,
-    }
 }
 
 /// Where a filter or value is read from: who "you" are and what "this" is.
@@ -269,7 +250,7 @@ impl<'a> Look<'a> {
             return Some(self.g.db.base(card));
         }
         if let Some(o) = self.g.objects.get(&id) {
-            return Some(self.g.db.base(o.face()));
+            return Some(self.g.defined.get(&id).unwrap_or(self.g.db.base(o.face())));
         }
         self.g.lki.get(&id).map(|l| &*l.chars)
     }
@@ -279,7 +260,7 @@ impl<'a> Look<'a> {
             return Some(c.clone());
         }
         match self.g.objects.get(&id) {
-            Some(o) => Some(self.g.db.base(o.face()).clone()),
+            Some(o) => Some(self.g.defined.get(&id).unwrap_or(self.g.db.base(o.face())).clone()),
             None => self.g.lki.get(&id).map(|l| l.chars.clone()),
         }
     }
@@ -316,7 +297,7 @@ impl<'a> Look<'a> {
             Filter::Host => pov.source.and_then(|s| self.object(s)).and_then(|s| s.attached_to) == Some(id),
             Filter::Type(t) => c.types.contains(t),
             Filter::Supertype(t) => c.supertypes.contains(t),
-            Filter::Subtype(s) => c.subtypes.contains(s),
+            Filter::Subtype(s) => c.is_a(s),
             Filter::Color(x) => c.colors.contains(x),
             Filter::Colorless => c.colors.is_empty(),
             Filter::Keyword(k) => c.keywords.contains(k),
@@ -334,9 +315,11 @@ impl<'a> Look<'a> {
                 .is_some_and(|x| x.attackers.iter().any(|a| a.blockers.contains(&id))),
             Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
             Filter::Owner(w) => w.is(o.owner, pov.you),
-            Filter::PowerAtLeast(n) => c.power.is_some_and(|p| p >= *n),
-            Filter::PowerAtMost(n) => c.power.is_some_and(|p| p <= *n),
-            Filter::ToughnessAtMost(n) => c.toughness.is_some_and(|p| p <= *n),
+            // Something that is not a creature has no power, whatever is
+            // printed on it (rule 208.3).
+            Filter::PowerAtLeast(n) => c.is_creature() && c.power.is_some_and(|p| p >= *n),
+            Filter::PowerAtMost(n) => c.is_creature() && c.power.is_some_and(|p| p <= *n),
+            Filter::ToughnessAtMost(n) => c.is_creature() && c.toughness.is_some_and(|p| p <= *n),
             Filter::ManaValueAtLeast(n) => self.mana_value(id) >= *n,
             Filter::ManaValueAtMost(n) => self.mana_value(id) <= *n,
             Filter::Named(n) => c.name.split(" // ").any(|name| name == n),
@@ -355,304 +338,5 @@ impl<'a> Look<'a> {
             self.g.db.card(o.face()).cost.as_ref().map_or(0, |c| c.x * i.ctx.x)
         });
         base + x
-    }
-}
-
-struct Started {
-    key: (ObjectId, usize, usize),
-    stat: Static,
-    you: PlayerId,
-    objects: Vec<ObjectId>,
-}
-
-#[derive(Clone)]
-enum Candidate {
-    Floating(usize),
-    /// Ability of a permanent, by occurrence key.
-    Static((ObjectId, usize, usize), Box<Static>, PlayerId),
-    /// Began in an earlier layer, so it keeps its objects (rule 613.6).
-    Continuing(usize),
-}
-
-impl Game {
-    /// Works out the characteristics of every permanent.
-    pub(crate) fn compute_characteristics(&self) -> CharMap {
-        let mut m = CharMap::new();
-        for &id in &self.battlefield {
-            let o = &self.objects[&id];
-            let mut c = self.db.base(o.face()).clone();
-            if c.controller != o.controller {
-                Arc::make_mut(&mut c).controller = o.controller;
-            }
-            m.insert(id, c);
-        }
-        let mut started: Vec<Started> = vec![];
-
-        for layer in LAYERS {
-            let mut floating_done = vec![false; self.floating.len()];
-            let mut static_done: BTreeSet<(ObjectId, usize, usize)> = BTreeSet::new();
-            loop {
-                let mut cands = self.candidates(&m, layer, &started, &floating_done, &static_done);
-                if cands.is_empty() {
-                    break;
-                }
-                cands.sort_by_key(|(ts, c)| (*ts, matches!(c, Candidate::Floating(_))));
-                let pick = if cands.len() > 1 && layer <= Layer::Ability {
-                    self.first_independent(&m, layer, &cands, &started)
-                } else {
-                    0
-                };
-                let cand = cands.swap_remove(pick).1;
-                let affected = self.affected(&m, &cand, &started);
-                self.apply(&mut m, layer, &cand, &affected, &started);
-                match cand {
-                    Candidate::Floating(i) => floating_done[i] = true,
-                    Candidate::Continuing(i) => {
-                        static_done.insert(started[i].key);
-                    }
-                    Candidate::Static(key, stat, you) => {
-                        static_done.insert(key);
-                        started.push(Started {
-                            key,
-                            stat: *stat,
-                            you,
-                            objects: affected,
-                        });
-                    }
-                }
-            }
-            if layer == Layer::Type {
-                // Basic land types bring their mana ability (rule 305.6).
-                for c in m.values_mut().filter(|c| c.is(CardType::Land)).map(Arc::make_mut) {
-                    for (name, color) in BASIC_LAND_TYPES {
-                        if c.subtypes.contains(name) {
-                            c.abilities.push(basic_land_ability(color));
-                        }
-                    }
-                }
-            }
-            if layer == Layer::PtModify {
-                for (id, c) in m.iter_mut() {
-                    let o = &self.objects[id];
-                    let n = |k: &str| o.counters.get(k).copied().unwrap_or(0) as i32;
-                    let d = n(counters::PLUS_ONE) - n(counters::MINUS_ONE);
-                    if d != 0 {
-                        let c = Arc::make_mut(c);
-                        c.power = c.power.map(|p| p + d);
-                        c.toughness = c.toughness.map(|t| t + d);
-                    }
-                }
-            }
-        }
-        m
-    }
-
-    fn candidates(
-        &self,
-        m: &CharMap,
-        layer: Layer,
-        started: &[Started],
-        floating_done: &[bool],
-        static_done: &BTreeSet<(ObjectId, usize, usize)>,
-    ) -> Vec<(u64, Candidate)> {
-        let here = |mods: &[Modification]| mods.iter().any(|x| layer_of(x) == layer);
-        let mut out = vec![];
-        for (i, f) in self.floating.iter().enumerate() {
-            if !floating_done[i] && here(&f.gives) {
-                out.push((f.timestamp, Candidate::Floating(i)));
-            }
-        }
-        for (i, s) in started.iter().enumerate() {
-            if !static_done.contains(&s.key) && here(&s.stat.gives) {
-                out.push((self.objects[&s.key.0].timestamp, Candidate::Continuing(i)));
-            }
-        }
-        let look = Look::new(self, m);
-        for (&id, c) in m {
-            for (i, a) in c.abilities.iter().enumerate() {
-                let Ability::Static(s) = &**a else { continue };
-                if !here(&s.gives) {
-                    continue;
-                }
-                let ptr = Arc::as_ptr(a) as *const u8 as usize;
-                let nth = c.abilities[..i].iter().filter(|b| Arc::ptr_eq(a, b)).count();
-                let key = (id, ptr, nth);
-                if static_done.contains(&key) || started.iter().any(|s| s.key == key) {
-                    continue;
-                }
-                let pov = Pov::new(c.controller, id);
-                if s.condition.as_ref().is_some_and(|x| !look.simple_condition(x, pov)) {
-                    continue;
-                }
-                out.push((
-                    self.objects[&id].timestamp,
-                    Candidate::Static(key, Box::new(s.clone()), c.controller),
-                ));
-            }
-        }
-        out
-    }
-
-    fn affected(&self, m: &CharMap, c: &Candidate, started: &[Started]) -> Vec<ObjectId> {
-        match c {
-            Candidate::Floating(i) => {
-                let f = &self.floating[*i];
-                let look = Look::new(self, m);
-                let pov = Pov::new(f.controller, f.source);
-                let fits = |o: &ObjectId| match &f.matching {
-                    Some(filter) => look.matches(*o, filter, pov),
-                    None => f.objects.contains(o),
-                };
-                m.keys().copied().filter(fits).collect()
-            }
-            Candidate::Continuing(i) => started[*i].objects.clone(),
-            Candidate::Static(key, s, _) => {
-                let look = Look::new(self, m);
-                let you = m[&key.0].controller;
-                let pov = Pov::new(you, key.0);
-                m.keys()
-                    .copied()
-                    .filter(|&o| look.matches(o, &s.affects, pov))
-                    .collect()
-            }
-        }
-    }
-
-    /// Dependency (rule 613.8): an effect waits for another one that would
-    /// change whether it exists or what it applies to.
-    fn first_independent(&self, m: &CharMap, layer: Layer, cands: &[(u64, Candidate)], started: &[Started]) -> usize {
-        // Only statics that have not started can depend on something.
-        let is_open = |c: &Candidate| {
-            matches!(c, Candidate::Static(_, s, _) if s.affects != Filter::This && s.affects != Filter::Host || s.condition.is_some())
-                || (layer == Layer::Ability && matches!(c, Candidate::Static(..)))
-        };
-        let plain = |c: &Candidate| {
-            // Granting or removing single keywords cannot matter unless a filter looks at them.
-            let gives = match c {
-                Candidate::Floating(i) => &self.floating[*i].gives,
-                Candidate::Continuing(i) => &started[*i].stat.gives,
-                Candidate::Static(_, s, _) => &s.gives,
-            };
-            gives
-                .iter()
-                .filter(|g| layer_of(g) == layer)
-                .all(|g| matches!(g, Modification::AddKeyword(_) | Modification::AddAbility(_)))
-        };
-        let reads_keywords = |c: &Candidate| matches!(c, Candidate::Static(_, s, _) if format!("{:?}{:?}", s.affects, s.condition).contains("Keyword("));
-        let mut after: Vec<Option<(CharMap, Vec<ObjectId>)>> = vec![None; cands.len()];
-        let mut depends = vec![vec![false; cands.len()]; cands.len()];
-        for a in 0..cands.len() {
-            if !is_open(&cands[a].1) {
-                continue;
-            }
-            for b in 0..cands.len() {
-                if a == b || (plain(&cands[b].1) && !reads_keywords(&cands[a].1)) {
-                    continue;
-                }
-                let (m2, _) = after[b].get_or_insert_with(|| {
-                    let mut m2 = m.clone();
-                    let aff = self.affected(m, &cands[b].1, started);
-                    self.apply(&mut m2, layer, &cands[b].1, &aff, started);
-                    (m2, aff)
-                });
-                let Candidate::Static(key, s, _) = &cands[a].1 else {
-                    continue;
-                };
-                let look = Look::new(self, m2);
-                let pov = Pov::new(m2[&key.0].controller, key.0);
-                let still = m2[&key.0]
-                    .abilities
-                    .iter()
-                    .any(|x| Arc::as_ptr(x) as *const u8 as usize == key.1)
-                    && s.condition.as_ref().is_none_or(|c| look.simple_condition(c, pov));
-                depends[a][b] =
-                    !still || self.affected(m, &cands[a].1, started) != self.affected(m2, &cands[a].1, started);
-            }
-        }
-        // Effects in a dependency loop ignore dependency (rule 613.8b).
-        let n = cands.len();
-        let mut reach = depends.clone();
-        for k in 0..n {
-            for i in 0..n {
-                for j in 0..n {
-                    reach[i][j] |= reach[i][k] && reach[k][j];
-                }
-            }
-        }
-        (0..n)
-            .find(|&a| (0..n).all(|b| !depends[a][b] || reach[b][a]))
-            .unwrap_or(0)
-    }
-
-    fn apply(&self, m: &mut CharMap, layer: Layer, c: &Candidate, objects: &[ObjectId], started: &[Started]) {
-        let (gives, pov) = match c {
-            Candidate::Floating(i) => {
-                let f = &self.floating[*i];
-                (f.gives.clone(), Pov::new(f.controller, f.source))
-            }
-            Candidate::Continuing(i) => {
-                let s = &started[*i];
-                let you = m.get(&s.key.0).map_or(s.you, |c| c.controller);
-                (s.stat.gives.clone(), Pov::new(you, s.key.0))
-            }
-            Candidate::Static(k, s, _) => (s.gives.clone(), Pov::new(m[&k.0].controller, k.0)),
-        };
-        for g in gives.iter().filter(|g| layer_of(g) == layer) {
-            // Values are read before anything changes, so all objects see the same number.
-            let pt = match g {
-                Modification::DefinePt(p, t) | Modification::SetPt(p, t) | Modification::AddPt(p, t) => {
-                    let look = Look::new(self, m);
-                    (look.simple_value(p, pov), look.simple_value(t, pov))
-                }
-                _ => (0, 0),
-            };
-            for id in objects {
-                let Some(c) = m.get_mut(id).map(Arc::make_mut) else {
-                    continue;
-                };
-                match g {
-                    Modification::GainControl => c.controller = pov.you,
-                    Modification::AddType(t) => {
-                        c.types.insert(*t);
-                    }
-                    Modification::AddSubtype(s) => {
-                        c.subtypes.insert(s.clone());
-                    }
-                    Modification::AddColor(x) => {
-                        c.colors.insert(*x);
-                    }
-                    Modification::SetColors(x) => c.colors = x.iter().copied().collect(),
-                    Modification::AddKeyword(k) => {
-                        c.keywords.push(k.clone());
-                        c.abilities.extend(keyword_ability(k));
-                    }
-                    Modification::RemoveKeyword(k) => {
-                        c.keywords.retain(|x| x != k);
-                        if let Some(a) = keyword_ability(k) {
-                            c.abilities.retain(|x| **x != *a);
-                        }
-                    }
-                    Modification::AddAbility(a) => c.abilities.push(a.clone()),
-                    Modification::LoseAllAbilities => {
-                        c.keywords.clear();
-                        c.abilities.clear();
-                    }
-                    Modification::DefinePt(..) | Modification::SetPt(..) => {
-                        c.power = Some(pt.0);
-                        c.toughness = Some(pt.1);
-                    }
-                    Modification::AddPt(..) => {
-                        c.power = c.power.map(|p| p + pt.0);
-                        c.toughness = c.toughness.map(|t| t + pt.1);
-                    }
-                    Modification::SwitchPt => std::mem::swap(&mut c.power, &mut c.toughness),
-                    Modification::Rule(r) => {
-                        c.restrictions.insert(*r);
-                    }
-                    Modification::BlockMore(n) => c.extra_blocks += n,
-                    Modification::BlockedOnlyBy(f) => c.blocked_only_by.push(f.clone()),
-                }
-            }
-        }
     }
 }

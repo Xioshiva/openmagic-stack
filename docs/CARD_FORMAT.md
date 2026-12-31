@@ -168,6 +168,14 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
   `{"cast_from": "graveyard"}`, combined with `all`, `any_of` and `not`.
 - **Modifications**: `{"add_pt": [1, 1]}`, `{"set_pt": [0, 1]}`, `{"add_keyword": "flying"}`,
   `"lose_all_abilities"`, `"gain_control"`, `{"rule": "cant_block"}`, `{"block_more": 1}`, `{"blocked_only_by": FILTER}` ...
+  Types: `{"add_type": "artifact"}`, `{"remove_type": "creature"}`, `{"set_types": ["land"]}`, `{"add_subtype": "Zombie"}`,
+  `{"set_creature_types": ["Frog"]}`, `"every_creature_type"`, `{"add_supertype": "legendary"}`, `remove_supertype`.
+  `{"set_land_types": ["Mountain"]}` also takes the other abilities away (rule 305.7); "in addition to its other
+  types" is `add_subtype`.
+- **Abilities that define** power, toughness, colour or creature types work in every zone. They affect `"this"`, have no
+  condition and give only `{"define_pt": [VALUE, VALUE]}`, `{"set_colors": [...]}` or `"every_creature_type"`.
+  `{"define_pt": [VALUE, null]}` keeps the printed toughness; print 0 for a `*`.
+- **Counters** named like `+1/+1` or like a keyword (`flying`, `trample` ...) have their effect by themselves.
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`

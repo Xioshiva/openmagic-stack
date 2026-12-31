@@ -18,4 +18,5 @@ mod table;
 mod together;
 mod triggers;
 mod turn;
+mod types;
 mod ways;

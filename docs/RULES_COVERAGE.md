@@ -26,7 +26,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy and tokens that are copies (707.2, 707.5)
-- Layers 2 and 4 to 7 with timestamps and dependency (613)
+- Layers 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
+  abilities that define characteristics in every zone (604.3), keyword counters (122.1b)
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule
 - Keywords: deathtouch, defender, double strike, equip, first strike, flash, flashback, flying, haste, hexproof,
   indestructible, infect, kicker, lifelink, menace, protection, prowess, reach, shroud, toxic, trample, vigilance, ward,
