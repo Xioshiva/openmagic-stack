@@ -68,6 +68,8 @@ pub struct EventLine {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct DecisionView {
     pub kind: DecisionKind,
+    /// The kind in plain English, such as "Choose a target for Ember Bolt."
+    pub question: String,
     pub options: Vec<OptionView>,
 }
 
@@ -172,6 +174,7 @@ impl Session {
     pub fn update(&self, seat: PlayerId, seen: usize) -> Update {
         let mut view = self.game.view(seat);
         let decision = view.decision.take().map(|d| DecisionView {
+            question: self.game.question(&d),
             kind: d.kind,
             options: d
                 .options

@@ -1,0 +1,83 @@
+//! Decisions as questions.
+
+use crate::decision::*;
+use crate::game::Game;
+use crate::types::*;
+
+impl Game {
+    /// What the player is being asked, in plain English, for menus and language
+    /// models. Goes with [`Game::describe`], and is only meant for the player
+    /// who decides.
+    pub fn question(&self, d: &Decision) -> String {
+        let name = |o: &ObjectId| self.name_for(d.player, *o);
+        let target = |t: &Target| match t {
+            Target::Player(p) => p.to_string(),
+            Target::Object(o) => format!("{} #{}", name(o), o.0),
+        };
+        match &d.kind {
+            DecisionKind::Mulligan { .. } => "Keep this hand?".into(),
+            DecisionKind::Priority => "What do you do?".into(),
+            DecisionKind::ChooseMode => "Choose a mode.".into(),
+            DecisionKind::PayExtra { name: what, cost } => format!("Pay {cost} for {what}?"),
+            DecisionKind::ChooseCost { costs } => format!("Which cost do you pay: {}?", costs.join(", or ")),
+            DecisionKind::PayWith { cost } => format!("Choose what to use: {cost}."),
+            DecisionKind::MayPay { source, cost, .. } => format!("Pay for {}: {cost}?", name(source)),
+            DecisionKind::ChooseX => "Choose X.".into(),
+            DecisionKind::ChooseTarget { source, .. } => format!("Choose a target for {}.", name(source)),
+            DecisionKind::PayMana { cost } => format!("Pay {cost}."),
+            DecisionKind::DeclareAttackers => "Declare attackers, one at a time.".into(),
+            DecisionKind::DeclareBlockers => "Declare blockers, one at a time.".into(),
+            DecisionKind::AssignDamage {
+                attacker,
+                to,
+                remaining,
+            } => format!(
+                "{} has {remaining} damage left. How much goes to {}?",
+                name(attacker),
+                target(to)
+            ),
+            DecisionKind::Divide {
+                target: t, remaining, ..
+            } => format!("{remaining} left to divide. How much for {}?", target(t)),
+            DecisionKind::ChooseCopy { .. } => "Choose what to copy.".into(),
+            DecisionKind::OrderTriggers => "Which trigger goes on the stack next? The last one resolves first.".into(),
+            DecisionKind::OrderReplacements { .. } => "Which effect changes the damage first?".into(),
+            DecisionKind::Discard => "Discard a card.".into(),
+            DecisionKind::Sacrifice => "Sacrifice a permanent.".into(),
+            DecisionKind::Search => "Choose a card you found.".into(),
+            DecisionKind::ToBottom => "Choose a card for the bottom of your library.".into(),
+            DecisionKind::ToGraveyard => "Choose a card for your graveyard.".into(),
+            DecisionKind::OrderTop => "Put these back; the last one ends up on top.".into(),
+            DecisionKind::KeepLegend => "Which one do you keep?".into(),
+            DecisionKind::AttachTo { aura } => format!("What does {} attach to?", name(aura)),
+            DecisionKind::May { source, .. } => format!("Use the effect of {}?", name(source)),
+            DecisionKind::PayToSave { item, cost, .. } => {
+                format!("Pay {cost} so {} is not countered?", name(item))
+            }
+            DecisionKind::ChooseMana => "Which mana do you add?".into(),
+            DecisionKind::CommandZone { object, to } => {
+                let card = name(object);
+                format!("{card} goes to {to:?}. Put it into the command zone instead?")
+            }
+            DecisionKind::AttackWhat { attacker } => format!("What does {} attack?", name(attacker)),
+            DecisionKind::MayCast { object, free } => {
+                let free = if *free { " for free" } else { "" };
+                format!("Cast {}{free}?", name(object))
+            }
+            DecisionKind::NewTarget { item, old } => {
+                format!("Choose a new target for {} instead of {}.", name(item), target(old))
+            }
+        }
+    }
+
+    /// The name of an object, unless it is in a hidden zone where `viewer`
+    /// can't see it.
+    fn name_for(&self, viewer: PlayerId, id: ObjectId) -> String {
+        let hidden = |zone| matches!(zone, Zone::Library | Zone::Hand);
+        let secret = self.objects.get(&id).is_some_and(|o| hidden(o.zone));
+        if secret && self.view(viewer).card(id).is_none() {
+            return "a card".into();
+        }
+        self.name(id)
+    }
+}
