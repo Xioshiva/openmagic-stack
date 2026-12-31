@@ -612,6 +612,8 @@ def when(t):
         return t + (", this among them" if v.get("this") else "")
     if k == "attacks_player":
         return f"when {noun(v['what'])} attacks {WHO[v['whom']]}" + (" or their planeswalker" if v.get("planeswalkers") else "")
+    if k in ("turned_face_up", "unblocked"):
+        return f"when {noun(v)} is " + ("turned face up" if k[0] == "t" else "not blocked")
     if k == "moves":
         t = f" from {ZONE[v['from']]}" if "from" in v else ""
         return f"when {noun(v['what'])} is put" + t + (f" into {ZONE[v['to']]}" if "to" in v else " anywhere else")
