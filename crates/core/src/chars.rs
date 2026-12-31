@@ -58,6 +58,9 @@ pub struct Characteristics {
     /// Words such as "saddled" and "monstrous".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marks: BTreeSet<String>,
+    /// Keywords that nothing can give it.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) cant_have: BTreeSet<String>,
 }
 
 /// A rule for a creature in combat, and what says so.
@@ -95,6 +98,7 @@ impl Characteristics {
             supertypes: def.supertypes.iter().copied().collect(),
             subtypes: def.subtypes.iter().cloned().collect(),
             every_creature_type: false,
+            cant_have: BTreeSet::new(),
             power: def.power,
             toughness: def.toughness,
             keywords: def.keywords.clone(),
@@ -199,6 +203,8 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
             Trigger::BecomesTarget {
                 what: Filter::This,
                 by: Who::Opponent,
+                of: Filter::Any,
+                player: None,
             },
             Body {
                 effects: vec![Effect::CounterUnlessPays {
@@ -279,9 +285,11 @@ pub(crate) fn basic_land_ability(c: Color) -> Arc<Ability> {
                     cost: vec![Cost::Tap],
                     body: Body {
                         effects: vec![Effect::AddMana {
+                            who: Sel::You,
                             of: None,
                             mana: vec![format!("{{{c:?}}}").parse::<ManaCost>().unwrap()],
                             times: Value::N(1),
+                            mixed: false,
                             rule: None,
                         }],
                         ..Default::default()
@@ -413,6 +421,18 @@ impl<'a> Look<'a> {
         self.g.lki.get(&id).map(|l| l.chars.controller)
     }
 
+    /// The attacks of this combat that an object can be part of. For what has
+    /// left the battlefield it is how it was then (rule 603.10a).
+    fn fights(&self, id: ObjectId) -> impl Iterator<Item = &'a crate::combat::Attacker> {
+        let gone = !self.g.objects.contains_key(&id);
+        let of = move |x: &'a crate::combat::Combat| if gone { x.gone.iter() } else { x.attackers.iter() };
+        self.g.combat.iter().flat_map(of)
+    }
+
+    fn attacks(&self, id: ObjectId) -> impl Iterator<Item = &'a crate::combat::Attacker> {
+        self.fights(id).filter(move |a| a.id == id)
+    }
+
     pub fn matches(&self, id: ObjectId, f: &Filter, pov: Pov) -> bool {
         let (Some(c), Some(o)) = (self.chars(id), self.object(id)) else {
             return false;
@@ -436,41 +456,30 @@ impl<'a> Look<'a> {
             }
             Filter::Token => o.token,
             Filter::Tapped => o.tapped,
-            Filter::Attacking => self
-                .g
-                .combat
-                .as_ref()
-                .is_some_and(|x| x.attackers.iter().any(|a| a.id == id)),
-            Filter::Blocking => self
-                .g
-                .combat
-                .as_ref()
-                .is_some_and(|x| x.attackers.iter().any(|a| a.blockers.contains(&id))),
-            Filter::Unblocked => self.g.combat.as_ref().is_some_and(|x| {
-                let free = |a: &crate::combat::Attacker| a.id == id && !a.blocked;
-                x.blocks_declared && x.attackers.iter().any(free)
-            }),
-            Filter::Blocks(s) => self.g.combat.as_ref().is_some_and(|x| {
+            Filter::Attacking => self.attacks(id).next().is_some(),
+            Filter::Blocking => self.fights(id).any(|a| a.blockers.contains(&id)),
+            Filter::Unblocked => {
+                self.g.combat.as_ref().is_some_and(|x| x.blocks_declared) && self.attacks(id).any(|a| !a.blocked)
+            }
+            Filter::Blocked => self.attacks(id).any(|a| a.blocked),
+            Filter::Blocks(s) => {
                 let of = self.simple_objects(s, pov);
-                (x.attackers.iter()).any(|a| a.blockers.contains(&id) && of.contains(&a.id))
-            }),
-            Filter::BlockedBy(s) => self.g.combat.as_ref().is_some_and(|x| {
+                (self.fights(id)).any(|a| a.blockers.contains(&id) && of.contains(&a.id))
+            }
+            Filter::BlockedBy(s) => {
                 let by = self.simple_objects(s, pov);
-                (x.attackers.iter()).any(|a| a.id == id && a.blockers.iter().any(|b| by.contains(b)))
-            }),
+                (self.attacks(id)).any(|a| a.blockers.iter().any(|b| by.contains(b)))
+            }
             Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
             Filter::Owner(w) => w.is(o.owner, pov.you),
             Filter::ControlledBy(s) => self
                 .controller(id)
                 .is_some_and(|p| self.simple_players(s, pov).contains(&p)),
-            Filter::AttackingPlayer(s) | Filter::AttackingNear(s) => self.g.combat.as_ref().is_some_and(|x| {
+            Filter::AttackingPlayer(s) | Filter::AttackingNear(s) => {
                 let near = matches!(f, Filter::AttackingNear(_));
                 let who = self.simple_players(s, pov);
-                let at = |a: &crate::combat::Attacker| {
-                    a.id == id && who.contains(&a.defending) && (near || a.defender.player().is_some())
-                };
-                x.attackers.iter().any(at)
-            }),
+                (self.attacks(id)).any(|a| who.contains(&a.defending) && (near || a.defender.player().is_some()))
+            }
             Filter::OwnedBy(s) => self.simple_players(s, pov).contains(&o.owner),
             // A permanent that is not a creature has no power, whatever is
             // printed on it (rule 208.3).
@@ -496,7 +505,12 @@ impl<'a> Look<'a> {
                 of == Some(Some(id))
             }
             Filter::Commander => o.commander.is_some(),
-            Filter::Is(s) => self.simple_objects(s, pov).contains(&id),
+            Filter::Is(s) => {
+                let these = self.simple_objects(s, pov);
+                // The card in the graveyard is still "the creature that died".
+                let became = |old: &ObjectId| self.g.lki.get(old).is_some_and(|l| l.became == Some(id));
+                these.contains(&id) || o.zone != Zone::Battlefield && these.iter().any(became)
+            }
             Filter::OnBattlefield => o.zone == Zone::Battlefield && self.g.objects.contains_key(&id),
             Filter::SummoningSick => o.sick && c.is_creature() && !c.has(&Keyword::Haste),
             Filter::CastFrom(zones) => {
@@ -523,6 +537,12 @@ impl<'a> Look<'a> {
                 let on = |o: &Object| o.attached_to == Some(id);
                 self.g.objects.get(a).is_some_and(on) && self.matches(*a, f, pov)
             }),
+            Filter::AttachedTo(s) => {
+                let to = o.attached_to;
+                to.is_some_and(|to| self.simple_objects(s, pov).contains(&to))
+            }
+            Filter::Keeps(_) => true,
+            Filter::OutsideIdentity => self.outside_identity(pov.you).iter().any(|x| c.colors.contains(x)),
             Filter::ThisTurn(t) => {
                 // A card that was put into a graveyard is a new object there.
                 let went = matches!(**t, Trigger::Moves { .. });

@@ -6,12 +6,13 @@ import costs
 from becomes import described, still
 from conditions import condition
 from phrases import each as group_of
-from phrases import (KIND, KW, MANA, N, PT, Ctx, begin, check_mana, count, counter_kind, fail, known, objects, player, recipient, signed,
+from phrases import (KIND, MANA, N, PT, Ctx, begin, check_mana, count, counter_kind, fail, known, objects, player, recipient, signed,
                      target_phrase, times, value)
+from losing import CANT_HAVE, LOSES, cant_have, lost
 from samegroup import mention, settle
 from theirs import half, is_group, own
 from tokens import Tokens, granted, keyword, token
-from words import COLORS, KEYWORDS, SUBTYPES, TYPES, Unsupported, all_of, any_of, exact_noun, noun_phrase, number, type_filter, word_filter
+from words import COLORS, SUBTYPES, TYPES, Unsupported, all_of, any_of, exact_noun, noun_phrase, number, type_filter, word_filter
 
 # ---- Sentences ----
 
@@ -304,7 +305,7 @@ def r_tap(m, c, p):
 
 
 PL = (r"(you|each opponent|each player|each other player|target player|target opponent|that player|they|defending player|"
-      r"(?:its|that \w+'s|that \w+s|enchanted \w+'s) (?:controller|owner)|the controller of [a-z ]+?|"
+      r"(?:its|that \w+'s|that \w+s|enchanted \w+'s|that spell or ability's) (?:controller|owner)|the exiled card's owner|the controller of [a-z ]+?|"
       r"each (?:other )?(?:player|opponent) who [^,.]+?)")
 
 
@@ -445,8 +446,18 @@ def r_counter(m, c, p):
 @rule(r"(?:" + PL + r" )?creates? (.+)")
 def r_create(m, c, p):
     who = player(m[1], c) if m[1] else "you"
-    t = m[2]
+    import making
+    def one_kind(x):
+        return create(x, who, m, c, p)
+    return making.several(m[2], c, one_kind) or one_kind(m[2])
+
+
+def create(t, who, m, c, p):
+    """ "three 1/1 white Soldier creature tokens" """
+    import making
     attacking = tapped = False
+    t = re.sub(r"^(?=[A-Z][^\".]+?, an? legendary )", "a ", t)
+    t = re.sub(r"^half (x|that many) (.+), rounded (up|down)$", r"\1/2-\3 \2", t, flags=re.I)
     # "A token that's a copy of it, except it has haste."
     other = re.fullmatch(r"([^\"]+? tokens? (?:that(?:'s a copy| are copies) of|copies of) [^\"]+?), except (.+)", t, re.I)
     if other:
@@ -461,17 +472,26 @@ def r_create(m, c, p):
         t, attacking, tapped = t[:end.start()], True, True
         if " that " in end[0][6:]:
             attacking = {"near" if end[1] else "player": c.they or fail("player", m[0])}
-    q = re.fullmatch(r"(a number of )(tapped )?(.+? tokens?(?: with [^\"]+?)?) equal to (.+)", t, re.I)
+    of_those = re.fullmatch(r"(" + N + r"|x|that many) of those tokens", t, re.I)
+    if of_those and c.made and not attacking:
+        name, e = c.made
+        e = {**e, "count": value(of_those[1], c)}
+        if e["count"] == 1:
+            del e["count"]
+        c.moved, c.it, c.last = None, "last", "tokens"
+        return [{name: e}]
+    how = r"(tapped and attacking |tapped |attacking )?"
+    q = re.fullmatch(r"(a number of )" + how + r"(.+? tokens?(?: (?:with|named) .+?)?) equal to ([^\"]+)", t, re.I)
     with own(c, who):
         if q:
             v = value(q[4], c)
         else:
-            q = re.fullmatch(r"(?:(" + N + r"|x|that many) )(tapped )?(.+?)( for each [^\"]+)?", t, re.I) or fail("token", t)
-            v = value(q[1], c)
+            q = re.fullmatch(r"(twice x|x minus one|x plus one|" + N + r" plus x|(?:x|that many)/2-(?:up|down)|" + N + r"|x|that many) "
+                             + how + r"(.+?)( for each [^\"]+)?", t, re.I) or fail("token", t)
+            half = re.fullmatch(r"(.+)/2-(up|down)", q[1], re.I)
+            v = {"half": {"of": value(half[1], c), **({"rounded_up": True} if half[2] == "up" else {})}} if half else value(q[1], c)
             if q[4]:
                 v = times(count(q[4][10:], c), v)
-    if attacking and q[2] is None:
-        pass
     copy = re.fullmatch(r"tokens? that(?:'s a copy| are copies) of (.+)", q[3], re.I)
     if copy:
         from actions import original
@@ -484,19 +504,18 @@ def r_create(m, c, p):
             e["except"] = itself.except_(other[2], c, Reader(p))
             c.it, c.moved = it, moved
     else:
-        e = {"token": token(re.sub(r"^x/x ", "0/0 ", q[3], flags=re.I), c, p)}
-        if q[3].lower().startswith("x/x "):
-            size = value("x", c)
-            e["except"] = [{"set_pt": [size, size]}]
+        e = making.make(q[3], c, p)
         name = "create_token"
     if v != 1:
         e["count"] = v
     if who != "you":
         e["who"] = who
-    if q[2] or tapped:
+    how = (q[2] or "").lower()
+    if how.startswith("tapped") or tapped:
         e["tapped"] = True
-    if attacking:
-        e["attacking"] = attacking
+    if attacking or how.endswith("attacking "):
+        e["attacking"] = attacking or True
+    c.made = (name, e)
     c.moved, c.it, c.last = None, "last", "tokens"
     return [{name: e}]
 
@@ -540,30 +559,35 @@ def gives(t, c, p):
             t = t[q.end():]
         out.append({"add_pt": [a, b]})
     t = re.sub(r"^,? ?and ", "", t.strip())
-    m = re.match(r"(?:has|have) base power and toughness (\d+)/(\d+)(?: and (?:has|have|gains?) (?=\w))?", t, re.I)
+    m = re.match(r"(?:has|have) base power and toughness (\d+|x)/(\d+|x)(?: and (?:has|have|gains?) (?=\w))?", t, re.I)
     if m and m[0].endswith(" "):
-        out.append({"set_pt": [int(m[1]), int(m[2])]})
+        out.append({"set_pt": [value(m[1], c), value(m[2], c)]})
         t = "has " + t[m.end():].strip()
     elif m:
-        out.append({"set_pt": [int(m[1]), int(m[2])]})
+        out.append({"set_pt": [value(m[1], c), value(m[2], c)]})
         t = re.sub(r"^,? ?and ", "", t[m.end():].strip())
-    m = re.match(r"loses? all abilities", t, re.I)
+    t = re.sub(r"^, ", "", t)
+    m = LOSES.match(t)
     if m:
-        out.append("lose_all_abilities")
-        t = re.sub(r"^,? ?and ", "", t[m.end():].strip())
+        out += lost(m[1])
+        t = re.sub(r"^,? ?(?:and )?", "", t[m.end():].strip())
     m = re.match(r"(?:has|have|gains?) (.+)", t, re.I)
     if m:
         body = m[1]
         rest = None
         q = re.search(r"(?:,? and )(can't .+|attacks? .+|gets? .+|doesn't .+|must be blocked .+|blocks? .+|can (?:attack|block|only) .+|(?:is|are) goaded"
-                      r"|(?:its|their) activated .+)$", body, re.I)
+                      r"|(?:its|their) activated .+|loses? .+)$|(?:,? and |, )(loses? .+)$", body, re.I)
         if q and '"' not in body[q.start():]:
-            rest, body = q[1], body[:q.start()]
-        kws, abil = granted(body, c, p)
-        out += [{"add_keyword": k} for k in kws] + [{"add_ability": a} for a in abil]
+            rest, body = q[1] or q[2], body[:q.start()]
+        import same
+        copied = same.abilities_of(body, c)
+        kws, abil = granted(body, c, p) if copied is None else ([], [])
+        out += [{"add_keyword": k} for k in kws] + [{"add_ability": a} for a in abil] + (copied or [])
         t = rest or ""
-        if re.match(r"gets? ", t, re.I):
-            out += gives(t, c, p)
+        if re.match(r"(?:gets?|loses?) ", t, re.I):
+            more = gives(t, c, p)
+            # "Has defender and loses all other abilities": first it loses them.
+            out = more + out if "lose_all_abilities" in more else out + more
             t = ""
     if t:
         out += restrictions(t, c)
@@ -578,6 +602,9 @@ def restrictions(t, c):
     out = fighting.limits(t, c)
     if out:
         return out
+    m = CANT_HAVE.fullmatch(t)
+    if m:
+        return cant_have(m[1])
     table = {
         "can't block": ["cant_block"], "can't attack": ["cant_attack"], "can't attack or block": ["cant_attack", "cant_block"],
         "can't be blocked": ["cant_be_blocked"], "attacks each combat if able": ["must_attack"],
@@ -614,7 +641,7 @@ def restrictions(t, c):
     fail("restriction", t)
 
 
-@rule(r"(.+?) (gets? .+|gains? .+|can't .+|loses? all abilities.*|(?:has|have) .+|attacks? .+)(?: until end of turn| this turn)")
+@rule(r"(.+?) (gets? .+|gains? .+|can't .+|loses? .+|(?:has|have) .+|attacks? .+)(?: until end of turn| this turn)")
 def r_modify(m, c, p):
     subject = re.sub(r"^(.*target .*?) each$", r"\1", m[1])
     if re.match(r"(you|each player|players|your opponents|each opponent|target player|creatures? and)\b", subject, re.I):
@@ -632,6 +659,8 @@ def r_modify(m, c, p):
     keep, c.it = c.it, (None if each else s)
     g = gives(m[2], c, p)
     c.it = keep
+    if each and {"rule": "cant_be_countered"} in g:
+        fail("modification", m[0])  # Spells that are cast later as well: see players.py.
     return [{"modify": {"what": s, "gives": others(g, s)}}]
 
 
@@ -667,18 +696,31 @@ def others(gives, s, static=False):
         {"add_pt": fix(g["add_pt"])} if isinstance(g, dict) and "add_pt" in g else g for g in gives]
 
 
-@rule(r"(~|it|that \w+|they|those tokens|the tokens?) (gains? (?:[a-z, ]+|(?:[a-z, ]+ and )?\"[^\"]+\"))")
+@rule(r"((?:up to one )?(?:(?:an)?other )?target .+?|~|it|that \w+|they|those tokens|the tokens?) "
+      r"(gains? (?:[a-z, ]+|(?:[a-z, ]+ and )?\"[^\"]+\")|loses? [a-z, ]+(?: and gains? \"[^\"]+\")?)")
 def r_grant_forever(m, c, p):
     """Without a time it lasts as long as the object: "Create a token. It gains haste." """
+    if re.search(r"\blife\b|\buntil\b|this turn|for as long as", m[2]):
+        fail("modification", m[0])
     s = on_battlefield(objects(m[1], c), c, m[0])
-    if s == "this":
+    if s == "this" and m[2].startswith("gain"):
         fail("modification", m[0])
     return [{"modify": {"what": s, "gives": gives(m[2], c, p), "until": "forever"}}]
 
 
 @rule(r"until end of turn, (.+)")
 def r_until_first(m, c, p):
-    return one(m[1] + " until end of turn", c, p)
+    """The time is for everything in the sentence: "until end of turn, double its
+    power and it gains trample"."""
+    def fix(x):
+        if isinstance(x, list):
+            return [fix(y) for y in x]
+        if not isinstance(x, dict):
+            return x
+        if x.get("until") == "forever" and "gives" in x:
+            x = {k: v for k, v in x.items() if k != "until"}
+        return {k: fix(v) for k, v in x.items()}
+    return fix(one(m[1] + " until end of turn", c, p))
 
 
 @rule(r"until your next (turn|upkeep), (.+)")
@@ -782,12 +824,6 @@ def r_switch(m, c, p):
     return [{"modify": {"what": s, "gives": ["switch_pt"]}}]
 
 
-@rule(r"(target .+?|~|it|enchanted creature|that creature) loses? (" + KW + r") until end of turn")
-def r_lose_keyword(m, c, p):
-    s = on_battlefield(objects(m[1], c), c, m[0])
-    return [{"modify": {"what": s, "gives": [{"remove_keyword": KEYWORDS[m[2].lower()]}]}}]
-
-
 @rule(r"adapt (\d+)")
 def r_adapt(m, c, p):
     has = {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 1]}
@@ -824,17 +860,6 @@ def r_regenerate(m, c, p):
 @rule(r"(?:" + PL + r" )?takes? an extra turn after this one")
 def r_turn(m, c, p):
     return [{"extra_turn": player(m[1] or "you", c)}]
-
-
-@rule(r"prevent all combat damage that would be dealt this turn")
-def r_fog(m, c, p):
-    return ["prevent_all_combat_damage"]
-
-
-@rule(r"prevent the next (" + N + r"|x) damage that would be dealt to (.+?) this turn")
-def r_prevent(m, c, p):
-    rs = recipient(m[2], c)
-    return [{"prevent_damage": {"to": r, "amount": value(m[1], c)}} for r in rs]
 
 
 @rule(r"you win the game")
@@ -1065,9 +1090,9 @@ def where(text, meaning, c, p, before):
     try:
         try:
             c.x = value(meaning, c)
-            n, first = len(c.targets), json.dumps(before)
+            n, first, long = len(c.targets), json.dumps(before), len(before)
             out = sentence(text, c, p, before)
-            if json.dumps(before) != first:
+            if json.dumps(before) != first and len(before) >= long:
                 # "When you do, destroy target creature with toughness X or less, where X is ..."
                 before[-1] = filled(before[-1], c.x, "x")
                 still_there(before[-1:], c.x, meaning)
@@ -1220,11 +1245,11 @@ def may(t, c, p):
         return None
     who, what = m[1].lower(), m[2]
     if who == "you":
-        q = re.fullmatch(r"have (~|it|target .+?|that player|target player|target opponent|each opponent) (.+)", what, re.I)
+        q = re.fullmatch(r"have (~|it|target .+?|that player|target player|target opponent|each opponent|an opponent) (.+)", what, re.I)
         if q:
             verb = re.sub(r"^(\w+)", lambda x: {"have": "has"}.get(x[1], x[1] if x[1].endswith("s") else x[1] + "s"), q[2])
             return [{"may": {"do": joined(q[1] + " " + verb, c, p)}}]
-        if not re.match(r"pay\b|reveal\b|forage\b|collect evidence\b|blight\b", what, re.I):
+        if not re.match(r"pay\b|reveal\b(?! (?:it|that card) and put it into your hand$)|forage\b|collect evidence\b|blight\b", what, re.I):
             c.offer, c.offered = what, c.save()
             try:
                 do = joined(what, c, p)
@@ -1243,14 +1268,20 @@ def may(t, c, p):
             unsure(c)
             return [{"may": {"do": do}}]
     whom = asked(m[1], c)
-    if is_group(whom) and re.match(r"(?:put|return|exile) an? (?:[^,]+|(?:\w+, )+or \w+ card) (?:from (?:their|your) (?:hand|graveyard)|they own)\b", what, re.I):
+
+    def choice():
+        """They choose a card, or none."""
+        do = joined(m[1] + " " + third_person(what), c, p)
+        if ["pick" in e for e in do] != [True, False] or "count" in do[0]["pick"]:
+            fail("choice", t)
+        do[0]["pick"]["up_to"] = True
+        return do
+    own_card = re.match(r"(?:put|return|exile) an? (?:[^,]+|(?:\w+, )+or \w+ card) (?:from (?:their|your) (?:hand|graveyard)|they own)\b", what, re.I)
+    if is_group(whom) and own_card:
         # Everybody chooses at the same time, or nothing.
         saved = c.save()
         try:
-            do = joined(m[1] + " " + third_person(what), c, p)
-            if ["pick" in e for e in do] == [True, False] and "count" not in do[0]["pick"]:
-                do[0]["pick"]["up_to"] = True
-                return do
+            return choice()
         except Unsupported:
             pass
         c.load(saved)
@@ -1265,7 +1296,12 @@ def may(t, c, p):
         except Unsupported:
             pass
         c.load(saved)
-    parts, n = payment(what, c)
+    try:
+        parts, n = payment(what, c)
+    except Unsupported:
+        if whom != "you" and own_card:
+            return choice()
+        raise
     e = pay(whom, parts, n, c)
     if whom != "you":
         c.they = "that_player"
@@ -1299,6 +1335,21 @@ def after_choice(t, c, p, before):
     name, e = next(iter(before[-1].items()))
     no = "n't" in m[3] or "not" in m[3]
     yours = "who" not in e if name in ("pay", "may") else True
+    if name == "counter_unless_pays" and m[2].lower() != "you" and m[1].lower() == "if" and not no:
+        # "Counter target spell unless its controller pays {2}. If they do, ..."
+        who, do = {"controller_of": e["what"]}, {"counter": e["what"]}
+        before[-1] = {"pay": {**pay(who, [{"mana": e["cost"]}], 1, c)["pay"], "then": sentence(m[4], c, p, []), "else": [do]}}
+        return []
+    if name == "give_control" and m[2].lower() != "you" and not no:
+        # Somebody else controls it now.
+        out = [reflexive(m[4], c, p)] if m[1].lower() == "when" else sentence(m[4], c, p, [])
+        return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": out}}]
+    if name == "sacrifice" and m[2].lower() != "you" and m[1].lower() == "if" and e.get("count", 1) == 1 \
+            and e.get("who") in ("that_player", "each_opponent", "defending_player") and (e["who"] == "that_player" or " opponent" not in m[2]):
+        if e["who"] == "each_opponent":
+            fail("if you do", t)
+        cond = {"at_least": [{"count_sel": "last"}, 1]}
+        return [{"if": {"is": {"not": cond} if no else cond, "then": sentence(m[4], c, p, [])}}]
     if (m[2].lower() == "you") != yours:
         fail("if you do", t)
     if name == "modify" and "as_resolves" in str(e["gives"][0].get("add_ability")) and m[1].lower() == "if" and not no:
@@ -1368,8 +1419,7 @@ def after_choice(t, c, p, before):
         fail("if you do", t)
     if name == "sacrifice_objects" and e == "this":
         out = sentence(m[4], c, p, []) if m[1].lower() == "if" else [reflexive(m[4], c, p)]
-        before[-1] = {"if": {"is": {"at_least": [{"count": "this"}, 1]}, "then": [{"sacrifice_objects": "this"}, *out]}}
-        return []
+        return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": out}}]
     if m[1].lower() == "when":
         if len(before) < 2 or "pick" not in before[-2] or not (before[-2]["pick"].get("up_to") or before[-2]["pick"].get("any_number")):
             fail("when you do", t)
@@ -1466,6 +1516,7 @@ def one_sentence(t, c, p, before):
                 err = err or e
                 continue
             c.branch = cond == "kicked"
+            c.compared, c.words = cond, ", ".join(parts[:i])
             c.either = c.it, c.moved, c.last, c.pool
             either = c.either
             then = sentence(", ".join(parts[i:]), c, p, [])
@@ -1547,6 +1598,8 @@ def only_if(t, cond, c, p, no=False):
     a, then, b = t.rpartition(", then ")
     if then:
         return joined(a, c, p) + only_if(b, cond, c, p, no)
+    if re.match(r"it\b.* with that (?:permanent|creature|card)$", cond):
+        fail("condition", cond)  # two things, and both would be "it"
     keep, n = c.branch, len(c.targets)
     if re.search(r"\b(?:target|enchanted|equipped) ", t) and re.match(r"(?:it|its|it's|that \w+)\b", cond):
         # "Counter target spell if it's blue": it is the target.
@@ -1684,7 +1737,7 @@ def checked(did, then):
     if name in ("destroy", "exile", "return_to_hand"):
         # A token that is gone is not "last".
         return [{"if": {"is": {"at_least": [{"count_sel": "moved"}, 1]}, "then": then}}]
-    if name == "pick" and not e[name].get("who") or name in ("put_onto_battlefield", "discard_cards", "exchange_control"):
+    if name == "pick" and not e[name].get("who") or name in ("put_onto_battlefield", "discard_cards", "exchange_control", "give_control"):
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": then}}]
     if name in ("draw", "mill", "create_token", "create_copy", "gain_life", "lose_life", "scry", "surveil", "modify", "put_counters", "damage"):
         return then
@@ -1728,6 +1781,17 @@ def innermost(effects):
 RESULTS = re.compile(r'"(?:last|moved|moved_to|affected|done_to|excess_on)"')
 
 
+def at_once(s, more, before):
+    """ "It's a Vampire in addition to its other types" is true from the moment it
+    enters (rule 611.2e), unlike "it gains haste"."""
+    e = before[-1].get("put_onto_battlefield") if before and isinstance(before[-1], dict) else None
+    m = more[0].get("modify") if len(more) == 1 and isinstance(more[0], dict) else None
+    if not e or not m or m["what"] != "last" or m.get("until") != "forever" or not re.match(r"(?:it|that \w+|they)(?:'s|'re| is| are| has| have) ", s, re.I):
+        return False
+    e["gives"] = e.get("gives", []) + m["gives"]
+    return True
+
+
 def body(t, c, p):
     """The whole text of an effect."""
     from piles import tidy
@@ -1751,10 +1815,9 @@ def body(t, c, p):
         # "If you didn't put a card onto the battlefield this way" is also true if they said no.
         never = re.match(r"(?:then )?if (?:you|they|that player|no|nobody) (?:didn't|don't|doesn't|cards?|creatures?|lands?|permanents?)\b.* this way, ", s, re.I)
         home = innermost(effects) if RESULTS.search(text) and '"agreed"' not in text and not never or '"shuffle"' in text and '"search"' in json.dumps(effects[-1:]) else None
-        if home is None:
-            effects += more
-        else:
-            home += more
+        at = effects if home is None else home
+        if not at_once(s, more, at):
+            at += more
     effects = settle(without_nothing(effects), c)
     for f in FINISH:
         effects = f(effects)

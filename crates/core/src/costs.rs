@@ -524,7 +524,9 @@ impl Game {
                 Cost::AddCounters { kind, count, on } => {
                     let n = n(self, count);
                     let on = if on.is_some() { picked } else { vec![source] };
-                    on.into_iter().for_each(|id| self.add_counters(id, kind, n, p));
+                    for id in on {
+                        self.put_counters(id, kind, self.counters_to_add(id, kind, n, p, true), p);
+                    }
                 }
                 Cost::ExertThis => self.exert(source, p),
                 Cost::Named(word) => self.emit(Event::PlayerDid {
@@ -535,7 +537,8 @@ impl Game {
                 }),
                 Cost::Loyalty(n) => {
                     if *n > 0 {
-                        self.put_counters(source, counters::LOYALTY, *n as u32, p);
+                        let n = self.counters_to_add(source, counters::LOYALTY, *n as u32, p, true);
+                        self.put_counters(source, counters::LOYALTY, n, p);
                     } else {
                         self.remove_counters(source, counters::LOYALTY, n.unsigned_abs());
                     }

@@ -60,6 +60,7 @@ mod searching;
 mod special;
 mod subtypes;
 mod tally;
+mod tapped;
 mod targets;
 mod titles;
 mod triggers;

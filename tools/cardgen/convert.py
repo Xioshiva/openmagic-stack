@@ -11,6 +11,9 @@ import re
 import sys
 
 import actions  # noqa: F401 (adds its rules)
+import again  # noqa: F401
+import aiming  # noqa: F401
+import amounts  # noqa: F401
 import alike  # noqa: F401
 import casting  # noqa: F401
 import chance
@@ -19,21 +22,30 @@ import copying  # noqa: F401
 import trading  # noqa: F401
 import costs
 import counters  # noqa: F401
+import damage  # noqa: F401
 import effects as fx
 import fighting  # noqa: F401
 import drawing
 import given
+import handing  # noqa: F401
 import instead  # noqa: F401
 import itself
 import keywords
 import later
+import making
 import mana  # noqa: F401
+import often  # noqa: F401
 import digging  # noqa: F401 (after picking)
 import doing  # noqa: F401
 import searching  # noqa: F401
+import strength  # noqa: F401
+import sums  # noqa: F401 (after theirs, thisway)
 import players
 import prices
+import protect
+import same
 import statics
+import taps  # noqa: F401
 import thisway  # noqa: F401
 import thisturn  # noqa: F401
 import foreach  # noqa: F401
@@ -50,12 +62,13 @@ import titles
 import triggers
 import windows
 import words
+import chain  # noqa: F401 (last, for what no other rule reads)
 from conditions import at_least
 from words import (COLORS, KEYWORDS, SUBTYPES, SUPER, TYPES, Unsupported, all_of, any_of, exact_noun, learn_subtypes,
                    noun_phrase, number)
 
 MANA = fx.MANA
-ABILITY_WORD = re.compile(r"^(?:[A-Z][A-Za-z'!,-]*(?: (?:[a-zA-Z'!-]+|\d+)){0,4}) \u2014 (?=[A-Z~{])")
+ABILITY_WORD = re.compile(r"^(?:(?:~'s )?[A-Z][A-Za-z'!,-]*(?: (?:[a-zA-Z'!-]+|\d+)){0,4}) \u2014 (?=[A-Z~{])")
 # Words before a dash that change the rules, unlike ability words.
 RULE_WORD = re.compile(r"^(Boast|Exhaust|Forecast|Power-up|Max speed|Companion|To solve|Solved|Harness|Station|[IVX, ]+) \u2014 ")
 NAMED = ("artifact|aura|battle|card|class|creature|enchantment|equipment|land|permanent|planeswalker|room|saga|siege|spacecraft|"
@@ -68,7 +81,7 @@ KINDS = "(?:artifact|creature|enchantment|land|planeswalker)"
 def clean(card):
     """Card text with "~" for the card itself and without reminder text."""
     t = card["oracle_text"]
-    t = re.sub(r" ?\([^()]*\)", "", t)
+    t = making.named(re.sub(r" ?\([^()]*\)", "", t))
     names = [card["name"]]
     if "Legendary" in card["type_line"]:
         short = re.split(r", | the | of | from ", card["name"])[0]
@@ -80,6 +93,8 @@ def clean(card):
     own = re.compile(r"(?<![\w-])(?<!named )(?:" + "|".join(map(re.escape, names)) + r")(?![\w-])")
     t = re.sub(r"^(?:[\w ']+ \u2014 )?(?=equipped|enchanted|as long as (?:equipped|enchanted)).+", lambda line: re.sub(
         r'"[^"]+"', lambda q: own.sub("that giver", q[0]), line[0]), t, flags=re.I | re.M)
+    # A token that talks about the card means what created it, not itself.
+    t = re.sub(r'(\btokens?\b[^".\n]*)("[^"\n]*")', lambda m: m[1] + (m[2] if set(names) & words.PLANESWALKERS else own.sub("that giver", m[2])), t)
     for n in names:
         if len(n) > 2 and n.lower() not in ("the",) and n.lower() not in SUBTYPES:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", "~", t)
@@ -138,6 +153,18 @@ def each_for_itself(f, cond, whole):
 DONE = "does it this turn"
 
 
+EXILES = re.compile(r"\bexiles?\b(?!:)", re.I)
+
+
+def linked(x, lines):
+    """Which ability "the exiled card" is about (rule 607.2): "other" if this one
+    exiles nothing and exactly one other does."""
+    if EXILES.search(re.sub(r"\bin exile\b", "", x)):
+        return None
+    others = [y for y in lines if EXILES.search(re.sub(r"\bin exile\b", "", y))]
+    return "other" if len(others) == 1 and not re.match(r"As an additional cost|Craft|[^\"]*\bexile\b[^:\"]*:", others[0], re.I) else None
+
+
 class Converter:
     def __init__(self):
         self.tokens = fx.Tokens()
@@ -145,6 +172,7 @@ class Converter:
         self.notes = []  # conditions that the spell remembers
         self.x_cost = False  # whether the card is cast for {X}
         self.x_cycling = False  # whether it is cycled for {X}
+        self.linked = None  # see `linked`
         self.printed = None  # power and toughness of the card, if they have a star
 
     # ---- One line of a permanent, or a quoted ability ----
@@ -160,6 +188,7 @@ class Converter:
     def ctx(self, **kw):
         c = fx.Ctx(self.tokens, **kw)
         c.notes = self.notes
+        c.linked = self.linked
         return c
 
     def do(self, text, c):
@@ -241,7 +270,12 @@ class Converter:
         """ "Flying, vigilance". Returns False if this is not a list of keywords."""
         t = t.rstrip(".")
         low = t.lower()
-        parts = re.split(r"[,;] ", t)
+        k = self.simple_keyword(t) if " from " in low else None
+        if k:
+            d["keywords"] += k if isinstance(k, list) else [k]
+            return True
+        # "Protection from Vampires, from Werewolves, and from Zombies"
+        parts = re.split(r"[,;] (?!(?:and )?from )", t)
         if all(self.simple_keyword(x) for x in parts):
             for x in parts:
                 k = self.simple_keyword(x)
@@ -271,11 +305,8 @@ class Converter:
         x = x.strip().lower()
         if x in KEYWORDS:
             return KEYWORDS[x]
-        m = re.fullmatch(r"protection from (\w+) and from (\w+)", x)
-        if m:
-            return [fx.keyword("protection from " + m[1]), fx.keyword("protection from " + m[2])]
         try:
-            return fx.keyword(x)
+            return protect.read(x, self.ctx(it="this")) or fx.keyword(x)
         except Unsupported as e:
             if "mana symbol" in str(e):
                 raise
@@ -316,7 +347,9 @@ class Converter:
         if m:
             ab.append(self.limited(m[1], t[m.end():]))
             return
-        t = ABILITY_WORD.sub("", t)
+        whole, t = t, ABILITY_WORD.sub("", t)
+        if t != whole and self.keyword_line(t, d):
+            return
         if chosen.anchors(self, t, d, kind) or self.special(t, d, kind):
             return
         # Triggered abilities.
@@ -324,6 +357,8 @@ class Converter:
             ab += self.triggered(t)
             return
         # Activated abilities.
+        # A loyalty ability that something else is given.
+        t = re.sub(r"^\[([+-]?\d+)\](?=: )", r"\1", t)
         m = re.match(r"((?:[^\":]|\{[^}]+\})+): (.+)", t, re.S)
         if m and (re.match(r"\{|[+-]?[\dX]+$|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|blight|exert|collect evidence|forage", m[1], re.I)):
             ab.append(self.activated(m[1], m[2]))
@@ -417,7 +452,12 @@ class Converter:
                 if any(set(fields) != {"when"} or about != events[0][1] for fields, about in events):
                     raise Unsupported("trigger limit: " + t)
                 events = [({"when": {"any_of": [fields["when"] for fields, _ in events]}}, events[0][1])]
-            out = [self.trigger({**fields, **more}, about, text, t) for fields, about in events]
+            try:
+                out = [self.trigger({**fields, **more}, about, text, t) for fields, about in events]
+            except Unsupported as e:
+                # "Whenever ~ attacks, blocks, or becomes the target of a spell, ..."
+                why = e
+                continue
             if "if" in more:
                 for a in out:
                     self.once(a["triggered"]["do"].get("effects", []), mark, t)
@@ -434,6 +474,7 @@ class Converter:
 
     def trigger(self, a, about, text, whole):
         c = self.ctx(**about)
+        c.when = a["when"]
         # An ability about the card in the graveyard works there (rule 113.6k).
         buried = re.match(r"if ~ is in your graveyard(?: and (.+?))?, ", text, re.I)
         if buried:
@@ -460,6 +501,7 @@ class Converter:
                 raise err or Unsupported("trigger: " + whole)
         if "if" in a and later.suspended(a["if"]):
             a["from"], c.it = "exile", "this"
+            c.compared = a["if"]
         a["do"] = self.do(text, c)
         known = (self.x_cost and a["when"] in ({"enters": "this"}, {"casts_spell": {"what": "this"}})
                  or self.x_cycling and a["when"] == {"cycles": {"what": "this"}})
@@ -472,11 +514,12 @@ class Converter:
 
     def static(self, t):
         t = t.strip().rstrip(".")
-        out = players.elsewhere(self, t) or drawing.line(self, t) or drawing.shown(self, t)
+        out = same.line(self, t) or players.elsewhere(self, t) or drawing.line(self, t) or drawing.shown(self, t)
         if out:
             return out
         # What a condition says about this turn is fine.
         says = re.sub(r"^as long as [^\",]+?, |(?:as long as|unless|if) [^\"]+$", "", t, flags=re.I)
+        says = re.sub(r'"[^"]*"', '""', says)
         says = re.sub(r" cost.*? (?:for each|where X is) .+", "", says)
         if re.search(r"until end of turn|this turn", re.sub(r"dealt damage by ~ this turn|w(?:as|ere) put there from [a-z ]+? this turn", "", says)):
             raise Unsupported("line: " + t)
@@ -498,6 +541,7 @@ class Converter:
                 cond, t = self.while_(m[2], c), m[1]
                 c.it = "this"
         low = t.lower()
+        c.defines = bool(re.match("~'s (power|toughness)", low))
         m = re.fullmatch(r"~'s power and toughness are each equal to (.+)", low)
         if m and not cond:
             v = fx.value(m[1], c)
@@ -518,7 +562,19 @@ class Converter:
         m = re.fullmatch(r"you control enchanted (creature|permanent|artifact|land|planeswalker)", low)
         if m and not cond:
             return [{"static": {"affects": "host", "gives": ["gain_control"]}}]
-        out = statics.read(t, c, self.quoted)
+        try:
+            return self.simple_static(t, c, cond, whole)
+        except Unsupported:
+            out = chain.line(t, c, self.quoted)
+            if out is None or c.has_x:
+                raise
+            return [self.only_if(a, cond, whole) for a in out]
+
+    def simple_static(self, t, c, cond, whole):
+        meaning = re.fullmatch(r"([^\"]+?(?:[+-]X|\bX/X)[^\"]*?), where X is ([^\"]+)", t)
+        if meaning:
+            t = meaning[1]
+        out = None if meaning else statics.read(t, c, self.quoted)
         if out is not None:
             if c.has_x:
                 raise Unsupported("X in a static ability: " + whole)
@@ -544,6 +600,8 @@ class Converter:
         rest = m[2]
         # "Each creature gets +1/+1 for each counter on it": the one that gets it.
         c.it = f if f in ("this", "host") else "that"
+        if meaning:
+            c.x = fx.value(meaning[2], c)
         g = fx.others(fx.gives(rest, c, self.quoted), f, static=True)
         if c.has_x:
             raise Unsupported("X in a static ability: " + whole)
@@ -554,7 +612,8 @@ class Converter:
         if cond is None:
             return a
         name, e = next(iter(a.items()))
-        if name not in ("static", "change_cost", "rules_for"):
+        if name not in ("static", "change_cost", "rules_for", "triggers_again", "change_tokens", "change_counters", "change_player_counters",
+                        "change_life_gain", "change_life_loss", "change_damage"):
             raise Unsupported("line: " + whole)
         if '"that"' in json.dumps(cond):
             if name != "static" or e["affects"] in ("this", "host"):
@@ -675,6 +734,7 @@ class Converter:
             self.spell(lines, d, problems)
         else:
             for x in lines:
+                self.linked = linked(x, lines)
                 try:
                     self.line(x, d, types[0])
                 except Unsupported as e:

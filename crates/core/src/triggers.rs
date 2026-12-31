@@ -53,6 +53,8 @@ pub(crate) struct About {
     pub amount: u32,
     /// See [`EffectCtx::follow`].
     follow: bool,
+    /// What became the target of `that`.
+    aimed: Option<ObjectId>,
 }
 
 impl Look<'_> {
@@ -80,7 +82,7 @@ impl Look<'_> {
                 that,
                 player,
                 amount,
-                follow: false,
+                ..About::default()
             })
         };
         let object = |id: ObjectId, f: &Filter| {
@@ -360,7 +362,7 @@ impl Look<'_> {
                     that: *o,
                     player: Some(*player),
                     amount: *amount,
-                    follow: false,
+                    ..About::default()
                 })
             }
             (
@@ -379,6 +381,32 @@ impl Look<'_> {
             }
             (Trigger::BecomesTapped(f), Event::Tapped { object: o })
             | (Trigger::BecomesUntapped(f), Event::Untapped { object: o }) => object(*o, f),
+            (
+                Trigger::TapsForMana {
+                    who,
+                    what,
+                    mana,
+                    in_any_way,
+                },
+                Event::TappedForMana {
+                    player,
+                    source,
+                    mana: made,
+                    taps,
+                },
+            ) if (*taps || *in_any_way) && who.is(*player, you) => {
+                let some = mana.as_ref().is_none_or(|of| {
+                    let new = || EffectCtx::new(pov.source.unwrap_or(*source), you);
+                    let ctx = pov.ctx.cloned().unwrap_or_else(new);
+                    let of = self.mana_options(&[], Some(of), &ctx);
+                    of.iter().any(|m| m.kinds().any(|t| made.0[t as usize] > 0))
+                });
+                object(*source, what).filter(|_| some).map(|a| About {
+                    player: Some(*player),
+                    amount: made.total(),
+                    ..a
+                })
+            }
             (Trigger::Sacrifices { who, what }, Event::Sacrificed { player, object: o })
                 if who.is(*player, you) && self.matches(*o, what, pov) =>
             {
@@ -387,6 +415,7 @@ impl Look<'_> {
                     player: Some(*player),
                     amount: 1,
                     follow: true,
+                    ..About::default()
                 })
             }
             (
@@ -540,21 +569,52 @@ impl Look<'_> {
             {
                 about(Some(*card), Some(*player), 1)
             }
-            (
-                Trigger::BecomesTarget { what, by },
-                Event::BecameTarget {
-                    target: Target::Object(o),
-                    item,
-                    by: p,
-                },
-            ) => {
-                if by.is(*p, you) && self.matches(*o, what, pov) {
-                    return about(Some(*item), Some(*p), 0);
-                }
-                None
+            (Trigger::BecomesTarget { what, by, of, player }, Event::BecameTarget { target, item, by: p }) => {
+                let fits = match target {
+                    // Only permanents: "a creature" is no spell or card elsewhere.
+                    Target::Object(o) => self.map.contains_key(o) && self.matches(*o, what, pov),
+                    Target::Player(t) => player.is_some_and(|w| w.is(*t, you)),
+                };
+                let aims = || *of == Filter::Any || self.on_stack(*item).is_some_and(|i| self.is_like(i, of, pov));
+                (fits && by.is(*p, you) && aims()).then(|| About {
+                    that: Some(*item),
+                    player: Some(*p),
+                    aimed: target.object(),
+                    ..About::default()
+                })
             }
             _ => None,
         }
+    }
+}
+
+/// Permanents that something is about, and who says so.
+type Meddler<'a> = (Pov<'a>, &'a Filter);
+
+impl<'a> Look<'a> {
+    /// What makes abilities trigger once more because of this event, and what
+    /// stops them.
+    fn meddlers(&self, ev: &Event, looking_back: bool) -> (Vec<Meddler<'a>>, Vec<Meddler<'a>>) {
+        let (mut more, mut less) = (vec![], vec![]);
+        for (id, c) in self.map.iter().chain(&self.g.beyond) {
+            for a in &c.abilities {
+                let pov = Pov::new(c.controller, *id);
+                let caused = |by: &Trigger| self.triggers(by, ev, pov, looking_back).is_some();
+                match &**a {
+                    Ability::TriggersAgain { of, by, condition }
+                        if by.as_ref().is_none_or(caused)
+                            && condition
+                                .as_ref()
+                                .is_none_or(|x| self.condition(x, &EffectCtx::new(*id, c.controller))) =>
+                    {
+                        more.push((pov, of));
+                    }
+                    Ability::StopsTriggers { by, of } if caused(by) => less.push((pov, of)),
+                    _ => {}
+                }
+            }
+        }
+        (more, less)
     }
 }
 
@@ -565,8 +625,11 @@ impl Game {
         self.remember(ev, map, looking_back);
         let look = Look::new(self, map);
         let mut found: Vec<Waiting> = vec![];
-        let (mut used, mut again, mut first) = (vec![], vec![], vec![]);
-        let outside = (self.outside || !self.defined.is_empty()).then(|| self.outside_the_battlefield(looking_back));
+        // Those of permanents, with the group that "one or more" is about.
+        let mut own: Vec<(Waiting, Zone, Option<_>)> = vec![];
+        let (mut used, mut again) = (vec![], vec![]);
+        let (more, less) = look.meddlers(ev, looking_back);
+        let outside = (self.outside || !self.defined.is_empty()).then(|| self.outside_the_battlefield());
         let everywhere = map
             .iter()
             .chain(&self.beyond)
@@ -575,7 +638,18 @@ impl Game {
         for (id, zone, you, chars) in everywhere {
             for (index, a) in chars.abilities.iter().enumerate() {
                 let Ability::Triggered(t) = &**a else { continue };
-                if t.from != zone {
+                if t.from != zone || t.is_mana_ability() {
+                    continue;
+                }
+                // Cards that arrive with this very event do not see it when it
+                // looks back, but they do see themselves being put there "from
+                // anywhere" (rule 603.6c).
+                let itself = |w: &Trigger| matches!(w, Trigger::Moves { what: Filter::This, .. });
+                if looking_back
+                    && !matches!(zone, Zone::Battlefield | Zone::Stack)
+                    && self.arrived(id)
+                    && !itself(&t.when)
+                {
                     continue;
                 }
                 let pov = Pov::new(you, id);
@@ -593,6 +667,10 @@ impl Game {
                     Trigger::GetsCounters { .. } => about.that.map(Target::Object),
                     _ => None,
                 };
+                let stops = |(at, of): &(Pov, &Filter)| **of == Filter::Any || look.matches(id, of, *at);
+                if less.iter().any(stops) {
+                    continue;
+                }
                 let key = (id, index, group);
                 let together = t.one_or_more || t.players_too;
                 if let (true, Some(at)) = (together, self.batch.waiting(key)) {
@@ -603,6 +681,7 @@ impl Game {
                 let mut ctx = EffectCtx {
                     that: about.that,
                     that_player: about.player,
+                    aimed: about.aimed,
                     amount: if together { about.amount.max(1) } else { about.amount } as i32,
                     follow: about.follow,
                     ability: Some(a.clone()),
@@ -630,9 +709,6 @@ impl Game {
                     }
                     used.push((id, chars.limited(index)));
                 }
-                if together {
-                    first.push((key, self.waiting.len() + found.len()));
-                }
                 // Once for each chapter that was reached.
                 let times = match t.each_counter && !t.once_per_turn || !t.when.chapters().is_empty() {
                     true => about.amount,
@@ -643,14 +719,29 @@ impl Game {
                     ability: a.clone(),
                     ctx,
                 };
-                found.extend((0..times).map(|_| waiting.clone()));
+                own.extend((0..times).map(|_| (waiting.clone(), zone, t.one_or_more.then_some(key))));
             }
+        }
+        let mut seen = vec![];
+        for (w, zone, key) in own {
+            let again = |(at, of): &&(Pov, &Filter)| look.matches(w.ctx.source, of, *at);
+            let times = match zone {
+                Zone::Battlefield => 1 + more.iter().filter(again).count(),
+                _ => 1,
+            };
+            if let Some(key) = key {
+                seen.push((key, self.waiting.len() + found.len(), times));
+            }
+            found.extend(std::iter::repeat_n(w, times));
         }
         // Delayed triggers keep what they knew (rule 603.7).
         let fires = |d: &Delayed| {
             let Ability::Triggered(t) = &*d.waiting.ability else {
                 return None;
             };
+            if t.is_mana_ability() {
+                return None;
+            }
             let mut now = d.waiting.clone();
             let about = look.triggers(&t.when, ev, now.ctx.pov(), looking_back)?;
             if about.that.is_some() {
@@ -658,6 +749,7 @@ impl Game {
                 now.ctx.that_player = about.player;
                 now.ctx.amount = about.amount as i32;
                 now.ctx.follow = about.follow;
+                now.ctx.aimed = about.aimed;
             }
             let true_now = t.condition.as_ref().is_none_or(|c| look.condition(c, &now.ctx));
             true_now.then_some(now)
@@ -667,9 +759,11 @@ impl Game {
         self.delayed.retain(|d| all.next().unwrap().is_none() || d.every);
         found.extend(now.into_iter().flatten());
         self.waiting.extend(found);
-        self.batch.seen.extend(first);
+        self.batch.seen.extend(seen);
         for (at, more) in again {
-            self.waiting[at].ctx.amount += more as i32;
+            for w in &mut self.waiting[at] {
+                w.ctx.amount += more as i32;
+            }
         }
         for (id, ability) in used {
             if let Some(o) = self.objects.get_mut(&id) {
@@ -701,6 +795,7 @@ impl Game {
                     let w = &self.waiting[i];
                     w.ability == first.ability
                         && w.ctx.that == first.ctx.that
+                        && w.ctx.aimed == first.ctx.aimed
                         && w.ctx.amount == first.ctx.amount
                         && w.ctx.targets == first.ctx.targets
                         && w.ctx.last == first.ctx.last

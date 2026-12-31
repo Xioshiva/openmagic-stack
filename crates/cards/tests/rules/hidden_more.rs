@@ -72,7 +72,6 @@ fn with_top(s: Setup, p: PlayerId, name: &str) -> Setup {
 /// "If you attacked with three or more creatures this turn": three different creatures
 /// (ruling), dead ones too.
 #[test]
-#[ignore = "card: a creature that attacks twice is counted twice"]
 fn windbrisk_heights() {
     let bears = ["Grizzly Bears", "Hill Giant", "Craw Wurm"];
     for (first, second, kills, plays) in [
@@ -278,7 +277,6 @@ fn knowledge_vault() {
 
 /// Nobody can sacrifice what somebody else controls (rule 701.21a).
 #[test]
-#[ignore = "card: it asks whether the artifact is there, not whether it was sacrificed"]
 fn somebody_elses_knowledge_vault() {
     let (t, discarded) = open_the_vault("Confiscate");
     assert!(!discarded && t.lives("Knowledge Vault"));

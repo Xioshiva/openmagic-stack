@@ -41,7 +41,10 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `merging.py` | Mutate, meld, and "from your graveyard using its ... ability" |
 | `instead.py` | "exile it instead", "doesn't untap", counters |
 | `itself.py` | how the card is cast and how it enters |
-| `mana.py` | what mana can be spent on, and mana of a colour that depends on something |
+| `mana.py` | what mana can be spent on, mana in any combination, and mana of a colour that depends on something |
+| `sums.py` | "7 minus the number of ...", "the difference", "their total power", counters of any kind |
+| `aiming.py` | "becomes the target of a spell or ability", "that spell or ability" |
+| `often.py` | wordings of often played cards that fit nowhere else: "untap up to three lands", "you may draw a card unless that player pays {1}", "enter untapped" |
 | `chosen.py` | "choose a creature type", "the chosen color", "for as long as ..." |
 | `chance.py` | coins and dice, with the tables below "roll a d20" |
 | `counters.py` | energy and other counters on players, proliferate, moving and dividing counters |
@@ -60,6 +63,15 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `piles.py` | "all creature cards from your graveyard", "that were put there this turn", "discard any number of cards" |
 | `doing.py` | keyword actions as costs, "twice", "repeat this process" |
 | `fighting.py` | who has to, can and can't attack and block |
+| `damage.py` | damage that is prevented, doubled or dealt to something else |
+| `amounts.py`, `again.py` | more tokens, counters and life, and abilities that trigger an additional time |
+| `taps.py` | "whenever you tap a land for mana" |
+| `protect.py` | "protection from each color", "hexproof from black", what doesn't remove an Aura, and what ignores hexproof |
+| `same.py` | "the same is true for first strike, vigilance and lifelink", abilities that something has because another card has them |
+| `chain.py` | "gains flying, becomes a Bird and has base power and toughness 4/4": several changes in one sentence |
+| `making.py` | tokens with names, abilities in quotes and "it has ..." in the next sentence, Roles, several tokens at once |
+| `handing.py` | "target opponent gains control of ~", "each player gains control of all creatures they own" |
+| `losing.py`, `strength.py` | "loses flying", "can't have or gain", "double its power" |
 | `prices.py` | "costs {1} less", "equip abilities cost ..." |
 | `copying.py` | copies of spells, abilities and cards, changed targets, countered abilities, "prepared" |
 | `casting.py` | "you may play that card this turn", "you may cast a spell from among them without paying its mana cost" |

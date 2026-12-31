@@ -1,6 +1,7 @@
 //! Commanders (rule 903): the command zone, the extra cost and their damage.
 
 use crate::card::*;
+use crate::chars::Look;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
@@ -22,6 +23,16 @@ pub struct Commander {
     pub damage: Vec<u32>,
     /// The object its owner was last asked about.
     asked: Option<ObjectId>,
+}
+
+impl Look<'_> {
+    /// The colours that are in the identity of none of this player's commanders.
+    pub(crate) fn outside_identity(&self, p: PlayerId) -> Vec<Color> {
+        let own: Vec<_> = self.g.commanders.iter().filter(|c| c.owner == p).collect();
+        let inside = |x: &Color| own.iter().any(|c| self.g.db.card(c.card).color_identity().contains(x));
+        let all = Color::ALL.into_iter().filter(|_| !own.is_empty());
+        all.filter(|x| !inside(x)).collect()
+    }
 }
 
 impl Game {

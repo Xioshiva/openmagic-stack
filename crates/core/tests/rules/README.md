@@ -45,6 +45,12 @@ Some files mix two or more rules on purpose:
 - `named_more.rs`: the keywords of `keywords.json` with countered spells, stolen, copied and returned creatures,
   lost abilities, several instances, planeswalkers and creatures that are gone
 - `actions_more.rs`: the keyword actions of `actions.json` with older rules: who is gone, stolen or copied
+- `tapped.rs`: permanents that are tapped for mana: what triggers then, and what changes the mana
+- `aiming.rs`: becoming the target of spells or abilities, entering untapped or as something else, and being put into a graveyard from anywhere
+- `mixed.rs`: mana in any combination and of several colours, devotion, and counters of any kind
+- `changed.rs`: damage, tokens, counters and life that change on the way, prevention, and abilities that trigger once more
+- `immune.rs`: hexproof and protection from anything, what ignores them, and abilities that something has because another card has them
+- `tokens.rs`: tokens that are created together or attached, Roles, what is exiled instead of dying, and permanents that are given away
 - `repeats.rs`: delayed triggers that last, "or" triggers, repeated effects and "do this only once each turn"
 - `targets_more.rs`: targets that belong together, with copies, stolen creatures and hexproof
 - `results.rs`: what an effect did, for the effects after it ("destroyed this way"), and choices of several players at once

@@ -93,6 +93,7 @@ impl Symbols {
             | Ability::AsEnters(effects)
             | Ability::AsAttacks(effects)
             | Ability::AsDrawn { effects, .. }
+            | Ability::InsteadOfDying { effects, .. }
             | Ability::AsResolves(effects) => self.effects(effects),
             Ability::RulesFor { rules, .. } => self.rules(rules),
             Ability::In { ability, .. } => self.ability(ability),
@@ -155,9 +156,10 @@ impl Symbols {
                 Effect::Action(a) => self.effects(a.effects()),
                 Effect::WhenYouDo(b) => self.body(b),
                 Effect::RulesFor { rules, .. } => self.rules(rules),
-                Effect::Later { effects, .. } | Effect::ForEach { effects, .. } | Effect::Repeat { effects, .. } => {
-                    self.effects(effects)
-                }
+                Effect::Later { effects, .. }
+                | Effect::ForEach { effects, .. }
+                | Effect::Repeat { effects, .. }
+                | Effect::CreateTogether(effects) => self.effects(effects),
                 Effect::Emblem { abilities, .. } => abilities.iter().for_each(|a| self.ability(a)),
                 Effect::Pay {
                     cost, then, otherwise, ..

@@ -104,6 +104,14 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         called: String,
     },
+    /// Only if something waits for it. A permanent was tapped for this mana,
+    /// apart from what others add, or gave it in another way.
+    TappedForMana {
+        player: PlayerId,
+        source: ObjectId,
+        mana: crate::mana::ManaPool,
+        taps: bool,
+    },
     AbilityActivated {
         player: PlayerId,
         source: ObjectId,

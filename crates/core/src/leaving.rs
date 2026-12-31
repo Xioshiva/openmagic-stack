@@ -132,6 +132,7 @@ impl Game {
             Task::Cast(c) => c.controller() != p,
             Task::May { player, ctx, .. } => *player != p && ctx.controller != p,
             Task::Effects { ctx, .. } | Task::ChooseMana { ctx, .. } => ctx.controller != p,
+            Task::MixMana(m) => m.ctx.controller != p,
             Task::MayCast(o) => o.player != p,
             Task::Pick(x) => x.player != p,
             Task::Drawing(x) => x.player != p,

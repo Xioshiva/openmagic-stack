@@ -93,7 +93,9 @@ def c_had_enter(m, c):
 @rule(r"(?:you attacked|you(?:'ve| have) attacked)(?: with " + QUANTITY + r"(.+?))? this turn|you (didn't attack|haven't attacked)(?: with a creature)? this turn")
 def c_attacked(m, c):
     if m["q"]:
-        return often({"attacks": all_of([exact_noun(m[2], c=c), {"controller": "you"}])}, m["q"])
+        # A creature that attacked twice is still one creature.
+        who = {"attacks": all_of([exact_noun(m[2], c=c), {"controller": "you"}])}
+        return often(who, m["q"]) if m["q"] == "another" else compare({"objects_of": who}, *quantity(m["q"]))
     r = at_least(happened({"attack_with": {}}), 1)
     return none(r) if m[3] else r
 

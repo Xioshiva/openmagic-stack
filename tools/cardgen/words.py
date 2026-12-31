@@ -39,7 +39,8 @@ IRREGULAR = {"elves": "Elf", "wolves": "Wolf", "dwarves": "Dwarf", "werewolves":
              "cyclopes": "Cyclops", "thalakos": "Thalakos", "heroes": "Hero", "foxes": "Fox", "phoenixes": "Phoenix"}
 # Creature types that no card has, only tokens.
 TOKEN_ONLY = ("Army Balloon Camarid Caribou Deserter Germ Graveborn Orb Pentavite Pincher Prism Reflection Sand Saproling "
-              "Scion Serf Servo Spawn Splinter Survivor Tentacle Tetravite Triskelavite").split()
+              "Scion Serf Servo Spawn Splinter Survivor Tentacle Tetravite Triskelavite "
+              "Automaton Blinkmoth Brainiac Chicken Llama Naga Reveler Rukh Sculpture Urzan").split()
 # Subtypes are filled in from the card file, see `learn_subtypes`.
 SUBTYPES = {}
 # The card being converted, for "named ~".
@@ -68,11 +69,26 @@ def learn_subtypes(cards):
                 SUBTYPES[s.lower()] = s
                 if "Planeswalker" in left and "Artifact" not in left:
                     PLANESWALKERS.add(s)
-    for s in TOKEN_ONLY:
+    for s in (*TOKEN_ONLY, *(s for kind in ("artifact", "enchantment", "land") for s in KINDS[kind])):
         SUBTYPES.setdefault(s.lower(), s)
     for low, s in list(SUBTYPES.items()):
         SUBTYPES.setdefault(low + "s", s)
     SUBTYPES.update({k: v for k, v in IRREGULAR.items() if v.lower() in SUBTYPES})
+
+
+def read_kinds():
+    """Which card type subtypes belong to, from the lists of the engine."""
+    path = pathlib.Path(__file__).resolve().parents[2] / "crates/core/src/subtypes.rs"
+    lists = re.findall(r"const (\w+): &\[&str\] = &\[(.*?)\];", path.read_text(), re.S)
+    return {name.lower(): set(re.findall(r'"([^"]+)"', body)) for name, body in lists}
+
+
+KINDS = read_kinds()
+
+
+def kind_of(subtype):
+    """The card type that has this subtype."""
+    return next((kind for kind, names in KINDS.items() if subtype in names), "creature")
 
 
 def number(w):
@@ -121,7 +137,7 @@ MODIFIED = {"any_of": ["has_counters", EQUIPPED, {"has_attached": {"all": [{"sub
 # The only kinds of counters with two words.
 KIND = r"([+-]\d/[+-]\d|first strike|double strike|[a-z]+)"
 # Counters that come with rules which the engine does not have, and words that are not a kind.
-NOT_COUNTERS = set("defense rad poison energy experience ticket defender flash prowess shroud wither infect additional of or the one".split())
+NOT_COUNTERS = set("defense rad poison energy experience ticket defender flash prowess shroud wither infect additional of or the one a an no any those".split())
 
 
 def counter_kind(t, whole):
@@ -190,6 +206,22 @@ def players_things(m, c):
     return {"controlled_by": phrases.player(m[1], c)}
 
 
+def attached(m, c):
+    """ "Equipment attached to that creature" """
+    import phrases
+    if c is None:
+        return {"attached_to": "this" if m[1] == "~" else unsupported(m[0])}
+    return {"attached_to": phrases.known(m[1], c)}
+
+
+def in_the_way(m, c):
+    """ "Creature blocking it", "creature it's blocking" """
+    import phrases
+    who = m[1] or m[2]
+    one = "this" if who == "~" else phrases.known(who, c) if c else unsupported(m[0])
+    return {"blocks" if m[1] else "blocked_by": one}
+
+
 def exactly(n):
     """So many colours and not more."""
     return any_of([{"all": [{"color": a} if a in on else {"not": {"color": a}} for a in "WUBRG"]} for on in itertools.combinations("WUBRG", n)])
@@ -254,10 +286,10 @@ SUFFIXES = [
     (r"with (equal or )?(lesser|greater) (power|toughness|mana value)", relative),
     (r"with (the greatest|the highest) (power|toughness|mana value) among ([^.]+)", greatest),
     (r"with (power|mana value) (x|\d+)", lambda m, c: {"all": [compare(STAT[m[1]], w, num(m[2])) for w in ("or less", "or greater")]}),
-    (r"with an? " + KIND + r" counter on (?:it|them)", lambda m, c: {"has_counter": counter_kind(m[1], m[0])}),
-    (r"with " + KIND + r" counters? on (?:it|them)", lambda m, c: {"has_counter": counter_kind(m[1], m[0])}),
     (r"with (?:a counter|counters|one or more counters) on (?:it|them)", lambda m, c: "has_counters"),
     (r"with no counters on (?:it|them)", lambda m, c: {"not": "has_counters"}),
+    (r"with an? " + KIND + r" counter on (?:it|them)", lambda m, c: {"has_counter": counter_kind(m[1], m[0])}),
+    (r"with " + KIND + r" counters? on (?:it|them)", lambda m, c: {"has_counter": counter_kind(m[1], m[0])}),
     (r"with(?:out| no) an? " + KIND + r" counter on (?:it|them)", lambda m, c: {"not": {"has_counter": counter_kind(m[1], m[0])}}),
     (r"with no " + KIND + r" counters? on (?:it|them)", lambda m, c: {"not": {"has_counter": counter_kind(m[1], m[0])}}),
     (r"with (%s) (?:or|and/or) (%s)" % (KW_OR_NAME, KW_OR_NAME), lambda m, c: any_of([with_keyword(w) for w in m.groups()])),
@@ -265,8 +297,14 @@ SUFFIXES = [
     (r"without (%s)" % KW_OR_NAME, lambda m, c: {"not": with_keyword(m[1])}),
     (r"(?:that's|that are) (white|blue|black|red|green)(?: or (white|blue|black|red|green))?",
      lambda m, c: any_of([{"color": COLORS[w]} for w in m.groups() if w])),
+    (r"(?:that's|that are) both (white|blue|black|red|green) and (white|blue|black|red|green)", lambda m, c: all_of([{"color": COLORS[w]} for w in m.groups()])),
+    (r"with a basic land type", lambda m, c: any_of([{"subtype": w} for w in ("Plains", "Island", "Swamp", "Mountain", "Forest")])),
     (r"(?:that's|that are) exactly (one|two|three|four) colors?", lambda m, c: exactly(NUM[m[1]])),
     (r"(?:that's|that are) an? ([a-z]+(?:, [a-z]+)*,? (?:or|and/or) [a-z]+)", lambda m, c: any_of([known_type(w) for w in re.split(r",? (?:or|and/or) |, ", m[1])])),
+    (r"(?:that's|that are) an? (\w+) or an? (\w+)", lambda m, c: any_of([known_type(w) for w in m.groups()])),
+    (r"(?:that's|that are) an? token or an? (\w+)", lambda m, c: any_of(["token", known_type(m[1])])),
+    (r"(?:that's|that are) (enchanted|equipped|modified) or (enchanted|equipped|modified)", lambda m, c: any_of([word_filter(w) for w in m.groups()])),
+    (r"except for (\w+?)s and (\w+?)s", lambda m, c: {"not": any_of(["token" if w == "token" else known_type(w) for w in m.groups()])}),
     (r"(?:that's|that are) colorless", lambda m, c: "colorless"),
     (r"(?:that's|that are) (?:one or more colors|colored)", lambda m, c: {"not": "colorless"}),
     (r"(?:that's|that are) tapped", lambda m, c: "tapped"),
@@ -274,7 +312,10 @@ SUFFIXES = [
     (r"(?:that isn't|that's not|that aren't) (enchanted|equipped)", lambda m, c: {"not": word_filter(m[1])}),
     (r"(?:that isn't|that's not|that aren't) (white|blue|black|red|green)", lambda m, c: {"not": {"color": COLORS[m[1]]}}),
     (r"(?:that isn't|that's not|that aren't) (legendary|colorless|attacking|token)", lambda m, c: {"not": word_filter(m[1])}),
+    (r"(?:that isn't|that's not) an? ((?:[a-z]+, )*[a-z]+),? or ([a-z]+)", lambda m, c: {"not": any_of([known_type(x) for x in [*m[1].split(", "), m[2]]])}),
     (r"(?:that isn't|that's not) an? ([a-z]+)", lambda m, c: {"not": known_type(m[1])}),
+    (r"(?:that's |that are )?attached to (~|it|that creature|that permanent|enchanted creature|equipped creature)", attached),
+    (r"(?:(?:that's |that are )?blocking (~|it|that creature|enchanted creature|equipped creature)|(?:that )?(~|it|that creature|equipped creature)(?:'s| is) blocking)", in_the_way),
     (r"other than ~", lambda m, c: "other"),
     (r"other than that giver", lambda m, c: {"not": "giver"}),
     (r"named ~", lambda m, c: {"named": SELF}),
@@ -305,12 +346,14 @@ def word_filter(w):
         return {"color": COLORS[w]}
     if w in SUPER:
         return {"supertype": w}
-    if w in ("tapped", "attacking", "blocking", "colorless", "token", "goaded", "commander"):
+    if w in ("tapped", "attacking", "blocking", "colorless", "token", "goaded", "commander", "blocked", "unblocked"):
         return w
     if w == "face-down":
         return "face_down"
     if w == "untapped":
         return {"not": "tapped"}
+    if w == "face-up":
+        return {"not": "face_down"}
     if w == "prepared":
         return {"cast_as": "prepared"}  # Only said about spells.
     if w == "blocked" or w == "unblocked":
@@ -349,7 +392,9 @@ def commander_of(rest):
 
 
 # "Artifacts and enchantments" is a group of both kinds. "Artifact and creature" could be anything else.
-AND = re.compile(r"s and (?!other)(?:[a-z-]+ )?[a-z-]+s(?=$| )|[a-z] and [a-z]+ (?:cards?|spells?)\b")
+WHOSE = (r"(?:you (?:control|own|cast|don't control)|(?:an opponent|they|that player|target player|target opponent|defending player) (?:controls?|casts?)"
+         r"|(?:your|those) opponents (?:control|cast)|attached to [a-z~ ]+?|with mana value (?:\w+|\d+) or (?:less|greater))")
+AND = re.compile(r"(?:s|folk) and (?!other)(?:[a-z-]+ )?[a-z-]+s(?=$| " + WHOSE + r"$)|[a-z] and [a-z]+ (?:cards?|spells?)\b")
 
 
 def noun_phrase(text, zone="battlefield", c=None):
@@ -431,7 +476,7 @@ def noun_phrase(text, zone="battlefield", c=None):
         nouns[-1].append(here)
         i = m.end()
         j = re.compile(r"(?:, or |, and/or |, and | or | and/or | and |, )(?=([a-z'-]+))").match(low, i)
-        if j and (type_filter(j[1]) or j[1] in ("permanent",) or (word_filter(j[1]) and "non" not in j[1])) \
+        if j and (type_filter(j[1]) or j[1] in ("permanent", "token", "tokens") or (word_filter(j[1]) and "non" not in j[1])) \
                 and (j[0] != " and " or AND.match(low, i - 1)):
             # A list of nouns; a describing word here belongs to the next noun only.
             i = j.end()
@@ -502,12 +547,88 @@ def named(rest):
     raise Unsupported("noun: named " + rest)
 
 
+JOINT = r"(?:, (?:and/or|and|or) |,? and/or | and | or |, )"
+LISTED = re.compile(r"(.+?)( " + WHOSE + r"| (?:from|in) (?:your|a) (?:graveyard|hand))?")
+
+
+def listed(text, zone, c):
+    """ "Angel spells and Human spells you cast", "artifact, enchantment, or
+    nonbasic land an opponent controls": several nouns that have nothing in
+    common but whose they are."""
+    m = LISTED.fullmatch(text.lower())
+    if not m:
+        return None
+    joints = re.findall(JOINT, m[1])
+    parts = re.split(JOINT, m[1])
+    if len(parts) < 2 or re.search(r"\btarget\b|\bexcept\b|\beach\b", text.lower()) or any(not x for x in parts):
+        return None
+    word = joints[-1].strip(", ")
+    if not word or any(x.strip(", ") not in ("", word) for x in joints[:-1]):
+        return None
+    several = word != "or" and all(re.search(r"(?:s|folk)$", x) for x in parts)
+    if word != "or" and not several and (not m[2] or any(re.match(r"an? ", x) for x in parts)):
+        return None  # "An instant card and a sorcery card" are two cards.
+    if m[2] and re.search(r" (?:that|who|with) ", parts[-1]):
+        return None  # "a spell that targets a creature" + "you control"
+    if word == "or" and any(x.startswith("all ") for x in parts):
+        return None  # a choice
+    if any(re.search(kind, " ".join(parts)) and not all(re.search(kind, x) for x in parts) for kind in (r"\bcards?\b", r"\bspells?\b")):
+        return None  # "a card from their hand or a permanent they control" are in different places.
+    whose = [LISTED.fullmatch(x)[2] for x in parts]
+    if any(whose) and not (all(whose[:-1]) and m[2]):
+        return None
+    heads = [re.sub(r"^(?:all |an? )", "", x) for x in parts]
+    if heads[0].startswith("other ") and not any(whose):
+        return None if any(x.startswith("other ") for x in heads[1:]) else both_other(heads, m[2] or "", zone, c)
+    if any(re.search(r" (?:that|who|with|named|without|other than) ", x) for x in heads[:-1]):
+        return None  # "creature that isn't an Insect, Rat, or Spider"
+    kind = re.search(r" (creatures?|permanents?|artifacts?)$", heads[-1])
+    if kind:
+        # "Ninja and Rogue creatures"
+        heads = [x + kind[0] if " " not in x and not x.endswith("s") and type_filter(x) and "subtype" in type_filter(x) else x for x in heads]
+    out = []
+    for i, x in enumerate(heads):
+        own = "" if any(whose[:-1]) and i < len(heads) - 1 else m[2] or ""
+        f, rest = noun_phrase(x + own, zone, c)
+        if rest:
+            return None
+        plain = re.search(r" (?:with|that|who|named|without|other than|of|from|in|attached|on|you|~) ", " " + x + " ")
+        if plain and i == len(heads) - 1 and len(set(y.split()[-1] for y in heads[:-1]) & set(x[:plain.start()].split()[-1:])) == 0 \
+                and not re.search(r"\b(?:power|toughness|flying|counters?)\b", x):
+            return None  # Is it about all of them?
+        if f == "any":
+            return None
+        out.append(f)
+    return any_of(out)
+
+
+def both_other(heads, whose, zone, c):
+    """ "Other Orcs and Goblins you control" """
+    f = listed(re.sub(r"^other ", "", " and ".join(heads)) + whose, zone, c)
+    return f and all_of([f, "other"])
+
+
 def exact_noun(text, zone="battlefield", c=None):
     # "A basic land card or a Gate card": what follows is only about the second one.
     two = re.fullmatch(r"([^,]+?\bcard) or (?:an? )?([^,]*?\bcard\b(?! (?:from|in|you) )[^,]*)", text) if zone != "stack" else None
     if two and " with " not in two[1]:
         return any_of([exact_noun(x, zone, c) for x in two.groups()])
-    f, rest = noun_phrase(text, zone, c)
-    if rest:
-        raise Unsupported("noun: " + text)
+    keep = c.save() if c is not None else None
+    try:
+        f, rest = noun_phrase(text, zone, c)
+        if not rest:
+            return f
+        why = Unsupported("noun: " + text)
+    except Unsupported as e:
+        why = e
+    if c is not None:
+        c.load(keep)
+    try:
+        f = listed(text, zone, c)
+    except Unsupported:
+        f = None
+    if f is None:
+        if c is not None:
+            c.load(keep)
+        raise why
     return f

@@ -166,13 +166,17 @@ def parse(t, c=None):
     c = c or Ctx(None)
     t = t.strip().rstrip(".")
     out = []
+    t = re.sub(r"\b(sacrifice) ~ and (?=" + N + r" )", r"\1 ~, \1 ", t, flags=re.I)
     t, nonzero = re.subn(r"\. x can't be 0$", "", t, flags=re.I)
     m = re.fullmatch(r"(?:pay )?(\{[^ ,]+\}), (\{[^ ,]+\}), or (\{[^ ,]+\})", t, re.I)
     if m:
         return [{"one_of": [x.upper() for x in m.groups()]}]
     # A comma or "and" between two verbs separates parts.
     for p in re.split(r"(?:, and |, | and )" + VERB, t, flags=re.I):
-        m = re.fullmatch(r"((?:\{[^{}]+\})+) and (.+)", p)
+        m = re.fullmatch(r"(?:pay )?((?:\{(?!E\})[^{}]+\})+) and (" + N + r" life)", p, re.I)
+        if m:
+            out += [one(m[1], c), one("pay " + m[2], c)]
+            continue
         either = re.split(r"(?:, or | or )" + VERB, p, flags=re.I)
         if len(either) > 1:
             out.append({"one_of": [short(parse(x, c)) for x in either]})

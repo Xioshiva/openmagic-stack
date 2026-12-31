@@ -205,7 +205,7 @@ def a_next_turn(m, c, p):
 
 # ---- Later ----
 
-@rule(r"at the beginning of your next (upkeep|end step|draw step), (.+)")
+@rule(r"at the beginning of your next (upkeep|end step|draw step|main phase|first main phase|precombat main phase|postcombat main phase), (.+)")
 def a_later(m, c, p):
     return next_step(m[1], m[2], c, p)
 
@@ -215,8 +215,12 @@ def next_step(name, t, c, p):
     e = then_(t, c, p)
     if len(c.targets) != n:
         fail("later", t)
-    step = {"upkeep": "upkeep", "end step": "end", "draw step": "draw"}[name.lower()]
-    return [{"later": {"when": {"step_begins": {"step": step}}, "do": e}}]
+    low = name.lower()
+    step = {"upkeep": "upkeep", "end step": "end", "draw step": "draw", "postcombat main phase": "postcombat_main"}.get(low, "precombat_main")
+    when = {"step_begins": {"step": step}}
+    if low == "main phase":
+        when = {"any_of": [when, {"step_begins": {"step": "postcombat_main"}}]}
+    return [{"later": {"when": when, "do": e}}]
 
 
 @rule(r"(.+?) at the beginning of your next (upkeep|end step)")

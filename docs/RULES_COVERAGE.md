@@ -92,6 +92,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Mana abilities that cost mana can be activated with priority, but not while something is being paid for (605.3a)
 - Other replacement effects exist only as the ones above, those about how something enters, and exile instead of dying
 - "Choose a card name" offers the names of the cards that this copy of the engine knows
+- A permanent that something says enters untapped enters untapped, without asking for the order (616.1)
 - A regeneration shield is used before a shield counter; the player is not asked (616.1)
 - When a card could go to exile and to another zone instead of the graveyard, its own ability comes first (616.1)
 - When several sources hit at once, prevention shields stop damage in a fixed order (615.7)

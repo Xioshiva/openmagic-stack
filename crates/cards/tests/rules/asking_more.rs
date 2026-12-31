@@ -122,7 +122,6 @@ fn the_destined_thief() {
 /// Every opponent who lost 3 or more life faces the choice, one after the other, and
 /// each of them only for themselves (rule 701.55d).
 #[test]
-#[ignore = "card: each player who refuses makes all of them discard"]
 fn davros() {
     let davros = "Davros, Dalek Creator";
     let bolt = "Lightning Bolt";
@@ -198,7 +197,6 @@ fn a_copy_of_silumgars_scorn() {
 
 /// "If you cast this spell during your main phase": a copy was not cast.
 #[test]
-#[ignore = "card: a copy in the main phase deals 3 as well"]
 fn a_copy_of_sulfurous_blast() {
     let blast = "Sulfurous Blast";
     let mut t = duel((&[], &[blast, "Reverberate"]), (&[], &[]));

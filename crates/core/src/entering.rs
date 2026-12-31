@@ -90,6 +90,7 @@ pub(crate) enum Then {
 }
 
 /// Tokens that an effect is about to create.
+#[derive(Clone)]
 pub(crate) struct TokenOrder {
     pub player: PlayerId,
     pub copied: Arc<Copied>,
@@ -97,6 +98,9 @@ pub(crate) struct TokenOrder {
     pub tapped: bool,
     pub counters: Vec<(String, u32)>,
     pub attacks: Vec<Target>,
+    pub attach: Option<ObjectId>,
+    /// Which of several groups that are created together they belong to.
+    pub group: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -120,24 +124,15 @@ impl Game {
             .any(|t| matches!(t, Task::Enter(e) if e.all.iter().any(|a| a.object == id)))
     }
 
-    /// Puts cards onto the battlefield without casting them.
-    pub(crate) fn put_onto_battlefield(
-        &mut self,
-        ids: Vec<ObjectId>,
-        who: Option<PlayerId>,
-        tapped: bool,
-        counters: Vec<(String, u32)>,
-        side: u8,
-        attacks: Vec<Target>,
-    ) {
-        let permanent = |id: &ObjectId| self.db.card(self.objects[id].card.on_side(side)).is_permanent();
+    /// Puts cards onto the battlefield without casting them, all of them like
+    /// this one.
+    pub(crate) fn put_onto_battlefield(&mut self, ids: Vec<ObjectId>, who: Option<PlayerId>, how: &Arrival) {
+        let permanent = |id: &ObjectId| self.db.card(self.objects[id].card.on_side(how.side)).is_permanent();
         let ids = ids.into_iter().filter(permanent);
         let all = ids.map(|id| Arrival {
-            tapped,
-            counters: counters.clone(),
-            side,
-            attacks: attacks.clone(),
-            ..Arrival::new(id, who.unwrap_or(self.objects[&id].owner))
+            object: id,
+            controller: who.unwrap_or(self.objects[&id].owner),
+            ..how.clone()
         });
         self.enter(Entering {
             all: all.collect(),
@@ -151,7 +146,7 @@ impl Game {
         ids: Vec<ObjectId>,
         who: Option<PlayerId>,
         host: Option<ObjectId>,
-        tapped: bool,
+        how: &Arrival,
     ) {
         let arrival = |id: ObjectId| {
             let o = &self.objects[&id];
@@ -165,9 +160,10 @@ impl Game {
             });
             // An Aura that can't enchant it stays where it is (rule 303.4g).
             (def.is_permanent() && (attach.is_some() || !aura)).then(|| Arrival {
-                tapped,
+                object: id,
+                controller,
                 attach,
-                ..Arrival::new(id, controller)
+                ..how.clone()
             })
         };
         let all = ids.into_iter().filter_map(arrival).collect();
@@ -347,6 +343,7 @@ impl Game {
                         counters: a.counters.clone(),
                         with: a.with.clone(),
                         melds: a.melds,
+                        gives: a.gives.clone(),
                         ..Move::new(a.object, Zone::Battlefield)
                     },
                 });
@@ -366,10 +363,6 @@ impl Game {
             };
             if !a.attacks.is_empty() {
                 attacking.push(Task::JoinAttack(id, a.attacks.clone()));
-            }
-            for (gives, until) in &a.gives {
-                let ctx = EffectCtx::new(id, a.controller);
-                self.modify(vec![id], None, gives.clone(), until.clone(), &ctx);
             }
         }
         if e.then != Then::Quietly {
@@ -410,7 +403,12 @@ impl Game {
     pub(crate) fn token_order(&self, e: &Effect, ctx: &EffectCtx) -> Option<Vec<TokenOrder>> {
         let look = self.look();
         let num = |v: &Value| look.value(v, ctx).max(0) as u32;
+        let mut hosts = vec![None];
         let (each, n, who, tapped, counters, attacking) = match e {
+            Effect::CreateTogether(all) => {
+                let orders = all.iter().filter_map(|e| self.token_order(e, ctx));
+                return Some(orders.flatten().collect());
+            }
             Effect::CreateToken {
                 token,
                 count,
@@ -419,9 +417,18 @@ impl Game {
                 attacking,
                 counters,
                 except,
+                attached,
             } => {
                 let except = self.settled(except.clone(), ctx);
-                let card = self.db.find(token).map(|card| Arc::new(Copied::new(card, except)));
+                let card = self.db.find(token);
+                if let (Some(to), Some(card)) = (attached, card) {
+                    let to = look.objects(to, ctx).into_iter().map(Some);
+                    hosts = to.collect();
+                    if hosts.is_empty() && self.db.card(card).enchant.is_none() {
+                        hosts = vec![None];
+                    }
+                }
+                let card = card.map(|card| Arc::new(Copied::new(card, except)));
                 let counters = counters.iter().map(|(k, v)| (k.clone(), num(v))).collect();
                 (card.into_iter().collect(), count, who, *tapped, counters, attacking)
             }
@@ -442,15 +449,23 @@ impl Game {
         };
         let attacks = self.what_it_attacks(attacking, ctx);
         let who = look.players(who, ctx);
-        let one = |player: PlayerId, copied: &Arc<Copied>| TokenOrder {
+        let one = |player: PlayerId, copied: &Arc<Copied>, attach: Option<ObjectId>| TokenOrder {
             player,
             copied: copied.clone(),
             n: look.value(n, &ctx.whose(Target::Player(player))).max(0) as u32,
             tapped,
             counters: counters.clone(),
             attacks: attacks.clone(),
+            attach,
+            group: 0,
         };
-        Some(who.iter().flat_map(|p| each.iter().map(|c| one(*p, c))).collect())
+        let mut all = vec![];
+        for p in who {
+            for c in &each {
+                all.extend(hosts.iter().map(|h| one(p, c, *h)));
+            }
+        }
+        Some(all)
     }
 
     /// All of these are created at the same time. With `then`, these effects
@@ -459,25 +474,27 @@ impl Game {
         let mut all = vec![];
         let mut made: Vec<Vec<Target>> = vec![vec![]; groups.len()];
         let (orders, each): (Vec<_>, Vec<_>) = groups.into_iter().unzip();
-        let orders = orders.into_iter().enumerate();
-        let orders = orders.flat_map(|(i, group)| group.into_iter().map(move |o| (i, o)));
-        let mut seen = vec![];
-        for (i, o) in orders.filter(|(_, o)| o.n > 0) {
-            // "Those tokens plus one more" is one more for all of them.
-            let first = !seen.contains(&o.player);
-            seen.push(o.player);
-            let n = self.changed_amount(o.n, true, |a, pov| match a {
-                Ability::ChangeTokens { times, plus } if pov.you == o.player => Some((*times, plus * first as u32)),
-                _ => None,
-            });
-            let special = (!o.copied.except.is_empty() || o.copied.one_face).then(|| o.copied.clone());
-            for _ in 0..n {
-                let id = self.new_object(o.copied.card, o.player, Zone::Command);
-                let new = self.objects.get_mut(&id).unwrap();
-                new.token = true;
-                made[i].push(Target::Object(id));
-                new.copies = special.clone();
+        let of_group = |(group, orders): (usize, Vec<TokenOrder>)| {
+            let own = move |o: TokenOrder| TokenOrder { group, ..o };
+            orders.into_iter().map(own)
+        };
+        let orders = orders.into_iter().enumerate().flat_map(of_group).collect();
+        for o in self.changed_tokens(orders) {
+            for _ in 0..o.n {
+                let id = self.new_token(&o);
+                let (card, aura) = (o.copied.card, self.db.card(o.copied.card).enchant.is_some());
+                let fits = |h: &ObjectId| match aura {
+                    true => self.can_enchant_as(id, card, o.player, *h),
+                    false => self.cache.get(h).is_some_and(|c| c.is_creature()) && !self.protected(*h, id),
+                };
+                let attach = o.attach.filter(fits);
+                if aura && o.attach.is_some() && attach.is_none() {
+                    self.objects.remove(&id);
+                    continue;
+                }
+                made[o.group].push(Target::Object(id));
                 all.push(Arrival {
+                    attach,
                     tapped: o.tapped,
                     counters: o.counters.clone(),
                     attacks: o.attacks.clone(),
@@ -497,6 +514,85 @@ impl Game {
         }
         let then = Then::Quietly;
         self.enter(Entering { all, then });
+    }
+
+    fn new_token(&mut self, o: &TokenOrder) -> ObjectId {
+        let special = !o.copied.except.is_empty() || o.copied.one_face;
+        let id = self.new_object(o.copied.card, o.player, Zone::Command);
+        let new = self.objects.get_mut(&id).unwrap();
+        new.token = true;
+        new.copies = special.then(|| o.copied.clone());
+        id
+    }
+
+    /// Replacement effects for the tokens that are created together. Each one
+    /// has its chance once, in the order that gives the most tokens: more of
+    /// them first, then other ones instead, and twice as many at the end.
+    fn changed_tokens(&mut self, mut orders: Vec<TokenOrder>) -> Vec<TokenOrder> {
+        orders.retain(|o| o.n > 0);
+        let mut open: Vec<(ObjectId, PlayerId, TokenChange)> = vec![];
+        for (id, c) in self.acting() {
+            for a in &c.abilities {
+                let Ability::ChangeTokens(t) = &**a else { continue };
+                let ctx = EffectCtx::new(id, c.controller);
+                if t.condition.as_ref().is_none_or(|c| self.look().condition(c, &ctx)) {
+                    open.push((id, c.controller, t.clone()));
+                }
+            }
+        }
+        open.sort_by_key(|(_, _, t)| (t.times > 1, !t.into.is_empty()));
+        while !orders.is_empty() {
+            // For each of them, the tokens that it is about.
+            let looks: Vec<ObjectId> = orders.iter().map(|o| self.new_token(o)).collect();
+            let fits = |(id, you, t): &(ObjectId, PlayerId, TokenChange)| -> Vec<usize> {
+                let look = self.look();
+                let is = |i: &usize| {
+                    t.who.is(orders[*i].player, *you) && look.matches(looks[*i], &t.what, Pov::new(*you, *id))
+                };
+                (0..orders.len()).filter(is).collect()
+            };
+            let next = open.iter().map(fits).position(|f| !f.is_empty());
+            let found = next.map(|at| fits(&open[at]));
+            for id in looks {
+                self.objects.remove(&id);
+            }
+            let (Some(at), Some(which)) = (next, found) else { break };
+            let (_, _, t) = open.remove(at);
+            for (nth, i) in which.iter().enumerate() {
+                let o = &mut orders[*i];
+                o.n = o.n.saturating_mul(t.times);
+                // "Those tokens plus one more" is one more for all of them.
+                let first = which[..nth].iter().all(|j| orders[*j].player != orders[*i].player);
+                if first {
+                    orders[*i].n += t.plus;
+                }
+                let o = orders[*i].clone();
+                if first || t.as_many {
+                    for token in &t.also {
+                        let n = if t.as_many { o.n } else { 1 };
+                        orders.extend(self.other_token(&o, token, n));
+                    }
+                }
+                if !t.into.is_empty() {
+                    let new = t.into.iter().filter_map(|token| self.other_token(&o, token, o.n));
+                    let new: Vec<_> = new.collect();
+                    orders.extend(new);
+                    orders[*i].n = 0;
+                }
+            }
+            orders.retain(|o| o.n > 0);
+        }
+        orders
+    }
+
+    /// The same order for tokens of another kind.
+    fn other_token(&self, o: &TokenOrder, token: &TokenName, n: u32) -> Option<TokenOrder> {
+        let card = self.db.find(&token.0)?;
+        Some(TokenOrder {
+            copied: Arc::new(Copied::new(card, vec![])),
+            n,
+            ..o.clone()
+        })
     }
 
     fn tokens_arrive(&mut self, all: &[Arrival]) -> Vec<Option<ObjectId>> {

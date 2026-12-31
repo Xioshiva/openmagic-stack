@@ -317,7 +317,9 @@ impl Look<'_> {
         let permanent = |id: ObjectId| {
             self.map.get(&id).is_some_and(|c| {
                 !c.has(&Keyword::Shroud)
-                    && !(c.has(&Keyword::Hexproof) && c.controller != p)
+                    && !(c.controller != p
+                        && (c.has(&Keyword::Hexproof) || self.hexproof_from(id, source))
+                        && !self.ignores_hexproof(p, id))
                     && !self.protected(id, source)
             })
         };
@@ -1202,6 +1204,9 @@ impl Game {
                 if mana.is_mana_ability() {
                     if let Some(Ability::Activated(a)) = c.ctx.ability.clone().as_deref() {
                         self.note_mana_ability(p, c.ctx.source, a);
+                    }
+                    if self.watches_taps {
+                        self.giving = Some((c.ctx.source, c.costs.contains(&Cost::Tap)));
                     }
                     let queue = c.body.effects.into();
                     self.agenda.push(Task::Effects { ctx: c.ctx, queue });
