@@ -25,11 +25,10 @@ const title = s => s.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
 
 /** Text with symbols such as {2}{G} drawn as small circles. */
 function symbols(text) {
-  return (text ?? '').split(/(\{[^}]+\})/).filter(Boolean).map(part => {
-    if (!/^\{.+\}$/.test(part)) return part
-    const s = part.slice(1, -1)
-    return h('span.symbol', { 'data-color': s.length === 1 ? s : s[0], title: colorNames[s] ?? s }, s)
-  })
+  const symbol = s => h('span.symbol', { 'data-color': s[0], title: colorNames[s] ?? s }, s)
+  // A cost stays together on one line.
+  return (text ?? '').split(/((?:\{[^}]+\})+)/).filter(Boolean).map(part =>
+    part[0] === '{' && part.endsWith('}') ? h('span.symbols', {}, part.slice(1, -1).split('}{').map(symbol)) : part)
 }
 
 function colorClass(card) {
@@ -79,8 +78,6 @@ function objectOf(option) {
     case 'target': return v.object
   }
 }
-/** Whether this uses a card in another way than the usual one, so nobody should do it by accident. */
-const unusual = option => ['cast_as', 'play_land_as'].includes(choiceOf(option)[0])
 const playerOf = option => (choiceOf(option)[0] === 'target' ? option.choice.target.player : undefined)
 
 /** Cards have one picture per name. Tokens can share names, so they go by `id` if they have one. */
@@ -163,12 +160,32 @@ export class View {
     }
   }
 
+  /** What the engine says about a way to cast a card: {side, by, price...}. */
+  way(option) {
+    const [choice, value] = choiceOf(option)
+    if (choice !== 'cast' && choice !== 'cast_as') return undefined
+    const { object, way } = choice === 'cast' ? { object: value, way: 0 } : value
+    return this.state.view.casting.find(c => c.object === object && c.way === way)
+  }
+
+  /** Whether an option uses only a part of a card or has a special price, so nobody should pick it by accident. */
+  unusual(option) {
+    const way = this.way(option)
+    return Boolean(way ? way.by || way.side : option.choice.play_land_as)
+  }
+
+  /** Uses a card, which also closes the pile that the player was looking through. */
+  use(option) {
+    this.open = null
+    this.table.choose(option)
+  }
+
   pick(options, element, ask = false) {
-    if (options.length === 1 && !ask && !unusual(options[0])) return this.table.choose(options[0])
+    if (options.length === 1 && !ask && !this.unusual(options[0])) return this.use(options[0])
     this.closeMenu()
     const box = element.getBoundingClientRect()
     this.menu = h('div.menu', { role: 'menu' }, options.map(o =>
-      h('button', { role: 'menuitem', onclick: () => { this.closeMenu(); this.table.choose(o) } }, symbols(this.label(o)))))
+      h('button', { role: 'menuitem', onclick: () => { this.closeMenu(); this.use(o) } }, symbols(this.label(o)))))
     document.body.append(this.menu)
     const { offsetWidth: w, offsetHeight: height } = this.menu
     this.menu.style.left = `${Math.max(8, Math.min(box.left, innerWidth - w - 8))}px`
@@ -187,9 +204,10 @@ export class View {
     const { view } = this.state
     const [kind, info] = kindOf(this.state.decision)
     if (choice === 'cast' || choice === 'cast_as') {
-      const { object = value, way = 0, name = this.nameOf(value), by } = value.object === undefined ? {} : value
-      const price = view.casting.find(c => c.object === object && c.way === way)?.price
-      return `Cast ${name}${by ? ` with ${by}` : ''}${price ? `: ${price}` : ''}`
+      const { object, price, by, side } = this.way(option)
+      // One half of a card has a name of its own.
+      const name = side ? this.definition(this.find(object).card % 2 ** 28 + side * 2 ** 28).name : this.nameOf(object)
+      return `Cast ${name}${by ? ` with ${by}` : ''}: ${price}`
     }
     if (kind === 'choose_cost') return title(info.costs[value] ?? option.text)
     if (choice === 'mode') return view.announcing?.body.modes[value]?.text || option.text
@@ -298,7 +316,7 @@ export class View {
   }
 
   front(card) {
-    return this.definition(card.card & 0xfffffff)
+    return this.definition(card.card % 2 ** 28)
   }
 
   /** The definitions of the other faces. A copy of another card shows none. */
@@ -626,12 +644,13 @@ export class View {
     this.preview.replaceChildren(h(`div.big.${colorClass(card)}`, {},
       h('div.title', {}, h('strong', {}, card.now.name), h('span.cost', {}, symbols(card.mana_cost))),
       h('div.type', {}, typeLine(card)),
-      h('p', {}, symbols(card.text)),
+      // The two halves of a card follow below, each with its own text.
+      others.length > 1 ? null : h('p', {}, symbols(card.text)),
       list,
       h('b.stats', {}, stats(card)),
       others.map(f => h('div.face', {},
         h('div.title', {}, h('strong', {}, f.name), h('span.cost', {}, symbols(f.cost))),
-        h('div.type', {}, [...f.types, ...f.subtypes ?? []].map(title).join(' '), f.power === undefined ? '' : `, ${f.power}/${f.toughness}`),
+        h('div.type', {}, [...f.types, ...f.subtypes ?? []].map(title).join(' '), (f.power ?? null) === null ? '' : `, ${f.power}/${f.toughness}`),
         h('p', {}, symbols(f.text))))))
   }
 
