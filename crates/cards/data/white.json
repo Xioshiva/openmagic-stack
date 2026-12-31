@@ -42,5 +42,8 @@
    "abilities": [{"activated": {"cost": [{"loyalty": 1}], "do": {"targets": [{"what": {"permanent": {"type": "creature"}}, "min": 0}], "effects": [{"modify": {"what": {"target": 0}, "gives": [{"add_pt": [2, 2]}]}}]}}},
      {"activated": {"cost": [{"loyalty": -2}], "do": {"effects": [{"create_token": {"token": "Knight", "count": 1}}]}}},
      {"activated": {"cost": [{"loyalty": -7}], "do": {"effects": [{"put_counters": {"on": {"each": {"all": [{"type": "creature"}, {"controller": "you"}]}}, "kind": "+1/+1", "count": 2}}]}}}],
-   "text": "+1: up to one target creature gets +2/+2 until end of turn. -2: create a 2/2 white Knight token with vigilance. -7: put two +1/+1 counters on each creature you control."}
+   "text": "+1: up to one target creature gets +2/+2 until end of turn. -2: create a 2/2 white Knight token with vigilance. -7: put two +1/+1 counters on each creature you control."},
+  {"name": "Stride Through Absence", "cost": "{1}{W}", "types": ["instant"],
+   "spell": {"targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "you"}]}}}], "effects": [{"exile": {"target": 0}}, {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"put_onto_battlefield": {"what": "last"}}]}}]},
+   "text": "Exile target creature you control. Return it to the battlefield under its owner's control at the beginning of the next end step."}
 ]

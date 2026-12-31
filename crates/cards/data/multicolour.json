@@ -13,5 +13,8 @@
    "text": "Legendary. Whenever you gain life, put a +1/+1 counter on this."},
   {"name": "Whispers Below the Weir", "cost": "{U}{B}", "types": ["sorcery"],
    "spell": {"effects": [{"surveil": 2}, {"draw": {"count": 1}}]},
-   "text": "Surveil 2, then draw a card."}
+   "text": "Surveil 2, then draw a card."},
+  {"name": "Echoing Ranks", "cost": "{3}{G}{W}", "types": ["sorcery"],
+   "spell": {"targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "you"}]}}}], "effects": [{"create_copy": {"of": {"target": 0}, "count": 2}}]},
+   "text": "Create two tokens that are copies of target creature you control."}
 ]

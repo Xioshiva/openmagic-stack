@@ -1,6 +1,6 @@
 # Implemented cards
 
-128 cards and 7 tokens.
+139 cards and 7 tokens.
 
 Generated from `crates/cards/data` by `cargo run -p rules-cards --bin card-list`. Do not edit it by hand.
 All names and texts are original to this project.
@@ -29,6 +29,7 @@ All names and texts are original to this project.
 | Sheltering Prayer | {W} | Instant |  | Prevent the next 4 damage to any target this turn. |
 | Shieldwall Veteran | {1}{W} | Creature - Human Soldier | 1/3 | Vigilance. |
 | Skyward Gryphon | {3}{W} | Creature - Griffin | 2/3 | Flying. |
+| Stride Through Absence | {1}{W} | Instant |  | Exile target creature you control. Return it to the battlefield under its owner's control at the beginning of the next end step. |
 | Toll Warden | {1}{W} | Creature - Human Advisor | 1/3 | Gain 1 life whenever an opponent casts a spell. |
 
 ## Blue
@@ -42,6 +43,7 @@ All names and texts are original to this project.
 | Dreamless Frost | {2}{U} | Enchantment - Aura |  | When this enters, tap enchanted creature. Enchanted creature doesn't untap during its controller's untap step. |
 | Eager Archivist | {2}{U} | Creature - Human Wizard | 1/3 | Gets +1/+0 until end of turn whenever you draw a card. |
 | Eroding Memory | {1}{U} | Sorcery |  | Target player mills four cards. Flashback {3}{U}. |
+| Faceless Wayfarer | {3}{U} | Creature - Shapeshifter | 0/0 | You may have this enter as a copy of any creature on the battlefield. |
 | Flood of Insight | {X}{U}{U} | Sorcery |  | Draw X cards. |
 | Humbling Drizzle | {2}{U} | Enchantment - Aura |  | Enchanted creature loses all abilities and is 1/1. |
 | Inverted Reflection | {1}{U} | Instant |  | Switch target creature's power and toughness until end of turn. Draw a card. |
@@ -64,7 +66,9 @@ All names and texts are original to this project.
 | Altar Fanatic | {1}{B} | Creature - Human Cleric | 2/2 | Sacrifice another creature: scry 2. |
 | Barrow Shepherd | {4}{B} | Creature - Zombie Cleric | 3/4 | When this enters, you may return target creature card from your graveyard to your hand. |
 | Blightfinger Witch | {2}{B} | Creature - Human Warlock | 1/2 | Tap: put a -1/-1 counter on target creature. Use only as a sorcery. |
+| Bonewoven Knight | {2}{B} | Creature - Skeleton Knight | 2/3 | {B}: regenerate this. |
 | Creeping Pallor | {X}{B}{B} | Sorcery |  | All creatures get -X/-X until end of turn. |
+| Debt to Tomorrow | {B} | Sorcery |  | Draw two cards. At the beginning of your next upkeep, you lose 3 life. |
 | Dusk Shade | {1}{B}{B} | Creature - Shade | 1/2 | {B}: this gets +1/+1 until end of turn. |
 | Empty the Mind | {2}{B} | Sorcery |  | Target player discards two cards. |
 | Final Breath | {2}{B} | Instant |  | Destroy target creature. |
@@ -89,8 +93,10 @@ All names and texts are original to this project.
 | Banner of Embers | {2}{R} | Enchantment |  | Creatures you control have "Whenever this attacks, it deals 1 damage to each opponent." |
 | Cinder Apprentice | {1}{R} | Creature - Human Wizard | 1/1 | Tap: 1 damage to any target. |
 | Coup by Firelight | {2}{R} | Sorcery |  | Gain control of target creature until end of turn. Untap it. It gains haste until end of turn. |
+| Crown of Wildfire | {3}{R}{R} | Enchantment |  | Sources you control deal double damage to opponents. |
 | Dragha, Ash Tyrant | {2}{R}{R} | Legendary Planeswalker - Dragha | loyalty 4 | +1: 1 damage to each opponent. -2: 3 damage to target creature. -7: 7 damage to each opponent and each creature they control. |
 | Ember Bolt | {R} | Instant |  | 2 damage to any target. |
+| Flickering Double | {2}{R} | Sorcery |  | Create a token that is a copy of target creature you control. It gains haste. Sacrifice it at the beginning of the next end step. |
 | Forge Duelist | {2}{R} | Creature - Human Warrior | 3/2 | First strike. |
 | Frenzied Rush | {R} | Instant |  | Target creature gets +2/+0 and gains first strike and trample until end of turn. |
 | Furnace Wyrm | {4}{R}{R} | Creature - Dragon | 5/5 | Flying. {R}: this gets +1/+0 until end of turn. |
@@ -98,12 +104,14 @@ All names and texts are original to this project.
 | Lash of Sparks | {1}{R} | Instant |  | 2 damage to target creature. Kicker {3}: 5 damage instead. |
 | Rain of Cinders | {1}{R}{R} | Sorcery |  | 2 damage to each creature without flying. |
 | Rushing Raider | {1}{R} | Creature - Goblin Warrior | 2/1 | Haste. |
+| Scattered Embers | {2}{R} | Instant |  | 3 damage divided as you choose among one, two or three targets. |
 | Scrapyard Gremlin | {1}{R} | Creature - Gremlin | 2/1 | When this enters, you may destroy target artifact. |
 | Shatter the Quarry | {2}{R} | Sorcery |  | Destroy target artifact or land. |
 | Slagfur Hound | {3}{R} | Creature - Elemental Dog | 5/2 | Haste. Attacks each combat if able. |
 | Spiteful Cinderling | {2}{R} | Creature - Elemental | 1/4 | Whenever this is dealt damage, it deals that much damage to each opponent. |
 | Stoked Temper | {R} | Enchantment - Aura |  | Enchanted creature gets +2/+0, has haste and attacks each combat if able. |
 | Warcamp Drummer | {2}{R} | Creature - Goblin Shaman | 2/2 | When this enters, create a 1/1 red Goblin token. Your attacking Goblins get +1/+0. |
+| Whetted Malice | {1}{R} | Enchantment |  | Creatures you control deal 1 more damage to creatures. |
 | Wildfire Burst | {X}{R}{R} | Sorcery |  | X damage to any target. |
 
 ## Green
@@ -112,6 +120,7 @@ All names and texts are original to this project.
 |---|---|---|---|---|
 | Blinding Pollen | {G} | Instant |  | Prevent all combat damage this turn. |
 | Glade Matriarch | {4}{G} | Creature - Elf Shaman | 3/4 | Whenever you cast a creature spell, draw a card. |
+| Gravebound Troll | {2}{G} | Creature - Troll | 3/2 | {1}{G}: regenerate this. |
 | Grove Mystic | {G} | Creature - Elf Druid | 1/1 | Tap for green mana. |
 | Herd Caller | {3}{G} | Creature - Elf Druid | 2/2 | Kicker {3}. When this enters, if it was kicked, create two 3/3 green Beast tokens. |
 | Living Thicket | {3}{G} | Creature - Elemental | 0/0 | Power and toughness are each equal to the number of Forests you control. |
@@ -119,6 +128,7 @@ All names and texts are original to this project.
 | Mossback Colossus | {5}{G}{G} | Creature - Elemental Giant | 7/7 | Trample and ward {2}. Can't be countered. |
 | Overgrown Strength | {2}{G} | Enchantment - Aura |  | Enchanted creature gets +3/+3 and has trample. |
 | Packleader Wolf | {2}{G}{G} | Creature - Wolf | 3/3 | Whenever this becomes blocked, it gets +2/+2 until end of turn. |
+| Quillback Ambusher | {4}{G} | Creature - Porcupine | 3/3 | Reach. When this enters, 2 damage divided as you choose among one or two target creatures your opponents control. |
 | Season of Plenty | {2}{G} | Sorcery |  | Choose one: create two 1/1 green Seedling tokens; or gain 5 life; or put two +1/+1 counters on target creature. |
 | Sudden Growth | {G} | Instant |  | Target creature gets +3/+3 until end of turn. |
 | Tend the Wilds | {1}{G} | Sorcery |  | Search your library for a basic land card and put it onto the battlefield tapped, then shuffle. |
@@ -135,6 +145,7 @@ All names and texts are original to this project.
 
 | Name | Cost | Type | Stats | Text |
 |---|---|---|---|---|
+| Echoing Ranks | {3}{G}{W} | Sorcery |  | Create two tokens that are copies of target creature you control. |
 | Sister Oriane, Lifekeeper | {1}{G}{W} | Legendary Creature - Human Cleric | 2/3 | Legendary. Whenever you gain life, put a +1/+1 counter on this. |
 | Skyguard Tactician | {1}{W}{U} | Creature - Bird Soldier | 2/2 | Flying. Your other creatures with flying get +1/+1. |
 | Verdict of Ash | {B}{R} | Instant |  | 3 damage to target creature or planeswalker. Its controller discards a card. |

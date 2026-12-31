@@ -51,5 +51,8 @@
    "abilities": [{"activated": {"cost": [{"loyalty": 1}], "do": {"effects": [{"scry": 1}, {"draw": {"count": 1}}]}}},
      {"activated": {"cost": [{"loyalty": -2}], "do": {"targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"return_to_hand": {"target": 0}}]}}},
      {"activated": {"cost": [{"loyalty": -6}], "do": {"effects": [{"mill": {"who": "each_opponent", "count": 15}}]}}}],
-   "text": "+1: scry 1, then draw a card. -2: return target creature to its owner's hand. -6: each opponent mills fifteen cards."}
+   "text": "+1: scry 1, then draw a card. -2: return target creature to its owner's hand. -6: each opponent mills fifteen cards."},
+  {"name": "Faceless Wayfarer", "cost": "{3}{U}", "types": ["creature"], "subtypes": ["Shapeshifter"], "power": 0, "toughness": 0,
+   "abilities": [{"enters_as_copy": {"type": "creature"}}],
+   "text": "You may have this enter as a copy of any creature on the battlefield."}
 ]

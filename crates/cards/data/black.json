@@ -48,5 +48,11 @@
    "abilities": [{"activated": {"cost": [{"loyalty": 1}], "do": {"effects": [{"lose_life": {"who": "each_opponent", "amount": 1}}, {"gain_life": {"amount": 1}}]}}},
      {"activated": {"cost": [{"loyalty": -3}], "do": {"targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}}},
      {"activated": {"cost": [{"loyalty": -7}], "do": {"effects": [{"put_onto_battlefield": {"what": {"cards_in": {"zone": "graveyard", "who": "you", "filter": {"type": "creature"}}}}}]}}}],
-   "text": "+1: each opponent loses 1 life and you gain 1 life. -3: destroy target creature. -7: put all creature cards from your graveyard onto the battlefield."}
+   "text": "+1: each opponent loses 1 life and you gain 1 life. -3: destroy target creature. -7: put all creature cards from your graveyard onto the battlefield."},
+  {"name": "Bonewoven Knight", "cost": "{2}{B}", "types": ["creature"], "subtypes": ["Skeleton", "Knight"], "power": 2, "toughness": 3,
+   "abilities": [{"activated": {"cost": [{"mana": "{B}"}], "do": {"effects": [{"regenerate": "this"}]}}}],
+   "text": "{B}: regenerate this."},
+  {"name": "Debt to Tomorrow", "cost": "{B}", "types": ["sorcery"],
+   "spell": {"effects": [{"draw": {"count": 2}}, {"later": {"when": {"step_begins": {"step": "upkeep", "whose": "you"}}, "do": [{"lose_life": {"who": "you", "amount": 3}}]}}]},
+   "text": "Draw two cards. At the beginning of your next upkeep, you lose 3 life."}
 ]

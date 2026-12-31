@@ -46,5 +46,11 @@
    "abilities": [{"activated": {"cost": [{"loyalty": 1}], "do": {"targets": [{"what": {"permanent": {"type": "land"}}, "min": 0, "max": 2}], "effects": [{"untap": {"target": 0}}]}}},
      {"activated": {"cost": [{"loyalty": -2}], "do": {"effects": [{"create_token": {"token": "Beast", "count": 1}}]}}},
      {"activated": {"cost": [{"loyalty": -8}], "do": {"effects": [{"modify": {"what": {"each": {"all": [{"type": "creature"}, {"controller": "you"}]}}, "gives": [{"add_pt": [5, 5]}, {"add_keyword": "trample"}]}}]}}}],
-   "text": "+1: untap up to two target lands. -2: create a 3/3 green Beast token. -8: your creatures get +5/+5 and gain trample until end of turn."}
+   "text": "+1: untap up to two target lands. -2: create a 3/3 green Beast token. -8: your creatures get +5/+5 and gain trample until end of turn."},
+  {"name": "Gravebound Troll", "cost": "{2}{G}", "types": ["creature"], "subtypes": ["Troll"], "power": 3, "toughness": 2,
+   "abilities": [{"activated": {"cost": [{"mana": "{1}{G}"}], "do": {"effects": [{"regenerate": "this"}]}}}],
+   "text": "{1}{G}: regenerate this."},
+  {"name": "Quillback Ambusher", "cost": "{4}{G}", "types": ["creature"], "subtypes": ["Porcupine"], "power": 3, "toughness": 3, "keywords": ["reach"],
+   "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {"targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "opponent"}]}}, "max": 2, "divide": 2}], "effects": [{"damage_divided": 0}]}}}],
+   "text": "Reach. When this enters, 2 damage divided as you choose among one or two target creatures your opponents control."}
 ]
