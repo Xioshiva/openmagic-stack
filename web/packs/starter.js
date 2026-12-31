@@ -1,5 +1,5 @@
-// Example decks as plain text lists. test.mjs checks that they are legal.
-export const decks = {
+// The engine's own starter set. See packs/README.md for what a pack is.
+const decks = {
   'Red and green: creatures and burn': `16 Mountain
 8 Forest
 4 Ember Bolt
@@ -38,4 +38,10 @@ export const decks = {
 2 Shackles of Truce
 1 Mirelle, Dawn Marshal
 1 Orsolen, Tide Scholar`,
+}
+
+export default {
+  name: 'Starter set (original cards, no pictures)',
+  load: () => undefined,
+  decks,
 }

@@ -1,47 +1,70 @@
 // The start screen, and the wiring between engine, game and view.
 import init, * as engine from '../crates/wasm/pkg/rules_wasm.js'
-import { decks } from './decks.js'
 import { Table } from './game.js'
-import { h, View } from './view.js'
+import { packs } from './packs/index.js'
+import { findPictures, findTokens } from './pictures.js'
+import { h, pictureKey, View } from './view.js'
 
 const root = document.getElementById('app')
 const settings = { stops: 'useful', autoPay: true, delay: 400 }
 const OWN = 'own'
+let packId = Object.keys(packs)[0]
 
-function startScreen(problem) {
-  const deckPicker = (label, name, selected) => {
+function startScreen() {
+  const pack = packs[packId]
+  const names = Object.keys(pack.decks)
+  const formats = JSON.parse(engine.formats())
+  const pick = (name, options, selected, props = {}) =>
+    h('select', { name, ...props }, options.map(([value, label]) => h('option', { value, selected: value === selected }, label)))
+  const deckPicker = (label, name, index) => {
     const list = h('textarea', { name: `${name}-list`, rows: 12, spellcheck: false, 'aria-label': `${label}: card list` })
-    const select = h('select', { name }, Object.keys(decks).map((d, i) => h('option', { value: d, selected: i === selected }, d)),
-      h('option', { value: OWN }, 'My own list'))
+    const select = pick(name, [...names.map(d => [d, d]), [OWN, 'My own list']], names[index % names.length])
     const update = () => {
       list.readOnly = select.value !== OWN
-      if (select.value !== OWN) list.value = decks[select.value]
+      if (select.value !== OWN) list.value = pack.decks[select.value]
     }
     select.addEventListener('change', update)
     update()
     return h('fieldset', {}, h('legend', {}, label), select, list)
   }
+  const opponents = h('select', { name: 'opponents' })
+  const format = pick('format', formats.map(f => [f.id, f.name]), 'sixty_card')
+  const seats = () => {
+    const most = Math.min(3, formats.find(f => f.id === format.value).max_players - 1)
+    opponents.replaceChildren(...Array.from({ length: most }, (_, i) => h('option', { value: i + 1 }, `${i + 1}`)))
+  }
+  format.addEventListener('change', seats)
+  seats()
+
+  const start = h('button.main', { type: 'button', onclick: () => begin(new FormData(form)) }, 'Start game')
   // Previews in other apps often forbid sending forms, so the button does it all.
   const form = h('form.start', { onsubmit: e => e.preventDefault() },
     h('h1', {}, 'OpenMagic Stack test table'),
-    h('p', {}, 'Play a two-player game against a bot. The rules come from the engine; this page only draws them.'),
+    h('p', {}, 'Play against bots. The rules come from the engine; this page only draws them.'),
+    h('label.wide', {}, 'Cards ', pick('pack', Object.entries(packs).map(([id, p]) => [id, p.name]), packId, {
+      onchange: e => { packId = e.target.value; startScreen() },
+    })),
     h('div.decks', {}, deckPicker('Your deck', 'mine', 0), deckPicker("The bot's deck", 'theirs', 1)),
     h('div.fields', {},
-      h('label', {}, 'Opponent ', h('select', { name: 'bot' }, JSON.parse(engine.bots()).map(b => h('option', { value: b }, b)))),
-      h('label', {}, 'Your name ', h('input', { name: 'name', value: 'Player', size: 10, maxLength: 30, required: true })),
-      h('label', {}, 'Your seat ', h('select', { name: 'who' }, h('option', { value: 'me' }, 'I play'), h('option', { value: 'bot' }, 'a bot plays, I watch'))),
-      h('label', {}, 'Deck rules ', h('select', { name: 'format' }, JSON.parse(engine.formats()).map(f => h('option', { value: f.id }, f.name)))),
+      h('label', {}, 'Your name ', h('input', { name: 'name', value: 'Player', size: 10, maxLength: 30 })),
+      h('label', {}, 'Your seat ', pick('who', [['me', 'I play'], ['bot', 'a bot plays, I watch']])),
+      h('label', {}, 'Deck rules ', format),
+      h('label', {}, 'Opponents ', opponents),
+      h('label', {}, 'Bot ', pick('bot', JSON.parse(engine.bots()).map(b => [b, b]))),
       h('label', {}, 'Seed ', h('input', { name: 'seed', inputMode: 'numeric', placeholder: 'random', size: 12, title: 'The same seed and decks give the same shuffles' }))),
-    h('p.problem', { role: 'alert' }, problem ?? ''),
-    h('button.main', { type: 'button', onclick: () => begin(new FormData(form)) }, 'Start game'),
-    h('p.small', {}, 'Unofficial fan project, not affiliated with Wizards of the Coast. All cards are original to this project.'))
+    h('p.problem', { role: 'alert' }),
+    start,
+    h('p.small', {}, pack.credit ?? 'Unofficial fan project, not affiliated with Wizards of the Coast.'))
   root.replaceChildren(form)
 
-  function begin(data) {
-    const bot = data.get('bot')
-    const seed = data.get('seed').trim() || String(crypto.getRandomValues(new Uint32Array(1))[0])
+  async function begin(data) {
+    form.querySelector('.problem').textContent = ''
+    start.disabled = true
+    start.textContent = 'Loading cards…'
     try {
+      const seed = data.get('seed').trim() || String(crypto.getRandomValues(new Uint32Array(1))[0])
       if (!/^\d+$/.test(seed)) throw new Error('The seed must be a whole number.')
+      engine.useCards(await pack.load())
       const format = data.get('format')
       const deck = (key, owner) => {
         const parsed = engine.parseDeck(data.get(`${key}-list`))
@@ -49,23 +72,59 @@ function startScreen(problem) {
         if (problems.length) throw new Error(`${owner}: ${problems.map(p => p.message).join('; ')}`)
         return JSON.parse(parsed)
       }
-      const watching = data.get('who') === 'bot'
-      play({
-        format, seed,
-        seats: [
-          { name: watching ? 'Bot 1' : data.get('name').trim() || 'Player', deck: deck('mine', 'Your deck'), ...(watching && { bot }) },
-          { name: watching ? 'Bot 2' : 'Bot', deck: deck('theirs', "The bot's deck"), bot },
-        ],
-      })
+      const mine = deck('mine', 'Your deck')
+      const theirs = deck('theirs', "The bot's deck")
+      const bot = data.get('bot')
+      const count = Number(data.get('opponents'))
+      const me = data.get('who') === 'bot' ? { name: 'Bot', bot } : { name: data.get('name').trim() || 'Player' }
+      const others = Array.from({ length: count }, (_, i) => ({ name: count > 1 || me.bot ? `Bot ${i + 1}` : 'Bot', deck: theirs, bot }))
+      play({ format, seed, seats: [{ ...me, deck: mine }, ...others] }, await findLooks(pack, [mine, theirs]))
     } catch (e) {
       form.querySelector('.problem').textContent = e.message
+      start.disabled = false
+      start.textContent = 'Start game'
     }
   }
 }
 
-function play(setup) {
+/**
+ * What the view needs to know about the cards: definitions, and pictures for
+ * these decks. `more` is done when the pictures of tokens are there too.
+ */
+async function findLooks(pack, decks) {
+  // Card numbers in the engine's messages are positions in this list.
+  const names = JSON.parse(engine.cardNames())
+  const known = new Map()
+  const read = name => {
+    if (!known.has(name)) known.set(name, JSON.parse(engine.card(name)))
+    return known.get(name)
+  }
+  const looks = { definition: number => read(names[number]), credit: pack.credit, pictures: new Map() }
+  if (!pack.pictures) return looks
+
+  const { printings = {} } = pack.pictures
+  const inDecks = new Set(decks.flatMap(d => [...d.main, ...d.sideboard ?? []].map(([name]) => name).concat(d.commanders ?? [])))
+  try {
+    looks.pictures = await findPictures([...inDecks].map(name => ({ key: pictureKey({ name }), name, set: printings[name] })))
+  } catch (e) {
+    console.warn('No card pictures:', e)
+    return { ...looks, failed: true }
+  }
+  const tokens = new Set([...inDecks].flatMap(name => tokensOf(read(name))))
+  for (const name of tokens) for (const more of tokensOf(read(name))) tokens.add(more)
+  looks.more = findTokens([...tokens].map(name => ({ key: pictureKey(read(name)), card: read(name) })), looks.pictures)
+    .catch(e => console.warn('No token pictures:', e))
+  for (const { url } of looks.pictures.values()) new Image().src = url
+  return looks
+}
+
+/** The tokens that a card can make. */
+const tokensOf = card => [...JSON.stringify(card).matchAll(/"token":"([^"]+)"/g)].map(([, name]) => name)
+
+function play(setup, looks) {
   let table
   const view = new View(root, {
+    looks,
     onLeave() {
       table.close()
       view.destroy()
@@ -86,6 +145,7 @@ function play(setup) {
     throw e
   }
   table.run()
+  looks.more?.then(() => view.drawSoon())
 }
 
 try {

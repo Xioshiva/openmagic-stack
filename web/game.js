@@ -13,6 +13,20 @@ export function choiceOf(option) {
   return typeof c === 'string' ? [c, null] : Object.entries(c)[0]
 }
 
+/** The steps of a turn, in order. */
+export const steps = [
+  'untap', 'upkeep', 'draw', 'precombat_main', 'begin_combat', 'declare_attackers', 'declare_blockers',
+  'first_strike_damage', 'combat_damage', 'end_combat', 'postcombat_main', 'end', 'cleanup',
+]
+
+/** Where the game is on the way to `skip`: "before", "there", or "past" it. */
+function progress(view, skip) {
+  if (skip?.turn !== view.turn) return 'past'
+  if (!skip.step) return 'before'
+  const left = steps.indexOf(skip.step) - steps.indexOf(view.step)
+  return left > 0 ? 'before' : left ? 'past' : 'there'
+}
+
 const find = (options, name) => options.find(o => o.choice === name)
 
 /**
@@ -21,13 +35,15 @@ const find = (options, name) => options.find(o => o.choice === name)
  *
  * settings.stops: "useful" | "possible" | "always"
  * settings.autoPay: let the engine pay mana costs
- * skipTurn: number of the turn the player wants to skip the rest of
+ * skip: {turn, step}, the step the player wants to go on to. Without `step`,
+ * the player skips the rest of that turn.
  */
-export function autoChoice(state, settings, skipTurn) {
+export function autoChoice(state, settings, skip) {
   const { decision, view, seat } = state
   const { options } = decision
   const [kind] = kindOf(decision)
-  const skipping = skipTurn === view.turn
+  const way = progress(view, skip)
+  const skipping = way === 'before'
 
   if (kind === 'pay_mana') return settings.autoPay ? find(options, 'auto_pay') : undefined
   if (kind === 'declare_attackers' && skipping) return find(options, 'done')
@@ -40,7 +56,7 @@ export function autoChoice(state, settings, skipTurn) {
   const top = view.stack.at(-1)
   const theirs = top && top.controller !== seat
   if (skipping) return theirs && canAct ? undefined : pass
-  if (settings.stops === 'always') return undefined
+  if (settings.stops === 'always' || way === 'there') return undefined
   if (!canAct) return pass
   if (settings.stops === 'possible') return undefined
 
@@ -68,7 +84,7 @@ export class Table {
     this.log = []
     this.seen = 0
     this.error = null
-    this.skipTurn = null
+    this.skip = null
     this.running = false
     this.closed = false
     this.ask({ type: 'look' })
@@ -100,7 +116,8 @@ export class Table {
 
   choose(option) {
     if (!this.myTurnToChoose) return
-    if (kindOf(this.state.decision)[0] === 'priority' && option.choice !== 'pass') this.skipTurn = null
+    const acts = kindOf(this.state.decision)[0] === 'priority' && option.choice !== 'pass'
+    if (acts || progress(this.state.view, this.skip) === 'there') this.skip = null
     this.ask({ type: 'choose', revision: this.state.revision, option: option.index })
     return this.run()
   }
@@ -111,9 +128,10 @@ export class Table {
     return this.run()
   }
 
-  skipRestOfTurn() {
+  /** Passes until this step, or until the next turn. Stops for anything the player can answer. */
+  skipTo(step) {
     if (!this.myTurnToChoose) return
-    this.skipTurn = this.state.view.turn
+    this.skip = { turn: this.state.view.turn, step }
     return this.run()
   }
 
@@ -139,7 +157,7 @@ export class Table {
           this.game.runBots(1)
           visible = this.ask({ type: 'look' })
         } else {
-          const option = autoChoice(this.state, this.settings, this.skipTurn)
+          const option = autoChoice(this.state, this.settings, this.skip)
           if (!option) break
           visible = this.ask({ type: 'choose', revision: this.state.revision, option: option.index })
           if (this.error) break
