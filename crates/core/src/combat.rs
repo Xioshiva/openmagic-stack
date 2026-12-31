@@ -348,6 +348,8 @@ impl Game {
                 events.push(Event::BecameBlocked { attacker: a.id });
             }
         }
+        // Some creatures are stronger while they block.
+        self.dirty = true;
         for e in events {
             self.emit(e);
         }

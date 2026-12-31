@@ -190,7 +190,6 @@ fn a_commander_starts_in_the_command_zone() {
 /// colour identity. Words such as "in any combination of colours" do not, for
 /// they are no mana symbols.
 #[test]
-#[ignore = "engine: leaves out defined colours and counts combinations"]
 fn colour_identity_comes_from_symbols_and_defined_colours() {
     let identity = |fields: Json| {
         let def: CardDef = serde_json::from_value(card("Card", fields)).unwrap();

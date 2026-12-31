@@ -1310,6 +1310,7 @@ impl Game {
                     for c in picked {
                         lib.insert(0, c);
                     }
+                    self.dirty = true;
                 }
                 if rest.len() > 1 {
                     let n = rest.len() as u32;
@@ -1331,6 +1332,7 @@ impl Game {
                 let lib = &mut self.players[p.player.0 as usize].library;
                 lib.retain(|c| !picked.contains(c));
                 lib.extend(picked);
+                self.dirty = true;
             }
             PickThen::Found { to, tapped } => {
                 match to {

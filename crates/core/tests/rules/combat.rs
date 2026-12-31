@@ -504,7 +504,6 @@ fn ten_poison_counters_lose() {
 /// blocking first, with everything that this gives them, and then abilities
 /// trigger. What asks for the power sees the higher one.
 #[test]
-#[ignore = "engine: triggers for blocking see the power from before"]
 fn bonuses_for_fighting_come_before_triggers() {
     let strong = |what: &str| watcher(what, json!({what: {"power_at_least": 3}}));
     let bonus = |name: &str, who: &str| {

@@ -227,7 +227,7 @@ impl Game {
             counters: o.counters.clone(),
             attached_to: o.attached_to,
             text: def.text.clone(),
-            commander: o.commander.is_some(),
+            commander: o.commander.is_some() && self.knows(viewer, id),
             face_down: o.face_down,
             secret,
             known_as: known_as.unwrap_or_default(),
@@ -238,7 +238,7 @@ impl Game {
     fn commanders_of(&self, owner: PlayerId, viewer: PlayerId) -> Vec<CommanderView> {
         let visible = |id: &ObjectId| {
             let zone = self.objects.get(id).map(|o| o.zone);
-            zone.is_some_and(|z| z != Zone::Library && (z != Zone::Hand || owner == viewer))
+            zone.is_some_and(|z| z != Zone::Library && (z != Zone::Hand || owner == viewer)) && self.knows(viewer, *id)
         };
         let mine = self.commanders.iter().filter(|c| c.owner == owner);
         mine.map(|c| CommanderView {

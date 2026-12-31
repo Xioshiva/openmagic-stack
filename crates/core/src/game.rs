@@ -723,6 +723,13 @@ impl Game {
     pub fn guess_hidden(&self, viewer: PlayerId, seed: u64) -> Game {
         let mut g = self.clone();
         let mut rng = Rng::new(seed);
+        let view = self.view(viewer);
+        let used = view.announcing.map(|a| a.source);
+        let mut seen: Vec<ObjectId> = view.looking_at.iter().map(|c| c.id).chain(used).collect();
+        seen.extend(view.decision.iter().flat_map(|d| &d.options).filter_map(|c| match c {
+            Choice::Object(id) => Some(*id),
+            _ => None,
+        }));
         for p in 0..g.players.len() {
             let pl = &g.players[p];
             let mut ids = pl.library.clone();
@@ -731,10 +738,8 @@ impl Game {
             }
             let secret = |o: &&Object| o.owner == pl.id && o.face_down.is_some() && !g.knows(viewer, o.id);
             ids.extend(g.objects.values().filter(secret).map(|o| o.id));
-            if let Some(d) = g.pending.as_ref().filter(|d| d.player == viewer) {
-                // Cards the viewer is looking at right now stay as they are.
-                ids.retain(|id| !d.options.contains(&Choice::Object(*id)));
-            }
+            // Cards the viewer is looking at right now stay as they are.
+            ids.retain(|id| !seen.contains(id));
             let mut cards: Vec<_> = ids
                 .iter()
                 .map(|i| (g.objects[i].card, g.objects[i].commander))
@@ -1794,6 +1799,7 @@ impl Game {
             }
         }
         self.players[p.0 as usize].library = lib;
+        self.dirty = true;
         self.events.push(Event::Shuffled { player: p });
     }
 

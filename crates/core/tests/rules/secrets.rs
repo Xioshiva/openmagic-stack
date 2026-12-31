@@ -623,7 +623,6 @@ fn manifest_dread_with_few_cards() {
 /// whose ability is being activated, are no secrets. A guess about what others
 /// have, for bots that try things out, keeps both.
 #[test]
-#[ignore = "engine: shuffles both away"]
 fn guesses_keep_what_everybody_sees() {
     let show = card(
         "Show",
@@ -658,7 +657,6 @@ fn guesses_keep_what_everybody_sees() {
 /// Rules 708.5, 903.3: nobody else learns that a card from the library which
 /// was put onto the battlefield face down is somebody's commander.
 #[test]
-#[ignore = "engine: tells everybody"]
 fn a_manifested_commander_is_a_secret() {
     let hide = instant(
         "Hide",

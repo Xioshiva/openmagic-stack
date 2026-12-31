@@ -1,6 +1,7 @@
 //! Colour identity (rule 903.4).
 
 use crate::card::*;
+use crate::layers::is_defining;
 use crate::mana::ManaCost;
 use crate::types::*;
 use std::collections::BTreeSet;
@@ -65,7 +66,17 @@ impl Symbols {
                 self.body(&a.body);
             }
             Ability::Triggered(t) => self.body(&t.body),
-            Ability::Static(s) => self.modifications(&s.gives),
+            Ability::Static(s) => {
+                self.modifications(&s.gives);
+                if is_defining(s) {
+                    // It defines its own colours (rule 604.3).
+                    let own = s.gives.iter().filter_map(|m| match m {
+                        Modification::SetColors(c) => Some(c),
+                        _ => None,
+                    });
+                    self.0.extend(own.flatten());
+                }
+            }
             Ability::AttackCost { cost, .. } => self.mana(cost),
             Ability::EntersAsCopy(c) => self.modifications(&c.except),
             Ability::AsTurnedFaceUp(effects) | Ability::AsEnters(effects) => self.effects(effects),
@@ -96,7 +107,7 @@ impl Symbols {
             match e {
                 Effect::AddMana { mana, .. } => {
                     let colors: BTreeSet<Color> = mana.iter().flat_map(|m| m.colors()).collect();
-                    let any_color = mana.len() == 5 && colors.len() == 5;
+                    let any_color = mana.len() >= 5 && colors.len() == 5;
                     if !any_color {
                         self.0.extend(colors);
                     }

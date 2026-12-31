@@ -314,7 +314,6 @@ fn commander_games_with_real_cards() {
 }
 
 #[test]
-#[ignore = "engine: shuffles away a top card that everybody sees, and a card in hand that is being used"]
 fn guesses_with_real_cards() {
     many_games(12, check_guesses);
 }

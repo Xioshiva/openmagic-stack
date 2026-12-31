@@ -540,7 +540,6 @@ fn losing_the_ability_that_defines_power() {
 /// Rule 611.3a: what a static ability asks for counts at every moment, also
 /// when only the order of a library changes.
 #[test]
-#[ignore = "engine: does not look again after scrying or shuffling"]
 fn a_bonus_that_depends_on_the_top_card() {
     let seer = with(
         creature("Seer", 1, 1),
