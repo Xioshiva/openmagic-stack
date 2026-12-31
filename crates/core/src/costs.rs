@@ -58,6 +58,11 @@ fn counters_of(o: &Object, kind: &Option<String>) -> u32 {
         .map_or_else(|| o.counters.values().sum(), |k| counters_on(o, k))
 }
 
+/// "X can't be 0."
+pub(crate) fn least_x(costs: &[Cost]) -> u32 {
+    costs.contains(&Cost::NonzeroX).into()
+}
+
 /// Whether X stands for a number that is only in the other costs.
 pub(crate) fn uses_x(costs: &[Cost]) -> bool {
     costs.iter().any(|c| {
@@ -388,7 +393,7 @@ impl Game {
         order.sort_by_key(|(_, c)| match c {
             Cost::Tap | Cost::Untap | Cost::TapOthers { .. } => 0,
             Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => 1,
-            Cost::Named(_) => 3,
+            Cost::Named(_) | Cost::NonzeroX | Cost::ItsMana { .. } => 3,
             _ => 2,
         });
         for (i, cost) in order {
@@ -460,7 +465,9 @@ impl Game {
                     };
                     self.move_objects(top.into_iter().map(away).collect());
                 }
-                Cost::PayLife(v) => self.lose_life(p, n(self, v)),
+                Cost::PayLife(v) => {
+                    self.lose_life(p, n(self, v));
+                }
                 Cost::RemoveCounters { kind: None, .. } => {}
                 Cost::RemoveCounters {
                     kind: Some(kind),
@@ -485,7 +492,7 @@ impl Game {
                     let on = if on.is_some() { picked } else { vec![source] };
                     on.into_iter().for_each(|id| self.add_counters(id, kind, n, p));
                 }
-                Cost::ExertThis => self.exert(source),
+                Cost::ExertThis => self.exert(source, p),
                 Cost::Named(word) => self.emit(Event::PlayerDid {
                     player: p,
                     word: word.clone(),
@@ -500,6 +507,7 @@ impl Game {
                     }
                 }
                 Cost::LoyaltyMinusX => self.remove_counters(source, counters::LOYALTY, ctx.x),
+                Cost::ItsMana { .. } | Cost::NonzeroX => {} // They were dealt with before.
             }
         }
         ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();

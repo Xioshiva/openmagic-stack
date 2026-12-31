@@ -389,10 +389,6 @@ pub enum Keyword {
     Megamorph(Costs),
     /// Morph, and it has ward {2} while it is face down (rule 702.168).
     Disguise(Costs),
-    /// See [`crate::SpecialAction::Foretell`].
-    Foretell(Costs),
-    /// See [`crate::SpecialAction::Plot`].
-    Plot(Costs),
     /// Tap creatures with this much power: it is a creature until end of turn
     /// (rule 702.122).
     Crew(u32),
@@ -476,8 +472,6 @@ impl Keyword {
             Keyword::Morph(_) => "morph",
             Keyword::Megamorph(_) => "megamorph",
             Keyword::Disguise(_) => "disguise",
-            Keyword::Foretell(_) => "foretell",
-            Keyword::Plot(_) => "plot",
             Keyword::Crew(_) => "crew",
             Keyword::Saddle(_) => "saddle",
             Keyword::Convoke => "convoke",
@@ -565,6 +559,8 @@ pub enum Filter {
     ControlledByPlayer(PlayerId),
     /// Exiled by an effect or a cost of the source (rule 607.2a).
     ExiledWithThis,
+    /// It is in this zone: "a creature card put into a graveyard this way".
+    InZone(Zone),
     /// The Ring-bearer of whoever controls it (rule 701.54e).
     RingBearer,
     /// It is one of these: "when that creature dies".
@@ -580,6 +576,14 @@ pub enum Filter {
     CastAs(String),
     /// The same for an optional cost that was paid: `{"paid": "kicker"}`.
     Paid(String),
+    /// It was cast from one of these zones.
+    CastFrom(Vec<Zone>),
+    /// A card that somebody may cast in this way, wherever it is: a foretold
+    /// card is one with `{"may_be_cast": "foretell"}`.
+    MayBeCast(String),
+    /// "The first instant or sorcery spell you cast each turn": the first
+    /// spell like this that its controller cast this turn.
+    FirstEachTurn(Box<Filter>),
     /// It has a colour, a creature type or something else in common with one
     /// of these.
     Shares {
@@ -659,6 +663,16 @@ pub enum Sel {
     Last,
     /// What the latest damage of this spell or ability was dealt to.
     Damaged,
+    /// What the latest effect that destroyed, sacrificed, discarded or moved
+    /// something moved, as it was before: "for each creature destroyed this
+    /// way, its controller ...". Tokens are among them.
+    Moved,
+    /// Only those that went to this zone.
+    MovedTo(Zone),
+    /// Who or what was dealt damage by the latest effect that dealt damage,
+    /// made players gain or lose life or let them draw; or who gained life,
+    /// lost life or drew cards because of it.
+    Affected,
     /// What was sacrificed, discarded, exiled... to pay the costs.
     Paid,
     /// What the source is attached to.
@@ -708,6 +722,15 @@ pub enum Sel {
     Dug,
     /// Players who searched a library during this spell or ability.
     Searched,
+    /// Players who took the latest `may` or paid for the latest `pay`: "for
+    /// each opponent who does".
+    Agreed,
+    /// Those of these players for whom something is true. In the condition,
+    /// `whom` is the player: "each opponent who controls an artifact".
+    PlayersWho(Box<Sel>, Box<Condition>),
+    /// In an amount for several players or permanents, the one that gets it:
+    /// "each opponent loses life equal to the number of cards in their hand".
+    Whom,
     /// Players that were attacked with creatures this combat.
     AttackedPlayers,
     /// The defending player for each of these attackers.
@@ -726,6 +749,12 @@ pub enum Value {
     /// Permanents that match.
     Count(Filter),
     CountSel(Sel),
+    /// How much damage these were dealt, life they lost or gained or cards they
+    /// drew because of the latest effect that did such a thing.
+    DoneTo(Sel),
+    /// How much of the latest damage to these permanents was excess damage
+    /// (rule 120.10).
+    ExcessOn(Sel),
     PowerOf(Sel),
     ToughnessOf(Sel),
     ManaValueOf(Sel),
@@ -745,6 +774,12 @@ pub enum Value {
     Alike {
         of: Sel,
         what: Quality,
+    },
+    /// Half of a number, rounded down unless it says otherwise.
+    Half {
+        of: Box<Value>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        rounded_up: bool,
     },
     /// The highest number, or 0 if nothing matches.
     Greatest {
@@ -769,6 +804,14 @@ pub enum Value {
     ObjectsOf(Box<Trigger>),
     /// The same for players: "opponents you attacked this turn".
     PlayersOf(Box<Trigger>),
+    /// How often this has happened to these players this turn, or the sum of
+    /// the amounts: "each opponent who lost 3 or more life this turn".
+    HappenedTo {
+        what: Box<Trigger>,
+        who: Sel,
+        #[serde(default, skip_serializing_if = "is_false")]
+        total: bool,
+    },
     /// How often this optional cost was paid.
     TimesPaid(String),
     /// Mana spent to cast it, and the number of different colours in it.
@@ -825,6 +868,7 @@ pub enum Quality {
     Toughness,
     ManaValue,
     Controller,
+    Owner,
     /// Of players.
     Life,
 }
@@ -959,6 +1003,8 @@ pub enum Cost {
     /// Not a cost itself: paying the others has a name, such as "forages",
     /// that can trigger abilities. See [`Trigger::Does`].
     Named(String),
+    /// Not a cost itself: X is at least 1.
+    NonzeroX,
     /// Counters of the player, such as energy.
     PayCounters {
         kind: String,
@@ -971,6 +1017,18 @@ pub enum Cost {
     LoyaltyMinusX,
     /// The player chooses one of these.
     OneOf(Vec<Costs>),
+    /// "The flashback cost is equal to its mana cost", only for keywords that
+    /// are given to cards.
+    ItsMana {
+        #[serde(default, skip_serializing_if = "no_mana")]
+        less: ManaCost,
+        /// Only generic mana, as much as its mana value.
+        #[serde(default, skip_serializing_if = "is_false")]
+        as_generic: bool,
+    },
+}
+fn no_mana(m: &ManaCost) -> bool {
+    *m == ManaCost::default()
 }
 fn graveyard() -> Zone {
     Zone::Graveyard
@@ -1005,6 +1063,9 @@ pub enum Ability {
     /// These effects happen as it is turned face up, before anything triggers
     /// (rule 708.11).
     AsTurnedFaceUp(Vec<Effect>),
+    /// These effects happen after everything else that this spell does, and
+    /// may put it somewhere else than into the graveyard: rebound.
+    AsResolves(Vec<Effect>),
     /// Matching permanents that would die are exiled instead.
     ExileInsteadOfDying(Filter),
     /// Matching cards and tokens go to exile, or are shuffled into the library,
@@ -1014,6 +1075,9 @@ pub enum Ability {
         what: Filter,
         #[serde(default = "exile_zone")]
         to: Zone,
+        /// Only if its owner discards it (rule 702.35a).
+        #[serde(default, skip_serializing_if = "is_false")]
+        discarded: bool,
     },
     /// Matching permanents also untap during each other player's untap step.
     UntapsEachTurn(Filter),
@@ -1185,6 +1249,15 @@ pub enum PlayerRule {
     CantPreventDamage(Filter),
     /// What they cast or activate costs more or less.
     ChangeCost(Box<CostChange>),
+    /// Matching spells get this as they cast them, or only the `next` one:
+    /// "the next spell you cast this turn has cascade".
+    SpellsGain {
+        #[serde(default = "any_filter")]
+        what: Filter,
+        gives: Vec<Modification>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        next: bool,
+    },
 }
 
 /// How much more or less spells or abilities cost (rules 118.7, 601.2f).
@@ -1510,6 +1583,10 @@ pub struct Triggered {
     /// time. `that_much` is how many there were, or the damage.
     #[serde(default, skip_serializing_if = "is_false")]
     pub one_or_more: bool,
+    /// Triggers once for each counter, and not once for all that are put on or
+    /// taken away together.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub each_counter: bool,
     /// Triggers only for the n-th such event of the turn by the same player
     /// or about the same object, such as "your second spell each turn".
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1536,6 +1613,7 @@ impl Triggered {
             condition: None,
             only_while: None,
             one_or_more: false,
+            each_counter: false,
             nth: None,
             once_per_turn: false,
             amount: None,
@@ -1806,6 +1884,10 @@ pub enum DamageTo {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Static {
+    /// Where the objects are that it affects, if not on the battlefield: the
+    /// hand, the graveyard, the stack...
+    #[serde(default, rename = "in", skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<Zone>,
     pub affects: Filter,
     pub gives: Vec<Modification>,
     #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
@@ -2203,6 +2285,8 @@ pub enum Effect {
     Untap(Sel),
     /// It doesn't untap during its controller's next untap step.
     StaysTapped(Sel),
+    /// These permanents don't untap in your next untap step (rule 701.43).
+    Exert(Sel),
     Draw {
         #[serde(default = "sel_you")]
         who: Sel,
@@ -2630,9 +2714,13 @@ pub enum Effect {
     /// Their owners discard these cards.
     DiscardCards(Sel),
     /// The effects happen for one of these after the other. In them, it is
-    /// `that` or `that_player`.
+    /// `that` or `that_player`. Players do it in turn order.
     ForEach {
         of: Sel,
+        /// The players who control these objects choose which one is next, the
+        /// active player first (rules 701.44d, 701.50c).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        in_chosen_order: bool,
         #[serde(rename = "do")]
         effects: Vec<Effect>,
     },
@@ -2827,7 +2915,10 @@ impl CardDef {
             a => a.body(),
         });
         let entering = self.abilities.iter().filter_map(|a| match &**a {
-            Ability::AsEnters(effects) | Ability::AsTurnedFaceUp(effects) | Ability::AsAttacks(effects) => Some(Body {
+            Ability::AsEnters(effects)
+            | Ability::AsTurnedFaceUp(effects)
+            | Ability::AsAttacks(effects)
+            | Ability::AsResolves(effects) => Some(Body {
                 effects: effects.clone(),
                 ..Body::default()
             }),

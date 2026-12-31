@@ -29,6 +29,7 @@ mod damage;
 mod db;
 mod decision;
 mod effects;
+mod elsewhere;
 mod entering;
 mod event;
 mod face_down;

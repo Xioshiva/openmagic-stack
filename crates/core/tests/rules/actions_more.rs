@@ -115,7 +115,6 @@ fn connive_without_cards() {
 }
 
 #[test]
-#[ignore = "engine: conniving 0 triggers abilities"]
 fn connive_nothing() {
     let agent = worker("Agent", act(json!({"connive": {"number": 0}})));
     let mut t = game(vec![agent, fan(json!({"what": "any", "word": "connives"}))])
@@ -161,7 +160,6 @@ fn a_worker_that_is_gone_or_stolen() {
 /// The same rules, 701.44b and 701.50f: something that is gone has explored or
 /// connived all the same, for whatever triggers then.
 #[test]
-#[ignore = "engine: what is gone does not explore or connive for triggers"]
 fn a_worker_that_is_gone_has_done_it() {
     for (what, word) in [("connive", "connives"), ("explore", "explores")] {
         let mut t = game(vec![
@@ -238,7 +236,6 @@ fn several_workers() {
 
 /// The same rules: the player who controls them says which one is first.
 #[test]
-#[ignore = "engine: the order is not asked"]
 fn which_worker_is_first() {
     let all = does("All", act(json!({"connive": {"what": {"each": {"type": "creature"}}}})));
     let mut t = game(vec![all, creature("Ant", 1, 1), creature("Bee", 1, 1), bear(), hut()])
@@ -453,7 +450,6 @@ fn what_wins_a_clash() {
 /// Rule 701.30c: the player whose turn it is decides first, and the cards move
 /// after everybody has decided.
 #[test]
-#[ignore = "engine: the player who clashes decides first in every turn"]
 fn clash_in_the_turn_of_an_opponent() {
     let mut t = game(vec![duel(), bear(), hut()])
         .on_top(A, &["Bear"])
@@ -779,7 +775,6 @@ fn airbend_a_spell() {
 /// Rules 701.63a, 701.63b: a token is made unless counters are put on the
 /// permanent. If it is gone, that can't be done.
 #[test]
-#[ignore = "engine: counters can be chosen for a permanent that is gone, and then no token is made"]
 fn enduring_when_it_is_gone() {
     let elder = |n: u32| worker("Elder", act(json!({"endure": {"number": n, "token": "Ghost"}})));
     let spirit = || token("Ghost", 0, 0, json!({}));
@@ -807,7 +802,6 @@ fn enduring_when_it_is_gone() {
 /// Rule 701.43a: it does not untap in the next untap step of the player who
 /// exerted it. If another player has it then, it untaps for that player.
 #[test]
-#[ignore = "engine: it stays tapped in the next untap step of whoever controls it"]
 fn an_exerted_creature_that_is_stolen() {
     let runner = with(
         creature("Runner", 2, 2),

@@ -272,7 +272,8 @@ def e_attacks_player(m):
         w["planeswalkers"] = True
     if m[1]:
         return event({"attacks_player": w}, {"it": None, "they": "that_player" if whom != "you" else None, "amount": True}, one_or_more=True)
-    return event({"attacks_player": w}, about(f, they="that_player" if whom != "you" else None))
+    a = about(f, they="that_player" if whom != "you" else None)
+    return event({"attacks_player": w}, {**a, "event_word": "attacks"} if f == "this" else a)
 
 
 @rule(r"(.+?) (blocks|becomes blocked by|blocks or becomes blocked by) (an? .*creature.*|a wall|a .+ or .+)")
@@ -342,6 +343,10 @@ def e_player_hit(m):
 
 # ---- Spells ----
 
+FROM = {"your hand": ["hand"], "your graveyard": ["graveyard"], "a graveyard": ["graveyard"], "exile": ["exile"],
+        "anywhere other than your hand": ["library", "graveyard", "exile", "command"]}
+
+
 @rule(P + r" casts? (or copy |or copies )?(an?|your|their|another) (?:(first|second|third|fourth|fifth) )?(.*?spell(?: .+?)??)( each turn)?")
 def e_cast(m):
     who = WHO[m[1]]
@@ -359,9 +364,15 @@ def e_cast(m):
             fail("trigger", m[0])
         # "A creature you control" and "creatures" are the same question here.
         targets = "this" if q[2] == "~" else "host" if q[2] in HOST else exact_noun(q[2])
+    q = re.fullmatch(r"(.+?) from (your hand|anywhere other than your hand|your graveyard|exile|a graveyard)", what)
+    where = None
+    if q and who == "you":
+        what, where = q[1], FROM[q[2]]
     if re.search(r"\byou\b|\btheir\b|\{|during|\bfrom\b|turn|\bx\b", re.sub(r"you (?:control|own)", "", what)):
         fail("trigger", m[0])
     f = exact_noun(what, "stack")
+    if where:
+        f = all_of([f, {"cast_from": where}])
     if f != "any":
         w["what"] = f
     if targets:
@@ -536,7 +547,7 @@ def e_counters(m):
     if m[2]:
         w["kind"] = counter_kind(m[2], m[0])
     if not m[1].startswith("one"):
-        fail("trigger", m[0])  # Once for each counter.
+        return event({"gets_counters": w}, about(f), each_counter=True)
     return event({"gets_counters": w}, about(f, amount=True), one_or_more=True)
 
 

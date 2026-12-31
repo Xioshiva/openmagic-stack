@@ -140,10 +140,14 @@ def c_controls(m, c):
     if q:
         return players(m["who"], c, lambda s: at_least({"power_of": {"cards_in": {"zone": "battlefield", "who": s, "filter": {"type": "creature"}}}},
                                                        number(q[1])))
-    q = re.fullmatch(r"(?:(" + N + r") or )?more (.+?) than (you|each opponent|any opponent|each other player|an opponent|that player)", what)
+    q = re.fullmatch(r"(?:(?:(" + N + r") or )?(more|fewer)|at least (" + N + r") more) (.+?) than (you|each opponent|any opponent|each other player|an opponent|that player)", what)
     if q:
-        f = exact_noun(q[2], c=c)
-        return players(m["who"], c, lambda s: more(lambda p: has(p, f), s, q[3], c, number(q[1]) if q[1] else 1))
+        f, by = exact_noun(q[4], c=c), number(q[1] or q[3] or "one")
+        if q[2] == "fewer":
+            if q[5] != "you":
+                fail("condition", m[0])
+            return players(m["who"], c, lambda s: at_least(has("you", f), plus(has(s, f), by)))
+        return players(m["who"], c, lambda s: more(lambda p: has(p, f), s, q[5], c, by))
     if m["verb"].endswith("t control"):
         what = re.sub(r"^any ", "no ", what)
         ts, how = things(what, c)
@@ -166,6 +170,9 @@ def more(v, a, other, c, by=1):
     """Whether the number `v` of player `a` is higher than that of `other`."""
     if other in ("you", "that player"):
         b = "you" if other == "you" else c.they or fail("player", other)
+        if a == b:
+            # "No opponent has more life than that player", who is attacked.
+            b = {"defending": "this"} if c.event_word == "attacks" else fail("player", other)
         return at_least(v(a), plus(v(b), by))
     if a != "you":
         fail("condition", "more than " + other)
@@ -314,11 +321,17 @@ def c_optional(m, c):
     return none({"paid": "bargain"}) if m[1] else {"paid": "bargain"}
 
 
-@rule(r"(?:its|~'s|this spell's) (prowl|surge|spectacle|evoke|dash|blitz|escape|overload|awaken|squad|additional) cost was(n't)? paid")
+@rule(r"(?:its|~'s|this spell's) (prowl|surge|spectacle|evoke|dash|blitz|escape|overload|awaken|madness|squad|additional) cost was(n't)? paid")
 def c_cost_paid(m, c):
     itself(c, m[0])
     r = {"paid": m[1]} if m[1] in ("squad", "additional") else {"cast_as": m[1]}
     return none(r) if m[2] else r
+
+
+@rule(r"(?:it|~|this spell) was foretold")
+def c_foretold(m, c):
+    itself(c, m[0])
+    return {"cast_as": "foretell"}
 
 
 @rule(r"(?:it|~) escaped")

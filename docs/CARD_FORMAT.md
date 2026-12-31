@@ -66,7 +66,9 @@ cast. They are written down in [`crates/core/src/keywords.json`](../crates/core/
 ```
 
 `takes` names what stands behind the keyword on a card: `number`, `cost` and `filter`. In `is` they are `"$number"`,
-`"$cost"` and `"$filter"`. `is` has `abilities`, `optional_costs` and `ways`, and each instance of a keyword works on its own.
+`"$cost"` and `"$filter"`. `is` has `abilities`, `optional_costs`, `ways` and `special`, and each instance of a keyword works on its own.
+`special` is what can be done with the card in the hand instead of casting it, as with suspend: `{"action": "suspend",
+"cost": "$cost", "then": [EFFECTS]}`. `"when"` is `"could_be_cast"` if it is left out, `"your_turn"` or `"sorcery"`.
 Others can ask for a keyword by its name, whatever stands behind it: `{"has_keyword": "bushido"}`.
 
 ## Bodies
@@ -103,6 +105,8 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `{"mill": 2}`, `{"exile_top": 1}`, `{"pay_life": 2}` | |
 | `{"remove_counters": {"kind": "charge", "count": 1, "from": FILTER}}`, `add_counters` | On this permanent, or removed from any that match `from`. Without `kind` the player picks the counters. Afterwards `"counters_removed"` is how many there were |
 | `{"loyalty": -2}`, `"loyalty_minus_x"` | |
+| `"nonzero_x"` | "X can't be 0", next to the parts with X |
+| `{"its_mana": {}}` | The mana cost of the card itself, for keywords that are given to cards. `{"less": "{2}"}` takes some away, `{"as_generic": true}` is generic mana as much as its mana value |
 | `{"one_of": [COST, COST]}` | The player chooses |
 
 Numbers in costs are values, so `"x"` works everywhere. Effects can use what was given up with the
@@ -210,6 +214,9 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
 - `{"exile_instead_of_dying": FILTER}`: matching permanents that would die are exiled
 - `{"instead_of_graveyard": {"what": FILTER, "to": "exile"}}`: from anywhere, also spells and cards that are
   discarded or milled. `"to": "library"` shuffles them in. With `"what": "this"` it works wherever the card is
+  With `"discarded": true` only as it is discarded, as for madness
+- `{"as_resolves": [EFFECTS]}`: what a spell does right after its own effects, which may put it somewhere else than into
+  the graveyard. An effect can give it to a spell: "exile it instead of putting it into a graveyard as it resolves"
 - `{"untaps_each_turn": FILTER}`: they also untap during each other player's untap step
 - `{"change_cost": {"spells": FILTER, "by": VALUE, "who": "you", "if": CONDITION}}`: see [What costs more or less](#what-costs-more-or-less)
 - `{"play_from": {"zone": "library", "what": FILTER}}`: you may play cards from there. Of a library that
@@ -360,8 +367,9 @@ Examples:
 ## Tapped, exiled, protected by counters
 
 - Counters with rules of their own: `stun`, `shield`, `finality`, and keywords such as `flying`.
-- `{"stays_tapped": SELECTOR}`: it doesn't untap during its controller's next untap step. `{"rule": "doesnt_untap"}` is
-  for every untap step, `{"rule": "may_stay_tapped"}` asks each time.
+- `{"stays_tapped": SELECTOR}`: it doesn't untap during its controller's next untap step. `{"exert": SELECTOR}`: not
+  during your next untap step, whoever controls it then. `{"rule": "doesnt_untap"}` is for every untap step,
+  `{"rule": "may_stay_tapped"}` asks each time.
 - `{"modify": {"what": SELECTOR, "gives": [{"rule": "exiled_instead_of_dying"}]}}`: "if it would die this turn, exile it
   instead". `exiled_instead_of_leaving` is for "if it would leave the battlefield". `"damaged"` selects what the latest
   damage of the same spell or ability was dealt to.
@@ -390,6 +398,7 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"no_max_hand_size"`, `{"max_hand_size": VALUE}`, `{"change_hand_size": VALUE}` | |
 | `{"extra_lands": 1}`, `"any_number_of_lands"`, `"cant_play_lands"` | On each of their turns |
 | `{"cant_cast": {"what": FILTER, "from": ["graveyard"], "limit": 1}}` | Every part can be left out. With `limit`, not more than that many each turn |
+| `{"spells_gain": {"what": FILTER, "gives": [MODIFICATION], "next": true}}` | Spells like that have it as they are cast. With `next` only the next one |
 | `{"cast_as_sorcery": FILTER}` | Only when they could cast a sorcery |
 | `{"cant_activate": {"what": FILTER, "mana": false, "cards": false}}` | Abilities of these permanents; mana abilities only with `"mana": true`, and cards that are not on the battlefield (as for "sources with the chosen name") only with `"cards": true` |
 | `{"spells_cant_be_countered": FILTER}` | |
@@ -411,6 +420,10 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 
 - `{"emblem": {"who": "you", "abilities": [ABILITY], "text": "..."}}`: the abilities work from the command zone as they
   would on the battlefield. `text` is what players read
+- `{"static": {"in": ["graveyard"], "affects": FILTER, "gives": [{"add_keyword": {"flashback": [{"its_mana": {}}]}}]}}`
+  gives something to cards outside the battlefield. With `"stack"` it is for spells, also as they are cast. The filter
+  `{"cast_from": ["exile"]}` asks where a spell comes from, and `{"first_each_turn": FILTER}` whether it is the first like
+  that in this turn. `modify` can do the same with cards and spells for a while
 - `{"in": {"zone": "graveyard", "ability": ABILITY}}`: the ability works while the card is there, and only there. Triggers
   and activated abilities have a field `from` instead
 
@@ -505,9 +518,10 @@ More fields of a triggered ability:
 | `if` | "If" right after the event: checked as it triggers and again as it resolves |
 | `while` | Checked only as it triggers: "whenever this attacks while you control a Dragon" |
 | `one_or_more` | Once for everything that happens at the same time. `"that_much"` is how many there were, or the damage |
+| `each_counter` | Once for each counter that is put on something or taken away, and not once for all of them |
 | `nth` | Only for the n-th such event of the turn, by the same player or about the same object: "your second spell each turn" |
 | `once_per_turn` | "This ability triggers only once each turn" |
-| `from` | Where the card is: `"graveyard"`, or `"stack"` for "when you cast this spell" |
+| `from` | Where the card is: `"graveyard"`, `"exile"`, or `"stack"` for "when you cast this spell" |
 | `amount` | A value that is counted as it triggers and is `"that_much"` as it resolves, as storm needs it |
 
 Marks and names tell abilities about each other. `{"becomes": {"what": FILTER, "word": "monstrous"}}` triggers when
@@ -518,7 +532,8 @@ something gets that mark. `{"any_of": [TRIGGER, TRIGGER]}` is one ability with s
 ### What happened this turn
 
 The same patterns ask about the past. `{"happened": TRIGGER}` is how often it happened this turn, `{"total_of": TRIGGER}`
-adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that"` was in such an event.
+adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that"` was in such an event. With `moves` it matches the card in its new
+zone: "that was put there from the battlefield this turn" is `{"this_turn": {"moves": {"what": "any", "from": "battlefield", "to": "graveyard"}}}`.
 `{"objects_of": TRIGGER}` and `{"players_of": TRIGGER}` are how many different ones there were:
 
 - "if a creature died this turn": `{"at_least": [{"happened": {"dies": {"type": "creature"}}}, 1]}`
@@ -527,13 +542,52 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   `{"this_turn": {"deals_damage": {"source": "this", "to": "creature"}}}`
 - "for each creature that attacked this turn": `{"objects_of": {"attacks": {"type": "creature"}}}`
 
+## What an effect did
+
+These selectors and values are for the effects after it, in the same spell or ability:
+
+- `"moved"`: what the latest effect destroyed, exiled, sacrificed, discarded, milled or returned, as it was before, tokens
+  too. "For each creature destroyed this way" is `{"count_sel": {"among": {"those": "moved", "what": {"type": "creature"}}}}`,
+  and `{"controller_of": "that"}` in a `for_each` over it is who controlled it. `{"moved_to": "graveyard"}` leaves out what went
+  elsewhere, such as a creature that was exiled instead of dying
+- `"last"` are the cards in their new zone, so use it to do something with them: "return the exiled cards"
+- `"affected"`: the players and permanents that the latest effect dealt damage to, or that lost or gained life or drew.
+  `{"done_to": SELECTOR}` is how much: "you gain life equal to the life lost this way" is `{"done_to": "affected"}`.
+  `{"excess_on": SELECTOR}` is the excess damage (rule 120.10)
+- `"agreed"`: the players who said yes to the latest `may` or `pay`
+
+```json
+{"effects": [
+  {"lose_life": {"who": "each_opponent", "amount": 3}},
+  {"gain_life": {"amount": {"done_to": "affected"}}}
+]}
+```
+
+Tokens that one `for_each` makes are created at the same time, and what each player discards or sacrifices leaves at the
+same time, after everybody has chosen (rule 101.4).
+
+## Not the same for each player
+
+In the amount of an effect for several players, `"whom"` is the one it is about: "each player loses 1 life for each creature
+they control" is `{"lose_life": {"who": "each_player", "amount": {"count": {"all": [{"type": "creature"}, {"controlled_by": "whom"}]}}}}`.
+
+- `{"players_who": ["each_opponent", CONDITION]}` are those for whom it is true, with `"whom"` in the condition:
+  "each opponent who has three or more poison counters"
+- `{"half": {"of": VALUE, "rounded_up": true}}`: "half their life, rounded up"
+- `{"happened_to": {"what": TRIGGER, "who": "whom"}}` counts what happened this turn to these players: "each opponent who was
+  dealt damage this turn". With `"total": true` it adds up the amounts
+- `{"pick": {"who": "each_player", "from": {"cards_in": {"zone": "hand", "who": "that_player"}}, "up_to": true}}`: everybody
+  chooses, and the next effect moves all of the cards at once ("each player may put a land card from their hand ...")
+
+Nobody can say yes to a `may` that starts with discarding or sacrificing more than there is (rule 608.2d).
+
 ## Building blocks
 
 - **Filters** test one object: `"any"`, `"this"`, `"other"`, `"host"`, `{"type": "creature"}`,
   `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
-  `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
+  `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `{"may_be_cast": "foretell"}` (a foretold card), `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
   `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ..., and with `"another": true` it is one of them itself),
-  `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
+  `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"in_zone": "graveyard"}`, `{"owner": "you"}`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
   combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
@@ -583,7 +637,8 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   win, repeat this process".
 
 - **One after the other**: `{"for_each": {"of": SELECTOR, "do": [EFFECTS]}}`. In the effects, `"that"` or `"that_player"` is
-  the one whose turn it is.
+  the one whose turn it is. Players do it in turn order. With `"in_chosen_order": true` the players who control the
+  objects choose which one is next, as for explore and connive.
 - **Digging**: `{"dig_until": {"until": FILTER, "exile": true}}` turns cards over until enough match. Then `"last"` is
   what was found, `"dug"` are all the cards and `"rest"` the others. `{"put_on_library": {"what": "dug",
   "bottom": true, "random": true}}` puts them back, without `random` in the order that their owner likes, and

@@ -8,6 +8,7 @@ from conditions import PLAYER, QUANTITY, compare, players, quantity
 from conditions import rule as when
 from effects import PL, rule
 from phrases import N, count, fail, objects, player, times, value
+from theirs import own
 from triggers import P, WHO, about, event, subject
 from triggers import rule as trigger
 from words import KIND, counter_kind, exact_noun, number
@@ -50,11 +51,10 @@ def a_energy(m, c, p):
 def a_player_counters(m, c, p):
     who = player(m[1] or "you", c)
     kind = (m[3] or m[5]).lower()
-    if who in ("each_player", "each_opponent") and re.search(r"\b(they|their|that player)\b", m[0].lower()):
-        fail("each player's own", m[0])
-    n = value(m["eq"], c) if m["eq"] else 1 if m["n"].lower() == "another" else value(m["n"], c)
-    if m["each"]:
-        n = times(count(m["each"], c), n)
+    with own(c, who):
+        n = value(m["eq"], c) if m["eq"] else 1 if m["n"].lower() == "another" else value(m["n"], c)
+        if m["each"]:
+            n = times(count(m["each"], c), n)
     return gets(who, kind, n)
 
 
@@ -185,7 +185,7 @@ def a_double(m, c, p):
 @rule(r"remove " + HOW_MANY + r" from (?P<a>~|it|them|that \w+|target .+|up to one (?:other )?target .+|another target .+|enchanted \w+|equipped creature|each .+|all .+)")
 def a_remove(m, c, p):
     t = m["a"]
-    if re.search(r"\bplayer\b(?!s? controls?)|\bopponent\b(?! controls)|suspended|among", t):
+    if re.search(r"\bplayer\b(?!s? controls?)|\bopponent\b(?! controls)|among", t):
         fail("counters", m[0])
     e = amount(m, c, m[0])
     s = objects(t, c)

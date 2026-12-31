@@ -6,12 +6,12 @@ use crate::table::*;
 use rules_core::*;
 
 /// Chooses the card with this name.
-fn choose(t: &mut Table, name: &str) {
+pub fn choose(t: &mut Table, name: &str) {
     let is = |c: &&Choice| matches!(c, Choice::Object(id) if t.game.name(*id) == name);
     let c = t.options().iter().find(is).cloned();
     t.submit(c.unwrap_or_else(|| panic!("{name} can't be chosen: {}", t.asked())));
 }
-fn can_choose(t: &Table, name: &str) -> bool {
+pub fn can_choose(t: &Table, name: &str) -> bool {
     let is = |c: &Choice| matches!(c, Choice::Object(id) if t.game.name(*id) == name);
     t.options().iter().any(is)
 }

@@ -3,12 +3,15 @@
 #![cfg(feature = "magic")]
 
 mod commander;
+mod given;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;
 mod real;
+mod results;
 mod searching;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]
 mod table;
+mod waiting;
 mod wordings;

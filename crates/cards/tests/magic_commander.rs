@@ -228,7 +228,8 @@ fn check_views(g: &Game, _: u64) {
         let v = g.view(p.id);
         assert_eq!(v.decision.as_ref(), Some(d).filter(|d| d.player == p.id));
         let hands = g.players().iter().filter(|q| q.id != p.id).flat_map(|q| &q.hand);
-        for id in hands.filter(|_| d.player != p.id) {
+        // A spell or ability can show them until it is done.
+        for id in hands.filter(|_| d.kind == DecisionKind::Priority) {
             assert!(v.card(*id).is_none(), "{} sees {} in a hand", p.id, g.name(*id));
         }
         for o in v.decision.iter().flat_map(|d| &d.options) {

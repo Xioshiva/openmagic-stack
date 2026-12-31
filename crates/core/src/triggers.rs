@@ -66,6 +66,13 @@ impl Look<'_> {
         attackers.find(|a| a.id == attacker).map(|a| a.defending)
     }
 
+    /// Whether the source of an ability is like this. "An ability of a creature"
+    /// is about permanents, not about creature cards elsewhere (rule 109.2).
+    fn has_ability_like(&self, source: ObjectId, of: &Filter, pov: Pov) -> bool {
+        let there = || self.object(source).is_some_and(|o| o.zone == Zone::Battlefield);
+        self.matches(source, of, pov) && (matches!(of, Filter::Any | Filter::This) || there())
+    }
+
     pub(crate) fn triggers(&self, t: &Trigger, ev: &Event, pov: Pov, looking_back: bool) -> Option<About> {
         let you = pov.you;
         let about = |that: Option<ObjectId>, player: Option<PlayerId>, amount: u32| {
@@ -442,7 +449,7 @@ impl Look<'_> {
                     objects.any(|o| self.matches(o, f, pov))
                 });
                 let fits = aimed && who.is(*player, you) && name.as_ref().is_none_or(|n| n == called);
-                match fits && self.matches(*source, of, pov) {
+                match fits && self.has_ability_like(*source, of, pov) {
                     true => about(Some(*item), Some(*player), 0),
                     false => None,
                 }
@@ -457,7 +464,7 @@ impl Look<'_> {
                 },
                 Event::ManaAbilityUsed { player, source, called },
             ) if who.is(*player, you) && name.as_ref().is_none_or(|n| n == called) => {
-                match self.matches(*source, of, pov) {
+                match self.has_ability_like(*source, of, pov) {
                     true => about(None, Some(*player), 0),
                     false => None,
                 }
@@ -507,7 +514,7 @@ impl Game {
         let look = Look::new(self, map);
         let mut found: Vec<Waiting> = vec![];
         let (mut used, mut again, mut first) = (vec![], vec![], vec![]);
-        let outside = self.outside.then(|| self.outside_the_battlefield(looking_back));
+        let outside = (self.outside || !self.defined.is_empty()).then(|| self.outside_the_battlefield(looking_back));
         let everywhere = map
             .iter()
             .chain(&self.beyond)
@@ -576,7 +583,10 @@ impl Game {
                     first.push((key, self.waiting.len() + found.len()));
                 }
                 // Once for each chapter that was reached.
-                let times = if t.when.chapters().is_empty() { 1 } else { about.amount };
+                let times = match t.each_counter && !t.once_per_turn || !t.when.chapters().is_empty() {
+                    true => about.amount,
+                    false => 1,
+                };
                 let waiting = Waiting {
                     controller: you,
                     ability: a.clone(),

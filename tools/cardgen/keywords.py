@@ -156,7 +156,7 @@ def only_abilities(k):
     parts = e.get("is", {})
     def works(a):
         kind, v = next(iter(a.items()))
-        return kind != "change_cost" and (kind == "as_enters" or v.get("from", "battlefield") == "battlefield")
+        return kind not in ("change_cost", "as_resolves", "instead_of_graveyard") and (kind == "as_enters" or v.get("from", "battlefield") == "battlefield")
     return set(parts) == {"abilities"} and all(works(a) for a in parts["abilities"])
 
 
@@ -216,11 +216,6 @@ def x_multikicker(self, m, d):
     option(d, "kicker", cost_of(m), True)
 
 
-@expanded(r"flashback" + COST)
-def x_flashback(self, m, d):
-    d["flashback"] = cost_of(m)
-
-
 @expanded(r"~ escapes with (\w+) \+1/\+1 counters? on it")
 def x_escapes_with(self, m, d):
     ability(d, {"enters_with": {"counters": [["+1/+1", number(m[1])]], "if": {"cast_as": "escape"}}})
@@ -251,11 +246,6 @@ def x_named(self, m, d):
 @expanded(r"(crew|saddle) (\d+)")
 def x_crew(self, m, d):
     d["keywords"].append({m[1]: int(m[2])})
-
-
-@expanded(r"rebound")
-def x_rebound(self, m, d):
-    self.rebound = True
 
 
 # ---- Triggers ----

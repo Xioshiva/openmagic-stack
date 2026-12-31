@@ -40,9 +40,15 @@ Some files mix two or more rules on purpose:
 - `actions_more.rs`: the keyword actions of `actions.json` with older rules: who is gone, stolen or copied
 - `repeats.rs`: delayed triggers that last, "or" triggers, repeated effects and "do this only once each turn"
 - `targets_more.rs`: targets that belong together, with copies, stolen creatures and hexproof
+- `results.rs`: what an effect did, for the effects after it ("destroyed this way"), and choices of several players at once
+- `each_of_them.rs`: one effect that is not the same for each player, and offers nobody can take
 - `wordings.rs`: what a sentence is about and for how long, found by comparing real cards with their definitions
 - `bans.rs`: rules for players, emblems, cards held in exile and extra phases
 - `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
+- `prices_more.rs`: changed costs with hybrid mana, X, extra costs, free spells, convoke, morph, foretell, modes and
+  copies, and mana abilities that change the board
+- `later.rs`: spells that are cast in another way or at another time: rebound, madness, suspend, bestow, split second
+- `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

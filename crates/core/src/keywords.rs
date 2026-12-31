@@ -2,6 +2,7 @@
 //! a card (rule 702). They are written down in `keywords.json`.
 
 use crate::card::*;
+use crate::special::SpecialAction;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value as Json;
@@ -27,6 +28,31 @@ pub(crate) struct Parts {
     pub abilities: Vec<Arc<Ability>>,
     pub optional_costs: Vec<OptionalCost>,
     pub ways: Vec<Way>,
+    pub special: Vec<SpecialWay>,
+}
+
+/// Something that can be done with a card in the hand instead of casting it,
+/// whenever it could be cast (rule 116.2f).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SpecialWay {
+    pub action: SpecialAction,
+    #[serde(default)]
+    pub when: Moment,
+    pub cost: Costs,
+    pub then: Vec<Effect>,
+}
+
+/// When something can be done with a card in the hand.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Moment {
+    /// Whenever the card could be cast.
+    #[default]
+    CouldBeCast,
+    YourTurn,
+    /// Whenever a sorcery could be cast.
+    Sorcery,
 }
 
 /// An entry of `keywords.json`. Wherever `"$number"`, `"$cost"` or `"$filter"`

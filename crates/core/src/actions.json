@@ -108,11 +108,13 @@
     "takes": {"what": "this", "number": 1},
     "text": "Its controller draws so many cards, then discards as many. It gets a +1/+1 counter for each nonland card that was discarded.",
     "is": [
-      {"for_each": {"of": "$what", "do": [
-        {"draw": {"who": {"controller_of": "that"}, "count": "$number"}},
-        {"discard": {"who": {"controller_of": "that"}, "count": "$number"}},
-        {"put_counters": {"on": "that", "kind": "+1/+1", "count": {"count_sel": {"among": {"those": "last", "what": {"not": {"type": "land"}}}}}}},
-        {"does": {"what": "that", "word": "connives"}}
+      {"if": {"is": {"at_least": ["$number", 1]}, "then": [
+        {"for_each": {"of": "$what", "in_chosen_order": true, "do": [
+          {"draw": {"who": {"controller_of": "that"}, "count": "$number"}},
+          {"discard": {"who": {"controller_of": "that"}, "count": "$number"}},
+          {"put_counters": {"on": "that", "kind": "+1/+1", "count": {"count_sel": {"among": {"those": "last", "what": {"not": {"type": "land"}}}}}}},
+          {"does": {"what": "that", "word": "connives"}}
+        ]}}
       ]}}
     ]
   },
@@ -163,10 +165,16 @@
     "text": "Its controller puts so many +1/+1 counters on it, or creates this token with that size instead.",
     "is": [
       {"if": {"is": {"at_least": ["$number", 1]}, "then": [
-        {"may": {
-          "who": {"controller_of": "$what"},
-          "do": [{"put_counters": {"on": "$what", "kind": "+1/+1", "count": "$number"}}],
-          "otherwise": [
+        {"if": {
+          "is": {"matches": ["$what", "on_battlefield"]},
+          "then": [{"may": {
+            "who": {"controller_of": "$what"},
+            "do": [{"put_counters": {"on": "$what", "kind": "+1/+1", "count": "$number"}}],
+            "otherwise": [
+              {"create_token": {"token": "$token", "who": {"controller_of": "$what"}, "except": [{"set_pt": ["$number", "$number"]}]}}
+            ]
+          }}],
+          "else": [
             {"create_token": {"token": "$token", "who": {"controller_of": "$what"}, "except": [{"set_pt": ["$number", "$number"]}]}}
           ]
         }}
@@ -176,10 +184,9 @@
   {
     "name": "exert",
     "takes": {"what": "this"},
-    "text": "It does not untap in its controller's next untap step.",
+    "text": "It does not untap in your next untap step.",
     "is": [
-      {"stays_tapped": "$what"},
-      {"does": {"what": "$what", "word": "is exerted"}}
+      {"exert": "$what"}
     ]
   },
   {
@@ -187,7 +194,7 @@
     "takes": {"what": "this"},
     "text": "Its controller reveals the top card of their library. A land goes to their hand. Otherwise, this gets a +1/+1 counter, and the card can go to the graveyard.",
     "is": [
-      {"for_each": {"of": "$what", "do": [
+      {"for_each": {"of": "$what", "in_chosen_order": true, "do": [
         {"reveal": {"top_cards": {"who": {"controller_of": "that"}}}},
         {"if": {
           "is": {"matches": ["last", {"type": "land"}]},
@@ -227,6 +234,17 @@
     ]
   },
   {
+    "name": "plot",
+    "takes": {"what": null},
+    "text": "These exiled cards become plotted: their owner may cast them for free on a later turn, as a sorcery.",
+    "is": [
+      {"for_each": {"of": "$what", "do": [
+        {"may_play": {"what": "that", "who": {"owner_of": "that"}, "free": true, "by": "plot", "later": true, "at_sorcery_speed": true, "until": "forever", "only_cast": true}},
+        {"does": {"what": "that", "word": "becomes plotted"}}
+      ]}}
+    ]
+  },
+  {
     "name": "populate",
     "text": "Create a copy of a creature token that you control.",
     "is": [
@@ -242,6 +260,33 @@
       {"draw": {}},
       {"discard": {}},
       {"if": {"is": {"matches": ["last", {"not": {"type": "land"}}]}, "then": [{"create_token": {"token": "$token"}}]}}
+    ]
+  },
+  {
+    "name": "suspend",
+    "takes": {"what": null},
+    "text": "These exiled cards gain suspend if they do not have it.",
+    "is": [
+      {"modify": {"what": {"among": {"those": "$what", "what": {"not": {"has_keyword": "suspend"}}}}, "gives": [{"add_keyword": {"suspend": {"number": 0, "cost": []}}}], "until": "forever"}}
+    ]
+  },
+  {
+    "name": "time_travel",
+    "takes": {},
+    "text": "For each suspended card you own and each permanent you control with a time counter on it, you may take one time counter away or add one.",
+    "is": [
+      {"for_each": {
+        "of": {"together": [
+          {"cards_in": {"zone": "exile", "who": "you", "filter": {"all": [{"has_counter": "time"}, {"has_keyword": "suspend"}]}}},
+          {"each": {"all": [{"controller": "you"}, {"has_counter": "time"}]}}
+        ]},
+        "do": [
+          {"may": {
+            "do": [{"remove_counters": {"from": "that", "kind": "time"}}],
+            "otherwise": [{"may": {"do": [{"put_counters": {"on": "that", "kind": "time"}}]}}]
+          }}
+        ]
+      }}
     ]
   }
 ]

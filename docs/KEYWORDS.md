@@ -14,6 +14,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"bargain"` | As you cast this spell, you may sacrifice an artifact, an enchantment or a token. |
 | `"battle_cry"` | Whenever this attacks, each other attacker gets +1/+0 until end of turn. |
 | `{"beam_me_up": COST}` | You may cast this card as an instant or sorcery from your graveyard for this cost if you also return a creature of yours to its owner's hand. Then it is exiled. |
+| `{"bestow": COST}` | You may cast this for its bestow cost. Then it is an Aura that enchants a creature, and not a creature itself, until it is no longer attached. |
 | `{"blitz": COST}` | You may cast this for its blitz cost. Then it has haste, is sacrificed at the next end step, and you draw a card when it dies. |
 | `{"bloodthirst": N}` | If an opponent was dealt damage this turn, this enters with so many +1/+1 counters. |
 | `{"bushido": N}` | Whenever this blocks or becomes blocked, it gets so much power and toughness until end of turn. |
@@ -51,6 +52,8 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"father_and_son"` | Two cards with this can be the commanders of one deck. |
 | `"fear"` | Only artifact creatures and black creatures can block this. |
 | `"flanking"` | Whenever a creature without flanking blocks this, that creature gets -1/-1 until end of turn. |
+| `{"flashback": COST}` | You may cast this card from your graveyard for its flashback cost. Then exile it. |
+| `{"foretell": COST}` | During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost. |
 | `{"fortify": COST}` | Attach this to a land you control. Only as a sorcery. |
 | `{"freerunning": COST}` | You may cast this for its freerunning cost if an Assassin or a commander of yours dealt combat damage to a player this turn. |
 | `{"frenzy": N}` | Whenever this attacks and isn't blocked, it gets so much power until end of turn. |
@@ -66,6 +69,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"landwalk": FILTER}` | This can't be blocked while the defending player controls such a land. |
 | `{"level_up": COST}` | Put a level counter on this. Only as a sorcery. |
 | `"living_metal"` | During your turn, this is also a creature. |
+| `{"madness": COST}` | If you discard this card, it is exiled, and you may cast it for its madness cost. Otherwise it is put into your graveyard. |
 | `{"mayhem": COST}` | You may cast this card from your graveyard for this cost if you discarded it this turn. |
 | `"melee"` | Whenever this attacks, it gets +1/+1 until end of turn for each opponent that you attacked this combat. |
 | `"mentor"` | Whenever this attacks, put a +1/+1 counter on target attacker with less power. |
@@ -79,10 +83,12 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"partner"` | Two cards with this can be the commanders of one deck. |
 | `{"partner_with": FILTER}` | When this enters, target player may put a card with that name from their library into their hand. Both can be commanders of one deck. |
 | `"persist"` | When this dies without a -1/-1 counter, it comes back with one. |
+| `{"plot": COST}` | You may pay this cost and exile this card from your hand, whenever you could cast a sorcery. Cast it for free on a later turn, as a sorcery. |
 | `{"poisonous": N}` | Whenever this deals combat damage to a player, that player gets so many poison counters. |
 | `{"prowl": COST}` | You may cast this for its prowl cost if a creature of yours that shares a creature type with it dealt combat damage to a player this turn. |
 | `{"rampage": N}` | Whenever this becomes blocked, it gets so much power and toughness until end of turn for each blocker after the first. |
 | `"ravenous"` | This enters with X +1/+1 counters. If X is 5 or more, draw a card when it enters. |
+| `"rebound"` | If you cast this from your hand, it is exiled as it resolves, and at your next upkeep you may cast it from there for free. |
 | `{"recover": COST}` | When a creature goes to your graveyard from the battlefield, you may pay this to return this card from your graveyard to your hand. Otherwise it is exiled. |
 | `{"reinforce": {"number": N, "cost": COST}}` | Discard this card: put this many +1/+1 counters on a creature. |
 | `{"renown": N}` | When this deals combat damage to a player for the first time, put so many +1/+1 counters on it. Then it is renowned. |
@@ -95,12 +101,14 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"sneak": COST}` | During your declare blockers step, you may cast this for its sneak cost if you also return an unblocked attacker to its owner's hand. A permanent enters tapped and attacking. |
 | `{"soulshift": N}` | When this dies, you may return a Spirit card with this mana value or less from your graveyard to your hand. |
 | `{"spectacle": COST}` | You may cast this for its spectacle cost if an opponent lost life this turn. |
+| `"split_second"` | As long as this is on the stack, nobody can cast spells or activate abilities, except for mana. |
 | `{"squad": COST}` | You may pay this any number of times on top of the other costs. For each time, a token copy comes along when the creature enters. |
 | `"station"` | Tap another untapped creature of yours: put as many charge counters on this as it has power. Only as a sorcery. |
 | `"storm"` | When you cast this spell, copy it for each spell that was cast before it this turn. You may choose new targets for the copies. |
 | `"sunburst"` | This enters with a +1/+1 counter for each colour of mana that was spent on it, or with charge counters if it is not a creature. |
 | `{"surge": COST}` | You may cast this for its surge cost if you or a teammate cast another spell this turn. |
 | `"survivors"` | Two cards with this can be the commanders of one deck. |
+| `{"suspend": {"number": N, "cost": COST}}` | Instead of casting this from your hand, pay this cost and exile it with this many time counters. At each of your upkeeps, one is removed. When the last one is, you may cast it for free. Creatures have haste then. |
 | `"training"` | Whenever this attacks together with a creature that has more power, put a +1/+1 counter on it. |
 | `{"transfigure": COST}` | Sacrifice this: search your library for a creature card with the same mana value and put it onto the battlefield. Only as a sorcery. |
 | `{"transmute": COST}` | Discard this card: search your library for a card with the same mana value and put it into your hand. Only as a sorcery. |
@@ -131,9 +139,12 @@ with what it is if a card does not say it. An action that takes only one thing g
 | `earthbend` (`number`, `what`) | This land of yours also becomes a 0/0 creature with haste and gets so many +1/+1 counters. When it dies or is exiled, it comes back tapped under your control. |
 | `empower_jace` (`number`, `token`) | If you control no Jace planeswalker token, create this one. Then a Jace planeswalker token of yours gets so many loyalty counters. |
 | `endure` (`number`, `token`, `what`: `"this"`) | Its controller puts so many +1/+1 counters on it, or creates this token with that size instead. |
-| `exert` (`what`: `"this"`) | It does not untap in its controller's next untap step. |
+| `exert` (`what`: `"this"`) | It does not untap in your next untap step. |
 | `explore` (`what`: `"this"`) | Its controller reveals the top card of their library. A land goes to their hand. Otherwise, this gets a +1/+1 counter, and the card can go to the graveyard. |
 | `harness` (`what`: `"this"`) | It becomes harnessed. |
 | `learn` | You may discard a card and draw one. If you did not, you may put a Lesson of yours from outside the game into your hand. |
+| `plot` (`what`) | These exiled cards become plotted: their owner may cast them for free on a later turn, as a sorcery. |
 | `populate` | Create a copy of a creature token that you control. |
 | `recruit` (`token`) | Draw a card, then discard a card. If that was no land, create this token. |
+| `suspend` (`what`) | These exiled cards gain suspend if they do not have it. |
+| `time_travel` | For each suspended card you own and each permanent you control with a time counter on it, you may take one time counter away or add one. |

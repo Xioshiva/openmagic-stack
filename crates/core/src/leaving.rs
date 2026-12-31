@@ -118,12 +118,22 @@ impl Game {
     fn drop_tasks(&mut self, p: PlayerId) {
         let active = self.active;
         let mut damage = false;
+        for t in &mut self.agenda {
+            let rest = match t {
+                Task::Pick(x) if x.player == p => x.rest(),
+                _ => None,
+            };
+            if let Some(rest) = rest {
+                *t = rest;
+            }
+        }
         self.agenda.retain_mut(|t| match t {
             Task::Cast(c) => c.controller() != p,
             Task::May { player, ctx, .. } => *player != p && ctx.controller != p,
             Task::Effects { ctx, .. } | Task::ChooseMana { ctx, .. } => ctx.controller != p,
             Task::MayCast(o) => o.player != p,
             Task::Pick(x) => x.player != p,
+            Task::OneByOne(x) => x.ctx.controller != p,
             Task::Choosing(c) => c.player != p,
             Task::Rolled(r) => r.player != p,
             Task::Select(s) => s.player != p,

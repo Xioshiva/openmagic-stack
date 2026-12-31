@@ -16,7 +16,7 @@ use crate::counting::Taking;
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
-use crate::effects::{EffectCtx, Pick, PickThen, Shield};
+use crate::effects::{EffectCtx, OneByOne, Pick, PickThen, Shield};
 use crate::entering::{Arrival, Entering, Then};
 use crate::event::*;
 use crate::face_down::FaceDown;
@@ -142,6 +142,9 @@ pub struct Object {
     /// It doesn't untap during its controller's next untap step.
     #[serde(default)]
     pub(crate) stays_tapped: bool,
+    /// The players who exerted this since their last untap step.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) exerted_by: Vec<PlayerId>,
     pub counters: BTreeMap<String, u32>,
     /// When counters of each kind were last put on it.
     pub(crate) counter_times: BTreeMap<String, u64>,
@@ -197,6 +200,9 @@ pub(crate) struct Lki {
     pub chars: Arc<Characteristics>,
     /// The object it became.
     pub became: Option<ObjectId>,
+    /// The zone it went to, where a token doesn't become anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub went: Option<Zone>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -271,6 +277,7 @@ pub(crate) enum Task {
         rule: Option<Arc<ManaRule>>,
     },
     Pick(Pick),
+    OneByOne(Box<OneByOne>),
     Choosing(Choosing),
     Rolled(Rolled),
     Select(Selecting),
@@ -423,6 +430,9 @@ pub struct Game {
     /// The same for cards in other zones that define their own power.
     #[serde(skip)]
     pub(crate) defined: CharMap,
+    /// Whether something changes what spells are.
+    #[serde(skip)]
+    pub(crate) spells_change: bool,
     /// Whether there are such cards in the game.
     #[serde(skip)]
     pub(crate) defines: bool,
@@ -622,6 +632,7 @@ impl Game {
             snapshot: None,
             cache: Default::default(),
             defined: Default::default(),
+            spells_change: false,
             beyond: Default::default(),
             rules: vec![],
             copying: false,
@@ -1049,6 +1060,7 @@ impl Game {
                 rule,
             } => self.choose_mana(ctx, options, times, rule, answer),
             Task::Pick(p) => self.pick(p, answer),
+            Task::OneByOne(all) => self.do_next(all),
             Task::Choosing(c) => self.go_on_choosing(c, answer),
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Select(s) => self.select_some(s, answer),
@@ -1223,6 +1235,7 @@ impl Game {
             return;
         }
         self.step = s;
+        self.dirty = true; // Something may depend on the step.
         self.passes = 0;
         self.priority = p;
         if s == Step::BeginCombat {
@@ -1256,7 +1269,9 @@ impl Game {
                 )));
                 return;
             }
-            Step::Draw => self.draw(p, 1),
+            Step::Draw => {
+                self.draw(p, 1);
+            }
             Step::PrecombatMain => {
                 // Rule 715.3c.
                 let sagas: Vec<ObjectId> = self
@@ -1280,7 +1295,7 @@ impl Game {
                         hand,
                         over,
                         over,
-                        PickThen::Discard,
+                        PickThen::Discard(crate::effects::Together::default()),
                     )));
                 }
                 return;
@@ -1557,7 +1572,7 @@ impl Game {
                 Duration::WhileIt(filter) => {
                     let look = self.look();
                     let pov = Pov::new(f.controller, f.source);
-                    let still = |id: &&ObjectId| self.cache.contains_key(id) && look.matches(**id, filter, pov);
+                    let still = |id: &&ObjectId| self.objects.contains_key(id) && look.matches(**id, filter, pov);
                     let left: Vec<ObjectId> = f.objects.iter().filter(still).copied().collect();
                     (left.is_empty(), left)
                 }
@@ -1586,6 +1601,7 @@ impl Game {
             debug_assert_eq!(self.beyond, self.acting_elsewhere(), "a change was not reported");
             debug_assert_eq!(*self.cache, self.compute_characteristics(), "a change was not reported");
             debug_assert_eq!(self.rules, self.rules_for_players(), "a change was not reported");
+            debug_assert_eq!(self.defined, self.work_out_elsewhere().0, "a change was not reported");
             return;
         }
         let old = self.cache.clone();
@@ -1628,8 +1644,8 @@ impl Game {
         self.note_copies();
         self.beyond = self.acting_elsewhere();
         self.cache = Arc::new(self.compute_characteristics());
-        self.defined = self.defined_elsewhere();
         self.rules = self.rules_for_players();
+        (self.defined, self.spells_change) = self.work_out_elsewhere();
     }
 
     pub(crate) fn controlled_by(&self, p: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
@@ -1682,6 +1698,7 @@ impl Game {
                 deathtouched: false,
                 regeneration: 0,
                 stays_tapped: false,
+                exerted_by: vec![],
                 counters: BTreeMap::new(),
                 counter_times: BTreeMap::new(),
                 attached_to: None,
@@ -1725,8 +1742,13 @@ impl Game {
         if chars.controller != who {
             Arc::make_mut(&mut chars).controller = who;
         }
-        let became = None;
-        Some((id, Lki { object, chars, became }))
+        let lki = Lki {
+            object,
+            chars,
+            became: None,
+            went: None,
+        };
+        Some((id, lki))
     }
 
     /// Moves objects between zones at the same time. Returns the new ids; a
@@ -1805,6 +1827,10 @@ impl Game {
                         o.side = old.side;
                         o.face_down = old.face_down;
                         o.cast = old.cast.clone();
+                        // What effects gave the spell stays (rule 400.7a).
+                        for f in &mut self.floating {
+                            f.objects.iter_mut().filter(|x| **x == m.id).for_each(|x| *x = id);
+                        }
                     }
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.tapped = m.tapped;
@@ -1841,6 +1867,7 @@ impl Game {
                 to: m.to,
             });
             lki.became = new;
+            lki.went = Some(m.to);
             self.lki.insert(m.id, lki);
             out.push(new);
         }
@@ -1988,11 +2015,11 @@ impl Game {
         }
         let look = self.look();
         let to = |a: &Arc<Ability>, own: bool, pov: Pov| match &**a {
-            Ability::InsteadOfGraveyard { what, to }
-                if own == (*what == Filter::This) && look.matches(id, what, pov) =>
-            {
-                Some(*to)
-            }
+            Ability::InsteadOfGraveyard {
+                what,
+                to,
+                discarded: false,
+            } if own == (*what == Filter::This) && look.matches(id, what, pov) => Some(*to),
             _ => None,
         };
         // Its own ability works in every zone (rule 113.6).
@@ -2010,8 +2037,15 @@ impl Game {
     /// The permanents that untap in the untap step of `p`.
     fn permanents_to_untap(&mut self, p: PlayerId) -> Vec<ObjectId> {
         let mut out = vec![];
+        let mut exerted = vec![];
+        for (id, o) in &mut self.objects {
+            if o.exerted_by.contains(&p) {
+                o.exerted_by.retain(|q| *q != p);
+                exerted.push(*id);
+            }
+        }
         for id in self.controlled_by(p).collect::<Vec<_>>() {
-            let held = std::mem::take(&mut self.objects.get_mut(&id).unwrap().stays_tapped);
+            let held = std::mem::take(&mut self.objects.get_mut(&id).unwrap().stays_tapped) || exerted.contains(&id);
             if self.objects[&id].tapped && !held && !self.cache[&id].restricted(Restriction::DoesntUntap) {
                 out.push(id);
             }
@@ -2047,6 +2081,9 @@ impl Game {
 
     /// How many it gets if it would get so many.
     pub(crate) fn counters_to_add(&self, id: ObjectId, kind: &str, count: u32) -> u32 {
+        if self.objects.get(&id).is_some_and(|o| o.zone == Zone::Exile) {
+            return count;
+        }
         let look = self.look();
         self.changed_amount(count, kind != counters::MINUS_ONE, |a, pov| match a {
             Ability::ChangeCounters {
@@ -2173,39 +2210,46 @@ impl Game {
     }
 
     /// Draws one card at a time (rule 121.2).
-    pub(crate) fn draw(&mut self, p: PlayerId, n: u32) {
-        for _ in 0..n {
+    /// Gives back how many there were.
+    pub(crate) fn draw(&mut self, p: PlayerId, n: u32) -> u32 {
+        for drawn in 0..n {
             if !self.can_draw(p) {
-                return;
+                return drawn;
             }
             let Some(&top) = self.player(p).library.last() else {
                 self.players[p.0 as usize].drew_from_empty = true;
-                return;
+                return drawn;
             };
             if let Some(card) = self.move_objects(vec![Move::new(top, Zone::Hand)])[0] {
                 self.emit(Event::Drew { player: p, card });
             }
         }
+        n
     }
 
-    pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) {
+    /// Gives back how much it was in the end.
+    pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) -> u32 {
         let n = self.changed_amount(n, true, |a, pov| match a {
             Ability::ChangeLifeGain { who, times, plus } if who.is(p, pov.you) => Some((*times, *plus)),
             _ => None,
         });
-        if n > 0 && !self.player(p).lost && !self.has_rule(p, &PlayerRule::CantGainLife) {
-            self.players[p.0 as usize].life += n as i32;
-            self.dirty = true;
-            self.emit(Event::LifeGained { player: p, amount: n });
+        if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantGainLife) {
+            return 0;
         }
+        self.players[p.0 as usize].life += n as i32;
+        self.dirty = true;
+        self.emit(Event::LifeGained { player: p, amount: n });
+        n
     }
 
-    pub(crate) fn lose_life(&mut self, p: PlayerId, n: u32) {
-        if n > 0 && !self.player(p).lost && !self.has_rule(p, &PlayerRule::CantLoseLife) {
-            self.players[p.0 as usize].life -= n as i32;
-            self.dirty = true;
-            self.emit(Event::LifeLost { player: p, amount: n });
+    pub(crate) fn lose_life(&mut self, p: PlayerId, n: u32) -> u32 {
+        if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantLoseLife) {
+            return 0;
         }
+        self.players[p.0 as usize].life -= n as i32;
+        self.dirty = true;
+        self.emit(Event::LifeLost { player: p, amount: n });
+        n
     }
 
     /// Records an event and collects the abilities it triggers.

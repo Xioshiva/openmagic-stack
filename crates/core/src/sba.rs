@@ -45,6 +45,7 @@ impl Game {
         let mut destroyed: Vec<ObjectId> = vec![];
         let mut finished: Vec<(PlayerId, ObjectId)> = vec![];
         let mut detach: Vec<ObjectId> = vec![];
+        let mut fallen = vec![];
         let mut cancel: Vec<(ObjectId, u32)> = vec![];
         let mut legends: BTreeMap<(PlayerId, String), Vec<ObjectId>> = BTreeMap::new();
         for &id in &self.battlefield {
@@ -69,6 +70,14 @@ impl Game {
                 continue;
             }
             let aura = c.subtypes.contains("Aura");
+            if self.db.is_bestowed(o.card.on_side(o.side))
+                && o.copied().is_none()
+                && o.attached_to
+                    .is_none_or(|host| !self.can_enchant(id, c.controller, host))
+            {
+                fallen.push(id); // Rule 702.103f.
+                continue;
+            }
             match o.attached_to {
                 None if aura => {
                     gone.push(id);
@@ -137,6 +146,7 @@ impl Game {
             && destroyed.is_empty()
             && finished.is_empty()
             && detach.is_empty()
+            && fallen.is_empty()
             && cancel.is_empty()
             && picks.is_empty()
         {
@@ -145,6 +155,9 @@ impl Game {
         for (id, n) in cancel {
             self.remove_counters(id, counters::PLUS_ONE, n);
             self.remove_counters(id, counters::MINUS_ONE, n);
+        }
+        for id in fallen {
+            self.stop_bestowing(id);
         }
         for id in detach {
             self.objects.get_mut(&id).unwrap().attached_to = None;

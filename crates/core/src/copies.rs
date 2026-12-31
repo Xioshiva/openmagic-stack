@@ -106,7 +106,10 @@ impl Game {
             Some(c) => c.except.clone(),
             None => vec![],
         };
-        let card = o.face();
+        let mut card = o.face();
+        if o.zone == Zone::Battlefield && self.db.is_bestowed(card) {
+            card = card.front(); // That it is an Aura is not copied.
+        }
         let layout = self.db.card(card.front()).layout;
         // Only a token gets both faces, and with them the mana value of the
         // front (rules 202.3b, 707.8a).

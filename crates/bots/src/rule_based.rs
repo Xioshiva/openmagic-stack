@@ -176,6 +176,7 @@ impl RuleBot {
                     // It can be cast later for less, so this is only for mana that is left.
                     SpecialAction::Foretell => (0.8, When::AfterCombat),
                     SpecialAction::Plot => (0.5 * e.card(def), When::AfterCombat),
+                    SpecialAction::Suspend => (0.6 * e.card(def), When::AfterCombat),
                 };
                 let value = value + e.extra_costs(&cost.0);
                 Some(Candidate {
@@ -733,6 +734,7 @@ impl Agent for RuleBot {
                     _ => 0.0,
                 })
             }
+            DecisionKind::WhichNext { .. } => 0,
             DecisionKind::ChoosePile { source, piles, then } => {
                 let e = e.with_source(view.card(*source));
                 let worth = |pile: &[ObjectId]| pile.iter().map(|o| self.pick_value(&e, *o, then)).sum::<f32>();

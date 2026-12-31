@@ -6,6 +6,7 @@ from becomes import described
 from conditions import condition
 from effects import PL, joined, one, only_if, rule, shuffling
 from phrases import MANA, N, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
+from theirs import own
 from tokens import token
 from words import COLORS, Unsupported, all_of, any_of, exact_noun, number
 
@@ -34,10 +35,9 @@ def a_damage(m, c, p):
     if not m[1] and c.it not in ("this",) and not (c.spell and c.it is None):
         fail("unclear", m[0])
     rs = recipient(m[2], c)
-    if rs[0] in ("each_player", "each_opponent") and re.search(r"\b(they|their|that player)\b", m[3]):
-        fail("each player's own", m[0])
     # "That player" can be somebody who is mentioned here.
-    v = value(m[3], c)
+    with own(c, rs[0]):
+        v = value(m[3], c)
     return [{"damage": {"amount": v, "to": r}} for r in rs]
 
 

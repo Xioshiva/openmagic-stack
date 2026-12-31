@@ -61,30 +61,72 @@ impl ManaCost {
         (0..n).fold(ManaCost::default(), |all, _| all.plus(self))
     }
 
-    /// Rules 118.7b to 118.7g.
-    fn reduce(&mut self, by: &ManaCost, only_colored: bool) {
-        for p in &by.pips {
+    /// Rules 118.7b to 118.7g. For `{R/W}` the player chooses what helps the
+    /// most, so as many symbols as possible take one away.
+    pub(crate) fn reduce(&mut self, by: &ManaCost, only_colored: bool) {
+        fn place(n: usize, takes: &[Vec<usize>], taken: &mut [Option<usize>], seen: &mut Vec<usize>) -> bool {
+            takes[n].iter().any(|at| {
+                if seen.contains(at) {
+                    return false;
+                }
+                seen.push(*at);
+                let free = taken[*at].is_none_or(|other| place(other, takes, taken, seen));
+                if free {
+                    taken[*at] = Some(n);
+                }
+                free
+            })
+        }
+        let takes = |p: &Pip| {
             let kinds: Vec<_> = p.options().into_iter().flatten().collect();
             let exactly = |have: &Pip| kinds.iter().any(|k| *have == Pip::One(*k));
             let also = |have: &Pip| have.options().iter().flatten().any(|o| kinds.contains(o));
-            let at = self
-                .pips
-                .iter()
-                .position(exactly)
-                .or_else(|| self.pips.iter().position(also));
-            match at {
-                Some(i) => drop(self.pips.remove(i)),
-                None if only_colored => {}
-                None => self.generic = self.generic.saturating_sub(p.mana_value()),
+            let mut all: Vec<usize> = (0..self.pips.len()).filter(|i| also(&self.pips[*i])).collect();
+            all.sort_by_key(|i| !exactly(&self.pips[*i]));
+            all
+        };
+        let takes: Vec<Vec<usize>> = by.pips.iter().map(takes).collect();
+        let mut taken = vec![None; self.pips.len()];
+        let mut other = by.generic;
+        for (n, p) in by.pips.iter().enumerate() {
+            if !place(n, &takes, &mut taken, &mut vec![]) {
+                other += p.mana_value();
             }
         }
+        let mut stays = taken.iter().map(Option::is_none);
+        self.pips.retain(|_| stays.next().unwrap());
         if !only_colored {
-            self.generic = self.generic.saturating_sub(by.generic);
+            self.less_generic(other);
+        }
+    }
+
+    /// Whoever pays `{2}` for `{2/W}` has two generic mana more in the cost.
+    fn less_generic(&mut self, mut n: u32) {
+        let now = n.min(self.generic);
+        (self.generic, n) = (self.generic - now, n - now);
+        while n > 0 {
+            let Some(at) = self.pips.iter().position(|p| matches!(p, Pip::TwoOr(_))) else {
+                return;
+            };
+            self.pips.remove(at);
+            self.generic += u32::from(n == 1);
+            n = n.saturating_sub(2);
         }
     }
 
     fn at_least(&mut self, n: u32) {
         self.generic += n.saturating_sub(self.mana_value());
+    }
+}
+
+/// "{X} less, where X is its power" does nothing if that is negative (rule 107.1b).
+fn no_less_than_nothing(look: Look, v: &Value, ctx: &EffectCtx) -> i32 {
+    match v {
+        Value::Times(all) => match &all[..] {
+            [Value::N(n), rest @ ..] => n * rest.iter().map(|v| look.value(v, ctx)).product::<i32>().max(0),
+            _ => look.value(v, ctx),
+        },
+        _ => look.value(v, ctx),
     }
 }
 
@@ -198,11 +240,11 @@ impl Game {
             }
             // "Where X is the power of the creature it targets."
             let by = match format!("{:?}", c.by).contains("Target(") {
-                false => look.value(&c.by, own),
+                false => no_less_than_nothing(look, &c.by, own),
                 true => {
                     let with = |t: &Target| {
                         let targets = vec![vec![*t]];
-                        look.value(&c.by, &EffectCtx { targets, ..own.clone() })
+                        no_less_than_nothing(look, &c.by, &EffectCtx { targets, ..own.clone() })
                     };
                     aims().each().map(with).min().unwrap_or(0)
                 }
@@ -249,13 +291,19 @@ impl Game {
             cost.generic += s.by.max(0) as u32;
             cost = cost.plus(&s.more);
         }
+        // The player applies them in any order. What leaves something goes
+        // first, and then what is only for coloured mana.
+        steps.sort_by_key(|s| (std::cmp::Reverse(s.keeps), !s.only_colored, s.less.pips.is_empty()));
         for s in &steps {
             let before = cost.mana_value();
-            cost.generic = cost.generic.saturating_sub((-s.by).max(0) as u32);
             cost.reduce(&s.less, s.only_colored);
+            cost.less_generic((-s.by).max(0) as u32);
             cost.at_least(s.keeps.min(before));
         }
         cost.at_least(at_least);
+        if cost.pips.iter().any(|p| p.takes_life() || matches!(p, Pip::TwoOr(_))) {
+            cost.least = at_least;
+        }
         cost
     }
 }

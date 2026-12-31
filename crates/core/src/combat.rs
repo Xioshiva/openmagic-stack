@@ -229,9 +229,11 @@ impl Game {
     }
 
     /// Rule 701.43a.
-    pub(crate) fn exert(&mut self, id: ObjectId) {
+    pub(crate) fn exert(&mut self, id: ObjectId, by: PlayerId) {
         if let Some(o) = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Battlefield) {
-            o.stays_tapped = true;
+            if !o.exerted_by.contains(&by) {
+                o.exerted_by.push(by);
+            }
             let word = "is exerted".into();
             self.emit(Event::Did { object: id, word });
         }

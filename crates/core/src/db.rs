@@ -4,6 +4,7 @@ use crate::card::*;
 use crate::chars::Characteristics;
 use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
+use crate::keywords::NamedKeyword;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -50,7 +51,12 @@ fn prepare(def: CardDef) -> Result<Ready, String> {
         }
         _ => {}
     }
-    let turns = card.layout == Layout::Transform;
+    let bestow = |k: &Keyword| matches!(k, Keyword::Named(k) if k.name == "bestow");
+    if card.layout == Layout::Normal && card.keywords.iter().any(bestow) {
+        let aura = bestowed(card);
+        sides.push(aura);
+    }
+    let turns = sides[0].layout == Layout::Transform;
     for d in &mut sides {
         write_out(d);
     }
@@ -65,9 +71,25 @@ fn prepare(def: CardDef) -> Result<Ready, String> {
     Ok(out)
 }
 
+/// What the card is if it is cast for its bestow cost (rule 702.103b).
+fn bestowed(card: &CardDef) -> CardDef {
+    CardDef {
+        types: vec![CardType::Enchantment],
+        subtypes: vec!["Aura".into()],
+        power: None,
+        toughness: None,
+        enchant: Some(Filter::Type(CardType::Creature)),
+        ..card.clone()
+    }
+}
+
 /// Turns the short forms of kicker and flashback into the general ones, and
 /// writes down what keywords say about casting the card.
 fn write_out(d: &mut CardDef) {
+    if let Some(cost) = d.flashback.take() {
+        let k = NamedKeyword::new("flashback", None, Some(cost), None).expect("it is in the table");
+        d.keywords.push(Keyword::Named(Box::new(k)));
+    }
     for k in &d.keywords {
         if let Keyword::Named(k) = k {
             d.optional_costs.extend(k.parts().optional_costs.iter().cloned());
@@ -82,20 +104,6 @@ fn write_out(d: &mut CardDef) {
             any_number: false,
         };
         d.optional_costs.insert(0, kicker);
-    }
-    if let Some(cost) = d.flashback.take() {
-        d.ways.push(Way {
-            name: "flashback".into(),
-            cost: Some(cost),
-            plus: None,
-            from: Some(Zone::Graveyard),
-            condition: None,
-            side: 0,
-            spell: None,
-            flash: false,
-            exile_after: true,
-            then: vec![],
-        });
     }
 }
 
@@ -294,6 +302,11 @@ impl CardDb {
         &self.side(id).1
     }
     /// The copiable values of an object (rule 707.2).
+    /// Whether this is a side that a card only has while it is bestowed. It is
+    /// not one of its faces.
+    pub(crate) fn is_bestowed(&self, id: CardId) -> bool {
+        id.side() as usize > self.card(id.front()).faces.len()
+    }
     pub(crate) fn base_of<'a>(&'a self, o: &'a Object) -> &'a Arc<Characteristics> {
         match o.copied().filter(|_| o.face_down.is_none()) {
             Some(c) => c.base(self),

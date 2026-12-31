@@ -5,13 +5,16 @@ use crate::cast::Offer;
 use crate::chars::*;
 use crate::decision::*;
 use crate::effects::EffectCtx;
+use crate::elsewhere::{given_keywords, own_cost, Guise};
 use crate::face_down::FaceDown;
 use crate::game::*;
+use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
 use crate::payment::{Bill, Purpose};
 use crate::pricing::Priced;
 use crate::types::*;
 use crate::view::CastOption;
+use std::sync::Arc;
 
 /// One way to cast a card from where it is now.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +35,10 @@ pub(crate) struct CastWay {
     pub any_mana: AnyMana,
     /// See [`Way::then`].
     pub then: Vec<Effect>,
+    /// Other costs that can be paid, also from keywords that it is given.
+    pub extras: Vec<OptionalCost>,
+    /// What the spell would be.
+    pub chars: Arc<Characteristics>,
 }
 
 /// What allows casting a card from where it is, apart from its own `ways`.
@@ -128,6 +135,15 @@ impl Game {
             return vec![];
         }
         let mut open: Vec<(&Filter, Pov)> = vec![];
+        // "Creature cards in your graveyard gain 'You may cast this card from your graveyard'".
+        for a in self.defined.get(&id).iter().flat_map(|c| &c.abilities) {
+            match &**a {
+                Ability::PlayFrom { zone, what } if *zone == o.zone && o.owner == p => {
+                    open.push((what, Pov::new(p, id)))
+                }
+                _ => {}
+            }
+        }
         for (s, c) in self.acting_for(p) {
             for a in &c.abilities {
                 match &**a {
@@ -143,10 +159,8 @@ impl Game {
             return vec![];
         }
         let allows = |card: CardId| {
-            let look = Look {
-                guise: Some((id, card)),
-                ..self.look()
-            };
+            let chars = self.spell_chars(p, id, card);
+            let look = self.look_as(p, id, &chars);
             open.iter().any(|(what, pov)| look.matches(id, what, *pov))
         };
         let mut sides = self.playable_sides(o.card, o.zone);
@@ -204,8 +218,19 @@ impl Game {
             if face.is(CardType::Land) {
                 return;
             }
+            let own = |c: &[Cost]| own_cost(c, face.cost.as_ref());
+            let Some(base) = own(&base.0).map(Costs) else { return };
             let more = w.and_then(|w| w.plus.as_ref()).map_or(&[][..], |c| &c.0);
             let extra: Vec<Cost> = face.additional_costs.iter().chain(more).cloned().collect();
+            let chars = self.spell_chars(p, id, card.on_side(side));
+            let given = given_keywords(self.db.base(card.on_side(side)), &chars).filter_map(|k| match k {
+                Keyword::Named(k) => Some(&k.parts().optional_costs),
+                _ => None,
+            });
+            let given = given.flatten().filter_map(|c| {
+                let cost = own(&c.cost.0).map(Costs)?;
+                Some(OptionalCost { cost, ..c.clone() })
+            });
             let new = CastWay {
                 side,
                 name: w.map_or(&a.name, |w| &w.name).clone(),
@@ -224,6 +249,8 @@ impl Game {
                 face_down: None,
                 any_mana: a.any_mana,
                 then: w.map_or(vec![], |w| w.then.clone()),
+                extras: face.optional_costs.iter().cloned().chain(given).collect(),
+                chars: chars.clone(),
             };
             if !out.contains(&new) {
                 out.push(new);
@@ -251,11 +278,10 @@ impl Game {
                 if a.cost.is_some() {
                     continue; // Only one alternative cost at a time (rule 118.9a).
                 }
-                for w in face
-                    .ways
-                    .iter()
-                    .filter(|w| w.from.is_none_or(|z| (z, o.zone) == (Zone::Hand, Zone::Hand)) && fits(w))
-                {
+                let given = self.given_ways(p, id, side, true);
+                let there = |w: &&Way| w.from.is_none_or(|z| (z, o.zone) == (Zone::Hand, Zone::Hand));
+                let ways = face.ways.iter().filter(|w| self.still_has(id, w)).chain(&given);
+                for w in ways.filter(there).filter(|w| fits(w)) {
                     if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
                         let side = if w.side > 0 { w.side } else { side };
                         add(side, cost, Some(w), a);
@@ -265,9 +291,15 @@ impl Game {
         }
         if o.owner == p && o.zone != Zone::Hand {
             let faces = 0..=self.db.card(card).faces.len() as u8;
+            let castable = self.playable_sides(card, o.zone);
             for side in faces {
                 let face = self.db.card(card.on_side(side));
-                for w in face.ways.iter().filter(|w| w.from == Some(o.zone) && fits(w)) {
+                let given = match castable.contains(&side) {
+                    true => self.given_ways(p, id, side, false),
+                    false => vec![],
+                };
+                let ways = face.ways.iter().filter(|w| self.still_has(id, w)).chain(&given);
+                for w in ways.filter(|w| w.from == Some(o.zone) && fits(w)) {
                     let side = if w.side > 0 { w.side } else { side };
                     let usual = self.db.card(card.on_side(side)).cost.clone().map(Costs::from);
                     if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
@@ -293,10 +325,23 @@ impl Game {
                     face_down: Some(how),
                     any_mana: a.any_mana,
                     then: vec![],
+                    extras: vec![],
+                    chars: self.spell_chars(p, id, how.card()),
                 });
             }
         }
         out
+    }
+
+    /// Whether `p` could begin to cast this card from the hand now, whatever
+    /// it costs (rules 116.2f, 702.62c).
+    pub(crate) fn could_begin(&self, p: PlayerId, id: ObjectId) -> bool {
+        let free = Allowed {
+            free: true,
+            ..Allowed::default()
+        };
+        let ways = self.cast_ways_if(p, id, &[free]);
+        (ways.iter()).any(|w| self.right_time(p, id, w) && !self.cast_forbidden(p, id, self.as_cast(p, id, w)))
     }
 
     /// The options for casting this card now. The first way is plain
@@ -304,7 +349,7 @@ impl Game {
     pub(crate) fn cast_choices(&self, p: PlayerId, id: ObjectId, ways: &[CastWay], any_time: bool) -> Vec<Choice> {
         let now = |w: &&CastWay| {
             (any_time || self.right_time(p, id, w))
-                && !self.cast_forbidden(p, id, self.as_cast(id, w))
+                && !self.cast_forbidden(p, id, self.as_cast(p, id, w))
                 && self.can_pay_for(p, id, w)
         };
         let open: Vec<usize> = (0..ways.len()).filter(|i| now(&&ways[*i])).collect();
@@ -343,7 +388,7 @@ impl Game {
             let Some(w) = seen.as_ref().and_then(|s| s.1.get(i)) else {
                 continue;
             };
-            let look = self.as_cast(id, w);
+            let look = self.as_cast(d.player, id, w);
             let mut ctx = EffectCtx::new(id, d.player);
             ctx.cast.way = w.name.clone();
             let mana = self.adjusted_cost(look, &ctx, w.mana.clone(), Priced::Spell, &|| {
@@ -383,33 +428,65 @@ impl Game {
                 you: o.player,
                 ..o.ctx.pov()
             };
-            ways.retain(|w| self.as_cast(id, w).matches(id, f, pov));
+            ways.retain(|w| self.as_cast(o.player, id, w).matches(id, f, pov));
         }
         ways
     }
 
     /// The game as if this card looked like the spell that it would be.
-    fn as_cast(&self, id: ObjectId, w: &CastWay) -> Look<'_> {
+    fn as_cast<'a>(&'a self, p: PlayerId, id: ObjectId, w: &'a CastWay) -> Look<'a> {
+        self.look_as(p, id, &w.chars)
+    }
+
+    fn look_as<'a>(&'a self, you: PlayerId, id: ObjectId, chars: &'a Characteristics) -> Look<'a> {
         Look {
-            guise: Some((id, self.spell_face(id, w))),
+            guise: Some(Guise { id, you, chars }),
             ..self.look()
         }
     }
 
-    fn spell_face(&self, id: ObjectId, w: &CastWay) -> CardId {
-        w.face_down
-            .map_or_else(|| self.objects[&id].card.on_side(w.side), |f| f.card())
+    /// Ways to cast this face that effects give the card where it is, or the
+    /// spell that it would be.
+    fn given_ways(&self, p: PlayerId, id: ObjectId, side: u8, as_spell: bool) -> Vec<Way> {
+        let o = &self.objects[&id];
+        let mut all: Vec<&NamedKeyword> = vec![];
+        let mut find = |base, now| {
+            for k in given_keywords(base, now) {
+                match k {
+                    Keyword::Named(k) if !all.contains(&&**k) => all.push(k),
+                    _ => {}
+                }
+            }
+        };
+        if let Some(now) = self.defined.get(&id) {
+            find(self.db.base_of(o), now);
+        }
+        let card = o.card.on_side(side);
+        let spell = as_spell.then(|| self.spell_chars(p, id, card));
+        if let Some(now) = &spell {
+            find(self.db.base(card), now);
+        }
+        all.iter().flat_map(|k| &k.parts().ways).cloned().collect()
+    }
+
+    /// Whether the card did not lose the keyword that this is a part of.
+    fn still_has(&self, id: ObjectId, w: &Way) -> bool {
+        let Some(now) = self.defined.get(&id) else { return true };
+        let of = |k: &&Keyword| matches!(k, Keyword::Named(k) if k.parts().ways.contains(w));
+        let mut printed = self.db.base_of(&self.objects[&id]).keywords.iter().filter(of);
+        printed.all(|k| now.keywords.contains(k))
     }
 
     fn right_time(&self, p: PlayerId, id: ObjectId, w: &CastWay) -> bool {
-        let face = self.db.card(self.spell_face(id, w));
-        let look = self.as_cast(id, w);
+        let look = self.as_cast(p, id, w);
         if w.at_sorcery_speed {
             return self.sorcery_timing(p);
         }
-        face.is(CardType::Instant)
+        let here = self.defined.get(&id).is_some_and(|c| c.has(&Keyword::Flash));
+        w.chars.is(CardType::Instant)
             || w.flash
-            || face.keywords.contains(&Keyword::Flash)
+            || w.chars.has(&Keyword::Flash)
+            || here && w.face_down.is_none()
             || self.sorcery_timing(p)
             || self.acting_for(p).any(|(s, c)| {
                 let of = |a: &Ability| matches!(a, Ability::CastAsInstant(f) if look.matches(id, f, Pov::new(p, s)));
@@ -418,7 +495,7 @@ impl Game {
     }
 
     fn can_pay_for(&self, p: PlayerId, id: ObjectId, w: &CastWay) -> bool {
-        let look = self.as_cast(id, w);
+        let look = self.as_cast(p, id, w);
         let mut ctx = EffectCtx::new(id, p);
         ctx.cast.any_mana = w.any_mana;
         ctx.cast.way = w.name.clone();
@@ -436,11 +513,7 @@ impl Game {
         };
         let mana = price(&ctx);
         // Paying something else can make it cheaper.
-        let face = self.db.card(self.spell_face(id, w));
-        let extras = face
-            .optional_costs
-            .iter()
-            .filter(|e| e.any_number && w.face_down.is_none());
+        let extras = w.extras.iter().filter(|e| e.any_number);
         let cheaper = |costs: &[Cost], more: &Costs| {
             extras.clone().any(|extra| {
                 let (mut ctx, mut costs) = (ctx.clone(), costs.to_vec());

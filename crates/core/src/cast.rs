@@ -3,7 +3,7 @@
 
 use crate::card::*;
 use crate::chars::*;
-use crate::costs::uses_x;
+use crate::costs::{least_x, uses_x};
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::entering::{Arrival, Entering, Then};
@@ -324,6 +324,14 @@ impl Game {
 
     /// Abilities of `id` that `p` can activate now, apart from simple mana
     /// abilities, which [`Game::mana_choices`] lists.
+    /// Whether a spell keeps everybody from casting spells and activating
+    /// abilities (rule 702.61a).
+    pub(crate) fn split_second(&self) -> bool {
+        let look = self.look();
+        let has = |id| look.chars(id).is_some_and(|c| c.has_named("split_second"));
+        self.stack.iter().any(|i| i.is_spell() && has(i.id))
+    }
+
     pub(crate) fn activatable(&self, p: PlayerId, id: ObjectId) -> Vec<usize> {
         let o = &self.objects[&id];
         let look = self.look();
@@ -335,6 +343,9 @@ impl Game {
                 continue;
             }
             if !self.may_activate(a, id, p) || self.use_forbidden(p, id, a.is_mana_ability()) {
+                continue;
+            }
+            if self.split_second() && !a.is_mana_ability() {
                 continue;
             }
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
@@ -350,7 +361,13 @@ impl Game {
             let what = Purpose::Ability;
             let payable = || {
                 let aims = || look.open_aims(&a.body, ctx);
-                let mana = self.adjusted_cost(look, ctx, a.mana_cost().with_x(0), Priced::Ability(a), &aims);
+                let mana = self.adjusted_cost(
+                    look,
+                    ctx,
+                    a.mana_cost().with_x(least_x(&a.cost)),
+                    Priced::Ability(a),
+                    &aims,
+                );
                 self.payable(&Bill { look, ctx, what }, &mana, &a.cost, &[])
             };
             if look.body_possible(&a.body, ctx) && payable() {
@@ -364,12 +381,7 @@ impl Game {
 
     /// Starts casting a card in one of its [`Game::cast_ways`]. Returns the spell.
     pub(crate) fn begin_cast(&mut self, p: PlayerId, id: ObjectId, way: CastWay) -> ObjectId {
-        let o = &self.objects[&id];
-        let from = o.zone;
-        let extras = match way.face_down {
-            Some(_) => vec![],
-            None => self.db.card(o.card.on_side(way.side)).optional_costs.clone(),
-        };
+        let from = self.objects[&id].zone;
         self.helped.clear();
         let new = self.move_objects(vec![Move {
             controller: Some(p),
@@ -388,10 +400,12 @@ impl Game {
             exile_if_buried: way.exile_if_buried,
             ..CastInfo::default()
         };
+        self.objects.get_mut(&new).unwrap().cast = ctx.cast.clone();
+        self.dirty = true;
         let mut c = Casting::new(CastKind::Spell, way.body, None, ctx);
         c.mana = way.mana;
         c.costs = way.costs;
-        c.extras = extras;
+        c.extras = way.extras;
         self.agenda.push(Task::Cast(Box::new(c)));
         new
     }
@@ -453,6 +467,7 @@ impl Game {
 
     /// Whether everything announced so far can be paid for.
     fn can_go_on(&self, c: &Casting, x: u32) -> bool {
+        let x = x.max(least_x(&c.costs));
         let mut ctx = c.ctx.clone();
         (ctx.x, ctx.cast.x) = (x, x);
         self.payable(&self.bill(c, &ctx), &self.final_mana(c, x), &c.costs, &c.chosen)
@@ -601,7 +616,7 @@ impl Game {
                     if c.mana.x > 0 || uses_x(&c.costs) {
                         let Some(Choice::Number(x)) = answer.take() else {
                             let mut options = vec![];
-                            for x in 0..1000 {
+                            for x in least_x(&c.costs)..1000 {
                                 if !self.can_go_on(&c, x) {
                                     break;
                                 }
@@ -833,6 +848,14 @@ impl Game {
             Some(v) => look.value(v, &c.ctx).max(0) as usize,
             None => most,
         };
+        // A mode without a cheaper target may be too expensive.
+        let matters = c.modes.len() + 1 >= least && self.targets_matter(c);
+        let affordable = |m: usize| {
+            let mut with = c.clone();
+            with.modes.push(m);
+            with.stage = Stage::Targets;
+            self.can_go_on(&with, 0)
+        };
         let open: Vec<usize> = (0..c.body.modes.len())
             .filter(|m| c.body.repeat || !c.modes.contains(m))
             .filter(|m| look.targets_possible(&c.body.modes[*m].targets, &c.ctx))
@@ -845,6 +868,7 @@ impl Game {
                 with.costs.extend(cost.rest().cloned());
                 self.can_go_on(&with, 0)
             })
+            .filter(|m| !matters || affordable(*m))
             .collect();
         if !finished && c.modes.len() < most {
             if !c.body.repeat && least == most && c.modes.len() + open.len() == most && c.body.modes.len() == most {
@@ -1056,9 +1080,13 @@ impl Game {
             CastKind::Spell => {
                 let o = self.objects.get_mut(&c.ctx.source).unwrap();
                 o.cast = c.ctx.cast.clone();
+                // "If this spell was kicked, it has split second."
+                self.dirty |= self.reaches || self.spells_change;
                 if let (Some(Zone::Command), Some(i)) = (c.ctx.cast.from, o.commander) {
                     self.commanders[i as usize].casts += 1;
+                    self.dirty = true;
                 }
+                self.keep_what_it_got(&c.ctx);
                 (c.ctx.source, StackKind::Spell)
             }
             CastKind::Ability { index } => {
@@ -1151,27 +1179,6 @@ impl Game {
 
     // ---- Resolving ----
 
-    /// What mana gave a spell stays with the permanent (rule 400.7e).
-    pub(crate) fn keep_gains(&mut self, item: &StackItem, new: Option<ObjectId>) {
-        let Some(id) = new else { return };
-        for (gives, until) in &item.ctx.cast.gained {
-            let timestamp = self.tick();
-            self.floating.push(FloatingEffect {
-                timestamp,
-                source: id,
-                controller: item.controller,
-                objects: vec![id],
-                matching: None,
-                gives: gives.clone(),
-                players: vec![],
-                rules: vec![],
-                until: until.clone(),
-                since: self.turn,
-            });
-            self.dirty = true;
-        }
-    }
-
     pub(crate) fn resolve_top(&mut self) {
         let Some(mut item) = self.stack.last().cloned() else {
             return;
@@ -1197,7 +1204,13 @@ impl Game {
                 }
             }
         }
-        stopped |= had > 0 && item.targets().count() == 0;
+        let homeless = had > 0 && item.targets().count() == 0;
+        if homeless && !stopped && item.is_spell() && self.stop_bestowing(id) {
+            // It goes on as a creature spell (rules 608.3b, 702.103e).
+            item.parts.clear();
+        } else {
+            stopped |= homeless;
+        }
         if stopped {
             self.off_stack(id);
             self.events.push(Event::DidNotResolve { item: id });
@@ -1221,6 +1234,15 @@ impl Game {
         if item.is_spell() {
             // The card stays on the stack until everything is done (rule 608.2n).
             self.agenda.push(Task::FinishSpell(id));
+            let chars = self.look().shared_chars(id);
+            for a in chars.iter().flat_map(|c| &c.abilities) {
+                if let Ability::AsResolves(effects) = &**a {
+                    self.agenda.push(Task::Effects {
+                        ctx: item.ctx.clone(),
+                        queue: effects.clone().into(),
+                    });
+                }
+            }
         } else {
             self.off_stack(id);
         }

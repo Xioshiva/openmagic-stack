@@ -89,6 +89,9 @@ pub struct ManaCost {
     /// Number of `{X}` symbols.
     pub x: u32,
     pub pips: Vec<Pip>,
+    /// "Costs at least three mana to cast": how much mana has to be paid in
+    /// all, also if `{2/W}` is paid with one or `{W/P}` with life.
+    pub(crate) least: u32,
 }
 
 impl ManaCost {
@@ -110,14 +113,21 @@ impl ManaCost {
         ManaCost {
             generic: self.generic + self.x * x,
             x: 0,
-            pips: self.pips.clone(),
+            ..self.clone()
         }
     }
     pub fn plus(&self, o: &ManaCost) -> ManaCost {
         let mut r = self.clone();
         r.generic += o.generic;
         r.x += o.x;
+        r.least = r.least.max(o.least);
         r.pips.extend(&o.pips);
+        r
+    }
+    /// Less, as far as that is there (rule 118.7).
+    pub(crate) fn minus(&self, o: &ManaCost) -> ManaCost {
+        let mut r = self.clone();
+        r.reduce(o, false);
         r
     }
     pub fn colors(&self) -> Vec<Color> {
@@ -142,6 +152,7 @@ impl ManaCost {
     /// symbol of this colour, or for one generic mana.
     pub(crate) fn helped(&self, by: Option<Color>) -> Option<ManaCost> {
         let mut rest = self.clone();
+        rest.least = rest.least.saturating_sub(1);
         if let Some(c) = by {
             // Keep the symbols that something else can pay for more easily.
             let choices = |p: &Pip| p.options().iter().flatten().count() + usize::from(p.takes_life());
@@ -208,6 +219,10 @@ impl FromStr for ManaCost {
                     cost.x += 1;
                     continue;
                 }
+                ["least", n] => {
+                    cost.least = n.parse().map_err(|_| format!("bad mana cost {s:?}"))?;
+                    continue;
+                }
                 ["S"] => Pip::Snow,
                 ["2", c] => Pip::TwoOr(color(c)?),
                 [c, "P"] => Pip::Phyrexian(color(c)?),
@@ -222,7 +237,10 @@ impl FromStr for ManaCost {
 
 impl Serialize for ManaCost {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_str(self)
+        match self.least {
+            0 => s.collect_str(self),
+            n => s.collect_str(&format_args!("{self}{{least/{n}}}")),
+        }
     }
 }
 impl<'de> Deserialize<'de> for ManaCost {
@@ -607,7 +625,7 @@ impl Budget {
             if found.is_none() && (!life_first || both) {
                 let mut pips = cost.pips.clone();
                 pips.sort_by_key(|p| rank(p, life_first));
-                found = self.assign(units, pips, cost.generic);
+                found = self.assign(units, pips, cost.generic, cost.least);
             }
         }
         let a = found?;
@@ -649,7 +667,7 @@ impl Budget {
     }
 
     /// Matches symbols with units (augmenting paths).
-    fn assign(&self, units: &[Unit], pips: Vec<Pip>, mut generic: u32) -> Option<Assigned> {
+    fn assign(&self, units: &[Unit], pips: Vec<Pip>, mut generic: u32, least: u32) -> Option<Assigned> {
         fn place(
             pip: usize,
             accepts: &[Kinds],
@@ -682,14 +700,19 @@ impl Budget {
                 _ => return None,
             }
         }
-        let delve = self.delve.min(generic);
-        generic -= delve;
+        let missing = |owner: &[Option<usize>]| {
+            let free = owner.iter().filter(|o| o.is_none()).count() as u32;
+            let all = generic.max(least.saturating_sub(owner.len() as u32 - free));
+            (all, free)
+        };
+        let delve = self.delve.min(missing(&owner).0);
         // Life can also make up for mana that is missing elsewhere.
-        while owner.iter().filter(|o| o.is_none()).count() < generic as usize {
+        while missing(&owner).0 > missing(&owner).1 + delve {
             let u = owner.iter().rposition(|o| o.is_some_and(|p| pips[p].takes_life()))?;
             owner[u] = None;
             with_life += 1;
         }
+        let generic = missing(&owner).0 - delve;
         (with_life * 2 <= self.life).then_some(Assigned {
             pips,
             owner,
