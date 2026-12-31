@@ -962,7 +962,15 @@ fn spell_timing(b: &Body, instant: bool) -> When {
                 ..
             }
         );
-        short || matches!(x, Effect::PreventDamage { .. } | Effect::PreventAllCombatDamage)
+        short
+            || matches!(
+                x,
+                Effect::MultiplyPt { .. }
+                    | Effect::PreventDamage { .. }
+                    | Effect::PreventDivided(_)
+                    | Effect::PreventAllCombatDamage
+                    | Effect::ChangeDamage { .. }
+            )
     };
     let animates = |x: &Effect| matches!(x, Effect::Modify { gives, .. } if gives.contains(&Modification::AddType(CardType::Creature)));
     if all().any(animates) {

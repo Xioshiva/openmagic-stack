@@ -10,7 +10,9 @@ use crate::event::Event;
 use crate::game::*;
 use crate::mana::*;
 use crate::special::SpecialAction;
+use crate::tapped::Yield;
 use crate::types::*;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -75,6 +77,7 @@ pub(crate) struct SimpleMana<'a> {
     mana: &'a [ManaCost],
     of: Option<&'a ManaOf>,
     times: &'a Value,
+    mixed: bool,
     rule: &'a Option<Arc<ManaRule>>,
     /// What it does afterwards.
     pub more: &'a [Effect],
@@ -88,9 +91,21 @@ pub(crate) struct SimpleMana<'a> {
 }
 
 pub(crate) fn simple_mana(a: &Activated) -> Option<SimpleMana<'_>> {
-    let [Effect::AddMana { mana, of, times, rule }, more @ ..] = &a.body.effects[..] else {
+    let [Effect::AddMana {
+        who: Sel::You,
+        mana,
+        of,
+        times,
+        mixed,
+        rule,
+    }, more @ ..] = &a.body.effects[..]
+    else {
         return None;
     };
+    // Players choose each mana of a large mixed amount on its own.
+    if *mixed && !matches!(times, Value::N(n) if *n <= 3) {
+        return None;
+    }
     if a.sorcery_speed || !matches!(a.from, Zone::Battlefield | Zone::Hand) || !a.is_mana_ability() || uses_x(&a.cost) {
         return None;
     }
@@ -98,6 +113,7 @@ pub(crate) fn simple_mana(a: &Activated) -> Option<SimpleMana<'_>> {
         mana,
         of: of.as_ref(),
         times,
+        mixed: *mixed,
         rule,
         more,
         taps: false,
@@ -154,7 +170,61 @@ pub(crate) fn harm(more: &[Effect]) -> u32 {
     more.iter().map(one).sum()
 }
 
+/// Adding a large amount in which each mana can be another one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Mixing {
+    pub ctx: EffectCtx,
+    pub who: PlayerId,
+    pub options: Vec<ManaPool>,
+    pub left: u32,
+    pub got: ManaPool,
+    /// See [`Task::ChooseMana`]; `None` if it is not from a mana ability.
+    pub taps: Option<bool>,
+    pub rule: Option<Arc<ManaRule>>,
+}
+
+/// Every way to add `n` mana when each can be another of these, or `None` if
+/// that is a long list.
+pub(crate) fn combinations(options: &[ManaPool], n: u32) -> Option<Vec<ManaPool>> {
+    let mut all = vec![(ManaPool::default(), 0)];
+    for _ in 0..n {
+        let mut next = vec![];
+        for (pool, from) in &all {
+            for (i, one) in options.iter().enumerate().skip(*from) {
+                let mut pool = *pool;
+                pool.add(one);
+                next.push((pool, i));
+            }
+        }
+        if next.len() > 35 {
+            return None;
+        }
+        all = next;
+    }
+    Some(all.into_iter().map(|(pool, _)| pool).collect())
+}
+
+impl SimpleMana<'_> {
+    fn amounts(&self, options: Vec<ManaPool>, times: u32) -> Vec<ManaPool> {
+        match self.mixed {
+            true => combinations(&options, times).unwrap_or_default(),
+            false => options.into_iter().map(|m| m.times(times)).collect(),
+        }
+    }
+}
+
 impl Look<'_> {
+    /// The colour identity of a player's commanders.
+    pub(crate) fn identity(&self, p: PlayerId) -> BTreeSet<Color> {
+        let mine = self.g.commanders.iter().filter(|c| c.owner == p);
+        mine.flat_map(|c| self.g.db.card(c.card).color_identity()).collect()
+    }
+
+    fn colors_of(&self, s: &Sel, ctx: &EffectCtx) -> BTreeSet<ManaType> {
+        let all = self.objects(s, ctx).into_iter().filter_map(|id| self.chars(id));
+        all.flat_map(|c| c.colors.iter().copied()).map(ManaType::from).collect()
+    }
+
     /// The amounts that an effect lets its controller choose from.
     pub(crate) fn mana_options(&self, mana: &[ManaCost], of: Option<&ManaOf>, ctx: &EffectCtx) -> Vec<ManaPool> {
         let listed = mana.iter().map(|m| m.as_mana());
@@ -163,17 +233,24 @@ impl Look<'_> {
         };
         let kinds: BTreeSet<ManaType> = match of {
             ManaOf::Chosen => self.chosen_colors(ctx.pov()).into_iter().map(ManaType::from).collect(),
-            ManaOf::Commander => {
-                let mine = self.g.commanders.iter().filter(|c| c.owner == ctx.controller);
-                let colors = mine.flat_map(|c| self.g.db.card(c.card).color_identity());
-                colors.map(ManaType::from).collect()
+            ManaOf::Commander => self.identity(ctx.controller).into_iter().map(ManaType::from).collect(),
+            ManaOf::ColorsOf(s) => self.colors_of(s, ctx),
+            ManaOf::EachColorOf(s) => {
+                let mut all = ManaPool::default();
+                self.colors_of(s, ctx)
+                    .into_iter()
+                    .for_each(|t| all.add(&ManaPool::one(t)));
+                return listed.chain([all]).filter(|m| m.total() > 0).collect();
             }
-            ManaOf::ColorsOf(s) => {
-                let all = self.objects(s, ctx).into_iter().filter_map(|id| self.chars(id));
-                all.flat_map(|c| c.colors.iter().copied()).map(ManaType::from).collect()
+            ManaOf::Devotion => {
+                let much = |c: Color| self.value(&Value::Devotion(vec![c]), ctx).max(0) as u32;
+                let each = Color::ALL.into_iter().map(|c| ManaPool::one(c.into()).times(much(c)));
+                return listed.chain(each).filter(|m| m.total() > 0).collect();
             }
             ManaOf::Lands(f) => self.lands_could_produce(f, ctx, false, &mut vec![]),
             ManaOf::LandsAnyType(f) => self.lands_could_produce(f, ctx, true, &mut vec![]),
+            ManaOf::Produced => ctx.produced.iter().copied().collect(),
+            ManaOf::Type(t) => [*t].into(),
         };
         let mut options: Vec<ManaPool> = listed.collect();
         for one in kinds.into_iter().map(ManaPool::one) {
@@ -244,23 +321,27 @@ pub(crate) struct Usable {
     pub uses: u32,
     /// The mana, for each object that could pay for it. `None` if it needs no
     /// other object.
-    pub gives: Vec<(Option<ObjectId>, Vec<ManaPool>)>,
+    pub gives: Vec<(Option<ObjectId>, Vec<Made>)>,
     /// What happens to that object.
     pub how: Use,
     pub price: u32,
 }
 
+/// All the mana, and the part of it that other permanents add.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Made {
+    mana: ManaPool,
+    others: ManaPool,
+}
+
 impl Usable {
-    pub(crate) fn offers<'a>(
-        &'a self,
-        with: Option<ObjectId>,
-        mana: &'a [ManaPool],
-    ) -> impl Iterator<Item = Offer> + 'a {
-        mana.iter().map(move |mana| Offer {
+    pub(crate) fn offers<'a>(&'a self, with: Option<ObjectId>, mana: &'a [Made]) -> impl Iterator<Item = Offer> + 'a {
+        mana.iter().map(move |m| Offer {
             object: self.object,
             gives: Gives::Mana {
                 ability: self.ability,
-                mana: *mana,
+                mana: m.mana,
+                others: m.others,
                 snow: self.snow,
                 with,
             },
@@ -369,8 +450,13 @@ impl Game {
                     ctx.paid = with.into_iter().collect();
                     let times = n(s.times, &ctx);
                     if times > 0 {
-                        let mana = look.mana_options(s.mana, s.of, &ctx).into_iter();
-                        gives.push((with, mana.map(|m| m.times(times)).collect()));
+                        let mana = s.amounts(look.mana_options(s.mana, s.of, &ctx), times);
+                        let mana = self.yields(p, id, s.taps, mana);
+                        let made = mana.iter().map(|y| Made {
+                            mana: y.mana,
+                            others: y.others_part(),
+                        });
+                        gives.push((with, made.collect()));
                     }
                 }
                 let price = match (s.goes, how) {
@@ -553,8 +639,12 @@ impl Game {
     }
 
     /// Mana abilities resolve at once, without the stack (rule 605.3b).
-    /// Returns what else the ability does.
-    pub(crate) fn use_mana_ability(&mut self, p: PlayerId, choice: &Choice) -> Option<Task> {
+    /// Returns what else happens; the last task comes first.
+    pub(crate) fn use_mana_ability(&mut self, p: PlayerId, choice: &Choice) -> Vec<Task> {
+        self.try_mana_ability(p, choice).unwrap_or_default()
+    }
+
+    fn try_mana_ability(&mut self, p: PlayerId, choice: &Choice) -> Option<Vec<Task>> {
         let Choice::TapForMana {
             object,
             ability,
@@ -570,7 +660,20 @@ impl Game {
         let Ability::Activated(a) = &*ability else { return None };
         let s = simple_mana(a)?;
         let from = ManaFrom::of(&chars);
-        let rule = self.look().settled_mana(s.rule, EffectCtx::new(object, p).pov());
+        let mut ctx = EffectCtx::new(object, p);
+        let rule = self.look().settled_mana(s.rule, ctx.pov());
+        ctx.paid = with.into_iter().collect();
+        ctx.giver = giver;
+        let given = match self.watches_taps {
+            true => {
+                let look = self.look();
+                let times = look.value(s.times, &ctx).max(0) as u32;
+                let options = s.amounts(look.mana_options(s.mana, s.of, &ctx), times);
+                let all = self.yields(p, object, s.taps, options);
+                all.into_iter().find(|y| y.mana == mana)?
+            }
+            false => Yield::plain(mana),
+        };
         if a.cost == [Cost::Tap] {
             self.tap(object);
         } else {
@@ -582,17 +685,14 @@ impl Game {
             self.objects.get_mut(&object)?.note_use(used);
             self.pay_costs(&mut EffectCtx::new(object, p), &a.cost, &chosen);
         }
-        self.add_mana(p, object, mana, from, rule);
+        let mut tasks = self.add_yield(p, object, s.taps, given, from, rule);
         self.note_mana_ability(p, object, a);
-        if s.more.is_empty() {
-            return None;
+        if !s.more.is_empty() {
+            ctx.ability = Some(ability.clone());
+            let queue = s.more.to_vec().into();
+            tasks.push(Task::Effects { ctx, queue });
         }
-        let mut ctx = EffectCtx::new(object, p);
-        ctx.paid = with.into_iter().collect();
-        ctx.giver = giver;
-        ctx.ability = Some(ability.clone());
-        let queue = s.more.to_vec().into();
-        Some(Task::Effects { ctx, queue })
+        Some(tasks)
     }
 
     /// Tells whatever waits for abilities to be activated.

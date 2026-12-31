@@ -4,7 +4,7 @@ import re
 import costs
 from becomes import described
 from conditions import condition
-from phrases import MANA, N, all_of, fail, happened, times, value, count
+from phrases import Ctx, MANA, N, all_of, fail, happened, times, value, count
 from words import KEYWORDS, Unsupported, exact_noun, number
 
 RULES = []
@@ -38,69 +38,27 @@ def negative(v):
     return -v if isinstance(v, int) else {"times": [-1, v]}
 
 
-def when(e, cond):
-    if cond is not None:
-        e["if"] = cond
-    return e
-
-
-# ---- More, or nothing, of something ----
-
-AMOUNT = r"(?:(?P<double>twice that (?:much|many)|double that (?:much|many|damage))|that (?:much|many)(?: life| damage| of those tokens)? plus (?P<plus>" + N + r"))"
-
-
-def amount(m):
-    return {"times": 2} if m["double"] else {"plus": number(m["plus"])}
-
-
-@rule(r"if (?:an effect would create one or more tokens under your control, it creates|one or more tokens would be created under your control,) "
-      + AMOUNT + r"(?: of)?(?: those)?(?: tokens)?(?: are created)?(?: instead)?")
-def s_tokens(m, c, p):
-    return [{"change_tokens": amount(m)}]
-
-
-@rule(r"if you would gain life, you gain " + AMOUNT + r"(?: life)? instead")
-def s_life(m, c, p):
-    return [{"change_life_gain": amount(m)}]
-
-
-@rule(r"if one or more (?:(\+1/\+1|-1/-1) )?counters would be put on (?:an? (?=.)|(?=another ))(.+?), " + AMOUNT.replace("those tokens", "those counters") +
-      r"(?: of)?(?: those| of those kinds of)?(?: (?:\+1/\+1|-1/-1))? counters are put on (?:it|that \w+) instead")
-def s_counters(m, c, p):
-    e = {"on": exact_noun(m[2], c=c)}
-    if m[1]:
-        e["kind"] = m[1]
-    return [{"change_counters": {**e, **amount(m)}}]
-
-
-HIT = {"a player": "player", "an opponent": "opponent", "a creature": "creature", "a permanent or player": "anything", "you": "you"}
-
-
-@rule(r"if (?:an?|(another)) ((?:\w+ )?)(source|creature|permanent)( you control| an opponent controls)? would deal damage to (a player|an opponent|a creature|a permanent or player|you), "
-      r"it deals " + AMOUNT + r"(?: damage)?(?: to that (?:player|creature|permanent or player)| to you)? instead")
-def s_damage(m, c, p):
-    f = []
-    if m[2]:
-        from words import word_filter, type_filter
-        w = m[2].strip().lower()
-        f.append(word_filter(w) or type_filter(w) or fail("damage", m[0]))
-    if m[3].lower() == "creature":
-        f.append({"type": "creature"})
-    if m[1]:
-        f.append("other")
-    if m[4]:
-        f.append({"controller": "you" if "you c" in m[4] else "opponent"})
-    e = {"to": HIT[m[5].lower()]}
-    if f:
-        e["from"] = all_of(f)
-    return [{"change_damage": {**e, **amount(m)}}]
-
+# ---- Something else instead ----
 
 @rule(r"if (~|an? .+|another .+|equipped creature|enchanted creature) would die, exile it instead")
 def s_exile_instead(m, c, p):
     t = m[1].lower()
     f = "this" if t == "~" else "host" if t.startswith(("equipped", "enchanted")) else exact_noun(re.sub(r"^an? ", "", t), c=c)
     return [{"exile_instead_of_dying": f}]
+
+
+@rule(r"if (an? .+|another .+) would die, (?:instead exile (?:it|that card) and (?P<also>.+)|exile it instead\. (?P<when>when you do, .+)|exile that card with (?P<with>an? \S+ counter) on it instead)")
+def s_exile_and(m, c, p):
+    from effects import joined, reflexive
+    f = exact_noun(re.sub(r"^an? ", "", m[1].lower()), c=c)
+    n = Ctx(c.tokens, it="that")
+    if m["when"]:
+        do = [reflexive(re.sub("^when you do, ", "", m["when"], flags=re.I), n, p)]
+    else:
+        do = joined(m["also"] or f"put {m['with']} on it", n, p)
+    if n.targets:
+        fail("exile instead", m[0])
+    return [{"instead_of_dying": {"what": f, "do": do}}]
 
 
 # ---- Cards from elsewhere, and other times ----

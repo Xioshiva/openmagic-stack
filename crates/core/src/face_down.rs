@@ -148,9 +148,8 @@ impl Game {
     /// What a face-down permanent would be face up, so that it can have morph
     /// (rule 702.37e).
     fn if_face_up(&self, id: ObjectId) -> Arc<Characteristics> {
-        use Modification::*;
         let o = &self.objects[&id];
-        let changes = |m: &Modification| matches!(m, LoseAllAbilities | RemoveKeyword(_) | AddKeyword(_));
+        let changes = |m: &Modification| m.touches_keywords();
         if !self.all_gives().any(changes) {
             return match o.copied() {
                 Some(c) => c.base(&self.db).clone(),

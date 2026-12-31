@@ -103,13 +103,15 @@ type Key = (ObjectId, usize, Option<Target>);
 pub(crate) struct Batch {
     /// The clock when it began.
     start: u64,
-    /// Abilities that triggered already, and where they are in `waiting`.
-    pub seen: Vec<(Key, usize)>,
+    /// Abilities that triggered already, where they are in `waiting`, and how
+    /// often they triggered.
+    pub seen: Vec<(Key, usize, usize)>,
 }
 
 impl Batch {
-    pub fn waiting(&self, key: Key) -> Option<usize> {
-        self.seen.iter().find(|(k, _)| *k == key).map(|(_, at)| *at)
+    pub fn waiting(&self, key: Key) -> Option<std::ops::Range<usize>> {
+        let seen = self.seen.iter().find(|(k, ..)| *k == key);
+        seen.map(|(_, at, n)| *at..*at + *n)
     }
 }
 
@@ -120,6 +122,11 @@ impl Game {
             start: self.tick(),
             seen: vec![],
         };
+    }
+
+    /// Whether an object has only existed since the last event.
+    pub(crate) fn arrived(&self, id: ObjectId) -> bool {
+        self.objects.get(&id).is_some_and(|o| o.timestamp > self.batch.start)
     }
 
     /// Counters that a permanent entered with count as put on it (rule 122.6).
@@ -147,18 +154,13 @@ impl Game {
         self.this_turn.iter().filter(drew).count()
     }
 
-    /// Spells and cards elsewhere whose abilities may trigger there. Cards
-    /// that arrive with this very event do not see it when it looks back.
-    pub(crate) fn outside_the_battlefield(
-        &self,
-        looking_back: bool,
-    ) -> impl Iterator<Item = (ObjectId, Zone, PlayerId, &Characteristics)> {
+    /// Spells and cards elsewhere whose abilities may trigger there.
+    pub(crate) fn outside_the_battlefield(&self) -> impl Iterator<Item = (ObjectId, Zone, PlayerId, &Characteristics)> {
         let cards = self
             .players
             .iter()
             .flat_map(|p| p.graveyard.iter().chain(&p.hand).chain(&p.command));
         let cards = cards.chain(&self.exile).map(|id| &self.objects[id]);
-        let cards = cards.filter(move |o| !looking_back || o.timestamp <= self.batch.start);
         let cards = cards.filter(|o| o.face_down.is_none()).map(|o| (o.id, o.zone, o.owner));
         let cast = self.stack.iter().filter(|i| i.is_spell());
         cards

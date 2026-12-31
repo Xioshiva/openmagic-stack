@@ -23,6 +23,8 @@ def tidy(t):
     # "return to your hand all ...", "put onto the battlefield under your control all ..."
     t = re.sub(r"\b(return|put)(s?) ((?:to your hand|(?:to|onto) the battlefield)(?: tapped)?(?: under your control)?) ((?:all|target|up to \w+ target) [^.,]+?)(?=$|[.,])",
                r"\1\2 \4 \3", t, flags=re.I)
+    # "At the beginning of your next upkeep, pay {2}{B}. If you don't, you lose the game."
+    t = re.sub(r"\b(at the beginning of your next upkeep, )pay ([^ .]+)\. if you don't, ([^.]+)(?=\.|$)", r"\1\3 unless you pay \2", t, flags=re.I)
     # "Each player returns all creature cards from their graveyard to the battlefield."
     return re.sub(r"\beach (player|opponent) (return|exile|put)s (all [^.,]+? (?:from|in)) their (graveyard|hand)\b(?!, then)", r"\2 \3 each \1's \4", t, flags=re.I)
 

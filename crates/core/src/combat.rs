@@ -43,6 +43,10 @@ pub struct Combat {
     /// What creatures attacked that are not attacking any more.
     #[serde(default)]
     pub(crate) former: Vec<(ObjectId, Target)>,
+    /// The attacks of everything that left the battlefield, and those it was
+    /// blocking, as they were just before that.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) gone: Vec<Attacker>,
 }
 
 /// Damage being assigned; it is all dealt together at the end.
@@ -71,6 +75,14 @@ struct Split {
 }
 
 impl Game {
+    /// Before something leaves the battlefield: how it was fighting.
+    pub(crate) fn remember_fight(&mut self, id: ObjectId) {
+        if let Some(c) = &mut self.combat {
+            let last = c.attackers.iter().filter(|a| a.id == id || a.blockers.contains(&id));
+            c.gone.extend(last.cloned());
+        }
+    }
+
     pub(crate) fn remove_from_combat(&mut self, id: ObjectId) {
         if let Some(c) = &mut self.combat {
             let fighters = |c: &Combat| c.attackers.iter().map(|a| 1 + a.blockers.len()).sum::<usize>();
@@ -555,6 +567,7 @@ impl Game {
             target,
             amount,
             combat: true,
+            for_sure: false,
         }
     }
 

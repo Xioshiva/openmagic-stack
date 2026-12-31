@@ -1,6 +1,7 @@
 """Tokens and granted abilities."""
 import re
 
+import protect
 from phrases import MANA, check_mana, fail
 import words
 from words import COLORS, KEYWORDS, SUBTYPES, Unsupported, type_filter, word_filter
@@ -36,8 +37,43 @@ ORDINARY_TOKENS = {
     "powerstone": {"name": "Powerstone", "types": ["artifact"], "subtypes": ["Powerstone"], "colors": [], "abilities": [
         {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{C}"], "rule": {"only": {"any_of": [
             {"spell": {"type": "artifact"}}, {"ability": "any"}, "anything_else"]}}}}]}}}]},
-    "map": None,
+    "map": {"name": "Map", "types": ["artifact"], "subtypes": ["Map"], "colors": [], "abilities": [
+        {"activated": {"cost": [{"mana": "{1}"}, "tap", "sacrifice_this"], "sorcery_speed": True, "do": {
+            "effects": [{"action": {"explore": {"target": 0}}}],
+            "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "you"}]}}}]}}}]},
+    "vibranium": {"name": "Vibranium", "types": ["artifact"], "colors": [], "keywords": ["indestructible"], "abilities": [
+        {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{C}"], "rule": {"only": {"any_of": [
+            {"spell": {"type": "artifact"}}, {"ability": "any"}, "anything_else"]}}}}]}}}]},
+    "heartwood": {"name": "Heartwood", "types": ["artifact"], "colors": ["R", "G"], "abilities": [
+        {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{R}", "{G}"]}}]}}}]},
+    "walker": {"name": "Walker", "types": ["creature"], "subtypes": ["Zombie"], "colors": ["B"], "power": 2, "toughness": 2},
 }
+
+
+def role(name, *abilities):
+    """A Role token (rule 111.10)."""
+    return {"id": name + " Role", "name": name, "types": ["enchantment"], "subtypes": ["Aura", "Role"], "colors": [],
+            "enchant": {"type": "creature"}, "abilities": list(abilities)}
+
+
+def wearer(*gives):
+    return {"static": {"affects": "host", "gives": list(gives)}}
+
+
+def on_attack(**do):
+    return {"add_ability": {"triggered": {"when": {"attacks": "this"}, "do": do}}}
+
+
+ORDINARY_TOKENS |= {r["id"].lower(): r for r in (
+    role("Cursed", wearer({"set_pt": [1, 1]})),
+    role("Monster", wearer({"add_pt": [1, 1]}, {"add_keyword": "trample"})),
+    role("Royal", wearer({"add_pt": [1, 1]}, {"add_keyword": {"ward": "{1}"}})),
+    role("Sorcerer", wearer({"add_pt": [1, 1]}, on_attack(effects=[{"scry": 1}]))),
+    role("Virtuous", wearer({"add_pt": [{"count": {"all": [{"type": "enchantment"}, {"controller": "you"}]}}] * 2})),
+    role("Wicked", wearer({"add_pt": [1, 1]}), {"triggered": {"when": {"dies": "this"}, "do": {"effects": [
+        {"lose_life": {"who": "each_opponent", "amount": 1}}]}}}),
+    role("Young Hero", wearer(on_attack(effects=[{"if": {"is": {"not": {"at_least": [{"toughness_of": "this"}, 4]}}, "then": [
+        {"put_counters": {"on": "this", "kind": "+1/+1"}}]}}]))))}
 
 
 class Tokens:
@@ -49,7 +85,7 @@ class Tokens:
     def add(self, d):
         d = {k: v for k, v in d.items() if v is not None}
         d["token"] = True
-        key = d["name"]
+        key = d.pop("id", None) or d["name"]
         if key.lower() not in ORDINARY_TOKENS:
             pt = f" {d['power']}/{d['toughness']}" if "power" in d else ""
             col = " " + ("".join(d["colors"]) or "C")
@@ -72,41 +108,24 @@ class Tokens:
 
 def token(t, c, parse_ability):
     """ "1/1 white Soldier creature token with flying" -> token id. """
-    t = re.sub(r"\btokens\b", "token", t.strip())
-    low = t.lower()
-    m = re.fullmatch(r"(treasure|food|clue|gold|blood|map|powerstone|junk|lander|mutagen|incubator) token", low)
-    if m:
-        d = ORDINARY_TOKENS[m[1]]
-        return c.tokens.add(dict(d)) if d else fail("token", t)
-    legend = None
-    m = re.fullmatch(r"([A-Z][^,]+), a legendary (.+)", t)
-    if m:
-        legend, t = m[1], m[2]
-    m = re.fullmatch(r"(legendary )?(\d+)/(\d+) ((?:(?:white|blue|black|red|green|colorless)(?:, and |, | and )?)+) "
-                     r"([A-Z][A-Za-z' -]*?) ((?:enchantment |artifact |land )*)creature token(?: named ([^\"]+?))?(?: with (.+))?", t)
-    if not m:
-        fail("token", t)
-    if legend or m[1]:
-        fail("token", t)
-    subs = []
-    for w in m[5].split():
-        if w.lower() not in SUBTYPES:
-            fail("token", t)
-        subs.append(SUBTYPES[w.lower()])
-    d = {"name": m[7] or " ".join(subs), "types": m[6].split() + ["creature"], "subtypes": subs,
-         "colors": [COLORS[w] for w in re.findall(r"[a-z]+", m[4]) if w in COLORS],
-         "power": int(m[2]), "toughness": int(m[3])}
-    if m[8]:
-        kws, abilities = granted(m[8], c, parse_ability)
-        if kws:
-            d["keywords"] = kws
-        if abilities:
-            d["abilities"] = abilities
-    return c.tokens.add(d)
+    from making import make
+    e = make(t, c, parse_ability)
+    return e["token"] if len(e) == 1 else fail("token", t)
 
 
 def split_list(t):
     return [x for x in re.split(r", and |, | and ", t) if x]
+
+
+def with_from(parts):
+    """ "Protection from black", "from red" belong together. """
+    out = []
+    for k in parts:
+        if k.startswith("from ") and out and " from " in out[-1]:
+            out[-1] += " and " + k
+        else:
+            out.append(k)
+    return out
 
 
 def granted(t, c, parse_ability):
@@ -122,7 +141,8 @@ def granted(t, c, parse_ability):
             if may:
                 abilities.append(may)
                 return "@"
-        kws, abil, extra = parse_ability(m[1])
+        # What it gives has quotes of its own.
+        kws, abil, extra = parse_ability(re.sub(r"(?<= )'(?=[A-Z{~])(.+?)'(?=[ ,.]|$)", r'"\1"', m[1]))
         if extra:
             fail("granted ability", t)
         abilities.extend(abil)
@@ -133,11 +153,11 @@ def granted(t, c, parse_ability):
     kws = []
     if elsewhere and re.match(r"[a-z-]+\u2014", t, re.I):
         return [keyword(t.lower(), True)], []  # Its cost has commas.
-    for k in split_list(t.lower()):
+    for k in with_from(split_list(t.lower())):
         if k == "@":
             continue
         try:
-            kws.append(keyword(k, elsewhere))
+            kws += protect.read(k, c) or [keyword(k, elsewhere)]
         except Unsupported:
             # "Persist" stands for an ability.
             if not short_for_abilities(k):
@@ -159,7 +179,7 @@ def short_for_abilities(k):
     return not WHOLE_CARD.match(k) and any(rx.fullmatch(k) for rx, _ in EXPANDED)
 
 
-def keyword(k, elsewhere=False):
+def keyword(k, elsewhere=False, c=None):
     """`elsewhere` if it is for a card in the hand or graveyard or for a spell."""
     import keywords
     if k in KEYWORDS:
@@ -169,17 +189,9 @@ def keyword(k, elsewhere=False):
         if not elsewhere and not keywords.only_abilities(named):
             fail("keyword that is given", k)
         return named
-    m = re.fullmatch(r"protection from (white|blue|black|red|green)", k) or re.fullmatch(
-        r"from (white|blue|black|red|green)", k)
-    if m:
-        return {"protection": {"color": COLORS[m[1]]}}
-    m = re.fullmatch(r"protection from (creatures|artifacts|enchantments|multicolored|monocolored|colorless|everything|[a-z]+)", k)
-    if m:
-        f = "any" if m[1] == "everything" else word_filter(m[1]) or type_filter(m[1])
-        if f and m[1] != "everything":
-            return {"protection": f}
-    if k == "protection from the chosen color":
-        return {"protection": words.chosen("color")}
+    from_ = protect.read(k, c)
+    if from_ and len(from_) == 1:
+        return from_[0]
     m = re.fullmatch(r"(ward|equip|cycling) (" + MANA + ")", k)
     if m:
         return {m[1]: check_mana(m[2].upper())}

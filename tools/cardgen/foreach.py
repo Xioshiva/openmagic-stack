@@ -77,7 +77,7 @@ def things(t, c):
         return known(m[1], c)
     if t.endswith("this way"):
         return thisway.those(t, c)
-    if re.fullmatch(r"(?:\w+ )?token you control(?: of the chosen type)? that entered this turn", t):
+    if re.search(r" (?:you control|on the battlefield)(?: of the chosen type)? that entered this turn$", t):
         return {"each": exact_noun(t, c=c)}
     if re.search(r"\bthis turn\b|\bcounters?\b|\bflips?\b|\bvotes?\b|\bcolors?\b|\btypes?\b(?! \w+ cards?)|^\d|^time|\bresult", t):
         return None

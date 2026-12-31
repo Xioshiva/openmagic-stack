@@ -26,7 +26,12 @@ fn player_rule(r: &PlayerRule) -> f32 {
         CantGainLife | CantWin | CantGetCounters | DrawLimit(_) | CantSearch | SearchesTop(_) => -0.5,
         InsteadOfDraw(i) if i.effects.is_empty() => -1.5,
         CantLose | CantLoseLife | SurviveDamage | NoLossFromLife => 3.0,
-        MaxHandSize(_) | ChangeHandSize(_) | CantPreventDamage(_) | MayLookAt(_) | NoMaxHandSize => 0.3,
+        MaxHandSize(_)
+        | ChangeHandSize(_)
+        | CantPreventDamage(_)
+        | CantPreventCombatDamage(_)
+        | MayLookAt(_)
+        | NoMaxHandSize => 0.3,
         _ => 1.0,
     }
 }
@@ -64,6 +69,7 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Menace | Keyword::Vigilance | Keyword::Trample => 0.4,
             Keyword::Reach | Keyword::Haste | Keyword::Prowess => 0.3,
             Keyword::Hexproof | Keyword::Shroud | Keyword::Ward(_) | Keyword::Protection(_) => 0.7,
+            Keyword::HexproofFrom(_) => 0.4,
             Keyword::Defender => -0.7 * p,
             Keyword::Wither | Keyword::Toxic(_) => 0.7,
             Keyword::Infect => 0.3 * p,
@@ -189,6 +195,11 @@ impl<'a> Eval<'a> {
                 .combat
                 .iter()
                 .any(|a| a.attacker == c.id && a.blockers.is_empty()),
+            Filter::Blocked => self
+                .view
+                .combat
+                .iter()
+                .any(|a| a.attacker == c.id && !a.blockers.is_empty()),
             Filter::Blocks(s) => {
                 let of = self.select(s);
                 let mut all = self.view.combat.iter();
@@ -245,6 +256,7 @@ impl<'a> Eval<'a> {
                 Quality::CreatureType | Quality::BasicLandType => !c.now.subtypes.is_disjoint(&o.now.subtypes),
                 Quality::Controller => c.now.controller == o.now.controller,
                 Quality::Owner => c.owner == o.owner,
+                Quality::Counter => c.counters.keys().any(|k| o.counters.contains_key(k)),
                 Quality::Life => false,
             }),
             Filter::Marked(word) => c.now.marks.contains(word),
@@ -252,6 +264,12 @@ impl<'a> Eval<'a> {
                 let on = |a: &&CardView| a.attached_to == Some(c.id);
                 self.view.battlefield.iter().filter(on).any(|a| self.matches(a, f))
             }
+            Filter::AttachedTo(s) => {
+                let to = self.select(s);
+                c.attached_to.is_some_and(|id| to.contains(&Target::Object(id)))
+            }
+            Filter::Keeps(_) => true,
+            Filter::OutsideIdentity => !c.now.colors.is_empty(),
             // The view does not tell what happened earlier; assume the card is good.
             Filter::ThisTurn(_) => true,
             Filter::All(v) => v.iter().all(|f| self.matches(c, f)),
@@ -291,7 +309,7 @@ impl<'a> Eval<'a> {
                 // Protection should be from what the others have.
                 let against = self.source.is_some_and(|s| {
                     let gives = format!("{:?}", self.db.card(s.card));
-                    gives.contains("Protection(Chosen")
+                    gives.contains("Protection(Chosen") || gives.contains("HexproofFrom(Chosen")
                 });
                 let has = |c: &&CardView| c.now.colors.contains(x);
                 match against {
@@ -324,6 +342,16 @@ impl<'a> Eval<'a> {
         })
     }
 
+    /// Whether `object` has hexproof from `from`.
+    fn hexproof_from(&self, object: &'a CardView, from: &CardView) -> bool {
+        let mut e = self.with_source(Some(object));
+        e.you = object.now.controller;
+        object.now.keywords.iter().any(|k| match k {
+            Keyword::HexproofFrom(f) => e.matches(from, f),
+            _ => false,
+        })
+    }
+
     /// Targets that look legal. The engine has the last word.
     pub fn legal_targets(&self, kind: &TargetKind) -> Vec<Target> {
         let players = |ok: &dyn Fn(PlayerId) -> bool| -> Vec<Target> {
@@ -334,7 +362,9 @@ impl<'a> Eval<'a> {
             let open = self.view.battlefield.iter().filter(|c| {
                 !c.now.has(&Keyword::Shroud)
                     && !(c.now.has(&Keyword::Hexproof) && c.now.controller != self.you)
-                    && !self.source.is_some_and(|s| self.protected(c, s))
+                    && !self.source.is_some_and(|s| {
+                        self.protected(c, s) || c.now.controller != self.you && self.hexproof_from(c, s)
+                    })
                     && ok(c)
             });
             open.map(|c| Target::Object(c.id)).collect()
@@ -479,7 +509,7 @@ impl<'a> Eval<'a> {
                 Modification::AddPt(p, t) => self.number(p) as f32 + 0.5 * self.number(t) as f32,
                 Modification::AddKeyword(Keyword::Defender) => -1.5,
                 Modification::AddKeyword(_) | Modification::AddAbility(_) => 0.8,
-                Modification::RemoveKeyword(_) => -0.8,
+                Modification::RemoveKeyword(_) | Modification::LoseNamed(_) | Modification::CantHave(_) => -0.8,
                 Modification::LoseAllAbilities => -1.0,
                 Modification::Rule(Restriction::CantAttack) => -2.0,
                 Modification::Rule(Restriction::CantBlock | Restriction::MustAttack | Restriction::MustBlock) => -1.0,
@@ -502,6 +532,25 @@ impl<'a> Eval<'a> {
             _ => None,
         });
         statics.sum()
+    }
+
+    /// What this Aura or Equipment is worth on these permanents.
+    fn wearing(&self, d: &CardDef, on: &Sel) -> f32 {
+        let small = d.abilities.iter().find_map(|a| match &**a {
+            Ability::Static(s) if s.affects == Filter::Host => s.gives.iter().find_map(|g| match g {
+                Modification::SetPt(Some(p), Some(t)) => Some((self.number(p) + self.number(t)) as f32),
+                _ => None,
+            }),
+            _ => None,
+        });
+        let each = self.cards(on).into_iter().map(|c| {
+            let worth = match small {
+                Some(size) => 0.6 * (size - (c.now.power.unwrap_or(0) + c.now.toughness.unwrap_or(0)) as f32),
+                None => self.host_bonus(d) * self.as_host(c),
+            };
+            self.sign(c.now.controller) * worth
+        });
+        each.sum()
     }
 
     pub fn takes_control(&self, d: &CardDef) -> bool {
@@ -588,7 +637,7 @@ impl<'a> Eval<'a> {
             Sel::ThatPlayer => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
             Sel::Moved | Sel::MovedTo(_) => self.moved.clone(),
             Sel::Affected | Sel::Damaged => self.done.iter().map(|(t, _)| *t).collect(),
-            Sel::Paid | Sel::Dug | Sel::Giver | Sel::TopCards { .. } => vec![],
+            Sel::Paid | Sel::Dug | Sel::Giver | Sel::Aimed | Sel::TopCards { .. } => vec![],
             Sel::These(all) => all.clone(),
             Sel::Searched | Sel::Agreed => vec![],
             Sel::Whom => self.whom.into_iter().collect(),
@@ -747,7 +796,10 @@ impl<'a> Eval<'a> {
             // Close enough: some of them are alike.
             Value::Kinds { of, .. } => self.cards(of).len().min(3) as i32,
             Value::Alike { of, .. } => self.cards(of).len().min(2) as i32,
-            Value::CountersOn { on, kind } => sum(on, &|c| c.counters.get(kind).copied().unwrap_or(0) as i32),
+            Value::CountersOn { on, kind } => sum(on, &|c| match kind {
+                Some(kind) => c.counters.get(kind).copied().unwrap_or(0) as i32,
+                None => c.counters.values().sum::<u32>() as i32,
+            }),
             Value::Happened(_)
             | Value::TotalOf(_)
             | Value::HappenedTo { .. }
@@ -781,6 +833,7 @@ impl<'a> Eval<'a> {
                 _ => 0,
             },
             Value::StartingLife => 20,
+            Value::IdentityColors => 2,
             Value::CastThisGame(_) => 1,
             Value::UnlockedDoors(f) => {
                 let there = self.view.battlefield.iter().filter(|c| self.matches(c, f));
@@ -1092,6 +1145,7 @@ impl<'a> Eval<'a> {
                 count: n,
                 who,
                 except,
+                attached,
                 ..
             } => {
                 let each = self.db.find(token).map_or(0.0, |t| {
@@ -1100,11 +1154,25 @@ impl<'a> Eval<'a> {
                     if let [Modification::SetPt(Some(p), Some(t))] = &except[..] {
                         (token.power, token.toughness) = (Some(self.number(p)), Some(self.number(t)));
                     }
-                    self.card(&token)
+                    match attached {
+                        Some(to) => self.wearing(&token, to),
+                        None => self.card(&token),
+                    }
                 });
                 let n = |p| self.number_for(n, Target::Player(p)).max(0) as f32;
                 let all = self.players(who).into_iter().map(|p| self.sign(p) * n(p));
                 all.sum::<f32>() * each
+            }
+            Effect::CreateTogether(all) => self.effects(all),
+            Effect::GiveControl { what, to, until } => {
+                let share = if *until == Duration::EndOfTurn { 0.2 } else { 1.0 };
+                let who = to.as_ref().map(|s| self.players(s));
+                let each = self.cards(what).into_iter().map(|c| {
+                    let new = who.as_ref().map_or(Some(c.owner), |all| all.first().copied());
+                    let change = new.map_or(0.0, |p| self.sign(p) - self.sign(c.now.controller));
+                    share * change * self.permanent(c)
+                });
+                each.sum()
             }
             Effect::CreateCopy { of, count: n, who, .. } => {
                 let each: f32 = self.cards(of).iter().map(|c| self.permanent(c)).sum();
@@ -1184,6 +1252,26 @@ impl<'a> Eval<'a> {
             }
             Effect::Modify { what, gives, until } => {
                 self.cards(what).into_iter().map(|c| self.modify(c, gives, until)).sum()
+            }
+            Effect::MultiplyPt {
+                what,
+                power,
+                toughness,
+                times,
+                until,
+            } => {
+                let more = self.number(times) - 1;
+                let part = |on: bool, n: i32| Value::N(if on { n * more } else { 0 });
+                let gives = |c: &CardView| {
+                    vec![Modification::AddPt(
+                        part(*power, c.now.pow()),
+                        part(*toughness, c.now.tough()),
+                    )]
+                };
+                self.cards(what)
+                    .into_iter()
+                    .map(|c| self.modify(c, &gives(c), until))
+                    .sum()
             }
             Effect::Sacrifice { any_number: true, .. } => 0.0,
             Effect::Sacrifice {
@@ -1300,7 +1388,10 @@ impl<'a> Eval<'a> {
                 };
                 self.players(who).into_iter().map(bad).sum()
             }
-            Effect::PreventDamage { .. } | Effect::PreventAllCombatDamage => 0.3,
+            Effect::PreventDamage { .. }
+            | Effect::PreventDivided(_)
+            | Effect::PreventAllCombatDamage
+            | Effect::ChangeDamage { .. } => 0.3,
             Effect::ExtraTurn(s) => self.players(s).into_iter().map(|p| 6.0 * self.sign(p)).sum(),
             Effect::SkipTurn(s) => self.players(s).into_iter().map(|p| -6.0 * self.sign(p)).sum(),
             Effect::SkipStep { who, .. } => self.players(who).into_iter().map(|p| -1.5 * self.sign(p)).sum(),

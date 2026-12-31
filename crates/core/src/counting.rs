@@ -109,7 +109,9 @@ impl Game {
         let mut removed = 0;
         for (k, n) in &t.picked {
             // Both or nothing (rule 122.5).
-            if t.to.is_some_and(|to| self.counters_to_add(to, k, *n) == 0) {
+            if t.to
+                .is_some_and(|to| self.counters_to_add(to, k, *n, t.player, false) == 0)
+            {
                 continue;
             }
             self.remove_counters(t.from, k, *n);

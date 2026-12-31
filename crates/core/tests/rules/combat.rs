@@ -555,3 +555,44 @@ fn leaving_combat_ends_what_blocking_gave() {
     t.cast_and_resolve(A, "Steal", &[t.target("Guard")]);
     assert_eq!(t.pt("Guard"), (1, 1));
 }
+
+/// Rules 509.1h, 603.10a: a creature stays blocked when its blocker is gone,
+/// and what died while it attacked or blocked is remembered that way.
+#[test]
+fn what_died_while_fighting() {
+    let lord = with(
+        creature("Lord", 3, 3),
+        json!({"abilities": [
+            trigger(json!({"dies": {"blocks": "this"}}), json!([{"lose_life": {"who": "that_player", "amount": 1}}])),
+            trigger(json!({"dies": {"attacking_player": "each_player"}}), json!([{"gain_life": {"who": "you", "amount": 5}}])),
+            {"static": {"affects": "blocked", "gives": [{"add_pt": [0, 1]}]}},
+            {"static": {"affects": "unblocked", "gives": [{"add_pt": [1, 0]}]}}
+        ]}),
+    );
+    let kill = instant("Kill", &[a_creature()], json!([{"destroy": {"target": 0}}]));
+    let mut t = game(vec![
+        lord,
+        kill,
+        creature("Bear", 2, 2),
+        creature("Guard", 1, 1),
+        creature("Idler", 1, 1),
+    ])
+    .field(A, &["Lord", "Bear"])
+    .field(B, &["Guard", "Idler"])
+    .hand(A, &["Kill", "Kill", "Kill"])
+    .start();
+    t.go_to_attackers();
+    t.attack(&["Lord", "Bear"]);
+    assert_eq!((t.pt("Lord"), t.pt("Bear")), ((3, 3), (2, 2)));
+    t.block(&[("Guard", "Lord")]);
+    assert_eq!((t.pt("Lord"), t.pt("Bear")), ((3, 4), (3, 2)));
+    t.cast_and_resolve(A, "Kill", &[t.target("Idler")]);
+    t.resolve_all();
+    assert_eq!((t.life(A), t.life(B)), (20, 20));
+    t.cast_and_resolve(A, "Kill", &[t.target("Guard")]);
+    t.resolve_all();
+    assert_eq!((t.life(B), t.pt("Lord")), (19, (3, 4)));
+    t.cast_and_resolve(A, "Kill", &[t.target("Bear")]);
+    t.resolve_all();
+    assert_eq!(t.life(A), 25);
+}

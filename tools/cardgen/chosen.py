@@ -6,6 +6,7 @@ import re
 import costs
 import effects as fx
 import itself
+import protect
 import statics
 import words
 from conditions import condition
@@ -57,7 +58,7 @@ def what(t):
 def topics(text):
     """What the text of a card chooses."""
     out = set()
-    for m in re.finditer(r"\bchoose ([a-z ,]+?)(?=[.,]| and |$)|\b(?:becomes?|from) the ([a-z ]+?) of your choice", text.lower()):
+    for m in re.finditer(r"\bchoose ([a-z ,]+?)(?=[.,]| and |$)|\b(?:becomes?|from) the ([a-z ]+?) of (?:your|its controller's) choice", text.lower()):
         if m[2]:
             out.add(TOPIC.get(m[2]))
             continue
@@ -203,13 +204,29 @@ def s_is_chosen(m, c, p):
     return [{"static": {"affects": f, "gives": chosen_mods(m[2].lower(), m[3])}}]
 
 
-OF_CHOICE = re.compile(r"\bfrom the color of your choice\b", re.I)
+OF_CHOICE = re.compile(r"\bfrom the (color|card type) of (your|its controller's) choice\b", re.I)
+OR_CHOICE = re.compile(r"\bprotection from (artifacts|colorless) or from the color of your choice\b", re.I)
 
 
 def sentence(t, c, p, before):
     """ "It gains protection from the color of your choice until end of turn." """
-    if len(OF_CHOICE.findall(t)) == 1:
-        return choices("a color") + fx.sentence(OF_CHOICE.sub("from the chosen color", t), c, p, [])
+    m = OR_CHOICE.search(t)
+    if m:
+        e = fx.sentence(OR_CHOICE.sub("protection from the chosen color", t), c, p, [])
+        old, new = '{"protection": {"chosen": "color"}}', json.dumps({"protection": protect.quality(m[1].lower())})
+        if json.dumps(e).count(old) != 1:
+            fail("choice", t)
+        return [{"may": {"do": json.loads(json.dumps(e).replace(old, new)), "otherwise": choices("a color") + e}}]
+    m = OF_CHOICE.search(t)
+    if m and len(OF_CHOICE.findall(t)) == 1:
+        kind = m[1].lower()
+        e = fx.sentence(OF_CHOICE.sub(f"from the chosen {kind}", t), c, p, [])
+        choose = choices("a " + kind)
+        if m[2].lower() != "your":
+            if len(e) != 1 or set(e[0]) != {"modify"}:
+                fail("choice", t)
+            choose[0]["choose"]["who"] = {"controller_of": e[0]["modify"]["what"]}
+        return choose + e
     return lasting(t, c, p)
 
 

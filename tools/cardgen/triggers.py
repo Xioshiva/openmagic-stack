@@ -536,18 +536,20 @@ def e_sacrifice_this(m):
 
 # ---- Graveyards, counters, targets ----
 
-@rule(r"(one or more|an?) (.*?cards?) (?:is|are) put into (your|a|an opponent's) graveyard from (anywhere|your library|their library|a library)")
+@rule(r"(one or more|an?|another) (.*?cards?) (?:is|are) put into (your|a|an opponent's) graveyard from (anywhere(?: other than the battlefield)?|your library|their library|a library)")
 def e_buried(m):
     side = {"your": [{"owner": "you"}], "a": [], "an opponent's": [{"owner": "opponent"}]}[m[3]]
-    f = all_of([exact_noun(m[2], "graveyard"), {"not": "token"}, *side])
+    f = all_of([exact_noun(("another " if m[1] == "another" else "") + m[2], "graveyard"), {"not": "token"}, *side])
     w = {"what": f, "to": "graveyard"}
+    if "other than" in m[4]:
+        w["what"] = all_of([f, {"not": {"this_turn": {"moves": {"what": "any", "from": "battlefield", "to": "graveyard"}}}}])
     if "library" in m[4]:
         w["from"] = "library"
         if m[4] == "your library" and m[3] != "your" or m[4] == "their library" and m[3] != "an opponent's":
             fail("trigger", m[0])
     if m[1].startswith("one"):
         return event({"moves": w}, {"it": None, "amount": True}, one_or_more=True)
-    return event({"moves": w}, {"it": "that"})
+    return event({"moves": w}, {"it": "that", "they": {"owner_of": "that"} if m[3] != "your" else None})
 
 
 @rule(r"(one or more|an?|another) (.*?cards?) leaves? your graveyard")
@@ -567,11 +569,3 @@ def e_counters(m):
     if not m[1].startswith("one"):
         return event({"gets_counters": w}, about(f), each_counter=True)
     return event({"gets_counters": w}, about(f, amount=True), one_or_more=True)
-
-
-@rule(r"(.+?) becomes the target of a spell or ability(?: (an opponent controls|you control))?")
-def e_target(m):
-    f = subject(m[1])
-    by = {None: "any", "an opponent controls": "opponent", "you control": "you"}[m[2]]
-    # `that` is the spell or ability.
-    return event({"becomes_target": {"what": f, "by": by}}, {"it": f if f in ("this", "host") else None, "aimed": True})

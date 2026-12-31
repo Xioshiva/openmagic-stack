@@ -2,14 +2,17 @@
 //! `crates/core/tests/rules`. Each test names the rule it checks.
 #![cfg(feature = "magic")]
 
+mod aiming;
 mod asking;
 mod asking_more;
+mod changes;
 mod commander;
 mod copying;
 mod drawing;
 mod drawing_more;
 mod elsewhere;
 mod given;
+mod having;
 mod hidden;
 mod hidden_more;
 mod jailer;
@@ -22,6 +25,7 @@ mod real;
 mod results;
 mod rooms;
 mod searching;
+mod sums;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]
 mod table;

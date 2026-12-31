@@ -45,11 +45,18 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
     match m {
         SetName(_) | NoManaCost | ThisAbility | Become(_) => Layer::Copy,
         GainControl => Layer::Control,
-        AddType(_) | RemoveType(_) | SetTypes(_) | AddSubtype(_) | SetCreatureTypes(_) | SetLandTypes(_)
-        | EveryCreatureType | AddSupertype(_) | RemoveSupertype(_) => Layer::Type,
+        AddType(_) | RemoveType(_) | SetTypes(_) | AddSubtype(_) | SetCreatureTypes(_) | SetSubtypes(_)
+        | SetLandTypes(_) | EveryCreatureType | AddSupertype(_) | RemoveSupertype(_) => Layer::Type,
         AddColor(_) | SetColors(_) | Chosen(ChosenAs::AddColor | ChosenAs::SetColor) => Layer::Color,
         Chosen(_) => Layer::Type,
-        AddKeyword(_) | RemoveKeyword(_) | AddAbility(_) | LoseAllAbilities => Layer::Ability,
+        AddKeyword(_)
+        | RemoveKeyword(_)
+        | LoseNamed(_)
+        | CantHave(_)
+        | AddAbility(_)
+        | AddAbilitiesOf { .. }
+        | AddKeywordsOf { .. }
+        | LoseAllAbilities => Layer::Ability,
         DefinePt(..) => Layer::PtDefine,
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
@@ -69,15 +76,20 @@ mod about {
     pub const POWER: u8 = 16;
     /// Whether an ability is still there.
     pub const ABILITIES: u8 = 32;
+    /// Which abilities there are, for effects that give the same ones to others.
+    pub const GIVEN: u8 = 64;
 }
 
 fn changes(m: &Modification) -> u8 {
     use Modification::*;
     match m {
-        LoseAllAbilities => about::KEYWORDS | about::ABILITIES,
-        SetLandTypes(_) | Chosen(ChosenAs::SetLandType) => about::TYPES | about::KEYWORDS | about::ABILITIES,
-        AddKeyword(_) | RemoveKeyword(_) => about::KEYWORDS,
-        AddAbility(_) => 0,
+        LoseAllAbilities => about::KEYWORDS | about::ABILITIES | about::GIVEN,
+        SetLandTypes(_) | Chosen(ChosenAs::SetLandType) => {
+            about::TYPES | about::KEYWORDS | about::ABILITIES | about::GIVEN
+        }
+        AddKeyword(_) | RemoveKeyword(_) | LoseNamed(_) | CantHave(_) => about::KEYWORDS | about::GIVEN,
+        AddKeywordsOf { .. } => about::KEYWORDS | about::GIVEN,
+        AddAbility(_) | AddAbilitiesOf { .. } => about::GIVEN,
         _ => match layer_of(m) {
             Layer::Control => about::CONTROL,
             Layer::Type => about::TYPES,
@@ -102,14 +114,15 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::BlockedBy(s)
         | Filter::AttackingPlayer(s)
         | Filter::AttackingNear(s)
-        | Filter::Is(s) => sel_reads(s),
+        | Filter::Is(s)
+        | Filter::AttachedTo(s) => sel_reads(s),
         Filter::SummoningSick => about::TYPES | about::KEYWORDS,
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
             about::POWER | about::TYPES | value_reads(v)
         }
         Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => value_reads(v),
         Filter::All(v) | Filter::AnyOf(v) => v.iter().fold(0, |r, f| r | filter_reads(f)),
-        Filter::Not(f) | Filter::HasAttached(f) => filter_reads(f),
+        Filter::Not(f) | Filter::HasAttached(f) | Filter::Keeps(f) => filter_reads(f),
         // It looks at what was true then, seen by whoever controls the source now.
         Filter::ThisTurn(_) => about::CONTROL,
         Filter::Any
@@ -122,6 +135,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Attacking
         | Filter::Blocking
         | Filter::Unblocked
+        | Filter::Blocked
         | Filter::Owner(_)
         | Filter::Named(_)
         | Filter::HasCounter(_)
@@ -142,6 +156,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::CastFrom(_)
         | Filter::MayBeCast(_)
         | Filter::Paid(_) => 0,
+        Filter::OutsideIdentity => about::COLORS | about::CONTROL,
         Filter::FirstEachTurn(_) => about::CONTROL,
         Filter::TargetsOnly(kind) | Filter::Targets(kind) => kind_reads(kind),
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
@@ -165,7 +180,7 @@ fn quality_reads(q: Quality) -> u8 {
         Quality::Color => about::COLORS,
         Quality::Power | Quality::Toughness => about::POWER,
         Quality::Controller => about::CONTROL,
-        Quality::Name | Quality::ManaValue | Quality::Owner | Quality::Life => 0,
+        Quality::Name | Quality::ManaValue | Quality::Owner | Quality::Life | Quality::Counter => 0,
     }
 }
 
@@ -194,6 +209,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Paid
         | Sel::Host
         | Sel::Giver
+        | Sel::Aimed
         | Sel::ChosenPlayer
         | Sel::Picked
         | Sel::These(_)
@@ -252,6 +268,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::PlayerCounters { .. }
         | Value::SnowSpent
         | Value::StartingLife
+        | Value::IdentityColors
         | Value::CastThisGame(_)
         | Value::AttackPower
         | Value::SpentOf { on: None, .. } => 0,
@@ -350,6 +367,8 @@ struct Outcome {
     takes: Vec<bool>,
     you: PlayerId,
     numbers: Vec<[i32; 2]>,
+    /// What it gives because something else has it.
+    copied: Vec<Modification>,
 }
 
 /// What has already been applied in this layer.
@@ -611,6 +630,11 @@ impl Work<'_> {
             if gives_subtypes(m) {
                 out |= about::TYPES;
             }
+            match m {
+                Modification::AddAbilitiesOf { of, .. } => out |= about::GIVEN | sel_reads(of),
+                Modification::AddKeywordsOf { of, .. } => out |= about::KEYWORDS | sel_reads(of),
+                _ => {}
+            }
         }
         match &c.source {
             Source::Static(s) => {
@@ -697,6 +721,17 @@ impl Work<'_> {
             objects,
             takes,
             you: pov.you,
+            copied: here
+                .clone()
+                .filter(|g| {
+                    matches!(
+                        g,
+                        Modification::AddAbilitiesOf { .. } | Modification::AddKeywordsOf { .. }
+                    )
+                })
+                .flat_map(|g| look.settled_choice(g, pov))
+                .map(|g| g.into_owned())
+                .collect(),
             numbers: here
                 .map(|g| numbers(g).map(|v| v.map_or(0, |v| look.simple_value(v, pov))))
                 .collect(),
@@ -813,7 +848,10 @@ impl Work<'_> {
 
 fn gives_subtypes(m: &Modification) -> bool {
     use Modification::*;
-    matches!(m, AddSubtype(_) | SetCreatureTypes(_) | EveryCreatureType)
+    matches!(
+        m,
+        AddSubtype(_) | SetCreatureTypes(_) | SetSubtypes(_) | EveryCreatureType
+    )
 }
 
 /// Card types come first, because subtypes need them (rule 205.3d).
@@ -842,13 +880,21 @@ fn counter_time(o: &Object, kind: &str) -> u64 {
     o.counter_times.get(kind).copied().unwrap_or(o.timestamp)
 }
 
+impl Modification {
+    /// Whether it can give or take away a keyword.
+    pub(crate) fn touches_keywords(&self) -> bool {
+        changes(self) & about::KEYWORDS != 0
+    }
+}
+
 impl Characteristics {
     /// Carries out one modification, with its numbers worked out.
     pub(crate) fn modify(&mut self, m: &Modification, you: PlayerId, [p, t]: [Option<i32>; 2]) {
         use Modification::*;
         match m {
             _ if !self.takes(m) => {}
-            ThisAbility | Become(_) | Chosen(_) => {}
+            // `settled_choice` has made something else of them.
+            ThisAbility | Become(_) | Chosen(_) | AddAbilitiesOf { .. } | AddKeywordsOf { .. } => {}
             // It needs to know what says so: see `take_duty`.
             Combat(_) => {}
             SetName(name) => self.name = name.clone(),
@@ -873,6 +919,11 @@ impl Characteristics {
                 self.every_creature_type = false;
                 self.subtypes.extend(all.iter().cloned());
             }
+            SetSubtypes(all) => {
+                let kinds: Vec<CardType> = all.iter().map(|s| subtype_of(s)).collect();
+                self.subtypes.retain(|s| !kinds.contains(&subtype_of(s)));
+                self.subtypes.extend(all.iter().cloned());
+            }
             SetLandTypes(all) => {
                 // Rule 305.7: it loses what its text says, not what effects gave.
                 self.subtypes.retain(|s| subtype_of(s) != CardType::Land);
@@ -892,17 +943,18 @@ impl Characteristics {
                 self.colors.insert(*x);
             }
             SetColors(x) => self.colors = x.iter().copied().collect(),
+            AddKeyword(k) if self.cant_have.contains(k.name()) => {}
             AddKeyword(k) => {
                 self.keywords.push(k.clone());
                 self.abilities.extend(keyword_abilities(k));
             }
-            RemoveKeyword(k) => {
-                self.keywords.retain(|x| x != k);
-                for a in keyword_abilities(k) {
-                    for (i, _) in &mut self.given {
-                        *i -= self.abilities[..*i].iter().filter(|x| **x == a).count();
-                    }
-                    self.abilities.retain(|x| **x != *a);
+            RemoveKeyword(k) => self.lose_keyword(k),
+            LoseNamed(name) | CantHave(name) => {
+                if matches!(m, CantHave(_)) {
+                    self.cant_have.insert(name.clone());
+                }
+                while let Some(k) = self.keywords.iter().find(|k| k.name() == name).cloned() {
+                    self.lose_keyword(&k);
                 }
             }
             AddAbility(a) => self.abilities.push(a.clone()),
@@ -935,6 +987,18 @@ impl Characteristics {
         }
     }
 
+    fn lose_keyword(&mut self, k: &Keyword) {
+        // Rule 702.11g: "hexproof from" something goes as well.
+        let also = |x: &Keyword| *k == Keyword::Hexproof && matches!(x, Keyword::HexproofFrom(_));
+        self.keywords.retain(|x| x != k && !also(x));
+        for a in keyword_abilities(k) {
+            for (i, _) in &mut self.given {
+                *i -= self.abilities[..*i].iter().filter(|x| **x == a).count();
+            }
+            self.abilities.retain(|x| **x != *a);
+        }
+    }
+
     fn take_duty(&mut self, rule: &CombatRule, you: PlayerId, source: ObjectId) {
         // A player can goad a creature only once (rule 701.15d).
         let again = |d: &CombatDuty| d.rule == CombatRule::Goaded && d.you == you;
@@ -949,6 +1013,7 @@ impl Characteristics {
     fn takes(&self, m: &Modification) -> bool {
         match m {
             Modification::AddSubtype(s) => fits(&self.types, subtype_of(s)),
+            Modification::SetSubtypes(all) => all.iter().all(|s| fits(&self.types, subtype_of(s))),
             Modification::SetCreatureTypes(_) | Modification::EveryCreatureType => {
                 fits(&self.types, CardType::Creature)
             }

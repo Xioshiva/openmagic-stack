@@ -122,6 +122,16 @@ impl Look<'_> {
             Quality::Toughness => number(c.toughness),
             Quality::ManaValue => number(Some(self.mana_value(id) as i32)),
             Quality::Life => BTreeSet::new(),
+            Quality::Counter => self
+                .object(id)
+                .map(|o| {
+                    o.counters
+                        .iter()
+                        .filter(|(_, n)| **n > 0)
+                        .map(|(k, _)| k.clone())
+                        .collect()
+                })
+                .unwrap_or_default(),
         }
     }
 

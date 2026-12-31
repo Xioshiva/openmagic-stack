@@ -48,6 +48,7 @@ impl Game {
         let mut fallen = vec![];
         let mut cancel: Vec<(ObjectId, u32)> = vec![];
         let mut legends: BTreeMap<(PlayerId, String), Vec<ObjectId>> = BTreeMap::new();
+        let mut roles: BTreeMap<(PlayerId, ObjectId), Vec<(u64, ObjectId)>> = BTreeMap::new();
         for &id in &self.battlefield {
             let (o, c) = (&self.objects[&id], &self.cache[&id]);
             let sturdy = c.has(&Keyword::Indestructible);
@@ -88,6 +89,9 @@ impl Game {
                         gone.push(id);
                         continue;
                     }
+                    if c.subtypes.contains("Role") {
+                        roles.entry((c.controller, host)).or_default().push((o.timestamp, id));
+                    }
                 }
                 Some(host) => {
                     let ok = !c.is_creature()
@@ -109,6 +113,12 @@ impl Game {
             if legend && !self.ignores_legend_rule(c.controller, id) {
                 legends.entry((c.controller, c.name.clone())).or_default().push(id);
             }
+        }
+        // Only the newest Role of a player stays on a permanent (rule 704.5y).
+        for mut ids in roles.into_values() {
+            ids.sort();
+            ids.pop();
+            gone.extend(ids.into_iter().map(|(_, id)| id));
         }
         // Everything happens at once, so which legends stay is asked first.
         let over = self.living().len() <= losers.len() + 1;

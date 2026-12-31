@@ -54,7 +54,7 @@ def c_in_hand(m, c):
     return none(r) if m[1] else r
 
 
-NOT = re.compile(r"if you (?:don't|didn't) (put (?:it|that card|the card|the revealed card) onto the battlefield|cast (?:it|that card|the spell))(?: this way)?, (.+)", re.I)
+NOT = re.compile(r"if you (?:don't|didn't) (put (?:it|that card|the card|the revealed card) (?:onto the battlefield|into your hand)|cast (?:it|that card|the spell))(?: this way)?, (.+)", re.I)
 
 
 @fx.SENTENCES.append
@@ -63,11 +63,11 @@ def left(t, c, p, before):
     m = NOT.fullmatch(t)
     if not m or not before:
         return None
-    key = "cast" if m[1].lower().startswith("cast") else LAND
+    key = "cast" if m[1].lower().startswith("cast") else LAND if "battlefield" in m[1] else "return_to_hand"
     found = [d[key] for e in before for d in fx.walk(e) if key in d]
     if len(found) != 1:
         fail("condition", t)
-    s = found[0]["what"]
+    s = found[0] if key == "return_to_hand" else found[0]["what"]
     if isinstance(s, dict) and "target" in s:
         zone = c.targets[s["target"]]["what"].get("card", {}).get("zone") or fail("condition", t)
     elif s in ("last", "picked") and c.pool and "each_" not in str(c.pool["who"]):
@@ -114,3 +114,18 @@ def c_player_hit(m, c):
         fail("condition", m[0])
     c.they = {"except": ["damaged", {"each": "any"}]}
     return at_least({"count_sel": c.they}, 1)
+
+
+@fx.FINISH.append
+def came_back(effects):
+    """ "Return ~ to the battlefield. It loses all abilities": that is what came
+    back and not what died before."""
+    out, back = [], False
+    for e in effects:
+        name, v = next(iter(e.items())) if isinstance(e, dict) else (e, None)
+        key = {"modify": "what", "put_counters": "on"}.get(name)
+        if back and key and v[key] == "this":
+            e = {name: {**v, key: "last"}}
+        back = name == "put_onto_battlefield" and v.get("what") == "this" or back and bool(key)
+        out.append(e)
+    return out

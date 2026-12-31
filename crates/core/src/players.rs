@@ -56,8 +56,25 @@ impl<'a> Look<'a> {
     pub(crate) fn can_target_player(&self, p: PlayerId, source: ObjectId, by: PlayerId) -> bool {
         !self.g.player(p).lost
             && !self.has_rule(p, &PlayerRule::Shroud)
-            && (p == by || !self.has_rule(p, &PlayerRule::Hexproof))
+            && (p == by
+                || !self.has_rule(p, &PlayerRule::Hexproof) && !self.player_hexproof_from(p, source)
+                || self.has_rule(by, &PlayerRule::IgnoresHexproofOfOpponents))
             && !self.player_protected(p, source)
+    }
+
+    /// Whether this player can target the permanent as though it didn't have hexproof.
+    pub(crate) fn ignores_hexproof(&self, p: PlayerId, id: ObjectId) -> bool {
+        self.rules_of(p).any(|r| match &r.rule {
+            PlayerRule::IgnoresHexproof(f) => self.matches(id, f, r.pov()),
+            _ => false,
+        })
+    }
+
+    fn player_hexproof_from(&self, p: PlayerId, source: ObjectId) -> bool {
+        self.rules_of(p).any(|r| match &r.rule {
+            PlayerRule::HexproofFrom(f) => self.matches(source, f, r.pov()),
+            _ => false,
+        })
     }
 
     pub(crate) fn player_protected(&self, p: PlayerId, source: ObjectId) -> bool {
@@ -300,9 +317,10 @@ impl Game {
         })
     }
 
-    pub(crate) fn cannot_be_prevented(&self, source: ObjectId) -> bool {
+    pub(crate) fn cannot_be_prevented(&self, source: ObjectId, combat: bool) -> bool {
         self.rules.iter().any(|r| match &r.rule {
             PlayerRule::CantPreventDamage(from) => self.look().matches(source, from, r.pov()),
+            PlayerRule::CantPreventCombatDamage(from) => combat && self.look().matches(source, from, r.pov()),
             _ => false,
         })
     }
@@ -380,6 +398,8 @@ impl Look<'_> {
         let v = |v: &Value| Value::N(self.value(v, ctx));
         match r {
             PlayerRule::Protection(x) => PlayerRule::Protection(f(x)),
+            PlayerRule::HexproofFrom(x) => PlayerRule::HexproofFrom(f(x)),
+            PlayerRule::IgnoresHexproof(x) => PlayerRule::IgnoresHexproof(f(x)),
             PlayerRule::MaxHandSize(x) => PlayerRule::MaxHandSize(v(x)),
             PlayerRule::ChangeHandSize(x) => PlayerRule::ChangeHandSize(v(x)),
             PlayerRule::CantCast { what, from, limit } => PlayerRule::CantCast {
@@ -399,7 +419,9 @@ impl Look<'_> {
                 planeswalkers: *planeswalkers,
             },
             PlayerRule::NoLegendRule(x) => PlayerRule::NoLegendRule(f(x)),
+            PlayerRule::ExiledInsteadOfGraveyard(x) => PlayerRule::ExiledInsteadOfGraveyard(f(x)),
             PlayerRule::CantPreventDamage(x) => PlayerRule::CantPreventDamage(f(x)),
+            PlayerRule::CantPreventCombatDamage(x) => PlayerRule::CantPreventCombatDamage(f(x)),
             PlayerRule::MayLookAt(x) => PlayerRule::MayLookAt(f(x)),
             PlayerRule::MayPlay(m) => PlayerRule::MayPlay(Arc::new(MayPlay {
                 what: f(&m.what),

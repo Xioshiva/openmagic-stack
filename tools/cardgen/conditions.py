@@ -31,7 +31,7 @@ def both(*x):
 
 
 def plus(v, n):
-    return v + n if isinstance(v, int) else {"plus": [v, n]}
+    return v if n == 0 else v + n if isinstance(v, int) else {"plus": [v, n]}
 
 
 def compare(v, op, n):
@@ -284,7 +284,7 @@ def c_attacking(m, c):
     return compare({"count": all_of([exact_noun(m[2], c=c), "attacking"])}, *quantity(m["q"]))
 
 
-@rule(r"(?:there(?: is|'s| are) )?" + QUANTITY + r"(.*?cards?)(?: is| are)? (?:total )?in (your|a|all|that player's|an opponent's) graveyards?")
+@rule(r"(?:there(?: is|'s| are) )?" + QUANTITY + r"(.*?cards?(?: with [a-z ]+?)?)(?: is| are)? (?:total )?in (your|a|all|that player's|an opponent's) graveyards?")
 def c_in_graveyard(m, c):
     f = exact_noun(m[2], "graveyard", c=c)
     if m[3] in ("a", "an opponent's") and quantity(m["q"]) != (">=", 1):
@@ -439,8 +439,8 @@ def c_early_turn(m, c):
 @rule(r"it(?:'s| is) your main phase|it isn't (your) main phase|you cast (?:~|it|this spell) during your main phase")
 def c_main_phase(m, c):
     r = {"all": ["your_turn", MAIN]}
-    if "cast" in m[0] and not c.spell:
-        return as_cast(r, c)
+    if "cast" in m[0]:
+        return as_cast(r, c)  # a copy was never cast
     return none(r) if m[1] else r
 
 
@@ -639,11 +639,17 @@ def c_exiled_with(m, c):
     return compare({"count_sel": {"cards_in": {"zone": "exile", "who": "each_player", "filter": f}}}, *quantity((m[1] or "one or more").strip()))
 
 
-@rule(r"(an?) (card exiled with ~|creature card in your graveyard|creature you control) (?:has|is) (.+)")
+@rule(r"(an?) (card exiled with (?:~|it)|creature card in your graveyard|creature you control|exiled creature card with an? \w+ counter on it) (?:has|is) (.+)")
 def c_one_of_them(m, c):
+    if m[2].endswith("exiled with it") and c.it != "this":
+        fail("unclear", m[0])
     kw = re.fullmatch(KW_OR_NAME, m[3])
     f = with_keyword(m[3]) if kw else quality(m[3], c)
-    if "exiled" in m[2]:
+    q = re.fullmatch(r"exiled creature card with an? (\w+) counter on it", m[2])
+    if q:
+        f = all_of([{"type": "creature"}, {"has_counter": counter_kind(q[1], m[0])}, f])
+        s = {"cards_in": {"zone": "exile", "who": "each_player", "filter": f}}
+    elif "exiled" in m[2]:
         s = {"cards_in": {"zone": "exile", "who": "each_player", "filter": all_of([f, "exiled_with_this"])}}
     elif "graveyard" in m[2]:
         s = {"cards_in": {"zone": "graveyard", "who": "you", "filter": all_of([{"type": "creature"}, f])}}

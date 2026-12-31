@@ -379,6 +379,8 @@ pub(crate) enum Gives {
     Mana {
         ability: usize,
         mana: ManaPool,
+        /// The part of it that is not from the object itself.
+        others: ManaPool,
         snow: bool,
         /// What is sacrificed, tapped... for it, apart from the object itself.
         with: Option<ObjectId>,
@@ -393,9 +395,9 @@ impl Offer {
         match &self.gives {
             Gives::Help(_, Some(c)) => vec![1 << (HELP + *c as u32)],
             Gives::Help(..) => vec![OTHER_HELP],
-            Gives::Mana { mana, snow, .. } => {
-                let each = ManaType::ALL.into_iter().zip(mana.0);
-                each.flat_map(|(t, n)| (0..n).map(move |_| mana_kind(t, *snow)))
+            Gives::Mana { mana, others, snow, .. } => {
+                let each = ManaType::ALL.into_iter().zip(mana.0.into_iter().zip(others.0));
+                each.flat_map(|(t, (n, others))| (0..n).map(move |i| mana_kind(t, *snow && i >= others)))
                     .collect()
             }
         }
@@ -774,6 +776,7 @@ mod tests {
         let mana = |a: &&str| Gives::Mana {
             ability: 0,
             mana: cost(a).as_mana(),
+            others: ManaPool::default(),
             snow: false,
             with: None,
         };

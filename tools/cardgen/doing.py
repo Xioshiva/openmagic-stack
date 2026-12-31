@@ -342,8 +342,10 @@ def villainous(t, c, p, before):
     m = re.fullmatch(r"(?:then )?(.+?) faces a villainous choice \u2014 (.+)", t, re.I)
     if not m:
         return None
-    each = m[1].lower() == "each opponent"
-    who = "that_player" if each else player(m[1], c)
+    who = player(m[1], c)
+    each = who if who == "each_opponent" or isinstance(who, dict) and "players_who" in who else None
+    if each:
+        who = "that_player"  # one after the other
     c.they = who
     why = None
     for q in re.finditer(r", or ", m[2]):
@@ -359,7 +361,7 @@ def villainous(t, c, p, before):
             continue
         c.it = c.moved = c.last = None
         e = {"may": {"who": who, "do": a, "otherwise": b}}
-        return [{"for_each": {"of": "each_opponent", "do": [e]}}] if each else [e]
+        return [{"for_each": {"of": each, "do": [e]}}] if each else [e]
     raise why or Unsupported("choice: " + t)
 
 

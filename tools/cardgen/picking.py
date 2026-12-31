@@ -111,6 +111,20 @@ def p_reveal_some(m, c, p):
     return [pick(hand(who), f, who=who if who != "you" else None, count=n, up_to=bool(m[2]), any_number=bool(m[4]), random=bool(m[6]), reveal=True)]
 
 
+@fx.rule(r"(?:" + PL + r" )?(exiles?|manifests?) (?:(that many)|a number of|) ?cards from the top of (?:their|your) library(?: equal to (.+))?")
+def p_exile_so_many(m, c, p):
+    who = player(m[1] or "you", c)
+    if bool(m[3]) == bool(m[4]) or "each_" in str(who):
+        fail("exile", m[0])
+    n = value(m[3] or m[4], c)
+    if m[2].lower().startswith("manifest"):
+        if who != "you":
+            fail("manifest", m[0])
+        return [{"manifest": {"what": top(who, n)}}]
+    begin(c, who, "exile", "moved")
+    return [{"exile": top(who, n)}]
+
+
 @fx.rule(PL + r" exiles? the top (?:(" + N + r"|x) )?cards? of (?:their|your) library")
 def p_exile_top(m, c, p):
     who = player(m[1], c)
@@ -728,3 +742,15 @@ def tidy(effects):
 
 
 fx.FINISH.append(tidy)
+
+
+@fx.rule(r"sacrifices? any number of (.+?)( you control)?")
+def p_sacrifice_some(m, c, p):
+    """ "Sacrifice any number of lands": you choose among yours."""
+    if c.picks is None or c.picks:
+        fail("choice", m[0])
+    other = re.fullmatch(r"other (.+)", m[1])
+    if chosen("any number of " + ("other " if other else "") + (other[1] if other else m[1]) + " you control", c) is None:
+        fail("sacrifice", m[0])
+    c.it, c.last, c.moved, c.counted = "last", "moved", None, "moved"
+    return [{"sacrifice_objects": "picked"}]

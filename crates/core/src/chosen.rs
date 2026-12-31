@@ -2,7 +2,7 @@
 //! name, a player... (rules 607.2d, 701.5, 608.2d).
 
 use crate::card::*;
-use crate::chars::{Look, Pov};
+use crate::chars::{basic_land_ability, Look, Pov};
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
@@ -257,9 +257,35 @@ impl Look<'_> {
                 Filter::AnyOf(players.into_iter().map(Filter::ControlledByPlayer).collect())
             }
             Filter::Chosen(t) => self.chosen_filter(*t, pov),
+            Filter::Is(s) => {
+                let these = self.simple_objects(s, pov);
+                Filter::Is(Box::new(Sel::These(these.into_iter().map(Target::Object).collect())))
+            }
             Filter::All(v) => Filter::All(all(v)),
             Filter::AnyOf(v) => Filter::AnyOf(all(v)),
             Filter::Not(f) => Filter::Not(Box::new(self.settled_filter(f, pov))),
+            Filter::ControlledBy(s) => {
+                let players = self.simple_players(s, pov);
+                Filter::AnyOf(players.into_iter().map(Filter::ControlledByPlayer).collect())
+            }
+            // "From that spell's colors" is about the colors that it has now.
+            // "From its colors" is about whatever has the protection.
+            Filter::Shares {
+                what: Quality::Color,
+                with,
+                ..
+            } if **with != Sel::This => {
+                let of = self.simple_objects(with, pov);
+                let has = |c: &Color| {
+                    of.iter()
+                        .any(|id| self.chars(*id).is_some_and(|o| o.colors.contains(c)))
+                };
+                Filter::AnyOf(Color::ALL.into_iter().filter(has).map(Filter::Color).collect())
+            }
+            Filter::OutsideIdentity => {
+                Filter::AnyOf(self.outside_identity(pov.you).into_iter().map(Filter::Color).collect())
+            }
+            Filter::Keeps(f) => Filter::Keeps(Box::new(seen_from(f, pov))),
             _ => f.clone(),
         }
     }
@@ -310,13 +336,35 @@ impl Look<'_> {
                 true => vec![],
                 false => vec![SetLandTypes(c.land_types.clone())],
             }),
-            AddKeyword(Keyword::Protection(f)) if chooses(f) => {
+            AddAbilitiesOf { of, only } => {
+                let of = self.simple_objects(of, pov);
+                self.abilities_of(&of, *only)
+                    .into_iter()
+                    .map(|a| Cow::Owned(AddAbility(a)))
+                    .collect()
+            }
+            AddKeywordsOf { of, named } => {
+                let mut all: Vec<Keyword> = vec![];
+                for id in self.simple_objects(of, pov) {
+                    for k in self.chars(id).into_iter().flat_map(|c| &c.keywords) {
+                        if k.name() == named && !all.contains(k) {
+                            all.push(k.clone());
+                        }
+                    }
+                }
+                all.into_iter().map(|k| Cow::Owned(AddKeyword(k))).collect()
+            }
+            AddKeyword(Keyword::Protection(f)) if own_view(f) => {
                 match self.settled_filter(f, pov) {
                     // Nothing was chosen.
                     Filter::AnyOf(v) if v.is_empty() => vec![],
                     f => vec![Cow::Owned(AddKeyword(Keyword::Protection(Box::new(f))))],
                 }
             }
+            AddKeyword(Keyword::HexproofFrom(f)) if own_view(f) => match self.settled_filter(f, pov) {
+                Filter::AnyOf(v) if v.is_empty() => vec![],
+                f => vec![Cow::Owned(AddKeyword(Keyword::HexproofFrom(Box::new(f))))],
+            },
             BlockedOnlyBy(f) if chooses(f) => vec![Cow::Owned(BlockedOnlyBy(self.settled_filter(f, pov)))],
             Combat(CombatRule::MustBeBlocked(f)) if chooses(f) => {
                 vec![Cow::Owned(Combat(CombatRule::MustBeBlocked(
@@ -332,11 +380,72 @@ impl Look<'_> {
     }
 }
 
+impl Look<'_> {
+    /// The abilities of these that would work on the battlefield. Equal ones
+    /// count once, unless they can be used only so often.
+    fn abilities_of(&self, of: &[ObjectId], only: AbilityKind) -> Vec<Arc<Ability>> {
+        let mut all: Vec<Arc<Ability>> = vec![];
+        for id in of {
+            let Some(c) = self.chars(*id) else { continue };
+            // Basic land types bring their ability in every zone (rule 305.6),
+            // but only permanents have it in their list.
+            let there = self.g.objects.get(id).is_some_and(|o| o.zone == Zone::Battlefield);
+            let basic = BASIC_LAND_TYPES
+                .into_iter()
+                .filter(|(t, _)| !there && c.subtypes.contains(*t));
+            let basic = basic.map(|(_, color)| basic_land_ability(color));
+            for a in c.abilities.iter().cloned().chain(basic) {
+                let limited = match &*a {
+                    Ability::Activated(x) if x.from != Zone::Battlefield => continue,
+                    Ability::Triggered(x) if x.from != Zone::Battlefield => continue,
+                    Ability::Activated(x) => x.once_per_turn || x.only_once || x.times_per_turn.is_some(),
+                    _ => true,
+                };
+                if only.is(&a) && (limited || !all.contains(&a)) {
+                    all.push(a);
+                }
+            }
+        }
+        all
+    }
+}
+
 fn depends(on: &SpendOn) -> bool {
     match on {
         SpendOn::Spell(f) | SpendOn::Ability(f) => chooses(f),
         SpendOn::AnythingElse | SpendOn::Unlock | SpendOn::TurnFaceUp => false,
         SpendOn::AnyOf(all) => all.iter().any(depends),
+    }
+}
+
+/// Whether protection from this is about what the effect that gives it sees.
+fn own_view(f: &Filter) -> bool {
+    match f {
+        Filter::Chosen(_) | Filter::Keeps(_) | Filter::ControlledBy(_) | Filter::OutsideIdentity => true,
+        Filter::Shares {
+            what: Quality::Color,
+            with,
+            ..
+        } => **with != Sel::This,
+        Filter::All(v) | Filter::AnyOf(v) => v.iter().any(own_view),
+        Filter::Not(f) => own_view(f),
+        _ => false,
+    }
+}
+
+/// The same filter for somebody else to ask.
+fn seen_from(f: &Filter, pov: Pov) -> Filter {
+    let all = |v: &[Filter]| v.iter().map(|f| seen_from(f, pov)).collect();
+    match f {
+        Filter::This => {
+            let source = pov.source.map(Target::Object);
+            Filter::Is(Box::new(Sel::These(source.into_iter().collect())))
+        }
+        Filter::Controller(Who::You) => Filter::ControlledByPlayer(pov.you),
+        Filter::All(v) => Filter::All(all(v)),
+        Filter::AnyOf(v) => Filter::AnyOf(all(v)),
+        Filter::Not(f) => Filter::Not(Box::new(seen_from(f, pov))),
+        _ => f.clone(),
     }
 }
 

@@ -605,3 +605,84 @@ fn a_bonus_that_depends_on_the_top_card() {
         }
     }
 }
+
+/// Rule 113.11: what a creature can't have it loses, and nothing gives it that.
+#[test]
+fn abilities_it_cannot_have() {
+    let affects = json!({"all": [{"type": "creature"}, {"controller": "opponent"}]});
+    let ban = |name: &str, how: Json| {
+        card(
+            name,
+            json!({"types": ["enchantment"], "abilities": [{"static": {"affects": affects, "gives": [how]}}]}),
+        )
+    };
+    let wings = instant(
+        "Wings",
+        &[a_creature()],
+        json!([
+            {"modify": {"what": {"target": 0}, "gives": [{"add_keyword": "flying"}, {"add_pt": [1, 1]}]}},
+            {"put_counters": {"on": {"target": 0}, "kind": "flying"}}
+        ]),
+    );
+    let ward = json!({"add_keyword": {"ward": {"mana": "{2}"}}});
+    let mut t = game(vec![
+        ban("No flying", json!({"cant_have": "flying"})),
+        ban("Less ward", json!({"lose_named": "ward"})),
+        keywords(creature("Bird", 1, 1), &["flying", "vigilance"]),
+        with(
+            creature("Warden", 1, 1),
+            json!({"keywords": [{"ward": {"mana": "{1}"}}, "haste"]}),
+        ),
+        instant(
+            "Guard",
+            &[a_creature()],
+            json!([{"modify": {"what": {"target": 0}, "gives": [ward]}}]),
+        ),
+        wings,
+        instant(
+            "End",
+            &[json!({"permanent": "any"})],
+            json!([{"destroy": {"target": 0}}]),
+        ),
+    ])
+    .field(A, &["No flying", "Less ward"])
+    .field(B, &["Bird", "Warden"])
+    .hand(A, &["Wings", "Guard", "End"])
+    .start();
+    let has = |t: &Table, name: &str, what: &str| t.now(name).has_named(what);
+    assert!(!has(&t, "Bird", "flying") && has(&t, "Bird", "vigilance"));
+    assert!(!has(&t, "Warden", "ward") && has(&t, "Warden", "haste"));
+    t.cast_and_resolve(A, "Wings", &[t.target("Bird")]);
+    assert!(!has(&t, "Bird", "flying"));
+    assert_eq!(t.pt("Bird"), (2, 2));
+    // Losing an ability is only true for what it had before (rule 613.7).
+    t.cast_and_resolve(A, "Guard", &[t.target("Warden")]);
+    assert!(has(&t, "Warden", "ward"));
+    t.cast_and_resolve(A, "End", &[t.target("No flying")]);
+    assert!(has(&t, "Bird", "flying"));
+}
+
+/// Rule 701.10: each creature gets as much power as it has, and less if that is less than 0.
+#[test]
+fn double_power() {
+    let double = |name: &str, more: Json| {
+        let mut e = json!({"what": {"each": {"type": "creature"}}, "power": true});
+        e.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        instant(name, &[], json!([{"multiply_pt": e}]))
+    };
+    let mut t = game(vec![
+        creature("Bear", 2, 2),
+        creature("Weakling", -1, 3),
+        double("Double", json!({})),
+        double("Triple", json!({"toughness": true, "times": 3})),
+    ])
+    .field(A, &["Bear", "Weakling"])
+    .hand(A, &["Double", "Triple"])
+    .start();
+    t.cast_and_resolve(A, "Double", &[]);
+    assert_eq!((t.pt("Bear"), t.pt("Weakling")), ((4, 2), (-2, 3)));
+    t.cast_and_resolve(A, "Triple", &[]);
+    assert_eq!((t.pt("Bear"), t.pt("Weakling")), ((12, 6), (-6, 9)));
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!((t.pt("Bear"), t.pt("Weakling")), ((2, 2), (-1, 3)));
+}

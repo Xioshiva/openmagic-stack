@@ -26,11 +26,13 @@ use crate::held::Held;
 use crate::history::{looks_back, reaches_out, watches_mana, works_outside, Batch, Limited, Past};
 use crate::layers::defines_power;
 use crate::mana::{AnyMana, Mana, ManaPool};
+use crate::payment::Mixing;
 use crate::payment::{Purpose, Reserved};
 use crate::picking::{Piles, Selecting};
 use crate::players::Ruled;
 use crate::random::{Proliferating, Rolled};
 use crate::rng::Rng;
+use crate::tapped::{watches_taps, Yield};
 use crate::titles::{is_ordinary, Status, Venturing};
 use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
@@ -299,10 +301,13 @@ pub(crate) enum Task {
     },
     ChooseMana {
         ctx: EffectCtx,
-        options: Vec<ManaPool>,
-        times: u32,
+        who: PlayerId,
+        options: Vec<Yield>,
+        /// From a mana ability with {T} in its cost.
+        taps: bool,
         rule: Option<Arc<ManaRule>>,
     },
+    MixMana(Mixing),
     Pick(Pick),
     OneByOne(Box<OneByOne>),
     Drawing(Drawing),
@@ -464,6 +469,12 @@ pub struct Game {
     /// Whether any card triggers when mana abilities are used.
     #[serde(default)]
     pub(crate) watches_mana: bool,
+    /// Whether any card cares about permanents being tapped for mana.
+    #[serde(default)]
+    pub(crate) watches_taps: bool,
+    /// What a mana ability that was just used belongs to, until it adds mana.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) giving: Option<(ObjectId, bool)>,
     /// Whether some trigger works outside the battlefield.
     pub(crate) outside: bool,
     /// Triggers for "one or more" that the current events set off already.
@@ -553,6 +564,8 @@ pub(crate) struct Move {
     /// Counters it enters with, on top of what its abilities say.
     pub counters: Vec<(String, u32)>,
     pub with: Option<(Vec<EntersWith>, ObjectId)>,
+    /// What it is and has from the moment it enters (rule 611.2e).
+    pub gives: Vec<(Vec<Modification>, Duration)>,
     /// What exiles it.
     pub by: Option<ObjectId>,
 }
@@ -576,6 +589,7 @@ impl Move {
             chosen: None,
             counters: vec![],
             with: None,
+            gives: vec![],
             by: None,
         }
     }
@@ -636,6 +650,8 @@ impl Game {
             reaches: db.any_side(&used, reaches_out),
             looks_back: db.any_side(&used, looks_back),
             watches_mana: db.any_side(&used, watches_mana),
+            watches_taps: db.any_side(&used, watches_taps),
+            giving: None,
             outside: db.any_side(&used, works_outside),
             used,
             db,
@@ -792,6 +808,7 @@ impl Game {
         g.this_turn.clear();
         g.looks_back = g.db.any_side(&g.used, looks_back);
         g.watches_mana = g.db.any_side(&g.used, watches_mana);
+        g.watches_taps = g.db.any_side(&g.used, watches_taps);
         g.outside = g.db.any_side(&g.used, works_outside);
         g.pending = None;
         g.agenda.clear();
@@ -1113,10 +1130,12 @@ impl Game {
             Task::May { player, ctx, yes, no } => self.may(player, ctx, yes, no, answer),
             Task::ChooseMana {
                 ctx,
+                who,
                 options,
-                times,
+                taps,
                 rule,
-            } => self.choose_mana(ctx, options, times, rule, answer),
+            } => self.choose_mana(ctx, who, options, taps, rule, answer),
+            Task::MixMana(m) => self.mix_mana(m, answer),
             Task::Pick(p) => self.pick(p, answer),
             Task::OneByOne(all) => self.do_next(all),
             Task::Drawing(d) => self.go_on_drawing(d, answer),
@@ -1163,7 +1182,7 @@ impl Game {
                 self.floating.retain(|f| !over(&f.until, f.controller, f.since));
                 self.permissions.retain(|x| !over(&x.until, x.player, x.since));
                 self.delayed.retain(|d| !over(&d.until, d.waiting.controller, d.since));
-                self.shields.clear();
+                self.shields.retain(|s| !over(&s.until, s.ctx.controller, s.since));
                 self.prevent_combat_damage = false;
                 self.dirty = true;
             }
@@ -1286,6 +1305,8 @@ impl Game {
             .retain(|x| objects.contains_key(&x.object) && !(x.until == Duration::YourNextTurn && x.player == p));
         self.delayed
             .retain(|d| !(d.until == Duration::YourNextTurn && d.waiting.controller == p));
+        self.shields
+            .retain(|s| !(s.until == Duration::YourNextTurn && s.ctx.controller == p));
         self.events.push(Event::TurnBegan {
             player: p,
             turn: self.turn,
@@ -1395,6 +1416,7 @@ impl Game {
             self.floating.retain(|f| f.until != Duration::EndOfCombat);
             self.permissions.retain(|x| x.until != Duration::EndOfCombat);
             self.delayed.retain(|d| d.until != Duration::EndOfCombat);
+            self.shields.retain(|s| s.until != Duration::EndOfCombat);
             self.dirty = true;
         }
         self.agenda.push(Task::BeginStep(next));
@@ -1659,6 +1681,11 @@ impl Game {
                 until => (!self.lasts(until, f.source, f.controller), f.objects.clone()),
             })
             .collect();
+        if !self.shields.is_empty() {
+            let mut shields = std::mem::take(&mut self.shields);
+            shields.retain(|s| self.lasts(&s.until, s.ctx.source, s.ctx.controller));
+            self.shields = shields;
+        }
         let mut n = 0;
         self.permissions.retain(|_| {
             n += 1;
@@ -1859,13 +1886,17 @@ impl Game {
         self.begin_batch();
         let mut out = vec![];
         let mut entered: Vec<ObjectId> = vec![];
+        let mut given = vec![];
         let mut opened = vec![];
         let mut moved: Vec<Event> = vec![];
         let mut plan = moves;
         let mut to_shuffle: BTreeSet<PlayerId> = BTreeSet::new();
+        let mut also = vec![];
         for m in &mut plan {
-            if before.contains_key(&m.id) && self.exiled_instead(m.id, m.to) {
-                m.to = Zone::Exile;
+            let exiled = before.contains_key(&m.id).then(|| self.exiled_instead(m.id, m.to));
+            if let Some((by, more)) = exiled.flatten() {
+                (m.to, m.by) = (Zone::Exile, m.by.or(by));
+                also.extend(more);
             }
             let gone = m.to != Zone::Battlefield && self.objects.get(&m.id).is_some_and(|o| o.cast.exile_after);
             if gone && self.objects[&m.id].zone == Zone::Stack {
@@ -1890,6 +1921,7 @@ impl Game {
                 list.retain(|i| *i != m.id);
             }
             if old.zone == Zone::Battlefield {
+                self.remember_fight(m.id);
                 self.remove_from_combat(m.id);
                 self.let_go(m.id);
             }
@@ -1939,6 +1971,8 @@ impl Game {
                     o.tapped = m.tapped;
                     o.attached_to = m.attach;
                     o.chosen = m.chosen;
+                    let you = o.controller;
+                    given.extend(m.gives.into_iter().map(|g| (id, you, g)));
                     self.enters_with(id, &entered, &m.counters, m.with.as_ref());
                     entered.push(id);
                     opened.extend(self.note_doors(id).map(|d| (id, d)));
@@ -1976,6 +2010,9 @@ impl Game {
             out.push(new);
         }
         self.dirty = true;
+        for (id, controller, (gives, until)) in given {
+            self.modify(vec![id], None, gives, until, &EffectCtx::new(id, controller));
+        }
         self.refresh();
         self.bless();
         for ev in moved {
@@ -2000,6 +2037,7 @@ impl Game {
             }
         }
         to_shuffle.into_iter().for_each(|p| self.shuffle(p));
+        self.agenda.extend(also.into_iter().rev());
         out
     }
 
@@ -2061,9 +2099,11 @@ impl Game {
             _ => None,
         });
         let copied = with.iter().flat_map(|(how, _)| how);
+        let mut stays_untapped = false;
         for how in own.chain(&base.enters).chain(copied) {
             let EntersWith {
                 tapped,
+                untapped,
                 counters,
                 prepared,
                 condition,
@@ -2079,12 +2119,17 @@ impl Game {
             if *tapped {
                 self.objects.get_mut(&id).unwrap().tapped = true;
             }
+            stays_untapped |= *untapped;
             if *prepared {
                 self.prepare(id);
             }
             for (k, n) in list {
                 self.add_counters(id, &k, n, you);
             }
+        }
+        if stays_untapped {
+            // Its controller may put the effects in this order (rule 616.1).
+            self.objects.get_mut(&id).unwrap().tapped = false;
         }
     }
 
@@ -2107,26 +2152,40 @@ impl Game {
         floating.chain(standing.flatten())
     }
 
-    /// Whether a permanent that would go to this zone is exiled instead.
-    fn exiled_instead(&self, id: ObjectId, to: Zone) -> bool {
+    /// Whether a permanent that would go to this zone is exiled instead, by
+    /// what, and what else that does.
+    fn exiled_instead(&self, id: ObjectId, to: Zone) -> Option<(Option<ObjectId>, Option<Task>)> {
         let rule = |r| self.cache[&id].restricted(r);
-        if to != Zone::Battlefield && rule(Restriction::ExiledInsteadOfLeaving) {
-            return true;
-        }
-        if to != Zone::Graveyard {
-            return false;
-        }
-        if self.has_counter(id, counters::FINALITY) || rule(Restriction::ExiledInsteadOfDying) {
-            return true;
+        let gone = to == Zone::Graveyard;
+        if to != Zone::Battlefield && rule(Restriction::ExiledInsteadOfLeaving)
+            || gone && (self.has_counter(id, counters::FINALITY) || rule(Restriction::ExiledInsteadOfDying))
+        {
+            return Some((None, None));
         }
         let look = self.look();
-        look.chars(id).is_some_and(|c| c.is_creature())
-            && self.acting().any(|(src, c)| {
-                c.abilities.iter().any(|a| match &**a {
-                    Ability::ExileInsteadOfDying(f) => look.matches(id, f, Pov::new(c.controller, src)),
-                    _ => false,
-                })
+        if !gone || !look.chars(id).is_some_and(|c| c.is_creature()) {
+            return None;
+        }
+        self.acting().find_map(|(src, c)| {
+            c.abilities.iter().find_map(|a| {
+                let fits = |f| look.matches(id, f, Pov::new(c.controller, src));
+                match &**a {
+                    Ability::ExileInsteadOfDying(f) if fits(f) => Some((Some(src), None)),
+                    Ability::InsteadOfDying { what, effects } if fits(what) => {
+                        let ctx = EffectCtx {
+                            that: Some(id),
+                            did: true,
+                            follow: true,
+                            ability: Some(a.clone()),
+                            ..EffectCtx::new(src, c.controller)
+                        };
+                        let queue = effects.clone().into();
+                        Some((Some(src), Some(Task::Effects { ctx, queue })))
+                    }
+                    _ => None,
+                }
             })
+        })
     }
 
     /// Where something goes that would be put into a graveyard from anywhere.
@@ -2155,7 +2214,12 @@ impl Game {
             all.flat_map(|(src, c)| c.abilities.iter().map(move |a| (a, Pov::new(c.controller, src))))
                 .find_map(|(a, pov)| to(a, false, pov))
         };
-        own.or_else(others).unwrap_or(Zone::Graveyard)
+        let ruled = || {
+            let exiled =
+                |r: &Ruled| matches!(&r.rule, PlayerRule::ExiledInsteadOfGraveyard(f) if look.matches(id, f, r.pov()));
+            look.rules_of(o.owner).any(exiled).then_some(Zone::Exile)
+        };
+        own.or_else(others).or_else(ruled).unwrap_or(Zone::Graveyard)
     }
 
     /// The permanents that untap in the untap step of `p`.
@@ -2200,22 +2264,24 @@ impl Game {
 
     /// `by` puts counters on something as an effect, which others can change (rule 614).
     pub(crate) fn add_counters(&mut self, id: ObjectId, kind: &str, count: u32, by: PlayerId) {
-        self.put_counters(id, kind, self.counters_to_add(id, kind, count), by);
+        self.put_counters(id, kind, self.counters_to_add(id, kind, count, by, false), by);
     }
 
     /// How many it gets if it would get so many.
-    pub(crate) fn counters_to_add(&self, id: ObjectId, kind: &str, count: u32) -> u32 {
+    pub(crate) fn counters_to_add(&self, id: ObjectId, kind: &str, count: u32, by: PlayerId, cost: bool) -> u32 {
         if self.objects.get(&id).is_some_and(|o| o.zone == Zone::Exile) {
             return count;
         }
         let look = self.look();
         self.changed_amount(count, kind != counters::MINUS_ONE, |a, pov| match a {
-            Ability::ChangeCounters {
-                on,
-                kind: only,
-                times,
-                plus,
-            } if only.as_ref().is_none_or(|k| k == kind) && look.matches(id, on, pov) => Some((*times, *plus)),
+            Ability::ChangeCounters { on, kind: only, change }
+                if only.as_ref().is_none_or(|k| k == kind)
+                    && change.by.is_none_or(|w| w.is(by, pov.you))
+                    && !(cost && change.not_costs)
+                    && look.matches(id, on, pov) =>
+            {
+                Some(change.clone())
+            }
             _ => None,
         })
     }
@@ -2226,21 +2292,28 @@ impl Game {
         &self,
         n: u32,
         more: bool,
-        change: impl Fn(&Ability, Pov) -> Option<(u32, u32)>,
+        change: impl Fn(&Ability, Pov) -> Option<AmountChange>,
     ) -> u32 {
-        let (mut times, mut plus) = (1u32, 0u32);
+        let (mut times, mut plus, mut halves) = (1u32, 0i32, 0u32);
         for (id, c) in self.acting() {
             let pov = Pov::new(c.controller, id);
-            for (t, p) in c.abilities.iter().filter_map(|a| change(a, pov)) {
-                times = times.saturating_mul(t);
-                plus = plus.saturating_add(p);
+            let changes = c.abilities.iter().filter_map(|a| change(a, pov));
+            let counts = |a: &AmountChange| {
+                let ctx = EffectCtx::new(id, c.controller);
+                a.condition.as_ref().is_none_or(|c| self.look().condition(c, &ctx))
+            };
+            for a in changes.filter(counts) {
+                times = times.saturating_mul(a.times);
+                plus = plus.saturating_add(a.plus);
+                halves += u32::from(a.half);
             }
         }
-        match (n, more) {
+        let n = match (n, more == (plus > 0)) {
             (0, _) => 0,
-            (_, true) => n.saturating_add(plus).saturating_mul(times),
-            (_, false) => n.saturating_mul(times).saturating_add(plus),
-        }
+            (_, true) => n.saturating_add_signed(plus).saturating_mul(times),
+            (_, false) => n.saturating_mul(times).saturating_add_signed(plus),
+        };
+        n >> halves.min(31)
     }
 
     pub(crate) fn put_counters(&mut self, id: ObjectId, kind: &str, count: u32, by: PlayerId) {
@@ -2343,10 +2416,14 @@ impl Game {
     /// Gives back how much it was in the end.
     pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) -> u32 {
         let n = self.changed_amount(n, true, |a, pov| match a {
-            Ability::ChangeLifeGain { who, times, plus } if who.is(p, pov.you) => Some((*times, *plus)),
+            Ability::ChangeLifeGain { who, change, .. } if who.is(p, pov.you) => Some(change.clone()),
             _ => None,
         });
         if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantGainLife) {
+            return 0;
+        }
+        if let Some(task) = self.instead_of_life(p, n) {
+            self.agenda.push(task);
             return 0;
         }
         self.players[p.0 as usize].life += n as i32;
@@ -2355,10 +2432,44 @@ impl Game {
         n
     }
 
+    /// What happens instead when a player would gain life. The first effect that
+    /// says so replaces it, and there is nothing left for the others.
+    fn instead_of_life(&self, p: PlayerId, n: u32) -> Option<Task> {
+        self.acting().find_map(|(id, c)| {
+            let ctx = EffectCtx {
+                amount: n as i32,
+                that_player: Some(p),
+                ..EffectCtx::new(id, c.controller)
+            };
+            c.abilities.iter().find_map(|a| match &**a {
+                Ability::ChangeLifeGain { who, change, instead }
+                    if !instead.is_empty()
+                        && who.is(p, c.controller)
+                        && change.condition.as_ref().is_none_or(|c| self.look().condition(c, &ctx)) =>
+                {
+                    Some(Task::Effects {
+                        ctx: ctx.clone(),
+                        queue: instead.clone().into(),
+                    })
+                }
+                _ => None,
+            })
+        })
+    }
+
+    /// How much life a player loses who would lose this much.
+    pub(crate) fn life_to_lose(&self, p: PlayerId, n: u32) -> u32 {
+        self.changed_amount(n, false, |a, pov| match a {
+            Ability::ChangeLifeLoss { who, change } if who.is(p, pov.you) => Some(change.clone()),
+            _ => None,
+        })
+    }
+
     pub(crate) fn lose_life(&mut self, p: PlayerId, n: u32) -> u32 {
         if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantLoseLife) {
             return 0;
         }
+        let n = self.life_to_lose(p, n);
         self.players[p.0 as usize].life -= n as i32;
         self.dirty = true;
         self.emit(Event::LifeLost { player: p, amount: n });

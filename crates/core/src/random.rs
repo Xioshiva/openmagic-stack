@@ -182,7 +182,8 @@ impl Player {
 }
 
 impl Game {
-    pub(crate) fn give_counters(&mut self, player: PlayerId, kind: &str, count: u32) {
+    /// `by` is who puts them there.
+    pub(crate) fn give_counters(&mut self, player: PlayerId, kind: &str, count: u32, by: PlayerId) {
         if self.player(player).lost || self.has_rule(player, &PlayerRule::CantGetCounters) {
             return;
         }
@@ -191,9 +192,13 @@ impl Game {
             Ability::ChangePlayerCounters {
                 who,
                 kind: only,
-                times,
-                plus,
-            } if only.as_ref().is_none_or(|k| k == kind) && who.is(player, pov.you) => Some((*times, *plus)),
+                change,
+            } if only.as_ref().is_none_or(|k| k == kind)
+                && change.by.is_none_or(|w| w.is(by, pov.you))
+                && who.is(player, pov.you) =>
+            {
+                Some(change.clone())
+            }
             _ => None,
         });
         if count == 0 {
@@ -281,7 +286,7 @@ impl Game {
             match t {
                 Target::Player(q) => {
                     let kinds: Vec<String> = self.player(*q).counters.keys().cloned().collect();
-                    kinds.iter().for_each(|k| self.give_counters(*q, k, 1));
+                    kinds.iter().for_each(|k| self.give_counters(*q, k, 1, p.player));
                 }
                 Target::Object(id) => {
                     let Some(o) = self.objects.get(id) else { continue };

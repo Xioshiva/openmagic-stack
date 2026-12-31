@@ -6,16 +6,20 @@ use crate::cast::{CastInfo, Offer};
 use crate::chars::*;
 use crate::chosen::Chosen;
 use crate::copies::{Change, Copied, Retarget};
+use crate::costs::counters_on;
 use crate::damage::DamageSpec;
 use crate::decision::*;
 use crate::drawing::Applied;
 use crate::elsewhere::own_cost;
+use crate::entering::Arrival;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::history::about_the_past;
 use crate::mana::{ManaFrom, ManaPool};
 use crate::pay::Paying;
+use crate::payment::{combinations, Mixing};
+use crate::tapped::Yield;
 use crate::titles::Venturing;
 use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
@@ -41,6 +45,9 @@ pub struct EffectCtx {
     /// Object and player that the trigger is about.
     pub that: Option<ObjectId>,
     pub that_player: Option<PlayerId>,
+    /// What became the target of `that`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aimed: Option<ObjectId>,
     /// Who or what an amount or a condition is about at the moment.
     #[serde(skip)]
     pub whom: Option<Target>,
@@ -103,6 +110,9 @@ pub struct EffectCtx {
     /// Who did what the latest `may` or `pay` offered.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agreed: Vec<PlayerId>,
+    /// The types of mana that something was tapped for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub produced: Vec<ManaType>,
 }
 
 impl EffectCtx {
@@ -118,6 +128,7 @@ impl EffectCtx {
             paid: vec![],
             that: None,
             that_player: None,
+            aimed: None,
             whom: None,
             amount: 0,
             ability: None,
@@ -141,6 +152,7 @@ impl EffectCtx {
             instead_of: None,
             searched: vec![],
             agreed: vec![],
+            produced: vec![],
         }
     }
     /// For what one of the players that `who` names does. Unless that is "you",
@@ -178,13 +190,18 @@ impl EffectCtx {
     }
 }
 
-/// Prevents the next `amount` damage to `to`.
+/// An effect that prevents or changes damage for a while.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shield {
-    /// Where the shield came from.
-    pub source: ObjectId,
-    pub to: Target,
-    pub amount: u32,
+    pub ctx: EffectCtx,
+    pub how: Box<DamageChange>,
+    pub until: Duration,
+    /// The turn in which it began.
+    pub since: u32,
+    /// Only the next time.
+    pub next: bool,
+    /// How much it still prevents.
+    pub left: Option<u32>,
 }
 
 /// What the players before have picked already, and whether another one is next.
@@ -295,6 +312,38 @@ impl Look<'_> {
         })
     }
 
+    /// Whether protection keeps this from being attached to `host`, or from
+    /// staying there.
+    pub(crate) fn repels(&self, host: ObjectId, what: ObjectId) -> bool {
+        let there = self.object(what).is_some_and(|o| o.attached_to == Some(host));
+        self.map.get(&host).is_some_and(|c| {
+            let pov = Pov::new(c.controller, host);
+            c.keywords.iter().any(|k| match k {
+                Keyword::Protection(f) => self.matches(what, f, pov) && !(there && self.stays(what, f, pov)),
+                _ => false,
+            })
+        })
+    }
+
+    /// "This effect doesn't remove Auras."
+    fn stays(&self, what: ObjectId, f: &Filter, pov: Pov) -> bool {
+        match f {
+            Filter::Keeps(f) => self.matches(what, f, pov),
+            Filter::All(v) => v.iter().any(|f| self.stays(what, f, pov)),
+            _ => false,
+        }
+    }
+
+    /// Whether `object` has hexproof from `source`, which an opponent controls.
+    pub(crate) fn hexproof_from(&self, object: ObjectId, source: ObjectId) -> bool {
+        self.map.get(&object).is_some_and(|c| {
+            c.keywords.iter().any(|k| match k {
+                Keyword::HexproofFrom(f) => self.matches(source, f, Pov::new(c.controller, object)),
+                _ => false,
+            })
+        })
+    }
+
     /// The same players, for a question about them. If that is about what they
     /// did, those who left the game count, too (rule 800.4i).
     fn players_ever(&self, who: &Sel, is: &Condition, ctx: &EffectCtx) -> Vec<PlayerId> {
@@ -330,6 +379,7 @@ impl Look<'_> {
             }
             Sel::Paid => ctx.paid.iter().map(|o| Target::Object(*o)).collect(),
             Sel::Giver => obj(ctx.giver),
+            Sel::Aimed => obj(ctx.aimed),
             Sel::Host => obj(self.object(ctx.source).and_then(|o| o.attached_to)),
             Sel::Each(f) => self
                 .map
@@ -494,7 +544,10 @@ impl Look<'_> {
                 .objects(on, ctx)
                 .into_iter()
                 .filter_map(|o| self.object(o))
-                .map(|o| o.counters.get(kind).copied().unwrap_or(0) as i32)
+                .map(|o| match kind {
+                    Some(kind) => counters_on(o, kind) as i32,
+                    None => o.counters.values().sum::<u32>() as i32,
+                })
                 .sum(),
             Value::Happened(t) => self.happened(t, ctx.pov()).count() as i32,
             Value::ObjectsOf(t) => {
@@ -527,6 +580,7 @@ impl Look<'_> {
                 all.filter(named).count() as i32
             }
             Value::StartingLife => self.g.config.starting_life,
+            Value::IdentityColors => self.identity(ctx.controller).len() as i32,
             Value::UnlockedDoors(f) => {
                 let there = self.map.keys().filter(|id| self.matches(**id, f, ctx.pov()));
                 there.map(|id| self.g.doors(*id, true).len() as i32).sum()
@@ -850,7 +904,12 @@ impl Game {
     pub(crate) fn run_effect(&mut self, e: Effect, ctx: EffectCtx) {
         let num = |g: &Game, v: &Value| g.look().value(v, &ctx).max(0) as u32;
         match e {
-            Effect::Damage { amount, to, from } => {
+            Effect::Damage {
+                amount,
+                to,
+                from,
+                for_sure,
+            } => {
                 let source = match &from {
                     None => Some(ctx.source),
                     Some(s) => self.look().objects(s, &ctx).first().copied(),
@@ -863,6 +922,7 @@ impl Game {
                     target,
                     amount,
                     combat: false,
+                    for_sure,
                 });
                 let specs = specs.collect();
                 self.deal_damage(specs);
@@ -879,6 +939,7 @@ impl Game {
                         target,
                         amount,
                         combat: false,
+                        for_sure: false,
                     })
                     .collect();
                 self.deal_damage(specs);
@@ -957,6 +1018,7 @@ impl Game {
                 transformed,
                 counters,
                 attached_to,
+                gives,
                 face_down,
             } => {
                 let mut ids = self.live(&what, &ctx);
@@ -968,13 +1030,23 @@ impl Game {
                     ids.retain(|id| self.db.card(self.objects[id].card).layout == Layout::Transform);
                 }
                 let who = yours.then_some(ctx.controller);
+                let gives = (!gives.is_empty()).then(|| (self.settled(gives, &ctx), Duration::Forever));
+                let how = Arrival {
+                    tapped,
+                    gives: gives.into_iter().collect(),
+                    ..Arrival::new(ctx.source, ctx.controller)
+                };
                 if let Some(to) = attached_to {
                     let host = self.on_battlefield(&to, &ctx).first().copied();
-                    return self.put_attached(ids, who, host, tapped);
+                    return self.put_attached(ids, who, host, &how);
                 }
-                let attacks = self.what_it_attacks(&attacking, &ctx);
-                let counters = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
-                self.put_onto_battlefield(ids, who, tapped, counters, transformed.into(), attacks);
+                let how = Arrival {
+                    attacks: self.what_it_attacks(&attacking, &ctx),
+                    counters: counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect(),
+                    side: transformed.into(),
+                    ..how
+                };
+                self.put_onto_battlefield(ids, who, &how);
             }
             Effect::Transform(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
@@ -1077,19 +1149,55 @@ impl Game {
                     a.instead = instead.or(a.instead);
                 }
             }
-            Effect::AddMana { mana, of, times, rule } => {
-                let times = num(self, &times);
-                let options = self.look().mana_options(&mana, of.as_ref(), &ctx);
-                if options.is_empty() {
-                    return;
+            Effect::AddMana {
+                who,
+                mana,
+                of,
+                times,
+                mixed,
+                rule,
+            } => {
+                let taps = self
+                    .giving
+                    .take()
+                    .filter(|(id, _)| *id == ctx.source)
+                    .map(|(_, taps)| taps);
+                for p in self.look().players(&who, &ctx).into_iter().rev() {
+                    let ctx = ctx.about(&who, p);
+                    let times = num(self, &times);
+                    let mut options = self.look().mana_options(&mana, of.as_ref(), &ctx);
+                    options.retain(|m| m.total() > 0);
+                    if options.is_empty() || times == 0 {
+                        continue;
+                    }
+                    let options = match mixed.then(|| combinations(&options, times)) {
+                        None => options.into_iter().map(|m| m.times(times)).collect(),
+                        Some(Some(all)) => all,
+                        Some(None) => {
+                            self.agenda.push(Task::MixMana(Mixing {
+                                ctx,
+                                who: p,
+                                options,
+                                left: times,
+                                got: ManaPool::default(),
+                                taps,
+                                rule: rule.clone(),
+                            }));
+                            continue;
+                        }
+                    };
+                    let options = match taps {
+                        Some(taps) => self.yields(p, ctx.source, taps, options),
+                        None => options.into_iter().map(Yield::plain).collect(),
+                    };
+                    self.agenda.push(Task::ChooseMana {
+                        ctx,
+                        who: p,
+                        options,
+                        taps: taps == Some(true),
+                        rule: rule.clone(),
+                    });
                 }
-                let task = Task::ChooseMana {
-                    ctx,
-                    options,
-                    times,
-                    rule,
-                };
-                self.agenda.push(task);
             }
             Effect::Counter(s) => {
                 let spells = self.look().objects(&s, &ctx);
@@ -1136,7 +1244,31 @@ impl Game {
                     self.offer_to_pay(player, &cost, paying);
                 }
             }
-            Effect::CreateToken { .. } | Effect::CreateCopy { .. } => {
+            Effect::GiveControl { what, to, until } => {
+                let who = to.map(|s| self.look().players(&s, &ctx));
+                let mut each: std::collections::BTreeMap<PlayerId, Vec<ObjectId>> = Default::default();
+                let mut changed = vec![];
+                for id in self.live(&what, &ctx) {
+                    let new = match &who {
+                        Some(all) => all.first().copied(),
+                        None => self.objects.get(&id).map(|o| o.owner),
+                    };
+                    let (Some(p), Some(old)) = (new, self.cache.get(&id)) else {
+                        continue;
+                    };
+                    changed.extend((old.controller != p).then_some(Target::Object(id)));
+                    each.entry(p).or_default().push(id);
+                }
+                for (controller, ids) in each {
+                    let ctx = EffectCtx {
+                        controller,
+                        ..ctx.clone()
+                    };
+                    self.modify(ids, None, vec![Modification::GainControl], until.clone(), &ctx);
+                }
+                self.set_last(changed);
+            }
+            Effect::CreateToken { .. } | Effect::CreateCopy { .. } | Effect::CreateTogether(_) => {
                 let orders = self.token_order(&e, &ctx);
                 self.create_tokens(vec![(orders.unwrap_or_default(), ctx)], vec![]);
             }
@@ -1297,12 +1429,12 @@ impl Game {
             }
             Effect::Poison { who, count } => {
                 for (p, n) in self.amounts(&who, &count, &ctx) {
-                    self.give_counters(p, counters::POISON, n);
+                    self.give_counters(p, counters::POISON, n, ctx.controller);
                 }
             }
             Effect::GetCounters { who, kind, count } => {
                 for (p, n) in self.amounts(&who, &count, &ctx) {
-                    self.give_counters(p, &kind, n);
+                    self.give_counters(p, &kind, n, ctx.controller);
                 }
             }
             Effect::LoseCounters { who, kind, count } => {
@@ -1514,6 +1646,25 @@ impl Game {
                     }
                 }
             }
+            Effect::MultiplyPt {
+                what,
+                power,
+                toughness,
+                times,
+                until,
+            } => {
+                let more = self.look().value(&times, &ctx) - 1;
+                let objects = self.live(&what, &ctx);
+                // All of them at once: what each has now (rule 701.10c).
+                let now = objects
+                    .into_iter()
+                    .filter_map(|id| self.cache.get(&id).map(|c| (id, c.pow(), c.tough())));
+                for (id, p, t) in now.collect::<Vec<_>>() {
+                    let part = |on: bool, n: i32| Value::N(if on { n.saturating_mul(more) } else { 0 });
+                    let gives = vec![Modification::AddPt(part(power, p), part(toughness, t))];
+                    self.modify(vec![id], None, gives, until.clone(), &ctx);
+                }
+            }
             Effect::Sacrifice {
                 who,
                 what,
@@ -1609,6 +1760,7 @@ impl Game {
                     target: Target::Object(t),
                     amount: self.cache[&s].pow().max(0) as u32,
                     combat: false,
+                    for_sure: false,
                 };
                 let specs = vec![hit(a, b), hit(b, a)];
                 self.deal_damage(specs);
@@ -1704,7 +1856,9 @@ impl Game {
                 });
                 let each: Vec<_> = all.into_iter().map(about).collect();
                 // Tokens for all of them are created at the same time.
-                if let [first @ (Effect::CreateToken { .. } | Effect::CreateCopy { .. }), then @ ..] = &effects[..] {
+                if let [first @ (Effect::CreateToken { .. } | Effect::CreateCopy { .. } | Effect::CreateTogether(_)), then @ ..] =
+                    &effects[..]
+                {
                     let group = |ctx: EffectCtx| (self.token_order(first, &ctx).unwrap_or_default(), ctx);
                     let groups = each.into_iter().map(group).collect();
                     return self.create_tokens(groups, then.to_vec());
@@ -1728,11 +1882,31 @@ impl Game {
             }
             Effect::PreventDamage { to, amount } => {
                 let amount = num(self, &amount);
-                for to in self.look().select(&to, &ctx) {
+                let to = self.look().select(&to, &ctx);
+                self.prevent_next(to.into_iter().map(|t| (t, amount)).collect(), &ctx);
+            }
+            Effect::PreventDivided(i) => {
+                let legal = ctx.targets.get(i).cloned().unwrap_or_default();
+                let mut shares = ctx.divided.get(i).cloned().unwrap_or_default();
+                shares.retain(|(t, _)| legal.contains(t));
+                self.prevent_next(shares, &ctx);
+            }
+            Effect::ChangeDamage {
+                how,
+                until,
+                next,
+                amount,
+            } => {
+                if self.lasts(&until, ctx.source, ctx.controller) {
+                    let left = amount.map(|v| num(self, &v));
+                    let how = Box::new(self.look().settled_damage(*how, &ctx));
                     self.shields.push(Shield {
-                        source: ctx.source,
-                        to,
-                        amount,
+                        ctx,
+                        how,
+                        until,
+                        since: self.turn,
+                        next,
+                        left,
                     });
                 }
             }
@@ -2154,7 +2328,7 @@ impl Game {
         aura != to
             && self.cache.contains_key(&to)
             && look.matches(to, f, Pov::new(controller, aura))
-            && !self.protected(to, aura)
+            && !look.repels(to, aura)
     }
 
     /// Whether `object` has protection from `source`.
@@ -2249,7 +2423,7 @@ impl Game {
             true => CardType::Land, // Rule 301.6.
             false => CardType::Creature,
         };
-        self.cache.get(&host).is_some_and(|h| h.is(kind)) && !self.protected(host, what)
+        self.cache.get(&host).is_some_and(|h| h.is(kind)) && !self.look().repels(host, what)
     }
 
     /// Returns the card where it is now.
@@ -2336,37 +2510,60 @@ impl Game {
         self.go_on_with(ctx, player, if answer == Choice::Yes { yes } else { no });
     }
 
+    /// Too many combinations to list, so its player chooses one mana after the other.
+    pub(crate) fn mix_mana(&mut self, mut m: Mixing, answer: Option<Choice>) {
+        if let Some(Choice::Mana(one)) = answer {
+            m.got.add(&one);
+            m.left -= 1;
+        }
+        if m.left > 0 {
+            let choices = m.options.iter().copied().map(Choice::Mana).collect();
+            self.ask(m.who, DecisionKind::ChooseMana, choices, Task::MixMana(m));
+            return;
+        }
+        let options = match m.taps {
+            Some(taps) => self.yields(m.who, m.ctx.source, taps, vec![m.got]),
+            None => vec![Yield::plain(m.got)],
+        };
+        self.agenda.push(Task::ChooseMana {
+            ctx: m.ctx,
+            who: m.who,
+            options,
+            taps: m.taps == Some(true),
+            rule: m.rule,
+        });
+    }
+
     pub(crate) fn choose_mana(
         &mut self,
         ctx: EffectCtx,
-        options: Vec<ManaPool>,
-        times: u32,
+        who: PlayerId,
+        mut options: Vec<Yield>,
+        taps: bool,
         rule: Option<Arc<ManaRule>>,
         answer: Option<Choice>,
     ) {
-        if times == 0 {
-            return;
-        }
-        let mana = match answer {
-            Some(Choice::Mana(m)) => m,
-            _ if options.len() == 1 => options[0],
+        let at = match answer {
+            Some(Choice::Mana(m)) => options.iter().position(|y| y.mana == m).unwrap_or(0),
+            _ if options.len() == 1 => 0,
             _ => {
-                let choices = options.iter().map(|m| Choice::Mana(*m)).collect();
-                let player = ctx.controller;
+                let choices = options.iter().map(|y| Choice::Mana(y.mana)).collect();
                 let task = Task::ChooseMana {
                     ctx,
+                    who,
                     options,
-                    times,
+                    taps,
                     rule,
                 };
-                self.ask(player, DecisionKind::ChooseMana, choices, task);
+                self.ask(who, DecisionKind::ChooseMana, choices, task);
                 return;
             }
         };
         let source = self.look().chars(ctx.source);
         let from = source.map(ManaFrom::of).unwrap_or_default();
         let rule = self.look().settled_mana(&rule, ctx.pov());
-        self.add_mana(ctx.controller, ctx.source, mana.times(times), from, rule);
+        let more = self.add_yield(who, ctx.source, taps, options.swap_remove(at), from, rule);
+        self.agenda.extend(more);
     }
 
     /// The first player in turn order who controls some of these chooses one
@@ -2496,7 +2693,11 @@ impl Game {
                 match to {
                     Zone::Battlefield => {
                         self.agenda.push(Task::Shuffle(p.player));
-                        self.put_onto_battlefield(picked, Some(p.player), tapped, vec![], 0, vec![]);
+                        let how = Arrival {
+                            tapped,
+                            ..Arrival::new(ObjectId(0), p.player)
+                        };
+                        self.put_onto_battlefield(picked, Some(p.player), &how);
                         return;
                     }
                     Zone::Library => {

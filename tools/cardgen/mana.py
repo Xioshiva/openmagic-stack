@@ -5,7 +5,7 @@ import re
 
 import effects as fx
 import statics
-from phrases import MANA, N, check_mana, count, fail, value
+from phrases import MANA, N, check_mana, count, fail, group, known, value
 from words import Unsupported, any_of, exact_noun
 
 COLORS = ["{W}", "{U}", "{B}", "{R}", "{G}"]
@@ -121,6 +121,9 @@ def sentence(t, c, p, before):
         if not n:
             fail("mana", t)
         if n[1] is None:
+            if more == "equal to your devotion to that color":
+                before.pop()
+                return [add(None, of="devotion")]
             q = re.fullmatch(r"equal to (.+)", more)
             v = value(q[1], c) if q else fail("mana", t)
         elif more:
@@ -136,8 +139,10 @@ def sentence(t, c, p, before):
 fx.SENTENCES.append(sentence)
 
 
-def add(mana, times=1, of=None):
+def add(mana, times=1, of=None, mixed=False):
     e = {"mana": mana} if mana else {}
+    if mixed:
+        e["mixed"] = True
     if of:
         e["of"] = of
     if times != 1:
@@ -168,7 +173,9 @@ def r_mana_of(m, c, p):
             what = exact_noun(re.sub(r"^an? ", "", q[2]), c=c)
             of = {"lands_any_type" if q[1] == "type" else "lands": what}
         elif r:
-            of = {"colors_of": {"each": exact_noun(r[1], c=c)}}
+            of = {"colors_of": group(r[1], c)}
+        elif re.fullmatch(r"any of (?:(~|it|that creature|enchanted creature|equipped creature)'s|(the exiled card)'s|(the exiled cards)') colors", low):
+            of = {"colors_of": known(re.sub(r"^any of |'s? colors$", "", low), c)}
     if of is None:
         fail("mana", m[0])
     first = re.findall(MANA, m[1].upper()) if m[1] else []
@@ -177,13 +184,40 @@ def r_mana_of(m, c, p):
     return [add([check_mana(x) for x in first], v, of)]
 
 
-@fx.rule(r"add (" + N + r"|x) mana in any combination of (colors|\{\w\}(?:,? (?:and/or|or|and) \{\w\}|, \{\w\})*)")
+@fx.rule(r"add (" + N + r"|x|that much|twice that much) mana in any combination of (colors|\{\w\}(?:,? (?:and/or|or|and) \{\w\}|, \{\w\})*)")
 def r_combination(m, c, p):
     n = value(m[1], c)
     each = COLORS if m[2].lower() == "colors" else re.findall(r"\{\w\}", m[2].upper())
     if not isinstance(n, int) or n > 5 and len(each) > 2:
-        fail("mana", m[0])
+        return [add(each, n, mixed=True)]
     return [add(["".join(x) for x in itertools.combinations_with_replacement(each, n)])]
+
+
+@fx.rule(r"add (" + N + r"|x|that much|twice that much) (\{[WUBRGC]\})(?: or \1 (\{[WUBRGC]\}))?")
+def r_so_many(m, c, p):
+    """ "six {G}", "X {G} or X {W}" """
+    return [add([x.upper() for x in m.groups()[1:] if x], value(m[1], c))]
+
+
+@fx.rule(r"add (?P<what>(?P<a>\{\w\}) or (?P<b>\{\w\})|one mana of any color) for each (?P<each>.+)")
+def r_for_each(m, c, p):
+    """Each of them can be another one."""
+    return [add(COLORS if not m["a"] else [m["a"].upper(), m["b"].upper()], count(m["each"], c), mixed=True)]
+
+
+@fx.rule(r"add two mana of different colors")
+def r_two_colors(m, c, p):
+    return [add(["".join(x) for x in itertools.combinations(COLORS, 2)])]
+
+
+@fx.rule(r"for each color among (.+), add one mana of that color")
+def r_each_color(m, c, p):
+    return [add(None, of={"each_color_of": group(m[1], c)})]
+
+
+@fx.rule(r"add (\{[^ ]+), then add (\{.+)")
+def r_and_more(m, c, p):
+    return fx.one("add " + m[1], c, p) + fx.one("add " + m[2], c, p)
 
 
 # ---- As though it were something else ----

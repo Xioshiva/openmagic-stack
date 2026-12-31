@@ -6,6 +6,7 @@ import re
 import describe
 import effects as fx
 import phrases
+import protect
 import words
 from conditions import rule as when
 from effects import rule
@@ -234,14 +235,11 @@ def p_safe_spells(m, c):
 
 # ---- What can't happen to them ----
 
-@clause(SUBJECT + r" (?:have|has|gains?) (?P<what>hexproof|shroud|hexproof and shroud|protection from .+)")
+@clause(SUBJECT + r" (?:have|has|gains?) (?P<what>hexproof|shroud|hexproof and shroud|(?:protection|hexproof) from .+)")
 def p_keyword(m, c):
     who, what = who_is(m[1], c), m["what"].lower()
-    if what.startswith("protection"):
-        k = fx.keyword(what)
-        if not isinstance(k, dict) or "protection" not in k:
-            fail("rule for a player", m[0])
-        return who, [{"protection": k["protection"]}], None
+    if " from " in what:
+        return who, protect.read(what, c), None
     return who, what.split(" and "), None
 
 
@@ -283,6 +281,11 @@ def p_draws(m, c):
 @clause(r"damage can't be prevented")
 def p_damage(m, c):
     return "you", [{"cant_prevent_damage": "any"}], None
+
+
+@clause(r"combat damage(?: that would be dealt by (.+?))? can't be prevented")
+def p_combat_damage(m, c):
+    return "you", [{"cant_prevent_combat_damage": exact_noun(m[1].lower(), c=c) if m[1] else "any"}], None
 
 
 @clause(r"damage that would be dealt by (~|.+?) can't be prevented")
@@ -331,13 +334,14 @@ def s_searches_top(m, c, p):
     return [{"rules_for": {"who": "each_opponent", "rules": [{"searches_top": value(m[1], c)}]}}]
 
 
-@static(r"you and (.+? you control) have (hexproof|shroud|protection from .+)")
+@static(r"you(?:,| and) (.+? you control|~) have (hexproof|shroud|(?:protection|hexproof) from .+)")
 def s_you_and(m, c, p):
-    f = exact_noun(m[1].lower(), c=c)
-    return rules_for(read("you have " + m[2], c)) + [{"static": {"affects": f, "gives": fx.gives("have " + m[2], c, p)}}]
+    groups = [("this" if x == "~" else exact_noun(x, c=c)) for x in re.split(r",? and |, ", m[1].lower())]
+    gives = fx.gives("have " + m[2], c, p)
+    return rules_for(read("you have " + m[2], c)) + [{"static": {"affects": f, "gives": gives}} for f in groups]
 
 
-@rule(r"you and (.+? you control) gain (hexproof|shroud|protection from .+?) until end of turn")
+@rule(r"you and (.+? you control) gain (hexproof|shroud|(?:protection|hexproof) from .+?) until end of turn")
 def r_you_and(m, c, p):
     f = {"each": exact_noun(m[1].lower(), c=c)}
     c.it = None
