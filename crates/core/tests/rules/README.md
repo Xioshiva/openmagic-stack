@@ -28,6 +28,8 @@ Some files mix two or more rules on purpose:
 - `secrets.rs`: face-down cards with copies, layers, combat, commanders and other zones
 - `solver.rs`: which spells can be paid for, compared with trying out everything on random boards
 - `pools.rs`: mana that asks other lands or that has rules of its own, with copies, ward and kicker
+- `guarded.rs`: shield, stun and finality counters, exile instead of the graveyard, staying tapped
+- `bans.rs`: rules for players, emblems, cards held in exile and extra phases
 - `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
