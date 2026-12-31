@@ -1,0 +1,242 @@
+//! Positions with one clearly right play, and a check that the bot copes with
+//! any mix of cards.
+
+use rules_bots::*;
+use rules_core::*;
+use std::sync::Arc;
+
+const EXTRA: &str = r#"[
+  {"name": "Split Fire", "cost": "{R}", "types": ["instant"], "spell": {
+    "targets": [{"what": "any_target", "max": 3, "divide": 3}], "effects": [{"damage_divided": 0}]}},
+  {"name": "Mirror", "cost": "{R}", "types": ["creature"], "power": 0, "toughness": 0,
+    "abilities": [{"enters_as_copy": {"type": "creature"}}]},
+  {"name": "Options", "cost": "{R}", "types": ["sorcery"], "spell": {"modes": [
+    {"text": "Lose 3 life.", "effects": [{"lose_life": {"amount": 3}}]},
+    {"text": "Destroy target creature.", "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}]}},
+  {"name": "Shackles", "cost": "{R}", "types": ["enchantment"], "subtypes": ["Aura"], "enchant": {"type": "creature"},
+    "abilities": [{"static": {"affects": "host", "gives": [{"rule": "cant_attack"}, {"rule": "cant_block"}]}}]},
+  {"name": "Wings", "cost": "{R}", "types": ["enchantment"], "subtypes": ["Aura"], "enchant": {"type": "creature"},
+    "abilities": [{"static": {"affects": "host", "gives": [{"add_pt": [1, 1]}, {"add_keyword": "flying"}]}}]},
+  {"name": "Sharpshooter", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1,
+    "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {
+      "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"damage": {"amount": 1, "to": {"target": 0}}}]}}}]},
+  {"name": "Free Pump", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1,
+    "abilities": [{"activated": {"cost": [{"mana": "{0}"}], "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}]}}}]},
+  {"name": "Captain of Fire", "cost": "{R}", "types": ["planeswalker"], "loyalty": 3, "abilities": [
+    {"activated": {"cost": [{"loyalty": 1}], "sorcery_speed": true, "do": {"effects": [{"damage": {"amount": 1, "to": "each_opponent"}}]}}},
+    {"activated": {"cost": [{"loyalty": -2}], "sorcery_speed": true, "do": {
+      "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}}}]},
+  {"name": "Big Kick", "cost": "{R}", "kicker": "{2}", "types": ["sorcery"], "spell": {
+    "targets": [{"what": "any_target"}], "effects": [{"if": {"is": "kicked", "then": [{"damage": {"amount": 4, "to": {"target": 0}}}],
+      "else": [{"damage": {"amount": 1, "to": {"target": 0}}}]}}]}}
+]"#;
+
+fn db() -> Arc<CardDb> {
+    let sources: [&dyn rules_cards::CardSource; 2] = [&rules_cards::StarterSet, &rules_cards::JsonCards(EXTRA)];
+    Arc::new(rules_cards::build_db(&sources).unwrap())
+}
+
+struct Side<'a> {
+    life: i32,
+    hand: &'a [&'a str],
+    battlefield: &'a [&'a str],
+}
+
+fn side<'a>(life: i32, hand: &'a [&'a str], battlefield: &'a [&'a str]) -> Side<'a> {
+    Side {
+        life,
+        hand,
+        battlefield,
+    }
+}
+
+/// Plays the first turn from a position and returns what happened, in words.
+fn first_turn(sides: [Side; 2], mut agents: [Box<dyn Agent>; 2]) -> String {
+    let names = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let seats = sides.map(|s| SeatSetup {
+        life: Some(s.life),
+        hand: names(s.hand),
+        battlefield: names(s.battlefield),
+        library: names(&["Plains"; 10]),
+        ..Default::default()
+    });
+    let mut g = Game::from_position(db(), GameConfig::default(), &seats, 1).unwrap();
+    let mut log = vec![];
+    while let Some(d) = g.decision().cloned().filter(|_| g.turn() == 1) {
+        let i = agents[d.player.0 as usize].choose(&g.view(d.player), &d);
+        let events = g.choose(i).unwrap();
+        log.extend(events.iter().filter_map(|e| g.describe_event(e)));
+    }
+    log.join("\n")
+}
+
+fn bot() -> Box<dyn Agent> {
+    Box::new(RuleBot::new(db()))
+}
+
+/// Attacks with everything and does nothing else.
+struct AllOut;
+impl Agent for AllOut {
+    fn choose(&mut self, _: &PlayerView, d: &Decision) -> usize {
+        let attack = d.options.iter().position(|c| matches!(c, Choice::Attack { .. }));
+        attack.unwrap_or(0)
+    }
+}
+
+/// The bot's first turn against a bot.
+fn turn(me: Side, foe: Side) -> String {
+    first_turn([me, foe], [bot(), bot()])
+}
+
+#[test]
+fn burns_the_opponent_out() {
+    let log = turn(
+        side(20, &["Ember Bolt"], &["Mountain"]),
+        side(2, &[], &["Trampling Boar"]),
+    );
+    assert!(log.contains("Ember Bolt targeting Player 2"), "{log}");
+    assert!(log.contains("Player 1 wins"), "{log}");
+}
+
+#[test]
+fn attacks_when_it_wins_and_not_into_a_wall() {
+    let log = turn(
+        side(20, &[], &["Timber Bear", "Timber Bear"]),
+        side(2, &[], &["Timber Bear"]),
+    );
+    assert!(log.contains("Player 1 wins"), "{log}");
+    let log = turn(side(20, &[], &["Timber Bear"]), side(20, &[], &["Forge Duelist"]));
+    assert!(!log.contains("attacks"), "{log}");
+}
+
+#[test]
+fn keeps_a_blocker_home_when_the_swing_back_is_lethal() {
+    let log = turn(side(2, &[], &["Mist Drake"]), side(20, &[], &["Dawn Recruit"]));
+    assert!(!log.contains("attacks"), "{log}");
+}
+
+#[test]
+fn chump_blocks_only_to_survive() {
+    let fight = |life| {
+        first_turn(
+            [side(20, &[], &["Forge Duelist"]), side(life, &[], &["Grove Mystic"])],
+            [Box::new(AllOut), bot()],
+        )
+    };
+    assert!(fight(3).contains("Grove Mystic blocks"));
+    assert!(!fight(20).contains("blocks"));
+}
+
+#[test]
+fn saves_tricks_for_combat() {
+    let log = turn(
+        side(20, &["Sudden Growth"], &["Forest", "Mist Drake"]),
+        side(20, &[], &[]),
+    );
+    let (attack, trick) = (log.find("attacks"), log.find("casts Sudden Growth"));
+    assert!(attack.is_some() && trick > attack, "{log}");
+    let quiet = turn(
+        side(20, &["Sudden Growth"], &["Forest"]),
+        side(20, &[], &["Timber Bear"]),
+    );
+    assert!(!quiet.contains("casts"), "{quiet}");
+}
+
+#[test]
+fn counters_what_matters() {
+    let log = turn(
+        side(20, &["Trampling Boar"], &["Forest"; 4]),
+        side(20, &["Deny"], &["Island"; 3]),
+    );
+    assert!(log.contains("Trampling Boar is countered"), "{log}");
+}
+
+#[test]
+fn sweeps_only_when_it_gains() {
+    let lands = ["Plains"; 4];
+    let ahead = [&lands[..], &["Banner Captain", "Dawn Recruit"]].concat();
+    let log = turn(
+        side(20, &["Radiant Judgment"], &lands),
+        side(20, &[], &["Timber Bear", "Night Stalker"]),
+    );
+    assert!(log.contains("casts Radiant Judgment"), "{log}");
+    let log = turn(side(20, &["Radiant Judgment"], &ahead), side(20, &[], &["Timber Bear"]));
+    assert!(!log.contains("casts Radiant Judgment"), "{log}");
+}
+
+#[test]
+fn understands_cards_it_has_never_seen() {
+    let foe = || side(20, &[], &["Venomous Asp", "Forge Duelist"]);
+    let cast = |card: &str| turn(side(20, &[card], &["Mountain"; 3]), foe());
+    let expect = |card: &str, what: &str| {
+        let log = cast(card);
+        assert!(log.contains(what), "{what}?\n{log}");
+    };
+    expect("Split Fire", "Split Fire deals 1 to Venomous Asp");
+    expect("Split Fire", "Split Fire deals 2 to Forge Duelist");
+    expect("Options", "targeting Forge Duelist");
+    expect("Sharpshooter", "Sharpshooter deals 1 to Venomous Asp");
+    expect("Big Kick", "Big Kick deals 4 to Forge Duelist");
+    expect("Shackles", "Shackles targeting Forge Duelist");
+    expect("Captain of Fire", "Forge Duelist goes to Graveyard");
+    let log = turn(side(20, &["Wings"], &["Mountain", "Timber Bear"]), foe());
+    assert!(log.contains("Wings targeting Timber Bear"), "{log}");
+    assert!(log.contains("Timber Bear attacks"), "{log}");
+}
+
+#[test]
+fn free_abilities_do_not_go_on_forever() {
+    let log = turn(side(20, &[], &["Free Pump"]), side(20, &[], &[]));
+    assert_eq!(log.matches("uses Free Pump").count(), 5, "{log}");
+}
+
+/// Every answer has to be a listed option and every game has to end, with
+/// decks picked at random from all cards.
+#[test]
+fn plays_any_cards_to_the_end() {
+    let db = db();
+    // A random player can keep using a free ability for ages, so leave that out.
+    let cards: Vec<&Arc<CardDef>> = db
+        .iter()
+        .map(|c| c.1)
+        .filter(|c| !c.token && c.name != "Free Pump")
+        .collect();
+    let basics = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    let mut beaten = 0;
+    for seed in 0..60 {
+        let mut rng = Rng::new(seed);
+        let mut deck = || {
+            let mut d: Vec<(String, u32)> = basics.iter().map(|b| (b.to_string(), 4)).collect();
+            d.extend((0..30).map(|_| (cards[rng.below(cards.len())].name.clone(), 1)));
+            d
+        };
+        let decks = [deck(), deck()];
+        let mut g = Game::new(db.clone(), GameConfig::default(), &decks, seed).unwrap();
+        let random = seed % 2 == 1;
+        let foe: Box<dyn Agent> = if !random { bot() } else { Box::new(RandomBot::new(seed)) };
+        let result = play(&mut g, &mut [bot(), foe], 20_000, |_, _| {});
+        assert!(result.is_some(), "seed {seed} did not end");
+        beaten += u32::from(random && result == Some(GameResult::Won(PlayerId(0))));
+    }
+    assert!(beaten >= 26, "only {beaten} of 30 random players beaten");
+}
+
+/// Bots written in Rust can sit behind a network, so views must survive JSON.
+#[test]
+fn decides_the_same_from_a_copy_sent_as_json() {
+    let deck = vec![
+        ("Mountain".to_string(), 20),
+        ("Ember Bolt".into(), 10),
+        ("Rushing Raider".into(), 30),
+    ];
+    let mut g = Game::new(db(), GameConfig::default(), &[deck.clone(), deck], 3).unwrap();
+    let (mut here, mut there) = (bot(), bot());
+    for _ in 0..200 {
+        let Some(d) = g.decision().cloned() else { break };
+        let view = g.view(d.player);
+        let copy: PlayerView = serde_json::from_str(&serde_json::to_string(&view).unwrap()).unwrap();
+        let i = here.choose(&view, &d);
+        assert_eq!(i, there.choose(&copy, copy.decision.as_ref().unwrap()));
+        g.choose(i).unwrap();
+    }
+}

@@ -48,7 +48,9 @@ dependencies = [
 name = "rules-bots"
 version = "0.1.0"
 dependencies = [
+ "rules-cards",
  "rules-core",
+ "serde_json",
 ]
 
 [[package]]
@@ -67,6 +69,8 @@ dependencies = [
  "rules-bots",
  "rules-cards",
  "rules-core",
+ "rules-formats",
+ "serde",
  "serde_json",
 ]
 
