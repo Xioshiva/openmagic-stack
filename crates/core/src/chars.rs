@@ -598,6 +598,14 @@ impl<'a> Look<'a> {
                 c.is(CardType::Land) && BASIC_LAND_TYPES.iter().any(basic)
                     || c.abilities.iter().any(|a| matches!(**a, Ability::Activated(_)))
             }
+            Filter::HasTapAbility => {
+                let basic = |t: &(&str, Color)| c.subtypes.contains(t.0);
+                let taps = |a: &Activated| a.cost.contains(&Cost::Tap);
+                c.is(CardType::Land) && BASIC_LAND_TYPES.iter().any(basic)
+                    || c.abilities
+                        .iter()
+                        .any(|a| matches!(&**a, Ability::Activated(a) if taps(a)))
+            }
             Filter::HasManaAbility => {
                 let basic = |t: &(&str, Color)| c.subtypes.contains(t.0);
                 c.is(CardType::Land) && BASIC_LAND_TYPES.iter().any(basic)

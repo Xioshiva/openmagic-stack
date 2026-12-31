@@ -58,6 +58,15 @@ impl Component {
 }
 
 impl Object {
+    /// How many real cards it is, without tokens and copies of cards: more
+    /// than one if it is a melded or merged permanent.
+    pub fn cards(&self) -> usize {
+        let cards = |c: &Component| if c.token { 0 } else { c.melded.len().max(1) };
+        match self.made_of.is_empty() {
+            true => (!self.token).into(),
+            false => self.made_of.iter().map(cards).sum(),
+        }
+    }
     /// Everything that it is made of, from the top to the bottom.
     pub(crate) fn components(&self) -> Vec<Component> {
         if !self.made_of.is_empty() {

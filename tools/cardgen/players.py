@@ -154,7 +154,7 @@ def at_time(t):
     fail("rule for a player", t)
 
 
-FROM = r"(?: from (?P<from>graveyards or libraries|graveyards and libraries|graveyards|libraries|exile|their graveyards|anywhere other than (?:their|your) hands?|your hand))?"
+FROM = r"(?: from (?P<from>graveyards or libraries|graveyards or exile|graveyards and libraries|graveyards|libraries|exile|their graveyards|anywhere other than (?:their|your) hands?|your hand))?"
 
 
 def places(t):
@@ -183,6 +183,9 @@ def p_cant_cast(m, c):
     return who_is(m[1], c), [{"cant_cast": e}], at_time(m["time"])
 
 
+@clause(r"(?P<what>.+?) cards in (?P<from>(?:graveyards|libraries|exile)(?: (?:and|or) (?:graveyards|libraries|exile))?) can't enter the battlefield")
+def p_cant_enter(m, c):
+    return "each_player", [{"cant_enter": {"what": exact_noun(m["what"] + " cards", "cards", c=c), "from": places(m["from"])}}], None
 @clause(r"spells and abilities your opponents control can't cause you to (discard cards)?(?: or )?(sacrifice permanents)?")
 def p_spared(m, c):
     return "you", [{"cant_be_made_to": ["discard"] * bool(m[1]) + ["sacrifice"] * bool(m[2])}], None
@@ -329,7 +332,7 @@ def p_skip(m, c):
 # ---- As abilities and as effects ----
 
 # Other lines that begin with "creatures" or "you" have rules of their own.
-HINT = (r"(?=.*(?:can't (?:cast|be cast|activate|play|gain life|lose life|lose the game|win|search|get counters|draw|attack you|be prevented|change|cause)\b|"
+HINT = (r"(?=.*(?:can't (?:enter the battlefield|cast|be cast|activate|play|gain life|lose life|lose the game|win|search|get counters|draw|attack you|be prevented|change|cause)\b|"
         r"maximum hand size|may play (?:an|any|up|one|two|three)|\"legend rule\"|lose the game for|unspent|skips? (?:your|their)|reduces it to 1|"
         r"spells?\b.* can't be countered|cast .*spells only|(?:you|players?|opponents?) (?:have|has) (?:hexproof|shroud|protection)))")
 
@@ -405,6 +408,10 @@ def r_phases(m, c, p):
     out = [kind.lower()] if kind else ["combat"] * number(many)
     if m[4] or m[7] or m[9]:
         out.append("main")
+    phase = m[1] or m[8]
+    if phase and phase.lower() == "main ":
+        # Elsewhere there is no such phase, and nothing comes after it.
+        return [{"if": {"is": {"during": ["precombat_main", "postcombat_main"]}, "then": [{"extra_phases": out}]}}]
     return [{"extra_phases": out}]
 
 
@@ -472,6 +479,19 @@ def r_set_life(m, c, p):
 @rule(r"(?:you )?exchange life totals with (target player|target opponent|that player)|you and (target player|target opponent|that player) exchange life totals")
 def r_exchange_life(m, c, p):
     return [{"exchange_life": ["you", phrases.player(m[1] or m[2], c)]}]
+
+
+@rule(r"(?:have )?two target players exchange life totals")
+def r_two_exchange_life(m, c, p):
+    one, two = phrases.player("target player", c), phrases.player("target player", c)
+    c.targets[-1]["another"] = True
+    return [{"exchange_life": [one, two]}]
+
+
+@rule(r"exchange (your|target opponent's) life total with ~'s (power|toughness)")
+def r_exchange_life_with(m, c, p):
+    who = who_is(m[1], c)
+    return [{"exchange_life_with": {**({} if who == "you" else {"who": who}), "what": "this", **({"toughness": True} if m[2] == "toughness" else {})}}]
 
 
 # ---- Emblems ----

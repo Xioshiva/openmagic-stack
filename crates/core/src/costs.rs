@@ -82,6 +82,17 @@ pub(crate) fn least_x(costs: &[Cost]) -> u32 {
     costs.contains(&Cost::NonzeroX).into()
 }
 
+impl Look<'_> {
+    /// "X can't be greater than the number of players in the game."
+    pub(crate) fn most_x(&self, costs: &[Cost], ctx: &EffectCtx) -> u32 {
+        let most = costs.iter().filter_map(|c| match c {
+            Cost::XAtMost(v) => Some(self.value(v, ctx).max(0) as u32),
+            _ => None,
+        });
+        most.min().unwrap_or(999)
+    }
+}
+
 /// Whether X stands for a number that is only in the other costs.
 pub(crate) fn uses_x(costs: &[Cost]) -> bool {
     costs.iter().any(|c| {
@@ -581,6 +592,7 @@ impl Game {
             Cost::Named(_)
             | Cost::Waterbend(_)
             | Cost::NonzeroX
+            | Cost::XAtMost(_)
             | Cost::XOf(_)
             | Cost::OnlyChosenColor
             | Cost::ManaXTimes(_)
@@ -745,13 +757,17 @@ impl Game {
                 // They were dealt with before.
                 Cost::ItsMana { .. }
                 | Cost::NonzeroX
+                | Cost::XAtMost(_)
                 | Cost::XOf(_)
                 | Cost::OnlyChosenColor
                 | Cost::ManaXTimes(_)
                 | Cost::LessForIt(_) => {}
             }
         }
-        ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();
+        if !paid.is_empty() {
+            // Otherwise it stays what it was before a payment was offered.
+            ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();
+        }
         ctx.paid = paid;
         ctx.removed = removed;
         self.dirty = true;

@@ -197,6 +197,9 @@ def r_exile(m, c, p):
             fail("exile", m[0])
     if low in ("target player's graveyard", "target opponent's graveyard"):
         return [{"exile": {"cards_in": {"zone": "graveyard", "who": player(low[:-12], c), "filter": "any"}}}]
+    if low == "any number of target players' graveyards":
+        who = c.target({"player": "any"}, 0, 99)
+        return [{"exile": {"cards_in": {"zone": "graveyard", "who": who, "filter": "any"}}}]
     return mover("exile")(m, c, p)
 
 
@@ -546,6 +549,11 @@ def r_counters_equal(m, c, p):
     else:
         s, v = objects(m[2], c), value(m[3], c)
     return [{"put_counters": {"on": s, "kind": counter_kind(m[1], m[0]), "count": v}}]
+
+
+@rule(r"(target player|target opponent) puts (\S+ \S+ counters?) on (each .+?) they control")
+def r_player_puts_counters(m, c, p):
+    return one(f"put {m[2]} on {m[3]} {m[1]} controls", c, p)
 
 
 @rule(r"remove (" + N + r") " + KIND + r" counters? from (~|it|target .+)")
@@ -1246,13 +1254,20 @@ def unless(t, c, p):
         c.it = c.moved = c.last = c.pool = None
         return e
     spell = re.fullmatch(r"counter (.+)", m[1], re.I)
-    before = len(c.acts)
+    before, saved = len(c.acts), c.save()
+    try:
+        known = asked(m[2], c)
+    except Unsupported:
+        known = None
+    c.load(saved)
     main = joined(m[1], c, p)
     low = m[2].lower()
     keep = c.it
     if low in ("its controller", "its owner") and c.it is None:
         fail("unclear", t)
     who = asked(m[2], c)
+    if known and m[2].lower().startswith("that ") and '"last"' in json.dumps(who):
+        who = known  # "Create a token unless that creature's controller pays {3}": not the token.
     if '"that_player"' in json.dumps(main) and who != "that_player":
         if who != "you":
             fail("payment", t)

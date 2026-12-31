@@ -139,7 +139,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Odd(_)
         | Filter::OddAsChosen(_)
         | Filter::BaseToughness(_) => about::POWER | about::TYPES,
-        Filter::HasActivated | Filter::HasManaAbility => {
+        Filter::HasActivated | Filter::HasTapAbility | Filter::HasManaAbility => {
             about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN
         }
         Filter::RepeatsManaSymbol | Filter::ManaCosts(_) => 0,
@@ -241,6 +241,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::That
         | Sel::Those
         | Sel::ThatPlayer
+        | Sel::ThosePlayers
         | Sel::Last
         | Sel::Damaged
         | Sel::Affected

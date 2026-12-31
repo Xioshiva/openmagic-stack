@@ -37,7 +37,6 @@ fn permanents(t: &Table, p: PlayerId) -> usize {
 
 /// Only a spell with the same mana value is countered.
 #[test]
-#[ignore = "card: counters every spell"]
 fn counterbalance() {
     for (top, countered) in [("Hill Giant", false), ("Raging Goblin", true)] {
         let mut t = setup_and(
@@ -110,7 +109,6 @@ fn kindle_the_carnage() {
 /// "Sidar Jabari must be on the battlefield or in the command zone at the moment you attack
 /// and also as the triggered ability tries to resolve" (ruling, rule 603.4).
 #[test]
-#[ignore = "card: the ability goes on without it"]
 fn sidar_jabari() {
     for gone in [false, true] {
         let mut t = duel((&["Sidar Jabari of Zhalfir"], &["Hill Giant"]), (&[], &["Murder"]));
@@ -129,7 +127,6 @@ fn sidar_jabari() {
 
 /// The same for the bonus at the beginning of combat.
 #[test]
-#[ignore = "card: the ability goes on without it"]
 fn arahbo_is_gone() {
     let mut t = duel(
         (&["Arahbo, Roar of the World", "Savannah Lions"], &[]),
@@ -260,7 +257,6 @@ fn cloak_of_confusion() {
 /// Choosing to destroy the artifact is enough, whether or not it was regenerated (rule
 /// 118.12: "regardless of what events actually occurred").
 #[test]
-#[ignore = "card: it still deals combat damage if the artifact was regenerated"]
 fn floral_spuzzem() {
     for regenerates in [false, true] {
         let mut t = duel((&["Floral Spuzzem"], &[]), (&["Ornithopter", "Welding Jar"], &[]));
@@ -313,7 +309,6 @@ fn the_defending_player() {
 
 /// The attacker's controller is asked for the mana, only if its controller is attacked.
 #[test]
-#[ignore = "card: nobody is asked to pay"]
 fn kazuul() {
     for pays in [false, true] {
         let mut t = duel((&["Hill Giant"], &[]), (&["Kazuul, Tyrant of the Cliffs"], &[]));
@@ -368,7 +363,6 @@ fn bloodthirsty_adversary() {
 
 /// It counts itself (ruling).
 #[test]
-#[ignore = "card: doesn't count itself"]
 fn emrakuls_evangel() {
     let field = ["Emrakul's Evangel", "Grizzly Bears", "Hill Giant"];
     let mut t = duel((&field, &[]), (&[], &[]));
@@ -454,7 +448,6 @@ fn amy_rose() {
 
 /// "Other" leaves out the one that says it.
 #[test]
-#[ignore = "card: she can choose herself"]
 fn amy_rose_and_others() {
     let mut t = duel((&["Amy Rose", "Hill Giant", "Leonin Scimitar"], &[]), (&[], &[]));
     t.attack(&["Amy Rose", "Hill Giant"]);
@@ -632,7 +625,6 @@ fn sidar_jabari_in_the_command_zone() {
 
 /// "After you tap creatures or not, the reflexive triggered ability triggers" (ruling).
 #[test]
-#[ignore = "card: does nothing if no creature was tapped"]
 fn teferi_akosa() {
     for tapping in [0, 2] {
         let field = ["Craw Wurm", "Grizzly Bears", "Hill Giant", "Invasion of New Phyrexia"];

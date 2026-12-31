@@ -302,8 +302,12 @@ impl Game {
         self.split_second()
             || self.any_rule(p, |r| match &r.rule {
                 PlayerRule::CantCast { what, from, limit } => {
+                    let ctx = EffectCtx {
+                        that_player: Some(p),
+                        ..EffectCtx::new(r.source, r.you)
+                    };
                     (from.is_empty() || from.contains(&self.objects[&id].zone))
-                        && look.matches(id, what, r.pov())
+                        && look.matches(id, what, ctx.pov())
                         && limit.is_none_or(|n| self.spells_cast(p, what, r.pov()) >= n as usize)
                 }
                 PlayerRule::CastAsSorcery(what) => !self.sorcery_timing(p) && look.matches(id, what, r.pov()),
@@ -353,9 +357,15 @@ impl Game {
             .unwrap_or(player)
     }
 
-    pub(crate) fn spell_is_safe(&self, id: ObjectId, controller: PlayerId) -> bool {
+    /// Whether a rule for its controller says that this can't counter it.
+    pub(crate) fn is_safe_on_stack(&self, id: ObjectId, controller: PlayerId, by: &EffectCtx) -> bool {
+        let look = self.look();
         self.any_rule(controller, |r| match &r.rule {
-            PlayerRule::SpellsCantBeCountered(what) => self.look().matches(id, what, r.pov()),
+            PlayerRule::SpellsCantBeCountered(what) => look.is_spell(id) && look.matches(id, what, r.pov()),
+            PlayerRule::CantBeCountered { what, by: only } => {
+                look.is_kind(what, Target::Object(id), r.pov())
+                    && only.as_ref().is_none_or(|only| look.comes_from(by, only, r.pov()))
+            }
             _ => false,
         })
     }
@@ -450,18 +460,44 @@ impl Game {
         }
     }
 
-    /// Nothing happens if one of them can't make the change (rule 701.12d).
-    pub(crate) fn exchange_life(&mut self, a: PlayerId, b: PlayerId) {
-        let (x, y) = (self.player(a).life, self.player(b).life);
-        let can = |p: PlayerId, from: i32, to: i32| match to.cmp(&from) {
+    /// Whether nothing stops this life total from becoming another one.
+    fn life_can_become(&self, p: PlayerId, to: i32) -> bool {
+        match to.cmp(&self.player(p).life) {
             std::cmp::Ordering::Less => !self.has_rule(p, &PlayerRule::CantLoseLife),
             std::cmp::Ordering::Equal => true,
             std::cmp::Ordering::Greater => !self.has_rule(p, &PlayerRule::CantGainLife),
-        };
-        if a != b && can(a, x, y) && can(b, y, x) {
-            self.set_life(a, y);
-            self.set_life(b, x);
         }
+    }
+
+    /// Nothing happens if one of them can't make the change (rule 701.12d).
+    /// Says who lost life and how much.
+    pub(crate) fn exchange_life(&mut self, a: PlayerId, b: PlayerId) -> Vec<(PlayerId, u32)> {
+        let (x, y) = (self.player(a).life, self.player(b).life);
+        if a == b || !self.life_can_become(a, y) || !self.life_can_become(b, x) {
+            return vec![];
+        }
+        self.set_life(a, y);
+        self.set_life(b, x);
+        let loser = if x > y { (a, x) } else { (b, y) };
+        vec![(loser.0, (loser.1 - self.player(loser.0).life).max(0) as u32)]
+    }
+
+    /// The same with the power or toughness of a creature (rule 701.12g).
+    pub(crate) fn exchange_life_with(&mut self, p: PlayerId, id: ObjectId, toughness: bool, ctx: &EffectCtx) {
+        let Some(c) = self.cache.get(&id).filter(|c| c.is_creature()) else {
+            return;
+        };
+        let (life, now) = (self.player(p).life, if toughness { c.tough() } else { c.pow() });
+        if !self.life_can_become(p, now) {
+            return;
+        }
+        self.set_life(p, now);
+        let life = Some(Value::N(life));
+        let set = match toughness {
+            true => Modification::SetPt(None, life),
+            false => Modification::SetPt(life, None),
+        };
+        self.modify(vec![id], None, vec![set], Duration::Forever, ctx);
     }
 }
 
@@ -491,12 +527,20 @@ impl Look<'_> {
                 except_called,
             } => PlayerRule::CantActivate {
                 what: f(what),
+                called: called.clone(),
                 mana: *mana,
                 cards: *cards,
                 called: called.clone(),
                 except_called: except_called.clone(),
             },
             PlayerRule::SpellsCantBeCountered(x) => PlayerRule::SpellsCantBeCountered(f(x)),
+            PlayerRule::CantBeCountered { what, by } => PlayerRule::CantBeCountered {
+                what: what.clone(),
+                by: by.as_ref().map(|x| Untargetable {
+                    from: f(&x.from),
+                    ..x.clone()
+                }),
+            },
             PlayerRule::CantBeAttacked { by, planeswalkers } => PlayerRule::CantBeAttacked {
                 by: f(by),
                 planeswalkers: *planeswalkers,
@@ -509,6 +553,10 @@ impl Look<'_> {
             PlayerRule::BlockCost(t) => PlayerRule::BlockCost(self.settled_toll(t, ctx)),
             PlayerRule::NoLegendRule(x) => PlayerRule::NoLegendRule(f(x)),
             PlayerRule::ExiledUnlessCast(x) => PlayerRule::ExiledUnlessCast(f(x)),
+            PlayerRule::CantEnter { what, from } => PlayerRule::CantEnter {
+                what: f(what),
+                from: from.clone(),
+            },
             PlayerRule::ExiledInsteadOfGraveyard(x) => PlayerRule::ExiledInsteadOfGraveyard(f(x)),
             PlayerRule::CantTarget(x) => PlayerRule::CantTarget(f(x)),
             PlayerRule::CantPreventDamage(x) => PlayerRule::CantPreventDamage(f(x)),

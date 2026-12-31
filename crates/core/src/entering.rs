@@ -180,7 +180,8 @@ impl Game {
 
     /// Asks what has to be asked, and then puts them onto the battlefield.
     pub(crate) fn enter(&mut self, mut e: Entering) {
-        e.all.retain(|a| self.objects.contains_key(&a.object));
+        e.all
+            .retain(|a| self.objects.contains_key(&a.object) && !self.cant_enter(a.object));
         for i in 0..e.all.len() {
             if e.all[i].asked == Asked::Nothing && self.exiled_unless_cast(&e.all[i]) {
                 (e.all[i].instead, e.all[i].asked) = (Some(Zone::Exile), Asked::Everything);
@@ -232,6 +233,15 @@ impl Game {
         let look = self.look_as(p, id, chars);
         let mut rules = self.look().rules_of(p);
         rules.any(|r| matches!(&r.rule, PlayerRule::ExiledUnlessCast(f) if look.matches(id, f, r.pov())))
+    }
+
+    /// "Creature cards in graveyards and libraries can't enter the battlefield."
+    pub(crate) fn cant_enter(&self, id: ObjectId) -> bool {
+        let (o, look) = (&self.objects[&id], self.look());
+        self.any_rule(o.owner, |r| match &r.rule {
+            PlayerRule::CantEnter { what, from } => from.contains(&o.zone) && look.matches(id, what, r.pov()),
+            _ => false,
+        })
     }
 
     /// The copiable values it will have.

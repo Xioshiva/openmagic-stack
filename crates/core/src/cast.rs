@@ -365,7 +365,8 @@ impl Look<'_> {
         if !ctx.cast.costs_x {
             return Vec::from_iter(works(ctx).then_some(ctx.x));
         }
-        let all = std::iter::once(least).chain(least + 1..=MOST_MANA_VALUE);
+        let most = self.most_x(costs, ctx).min(MOST_MANA_VALUE);
+        let all = std::iter::once(least).chain(least + 1..=most);
         let all = all.filter(|x| (*x == least || x_fits(fits, *x)) && works(&ctx.with_x(*x)));
         let picky = costs.iter().any(picks_by_x);
         all.take(if picky { usize::MAX } else { 1 }).collect()
@@ -379,9 +380,24 @@ impl Look<'_> {
         if b.modes.is_empty() {
             return true;
         }
-        let ok = b.modes.iter().enumerate();
-        let ok = ok.filter(|(i, m)| self.mode_open(b, *i, ctx) && self.targets_possible(&m.targets, ctx));
-        ok.count() as i32 >= self.fewest_modes(b, ctx).max(0)
+        let open = |i: &usize| self.mode_open(b, *i, ctx) && self.targets_possible(&b.modes[*i].targets, ctx);
+        let ok: Vec<usize> = (0..b.modes.len()).filter(open).collect();
+        let fewest = self.fewest_modes(b, ctx).max(0) as usize;
+        let apart = b.modes.iter().flat_map(|m| &m.targets).any(|s| s.apart);
+        ok.len() >= fewest && (!apart || self.fit_together(b, &mut vec![], &ok, fewest, ctx))
+    }
+
+    /// Whether so many of these modes can be chosen together with the others.
+    fn fit_together(&self, b: &Body, with: &mut Vec<usize>, of: &[usize], n: usize, ctx: &EffectCtx) -> bool {
+        with.len() >= n
+            || of.iter().enumerate().any(|(i, m)| {
+                self.goes_with(b, with, *m, ctx) && {
+                    with.push(*m);
+                    let fits = self.fit_together(b, with, &of[i + 1..], n, ctx);
+                    with.pop();
+                    fits
+                }
+            })
     }
 
     /// Whether a mode can still be chosen if each of them is chosen only once.
@@ -393,8 +409,19 @@ impl Look<'_> {
             .any(|(of, m, turn)| *m == mode && **of == *b && (since == Unchosen::Ever || *turn == self.g.turn))
     }
 
+    /// Whether there are targets for a mode next to those of the modes that
+    /// are chosen already, if they have to be different ones.
+    fn goes_with(&self, b: &Body, chosen: &[usize], mode: usize, ctx: &EffectCtx) -> bool {
+        let all = chosen.iter().chain([&mode]).flat_map(|m| &b.modes[*m].targets);
+        let all = Vec::from_iter(all.filter(|s| s.apart).map(TargetSpec::next_to_others));
+        all.len() < 2 || self.targets_possible(&all, ctx)
+    }
+
     /// How many different modes have to be chosen at least.
     pub(crate) fn fewest_modes(&self, b: &Body, ctx: &EffectCtx) -> i32 {
+        if b.or_none {
+            return 0;
+        }
         let n = self.value(b.at_least.as_ref().unwrap_or(&b.choose), ctx);
         if b.repeat {
             n.min(1)
@@ -501,16 +528,20 @@ impl Look<'_> {
 
     /// Whether something says that a spell or ability like this can't target it.
     fn untargetable(&self, c: &Characteristics, ctx: &EffectCtx) -> bool {
+        let mut bans = c.untargetable.iter();
+        bans.any(|b| self.comes_from(ctx, &b.rule, Pov::new(b.you, b.source)))
+    }
+
+    /// Whether this spell or ability is such a one.
+    pub(crate) fn comes_from(&self, ctx: &EffectCtx, of: &Untargetable, pov: Pov) -> bool {
         let spell = || {
             let cast = |o: &Object| o.zone == Zone::Stack && ctx.item == ctx.source;
             ctx.ability.is_none()
                 && (self.guise.is_some_and(|g| g.id == ctx.source) || self.g.objects.get(&ctx.source).is_some_and(cast))
         };
-        c.untargetable.iter().any(|b| {
-            b.rule.only.is_none_or(|only| (only == SpellsOr::Spells) == spell())
-                && b.rule.by.is(ctx.controller, b.you)
-                && self.matches(ctx.source, &b.rule.from, Pov::new(b.you, b.source))
-        })
+        of.only.is_none_or(|only| (only == SpellsOr::Spells) == spell())
+            && of.by.is(ctx.controller, pov.you)
+            && self.matches(ctx.source, &of.from, pov)
     }
 }
 
@@ -674,7 +705,7 @@ impl Game {
             ..CastInfo::default()
         };
         self.objects.get_mut(&new).unwrap().cast = ctx.cast.clone();
-        self.once_each_turn.extend(way.once);
+        self.use_up(way.once);
         self.dirty = true;
         let mut c = Casting::new(CastKind::Spell, way.body, None, ctx);
         c.mana = way.mana;
@@ -697,7 +728,7 @@ impl Game {
             o.left -= 1;
             let p = o.player;
             self.agenda.push(Task::MayCast(o));
-            return self.put_land(p, id, side);
+            return self.put_land(p, id, side, vec![]);
         }
         let picked = match answer {
             Some(Choice::Cast(id)) => Some((id, 0)),
@@ -963,7 +994,7 @@ impl Game {
                         let Some(Choice::Number(x)) = answer.take() else {
                             let mut options = vec![];
                             let picky = c.costs.iter().any(picks_by_x);
-                            for x in least_x(&c.costs)..1000 {
+                            for x in least_x(&c.costs)..=self.look().most_x(&c.costs, &c.ctx) {
                                 if picky && x <= MOST_MANA_VALUE {
                                     let ctx = EffectCtx { x, ..c.ctx.clone() };
                                     let price = self.final_price(&c, x);
@@ -1264,6 +1295,7 @@ impl Game {
         let most = look.value(&c.body.choose, &c.ctx).max(0) as usize;
         let least = match &c.body.at_least {
             Some(v) => look.value(v, &c.ctx).max(0) as usize,
+            None if c.body.or_none && c.modes.is_empty() => 0,
             None => most,
         };
         let worth = |m: &usize| c.body.modes[*m].worth as usize;
@@ -1309,6 +1341,10 @@ impl Game {
             }
         }
         c.modes.sort();
+        // Rule 603.3c.
+        if c.modes.is_empty() && matches!(c.kind, CastKind::Trigger) {
+            return None;
+        }
         // Rule 700.17. A fused spell has both halves, but no modes.
         let fused = self.look().object(c.ctx.source).map(|o| o.card);
         let fused = fused.is_some_and(|card| self.db.card(card.on_side(0)).layout == Layout::Fuse);
@@ -1632,7 +1668,10 @@ impl Game {
                 };
                 let mut options: Vec<Choice> = vec![];
                 if !finished && n < max {
-                    let mut open = TargetSet::new(self.look(), &c.ctx, &specs).open(i, chosen);
+                    let mut open = match s.apart {
+                        true => self.open_apart(c, (part, i)),
+                        false => TargetSet::new(self.look(), &c.ctx, &specs).open(i, chosen),
+                    };
                     if matters {
                         open.retain(|t| {
                             let mut with = c.clone();
@@ -1663,6 +1702,21 @@ impl Game {
             }
         }
         true
+    }
+
+    /// The targets that this entry can have if no two modes have the same one.
+    fn open_apart(&self, c: &Casting, at: (usize, usize)) -> Vec<Target> {
+        let (mut specs, mut chosen, mut index) = (vec![], vec![], 0);
+        for (part, p) in c.parts.iter().enumerate() {
+            for (i, s) in p.specs.iter().enumerate().filter(|(_, s)| s.apart) {
+                if (part, i) == at {
+                    index = specs.len();
+                }
+                specs.push(s.next_to_others());
+                chosen.push(p.targets[i].clone());
+            }
+        }
+        TargetSet::new(self.look(), &c.ctx, &specs).open(index, &chosen)
     }
 
     /// Splits divided amounts among the chosen targets (rule 601.2d).
@@ -1876,7 +1930,8 @@ impl Game {
                 }
             }
         }
-        let homeless = had > 0 && item.targets().count() == 0;
+        let needed = |p: &Part| !p.specs.iter().any(|s| s.resolves_without);
+        let homeless = had > 0 && item.targets().count() == 0 && item.parts.iter().all(needed);
         if homeless && !stopped && item.is_spell() && (self.stop_bestowing(id) || self.stop_mutating(id)) {
             // It goes on as a creature spell (rules 608.3b, 702.103e, 702.140b).
             item.parts.clear();

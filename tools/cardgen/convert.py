@@ -52,7 +52,7 @@ import often  # noqa: F401
 import outside  # noqa: F401
 import payments  # noqa: F401 (after counters)
 import opening  # noqa: F401
-import past  # noqa: F401
+import past
 import pairs  # noqa: F401
 import digging  # noqa: F401 (after picking)
 import doing  # noqa: F401
@@ -104,7 +104,7 @@ from words import (COLORS, KEYWORDS, OTHER_TYPES, SUBTYPES, SUPER, TYPES, Unsupp
                    noun_phrase, number)
 
 MANA = fx.MANA
-ABILITY_WORD = re.compile(r"^(?:(?:~'s )?[A-Z][A-Za-z'!,-]*(?: (?:[a-zA-Z'!-]+|\d+)){0,4}) \u2014 (?=[A-Z~{])")
+ABILITY_WORD = re.compile(r"^(?:(?:~'s )?(?:[A-Z]|\d[\d,]* )[A-Za-z'!,-]*(?: (?:[a-zA-Z'!-]+|\d+)){0,4}) \u2014 (?=[A-Z~{])")
 CHAPTER_NAME = re.compile(r"^[A-Z][A-Za-z' ]* \u2014 (?=[A-Z~{])")
 # Words before a dash that change the rules, unlike ability words.
 RULE_WORD = re.compile(r"^(Boast|Exhaust|Forecast|Power-up|Max speed|To solve|Solved|Harness|Station|\u221e|[IVX, ]+) \u2014 ")
@@ -147,7 +147,7 @@ def clean(card):
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
     t = attractions.tidy(conspiracy.tidy(stickers.tidy(naming.tidy(odds.plainer(friends.tidy(curses.tidy(t)))))))
-    t = given.with_costs(t.replace("\u2212", "-").replace("\u2019", "'"))
+    t = given.with_costs(t.replace("\u2212", "-").replace("\u2019", "'").replace("\u200b", ""))
     if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
         t = nameless(t)
     t = re.sub(r"(Whenever you cast) a spell, if it's the (first|second|third) (\w+) spell you cast this turn,", r"\1 your \2 \3 spell each turn,", t)
@@ -174,6 +174,8 @@ def clean(card):
     t = re.sub(r"(\byou may put an? [^.,]+ from among them [^.,]+), then you put the rest of those cards ", r"\1. Put the rest ", t)
     t = re.sub(r"~ loses this ability and becomes an Aura enchantment with enchant creature\. Attach it to (target creature)\. "
                r"You may pay (\S+) to end this effect\.", r"~ is an Aura on \1 until \2 is paid.", t)
+    t = re.sub(r"^([Cc]reatures you (?:don't )?control) also get", r"\1 get", t, flags=re.M)
+    t = re.sub(r"^Creatures (you (?:don't )?control) get (\S+) for each (\S+) counter on them\.", r"Each creature \1 gets \2 for each \3 counter on it.", t, flags=re.M)
     # What it costs is a sentence of its own.
     t = re.sub(r"^(As an additional cost to cast ~, [^.\n]+\.) (?=~ costs [^\n]*(?<!this way)\.$)", r"\1\n", t, flags=re.M)
     return [x.strip() for x in t.split("\n") if x.strip()]
@@ -276,9 +278,13 @@ class Converter:
         """ "Choose one or both" and the list after it."""
         out, new = {}, lambda: self.ctx(it=c.it, they=c.they, spell=c.spell, amount=c.amount, instants=c.instants, about_spell=c.about_spell,
                                         aims=c.aims, aimed=c.aimed, pair=c.pair)
+        head, apart = re.subn(r"\. Each mode must target a different player(?=\.?$|\. \u2014$)", "", head)
+        head, maybe = re.subn(r"^you may (?=choose (?:two|three)\b)", "", head, flags=re.I)
         m = re.fullmatch(r"(?:(.+?)(?: |, then ))??(choose .+?|spree|tiered)[. \u2014]*", head, re.I)
         if not m:
             raise Unsupported("modes: " + head)
+        if maybe:
+            out["or_none"] = True
         if m[1]:
             out = self.do(m[1], c)
         price = m[2].lower() in ("spree", "tiered")
@@ -294,6 +300,10 @@ class Converter:
             n = new()
             n.last, n.paid, n.gone, n.x = c.last, c.paid, c.gone, c.x
             mode = {"effects": fx.body(q[2], n, self.quoted)}
+            if apart:
+                if [set(s) - {"what"} or list(s["what"]) for s in n.targets] != [["player"]]:
+                    raise Unsupported("modes: each a different player")
+                n.targets[0]["apart"] = True
             if n.targets:
                 mode["targets"] = n.targets
             if price:
@@ -749,7 +759,7 @@ class Converter:
         """A whole card with all of its faces."""
         layout = card["layout"]
         if layout in ("normal", "mutate", "meld", "saga", "class", "case", "leveler"):
-            return self.face(card)
+            return past.those_that_convoked(self.face(card))
         if layout == "prototype":
             return self.prototype(card)
         if layout not in ("transform", "modal_dfc", "split", "adventure", "flip", "prepare"):
@@ -794,7 +804,7 @@ class Converter:
             bool(re.search(x, card["oracle_text"])) for x in (r"Cycling \S*\{X\}", r"Kicker \S*\{X\}", r"Monstrosity X\b", r"(?:Morph|Megamorph|Disguise) \S*\{X\}"))
         self.layout, self.side = layout, side
         # What keywords leave for later, when the rest is known.
-        self.other_texts, self.awaken, self.backup, self.escalate = [], None, None, None
+        self.other_texts, self.awaken, self.backup, self.escalate, self.flash_at = [], None, None, None, None
         self.other_places = []
         left, _, right = card["type_line"].partition(" \u2014 ")
         types, supers = [], []
@@ -893,7 +903,7 @@ class Converter:
                     by_hand.abilities(self, hand, d, "spell")
                     continue
                 if hand is not None:
-                    given.append(hand)
+                    given.append((hand, x))
                     continue
                 if self.keyword_line(x, d) or self.special(x, d, "spell"):
                     continue
@@ -921,21 +931,25 @@ class Converter:
             if x:
                 rest.append(x)
 
-        def text(change=None):
+        def text(change, other=True):
             c = self.ctx(spell=True)
             costs.given(d.get("additional_costs", []), c)
             if given:
                 if rest:
                     raise Unsupported("by hand: not all of the text")
-                return by_hand.body(self, given)
+                # Another text, such as that of overload, has its own definition.
+                bodies = [by_hand.find(d["name"], change(x)) if other else b for b, x in given]
+                if None in bodies:
+                    raise Unsupported("by hand: not for the other text")
+                return by_hand.body(self, bodies)
             if not rest:
                 raise Unsupported("effect: none")
-            b = self.paragraphs([change(x) for x in rest] if change else rest, c)
+            b = self.paragraphs([change(x) for x in rest], c)
             if c.has_x and "X" not in d.get("cost", "") and not costs.has_x(d.get("additional_costs", [])):
                 raise Unsupported("X without a cost")
             return b
         try:
-            d["spell"] = text(lambda t: re.sub(r"[\[\]]", "", t))
+            d["spell"] = text(lambda t: re.sub(r"[\[\]]", "", t), other=False)
             if self.gift:
                 d["spell"].setdefault("effects", [])[:0] = self.gift
             if "ascend" in d["keywords"]:
@@ -983,6 +997,8 @@ class Converter:
                 {"add_type": "creature"}, {"add_subtype": "Elemental"}, {"add_keyword": "haste"}, {"set_pt": [0, 0]}]}}]
             keywords.way(d, "awaken", cost, spell=b)
         merging.other_places(self, d)
+        if self.flash_at is not None:
+            itself.with_target(d, self.flash_at)
         if self.backup:
             effects, a, k = self.backup
             gives = [{"add_keyword": x} for x in d["keywords"][k:]] + [{"add_ability": x} for x in d["abilities"][a:]]

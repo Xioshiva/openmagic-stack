@@ -152,9 +152,10 @@ def sentence(t, c, p, before):
         if m[2]:
             put(before, "any", gives(m[2], c, t), t)
         return []
-    if re.fullmatch(r"until end of turn, you don't lose this mana as steps and phases end", low):
+    m = re.fullmatch(r"until end of (turn|combat), you don't lose this mana as steps(?: and phases)? end", low)
+    if m:
         for r in rules(before, t):
-            r["keeps"] = True
+            r["keeps" if m[1] == "turn" else "in_combat"] = True
         return []
     m = re.fullmatch(r"this mana can't be spent to (cast .+)", low)
     if m:

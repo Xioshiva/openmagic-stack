@@ -171,11 +171,14 @@ HERE = r"~ is in the command zone or on the battlefield"
 @itself.rule(r"((?:when|whenever|at) .+?), if " + HERE + r", (.+)")
 def i_eminent_trigger(conv, m, d, c):
     """Eminence: the ability works in both zones (rule 207.2c is only the word)."""
+    # It is asked again as the ability resolves (rule 603.4).
+    here = {"at_least": [{"count": {"is": "this"}}, 1]}
+    there = {"at_least": [{"count_sel": {"cards_in": {"zone": "command", "who": "you", "filter": {"is": "this"}}}}, 1]}
     for a in conv.triggered(f"{m[1]}, {m[2]}."):
         t = a["triggered"]
-        if "from" in t:
+        if "from" in t or "if" in t:
             fail("trigger", m[0])
-        d["abilities"] += [a, {"triggered": {**t, "from": "command"}}]
+        d["abilities"] += [{"triggered": {**t, "if": here}}, {"triggered": {**t, "from": "command", "if": there}}]
 
 
 @itself.rule(r"as long as " + HERE + r", (.+)")

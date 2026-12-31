@@ -362,7 +362,7 @@ def villainous(t, c, p, before):
             c.load(saved)
             continue
         c.it = c.moved = c.last = None
-        e = {"may": {"who": who, "do": a, "otherwise": b}}
+        e = {"may": {"who": who, "do": a, "otherwise": b, "villainous": True}}
         return [{"for_each": {"of": each, "do": [e]}}] if each else [e]
     raise why or Unsupported("choice: " + t)
 

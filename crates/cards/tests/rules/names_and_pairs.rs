@@ -32,7 +32,6 @@ fn faces(t: &Table, name: &str) -> Vec<String> {
 /// "If the player has no cards in their library, the effect does nothing. It
 /// does not cause any damage."
 #[test]
-#[ignore = "card: it deals 2 damage when there is no card to reveal"]
 fn vexing_arcanix_without_a_library() {
     for (cards, life) in [(0, 20), (3, 18)] {
         let mut t = setup_and((&["Vexing Arcanix"], &[]), (&[], &[]), &["Shock"])
@@ -49,7 +48,6 @@ fn vexing_arcanix_without_a_library() {
 /// With fewer than six cards in the library, and when it isn't in the graveyard
 /// any more, no card is exiled at all.
 #[test]
-#[ignore = "card: it takes the cards also with fewer than six, or without itself"]
 fn triumph_of_saint_katherine() {
     let triumph = "Triumph of Saint Katherine";
     let start = |cards| {
@@ -120,7 +118,6 @@ fn dark_deal_and_tamiyo() {
 
 /// The cards in the graveyard must be found, "because that's a zone everyone can see".
 #[test]
-#[ignore = "card: cards in the graveyard may stay there"]
 fn thought_hemorrhage() {
     let mut s = setup(
         (&[], &["Thought Hemorrhage"]),
@@ -375,7 +372,6 @@ fn can_use(theirs: &[&str], cast: Option<&str>, card: &str, land: &str, lands: u
 /// "Affects cards regardless of what zone they're in. This includes cards in hands,
 /// cards in graveyards, and exiled cards" (Anointed Peacekeeper).
 #[test]
-#[ignore = "card: only abilities of permanents cost more (Anointed Peacekeeper, Skyseer's Chariot)"]
 fn abilities_of_sources_with_that_name() {
     for name in ["Anointed Peacekeeper", "Skyseer's Chariot"] {
         let can = |lands| can_use(&[], Some(name), "Sandbar Merfolk", "Island", lands);
@@ -385,7 +381,6 @@ fn abilities_of_sources_with_that_name() {
 
 /// Abilities in general, without "of permanents": cycling is one of them.
 #[test]
-#[ignore = "card: only abilities of permanents cost more (Suppression Field, Tithe Taker)"]
 fn abilities_that_players_activate() {
     for (name, more) in [("Suppression Field", 2), ("Tithe Taker", 1)] {
         let can = |lands| can_use(&[name], None, "Sandbar Merfolk", "Island", lands);
@@ -395,7 +390,6 @@ fn abilities_that_players_activate() {
 
 /// "A cycling cost of {2} would become {1}, and one of {1}{R} would become {R}."
 #[test]
-#[ignore = "card: only abilities of permanents cost less"]
 fn zirda_and_cycling() {
     for (lands, possible) in [(0, false), (1, true)] {
         let t = real(&["Zirda, the Dawnwaker", "Sandbar Merfolk"])
@@ -410,7 +404,6 @@ fn zirda_and_cycling() {
 /// "Abilities your opponents activate that target a Merfolk you control": also one
 /// of a card in a hand.
 #[test]
-#[ignore = "card: only abilities of permanents cost more"]
 fn kopala_and_a_channel_ability() {
     let can = |lands| {
         can_use(

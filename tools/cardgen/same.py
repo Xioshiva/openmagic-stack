@@ -199,7 +199,8 @@ def any_kind(t):
 # ---- "All activated abilities of ..." ----
 
 KINDS = {"activated": ["activated"], "loyalty": ["loyalty"], "triggered": ["triggered"], "activated and triggered": ["activated", "triggered"]}
-ABILITIES = re.compile(r"(?:all|each|the) (activated|loyalty|triggered|activated and triggered) abilit(?:y|ies) of (.+?)( except for loyalty abilities)?", re.I)
+ABILITIES = re.compile(r"(?:all|each|the) (activated|loyalty|triggered|activated and triggered) abilit(?:y|ies) of (.+?)( except for loyalty abilities)?"
+                       r"(?:\. you may spend mana as though it were mana of any (color|type) to activate those abilities)?", re.I)
 
 
 def abilities_of(t, c):
@@ -209,7 +210,8 @@ def abilities_of(t, c):
         return None
     of = whose(m[2].strip(), c)
     kinds = ["activated_not_loyalty" if m[3] and k == "activated" else k for k in KINDS[m[1].lower()]]
-    return [{"add_abilities_of": {"of": of, "only": k}} for k in kinds]
+    more = {"any_mana": m[4].lower()} if m[4] else {}
+    return [{"add_abilities_of": {"of": of, "only": k, **more}} for k in kinds]
 
 
 def whose(t, c):

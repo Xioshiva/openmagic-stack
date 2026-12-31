@@ -614,7 +614,11 @@ impl Game {
             Ability::AnyMana { on, any } if on.as_ref().is_none_or(|on| self.may_spend(b, on)) => Some(*any),
             _ => None,
         });
-        given.max().unwrap_or_default().max(b.ctx.cast.any_mana)
+        let own = match b.ctx.ability.as_deref() {
+            Some(Ability::Activated(a)) if b.what == Purpose::Ability => a.any_mana,
+            _ => AnyMana::No,
+        };
+        given.max().unwrap_or(own).max(own).max(b.ctx.cast.any_mana)
     }
 
     /// The mana in the pool that can be spent on this.

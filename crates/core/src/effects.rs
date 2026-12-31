@@ -51,6 +51,8 @@ pub struct EffectCtx {
     /// All the objects, if it is about several.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub those: Vec<ObjectId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub those_players: Vec<PlayerId>,
     /// What became the target of `that`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aimed: Option<ObjectId>,
@@ -159,6 +161,7 @@ impl EffectCtx {
             that: None,
             that_player: None,
             those: vec![],
+            those_players: vec![],
             aimed: None,
             whom: None,
             amount: 0,
@@ -402,6 +405,7 @@ impl Look<'_> {
             Sel::That => obj(ctx.that),
             Sel::Those => ctx.those.iter().map(|o| Target::Object(*o)).collect(),
             Sel::ThatPlayer => ctx.that_player.map(Target::Player).into_iter().collect(),
+            Sel::ThosePlayers => ctx.those_players.iter().copied().map(Target::Player).collect(),
             Sel::Whom => ctx.whom.into_iter().collect(),
             Sel::PlayersWho(all, is) => {
                 let mut all = self.select(all, ctx);
@@ -1218,6 +1222,10 @@ impl Game {
                 let ids = self.live(&s, &ctx);
                 self.move_and_remember(ids, |id| Move::new(id, Zone::Graveyard));
             }
+            Effect::PutIntoCommandZone(s) => {
+                let ids = self.live(&s, &ctx);
+                self.move_and_remember(ids, |id| Move::new(id, Zone::Command));
+            }
             Effect::PutOnLibrary {
                 what,
                 bottom,
@@ -1485,13 +1493,16 @@ impl Game {
             }
             Effect::Counter(s) => {
                 let spells = self.look().objects(&s, &ctx);
-                let new = spells.iter().flat_map(|id| self.counter(*id, None)).collect();
+                let new = spells.iter().flat_map(|id| self.counter(*id, None, &ctx)).collect();
                 self.set_last(new);
                 self.set_moved(spells);
             }
             Effect::CounterInto { what, zone } => {
                 let spells = self.look().objects(&what, &ctx);
-                let new = spells.iter().flat_map(|id| self.counter(*id, Some(zone))).collect();
+                let new = spells
+                    .iter()
+                    .flat_map(|id| self.counter(*id, Some(zone), &ctx))
+                    .collect();
                 self.set_last(new);
                 self.set_moved(spells);
             }
@@ -1707,8 +1718,11 @@ impl Game {
                 spell,
                 any_mana,
                 exile_after,
+                count,
             } => {
                 let begins = self.begins(&until, &ctx);
+                let most = count.map(|n| num(self, &n));
+                let offer = most.map(|n| (self.tick(), n));
                 for object in self.live(&what, &ctx).into_iter().filter(|_| begins) {
                     for player in self.look().players(&who, &ctx) {
                         self.permissions.push(Permission {
@@ -1726,6 +1740,7 @@ impl Game {
                             until: until.clone(),
                             source: ctx.source,
                             exile_after,
+                            offer,
                             since: self.turn,
                         });
                     }
@@ -2064,13 +2079,16 @@ impl Game {
                 what,
                 count,
                 any_number,
+                among,
             } => {
+                let among = among.map(|s| self.look().objects(&s, &ctx));
                 let each = self.amounts(&who, &count, &ctx).into_iter().map(|(p, n)| {
                     let (min, max) = if any_number { (0, u32::MAX) } else { (n, n) };
                     // "A creature" means one of the sacrificing player's.
                     let pov = Pov::new(p, ctx.source);
                     let from = self.controlled_by(p);
                     let from = from.filter(|id| self.look().matches(*id, &what, pov) && self.can_sacrifice(p, *id));
+                    let from = from.filter(|id| among.as_ref().is_none_or(|a| a.contains(id)));
                     let from = from.collect();
                     let then = PickThen::Sacrifice(Together::default());
                     Pick::new(p, DecisionKind::Sacrifice, from, min, max, then)
@@ -2110,7 +2128,7 @@ impl Game {
             } => {
                 let max = num(self, &count);
                 for p in self.look().players(&who, &ctx).into_iter().rev() {
-                    let Some(library) = self.search(p, p) else {
+                    let Some(library) = self.search(p, p, ctx.controller) else {
                         self.agenda.push(Task::Shuffle(p));
                         continue;
                     };
@@ -2194,15 +2212,21 @@ impl Game {
                 who,
                 effects,
                 otherwise,
+                villainous,
             } => {
                 self.note_agreed(None);
                 for player in self.look().players(&who, &ctx).into_iter().rev() {
-                    self.agenda.push(Task::May {
+                    let again = self.look().rules_of(player);
+                    let again = again.filter(|r| villainous && r.rule == PlayerRule::FacesChoicesAgain);
+                    let times = 1 + again.count();
+                    let ask = Task::May {
                         player,
                         ctx: ctx.about(&who, player),
                         yes: effects.clone(),
                         no: otherwise.clone(),
-                    });
+                        villainous,
+                    };
+                    self.agenda.extend(std::iter::repeat_n(ask, times));
                 }
             }
             Effect::If {
@@ -2423,8 +2447,13 @@ impl Game {
                     .extend(phases.map(|p| ExtraPhase::new(first(p), false)));
             }
             Effect::ExtraCombat { after_first: true, .. } if self.first_combat_over => {}
-            Effect::ExtraCombat { begins, after_first } => self.extra_phases.push(ExtraPhase {
-                begins: Some((ctx, begins)),
+            Effect::ExtraCombat {
+                begins,
+                only,
+                after_first,
+            } => self.extra_phases.push(ExtraPhase {
+                only: only.map(|x| (ctx.clone(), x)),
+                begins: (!begins.is_empty()).then_some((ctx, begins)),
                 after_first,
                 ..ExtraPhase::new(Step::BeginCombat, false)
             }),
@@ -2474,8 +2503,17 @@ impl Game {
             }
             Effect::ExchangeLife(a, b) => {
                 let one = |s: &Sel| self.look().players(s, &ctx).first().copied();
-                if let (Some(a), Some(b)) = (one(&a), one(&b)) {
-                    self.exchange_life(a, b);
+                let lost = match (one(&a), one(&b)) {
+                    (Some(a), Some(b)) => self.exchange_life(a, b),
+                    _ => vec![],
+                };
+                self.for_players(lost, |_, _, n| n);
+            }
+            Effect::ExchangeLifeWith { who, what, toughness } => {
+                let who = self.look().players(&who, &ctx).first().copied();
+                let what = self.live(&what, &ctx).first().copied();
+                if let (Some(p), Some(id)) = (who, what) {
+                    self.exchange_life_with(p, id, toughness, &ctx);
                 }
             }
             Effect::GainTitle { who, title } => {
@@ -3034,8 +3072,8 @@ impl Game {
         self.cache.get(&host).is_some_and(fits) && !self.look().repels(host, what)
     }
 
-    /// Returns the card where it is now.
-    pub(crate) fn counter(&mut self, id: ObjectId, into: Option<Zone>) -> Vec<Target> {
+    /// `by` is the spell or ability that does it. Returns the card where it is now.
+    pub(crate) fn counter(&mut self, id: ObjectId, into: Option<Zone>, by: &EffectCtx) -> Vec<Target> {
         let Some(at) = self.stack.iter().position(|i| i.id == id) else {
             return vec![];
         };
@@ -3048,9 +3086,12 @@ impl Game {
                 || now.abilities.iter().any(
                     |a| matches!(&**a, Ability::Static(s) if s.affects == Filter::This && s.gives.contains(&rule)),
                 );
-            if safe || self.spell_is_safe(id, item.controller) {
+            if safe {
                 return vec![];
             }
+        }
+        if self.is_safe_on_stack(id, item.controller, by) {
+            return vec![];
         }
         self.emit(Event::Countered { item: id });
         let item = self.off_stack(id).unwrap();
@@ -3087,9 +3128,12 @@ impl Game {
                 what,
                 count,
                 any_number: false,
+                among,
             }) => enough(who, count, &|p| {
                 let pov = Pov::new(p, ctx.source);
+                let among = among.as_ref().map(|s| look.objects(s, ctx));
                 let mine = self.controlled_by(p).filter(|id| look.matches(*id, what, pov));
+                let mine = mine.filter(|id| among.as_ref().is_none_or(|a| a.contains(id)));
                 mine.filter(|id| self.can_sacrifice(p, *id)).count()
             }),
             // Rules 121.2b and 121.3. An empty library does not matter.
@@ -3108,12 +3152,12 @@ impl Game {
         &mut self,
         player: PlayerId,
         ctx: EffectCtx,
-        yes: Vec<Effect>,
-        no: Vec<Effect>,
+        (yes, no): (Vec<Effect>, Vec<Effect>),
+        villainous: bool,
         answer: Option<Choice>,
     ) {
         let Some(answer) = answer else {
-            if !self.is_possible(&ctx, yes.first()) {
+            if !villainous && !self.is_possible(&ctx, yes.first()) {
                 return self.go_on_with(ctx, player, no);
             }
             let kind = DecisionKind::May {
@@ -3121,7 +3165,14 @@ impl Game {
                 effects: yes.clone(),
             };
             let options = vec![Choice::Yes, Choice::No];
-            self.ask(player, kind, options, Task::May { player, ctx, yes, no });
+            let next = Task::May {
+                player,
+                ctx,
+                yes,
+                no,
+                villainous,
+            };
+            self.ask(player, kind, options, next);
             return;
         };
         if answer == Choice::Yes {

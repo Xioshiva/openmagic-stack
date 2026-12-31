@@ -114,6 +114,14 @@ pub(crate) fn number(v: &Value) -> u32 {
 }
 
 impl TargetSpec {
+    /// The same in one list with the targets of other modes.
+    pub(crate) fn next_to_others(&self) -> TargetSpec {
+        TargetSpec {
+            another: true,
+            ..self.clone()
+        }
+    }
+
     /// Whether what it can be depends on targets that are chosen before it.
     pub(crate) fn depends(&self) -> bool {
         fn kind(k: &TargetKind) -> bool {
@@ -240,6 +248,8 @@ impl Filter {
             Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) => f.about(like),
             Filter::ControlledBy(s) | Filter::OwnedBy(s) => s.about(like),
             Filter::Blocks(s) | Filter::BlockedBy(s) | Filter::BandedWith(s) => s.about(like),
+            Filter::AttackingPlayer(s) | Filter::AttackingNear(s) | Filter::ProtectedBy(s) => s.about(like),
+            Filter::AttachedTo(s) | Filter::Is(s) => s.about(like),
             Filter::Shares { with, .. } => with.about(like),
             Filter::PowerAtLeast(v)
             | Filter::PowerAtMost(v)
@@ -264,6 +274,9 @@ impl Sel {
                 | Sel::PartnerOf(s)
                 | Sel::Defending(s)
                 | Sel::AttackedBy(s)
+                | Sel::StartingWith(s)
+                | Sel::LeftOf(s)
+                | Sel::RightOf(s)
                 | Sel::TargetsOf(s) => s.about(like),
                 Sel::Except(a, b) => a.about(like) || b.about(like),
                 Sel::Together(all) => all.iter().any(|s| s.about(like)),
@@ -292,6 +305,7 @@ impl Value {
             | Value::PoisonOf(s)
             | Value::ManaSpentOn(s)
             | Value::XOf(s)
+            | Value::Party(s)
             | Value::VotesFor(s)
             | Value::CommandZoneCasts(s)
             | Value::CountersOn { on: s, .. }

@@ -86,6 +86,7 @@ mod memory;
 mod merged_more;
 mod merging;
 mod mixed;
+mod most_played;
 mod multiplayer;
 mod named;
 mod named_more;

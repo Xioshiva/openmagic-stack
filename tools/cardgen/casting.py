@@ -9,8 +9,8 @@ from phrases import counter_kind, fail, known, objects, player
 from players import in_exile
 from words import NUM, exact_noun
 
-TIME = r"(?:until end of turn|this turn|until the end of your next turn|until your next turn|for as long as [^,]+?)"
-CARDS = r"~|it|them|that card|those cards|the exiled cards?|(?:the )?cards exiled this way|those exiled cards|the milled card|the discarded card"
+TIME = r"(?:until end of turn|this turn|until the end of your next turn|until your next turn|until your next end step|for as long as [^,]+?)"
+CARDS = r"(?:one|up to two|up to three) of (?:those cards|them)|a spell from among (?:those cards|them)|~|it|them|that card|those cards|the exiled cards?|(?:the )?cards exiled this way|those exiled cards|the milled card|the discarded card"
 PAY = (r"(?:(?:you|they|that player) may spend mana as though it were mana of any (color|type)|(mana of any type) can be spent) "
        r"to (?:cast|play) (?:it|them|that spell|those spells|that card)")
 MAY = re.compile(r"(?:(" + TIME + r"), )?(you|its owner|that player|they|its controller) may (play|cast) (" + CARDS + r")(?: from exile| from your graveyard)?"
@@ -27,6 +27,8 @@ def long(t, c):
         return "end_of_your_next_turn"
     if low == "until your next turn":
         return "your_next_turn"
+    if low == "until your next end step":
+        return "your_next_end_step"
     if REMAINS.fullmatch(low):
         return "forever"
     return while_(low[len("for as long as "):], c)
@@ -57,15 +59,21 @@ def allowed(t, c, p, before):
     m = MAY.fullmatch(re.sub(r"^then,? ", "", t, flags=re.I))
     if not m:
         return None
-    if m[4].lower() == "the exiled card" and (c.last not in ("moved", "exiled") or m[6] and not (m[1] or m[5] or m[7] or m[10])):
+    these, most = m[4], None
+    few = re.fullmatch(r"(?:(one)|up to (two|three)|(a) spell from among)(?: of)? (them|those cards)", these, re.I)
+    if few and not (m[1] or m[5] or m[7] or m[10]):
+        return None  # Now, see below.
+    if few:
+        these, most = few[4], 1 if few[1] or few[3] else NUM[few[2].lower()]
+    if these.lower() == "the exiled card" and (c.last not in ("moved", "exiled") or m[6] and not (m[1] or m[5] or m[7] or m[10])):
         return None  # See `kept_card`.
     who = "you" if m[2].lower() == "you" else player(m[2], c)
     if "from your graveyard" in t.lower():
-        if m[4] != "~" and not (m[4].lower() == "it" and c.buried):
+        if these != "~" and not (these.lower() == "it" and c.buried):
             fail("unclear", t)
         what = "this"
     else:
-        what = exiled(m[4], c)
+        what = exiled(these, c)
     times = [x for x in (m[1], m[5], m[7], m[10]) if x]
     if len(times) > 1:
         fail("may play", t)
@@ -78,6 +86,8 @@ def allowed(t, c, p, before):
         e = {"what": what} if m[6] else {"what": what, "free": False}
         return [{"cast": e if who == "you" else {"who": who, **e}}]
     e = {"what": what}
+    if most:
+        e["count"] = most
     if who != "you":
         e["who"] = who
     until = long(times[0], c)

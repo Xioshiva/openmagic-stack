@@ -363,6 +363,11 @@ impl Game {
         let all = TargetSet::new(self.look(), &item.ctx, &part.specs);
         let mut new = all.legal(t.slot, &chosen).into_owned();
         new.retain(|x| *x != old && all.goes(t.slot, *x, &chosen));
+        if part.specs[t.slot].apart {
+            let others = item.parts.iter().enumerate().filter(|(i, _)| *i != t.part);
+            let others = Vec::from_iter(others.flat_map(|(_, p)| p.targets.iter().flatten()));
+            new.retain(|x| !others.contains(&x));
+        }
         if let Change::One(Some(only)) = &t.change {
             new.retain(|x| only.contains(x));
         }

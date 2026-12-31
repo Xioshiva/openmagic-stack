@@ -2,6 +2,7 @@
 
 A rule gets the converter, the match, the definition `d` and a context, and
 adds to the definition."""
+import copy
 import re
 
 import costs
@@ -231,6 +232,20 @@ def i_additional(conv, m, d, c):
         d.setdefault("additional_costs", []).extend(costs.parse(m[2], c))
 
 
+def with_target(d, f):
+    """With flash, the spell has this target."""
+    aura = {"targets": [{"what": {"permanent": d["enchant"]}}]} if "enchant" in d else {}
+    spell = copy.deepcopy(d.get("spell") or aura)
+    kinds = [t["what"] for t in spell.get("targets", [])]
+    if len(kinds) != 1 or list(kinds[0]) != ["permanent"] or "modes" in spell or "ways" in d:
+        fail("flash", str(f))
+    kinds[0]["permanent"] = all_of([kinds[0]["permanent"], f])
+    way(d, "flash", None, None, spell=spell, flash=True)
+    for k in d["keywords"]:
+        if isinstance(k, dict) and "flashback" in k:
+            way(d, "flashback", k["flashback"], None, spell=spell, flash=True, exile_after=True, **{"from": "graveyard"})
+
+
 def way(d, name, cost, cond=None, **more):
     if cond is not None:
         more["if"] = cond
@@ -255,7 +270,9 @@ def i_flash(conv, m, d, c):
     if q:
         way(d, "flash", costs.add(d["cost"], q[1]), flash=True)
     elif re.search(r"\btargets?\b|\bpay\b", t):
-        fail("flash", m[0])
+        # Then only that can be targeted.
+        q = re.fullmatch(r"it targets an? (.+)", t, re.I) or fail("flash", m[0])
+        conv.flash_at = exact_noun(q[1], c=c)
     else:
         cond = condition(t, c)
         if c.has_x:
