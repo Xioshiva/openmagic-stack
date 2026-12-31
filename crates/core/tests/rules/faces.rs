@@ -119,6 +119,59 @@ fn turned_over_in_response() {
     assert!(t.lives("Beast"));
 }
 
+/// Rule 701.27g: a delayed trigger turns it over only if it has not turned
+/// since the trigger was created, not since it went on the stack.
+#[test]
+#[ignore = "engine: only looks at when the trigger went on the stack"]
+fn turned_over_before_the_delayed_trigger() {
+    let slow = json!({"activated": {"cost": [], "do": {"effects": [
+        {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"transform": "this"}]}}]}}});
+    let villager = with(villager(), json!({"abilities": [slow]}));
+    for (before, after) in [(false, false), (true, false), (false, true)] {
+        let mut t = game(vec![villager.clone(), turn_over()])
+            .field(A, &["Villager"])
+            .hand(A, &["Turn", "Turn", "Turn"])
+            .start();
+        let it = t.target("Villager");
+        if before {
+            t.cast_and_resolve(A, "Turn", &[it]);
+            t.cast_and_resolve(A, "Turn", &[it]);
+        }
+        t.activate(A, "Villager", &[]);
+        t.resolve_all();
+        if after {
+            t.cast_and_resolve(A, "Turn", &[it]);
+        }
+        t.to(Step::End);
+        t.resolve_all();
+        assert!(t.lives("Beast"), "turned before: {before}, turned after: {after}");
+    }
+}
+
+/// Rules 707.8a, 701.27d: a token that is a copy of a double-faced permanent has
+/// both faces. A copy of something that only copies such a permanent has not.
+#[test]
+#[ignore = "engine: the token gets both faces"]
+fn a_token_of_a_copied_villager() {
+    let mut t = game(vec![villager(), mirror(), twin(), turn_over()])
+        .field(A, &["Villager"])
+        .hand(A, &["Mirror", "Twin", "Turn"])
+        .start();
+    let first = t.on_field("Villager");
+    t.cast(A, "Mirror", &[]);
+    t.resolve();
+    t.submit(Choice::Object(first));
+    let copy = *t.all_on_field("Villager").iter().find(|v| **v != first).unwrap();
+    t.cast_and_resolve(A, "Twin", &[Target::Object(copy)]);
+    let token = t
+        .all_on_field("Villager")
+        .into_iter()
+        .find(|v| ![first, copy].contains(v))
+        .unwrap();
+    t.cast_and_resolve(A, "Turn", &[Target::Object(token)]);
+    assert!(!t.lives("Beast"));
+}
+
 /// Rule 202.3b: the back has the mana value of the front, but something that
 /// copies the back has mana value 0. The copy itself cannot turn over (701.27d).
 #[test]

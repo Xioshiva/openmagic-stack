@@ -93,6 +93,29 @@ fn a_used_ability_among_changing_ones() {
     assert_eq!(t.life(A), 31);
 }
 
+/// Rule 602.5c: an ability from another object is another ability, even if it
+/// has the same words. If the used one goes away, the other one is still there.
+#[test]
+#[ignore = "engine: equal abilities count as the same one"]
+fn the_same_words_from_somebody_else() {
+    let cards = vec![creature("Monk", 1, 1), lesson("First", daily(1)), break_it()];
+    for (gone, left) in [(0, 1), (1, 0)] {
+        let mut t = game(cards.clone())
+            .field(A, &["Monk"])
+            .hand(A, &["First", "First", "Break"])
+            .start();
+        let monk = t.target("Monk");
+        t.cast_and_resolve(A, "First", &[monk]);
+        t.activate(A, "Monk", &[]);
+        t.resolve_all();
+        t.cast_and_resolve(A, "First", &[monk]);
+        assert_eq!(t.activations("Monk").len(), 1);
+        let lessons = t.all_on_field("First");
+        t.cast_and_resolve(A, "Break", &[Target::Object(lessons[gone])]);
+        assert_eq!(t.activations("Monk").len(), left, "without number {gone}");
+    }
+}
+
 /// The same for a triggered ability that triggers only once each turn.
 #[test]
 fn a_used_trigger_among_changing_ones() {
