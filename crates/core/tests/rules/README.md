@@ -15,8 +15,8 @@ cargo test -p rules-core --test rules -- --ignored   # known engine bugs
   Remove the mark together with the fix. Never change what it expects without
   checking the rule.
 
-`leaving.rs`, `copies.rs` and `combinations.rs` mix two or more rules: players who
-leave in the middle of a choice, copies of copies, and Commander with combat and
+`leaving.rs`, `copies.rs`, `together.rs` and `combinations.rs` mix two or more rules: players who
+leave in the middle of a choice, copies of copies, things that leave together, and Commander with combat and
 replacement effects.
 
 Scenarios R4 and R5 (two effects that change damage) are in `../effects.rs`. Random games with
