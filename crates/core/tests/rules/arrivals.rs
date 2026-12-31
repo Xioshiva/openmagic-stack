@@ -633,3 +633,51 @@ fn a_card_that_helps_from_the_graveyard_returns() {
     t.cast_and_resolve(A, "Rise", &[it]);
     assert!(t.lives("Ghost"));
 }
+
+/// Rules 508.4, 702.49c, 603.6a: a creature that is put onto the battlefield attacking is
+/// attacking as it enters, so "when this enters, if it's attacking" triggers. Nothing
+/// attacked, as it wasn't declared.
+#[test]
+#[ignore = "engine: it is not attacking yet when it is checked what triggers"]
+fn it_enters_attacking() {
+    let ninja = with(
+        creature("Ninja", 1, 1),
+        json!({"keywords": [{"ninjutsu": "{0}"}], "abilities": [
+            {"triggered": {"when": {"enters": "this"}, "if": {"matches": ["this", "attacking"]}, "do": {"effects": [{"gain_life": {"amount": 1}}]}}},
+            trigger(json!({"attacks": "this"}), json!([{"gain_life": {"amount": 100}}]))
+        ]}),
+    );
+    let cards = vec![
+        ninja,
+        creature("Bear", 2, 2),
+        creature("Ox", 2, 4),
+        instant(
+            "Join",
+            &[],
+            json!([{"put_onto_battlefield": {"what": {"cards_in": {"zone": "hand", "who": "you", "filter": {"type": "creature"}}}, "tapped": true, "attacking": true}}]),
+        ),
+    ];
+    for way in ["ninjutsu", "Join"] {
+        let mut t = game(cards.clone())
+            .field(A, &["Bear", "Ox"])
+            .hand(A, &["Ninja", "Join"])
+            .start();
+        t.to(Step::PrecombatMain);
+        t.attack(&["Bear", "Ox"]);
+        t.to(Step::DeclareBlockers);
+        t.give_priority(A);
+        if way == "Join" {
+            t.cast(A, "Join", &[]);
+        } else {
+            let (bear, ninja) = (t.on_field("Bear"), t.in_hand(A, "Ninja"));
+            let c = t.activations_of(ninja)[0].clone();
+            t.submit(c);
+            t.submit(Choice::Object(bear));
+        }
+        t.until(|t| t.has_priority());
+        t.resolve_all();
+        t.to(Step::PostcombatMain);
+        assert_eq!(t.life(B), if way == "Join" { 15 } else { 17 }, "{way}");
+        assert_eq!(t.life(A), 21, "{way}");
+    }
+}

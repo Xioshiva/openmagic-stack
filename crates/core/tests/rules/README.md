@@ -83,6 +83,12 @@ Some files mix two or more rules on purpose:
 - `windows.rs`: "cast this spell only ...", abilities that others may use, mana "only as an instant"
 - `rooms_more.rs`: Rooms with older rules: bans, taxes, permissions, thieves, face-down cards, lost abilities, copies and
   what is known about one that is gone
+- `merged_more.rs`: mutate and meld with older rules: what stays when something merges, all kinds of hosts, commanders,
+  thieves, copies, what leaves and comes back
+- `trading_more.rs`: exchanges with effects that end, combat and players who leave; changed targets with divided damage,
+  modes, ward, Auras and mutating spells
+- `windows_more.rs`: the limits of `windows.rs` with other ways to cast, copies, costs, bans and thieves, and loyalty
+  abilities twice each turn
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

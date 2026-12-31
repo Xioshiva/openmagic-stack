@@ -915,3 +915,44 @@ fn who_is_in_the_party() {
     t.cast_and_resolve(A, "Steal", &[thief]);
     assert_eq!((gained(&mut t, A, "Party"), gained(&mut t, B, "Party")), (2, 1));
 }
+
+/// Rules 700.8, 403.3: creature spells, cards in other zones and dead creatures are not in
+/// it. A creature that is a Cleric and a Wizard is a party of one, and enough of them find
+/// the best places.
+#[test]
+fn who_is_not_in_the_party() {
+    let mut cards = vec![
+        count("Party", json!({"party": "you"})),
+        with(a(&["Cleric"], "Priest"), json!({"keywords": ["flash"]})),
+        a(&["Rogue"], "Rogue"),
+        a(&["Cleric", "Wizard"], "Sage"),
+        a(&["Cleric", "Rogue", "Warrior", "Wizard"], "Hero"),
+        a(&["Rogue", "Warrior"], "Scout"),
+        a(&["Warrior", "Wizard"], "Mage"),
+    ];
+    let mut s = game(cards.clone())
+        .field(A, &["Rogue"])
+        .hand(A, &["Priest", "Mage", "Party", "Party"])
+        .commanders(A, &["Hero"]);
+    s.seat(A).graveyard = vec!["Sage".into()];
+    let mut t = s.start();
+    t.cast(A, "Priest", &[]);
+    t.cast(A, "Party", &[]);
+    t.resolve();
+    assert_eq!(t.life(A), 21);
+    t.resolve_all();
+    assert_eq!(gained(&mut t, A, "Party"), 2);
+    // Every one of these has more than one place, and only one way fills the most of them.
+    cards.reverse();
+    let best = [
+        (vec!["Sage"], 1),
+        (vec!["Sage", "Priest", "Mage", "Scout"], 4),
+        (vec!["Hero", "Hero", "Priest", "Priest"], 3),
+        (vec!["Mage", "Sage", "Scout", "Rogue"], 4),
+        (vec!["Scout", "Scout", "Scout"], 2),
+    ];
+    for (field, n) in best {
+        let mut t = game(cards.clone()).field(A, &field).hand(A, &["Party"]).start();
+        assert_eq!(gained(&mut t, A, "Party"), n, "{field:?}");
+    }
+}
