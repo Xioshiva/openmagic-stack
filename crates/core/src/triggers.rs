@@ -74,6 +74,17 @@ pub(crate) struct About {
     follow: bool,
     /// What became the target of `that`.
     aimed: Option<ObjectId>,
+    /// Everything that it is about, if that is not only `that`.
+    those: Vec<ObjectId>,
+}
+
+impl About {
+    fn all(&self) -> Vec<ObjectId> {
+        match self.those.is_empty() {
+            true => self.that.into_iter().collect(),
+            false => self.those.clone(),
+        }
+    }
 }
 
 impl Look<'_> {
@@ -240,8 +251,17 @@ impl Look<'_> {
             {
                 about(None, Some(*player), 0)
             }
-            (Trigger::PlayerGetsCounters { who, kind }, Event::PlayerGotCounters { player, kind: k, count })
-                if who.is(*player, you) && kind.as_ref().is_none_or(|kind| kind == k) =>
+            (
+                Trigger::PlayerGetsCounters { who, kind, by },
+                Event::PlayerGotCounters {
+                    player,
+                    kind: k,
+                    count,
+                    by: from,
+                },
+            ) if who.is(*player, you)
+                && kind.as_ref().is_none_or(|kind| kind == k)
+                && by.is_none_or(|w| w.is(*from, you)) =>
             {
                 about(None, Some(*player), *count)
             }
@@ -410,6 +430,7 @@ impl Look<'_> {
                 (n > 0 && enough && total_power.is_none_or(|p| power() >= p)).then(|| About {
                     player: Some(*player),
                     amount: n,
+                    those: fits.into_iter().copied().collect(),
                     ..About::default()
                 })
             }
@@ -853,13 +874,14 @@ impl Game {
                 let key = (id, index, group);
                 let together = t.one_or_more || t.players_too || once.is_some();
                 if let (true, Some(at)) = (together, self.batch.waiting(key)) {
-                    again.push((at, about.amount.max(1)));
+                    again.push((at, about.amount.max(1), about.all()));
                     continue;
                 }
                 let o = look.object(id);
                 let mut ctx = EffectCtx {
                     that: about.that,
                     that_player: about.player,
+                    those: about.all(),
                     aimed: about.aimed,
                     amount: if together { about.amount.max(1) } else { about.amount } as i32,
                     follow: about.follow,
@@ -948,7 +970,10 @@ impl Game {
             let once = hit_at_once(&t.when, ev);
             let key = once.map(|what| (now.ctx.source, Arc::as_ptr(&d.waiting.ability) as usize, Some(what)));
             if let Some(at) = key.and_then(|key| self.batch.waiting(key)) {
-                return Some(Err((at, about.amount)));
+                return Some(Err((at, about.amount, about.all())));
+            }
+            if !about.those.is_empty() || about.that.is_some() {
+                now.ctx.those = about.all();
             }
             if about.that.is_some() {
                 now.ctx.that = about.that;
@@ -975,9 +1000,10 @@ impl Game {
         self.waiting.extend(found);
         self.batch.seen.extend(seen);
         self.batch.unsure = unsure;
-        for (at, more) in again {
+        for (at, more, others) in again {
             for w in &mut self.waiting[at] {
                 w.ctx.amount += more as i32;
+                w.ctx.those.extend(&others);
             }
         }
         for (id, ability) in used {

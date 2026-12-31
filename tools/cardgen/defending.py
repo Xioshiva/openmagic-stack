@@ -10,7 +10,7 @@ from phrases import all_of, exact_noun, fail
 
 # Only creatures of the defending player block (rule 509.1a), so this is about
 # the player who controls the blocking creature.
-UNBLOCKED = re.compile(r"(~|enchanted creature|equipped creature|(?:each )?(?:[a-z ]+ )?creatures? you control) can't be blocked(?: by (creatures? .+?))? (as long as|if|unless) defending player (.+)", re.I)
+UNBLOCKED = re.compile(r"(~|enchanted creature|equipped creature|(?:each )?(?:[a-z ]+ )?creatures? you control) can't be blocked(?: by (creatures? .+?))? (as long as|if|unless) defending player (?!pays )(.+)", re.I)
 
 
 BOTH = re.compile(r"~ and (enchanted creature|equipped creature|(?:other )?[a-z ]*you control) (?:each )?((?:get|have) .+)", re.I)

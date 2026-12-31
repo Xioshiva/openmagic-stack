@@ -40,6 +40,9 @@ pub(crate) struct Arrival {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with: Option<(Vec<EntersWith>, ObjectId)>,
     pub gives: Vec<(Vec<Modification>, Duration)>,
+    /// How long it is a copy, if that ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<Duration>,
     /// The card that it is melded with, see [`Move::melds`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub melds: Option<ObjectId>,
@@ -69,6 +72,7 @@ impl Arrival {
             counters: vec![],
             with: None,
             gives: vec![],
+            until: None,
             melds: None,
             attacks: vec![],
             instead: None,
@@ -177,6 +181,11 @@ impl Game {
     /// Asks what has to be asked, and then puts them onto the battlefield.
     pub(crate) fn enter(&mut self, mut e: Entering) {
         e.all.retain(|a| self.objects.contains_key(&a.object));
+        for i in 0..e.all.len() {
+            if e.all[i].asked == Asked::Nothing && self.exiled_unless_cast(&e.all[i]) {
+                (e.all[i].instead, e.all[i].asked) = (Some(Zone::Exile), Asked::Everything);
+            }
+        }
         while let Some(i) = e.all.iter().position(|a| a.asked != Asked::Everything) {
             let a = &mut e.all[i];
             let tasks = match a.asked {
@@ -209,6 +218,20 @@ impl Game {
             }
         }
         self.arrive(e);
+    }
+
+    /// "If a creature would enter and it wasn't cast, exile it instead."
+    fn exiled_unless_cast(&self, a: &Arrival) -> bool {
+        let o = &self.objects[&a.object];
+        let cast = o.zone == Zone::Stack && !o.token && o.cast.from.is_some();
+        !cast && self.is_unwelcome(a.object, a.controller, &self.entering_base(a))
+    }
+
+    /// Whether a rule for this player exiles this instead of letting it enter.
+    pub(crate) fn is_unwelcome(&self, id: ObjectId, p: PlayerId, chars: &Characteristics) -> bool {
+        let look = self.look_as(p, id, chars);
+        let mut rules = self.look().rules_of(p);
+        rules.any(|r| matches!(&r.rule, PlayerRule::ExiledUnlessCast(f) if look.matches(id, f, r.pov())))
     }
 
     /// The copiable values it will have.
@@ -268,6 +291,7 @@ impl Game {
             object,
             except: self.settled(copy.except.clone(), &ctx),
             with: copy.with.clone(),
+            until: copy.until.clone(),
         };
         let kind = DecisionKind::ChooseCopy { object };
         vec![Task::Pick(Pick::new(a.controller, kind, from.collect(), 0, 1, then))]
@@ -367,6 +391,7 @@ impl Game {
                         chosen: a.chosen.clone(),
                         counters: a.counters.clone(),
                         with: a.with.clone(),
+                        until: a.until.clone(),
                         melds: a.melds,
                         gives: a.gives.clone(),
                         attacks: a.attacks.clone(),

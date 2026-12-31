@@ -301,7 +301,7 @@ impl Object {
 
 impl Look<'_> {
     /// The choices that count for an effect: its own, then those of its source.
-    fn chosen<'b>(&'b self, pov: Pov<'b>) -> impl Iterator<Item = &'b Chosen> + 'b {
+    pub(crate) fn chosen<'b>(&'b self, pov: Pov<'b>) -> impl Iterator<Item = &'b Chosen> + 'b {
         let own = pov.ctx.and_then(|c| c.chosen.as_deref());
         let source = pov
             .source

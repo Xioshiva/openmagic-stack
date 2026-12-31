@@ -210,6 +210,10 @@
     }
   },
   {
+    "name": "compleated",
+    "text": "This enters with two fewer loyalty counters for each mana symbol like {G/P} for which life was paid."
+  },
+  {
     "name": "conspire",
     "text": "As you cast this spell, you may tap two untapped creatures of yours that share a colour with it. If you do, copy the spell when you cast it.",
     "is": {

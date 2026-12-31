@@ -266,12 +266,18 @@ def s_never_buried(m, c, p):
 OWNERS = {"a graveyard": [], "an opponent's graveyard": [{"owner": "opponent"}], "your graveyard": [{"owner": "you"}]}
 
 
-@statics.rule(r"if (a|an) (card or token|(?:.+ )?card) would be put into (a graveyard|an opponent's graveyard|your graveyard) from anywhere, (?:exile it instead|exile that card instead|instead exile it)")
+@statics.rule(r"if (a|an) (card or token|(?:.+ )?card)( you didn't control)? would be put into (a graveyard|an opponent's graveyard|your graveyard) from anywhere, "
+              r"(?:exile it instead|exile that card instead|instead exile it(?: with an? (.+) counter on it)?)")
 def s_all_buried(m, c, p):
-    f = list(OWNERS[m[3].lower()])
+    f = list(OWNERS[m[4].lower()])
+    if m[3]:
+        f.append({"not": {"controller": "you"}})
     what = m[2].lower()
     if what != "card or token":
         f.insert(0, {"not": "token"})
         if what != "card":
             f.insert(0, exact_noun(what, "graveyard", c=c))
-    return [{"instead_of_graveyard": {"what": all_of(f) if f else "any"}}]
+    e = {"what": all_of(f) if f else "any"}
+    if m[5]:
+        e["counters"] = {counter_kind(m[5].lower(), m[0]): 1}
+    return [{"instead_of_graveyard": e}]

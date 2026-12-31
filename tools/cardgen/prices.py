@@ -223,7 +223,10 @@ def spells(m, c):
     words = m["a"] + "spells" + (m["b"] or "") + (m["d"] or "")
     if words.lower().startswith("commander ") or words.lower() == "face-down spells":
         fail("cost change", m[0])
-    e = {"spells": exact_noun(words, "stack", c=c)}
+    two = re.fullmatch(r"(\S+) spells and (\S+ spells) you cast", words, re.I)
+    who = "you" if two else who
+    kinds = [exact_noun(x, "stack", c=c) for x in ([two[1] + " spells", two[2]] if two else [words])]
+    e = {"spells": {"any_of": kinds} if two else kinds[0]}
     if who != "you":
         e["who"] = who
     if m["from"]:

@@ -51,6 +51,15 @@ pub(crate) struct Bill<'a> {
     pub look: Look<'a>,
     pub ctx: &'a EffectCtx,
     pub what: Purpose,
+    /// What can't be tapped for it.
+    pub busy: &'a [ObjectId],
+}
+
+impl<'a> Bill<'a> {
+    pub fn new(look: Look<'a>, ctx: &'a EffectCtx, what: Purpose) -> Self {
+        let busy = &[];
+        Bill { look, ctx, what, busy }
+    }
 }
 
 /// What the other parts of a cost need, so that mana cannot have it.
@@ -80,6 +89,8 @@ pub(crate) struct Spent {
     pub artifact: u32,
     pub desert: u32,
     pub cave: u32,
+    /// For how many symbols life was paid.
+    pub with_life: u32,
     pub rules: Vec<Arc<ManaRule>>,
 }
 
@@ -448,7 +459,8 @@ impl Game {
                     continue;
                 }
                 let Some(s) = simple_mana(a) else { continue };
-                if (s.taps && !self.can_tap(id)) || o.used_up(c, ability) || !self.may_activate(a, id, p) {
+                let stays = a.cost.contains(&Cost::SacrificeThis) && !self.may_go(id);
+                if stays || (s.taps && !self.can_tap(id)) || o.used_up(c, ability) || !self.may_activate(a, id, p) {
                     continue;
                 }
                 if self.use_forbidden(p, id, true) {
@@ -713,6 +725,7 @@ impl Game {
                 look: b.look,
                 ctx: &ctx,
                 what: Purpose::Assist,
+                busy: &[],
             };
             let can = |n: &u32| self.can_pay(&bill, &ManaCost::generic(*n), &Reserved::default());
             (p, (1..=cost.generic).take_while(can).count() as u32)
@@ -822,6 +835,34 @@ impl Game {
         }
     }
 
+    /// The cost with `{B/P}` for each `{B}`, if they may pay life for that.
+    pub(crate) fn with_life_for(&self, bill: &Bill, cost: &ManaCost) -> ManaCost {
+        let p = bill.ctx.controller;
+        let mut cost = cost.clone();
+        // What was changed in the last round, or paid already.
+        let before = cost.pips.iter().filter(|p| p.takes_life()).count() + self.life_for_mana as usize;
+        let mut singles = 0;
+        for r in self.look().rules_of(p) {
+            let PlayerRule::PaysLifeFor { color, spells } = &r.rule else {
+                continue;
+            };
+            let mut most = usize::MAX;
+            if let Some(f) = spells {
+                let pov = Pov::new(p, bill.ctx.source);
+                if bill.what != Purpose::Spell || !bill.look.matches(bill.ctx.source, f, pov) {
+                    continue;
+                }
+                singles += 1;
+                most = usize::from(singles > before);
+            }
+            let changes = |pip: &&mut Pip| pip.or_life(*color) != **pip;
+            for pip in cost.pips.iter_mut().filter(changes).take(most) {
+                *pip = pip.or_life(*color);
+            }
+        }
+        cost
+    }
+
     /// One round of paying mana. Unless it is paid, `again` goes on with what
     /// is left of the cost.
     pub(crate) fn pay_mana(
@@ -834,6 +875,7 @@ impl Game {
         again: impl FnOnce(ManaCost) -> Task,
     ) -> Paid {
         let p = ctx.controller;
+        cost = self.with_life_for(&Bill::new(self.look(), ctx, what), &cost);
         let mut more = vec![];
         // What helped already was tapped for the cost, after all mana abilities.
         let beside = |g: &Game| {
@@ -850,10 +892,11 @@ impl Game {
             Some(Choice::PayLife(symbol)) => {
                 cost = symbol.pips.first().and_then(|p| cost.without(*p)).unwrap_or(cost);
                 self.lose_life(p, 2);
+                self.life_for_mana += 1;
             }
             Some(Choice::AutoPay) => {
                 let look = self.look();
-                let bill = Bill { look, ctx, what };
+                let bill = Bill::new(look, ctx, what);
                 let r = beside(self);
                 let Some((pay, uses)) = self.payment(&bill, &cost, &r) else {
                     return Paid::Impossible;
@@ -872,6 +915,7 @@ impl Game {
                 for _ in 0..pay.with_life {
                     self.begin_batch();
                     self.lose_life(p, 2);
+                    self.life_for_mana += 1;
                 }
                 cost = pay.rest;
             }
@@ -884,12 +928,14 @@ impl Game {
             return Paid::NotYet;
         }
         let look = self.look();
-        let bill = Bill { look, ctx, what };
+        let bill = Bill::new(look, ctx, what);
         let pool = self.pool_budget(&bill);
         if let Some(pay) = solve(&pool, &cost) {
             let spent: Vec<InPool> = pay.spend.iter().map(|i| pool.pool[*i]).collect();
             self.helped.clear();
-            return Paid::Yes(self.spend(p, &spent));
+            let with_life = std::mem::take(&mut self.life_for_mana);
+            let spent = self.spend(p, &spent);
+            return Paid::Yes(Spent { with_life, ..spent });
         }
         let r = beside(self);
         let Some((pay, uses)) = self.payment(&bill, &cost, &r) else {

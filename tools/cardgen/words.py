@@ -180,6 +180,13 @@ def compare_same(m, c):
     return {"all": [compare(stat, "or less", v), compare(stat, "or greater", v)]}
 
 
+def named_apart(m, c):
+    """ "With a different name than that spell" """
+    from phrases import known
+    s = known(m[1], c) if c else unsupported(m[0])
+    return {"not": {"shares": {"what": "name", "with": s}}}
+
+
 def relative(m, c):
     """ "with lesser power": than what the ability is about."""
     s = "this" if c is None else "that" if c.event == "that" else c.it
@@ -304,6 +311,7 @@ SUFFIXES = [
     (r"with (power|toughness|mana value) (less than or equal to|greater than or equal to|less than|greater than) ([^.]+)", compare_value),
     (r"with (power|mana value) equal to ([^.]+)", compare_same),
     (r"with (equal or )?(lesser|greater) (power|toughness|mana value)", relative),
+    (r"with a different name than (that spell|that card|~)", named_apart),
     (r"with (the greatest|the highest|the least|the lowest) (power|toughness|mana value) among ([^.]+)", greatest),
     (r"with (power|mana value) (x|\d+)", lambda m, c: {"all": [compare(STAT[m[1]], w, num(m[2])) for w in ("or less", "or greater")]}),
     (r"with (?:a counter|counters|one or more counters) on (?:it|them)", lambda m, c: "has_counters"),
@@ -314,6 +322,8 @@ SUFFIXES = [
     (r"with no " + KIND + r" counters? on (?:it|them)", lambda m, c: {"not": {"has_counter": counter_kind(m[1], m[0])}}),
     (r"with (%s) (?:or|and/or) (%s)" % (KW_OR_NAME, KW_OR_NAME), lambda m, c: any_of([with_keyword(w) for w in m.groups()])),
     (r"(?:with|that has|that have) (%s)" % KW_OR_NAME, lambda m, c: with_keyword(m[1])),
+    (r"with (toxic|flashback|cycling|morph)(?: abilit(?:y|ies))?", lambda m, c: {"has_keyword": m[1]}),
+    (r"with a mana ability", lambda m, c: "has_mana_ability"),
     (r"without (%s)" % KW_OR_NAME, lambda m, c: {"not": with_keyword(m[1])}),
     (r"(?:that's|that are) (white|blue|black|red|green)(?: or (white|blue|black|red|green))?",
      lambda m, c: any_of([{"color": COLORS[w]} for w in m.groups() if w])),
@@ -537,6 +547,12 @@ def noun_phrase(text, zone="battlefield", c=None):
         # creature": the first words are about the first noun only.
         nouns[0] += [f for f in pre if f != "other"]
         pre = [f for f in pre if f == "other"]
+    kinds = [["subtype" in f if isinstance(f, dict) else False for f in n] for n in nouns]
+    if len(nouns) > 1 and all(all(k) for k in kinds[:-1]) and kinds[-1][0] and not all(kinds[-1]):
+        # "Elf or Soldier creature": both are creatures.
+        n = kinds[-1].index(False)
+        pre = nouns[-1][n:] + pre
+        nouns[-1] = nouns[-1][:n]
     main = any_of([all_of(n) for n in nouns])
     out = [main] + pre
     rest = low[i:].strip()

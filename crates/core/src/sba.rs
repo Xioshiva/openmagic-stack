@@ -76,7 +76,7 @@ impl Game {
                     unprotected.push((c.controller, id));
                 }
             }
-            if self.story_over(id) {
+            if self.story_over(id) && self.may_go(id) {
                 finished.push((c.controller, id));
                 continue;
             }

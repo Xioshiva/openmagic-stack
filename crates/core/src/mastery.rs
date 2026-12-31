@@ -110,7 +110,8 @@ impl Game {
             if m.of == of && m.during == during && !m.active {
                 m.active = true;
                 if m.extra_turn {
-                    self.extra_turns.push(of);
+                    let player = of;
+                    self.extra_turns.push(ExtraTurn { player, begins: None });
                 }
             }
         }

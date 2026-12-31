@@ -16,6 +16,9 @@ pub type Votes = Vec<(PlayerId, Choice)>;
 pub(crate) struct Voting {
     ctx: EffectCtx,
     what: VoteFor,
+    /// They only choose, each of them once.
+    #[serde(default)]
+    no_vote: bool,
     secret: bool,
     optional: bool,
     /// Who has not finished, the one who votes now first.
@@ -41,14 +44,25 @@ impl Voting {
 }
 
 impl Game {
-    /// Everybody votes, the controller first and then in turn order.
-    pub(crate) fn begin_voting(&mut self, what: VoteFor, secret: bool, optional: bool, ctx: EffectCtx) {
+    /// Everybody votes, the controller first and then in turn order; or `only`
+    /// these players choose.
+    pub(crate) fn begin_voting(
+        &mut self,
+        what: VoteFor,
+        only: Option<Vec<PlayerId>>,
+        (secret, optional): (bool, bool),
+        ctx: EffectCtx,
+    ) {
         let mut waiting: Vec<PlayerId> = self.players.iter().filter(|p| !p.lost).map(|p| p.id).collect();
         let first = waiting.iter().position(|p| *p >= ctx.controller).unwrap_or(0);
         waiting.rotate_left(first);
+        if let Some(only) = &only {
+            waiting.retain(|p| only.contains(p));
+        }
         let voting = Voting {
             ctx,
             what,
+            no_vote: only.is_some(),
             secret,
             optional,
             waiting,
@@ -73,14 +87,20 @@ impl Game {
             }
         }
         while let Some(&player) = v.waiting.first() {
-            let (must, may) = *v.left.get_or_insert_with(|| self.votes_of(player));
+            let (must, may) = *v
+                .left
+                .get_or_insert_with(|| if v.no_vote { (1, 0) } else { self.votes_of(player) });
             let options = self.ballot(player, &v);
             if must + may == 0 || options.is_empty() {
                 v.waiting.remove(0);
                 v.left = None;
                 continue;
             }
-            let chooser = self.votes_chosen_by(player);
+            let chooser = if v.no_vote {
+                player
+            } else {
+                self.votes_chosen_by(player)
+            };
             if must == 0 && chooser != player {
                 v.offered = true;
                 let kind = DecisionKind::May {
@@ -118,7 +138,9 @@ impl Game {
         if let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() {
             ctx.votes = v.votes.clone();
         }
-        self.emit(Event::VotingFinished { votes: v.votes });
+        if !v.no_vote {
+            self.emit(Event::VotingFinished { votes: v.votes });
+        }
     }
 
     fn vote(&mut self, player: PlayerId, vote: Choice, v: &mut Voting) {

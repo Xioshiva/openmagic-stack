@@ -115,7 +115,6 @@ def s_untapped(m, c, p):
 
 # ---- "Up to" as many cards ----
 
-@fx.SENTENCES.append
 def draw_some(t, c, p, before):
     """ "Its controller may draw up to two cards": they say how many."""
     m = re.fullmatch(r"(?:then )?(?:(.+?) )?(?:may )?draws? up to (" + N + r"|x) cards", t, re.I)
@@ -136,6 +135,9 @@ def draw_some(t, c, p, before):
         whom["for_each"]["do"] = out
         return [whom]
     return out
+
+
+fx.SENTENCES.append(draw_some)
 
 
 @trigger(r"(.+? (?:dies|enters|cards?[^,]*?|battlefield|graveyard)), or ((?:~|an?|another|one or more) .+)")

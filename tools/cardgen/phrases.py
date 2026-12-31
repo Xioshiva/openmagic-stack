@@ -63,6 +63,7 @@ class Ctx:
         self.event = it       # what the trigger is about
         self.shuffles = False  # a search was read, but not the shuffling after it
         self.prior = None     # the effects so far, where the last sentence began, and what everything meant before it
+        self.lately = None    # the kind of counter that the latest condition was about
         self.made = None      # the latest "create ...": "two of those tokens"
         self.glance = None    # where the effect of "you may look at" stands
         self.offer = None     # the text of the last "you may ..."
@@ -89,6 +90,7 @@ class Ctx:
         self.cost = None      # what a cost did: "sacrificed", "discarded" ...
         self.defines = False  # it says what the power and toughness of the card are
         self.when = None      # the event of the trigger
+        self.those = False    # which is about several objects at once
         self.compared = None  # the latest condition: "the difference"
         self.words = None     # and its text
         self.linked = None    # "other" if only another ability of the card exiles something: "the exiled card"
@@ -404,6 +406,7 @@ def top_exiled(c):
     return False
 
 
+SEVERAL = re.compile(r"(?:each of |both of |all of )?(?:them|they|those (?!player|opponent)\w+s)")
 EXILED = re.compile(r"the exiled (?:cards?|creatures?|permanents?)")
 
 
@@ -424,6 +427,8 @@ def known(t, c):
         return "last"
     if t == "~":
         return "this"
+    if c.those and c.it is None and c.last is None and SEVERAL.fullmatch(t):
+        return "those"
     if t in ("they", "them") and c.it == "this" and c.they:
         fail("unclear", t)
     if t == "that giver":
@@ -680,6 +685,8 @@ def aim(low, c):
             fail("target", low)
         others = {"all": ["other", any_of([{"type": x} for x in ("creature", "planeswalker", "battle")])]}
         return c.target("any_target", another=True) if c.targets else c.target({"any_of": [{"player": "any"}, {"permanent": others}]})
+    # "Each of up to two other targets"
+    low = re.sub(r"^((?:each of )?(?:up to )?(?:" + N + r"|x) (?:other )?)targets$", r"\1target targets", low)
     m = re.fullmatch(r"(?:each of )?(?:(up to )?(" + N + r"|x) (other )?|(another |other )?)target (.+)", low)
     m2 = re.fullmatch(r"(?:each of )?(any number of|one or two|one, two, or three) (other )?target (.+)", low)
     if not m and not m2:
@@ -744,14 +751,18 @@ def aim(low, c):
         fail("target", low)
     m = re.fullmatch(r"(.*?)spells?( .+)?", what)
     if m:
-        if re.search(r"\babilit", what) or re.search("that target(?!s only)", m[2] or ""):
+        if re.search(r"\babilit", what):
             fail("target", low)
+        aims = re.fullmatch(r"(.*?\bspells?) that targets? (?!only )(.+)", what)
+        if aims:
+            from copying import aim as kind
+            what, extra = aims[1], extra + [{"targets": kind(aims[2], c)}]
         return c.target({"spell": all_of([exact_noun(what, "stack", c=c)] + extra)}, lo, hi, another)
     if what in ("player", "players", "opponent", "opponents"):
         s = c.target({"player": "any" if what.startswith("player") else "opponent"}, lo, hi, another)
         c.they = s
         return s
-    if re.search(r"\bability|player(?! controls)", what):
+    if re.search(r"\bability|(?<!attacking that )player(?! controls)", what):
         fail("target", low)
     f = exact_noun(what, c=c)
     if "card" in re.findall(r"[a-z]+", what.replace("card type", "")):

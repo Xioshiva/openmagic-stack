@@ -168,7 +168,9 @@ impl Game {
         match cost {
             Cost::Sacrifice { what, count, power } => {
                 let power = power.as_ref().map(|v| look.value(v, ctx));
-                found(mine(what), count, Use::Gone).map(|c| Candidates { power, ..c })
+                let mut all = mine(what);
+                all.retain(|id| self.may_go(*id));
+                found(all, count, Use::Gone).map(|c| Candidates { power, ..c })
             }
             Cost::Return { what, count } => found(mine(what), count, Use::Gone),
             Cost::TapOthers { what, count, power } => {
@@ -339,12 +341,14 @@ impl Game {
                 self.payable(bill, &mana.plus(&o.mana().with_x(0)), &costs, &[])
             });
         }
+        let mana = &self.with_life_for(bill, mana);
         let (p, source) = (ctx.controller, ctx.source);
         let o = self.objects.get(&source);
         let pl = self.player(p);
         let n = |v: &Value| bill.look.value(v, ctx).max(0) as u32;
         let own = |kind: &str| o.map_or(0, |o| counters_on(o, kind));
-        let r = self.reserved(bill.look, ctx, costs, chosen);
+        let mut r = self.reserved(bill.look, ctx, costs, chosen);
+        r.busy.extend(bill.busy);
         let mut picks: Vec<ToPick> = vec![];
         for (i, c) in costs.iter().enumerate() {
             if let Some(mut cands) = self.cost_candidates(ctx, c, costs) {
@@ -386,7 +390,8 @@ impl Game {
                 Cost::Tap => self.can_tap(source),
                 Cost::Untap => self.can_untap(source),
                 Cost::DiscardThis => o.is_some_and(|o| o.zone == Zone::Hand),
-                Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis | Cost::ThisToBottom => o.is_some(),
+                Cost::SacrificeThis => o.is_some() && self.may_go(source),
+                Cost::ExileThis | Cost::ReturnThis | Cost::ThisToBottom => o.is_some(),
                 Cost::PayLife(_) => r.life == 0 || self.life_to_pay(ctx.controller) >= r.life,
                 Cost::Discard { count, .. } => pl.hand.iter().filter(|c| **c != source).count() >= n(count) as usize,
                 Cost::Mill(v) | Cost::ExileTop(v) => pl.library.len() >= n(v) as usize,
@@ -570,6 +575,8 @@ impl Game {
             Cost::Named(_)
             | Cost::Waterbend(_)
             | Cost::NonzeroX
+            | Cost::XOf(_)
+            | Cost::OnlyChosenColor
             | Cost::ManaXTimes(_)
             | Cost::LessForIt(_)
             | Cost::ItsMana { .. } => 3,
@@ -661,7 +668,10 @@ impl Game {
                     } else {
                         Zone::Exile
                     };
-                    let count = n(self, v) as usize;
+                    let mut count = n(self, v) as usize;
+                    if to == Zone::Graveyard {
+                        count = self.to_mill(p, count as u32) as usize;
+                    }
                     let top: Vec<ObjectId> = self.player(p).library.iter().rev().take(count).copied().collect();
                     paid.extend(&top);
                     let away = |id| Move {
@@ -715,7 +725,12 @@ impl Game {
                 }
                 Cost::LoyaltyMinusX => self.remove_counters(source, counters::LOYALTY, ctx.x),
                 // They were dealt with before.
-                Cost::ItsMana { .. } | Cost::NonzeroX | Cost::ManaXTimes(_) | Cost::LessForIt(_) => {}
+                Cost::ItsMana { .. }
+                | Cost::NonzeroX
+                | Cost::XOf(_)
+                | Cost::OnlyChosenColor
+                | Cost::ManaXTimes(_)
+                | Cost::LessForIt(_) => {}
             }
         }
         ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();

@@ -3,6 +3,7 @@ import re
 
 import effects as fx
 import phrases
+import theirs
 from conditions import at_least, none
 from conditions import rule as when
 from phrases import fail
@@ -10,6 +11,10 @@ from triggers import event
 from triggers import rule as trigger
 from statics import rule as static
 from words import KIND, counter_kind, exact_noun
+
+# "Each player chooses artifact or creature": those are not mere words.
+OTHER_CHOICES = {"artifact", "creature", "enchantment", "land", "planeswalker", "battle", "instant", "sorcery", "odd", "even",
+                 "white", "blue", "black", "red", "green"}
 
 A_WORD = r"[A-Za-z][A-Za-z' ]*?"
 
@@ -45,6 +50,22 @@ def e_vote(m, c, p):
     if m["up"]:
         e["optional"] = True
     return [{"vote": e}]
+
+
+@fx.rule(r"(each opponent|each player) chooses ([A-Za-z]+(?:, [A-Za-z]+)*,? or [A-Za-z]+)")
+def e_each_chooses(m, c, p):
+    """ "Each opponent chooses money, friends, or secrets." """
+    words = list_of(m[2])
+    if any(w.lower() in OTHER_CHOICES for w in words):
+        fail("choose", m[0])
+    c.votes = words
+    return [{"vote": {"for": {"words": words}, "choosers": phrases.player(m[1], c)}}]
+
+
+@theirs.PEOPLE_RULES.append
+def who_chose(t, c):
+    m = re.fullmatch(r"(?:each )?player who chose (" + A_WORD + ")", t)
+    return {"voters": votes(m[1], c)["votes"]} if m else None
 
 
 def votes(word, c):

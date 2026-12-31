@@ -66,7 +66,7 @@ def c_hurt(m, c):
 @rule(THING + r" (?:was|has been|(wasn't)) dealt (noncombat |combat )?damage this turn")
 def c_was_dealt(m, c):
     how = m[3] and m[3].strip()
-    f = {"deals_damage": {"source": "any", "to": "any", how + "_only": True}} if how else {"is_dealt_damage": "any"}
+    f = {"deals_damage": {"source": "any", "to": "anything", how + "_only": True}} if how else {"is_dealt_damage": "any"}
     if how:
         fail("condition", m[0])
     r = {"matches": [about(m, c), {"this_turn": f}]}

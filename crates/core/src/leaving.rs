@@ -122,7 +122,6 @@ impl Game {
 
     /// Removes what the player was doing or being asked from the agenda.
     fn drop_tasks(&mut self, p: PlayerId) {
-        let active = self.active;
         let mut damage = false;
         for t in &mut self.agenda {
             let rest = match t {
@@ -158,7 +157,6 @@ impl Game {
             Task::Shuffle(q) => *q != p,
             Task::NewTargets(t) => t.player != p,
             Task::Merge { player, .. } => *player != p,
-            Task::PayToAttack(_) => active != p,
             Task::Blockers(players) => {
                 players.retain(|q| *q != p);
                 true

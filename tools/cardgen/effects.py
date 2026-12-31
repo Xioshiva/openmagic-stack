@@ -633,6 +633,7 @@ def restrictions(t, c):
         "attacks this combat if able": ["must_attack"], "attack this turn if able": ["must_attack"],
         "don't untap during their controllers' untap steps": ["doesnt_untap"],
         "don't untap during your untap step": ["doesnt_untap"],
+        "can't be sacrificed": ["cant_be_sacrificed"],
         "can't phase in": ["cant_phase_in"], "can't phase out": ["cant_phase_out"],
     }
     if t in table:
@@ -788,6 +789,10 @@ def r_sacrifice(m, c, p):
         n = {"cards_in": {"zone": "battlefield", "who": "whom" if is_group(who) else who, "filter": f}}
         c.it, c.moved, c.last = "last", None, "sacrificed"
         return [{"sacrifice": {"what": f, "count": half({"count_sel": n}, q[2], c), **({"who": who} if who != "you" else {})}}]
+    if who == "you" and re.match(r"(?:all|each) .+ you control", t):
+        s = objects(t, c)
+        c.it, c.moved, c.last = None, None, "sacrificed"
+        return [{"sacrifice_objects": s}]
     q = re.fullmatch(r"(" + N + r"|another|x|that many) (.+)", t) or fail("sacrifice", m[0])
     v = 1 if q[1] == "another" else value(q[1], c)
     f = exact_noun(("another " if q[1] == "another" else "") + q[2], c=c)
@@ -1021,7 +1026,7 @@ def joined(t, c, p):
             if not re.match(r"(?:~|it|you|that|they|each|target|its|draw|gain|lose|put|create|destroy|exile|return|tap|untap|scry|"
                             r"surveil|goad|discard|mill|sacrifice|search|shuffle|counter|reveal|look|choose|separate|up to|copy|attach|investigate|regenerate|deal|prevent|those|defending|"
                             r"enchanted|equipped|add|remove|all|creatures|other|gain|get|proliferate|double|move|flip|roll|distribute|after|there|skip|"
-                            r"amass|populate|clash|bolster|discover|earthbend|airbend|blight|learn|recruit|empower|incubate|manifest|repeat|venture|support|turn)", b, re.I):
+                            r"remove (?:it|~|that creature|them) from combat|amass|populate|clash|bolster|discover|earthbend|airbend|blight|learn|recruit|empower|incubate|manifest|repeat|venture|support|turn)", b, re.I):
                 raise Unsupported("joint: " + t)
             subject = None
             if re.match(r"(?:draws?|gains?|loses?|discards?|mills?|creates?|sacrifices?|reveals?|exiles?|puts?|shuffles?|returns?|chooses?|searches|"
@@ -1269,7 +1274,7 @@ def unsure(c):
 def third_person(t):
     """ "search ..., put it into your hand, then shuffle" -> "searches ..., puts it ..., then shuffles" """
     t = re.sub(r"^(\w+)", lambda x: {"have": "has", "search": "searches", "scry": "scries", "copy": "copies"}.get(x[1], x[1] + "s"), t)
-    verbs = "put|reveal|exile|shuffle" if t.startswith("searches") else "create|draw|gain|lose|discard"
+    verbs = "put|reveal|exile|shuffle" if t.startswith("searches") else "create|draw|gain|lose|discard|sacrifice"
     return re.sub(r"(,|\band|\bthen) (" + verbs + r")\b", r"\1 \2s", t)
 
 
@@ -1705,7 +1710,7 @@ def one_sentence(t, c, p, before):
                 c.load(saved)
         for m in re.finditer(r", then ", t):
             a, b = t[:m.start()], t[m.end():]
-            if a.count('"') % 2 or not re.match(r"you may |[a-z' ]*\b(?:reveals?|discards?|puts?|chooses?) ", b):
+            if a.count('"') % 2 or not re.match(r"(?:you|they|that player) may |[a-z' ]*\b(?:reveals?|discards?|puts?|chooses?) ", b):
                 continue
             c.load(saved)
             try:
@@ -1982,16 +1987,17 @@ EITHER = re.compile(r"(?:that|the) (?:player|opponent) or (?:that|the) planeswal
 
 def body(t, c, p):
     """The whole text of an effect."""
+    import staples
     from piles import tidy
-    effects, t = [], tidy(t)
+    effects, t = [], staples.tidy(tidy(t))
     each = re.search(r" ?\bRound (up|down) each time\.", t)
     if each:
         c.rounding, t = each[1], t[:each.start()] + t[each.end():]
     t, n = EITHER.subn("that player", re.sub(r"controlled by (that player or )by (that planeswalker's controller)", r"\1\2 controls", t))
     c.either_player = n > 0
-    outer, all_effects, abilities = c, effects, []
+    outer, all_effects, inner, abilities = c, effects, effects, []
     for s in sentences(t):
-        c, effects = outer, all_effects
+        c, effects = outer, inner
         did = DID.fullmatch(s)
         other = did and did[3] != " do" or re.match(r"(?:when|if) you (?:win|lose) the flip", s, re.I)
         while c.reflex and not other:
@@ -2024,6 +2030,8 @@ def body(t, c, p):
         at = effects if home is None else home
         if not at_once(s, more, at):
             at += more
+        if more and isinstance(more[-1], dict) and more[-1].get("repeat", {}).get("do") == []:
+            inner = more[-1]["repeat"]["do"]  # "Repeat the following process X times."
         if c is not outer and c.targets:
             b["targets"] = c.targets
             outer.has_x |= c.has_x

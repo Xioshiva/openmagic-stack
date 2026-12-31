@@ -133,8 +133,11 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Odd(_)
         | Filter::OddAsChosen(_)
         | Filter::BaseToughness(_) => about::POWER | about::TYPES,
-        Filter::HasActivated => about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN,
-        Filter::RepeatsManaSymbol => 0,
+        Filter::HasActivated | Filter::HasManaAbility => {
+            about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN
+        }
+        Filter::RepeatsManaSymbol | Filter::ManaCosts(_) => 0,
+        Filter::Where(c) => condition_reads(c),
         Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => value_reads(v),
         Filter::All(v) | Filter::AnyOf(v) => v.iter().fold(0, |r, f| r | filter_reads(f)),
         Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) | Filter::Keeps(f) => filter_reads(f),
@@ -220,6 +223,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::This
         | Sel::Target(_)
         | Sel::That
+        | Sel::Those
         | Sel::ThatPlayer
         | Sel::Last
         | Sel::Damaged
@@ -307,6 +311,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::CountersRemoved
         | Value::PlayerCounters { .. }
         | Value::SnowSpent
+        | Value::PaidWithLife
         | Value::StartingLife
         | Value::IdentityColors
         | Value::CastThisGame(_)
@@ -321,7 +326,7 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::AtLeast(a, b) => value_reads(a) | value_reads(b),
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::AreAmong(a, b) => sel_reads(a) | sel_reads(b),
-        Condition::YourTurn | Condition::StartingPlayer => about::CONTROL,
+        Condition::YourTurn | Condition::ExtraTurn | Condition::StartingPlayer => about::CONTROL,
         Condition::TurnOf(s) => sel_reads(s),
         Condition::CameSinceUpkeep(s) => about::CONTROL | sel_reads(s),
         Condition::HasTitle { who, .. } => sel_reads(who),

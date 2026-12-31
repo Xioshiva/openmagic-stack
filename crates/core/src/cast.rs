@@ -9,11 +9,11 @@ use crate::effects::EffectCtx;
 use crate::entering::{Arrival, Entering, Then};
 use crate::event::Event;
 use crate::game::*;
-use crate::mana::{AnyMana, ManaCost, ManaPool};
+use crate::mana::{AnyMana, ManaCost, ManaPool, Pip};
 use crate::pay::Paying;
 use crate::payment::{assisting, simple_mana, Bill, Paid, Purpose, Reserved, Spent};
 use crate::prepared::PREPARED;
-use crate::pricing::{Aims, Priced};
+use crate::pricing::{Aims, Price, Priced};
 use crate::special::SpecialAction;
 use crate::targets::{number, TargetSet};
 use crate::triggers::Waiting;
@@ -85,6 +85,9 @@ pub struct CastInfo {
     pub desert_spent: u32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cave_spent: u32,
+    /// For how many Phyrexian mana symbols life was paid.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub paid_with_life: u32,
     /// The costs contain {X}.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub costs_x: bool,
@@ -150,8 +153,11 @@ pub(crate) fn is_zero(n: &u32) -> bool {
 }
 
 impl CastInfo {
+    /// How often this cost was paid. "kicker" is about every kicker, also
+    /// about "kicker {R}" of a card with two of them (rule 702.33c).
     pub fn times_paid(&self, name: &str) -> u32 {
-        self.paid.iter().find(|p| p.0 == name).map_or(0, |p| p.1)
+        let same = |p: &str| p == name || name == "kicker" && p.starts_with("kicker ");
+        self.paid.iter().filter(|p| same(&p.0)).map(|p| p.1).sum()
     }
     /// How much of this kind of mana was spent on it.
     pub(crate) fn spent_of(&self, what: SpentKind) -> u32 {
@@ -529,7 +535,7 @@ impl Game {
             if self.split_second() && !a.is_mana_ability() {
                 continue;
             }
-            if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
+            if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) && !self.at_instant_speed(p, id, a) {
                 continue;
             }
             if o.used_up(c, i) || (a.is_loyalty() && o.loyalty_used > c.restricted(Restriction::LoyaltyTwice) as u32) {
@@ -545,17 +551,55 @@ impl Game {
             let what = Purpose::Ability;
             let payable = || {
                 let aims = || look.open_aims(&a.body, ctx);
-                let mana = self.adjusted_cost(
+                let price = self.adjusted_cost(
                     look,
                     ctx,
-                    a.mana_cost().with_x(least_x(&a.cost)),
+                    self.settled_mana(&a.mana_cost(), &a.cost, least_x(&a.cost), ctx),
                     Priced::Ability(a),
                     &aims,
                 );
-                self.payable(&Bill { look, ctx, what }, &mana, &a.cost, &[])
+                let costs = price.with(&a.cost);
+                self.payable(&Bill::new(look, ctx, what), &price.mana, &costs, &[])
             };
             if look.body_possible(&a.body, ctx) && payable() {
                 out.push(i);
+            }
+        }
+        out
+    }
+
+    /// "You may activate equip abilities any time you could cast an instant."
+    fn at_instant_speed(&self, p: PlayerId, id: ObjectId, a: &Activated) -> bool {
+        self.look().rules_of(p).any(|r| match &r.rule {
+            PlayerRule::ActivatesAsInstant { called, of } => {
+                a.is_called(called) && self.look().matches(id, of, r.pov())
+            }
+            _ => false,
+        })
+    }
+
+    /// The mana with this X, and with what the other costs say about it.
+    fn settled_mana(&self, mana: &ManaCost, costs: &[Cost], x: u32, ctx: &EffectCtx) -> ManaCost {
+        let mut out = mana.with_x(x);
+        let colored = |out: &mut ManaCost, n: u32, colors: &[Color]| {
+            let pip = match colors {
+                [a] => Pip::One((*a).into()),
+                [a, b] => Pip::Hybrid((*a).into(), (*b).into()),
+                _ => return,
+            };
+            out.generic -= n.min(out.generic);
+            out.pips.extend(std::iter::repeat_n(pip, n as usize));
+        };
+        for c in costs {
+            match c {
+                Cost::XOf(colors) => colored(&mut out, x * mana.x, colors),
+                Cost::OnlyChosenColor => {
+                    let look = self.look();
+                    let colors = look.chosen(ctx.pov()).find(|c| !c.colors.is_empty());
+                    let n = out.generic;
+                    colored(&mut out, n, colors.map_or(&[], |c| &c.colors));
+                }
+                _ => {}
             }
         }
         out
@@ -567,6 +611,7 @@ impl Game {
     pub(crate) fn begin_cast(&mut self, p: PlayerId, id: ObjectId, way: CastWay) -> ObjectId {
         let from = self.objects[&id].zone;
         self.helped.clear();
+        self.life_for_mana = 0;
         let gave = self.gave_the_way(p, id, &way);
         let off_time = !self.sorcery_timing(p);
         let new = self.move_objects(vec![Move {
@@ -686,7 +731,8 @@ impl Game {
         let mut ctx = c.ctx.clone();
         (ctx.x, ctx.cast.x) = (x, x);
         ctx.cast.costs_x |= c.costs_x();
-        self.payable(&self.bill(c, &ctx), &self.final_mana(c, x), &c.costs, &c.chosen)
+        let price = self.final_price(c, x);
+        self.payable(&self.bill(c, &ctx), &price.mana, &price.with(&c.costs), &c.chosen)
     }
 
     /// Whether there are targets if the next extra cost is not paid.
@@ -722,11 +768,7 @@ impl Game {
     }
 
     fn bill<'a>(&'a self, c: &Casting, ctx: &'a EffectCtx) -> Bill<'a> {
-        Bill {
-            look: self.look(),
-            ctx,
-            what: c.purpose(),
-        }
+        Bill::new(self.look(), ctx, c.purpose())
     }
 
     /// Runs the casting process until it needs an answer or is complete.
@@ -870,8 +912,13 @@ impl Game {
                             for x in least_x(&c.costs)..1000 {
                                 if picky && x <= MOST_MANA_VALUE {
                                     let ctx = EffectCtx { x, ..c.ctx.clone() };
-                                    let mana = self.final_mana(&c, x);
-                                    if !self.payable_for_x(&self.bill(&c, &ctx), &mana, &c.costs, &c.chosen) {
+                                    let price = self.final_price(&c, x);
+                                    if !self.payable_for_x(
+                                        &self.bill(&c, &ctx),
+                                        &price.mana,
+                                        &price.with(&c.costs),
+                                        &c.chosen,
+                                    ) {
                                         continue;
                                     }
                                 } else if picky || !self.can_go_on(&c, x) {
@@ -932,7 +979,9 @@ impl Game {
                         c.stage = Stage::Finish;
                         continue;
                     }
-                    c.mana = self.final_mana(&c, c.ctx.x);
+                    let price = self.final_price(&c, c.ctx.x);
+                    c.costs = price.with(&c.costs).into_owned();
+                    c.mana = price.mana;
                     c.chosen = vec![vec![]; c.costs.len()];
                     c.stage = Stage::CostChoices;
                 }
@@ -1325,6 +1374,7 @@ impl Game {
         ctx.cast.artifact_spent += spent.artifact;
         ctx.cast.desert_spent += spent.desert;
         ctx.cast.cave_spent += spent.cave;
+        ctx.cast.paid_with_life += spent.with_life;
     }
 
     /// "When you spend this mana to cast a creature spell, scry 1."
@@ -1365,12 +1415,12 @@ impl Game {
         }
     }
 
-    fn final_mana(&self, c: &Casting, x: u32) -> ManaCost {
+    fn final_price(&self, c: &Casting, x: u32) -> Price {
         self.priced(c, x, &|ctx| self.aims(c, ctx))
     }
 
-    fn priced(&self, c: &Casting, x: u32, aims: &dyn Fn(&EffectCtx) -> Aims) -> ManaCost {
-        let mut cost = c.mana.with_x(x);
+    fn priced(&self, c: &Casting, x: u32, aims: &dyn Fn(&EffectCtx) -> Aims) -> Price {
+        let mut cost = self.settled_mana(&c.mana, &c.costs, x, &c.ctx);
         for each in &c.costs {
             if let Cost::ManaXTimes(m) = each {
                 cost = (0..x).fold(cost, |sum, _| sum.plus(m));
@@ -1379,7 +1429,7 @@ impl Game {
         let what = match (c.kind, c.ctx.ability.as_deref()) {
             (CastKind::Spell, _) => Priced::Spell,
             (CastKind::Ability { .. }, Some(Ability::Activated(a))) => Priced::Ability(a),
-            _ => return cost,
+            _ => return Price::from(cost),
         };
         let mut ctx = c.ctx.clone();
         ctx.x = x;

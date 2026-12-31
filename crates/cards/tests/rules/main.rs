@@ -8,6 +8,7 @@ mod asking;
 mod asking_more;
 mod battles;
 mod battles_more;
+mod by_hand;
 mod changes;
 mod chosen;
 mod commander;

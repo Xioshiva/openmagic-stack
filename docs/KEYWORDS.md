@@ -29,6 +29,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"choose_a_background"` | A legendary Background can be a second commander besides this. |
 | `"cipher"` | As this resolves, you may exile it encoded on a creature you control. Whenever that creature deals combat damage to a player, its controller may cast a copy of the card for free. |
 | `{"commander_ninjutsu": COST}` | Like ninjutsu, also from the command zone. |
+| `"compleated"` | This enters with two fewer loyalty counters for each mana symbol like {G/P} for which life was paid. |
 | `"conspire"` | As you cast this spell, you may tap two untapped creatures of yours that share a colour with it. If you do, copy the spell when you cast it. |
 | `{"cumulative_upkeep": COST}` | At your upkeep, put an age counter on this. Then sacrifice it unless you pay this cost for each age counter on it. |
 | `{"dash": COST}` | You may cast this for its dash cost. Then it has haste and goes back to its owner's hand at the next end step. |

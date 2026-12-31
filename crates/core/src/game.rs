@@ -31,7 +31,6 @@ use crate::mastery::{Mastery, Reign};
 use crate::merging::Component;
 use crate::opening::Opening;
 use crate::payment::Mixing;
-use crate::payment::{Purpose, Reserved};
 use crate::phasing::Phased;
 use crate::picking::{Piles, Selecting};
 use crate::players::Ruled;
@@ -398,7 +397,6 @@ pub(crate) enum Task {
     Emit(Event),
     NewTargets(Retarget),
     Attackers,
-    PayToAttack(crate::mana::ManaCost),
     AttackersDeclared,
     /// It can attack one of these.
     JoinAttack(ObjectId, Vec<Target>),
@@ -501,6 +499,9 @@ pub struct Game {
     /// What was tapped for convoke or improvise since a spell was announced.
     #[serde(default)]
     pub(crate) helped: Vec<ObjectId>,
+    /// For how many symbols of the cost that is being paid life was paid.
+    #[serde(default)]
+    pub(crate) life_for_mana: u32,
     /// Hidden cards that a player sees until the spell or ability is done.
     #[serde(default)]
     pub(crate) shown: Vec<(PlayerId, ObjectId)>,
@@ -534,7 +535,13 @@ pub struct Game {
     regular: PlayerId,
     /// Who took the first turn of the game.
     pub(crate) first: PlayerId,
-    pub(crate) extra_turns: Vec<PlayerId>,
+    pub(crate) extra_turns: Vec<ExtraTurn>,
+    /// What the turn that comes next is, if it is an extra turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    next_extra: Option<ExtraTurn>,
+    /// Whether this is an extra turn.
+    #[serde(default)]
+    pub(crate) is_extra: bool,
     pub(crate) turn: u32,
     pub(crate) step: Step,
     /// Empty until a card cares about it.
@@ -543,10 +550,12 @@ pub struct Game {
     /// Spells that the active player cast in the turn before this one.
     #[serde(default)]
     pub(crate) cast_last_turn: usize,
-    /// Extra phases, by their first step, and whether it is their only one.
     /// The last one comes next.
     #[serde(default)]
-    pub(crate) extra_phases: Vec<(Step, bool)>,
+    pub(crate) extra_phases: Vec<ExtraPhase>,
+    /// What triggers as the next step begins, because the phase is such a one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    phase_begins: Option<(EffectCtx, Vec<Effect>)>,
     /// Extra steps after this one.
     #[serde(default)]
     pub(crate) extra_steps: Vec<Step>,
@@ -685,6 +694,8 @@ pub(crate) struct Move {
     pub with: Option<(Vec<EntersWith>, ObjectId)>,
     /// What it is and has from the moment it enters (rule 611.2e).
     pub gives: Vec<(Vec<Modification>, Duration)>,
+    /// How long it is what `copies` says.
+    pub until: Option<Duration>,
     /// What it can attack as it enters.
     pub attacks: Vec<Target>,
     /// What exiles it.
@@ -713,11 +724,48 @@ impl Move {
             counters: vec![],
             with: None,
             gives: vec![],
+            until: None,
             attacks: vec![],
             by: None,
             melds: None,
         }
     }
+}
+
+/// A turn that is taken after this one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ExtraTurn {
+    pub player: PlayerId,
+    /// What happens as it begins.
+    pub begins: Option<(EffectCtx, VecDeque<Effect>)>,
+}
+
+/// A phase after this one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ExtraPhase {
+    /// Its first step.
+    pub step: Step,
+    /// That is its only one.
+    pub alone: bool,
+    /// What triggers as it begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begins: Option<(EffectCtx, Vec<Effect>)>,
+}
+impl ExtraPhase {
+    pub fn new(step: Step, alone: bool) -> Self {
+        ExtraPhase {
+            step,
+            alone,
+            begins: None,
+        }
+    }
+}
+
+/// Where something goes instead of a graveyard, and what sends it there.
+struct Detour {
+    to: Zone,
+    by: Option<ObjectId>,
+    counters: BTreeMap<String, u32>,
 }
 
 pub(crate) enum Settled {
@@ -803,6 +851,7 @@ impl Game {
             stack: vec![],
             past: vec![],
             helped: vec![],
+            life_for_mana: 0,
             shown: vec![],
             kept: vec![],
             floating: vec![],
@@ -822,11 +871,14 @@ impl Game {
             regular: PlayerId(0),
             first: PlayerId(0),
             extra_turns: vec![],
+            next_extra: None,
+            is_extra: false,
             turn: 0,
             step: Step::Untap,
             time: None,
             cast_last_turn: 0,
             extra_phases: vec![],
+            phase_begins: None,
             extra_steps: vec![],
             after_extra: None,
             resume: None,
@@ -1335,11 +1387,6 @@ impl Game {
             Task::NewTargets(t) => self.new_targets(t, answer),
             Task::Merge { spell, with, .. } => self.merge(spell, with, answer == Some(Choice::Yes)),
             Task::Attackers => self.declare_attackers(answer),
-            Task::PayToAttack(cost) => {
-                let ctx = EffectCtx::new(ObjectId(0), self.active);
-                let nothing = Reserved::default();
-                self.pay_mana(Purpose::Other, &ctx, cost, &nothing, answer, Task::PayToAttack);
-            }
             Task::AttackersDeclared => self.attackers_declared(),
             Task::JoinAttack(id, what) => self.join_attack(id, what, answer),
             Task::Bands => self.form_bands(answer),
@@ -1514,12 +1561,18 @@ impl Game {
             turn: self.turn,
         });
         self.agenda.push(Task::BeginStep(Step::Untap));
+        let extra = self.next_extra.take();
+        self.is_extra = extra.is_some();
+        if let Some((ctx, queue)) = extra.and_then(|x| x.begins) {
+            self.agenda.push(Task::Effects { ctx, queue });
+        }
     }
 
     fn begin_step(&mut self, s: Step) {
         let p = self.active;
         // The starting player of a two-player game skips the first draw step.
         let first = s == Step::Draw && self.turn == 1 && self.players.len() == 2 && self.resume.is_none();
+        let begins = self.phase_begins.take();
         if first || self.skips_step(p, s) {
             let last = if s == Step::BeginCombat { Step::EndCombat } else { s };
             let next = self.step_after(last);
@@ -1542,6 +1595,18 @@ impl Game {
             self.ends_for(p, Duration::YourNextUpkeep);
         }
         self.emit(Event::StepBegan { step: s });
+        if let Some((ctx, effects)) = begins {
+            let body = Body {
+                effects,
+                ..Body::default()
+            };
+            let ability = Arc::new(Ability::from(Triggered::new(Trigger::WhenYouDo, body)));
+            self.waiting.push(Waiting {
+                controller: ctx.controller,
+                ability,
+                ctx,
+            });
+        }
         match s {
             Step::Untap => {
                 self.phases_change(); // Rule 502.1.
@@ -1697,10 +1762,11 @@ impl Game {
         }
         let next = self.resume.take().unwrap_or(next);
         match self.extra_phases.pop() {
-            Some((extra, alone)) => {
+            Some(extra) => {
                 self.resume = Some(next);
-                self.after_extra = alone.then_some((next, true));
-                extra
+                self.after_extra = extra.alone.then_some((next, true));
+                self.phase_begins = extra.begins;
+                extra.step
             }
             None => next,
         }
@@ -1718,8 +1784,11 @@ impl Game {
     }
 
     fn next_in_line(&mut self) -> PlayerId {
-        while let Some(p) = self.extra_turns.pop() {
-            if !self.player(p).lost {
+        self.next_extra = None;
+        while let Some(x) = self.extra_turns.pop() {
+            if !self.player(x.player).lost && !self.has_rule(x.player, &PlayerRule::SkipsExtraTurns) {
+                let p = x.player;
+                self.next_extra = Some(x);
                 return p;
             }
         }
@@ -2178,6 +2247,7 @@ impl Game {
         self.begin_batch();
         let mut out = vec![];
         let mut entered: Vec<ObjectId> = vec![];
+        let mut marked = vec![];
         let mut given = vec![];
         let mut opened = vec![];
         let mut attacking = vec![];
@@ -2201,8 +2271,17 @@ impl Game {
             if gone && self.objects[&m.id].zone == Zone::Stack {
                 m.to = Zone::Exile; // Flashback and the like (rule 702.34a).
             }
+            if m.to == Zone::Battlefield && m.face_down.is_some() {
+                let p = m.controller.unwrap_or(self.objects[&m.id].owner);
+                let chars = self.db.base(FaceDown::Manifest.card());
+                if self.objects[&m.id].zone != Zone::Stack && self.is_unwelcome(m.id, p, chars) {
+                    *m = Move::new(m.id, Zone::Exile);
+                }
+            }
             if m.to == Zone::Graveyard {
-                m.to = self.instead_of_graveyard(m.id);
+                let instead = self.instead_of_graveyard(m.id);
+                (m.to, m.by) = (instead.to, m.by.or(instead.by));
+                m.counters.extend(instead.counters);
                 let to = self.where_its_cards_go(m.id);
                 cards_in_it.extend(to.filter(|to| *to != m.to).map(|to| (m.id, to)));
                 to_shuffle.extend((m.to == Zone::Library).then(|| self.objects[&m.id].owner));
@@ -2296,6 +2375,13 @@ impl Game {
                     given.extend(m.gives.into_iter().map(|g| (id, you, g)));
                     attacking.extend((!m.attacks.is_empty()).then_some((id, m.attacks)));
                     self.enters_with(id, &entered, &m.counters, m.with.as_ref());
+                    if let Some(until) = m.until {
+                        // From now on it is one because of an effect.
+                        let o = self.objects.get_mut(&id).unwrap();
+                        let copied = std::mem::replace(&mut o.copies, old.copies.clone());
+                        let becomes = copied.into_iter().map(Modification::Become).collect();
+                        given.push((id, you, (becomes, until)));
+                    }
                     entered.push(id);
                     opened.extend(self.note_doors(id).map(|d| (id, d)));
                     // What was exiled as it was cast or as it entered (rule 607.2).
@@ -2311,6 +2397,8 @@ impl Game {
                 } else if m.to == Zone::Stack {
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.side = m.side;
+                } else if m.to == Zone::Exile {
+                    marked.extend(m.counters.iter().map(|(kind, n)| (id, kind.clone(), *n)));
                 }
             }
             let hidden = |z: Zone| matches!(z, Zone::Library | Zone::Hand | Zone::Outside);
@@ -2368,6 +2456,9 @@ impl Game {
             out.push(new);
         }
         self.dirty = true;
+        for (id, kind, n) in marked {
+            self.put_counters(id, &kind, n, self.active);
+        }
         for (id, controller, (gives, until)) in given {
             self.modify(vec![id], None, gives, until, &EffectCtx::new(id, controller));
         }
@@ -2461,7 +2552,14 @@ impl Game {
         if base.abilities.iter().any(|a| a.about_entering()) || self.gives_ways_to_enter() {
             base = self.compute_characteristics().remove(&id).unwrap_or(base);
         }
+        // Rule 702.150a.
+        let fewer = 2 * self.objects[&id].cast.paid_with_life * u32::from(base.has_named("compleated"));
         for (kind, n) in printed.into_iter().filter_map(|(kind, n)| Some((kind, n?))) {
+            let n = if kind == counters::LOYALTY {
+                n.saturating_sub(fewer)
+            } else {
+                n
+            };
             self.add_counters(id, kind, n, you);
         }
         for (kind, n) in more {
@@ -2584,21 +2682,32 @@ impl Game {
     }
 
     /// Where something goes that would be put into a graveyard from anywhere.
-    fn instead_of_graveyard(&self, id: ObjectId) -> Zone {
+    fn instead_of_graveyard(&self, id: ObjectId) -> Detour {
+        let to = |to: Zone| Detour {
+            to,
+            by: None,
+            counters: Default::default(),
+        };
         let Some(o) = self.objects.get(&id) else {
-            return Zone::Graveyard;
+            return to(Zone::Graveyard);
         };
         if o.zone == Zone::Stack && o.cast.exile_if_buried {
-            return Zone::Exile;
+            return to(Zone::Exile);
         }
         let look = self.look();
+        let plain = to;
         let to = |a: &Arc<Ability>, own: bool, pov: Pov| match &**a {
             Ability::InsteadOfGraveyard {
                 what,
                 to,
+                counters,
                 discarded: false,
                 ..
-            } if own == (*what == Filter::This) && look.matches(id, what, pov) => Some(*to),
+            } if own == (*what == Filter::This) && look.matches(id, what, pov) => Some(Detour {
+                to: *to,
+                by: pov.source.filter(|_| !own),
+                counters: counters.clone(),
+            }),
             _ => None,
         };
         // Its own ability works in every zone (rule 113.6).
@@ -2613,9 +2722,9 @@ impl Game {
         let ruled = || {
             let exiled =
                 |r: &Ruled| matches!(&r.rule, PlayerRule::ExiledInsteadOfGraveyard(f) if look.matches(id, f, r.pov()));
-            look.rules_of(o.owner).any(exiled).then_some(Zone::Exile)
+            look.rules_of(o.owner).any(exiled).then(|| plain(Zone::Exile))
         };
-        own.or_else(others).or_else(ruled).unwrap_or(Zone::Graveyard)
+        own.or_else(others).or_else(ruled).unwrap_or(plain(Zone::Graveyard))
     }
 
     /// Where the cards in a merged token go that is put into a graveyard, for
@@ -2626,7 +2735,7 @@ impl Game {
             return None;
         }
         o.token = false;
-        let to = self.instead_of_graveyard(id);
+        let to = self.instead_of_graveyard(id).to;
         self.objects.get_mut(&id)?.token = true;
         Some(to)
     }

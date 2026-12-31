@@ -22,7 +22,15 @@ fn counter_worth(kind: &str) -> f32 {
 fn player_rule(r: &PlayerRule) -> f32 {
     use PlayerRule::*;
     match r {
-        CantPlayLands | CantCast { .. } | CastAsSorcery(_) | CantActivate { .. } | SkipStep(_) => -1.5,
+        CantPlayLands
+        | CantCast { .. }
+        | CastAsSorcery(_)
+        | CantActivate { .. }
+        | SkipStep(_)
+        | AttacksWithAtMost(_)
+        | BlocksWithAtMost(_)
+        | BlocksInAll(_)
+        | BlockCost(_) => -1.5,
         CantGainLife
         | CantWin
         | CantGetCounters
@@ -31,7 +39,10 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | CantSearch
         | SearchesTop(_)
         | ControlledWhileSearching
-        | ExilesWhatTheyFind => -0.5,
+        | ExilesWhatTheyFind
+        | SkipsExtraTurns
+        | ExiledUnlessCast(_)
+        | ChangeMill { .. } => -0.5,
         InsteadOfDraw(i) if i.effects.is_empty() => -1.5,
         CantLose | CantLoseLife | SurviveDamage | NoLossFromLife => 3.0,
         MaxHandSize(_)
@@ -300,7 +311,12 @@ impl<'a> Eval<'a> {
             Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
             Filter::FaceDown => c.face_down.is_some(),
             // Only asked about the cards of a deck, before the game.
-            Filter::HasActivated | Filter::RepeatsManaSymbol => true,
+            Filter::HasActivated | Filter::HasManaAbility | Filter::RepeatsManaSymbol => true,
+            Filter::ManaCosts(these) => {
+                c.now.mana_value as i32 <= these.iter().map(|m| m.mana_value() as i32).max().unwrap_or(0)
+            }
+            // The engine only offers what is legal.
+            Filter::Where(_) => true,
             // What a face-down card is, only its owner knows.
             Filter::CardType(t) => c.face_down.is_none() && c.now.is(*t),
             // The card shows only the side that is up.
@@ -727,7 +743,7 @@ impl<'a> Eval<'a> {
             Sel::Target(n) => self.targets.get(*n).cloned().unwrap_or_default(),
             Sel::Last | Sel::Picked => self.last.clone(),
             Sel::Rest => self.rest.clone(),
-            Sel::That => self.that.into_iter().filter(|t| t.object().is_some()).collect(),
+            Sel::That | Sel::Those => self.that.into_iter().filter(|t| t.object().is_some()).collect(),
             Sel::ThatPlayer => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
             Sel::Moved | Sel::MovedTo(_) => self.moved.clone(),
             Sel::Affected | Sel::Damaged => self.done.iter().map(|(t, _)| *t).collect(),
@@ -965,6 +981,7 @@ impl<'a> Eval<'a> {
                 n as i32
             }),
             Value::SnowSpent => self.cast.snow_spent as i32,
+            Value::PaidWithLife => self.cast.paid_with_life as i32,
             // Before it is cast, any mana will do.
             Value::SpentOf { .. } => match self.cast.spent.total() {
                 0 => 1,
@@ -1026,6 +1043,7 @@ impl<'a> Eval<'a> {
             Condition::CastOffTime => self.cast.off_time,
             Condition::CastFrom(zone) => self.cast.from == Some(*zone),
             Condition::YourTurn => self.view.active == self.you,
+            Condition::ExtraTurn => false,
             Condition::StartingPlayer => false,
             Condition::TurnOf(s) => self.select(s).contains(&Target::Player(self.view.active)),
             Condition::During(steps) => steps.contains(&self.view.step),
@@ -1498,6 +1516,13 @@ impl<'a> Eval<'a> {
                 };
                 self.damage(b, a.now.pow().max(0)) + self.damage(a, b.now.pow().max(0))
             }
+            Effect::FightEach { each, different } => {
+                let (a, b) = (self.cards(each), self.cards(different));
+                a.iter()
+                    .zip(&b)
+                    .map(|(a, b)| self.damage(b, a.now.pow().max(0)) + self.damage(a, b.now.pow().max(0)))
+                    .sum()
+            }
             Effect::Encode { .. } => 1.0,
             Effect::Unattach(s) => {
                 let host = |c: &CardView| c.attached_to.and_then(|o| self.view.card(o));
@@ -1591,6 +1616,21 @@ impl<'a> Eval<'a> {
             | Effect::PreventAllCombatDamage
             | Effect::ChangeDamage { .. } => 0.3,
             Effect::ExtraTurn(s) => self.players(s).into_iter().map(|p| 6.0 * self.sign(p)).sum(),
+            Effect::ExtraTurnWith { who, begins } => {
+                // "At the beginning of that turn's end step, you lose the game."
+                let loses = |e: &Effect| matches!(e, Effect::Later { effects, .. } if effects.iter().any(|e| matches!(e, Effect::LoseGame(_))));
+                let worth = if begins.iter().any(loses) { -WIN / 4.0 } else { 5.0 };
+                self.players(who).into_iter().map(|p| worth * self.sign(p)).sum()
+            }
+            Effect::RemoveFromCombat(s) => {
+                let out = |c: &CardView| match (self.matches(c, &Filter::Attacking), self.sign(c.now.controller) > 0.0)
+                {
+                    (true, false) => 0.5 * c.now.power.unwrap_or(0) as f32,
+                    (true, true) => -0.3,
+                    _ => 0.0,
+                };
+                self.cards(s).into_iter().map(out).sum()
+            }
             Effect::ControlPlayer { who, .. } => self.players(who).into_iter().map(|p| -7.0 * self.sign(p)).sum(),
             Effect::SkipTurn(s) => self.players(s).into_iter().map(|p| -6.0 * self.sign(p)).sum(),
             Effect::SkipStep { who, .. } => self.players(who).into_iter().map(|p| -1.5 * self.sign(p)).sum(),
@@ -1619,6 +1659,7 @@ impl<'a> Eval<'a> {
             }
             // An upkeep is worth something only with cards that care about it.
             Effect::ExtraSteps { .. } => 0.2,
+            Effect::ExtraCombat { .. } => 3.0,
             Effect::ExtraPhases(phases) => {
                 let mine = self.view.battlefield.iter().filter(|c| c.now.controller == self.you);
                 let power: i32 = mine
@@ -1722,6 +1763,8 @@ impl<'a> Eval<'a> {
             | Cost::Waterbend(_)
             | Cost::NonzeroX
             | Cost::ManaXTimes(_)
+            | Cost::XOf(_)
+            | Cost::OnlyChosenColor
             | Cost::LessForIt(_)
             | Cost::ItsMana { .. } => 0.0,
             Cost::PromiseOpponent => 0.0,

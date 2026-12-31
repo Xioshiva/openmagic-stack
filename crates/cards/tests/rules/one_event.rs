@@ -93,7 +93,6 @@ fn spinneret_and_spiderling() {
 /// "Triggers only once whenever enchanted player is dealt combat damage, no matter how many
 /// creatures" (ruling).
 #[test]
-#[ignore = "card: once for each creature"]
 fn grievous_wound() {
     let mut t = duel((&["Hill Giant", "Grizzly Bears"], &["Grievous Wound"]), (&[], &[]));
     t.cast_and_resolve(A, "Grievous Wound", &[Target::Player(B)]);
@@ -104,7 +103,6 @@ fn grievous_wound() {
 
 /// "Dies under your control": not a creature of an opponent.
 #[test]
-#[ignore = "card: also when it dies under another player's control"]
 fn desperate_measures() {
     for mine in [true, false] {
         let bears = ["Grizzly Bears"];
@@ -120,7 +118,6 @@ fn desperate_measures() {
 
 /// The power of a creature that wasn't destroyed counts too (ruling).
 #[test]
-#[ignore = "card: only the power of those that were destroyed"]
 fn angrath_minotaur_pirate() {
     let name = "Angrath, Minotaur Pirate";
     let theirs = ["Craw Wurm", "Darksteel Gargoyle"];
@@ -164,7 +161,6 @@ fn hazorets_undying_fury() {
 
 /// "The same player sacrifices each of the three permanents" (ruling): there is one target.
 #[test]
-#[ignore = "card: it has three targets"]
 fn invoke_despair() {
     let mut t = setup((&[], &["Invoke Despair"]), (&["Grizzly Bears"], &[]))
         .players(3)
