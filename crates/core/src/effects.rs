@@ -269,6 +269,7 @@ impl Look<'_> {
                 all.retain(|t| !but.contains(t));
                 all
             }
+            Sel::These(all) => all.clone(),
             Sel::Rest => ctx.rest.clone(),
             Sel::Dug => ctx.dug.clone(),
             Sel::AttackedPlayers => {

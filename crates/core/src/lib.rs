@@ -44,6 +44,7 @@ mod payment;
 mod players;
 mod question;
 mod random;
+mod requirements;
 mod rng;
 mod sba;
 mod special;

@@ -1,6 +1,7 @@
 //! Costs and paying all of them except mana (rules 118, 601.2h).
 
 use crate::card::*;
+use crate::chars::Characteristics;
 use crate::effects::EffectCtx;
 use crate::game::*;
 use crate::mana::ManaCost;
@@ -26,6 +27,8 @@ pub(crate) struct Candidates {
     /// Creatures with this total power instead of a number of them.
     pub power: Option<i32>,
     pub how: Use,
+    /// To crew a Vehicle or saddle a Mount.
+    pub crews: bool,
 }
 
 /// A cost that objects still have to be picked for.
@@ -95,6 +98,7 @@ impl Game {
                 count: n(count),
                 power: None,
                 how,
+                crews: false,
             })
         };
         match cost {
@@ -104,7 +108,9 @@ impl Game {
                 let mut c = mine(what);
                 c.retain(|id| !self.objects[id].tapped && !(all.contains(&Cost::Tap) && *id == source));
                 let power = power.as_ref().map(|v| look.value(v, ctx));
-                found(c, count, Use::Tapped).map(|c| Candidates { power, ..c })
+                let rides = |c: &Arc<Characteristics>| c.is_a("Vehicle") || c.is_a("Mount");
+                let crews = self.cache.get(&source).is_some_and(rides);
+                found(c, count, Use::Tapped).map(|c| Candidates { power, crews, ..c })
             }
             Cost::Discard {
                 what,
@@ -140,10 +146,19 @@ impl Game {
         }
     }
 
+    /// The power that a creature has for a cost.
+    fn counts_as(&self, id: ObjectId, cands: &Candidates) -> i32 {
+        let c = &self.cache[&id];
+        c.pow() + if cands.crews { c.crew_power } else { 0 }
+    }
+
     /// Whether these objects pay the whole cost that `cands` are for.
     pub(crate) fn enough(&self, cands: &Candidates, chosen: &[ObjectId]) -> bool {
         match cands.power {
-            Some(n) => chosen.iter().map(|id| self.cache[id].pow()).sum::<i32>() >= n && (n <= 0 || !chosen.is_empty()),
+            Some(n) => {
+                let power = |id: &ObjectId| self.counts_as(*id, cands);
+                chosen.iter().map(power).sum::<i32>() >= n && (n <= 0 || !chosen.is_empty())
+            }
             None => chosen.len() >= cands.count as usize,
         }
     }
@@ -172,7 +187,8 @@ impl Game {
         for (i, c) in costs.iter().enumerate() {
             if let Some(mut cands) = self.cost_candidates(ctx, c, costs) {
                 let have = chosen.get(i).map_or(&[][..], |v| v);
-                let pow = |id: &ObjectId| self.cache[id].pow();
+                let crews = cands.crews;
+                let pow = |id: &ObjectId| self.cache[id].pow() + if crews { self.cache[id].crew_power } else { 0 };
                 let missing = match cands.power {
                     Some(goal) => goal - have.iter().map(pow).sum::<i32>(),
                     None => cands.count as i32 - have.len() as i32,

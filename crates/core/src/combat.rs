@@ -9,6 +9,7 @@ use crate::event::Event;
 use crate::game::*;
 use crate::mana::ManaCost;
 use crate::payment::{Bill, Purpose, Reserved};
+use crate::requirements::{Ready, Wall};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +62,9 @@ struct Split {
     over: Option<u32>,
     blockers: Vec<ObjectId>,
     remaining: u32,
+    /// Whether its controller was asked to treat it as not blocked.
+    #[serde(default)]
+    asked: bool,
 }
 
 impl Game {
@@ -87,7 +91,7 @@ impl Game {
             && c.controller == self.active
             && !o.tapped
             && (!o.sick || c.has(&Keyword::Haste))
-            && !c.has(&Keyword::Defender)
+            && (!c.has(&Keyword::Defender) || c.restricted(Restriction::IgnoresDefender))
             && !c.restricted(Restriction::CantAttack)
     }
 
@@ -166,16 +170,7 @@ impl Game {
                     (d, self.attack_cost(all), self.attack_cost([d].into_iter()).is_free())
                 })
                 .collect();
-            let mut options = vec![];
-            // Creatures that must attack come before "done" is allowed, but
-            // nobody has to pay for it (rule 508.1d).
-            let must = |id: &ObjectId| {
-                let open = |(d, _, for_free): &(Target, ManaCost, bool)| *for_free && !self.attack_forbidden(*id, *d);
-                self.cache[id].restricted(Restriction::MustAttack) && defenders.iter().any(open)
-            };
-            if !free.iter().any(must) {
-                options.push(Choice::Done);
-            }
+            let mut ready = vec![];
             for &attacker in &free {
                 let mut busy = busy.clone();
                 busy.extend(Some(attacker).filter(taps));
@@ -188,19 +183,17 @@ impl Game {
                     ctx: &EffectCtx::new(ObjectId(0), self.active),
                     what: Purpose::Other,
                 };
-                for (defender, cost, _) in &defenders {
-                    if self.attack_forbidden(attacker, *defender) {
-                        continue;
-                    }
-                    if cost.is_free() || self.can_pay(&bill, cost, &r) {
-                        options.push(Choice::Attack {
-                            attacker,
-                            defender: *defender,
-                        });
+                let mut at = vec![];
+                for (defender, cost, for_free) in &defenders {
+                    let allowed = self.may_attack(attacker, *defender);
+                    if allowed && (cost.is_free() || self.can_pay(&bill, cost, &r)) {
+                        at.push((*defender, self.met_by_attack(attacker, *defender), !for_free));
                     }
                 }
+                ready.push(Ready { id: attacker, at });
             }
-            if options != [Choice::Done] {
+            let options = self.attack_options(&attackers, &ready);
+            if options.iter().any(|o| *o != Choice::Done) {
                 self.ask(self.active, DecisionKind::DeclareAttackers, options, Task::Attackers);
                 return;
             }
@@ -215,6 +208,29 @@ impl Game {
         if !cost.is_free() {
             self.agenda.push(Task::PayToAttack(cost));
         }
+    }
+
+    /// The attacks that can be declared next, and whether these are enough.
+    fn attack_options(&self, attackers: &[Attacker], ready: &[Ready]) -> Vec<Choice> {
+        let each = |r: &Ready| -> Vec<(ObjectId, Target, u32)> { r.at.iter().map(|a| (r.id, a.0, a.1)).collect() };
+        let each = ready.iter().flat_map(each);
+        let attack = |(attacker, defender, _)| Choice::Attack { attacker, defender };
+        let ids = attackers.iter().map(|a| a.id).chain(ready.iter().map(|r| r.id));
+        if !self.attack_is_bound(ids) {
+            return std::iter::once(Choice::Done).chain(each.map(attack)).collect();
+        }
+        let met = |a: &Attacker| (a.id, self.met_by_attack(a.id, a.defender));
+        let declared: Vec<(ObjectId, u32)> = attackers.iter().map(met).collect();
+        let all: Vec<&Ready> = ready.iter().collect();
+        let best = self.best_attack(&declared, &all);
+        let reaches = |(id, _, n): &(ObjectId, Target, u32)| {
+            let declared: Vec<(ObjectId, u32)> = declared.iter().copied().chain([(*id, *n)]).collect();
+            let rest: Vec<&Ready> = ready.iter().filter(|r| r.id != *id).collect();
+            let then = self.best_attack(&declared, &rest);
+            then.is_some() && then >= best
+        };
+        let done = Some(Choice::Done).filter(|_| self.best_attack(&declared, &[]) >= best);
+        done.into_iter().chain(each.filter(reaches).map(attack)).collect()
     }
 
     pub(crate) fn attackers_declared(&mut self) {
@@ -241,19 +257,26 @@ impl Game {
 
     /// What something attacks that enters now. Nothing if it does not attack.
     pub(crate) fn what_it_attacks(&self, a: &Attacking, ctx: &EffectCtx) -> Vec<Target> {
-        let mut all = self.defenders();
         match a {
-            Attacking::No => all.clear(),
-            Attacking::Any => {}
-            Attacking::Of(AttackOf::Player(s)) => {
+            Attacking::No => vec![],
+            Attacking::Any => self.defenders(),
+            Attacking::Of(of) => self.attacks_of(of, ctx),
+        }
+    }
+
+    /// Everything that can be attacked and that this describes.
+    pub(crate) fn attacks_of(&self, of: &AttackOf, ctx: &EffectCtx) -> Vec<Target> {
+        let mut all = self.defenders();
+        match of {
+            AttackOf::Player(s) => {
                 let players = self.look().players(s, ctx);
                 all.retain(|t| t.player().is_some_and(|p| players.contains(&p)));
             }
-            Attacking::Of(AttackOf::Near(s)) => {
+            AttackOf::Near(s) => {
                 let players = self.look().players(s, ctx);
                 all.retain(|t| self.defending_player(*t).is_some_and(|p| players.contains(&p)));
             }
-            Attacking::Of(AttackOf::Like(s)) => {
+            AttackOf::Like(s) => {
                 let like = self.look().objects(s, ctx);
                 let of = |c: &Combat| {
                     let now = c.attackers.iter().map(|a| (a.id, a.defender));
@@ -335,6 +358,7 @@ impl Game {
                 self.look().matches(attacker, f, pov)
             })
             && !self.protected(attacker, blocker)
+            && self.may_block(blocker, attacker)
     }
 
     pub(crate) fn declare_blockers(&mut self, mut players: Vec<PlayerId>, answer: Option<Choice>) {
@@ -349,39 +373,9 @@ impl Game {
         }
         let attackers = self.combat.as_ref().map_or(vec![], |c| c.attackers.clone());
         while let Some(&p) = players.first() {
-            let blocking = |id: &ObjectId| attackers.iter().filter(|a| a.blockers.contains(id)).count() as u32;
-            let free: Vec<ObjectId> = self
-                .controlled_by(p)
-                .filter(|id| blocking(id) <= self.cache[id].extra_blocks)
-                .collect();
             let mine: Vec<&Attacker> = attackers.iter().filter(|a| a.defending == p).collect();
-            let able = |a: &Attacker| -> Vec<ObjectId> {
-                let ok = |b: &ObjectId| !a.blockers.contains(b) && self.can_block(*b, a.id);
-                free.iter().copied().filter(ok).collect()
-            };
-            let menace = |a: &Attacker| self.cache[&a.id].has(&Keyword::Menace);
-            // A lone blocker on a menace attacker has to get company first.
-            let unfinished = mine.iter().find(|a| menace(a) && a.blockers.len() == 1);
-            let mut options = vec![];
-            if let Some(a) = unfinished {
-                options.extend(able(a).into_iter().map(|blocker| Choice::Block {
-                    blocker,
-                    attacker: a.id,
-                }));
-            } else {
-                options.push(Choice::Done);
-                for a in &mine {
-                    let able = able(a);
-                    if menace(a) && a.blockers.is_empty() && able.len() < 2 {
-                        continue;
-                    }
-                    options.extend(able.into_iter().map(|blocker| Choice::Block {
-                        blocker,
-                        attacker: a.id,
-                    }));
-                }
-            }
-            if options.len() > 1 || unfinished.is_some() {
+            let options = self.block_options(p, &mine);
+            if options.iter().any(|o| *o != Choice::Done) {
                 self.ask(p, DecisionKind::DeclareBlockers, options, Task::Blockers(players));
                 return;
             }
@@ -415,6 +409,56 @@ impl Game {
         for e in events {
             self.emit(e);
         }
+    }
+
+    /// The blocks that this player can declare next, and whether these are
+    /// enough.
+    fn block_options(&self, p: PlayerId, attackers: &[&Attacker]) -> Vec<Choice> {
+        let here: Vec<&Attacker> = attackers
+            .iter()
+            .copied()
+            .filter(|a| self.cache.contains_key(&a.id))
+            .collect();
+        let blocking = |id: &ObjectId| here.iter().filter(|a| a.blockers.contains(id)).count();
+        let mut able: Vec<(ObjectId, usize, Vec<ObjectId>)> = vec![];
+        for id in self.controlled_by(p) {
+            let left = (1 + self.cache[&id].extra_blocks as usize).saturating_sub(blocking(&id));
+            let ok = |a: &&&Attacker| left > 0 && !a.blockers.contains(&id) && self.can_block(id, a.id);
+            let can: Vec<ObjectId> = here.iter().filter(ok).map(|a| a.id).collect();
+            if !can.is_empty() {
+                able.push((id, left, can));
+            }
+        }
+        // An attacker with too few blockers has to get another one right away.
+        let short = |a: &&&Attacker| !a.blockers.is_empty() && a.blockers.len() < self.blockers_needed(a.id).0;
+        let unfinished = here.iter().find(short);
+        let wall = self.wall(&here, &able);
+        let best = wall.as_ref().and_then(|w| w.best());
+        let mut options = vec![];
+        if unfinished.is_none() && wall.as_ref().is_none_or(|w| w.done().best() >= best) {
+            options.push(Choice::Done);
+        }
+        for (k, a) in here.iter().enumerate() {
+            let (min, max) = self.blockers_needed(a.id);
+            let more = able.iter().filter(|(_, _, can)| can.contains(&a.id)).count();
+            let enough = a.blockers.len() + more >= min && a.blockers.len() < max && min <= max;
+            if !enough || unfinished.is_some_and(|u| u.id != a.id) {
+                continue;
+            }
+            for (i, (blocker, _, can)) in able.iter().enumerate() {
+                let reaches = |w: &Wall| {
+                    let then = w.with(i, k).best();
+                    then.is_some() && then >= best
+                };
+                if can.contains(&a.id) && wall.as_ref().is_none_or(reaches) {
+                    options.push(Choice::Block {
+                        blocker: *blocker,
+                        attacker: a.id,
+                    });
+                }
+            }
+        }
+        options
     }
 
     // ---- Damage ----
@@ -534,15 +578,38 @@ impl Game {
                 t.attackers.remove(0);
                 continue;
             }
-            if a.blockers.is_empty() {
-                t.attackers.remove(0);
-                continue;
-            }
             let mut s = t.split.take().unwrap_or(Split {
                 over: None,
                 blockers: a.blockers.clone(),
                 remaining: self.power(id),
+                asked: false,
             });
+            let through = self.cache[&id].restricted(Restriction::AsThoughUnblocked);
+            if let (Some(d), true, false) = (defender, through && s.remaining > 0, s.asked) {
+                match answer.take() {
+                    None => {
+                        let kind = DecisionKind::AssignDamage {
+                            attacker: id,
+                            to: d,
+                            remaining: s.remaining,
+                        };
+                        let options = vec![Choice::Number(s.remaining), Choice::Number(0)];
+                        t.split = Some(s);
+                        self.ask(self.active, kind, options, Task::Damage(t));
+                        return;
+                    }
+                    Some(0) => s.asked = true,
+                    Some(n) => {
+                        t.assigned.push(self.hit(id, d, n));
+                        t.attackers.remove(0);
+                        continue;
+                    }
+                }
+            }
+            if a.blockers.is_empty() {
+                t.attackers.remove(0);
+                continue;
+            }
             let Some(over) = s.over else {
                 // First: how much goes over the blockers.
                 let need: u32 = a.blockers.iter().map(|b| self.lethal(id, *b, &t.assigned)).sum();

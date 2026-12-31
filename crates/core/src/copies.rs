@@ -137,6 +137,7 @@ impl Game {
             Modification::AddPt(p, t) => Some(Modification::AddPt(fix(&p), fix(&t))),
             Modification::SetPt(p, t) => Some(Modification::SetPt(p.as_ref().map(fix), t.as_ref().map(fix))),
             Modification::ThisAbility => ctx.ability.clone().map(Modification::AddAbility),
+            Modification::Combat(rule) => Some(Modification::Combat(look.settled_duty(rule, ctx))),
             m => Some(m),
         };
         gives.into_iter().filter_map(settle).collect()

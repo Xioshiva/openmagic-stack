@@ -542,6 +542,7 @@ pub enum Filter {
     ExiledWithThis,
     /// The Ring-bearer of whoever controls it (rule 701.54e).
     RingBearer,
+    Goaded,
     /// Somebody's commander.
     Commander,
     /// A spell that was cast in this way, or the permanent it became.
@@ -666,6 +667,8 @@ pub enum Sel {
     AttackedPlayers,
     /// The defending player for each of these attackers.
     Defending(Box<Sel>),
+    /// What a selection became when an effect began.
+    These(Vec<Target>),
 }
 
 /// A number. Plain JSON numbers work, as do the computed forms.
@@ -1643,8 +1646,54 @@ pub enum Modification {
     BlockedOnlyBy(Filter),
     /// It can block only matching creatures.
     BlocksOnly(Filter),
+    /// What it has to do in combat, and other limits.
+    Combat(CombatRule),
+    /// It crews Vehicles and saddles Mounts as though its power were this much
+    /// greater.
+    CrewPower(i32),
     /// A word that [`Filter::Marked`] finds: "saddled", "monstrous"...
     Mark(String),
+}
+
+/// What a creature must do in combat if able, or can't do (rules 508.1c,
+/// 508.1d, 509.1b, 509.1c). Read from the point of view of what says so.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CombatRule {
+    /// It attacks each combat if able, and a player other than you if able
+    /// (rule 701.15).
+    Goaded,
+    /// It attacks this if able.
+    MustAttack(AttackOf),
+    CantAttack(AttackOf),
+    /// It can attack a player and their planeswalkers only if this is true.
+    /// They are `that_player`.
+    AttacksOnlyIf(Condition),
+    /// "It can't attack alone."
+    AttacksOnlyWith(Company),
+    AttacksOnlyAlone,
+    /// It blocks these if able.
+    MustBlock(Sel),
+    CantBlock(Sel),
+    /// `that_player` controls the attacking creature.
+    BlocksOnlyIf(Condition),
+    BlocksOnlyWith(Company),
+    /// A matching creature blocks it if able.
+    MustBeBlocked(Filter),
+    /// Each matching creature that is able to block it does so.
+    Lures(Filter),
+    /// It can't be blocked by fewer creatures than this.
+    MinBlockers(u32),
+    MaxBlockers(u32),
+}
+
+/// Others that have to attack or block too.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Company {
+    #[serde(default = "any_filter")]
+    pub what: Filter,
+    #[serde(default = "one")]
+    pub count: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -1653,7 +1702,15 @@ pub enum Restriction {
     CantAttack,
     CantBlock,
     CantBeBlocked,
+    /// It attacks each combat if able.
     MustAttack,
+    /// It blocks each combat if able.
+    MustBlock,
+    /// It can attack as though it didn't have defender.
+    IgnoresDefender,
+    /// Its controller may have it assign its combat damage as though it
+    /// weren't blocked.
+    AsThoughUnblocked,
     DoesntUntap,
     CantBeCountered,
     CantBeRegenerated,
