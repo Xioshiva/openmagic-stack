@@ -365,3 +365,22 @@ fn a_rootwalla_and_rest_in_peace() {
         );
     }
 }
+
+/// Tannuk: a card with warp from the hand is exiled at the end of the turn,
+/// although Tannuk is gone by then, and can be cast on a later turn.
+#[test]
+fn a_warped_dragon() {
+    let tannuk = "Tannuk, Steadfast Second";
+    let mut t = long((&[tannuk], &["Shivan Dragon", "Murder"]), (&[], &[]));
+    t.give_priority(A);
+    t.cast_by(A, "Shivan Dragon", "warp");
+    t.resolve_all();
+    let it = t.target(tannuk);
+    t.cast_and_resolve(A, "Murder", &[it]);
+    assert!(t.lives("Shivan Dragon"));
+    t.go_to_turn(2, Step::Upkeep);
+    assert!(t.in_exile("Shivan Dragon"));
+    t.go_to_turn(3, Step::PrecombatMain);
+    t.give_priority(A);
+    assert_eq!(t.ways("Shivan Dragon").len(), 1);
+}
