@@ -125,6 +125,7 @@ impl Game {
             Task::Choosing(c) => c.player != p,
             Task::Rolled(r) => r.player != p,
             Task::Proliferate(x) => x.player != p,
+            Task::Taking(t) => t.player != p,
             Task::Enter(e) => {
                 e.all.retain(|a| a.controller != p);
                 true

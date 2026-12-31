@@ -81,8 +81,8 @@ impl Game {
     }
 }
 
-/// An ability with the player it triggers for, if each player counts.
-type Key = (ObjectId, usize, Option<Option<PlayerId>>);
+/// An ability with the player or permanent it triggers for, if each of them counts.
+type Key = (ObjectId, usize, Option<Target>);
 
 /// Things that happen at the same time, for "whenever one or more".
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -113,7 +113,17 @@ impl Game {
         let counters = self.objects[&id].counters.clone();
         for (kind, count) in counters {
             let object = id;
-            self.collect_triggers(&Event::CountersAdded { object, kind, count }, now, false);
+            let by = self.objects[&id].controller;
+            self.collect_triggers(
+                &Event::CountersAdded {
+                    object,
+                    kind,
+                    count,
+                    by,
+                },
+                now,
+                false,
+            );
         }
     }
 

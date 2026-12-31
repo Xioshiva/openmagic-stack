@@ -595,6 +595,7 @@ impl<'a> Eval<'a> {
             Value::ChosenNumber => self.source.and_then(|s| s.chosen.as_ref()?.number).unwrap_or(1) as i32,
             // About what a die shows, before it is rolled.
             Value::Rolled | Value::HighestRoll | Value::LowestRoll => self.rolled,
+            Value::CountersRemoved => 1,
             Value::PlayerCounters { of: who, kind } => of(who, &|p| p.counters.get(kind).copied().unwrap_or(0) as i32),
             Value::SnowSpent => self.cast.snow_spent as i32,
             Value::ColorsSpent => match self.cast.spent.total() {
@@ -750,7 +751,30 @@ impl<'a> Eval<'a> {
                 let n = self.number(amount).max(0);
                 self.players(who).into_iter().map(|p| self.life(p, -n)).sum()
             }
-            Effect::AddMana { .. } | Effect::RemoveCounters { .. } => 0.0,
+            Effect::AddMana { .. } => 0.0,
+            Effect::RemoveCounters {
+                from, kind, count: n, ..
+            } => {
+                let gone = |c: &&CardView| self.fewer_counters(c, kind.as_ref(), count(n));
+                self.cards(from).iter().map(gone).sum()
+            }
+            Effect::RemoveAllCounters { from, kind } => {
+                let gone = |c: &&CardView| self.fewer_counters(c, kind.as_ref(), f32::MAX);
+                self.cards(from).iter().map(gone).sum()
+            }
+            Effect::PutCountersOf { of, on } => {
+                let each: f32 = self.cards(of).iter().map(|c| self.all_counters(c)).sum();
+                self.cards(on).iter().map(|c| self.sign(c.now.controller) * each).sum()
+            }
+            Effect::CountersDivided { targets, kind } => {
+                let to = self.targets.get(*targets).cloned().unwrap_or_default();
+                let all = self.divided.get(*targets).copied().unwrap_or(0) as f32;
+                let side = |t: &Target| match t {
+                    Target::Object(id) => self.view.card(*id).map_or(0.0, |c| self.sign(c.now.controller)),
+                    Target::Player(_) => 0.0,
+                };
+                all * counter_worth(kind) * to.iter().map(side).sum::<f32>() / to.len().max(1) as f32
+            }
             Effect::Counter(s) | Effect::CounterInto { what: s, .. } => self.counter(s, 1.0),
             Effect::CounterUnlessPays { what, .. } => self.counter(what, 0.5),
             Effect::CreateToken {
@@ -960,6 +984,32 @@ impl<'a> Eval<'a> {
     /// One more counter of each kind on this permanent.
     fn counters(&self, c: &CardView) -> f32 {
         c.counters.keys().map(|k| counter_worth(k)).sum()
+    }
+
+    /// What all of its counters are worth to its controller.
+    fn all_counters(&self, c: &CardView) -> f32 {
+        c.counters.iter().map(|(k, n)| counter_worth(k) * *n as f32).sum()
+    }
+
+    /// What it is worth to take so many counters away.
+    fn fewer_counters(&self, c: &CardView, kind: Option<&String>, most: f32) -> f32 {
+        let all = c.counters.iter().filter(|(k, _)| kind.is_none_or(|kind| kind == *k));
+        let gone = all.map(|(k, n)| counter_worth(k) * (*n as f32).min(most));
+        -self.sign(c.now.controller) * gone.sum::<f32>()
+    }
+
+    /// What it is worth to pick these counters of `from`, to move or remove them.
+    pub fn pick_counters(&self, from: ObjectId, to: Option<ObjectId>, c: &Choice) -> f32 {
+        let side = |id: ObjectId| self.view.card(id).map_or(0.0, |c| self.sign(c.now.controller));
+        let gain = to.map_or(0.0, side) - side(from);
+        match c {
+            Choice::Word(k) => gain * counter_worth(k),
+            Choice::Number(n) => {
+                let kinds = self.view.card(from).into_iter().flat_map(|c| c.counters.keys());
+                gain * *n as f32 * kinds.map(|k| counter_worth(k)).next().unwrap_or(0.0)
+            }
+            _ => 0.0,
+        }
     }
 
     /// What proliferating something is worth.

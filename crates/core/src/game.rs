@@ -12,6 +12,7 @@ use crate::chosen::{Choosing, Chosen};
 use crate::combat::{Combat, DamageTask};
 use crate::commander::Commander;
 use crate::copies::{Copied, Retarget};
+use crate::counting::Taking;
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
@@ -259,6 +260,7 @@ pub(crate) enum Task {
     Choosing(Choosing),
     Rolled(Rolled),
     Proliferate(Proliferating),
+    Taking(Taking),
     /// Permanents that enter once everything about them is known.
     Enter(Entering),
     Shuffle(PlayerId),
@@ -951,6 +953,7 @@ impl Game {
             Task::Choosing(c) => self.go_on_choosing(c, answer),
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Proliferate(p) => self.proliferate(p, answer),
+            Task::Taking(t) => self.take_picked(t, answer),
             Task::Enter(e) => self.enter(e),
             Task::Shuffle(p) => self.shuffle(p),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
@@ -1155,7 +1158,7 @@ impl Game {
                     .filter(|id| self.cache[id].last_chapter().is_some())
                     .collect();
                 for id in sagas {
-                    self.add_counters(id, counters::LORE, 1);
+                    self.add_counters(id, counters::LORE, 1, p);
                 }
             }
             Step::Cleanup => {
@@ -1762,6 +1765,7 @@ impl Game {
     fn enters_alone_with(&mut self, id: ObjectId, more: &[(String, u32)]) {
         let o = &self.objects[&id];
         let loyalty = self.db.card(o.face()).loyalty;
+        let you = o.controller;
         let ctx = EffectCtx {
             x: o.cast.x,
             cast: o.cast.clone(),
@@ -1774,13 +1778,13 @@ impl Game {
             base = self.compute_characteristics().remove(&id).unwrap_or(base);
         }
         if let Some(n) = loyalty {
-            self.add_counters(id, counters::LOYALTY, n);
+            self.add_counters(id, counters::LOYALTY, n, you);
         }
         for (kind, n) in more {
-            self.add_counters(id, kind, *n);
+            self.add_counters(id, kind, *n, you);
         }
         if base.is_a("Saga") {
-            self.add_counters(id, counters::LORE, 1); // Rule 715.3a.
+            self.add_counters(id, counters::LORE, 1, you); // Rule 715.3a.
         }
         for a in &base.abilities {
             let Ability::EntersWith {
@@ -1803,7 +1807,7 @@ impl Game {
                 self.objects.get_mut(&id).unwrap().tapped = true;
             }
             for (k, n) in list {
-                self.add_counters(id, &k, n);
+                self.add_counters(id, &k, n, you);
             }
         }
     }
@@ -1909,9 +1913,9 @@ impl Game {
             .is_some_and(|o| o.counters.get(kind).is_some_and(|n| *n > 0))
     }
 
-    /// Puts counters on something as an effect, which others can change (rule 614).
-    pub(crate) fn add_counters(&mut self, id: ObjectId, kind: &str, count: u32) {
-        self.put_counters(id, kind, self.counters_to_add(id, kind, count));
+    /// `by` puts counters on something as an effect, which others can change (rule 614).
+    pub(crate) fn add_counters(&mut self, id: ObjectId, kind: &str, count: u32, by: PlayerId) {
+        self.put_counters(id, kind, self.counters_to_add(id, kind, count), by);
     }
 
     /// How many it gets if it would get so many.
@@ -1951,7 +1955,7 @@ impl Game {
         }
     }
 
-    pub(crate) fn put_counters(&mut self, id: ObjectId, kind: &str, count: u32) {
+    pub(crate) fn put_counters(&mut self, id: ObjectId, kind: &str, count: u32, by: PlayerId) {
         if count == 0 {
             return;
         }
@@ -1964,6 +1968,7 @@ impl Game {
                 object: id,
                 kind: kind.into(),
                 count,
+                by,
             };
             // Something that is just entering is not there yet; see
             // `collect_entered_counters`.

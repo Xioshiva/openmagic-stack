@@ -3,6 +3,7 @@
 
 use crate::card::*;
 use crate::cast::Casting;
+use crate::costs::uses_x;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
@@ -22,7 +23,12 @@ pub(crate) struct Paying {
 
 impl Game {
     /// Asks `player` to pay, before anything else that is waiting.
-    pub(crate) fn offer_to_pay(&mut self, player: PlayerId, cost: &Costs, paying: Paying) {
+    pub(crate) fn offer_to_pay(&mut self, player: PlayerId, cost: &Costs, mut paying: Paying) {
+        let rest: Vec<Cost> = cost.rest().cloned().collect();
+        if cost.mana().x > 0 || uses_x(&rest) {
+            // From now on X is how much was paid.
+            paying.ctx.x = 0;
+        }
         let ctx = EffectCtx {
             controller: player,
             ..paying.ctx.clone()
@@ -56,7 +62,7 @@ impl Game {
         let effects = if by.is_some() { p.then } else { p.otherwise };
         let mut ctx = p.ctx;
         if let Some(by) = by {
-            (ctx.x, ctx.paid, ctx.last) = (by.x, by.paid, by.last);
+            (ctx.x, ctx.paid, ctx.last, ctx.removed) = (by.x, by.paid, by.last, by.removed);
         }
         self.go_on_with(ctx, player, effects);
     }
@@ -67,7 +73,7 @@ impl Game {
         if player == ctx.controller {
             if let Some(Task::Effects { ctx: rest, queue }) = self.agenda.last_mut() {
                 if (rest.source, rest.item, rest.that_player) == (ctx.source, ctx.item, ctx.that_player) {
-                    (rest.x, rest.paid, rest.last) = (ctx.x, ctx.paid, ctx.last);
+                    (rest.x, rest.paid, rest.last, rest.removed) = (ctx.x, ctx.paid, ctx.last, ctx.removed);
                     for e in effects.into_iter().rev() {
                         queue.push_front(e);
                     }

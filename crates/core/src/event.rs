@@ -195,6 +195,7 @@ pub enum Event {
         object: ObjectId,
         kind: String,
         count: u32,
+        by: PlayerId,
     },
     CountersRemoved {
         object: ObjectId,

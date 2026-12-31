@@ -379,11 +379,11 @@ def r_create(m, c, p):
     for end in (" that's tapped and attacking", " that are tapped and attacking"):
         if t.endswith(end):
             t, attacking, tapped = t[:-len(end)], True, True
-    q = re.fullmatch(r"(?:(" + N + r"|x|that many) )(tapped )?(.+?)( for each [^\"]+)?", t, re.I)
-    if not q:
-        q = re.fullmatch(r"(a number of )(tapped )?(.+? tokens?(?: with [^\"]+?)?) equal to (.+)", t, re.I) or fail("token", t)
+    q = re.fullmatch(r"(a number of )(tapped )?(.+? tokens?(?: with [^\"]+?)?) equal to (.+)", t, re.I)
+    if q:
         v = value(q[4], c)
     else:
+        q = re.fullmatch(r"(?:(" + N + r"|x|that many) )(tapped )?(.+?)( for each [^\"]+)?", t, re.I) or fail("token", t)
         v = value(q[1], c)
         if q[4]:
             v = times(count(q[4][10:], c), v)
@@ -408,10 +408,13 @@ def r_create(m, c, p):
     return [{name: e}]
 
 
-@rule(r"put a number of \+1/\+1 counters on (.+?) equal to (.+)")
+@rule(r"put a number of " + KIND + r" counters (?:on (.+?) equal to (.+)|equal to (.+?) on (.+))")
 def r_counters_equal(m, c, p):
-    s = objects(m[1], c)
-    return [{"put_counters": {"on": s, "kind": "+1/+1", "count": value(m[2], c)}}]
+    if m[4]:
+        v, s = value(m[4], c), objects(m[5], c)
+    else:
+        s, v = objects(m[2], c), value(m[3], c)
+    return [{"put_counters": {"on": s, "kind": counter_kind(m[1], m[0]), "count": v}}]
 
 
 @rule(r"remove (" + N + r") " + KIND + r" counters? from (~|it|target .+)")
@@ -613,9 +616,9 @@ def r_tutor_top(m, c, p):
     return [{"search": {"what": exact_noun(m[1].rstrip(","), "library", c=c), "to": "library"}}]
 
 
-@rule(r"(scry|surveil) (\d+|x)")
+@rule(r"(scry|surveil) (?:(\d+|x)|a number of cards equal to (.+))")
 def r_scry(m, c, p):
-    return [{m[1].lower(): value(m[2], c)}]
+    return [{m[1].lower(): value(m[2] or m[3], c)}]
 
 
 @rule(r"(.+?) fights? (.+)")
@@ -787,10 +790,10 @@ def joined(t, c, p):
             left = one(a, c, p)
             if not re.match(r"(?:~|it|you|that|they|each|target|its|draw|gain|lose|put|create|destroy|exile|return|tap|untap|scry|"
                             r"surveil|discard|mill|sacrifice|search|shuffle|counter|up to|copy|attach|investigate|regenerate|deal|prevent|those|defending|"
-                            r"enchanted|equipped|add|remove|all|creatures|other|gain)", b, re.I):
+                            r"enchanted|equipped|add|remove|all|creatures|other|gain|get|proliferate|double|move|flip|roll|distribute)", b, re.I):
                 raise Unsupported("joint: " + t)
             subject = None
-            if re.match(r"(?:draws?|gains?|loses?|discards?|mills?|creates?|sacrifices?) ", b) and not re.match(
+            if re.match(r"(?:draws?|gains?|loses?|discards?|mills?|creates?|sacrifices?|gets (?=\{E\}|.+ (?:poison|rad) counter)) ?", b) and not re.match(
                     r"(?:draw|gain|lose|discard|mill|create|sacrifice) ", b):
                 # "Target player draws two cards and loses 2 life."
                 s = re.match(PL + " ", a, re.I)
@@ -800,7 +803,7 @@ def joined(t, c, p):
             elif re.match(r"(?:draw|gain|lose|discard|mill|create|sacrifice) ", b) and re.match(PL + " ", a, re.I) \
                     and not re.match(r"you ", a, re.I):
                 raise Unsupported("joint: " + t)
-            elif re.match(r"gains? |gets? |deals? ", b, re.I) and re.match(r"(gains?|gets?|deals?) (?!\S+ life)", b, re.I):
+            elif re.match(r"(gains?|gets?|deals?) (?!\S+ life|\{E\}|\S+ (?:energy|experience|poison|rad) counter)", b, re.I):
                 raise Unsupported("joint: " + t)
             if subject:
                 low = subject.lower()
@@ -1000,6 +1003,14 @@ def after_choice(t, c, p, before):
     yours = "who" not in e if name in ("pay", "may") else True
     if (m[2].lower() == "you") != yours:
         fail("if you do", t)
+    if name == "may" and c.offer and "who" not in e and not e.get("otherwise") and len(e["do"]) == 1 and "remove_counters" in e["do"][0]:
+        # All of them have to be there.
+        if e["do"][0]["remove_counters"]["from"] != "this":
+            fail("if you do", t)
+        parts, n = payment(c.offer, c)
+        paid(parts, c)
+        before[-1] = pay("you", parts, n, c)
+        name, e = "pay", before[-1]["pay"]
     if no:
         if m[1].lower() == "when":
             fail("if you do", t)
@@ -1142,7 +1153,16 @@ def sentence(t, c, p, before):
         c.shuffles = False
         return []
     t = re.sub(r"^then,? ", "", t, flags=re.I)
-    return joined(t, c, p)
+    saved = c.save()
+    try:
+        return joined(t, c, p)
+    except Unsupported:
+        m = re.fullmatch(r"(.+?), then (you may .+)", t, re.I)
+        if not m or m[1].count('"') % 2:
+            raise
+        c.load(saved)
+        out = sentence(m[1], c, p, [])
+        return out + sentence(m[2], c, p, out)
 
 
 NO_REGENERATION = re.compile(r"(?:it|they|that creature|those creatures|the creature|a creature destroyed this way) can't be regenerated", re.I)

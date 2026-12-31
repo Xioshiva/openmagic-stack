@@ -260,7 +260,8 @@ impl Game {
                         self.remove_counters(o, counters::LOYALTY, d.amount);
                     }
                     if creature && (has(Keyword::Wither) || has(Keyword::Infect)) {
-                        self.put_counters(o, counters::MINUS_ONE, d.amount);
+                        let by = source.as_ref().map_or(PlayerId(0), |c| c.controller);
+                        self.add_counters(o, counters::MINUS_ONE, d.amount, by);
                         self.objects.get_mut(&o).unwrap().deathtouched |= has(Keyword::Deathtouch);
                     } else if creature {
                         let obj = self.objects.get_mut(&o).unwrap();

@@ -197,6 +197,44 @@ fn energy() {
     assert_eq!(t.game.view(B).players[0].counters["energy"], 5, "everybody sees them");
 }
 
+/// "You may pay any amount of {E}" gives X a new meaning for the rest of the
+/// spell, which is 0 for those who don't pay (rule 107.3i).
+#[test]
+fn paying_any_amount() {
+    let surge = with(
+        instant(
+            "Surge",
+            &[],
+            json!([
+                {"get_counters": {"kind": "energy", "count": "x"}},
+                {"pay": {"cost": [{"pay_counters": {"kind": "energy", "count": "x"}}]}},
+                gain(json!("x"))
+            ]),
+        ),
+        json!({"cost": "{X}"}),
+    );
+    for paid in [None, Some(0), Some(2)] {
+        let mut t = game(vec![surge.clone(), mana_rock("Rock", "{C}{C}{C}")])
+            .field(A, &["Rock"])
+            .hand(A, &["Surge"])
+            .start();
+        t.cast(A, "Surge", &[]);
+        t.submit(Choice::Number(3));
+        t.whatever();
+        t.resolve();
+        match paid {
+            None => t.no(),
+            Some(n) => {
+                t.yes();
+                t.submit(Choice::Number(n));
+            }
+        }
+        t.resolve_all();
+        let paid = paid.unwrap_or(0);
+        assert_eq!((t.life(A), counters(&t, A, "energy")), (20 + paid as i32, 3 - paid));
+    }
+}
+
 /// Rule 701.34a: any number of permanents and players, one more of each kind.
 #[test]
 fn proliferating() {

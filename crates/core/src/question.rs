@@ -41,6 +41,14 @@ impl Game {
             DecisionKind::Divide {
                 target: t, remaining, ..
             } => format!("{remaining} left to divide. How much for {}?", target(t)),
+            DecisionKind::ChooseCounters { object, moved, .. } => {
+                let only = matches!(d.options.first(), Some(Choice::Number(_)));
+                let what = if only { "How many counters" } else { "Which counter" };
+                match moved {
+                    Some(to) => format!("{what} of {} do you move to {}?", name(object), name(to)),
+                    None => format!("{what} of {} do you remove?", name(object)),
+                }
+            }
             DecisionKind::Proliferate => "Choose what gets another counter of each kind that it has.".into(),
             DecisionKind::Choose { source, topic } => {
                 let what = match topic {
