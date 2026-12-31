@@ -2,6 +2,7 @@
 //! [`CardSource`] to load them from a file, a database or a web service.
 
 use rules_core::{CardDb, CardDef};
+use serde::de::IgnoredAny;
 use serde::Deserialize;
 use std::borrow::Cow;
 use std::ops::Range;
@@ -73,9 +74,14 @@ impl CardSource for CardPack {
             id: Option<String>,
             #[serde(default)]
             token: bool,
+            rooms: Option<IgnoredAny>,
         }
         for (i, range) in self.lines().enumerate() {
             let head: Head = read(&self.0[range.clone()]).map_err(|e| format!("card {}: {e}", i + 1))?;
+            if head.rooms.is_some() {
+                db.add(read(&self.0[range])?)?; // Dungeons have to be known.
+                continue;
+            }
             let pack = self.0.clone();
             let key = head.id.unwrap_or(head.name);
             db.add_later(&key, head.token, move || read(&pack[range.clone()]))?;

@@ -38,6 +38,7 @@ mod solver;
 mod state_based;
 mod stories;
 mod table;
+mod titles;
 mod together;
 mod triggers;
 mod turn;

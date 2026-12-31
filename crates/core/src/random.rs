@@ -1,5 +1,6 @@
 //! Flipping coins and rolling dice (rules 705, 706).
 
+use crate::builtin;
 use crate::card::*;
 use crate::chars::Pov;
 use crate::decision::*;
@@ -200,6 +201,9 @@ impl Game {
         }
         *self.players[player.0 as usize].counters.entry(kind.into()).or_insert(0) += count;
         self.dirty = true;
+        if kind == counters::RAD {
+            self.add_rule_card(player, builtin::RADIATION);
+        }
         self.emit(Event::PlayerGotCounters {
             player,
             kind: kind.into(),

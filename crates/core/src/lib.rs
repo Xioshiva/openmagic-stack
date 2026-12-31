@@ -48,6 +48,7 @@ mod sba;
 mod special;
 mod subtypes;
 mod tally;
+mod titles;
 mod triggers;
 mod types;
 mod view;
@@ -70,5 +71,6 @@ pub use game::{Game, GameConfig, Object, Part, Player, SeatSetup, StackItem, Sta
 pub use mana::*;
 pub use rng::Rng;
 pub use special::SpecialAction;
+pub use titles::Status;
 pub use types::*;
 pub use view::*;

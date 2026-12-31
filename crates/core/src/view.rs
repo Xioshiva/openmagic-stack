@@ -12,6 +12,7 @@ use crate::game::*;
 use crate::mana::{Help, Mana, ManaCost, ManaPool};
 use crate::payment::{harm, simple_mana};
 use crate::special::SpecialAction;
+use crate::titles::{is_ordinary, Status};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -131,6 +132,12 @@ pub struct PlayerSummary {
     /// What is different for this player, such as hexproof.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<PlayerRule>,
+    /// The monarch, dungeons, the Ring and so on.
+    #[serde(default, skip_serializing_if = "is_ordinary")]
+    pub status: Status,
+    /// The room of the dungeon that this player is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<Room>,
     pub lost: bool,
 }
 
@@ -148,6 +155,9 @@ pub struct PlayerView {
     pub turn: u32,
     pub active: PlayerId,
     pub step: Step,
+    /// Day or night, once a card cares about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<DayTime>,
     pub players: Vec<PlayerSummary>,
     pub hand: Vec<CardView>,
     pub battlefield: Vec<CardView>,
@@ -304,6 +314,7 @@ impl Game {
             turn: self.turn,
             active: self.active,
             step: self.step,
+            time: self.time,
             players: self
                 .players
                 .iter()
@@ -327,6 +338,8 @@ impl Game {
                         .filter(|r| r.player == p.id)
                         .map(|r| r.rule.clone())
                         .collect(),
+                    status: p.status.clone(),
+                    room: p.status.dungeon.map(|(id, at)| self.rooms(id)[at].clone()),
                     lost: p.lost,
                 })
                 .collect(),
@@ -579,6 +592,27 @@ impl Game {
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
             Event::PlayerGotCounters { player, kind, count } => format!("{player} gets {count} {kind} counters"),
             Event::Proliferated { player } => format!("{player} proliferates"),
+            Event::TitleGained { player, title } => match title {
+                Title::Monarch => format!("{player} becomes the monarch"),
+                Title::Initiative => format!("{player} takes the initiative"),
+                Title::CitysBlessing => format!("{player} gets the city's blessing"),
+            },
+            Event::RingTempted { player, bearer: None } => format!("The Ring tempts {player}"),
+            Event::RingTempted {
+                player,
+                bearer: Some(id),
+            } => format!("The Ring tempts {player}, whose Ring-bearer is {}", self.name(*id)),
+            Event::Ventured { player, dungeon, room } => {
+                let card = self.look().object(*dungeon)?.card;
+                let room = &self.db.card(card).rooms.get(*room)?.name;
+                format!("{player} ventures into {room} ({})", self.card_name(card))
+            }
+            Event::DungeonCompleted { player, card } => format!("{player} completes {}", self.card_name(*card)),
+            Event::SpeedChanged { player, speed } => format!("{player} has speed {speed}"),
+            Event::TimeChanged { now, .. } => match now {
+                DayTime::Day => "It becomes day".into(),
+                DayTime::Night => "It becomes night".into(),
+            },
             Event::CoinFlipped { player, won: true } => format!("{player} wins a coin flip"),
             Event::CoinFlipped { player, won: false } => format!("{player} loses a coin flip"),
             Event::DiceRolled {

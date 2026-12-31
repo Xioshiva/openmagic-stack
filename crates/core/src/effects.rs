@@ -14,6 +14,7 @@ use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::mana::ManaPool;
 use crate::pay::Paying;
+use crate::titles::Venturing;
 use crate::triggers::Waiting;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -148,6 +149,7 @@ pub(crate) enum PickThen {
     AttachTo {
         aura: ObjectId,
     },
+    RingBearer,
     /// This enters as a copy of the pick, if there is one.
     EnterAsCopy {
         object: ObjectId,
@@ -246,6 +248,11 @@ impl Look<'_> {
                 .filter_map(|t| self.controller(t.object()?))
                 .map(Target::Player)
                 .collect(),
+            Sel::Among { those, what } => {
+                let mut all = self.select(those, ctx);
+                all.retain(|t| t.object().is_some_and(|id| self.matches(id, what, ctx.pov())));
+                all
+            }
             Sel::ChosenPlayer => self.chosen_players(ctx.pov()).into_iter().map(Target::Player).collect(),
             Sel::OwnerOf(s) => self
                 .select(s, ctx)
@@ -321,6 +328,17 @@ impl Look<'_> {
                 let players = self.players(of, ctx).into_iter();
                 players.map(|p| self.g.player(p).counter(kind) as i32).sum()
             }
+            Value::Tally { who, of } => {
+                let one = |p: PlayerId| {
+                    let s = &self.g.player(p).status;
+                    match of {
+                        Tally::Speed => s.speed,
+                        Tally::RingTemptations => s.temptations,
+                        Tally::Dungeons => s.completed.len() as u32,
+                    }
+                };
+                self.players(who, ctx).into_iter().map(|p| one(p) as i32).sum()
+            }
             Value::ChosenNumber => self.chosen_number(ctx.pov()) as i32,
             Value::ColorsSpent => ctx.cast.spent.0[..5].iter().filter(|n| **n > 0).count() as i32,
             Value::If {
@@ -362,6 +380,15 @@ impl Look<'_> {
                 };
                 self.condition(c, &ctx)
             }),
+            Condition::HasTitle { who, title } => {
+                let mut players = self.players(who, ctx).into_iter();
+                players.any(|p| self.g.player(p).has_title(*title))
+            }
+            Condition::Time(t) => self.g.time == Some(*t),
+            Condition::CompletedDungeon(name) => {
+                let mut done = self.g.player(ctx.controller).status.completed.iter();
+                done.any(|c| self.g.db.card(*c).name == *name)
+            }
             Condition::Chose(word) => self.chose_word(word, ctx.pov()),
             Condition::Not(c) => !self.condition(c, ctx),
             Condition::All(v) => v.iter().all(|c| self.condition(c, ctx)),
@@ -550,6 +577,14 @@ impl Game {
             }
             Effect::Transform(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
+                    // Day and night are the only things that turn these over
+                    // (rules 702.145b, 702.145e).
+                    if [Keyword::Daybound, Keyword::Nightbound]
+                        .iter()
+                        .any(|k| self.cache[&id].has(k))
+                    {
+                        continue;
+                    }
                     // Not if it did so since the ability went on the stack, or
                     // since a delayed trigger was set up (rule 701.27g).
                     if ctx.source != id || self.objects[&id].turned < ctx.made.unwrap_or(ctx.item) {
@@ -995,6 +1030,15 @@ impl Game {
                     .collect();
                 self.sacrifice(ctx.controller, mine);
             }
+            Effect::ControllerSacrifices(s) => {
+                let all = self.on_battlefield(&s, &ctx);
+                self.begin_batch();
+                for id in &all {
+                    let player = self.cache[id].controller;
+                    self.emit(Event::Sacrificed { player, object: *id });
+                }
+                self.move_objects(all.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
+            }
             Effect::Search {
                 what,
                 to,
@@ -1177,6 +1221,25 @@ impl Game {
                     self.exchange_life(a, b);
                 }
             }
+            Effect::GainTitle { who, title } => {
+                let players = self.look().players(&who, &ctx);
+                players.into_iter().for_each(|p| self.gain_title(p, title));
+            }
+            Effect::Venture { who, into } => {
+                for player in self.look().players(&who, &ctx).into_iter().rev() {
+                    let into = into.clone();
+                    self.agenda.push(Task::Venture(Venturing { player, into }));
+                }
+            }
+            Effect::TheRingTempts(s) => {
+                let players = self.look().players(&s, &ctx);
+                players.into_iter().rev().for_each(|p| self.tempt(p));
+            }
+            Effect::SpeedUp(s) => {
+                let players = self.look().players(&s, &ctx);
+                players.into_iter().for_each(|p| self.speed_up(p));
+            }
+            Effect::SetTime(t) => self.set_time(t),
             Effect::Emblem { who, abilities, text } => {
                 for p in self.look().players(&who, &ctx) {
                     self.make_emblem(p, builtin::EMBLEM, abilities.clone(), text.clone());
@@ -1331,10 +1394,19 @@ impl Game {
     }
 
     /// Turns a double-faced permanent over (rule 701.28), or flips a flip card.
-    fn transform(&mut self, id: ObjectId) {
+    pub(crate) fn transform(&mut self, id: ObjectId) {
+        if self.turn_over(id) {
+            self.refresh();
+            let card = self.objects[&id].face();
+            self.emit(Event::Transformed { object: id, card });
+        }
+    }
+
+    /// The same without telling anybody. Says whether it can turn over.
+    pub(crate) fn turn_over(&mut self, id: ObjectId) -> bool {
         let o = &self.objects[&id];
         if o.face_down.is_some() {
-            return;
+            return false;
         }
         let layout = |card: CardId| self.db.card(card.front()).layout;
         let now = o.true_face();
@@ -1362,10 +1434,8 @@ impl Game {
                 o.copies = Some(Arc::new(Copied::new(c.card.on_side(back.side()), c.except.clone())));
             }
             self.dirty = true;
-            self.refresh();
-            let card = self.objects[&id].face();
-            self.emit(Event::Transformed { object: id, card });
         }
+        turns
     }
 
     /// Shows a card to everyone.
@@ -1576,6 +1646,10 @@ impl Game {
             }
             PickThen::KeepLegend => {
                 self.kept.extend(picked);
+            }
+            PickThen::RingBearer => {
+                self.set_last(picked.iter().map(|id| Target::Object(*id)).collect());
+                self.tempted(p.player, picked.first().copied());
             }
             PickThen::EnterAsCopy { object, except } => {
                 let copies = picked.first().and_then(|id| self.copy_of(*id, except, false));

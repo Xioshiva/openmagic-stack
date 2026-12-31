@@ -126,6 +126,8 @@ pub enum CardType {
     Artifact,
     Battle,
     Creature,
+    /// Waits outside the game until somebody ventures into it (rule 309).
+    Dungeon,
     Enchantment,
     Instant,
     Kindred,
@@ -135,10 +137,11 @@ pub enum CardType {
 }
 
 impl CardType {
-    pub const ALL: [CardType; 9] = [
+    pub const ALL: [CardType; 10] = [
         CardType::Artifact,
         CardType::Battle,
         CardType::Creature,
+        CardType::Dungeon,
         CardType::Enchantment,
         CardType::Instant,
         CardType::Kindred,
@@ -160,6 +163,14 @@ pub enum Supertype {
     Legendary,
     Snow,
     World,
+}
+
+/// Whether it is day or night (rule 731).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DayTime {
+    Day,
+    Night,
 }
 
 /// Steps and main phases in turn order (rule 500.1).

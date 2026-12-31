@@ -180,6 +180,26 @@ impl Look<'_> {
             (Trigger::Proliferates(w), Event::Proliferated { player }) if w.is(*player, you) => {
                 about(None, Some(*player), 0)
             }
+            (Trigger::GainsTitle { who, title }, Event::TitleGained { player, title: t })
+                if title == t && who.is(*player, you) =>
+            {
+                about(None, Some(*player), 0)
+            }
+            (Trigger::Ventures(w), Event::Ventured { player, .. })
+            | (Trigger::CompletesDungeon(w), Event::DungeonCompleted { player, .. })
+                if w.is(*player, you) =>
+            {
+                about(None, Some(*player), 0)
+            }
+            (Trigger::RingTempts(w), Event::RingTempted { player, bearer }) if w.is(*player, you) => {
+                about(*bearer, Some(*player), 0)
+            }
+            (Trigger::TimeChanges, Event::TimeChanged { was: Some(_), .. }) => about(None, None, 0),
+            (Trigger::EntersRoom(at), Event::Ventured { dungeon, room, player })
+                if room == at && pov.source == Some(*dungeon) =>
+            {
+                about(None, Some(*player), 0)
+            }
             (Trigger::FlipsCoin { who, won }, Event::CoinFlipped { player, won: w })
                 if who.is(*player, you) && won.is_none_or(|won| won == *w) =>
             {

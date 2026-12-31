@@ -31,6 +31,7 @@ impl Event {
             Event::Damage { source, to, .. } => [Some(*source), to.object()].into_iter().flatten().collect(),
             Event::Drew { card, .. } | Event::Discarded { card, .. } | Event::Cycled { card, .. } => vec![*card],
             Event::LandPlayed { land, .. } => vec![*land],
+            Event::RingTempted { bearer, .. } => bearer.iter().copied().collect(),
             Event::SpellCast { spell, targets, .. } => {
                 let objects = targets.iter().filter_map(|t| t.object());
                 objects.chain([*spell]).collect()
@@ -51,6 +52,10 @@ impl Event {
             | Event::Scried { .. }
             | Event::PlayerGotCounters { .. }
             | Event::Proliferated { .. }
+            | Event::TitleGained { .. }
+            | Event::Ventured { .. }
+            | Event::DungeonCompleted { .. }
+            | Event::TimeChanged { .. }
             | Event::CoinFlipped { .. }
             | Event::DiceRolled { .. } => vec![],
             _ => return None,
@@ -272,6 +277,10 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::Surveils(_)
             | Trigger::PlayerGetsCounters { .. }
             | Trigger::Proliferates(_)
+            | Trigger::GainsTitle { .. }
+            | Trigger::Ventures(_)
+            | Trigger::CompletesDungeon(_)
+            | Trigger::RingTempts(_)
             | Trigger::FlipsCoin { .. }
             | Trigger::RollsDice { .. }
             | Trigger::GainsLife(_)

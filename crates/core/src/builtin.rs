@@ -11,6 +11,15 @@ const fn nth(n: u32) -> CardId {
 }
 /// Face-down cards come first, see [`crate::FaceDown::card`].
 pub(crate) const EMBLEM: CardId = nth(CardId::FACE_DOWN);
+// What follows acts like an emblem, see `titles.rs`.
+pub(crate) const MONARCH: CardId = nth(CardId::FACE_DOWN + 1);
+pub(crate) const INITIATIVE: CardId = nth(CardId::FACE_DOWN + 2);
+pub(crate) const RADIATION: CardId = nth(CardId::FACE_DOWN + 3);
+pub(crate) const SPEED: CardId = nth(CardId::FACE_DOWN + 4);
+/// The Ring gets better four times, from level 0 to 3.
+pub(crate) const fn ring(level: u32) -> CardId {
+    nth(CardId::FACE_DOWN + 5 + level)
+}
 
 pub(crate) fn card(id: CardId) -> &'static (Arc<CardDef>, Arc<Characteristics>) {
     static CELL: OnceLock<Vec<(Arc<CardDef>, Arc<Characteristics>)>> = OnceLock::new();

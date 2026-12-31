@@ -162,6 +162,7 @@ pub struct CardDb {
     cards: Vec<Entry>,
     by_name: BTreeMap<String, CardId>,
     scripts: BTreeMap<String, Script>,
+    dungeons: Vec<CardId>,
     /// See [`CardDb::names_like`].
     names: Arc<Mutex<BTreeMap<String, Arc<Vec<String>>>>>,
 }
@@ -172,19 +173,22 @@ impl CardDb {
     }
 
     pub fn add(&mut self, def: CardDef) -> Result<CardId, String> {
-        let (key, token) = (def.key().to_string(), def.token);
+        let (key, token, dungeon) = (def.key().to_string(), def.token, def.is(CardType::Dungeon));
         let ready = prepare(def)?;
-        self.insert(Entry {
+        let id = self.insert(Entry {
             key,
             token,
             load: None,
             ready: OnceLock::from(Ok(ready)),
-        })
+        })?;
+        self.dungeons.extend(dungeon.then_some(id));
+        Ok(id)
     }
 
     /// Adds a card whose definition is only read when it is needed. `key` is
     /// its [`CardDef::key`]. Mistakes in the definition show up in
-    /// [`CardDb::check`] and when a game with the card starts.
+    /// [`CardDb::check`] and when a game with the card starts. Dungeons need
+    /// [`CardDb::add`], for nobody asks for them by name.
     pub fn add_later(
         &mut self,
         key: &str,
@@ -242,6 +246,9 @@ impl CardDb {
                     None => return Err(format!("{} uses unknown token {t:?}", entry.key)),
                 }
             }
+            if text.contains("Venture {") || text.contains("Initiative") {
+                todo.extend(self.dungeons.iter().rev());
+            }
             if let Some(s) = named("Script(\"").find(|s| !self.scripts.contains_key(*s)) {
                 return Err(format!("{} uses unknown script {s:?}", entry.key));
             }
@@ -292,6 +299,11 @@ impl CardDb {
     }
     pub(crate) fn script(&self, name: &str) -> Option<&Script> {
         self.scripts.get(name)
+    }
+
+    /// Dungeons that players can venture into (rule 309).
+    pub fn dungeons(&self) -> &[CardId] {
+        &self.dungeons
     }
 
     pub fn len(&self) -> usize {

@@ -70,6 +70,8 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Morph(_) | Keyword::Megamorph(_) | Keyword::Disguise(_) => 0.2,
             Keyword::Foretell(_) | Keyword::Plot(_) | Keyword::Crew(_) | Keyword::Saddle(_) => 0.0,
             Keyword::Convoke | Keyword::Improvise | Keyword::Delve => 0.0,
+            Keyword::Daybound | Keyword::Nightbound | Keyword::Ascend => 0.0,
+            Keyword::StartYourEngines => 0.5,
         };
     }
     v
@@ -170,6 +172,7 @@ impl<'a> Eval<'a> {
             Filter::HasCounter(k) => c.counters.get(k).is_some_and(|n| *n > 0),
             Filter::HasCounters => c.counters.values().any(|n| *n > 0),
             Filter::ExiledWithThis => c.exiled_by.is_some() && c.exiled_by == source,
+            Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
             Filter::FaceDown => c.face_down.is_some(),
             Filter::Marked(word) => c.now.marks.contains(word),
             Filter::HasAttached(f) => {
@@ -502,6 +505,10 @@ impl<'a> Eval<'a> {
             Sel::This => self.source.iter().map(|c| Target::Object(c.id)).collect(),
             Sel::Target(n) => self.targets.get(*n).cloned().unwrap_or_default(),
             Sel::That | Sel::ThatPlayer | Sel::Last | Sel::Damaged | Sel::Paid | Sel::TopCards { .. } => vec![],
+            Sel::Among { those, what } => {
+                let cards = self.cards(those).into_iter().filter(|c| self.matches(c, what));
+                cards.map(|c| Target::Object(c.id)).collect()
+            }
             Sel::ChosenPlayer => match self.source.and_then(|s| s.chosen.as_ref()) {
                 Some(c) => players(c.players.clone()),
                 None => players(self.opponents().take(1).map(|p| p.id).collect()),
@@ -597,6 +604,14 @@ impl<'a> Eval<'a> {
             Value::Rolled | Value::HighestRoll | Value::LowestRoll => self.rolled,
             Value::CountersRemoved => 1,
             Value::PlayerCounters { of: who, kind } => of(who, &|p| p.counters.get(kind).copied().unwrap_or(0) as i32),
+            Value::Tally { who, of: what } => of(who, &|p| {
+                let n = match what {
+                    Tally::Speed => p.status.speed,
+                    Tally::RingTemptations => p.status.temptations,
+                    Tally::Dungeons => p.status.completed.len() as u32,
+                };
+                n as i32
+            }),
             Value::SnowSpent => self.cast.snow_spent as i32,
             Value::ColorsSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
@@ -626,6 +641,15 @@ impl<'a> Eval<'a> {
             Condition::Matches(s, f) => {
                 let c = self.cards(s);
                 !c.is_empty() && c.iter().all(|c| self.matches(c, f))
+            }
+            Condition::HasTitle { who, title } => {
+                let has = |p: PlayerId| self.view.players[p.0 as usize].status.titles.contains(title);
+                self.players(who).into_iter().any(has)
+            }
+            Condition::Time(t) => self.view.time == Some(*t),
+            Condition::CompletedDungeon(name) => {
+                let mut done = self.view.players[self.you.0 as usize].status.completed.iter();
+                done.any(|c| self.db.card(*c).name == *name)
             }
             Condition::Chose(word) => {
                 let chosen = self.source.and_then(|s| s.chosen.as_ref());
@@ -864,7 +888,7 @@ impl<'a> Eval<'a> {
                 }
                 v
             }
-            Effect::SacrificeObjects(s) => self.lose(&self.cards(s), 1.0),
+            Effect::SacrificeObjects(s) | Effect::ControllerSacrifices(s) => self.lose(&self.cards(s), 1.0),
             Effect::Search { count: n, .. } => 2.5 * count(n),
             Effect::Scry(n) => 0.4 * count(n),
             Effect::Surveil(n) => 0.5 * count(n),
@@ -974,6 +998,20 @@ impl<'a> Eval<'a> {
                     .sum();
                 phases.iter().filter(|p| **p == Phase::Combat).count() as f32 * 0.5 * power as f32
             }
+            Effect::GainTitle { who, title } => {
+                let worth = match title {
+                    Title::Monarch => 6.0,
+                    Title::Initiative => 5.0,
+                    Title::CitysBlessing => 2.0,
+                };
+                let has = |p: PlayerId| self.view.players[p.0 as usize].status.titles.contains(title);
+                let players = self.players(who).into_iter().filter(|p| !has(*p));
+                players.map(|p| worth * self.sign(p)).sum()
+            }
+            Effect::Venture { who, .. } => self.players(who).into_iter().map(|p| 2.5 * self.sign(p)).sum(),
+            Effect::TheRingTempts(s) => self.players(s).into_iter().map(|p| 2.0 * self.sign(p)).sum(),
+            Effect::SpeedUp(s) => self.players(s).into_iter().map(|p| self.sign(p)).sum(),
+            Effect::SetTime(_) => 0.0,
             Effect::Emblem { who, .. } => self.players(who).into_iter().map(|p| 4.0 * self.sign(p)).sum(),
             // Anything this bot has not heard of is probably meant to help.
             _ => 1.0,

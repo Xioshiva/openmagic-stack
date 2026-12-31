@@ -67,7 +67,8 @@ impl Game {
         };
         for p in self.players.iter().filter(|p| !p.lost) {
             let emblems = p.command.iter().map(|id| &self.objects[id]);
-            emblems.filter(|o| o.is_emblem()).for_each(|o| add(o, None));
+            let acts = |o: &&Object| o.is_emblem() || p.status.dungeon.is_some_and(|(id, _)| id == o.id);
+            emblems.filter(acts).for_each(|o| add(o, None));
         }
         if self.reaches {
             for o in self.objects.values().filter(|o| o.zone != Zone::Battlefield) {
@@ -206,7 +207,7 @@ impl Game {
     }
 
     /// Spells like this that the player cast this turn.
-    fn spells_cast(&self, p: PlayerId, what: &Filter, pov: Pov) -> usize {
+    pub(crate) fn spells_cast(&self, p: PlayerId, what: &Filter, pov: Pov) -> usize {
         let cast = Trigger::CastsSpell {
             who: Who::Any,
             what: what.clone(),

@@ -14,6 +14,8 @@ impl Game {
     /// nothing did. The list holds choices players still have to make.
     pub(crate) fn state_based_actions(&mut self) -> Option<Vec<Task>> {
         self.refresh();
+        self.keep_statuses();
+        self.refresh();
         let homeless = self.exile_what_nobody_controls();
         let mut losers = vec![];
         let slain: Vec<bool> = self
@@ -127,8 +129,10 @@ impl Game {
             o.deathtouched = false;
         }
 
+        let explored = self.finish_dungeons();
         let picks = self.commanders_to_save();
         if !homeless
+            && !explored
             && losers.is_empty()
             && gone.is_empty()
             && destroyed.is_empty()
