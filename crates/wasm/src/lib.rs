@@ -2,11 +2,12 @@
 //! `docs/SESSION.md` for the messages.
 
 use rules_bots::Agent;
+use rules_cards::JsonCards;
 use rules_core::*;
 use rules_formats::{builtin, Deck, DeckRules, Format};
 use rules_session::*;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::cell::OnceCell;
+use std::cell::RefCell;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
@@ -45,9 +46,11 @@ fn write(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("plain data")
 }
 
+thread_local!(static DB: RefCell<Option<Arc<CardDb>>> = const { RefCell::new(None) });
+
+/// The cards in use: the starter set, unless [`use_cards`] changed that.
 fn db() -> Arc<CardDb> {
-    thread_local!(static DB: OnceCell<Arc<CardDb>> = const { OnceCell::new() });
-    DB.with(|d| d.get_or_init(rules_cards::starter_db).clone())
+    DB.with(|d| d.borrow_mut().get_or_insert_with(rules_cards::starter_db).clone())
 }
 
 fn format(id: &str) -> Outcome<DeckRules> {
@@ -119,6 +122,23 @@ impl GameSession {
         }
         Ok(GameSession { session, bots })
     }
+}
+
+/// Uses these card definitions instead of the starter set: a JSON list as in
+/// `docs/CARD_FORMAT.md`, with all lands and tokens it needs. Without a list,
+/// goes back to the starter set. Games that are already running keep their cards.
+#[wasm_bindgen(js_name = useCards)]
+pub fn use_cards(list: Option<String>) -> Outcome<()> {
+    let new = match list {
+        Some(text) => {
+            let db = rules_cards::build_db(&[&JsonCards(&text)]).map_err(fail)?;
+            db.check().map_err(fail)?;
+            Some(Arc::new(db))
+        }
+        None => None,
+    };
+    DB.with(|d| *d.borrow_mut() = new);
+    Ok(())
 }
 
 /// Every card definition. The position in the list is the `card` number in
