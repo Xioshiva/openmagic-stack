@@ -153,7 +153,7 @@ impl Look<'_> {
     }
 
     /// How many different modes have to be chosen at least.
-    fn fewest_modes(&self, b: &Body, ctx: &EffectCtx) -> i32 {
+    pub(crate) fn fewest_modes(&self, b: &Body, ctx: &EffectCtx) -> i32 {
         let n = self.value(b.at_least.as_ref().unwrap_or(&b.choose), ctx);
         if b.repeat {
             n.min(1)
@@ -173,7 +173,7 @@ impl Look<'_> {
         specs.iter().map(one).collect()
     }
 
-    fn targets_possible(&self, specs: &[TargetSpec], ctx: &EffectCtx) -> bool {
+    pub(crate) fn targets_possible(&self, specs: &[TargetSpec], ctx: &EffectCtx) -> bool {
         let specs = self.settled(specs, ctx);
         let lists: Vec<Vec<Target>> = specs.iter().map(|s| self.legal_targets(&s.what, ctx)).collect();
         fits(&specs, &lists, 0, &mut vec![vec![]; specs.len()])
@@ -280,7 +280,7 @@ impl Game {
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
                 continue;
             }
-            if o.used_up(a, i) || (a.is_loyalty() && o.loyalty_used) {
+            if o.used_up(&c.abilities, i) || (a.is_loyalty() && o.loyalty_used) {
                 continue;
             }
             let ctx = EffectCtx::new(id, p);
@@ -438,7 +438,8 @@ impl Game {
                                 c.extras.remove(0);
                             }
                         }
-                        None if self.can_go_on(&with, 0) => {
+                        // Then it could need more modes or targets.
+                        None if self.can_go_on(&with, 0) && self.look().body_possible(&with.body, &with.ctx) => {
                             let kind = DecisionKind::PayExtra {
                                 name: extra.name.clone(),
                                 cost: extra.cost.to_string(),
@@ -476,7 +477,7 @@ impl Game {
                     if open.len() < 2 {
                         answer = open.pop();
                         if answer.is_none() {
-                            self.rewind();
+                            self.give_up(c);
                             return;
                         }
                         continue;
@@ -485,12 +486,14 @@ impl Game {
                     self.ask(p, DecisionKind::ChooseCost { costs }, open, Task::Cast(Box::new(c)));
                     return;
                 }
-                Stage::Modes => {
-                    if !self.choose_modes(&mut c, answer.take()) {
+                Stage::Modes => match self.choose_modes(&mut c, answer.take()) {
+                    Some(true) => c.stage = Stage::X,
+                    Some(false) => return,
+                    None => {
+                        self.give_up(c);
                         return;
                     }
-                    c.stage = Stage::X;
-                }
+                },
                 Stage::X => {
                     if c.mana.x > 0 || uses_x(&c.costs) {
                         let Some(Choice::Number(x)) = answer.take() else {
@@ -512,7 +515,7 @@ impl Game {
                                 }
                             }
                             if options.is_empty() {
-                                self.rewind();
+                                self.give_up(c);
                                 return;
                             }
                             self.ask(p, DecisionKind::ChooseX, options, Task::Cast(Box::new(c)));
@@ -524,7 +527,8 @@ impl Game {
                         let (specs, effects) = c.body.part(m);
                         let specs = self.look().settled(specs, &c.ctx);
                         if !self.look().targets_possible(&specs, &c.ctx) {
-                            return; // Only a trigger gets here; it is removed (rule 603.3d).
+                            self.give_up(c);
+                            return;
                         }
                         c.parts.push(Part {
                             targets: vec![vec![]; specs.len()],
@@ -599,7 +603,7 @@ impl Game {
                     }
                     if options.is_empty() {
                         // Cannot happen for costs checked by `payable`, but never get stuck.
-                        self.rewind();
+                        self.give_up(c);
                         return;
                     }
                     let kind = match c.costs[i] {
@@ -641,11 +645,12 @@ impl Game {
         }
     }
 
-    /// Returns false if a decision is pending, or the trigger was dropped.
-    fn choose_modes(&mut self, c: &mut Casting, answer: Option<Choice>) -> bool {
+    /// Whether all modes are chosen; if not, a decision is pending. `None` if
+    /// not enough of them are possible.
+    fn choose_modes(&mut self, c: &mut Casting, answer: Option<Choice>) -> Option<bool> {
         let p = c.ctx.controller;
         if c.body.modes.is_empty() {
-            return true;
+            return Some(true);
         }
         let finished = answer == Some(Choice::Done);
         if let Some(Choice::Mode(m)) = answer {
@@ -684,18 +689,24 @@ impl Game {
                     options.push(Choice::Done);
                 }
                 self.ask(p, DecisionKind::ChooseMode, options, Task::Cast(Box::new(c.clone())));
-                return false;
+                return Some(false);
             } else if c.modes.len() < least {
-                return false; // Only a trigger gets here; it is removed (rule 603.3c).
+                return None;
             }
         }
         c.modes.sort();
-        true
+        Some(true)
     }
 
-    fn rewind(&mut self) {
-        if let Some(s) = self.snapshot.take() {
-            *self = *s;
+    /// Something cannot be put on the stack after all. A trigger is removed
+    /// (rules 603.3c, 603.3d) and a payment is not made. A spell or ability is
+    /// taken back (rule 734.1), and is not offered again right away.
+    fn give_up(&mut self, c: Casting) {
+        let player = c.ctx.controller;
+        match (c.kind, c.paying) {
+            (CastKind::Trigger, _) => {}
+            (_, Some(paying)) => self.settle_payment(player, paying, None),
+            _ => self.rewind(player),
         }
     }
 
@@ -825,9 +836,9 @@ impl Game {
             CastKind::Ability { index } => {
                 let loyalty = |x: &Cost| matches!(x, Cost::Loyalty(_) | Cost::LoyaltyMinusX);
                 cycled = self.cycling(c.ctx.source, index);
+                let ability = self.look().chars(c.ctx.source).map(|x| x.abilities[index].clone());
                 if let Some(o) = self.objects.get_mut(&c.ctx.source) {
-                    o.used_this_turn.push(index);
-                    o.used_up.push(index);
+                    o.note_use(ability);
                     o.loyalty_used |= c.costs.iter().any(loyalty);
                 }
                 let mana = Activated {
@@ -958,20 +969,18 @@ impl Game {
     }
 
     pub(crate) fn finish_spell(&mut self, id: ObjectId) {
-        if self.off_stack(id).is_none() {
-            return;
-        }
+        let Some(item) = self.off_stack(id) else { return };
         let o = &self.objects[&id];
         let (owner, side, token) = (o.owner, o.side, o.token);
         let layout = self.db.card(o.card.front()).layout;
         if o.cast.times_paid("buyback") > 0 {
             self.move_objects(vec![Move::new(id, Zone::Hand)]);
         } else if side == 1 && layout == Layout::Adventure && !token {
-            // It can be cast from there as the permanent later (rule 715.3d).
+            // Whoever cast it can cast it from there as the permanent later (rule 716.3d).
             if let Some(object) = self.move_objects(vec![Move::new(id, Zone::Exile)])[0] {
                 self.permissions.push(Permission {
                     object,
-                    player: owner,
+                    player: item.controller,
                     free: false,
                     cost: None,
                     side: Some(0),

@@ -240,6 +240,8 @@ struct Candidate {
 #[derive(PartialEq)]
 struct Outcome {
     objects: Vec<ObjectId>,
+    /// Which of them can have the subtypes that it gives.
+    takes: Vec<bool>,
     you: PlayerId,
     numbers: Vec<[i32; 2]>,
 }
@@ -513,6 +515,9 @@ impl Work<'_> {
             for v in numbers(m).into_iter().flatten() {
                 out |= value_reads(v);
             }
+            if gives_subtypes(m) {
+                out |= about::TYPES;
+            }
         }
         match &c.source {
             Source::Static(s) => {
@@ -588,8 +593,16 @@ impl Work<'_> {
         let pov = self.pov(m, c);
         let look = Look::new(self.g, m);
         let here = self.gives(c).iter().filter(|m| layer_of(m) == layer);
+        let objects = self.affected(m, c);
+        // What it adds itself does not depend on anything else.
+        let own = here
+            .clone()
+            .any(|m| matches!(m, Modification::AddType(_) | Modification::SetTypes(_)));
+        let subtypes = here.clone().filter(|m| gives_subtypes(m) && !own);
+        let takes = subtypes.flat_map(|g| objects.iter().map(|id| m[id].takes(g))).collect();
         Some(Outcome {
-            objects: self.affected(m, c),
+            objects,
+            takes,
             you: pov.you,
             numbers: here
                 .map(|g| numbers(g).map(|v| v.map_or(0, |v| look.simple_value(v, pov))))
@@ -671,7 +684,7 @@ impl Work<'_> {
 
     fn apply(&self, m: &mut CharMap, layer: Layer, c: &Candidate, objects: &[ObjectId]) {
         let pov = self.pov(m, c);
-        for g in self.gives(c).iter().filter(|g| layer_of(g) == layer) {
+        for g in subtypes_last(self.gives(c).iter().filter(|g| layer_of(g) == layer)) {
             // Values are read before anything changes, so all objects see the same number.
             let look = Look::new(self.g, m);
             let pt = numbers(g).map(|v| v.map(|v| look.simple_value(v, pov)));
@@ -682,6 +695,19 @@ impl Work<'_> {
             }
         }
     }
+}
+
+fn gives_subtypes(m: &Modification) -> bool {
+    use Modification::*;
+    matches!(m, AddSubtype(_) | SetCreatureTypes(_) | EveryCreatureType)
+}
+
+/// Card types come first, because subtypes need them (rule 205.3d).
+pub(crate) fn subtypes_last<'a>(
+    all: impl Iterator<Item = &'a Modification> + Clone,
+) -> impl Iterator<Item = &'a Modification> {
+    let subtypes = all.clone().filter(|m| gives_subtypes(m));
+    all.filter(|m| !gives_subtypes(m)).chain(subtypes)
 }
 
 fn grants_static(m: &Modification) -> bool {
@@ -698,6 +724,7 @@ impl Characteristics {
     pub(crate) fn modify(&mut self, m: &Modification, you: PlayerId, [p, t]: [Option<i32>; 2]) {
         use Modification::*;
         match m {
+            _ if !self.takes(m) => {}
             ThisAbility | Become(_) => {}
             SetName(name) => self.name = name.clone(),
             NoManaCost => self.mana_value = 0,
@@ -774,15 +801,28 @@ impl Characteristics {
         }
     }
 
+    /// Whether it can have the subtypes that this gives (rule 205.3d).
+    fn takes(&self, m: &Modification) -> bool {
+        match m {
+            Modification::AddSubtype(s) => fits(&self.types, subtype_of(s)),
+            Modification::SetCreatureTypes(_) | Modification::EveryCreatureType => {
+                fits(&self.types, CardType::Creature)
+            }
+            _ => true,
+        }
+    }
+
     /// Subtypes only stay with a card type they belong to (rule 205.1a).
     fn drop_stray_subtypes(&mut self) {
         let types = &self.types;
-        self.subtypes.retain(|s| match subtype_of(s) {
-            CardType::Creature => types.contains(&CardType::Creature) || types.contains(&CardType::Kindred),
-            t => types.contains(&t),
-        });
-        if !types.contains(&CardType::Creature) && !types.contains(&CardType::Kindred) {
+        self.subtypes.retain(|s| fits(types, subtype_of(s)));
+        if !fits(types, CardType::Creature) {
             self.every_creature_type = false;
         }
     }
+}
+
+/// Whether something with these types can have subtypes of `kind`.
+fn fits(types: &BTreeSet<CardType>, kind: CardType) -> bool {
+    types.contains(&kind) || (kind == CardType::Creature && types.contains(&CardType::Kindred))
 }
