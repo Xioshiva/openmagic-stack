@@ -14,8 +14,7 @@ from words import KIND, counter_kind, exact_noun, number
 
 # ---- Players ----
 
-# Rad counters wait for their rule (rule 727).
-OF_PLAYERS = r"(energy|experience|poison)"
+OF_PLAYERS = r"(energy|experience|poison|rad)"
 ENERGY = r"(?P<sym>(?:\{E\})+)|(?P<n>" + N + r"|x|that many|twice that many) \{E\}|an amount of \{E\} equal to (?P<eq>.+?)"
 
 
