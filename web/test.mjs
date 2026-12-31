@@ -149,14 +149,9 @@ assert.equal(autoChoice(state('precombat_main'), settings, upkeep), undefined)
 
   // After leaving at once, the page is not drawn again.
   let draws = 0
-  let asked
-  const first = new Promise(done => { asked = done })
-  const quiet = new Table(engine, setup, { delay: 0 }, () => { draws++ }, { 1: { choose: () => { asked(); return new Promise(() => {}) } } })
-  quiet.run()
-  await first
-  quiet.close()
-  draws = 0
-  await new Promise(done => setTimeout(done, 300))
+  const slowly = { choose: () => { quiet.close(); draws = 0; return new Promise(done => setTimeout(done, 300)) } }
+  const quiet = new Table(engine, setup, { delay: 0 }, () => { draws++ }, { 1: slowly })
+  await quiet.run()
   assert.equal(draws, 0)
 }
 
