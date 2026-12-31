@@ -317,6 +317,7 @@ SUFFIXES = [
     (r"(?:that isn't|that's not) an? ((?:[a-z]+, )*[a-z]+),? or ([a-z]+)", lambda m, c: {"not": any_of([known_type(x) for x in [*m[1].split(", "), m[2]]])}),
     (r"(?:that isn't|that's not) an? ([a-z]+)", lambda m, c: {"not": known_type(m[1])}),
     (r"(?:that's |that are )?attached to (~|it|that creature|that permanent|enchanted creature|equipped creature)", attached),
+    (r"attached to (creatures|permanents) you control", lambda m, c: {"attached_to": {"each": exact_noun(m[0][12:])}}),
     (r"(?:(?:that's |that are )?blocking (~|it|that creature|enchanted creature|equipped creature)|(?:that )?(~|it|that creature|equipped creature)(?:'s| is) blocking)", in_the_way),
     (r"other than ~", lambda m, c: "other"),
     (r"other than that giver", lambda m, c: {"not": "giver"}),

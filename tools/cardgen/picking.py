@@ -88,9 +88,13 @@ def hand(who):
 
 @fx.SENTENCES.append
 def may_look(t, c, p, before):
-    """Knowing more never hurts, so nobody is asked."""
+    """Knowing more never hurts, so nobody is asked, unless something is done with it."""
     m = re.fullmatch(r"you may (look at .+)", t, re.I)
-    return fx.joined(m[1], c, p) if m else None
+    if not m:
+        return None
+    out = fx.joined(m[1], c, p)
+    c.glance = len(before) + len(out) - 1
+    return out
 
 
 @fx.SENTENCES.append

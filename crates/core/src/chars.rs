@@ -433,6 +433,13 @@ impl<'a> Look<'a> {
         self.g.combat.iter().flat_map(of)
     }
 
+    /// What fought with this attacker as `gone` left the battlefield, for what
+    /// is about the ones it fought with: "each creature blocking it".
+    fn fought(&self, gone: ObjectId, attacker: ObjectId) -> Option<&'a crate::combat::Attacker> {
+        let combat = self.g.combat.as_ref().filter(|_| !self.g.objects.contains_key(&gone))?;
+        combat.gone.iter().rfind(|a| a.id == attacker)
+    }
+
     fn attacks(&self, id: ObjectId) -> impl Iterator<Item = &'a crate::combat::Attacker> {
         self.fights(id).filter(move |a| a.id == id)
     }
@@ -469,10 +476,16 @@ impl<'a> Look<'a> {
             Filter::Blocks(s) => {
                 let of = self.simple_objects(s, pov);
                 (self.fights(id)).any(|a| a.blockers.contains(&id) && of.contains(&a.id))
+                    || of
+                        .iter()
+                        .any(|a| self.fought(*a, *a).is_some_and(|a| a.blockers.contains(&id)))
             }
             Filter::BlockedBy(s) => {
                 let by = self.simple_objects(s, pov);
                 (self.attacks(id)).any(|a| a.blockers.iter().any(|b| by.contains(b)))
+                    || by
+                        .iter()
+                        .any(|b| self.fought(*b, id).is_some_and(|a| a.blockers.contains(b)))
             }
             Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
             Filter::Owner(w) => w.is(o.owner, pov.you),

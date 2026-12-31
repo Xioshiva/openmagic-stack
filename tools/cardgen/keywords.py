@@ -156,7 +156,7 @@ def only_abilities(k):
     e = next((e for e in NAMED.values() if e["name"] == name), None)
     if e is None:
         return True
-    if name in ("phasing",):
+    if name in ("phasing", "umbra_armor"):
         return True
     parts = e.get("is", {})
     def works(a):

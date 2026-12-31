@@ -291,8 +291,8 @@ impl Game {
         usable
     }
 
-    fn helpers_beside(&self, b: &Bill, r: &Reserved) -> Vec<(ObjectId, ManaSource)> {
-        let mut all = self.helpers(b);
+    fn helpers_beside(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> Vec<(ObjectId, ManaSource)> {
+        let mut all = self.helpers(b, cost);
         all.retain(|(id, _)| ![&r.busy, &r.tapped, &r.gone].iter().any(|v| v.contains(id)));
         all
     }
@@ -354,7 +354,7 @@ impl Game {
                 }
             }
         }
-        for (id, offers) in self.helpers_beside(b, r) {
+        for (id, offers) in self.helpers_beside(b, cost, r) {
             of(&mut c.objects, id).help = offers;
         }
         // Equal objects stand next to each other.
@@ -444,7 +444,11 @@ impl Game {
             self.each_way(b, cost, r, &usable)
         };
         let delve = c.base.delve;
-        if delve > 0 && cost.helped(None).is_some_and(|rest| self.one_card_less(b, &rest, r)) {
+        if delve > 0
+            && cost
+                .helped(Help::Delve, None)
+                .is_some_and(|rest| self.one_card_less(b, &rest, r))
+        {
             let cards = self.to_delve(b, r).into_iter();
             out.extend(cards.map(|object| Choice::Help {
                 object,
@@ -510,7 +514,7 @@ impl Game {
                 out.extend(good.map(|o| o.choice()));
             }
         }
-        for (id, offers) in self.helpers_beside(b, r) {
+        for (id, offers) in self.helpers_beside(b, cost, r) {
             let mut then = r.clone();
             then.busy.push(id);
             let Some(Gives::Help(by, _)) = offers.first().map(|o| &o.gives) else {
@@ -526,7 +530,7 @@ impl Game {
                 ways.push((*by, None));
             }
             for (by, color) in ways {
-                if cost.helped(color).is_some_and(|rest| self.can_pay(b, &rest, &then)) {
+                if cost.helped(by, color).is_some_and(|rest| self.can_pay(b, &rest, &then)) {
                     out.push(Choice::Help { object: id, by, color });
                 }
             }

@@ -18,6 +18,9 @@ pub enum Pip {
     PhyrexianHybrid(Color, Color),
     /// `{S}`: any mana from a snow permanent (rule 107.4h).
     Snow,
+    /// `{1/T}`: one generic mana, or tapping an artifact or creature: a part of
+    /// a waterbend cost (rule 701.67a).
+    Tap,
 }
 
 impl Pip {
@@ -31,7 +34,7 @@ impl Pip {
             Pip::Hybrid(a, b) => [Some(a), Some(b)],
             Pip::TwoOr(c) | Pip::Phyrexian(c) => [Some(c.into()), None],
             Pip::PhyrexianHybrid(a, b) => [Some(a.into()), Some(b.into())],
-            Pip::Snow => [None, None],
+            Pip::Snow | Pip::Tap => [None, None],
         }
     }
     /// Rules 202.3f, 202.3g.
@@ -55,6 +58,7 @@ impl Pip {
         };
         match self {
             Pip::Snow => ALL_SNOW,
+            Pip::Tap => ALL_MANA | HELP_COLORS | OTHER_HELP | TAPPING,
             _ if any_mana => ALL_MANA | self.helpers(),
             _ => {
                 let kinds = self.options().into_iter().flatten().map(plain);
@@ -78,6 +82,7 @@ impl fmt::Display for Pip {
             Pip::Phyrexian(c) => write!(f, "{{{c:?}/P}}"),
             Pip::PhyrexianHybrid(a, b) => write!(f, "{{{a:?}/{b:?}/P}}"),
             Pip::Snow => write!(f, "{{S}}"),
+            Pip::Tap => write!(f, "{{1/T}}"),
         }
     }
 }
@@ -89,6 +94,8 @@ pub struct ManaCost {
     /// Number of `{X}` symbols.
     pub x: u32,
     pub pips: Vec<Pip>,
+    /// How many of the `{X}` symbols are `{X/T}`, see [`Pip::Tap`].
+    pub(crate) x_taps: u32,
     /// "Costs at least three mana to cast": how much mana has to be paid in
     /// all, also if `{2/W}` is paid with one or `{W/P}` with life.
     pub(crate) least: u32,
@@ -110,16 +117,34 @@ impl ManaCost {
     }
     /// The cost once the value of X has been announced.
     pub fn with_x(&self, x: u32) -> ManaCost {
-        ManaCost {
-            generic: self.generic + self.x * x,
-            x: 0,
-            ..self.clone()
-        }
+        let mut r = self.clone();
+        r.generic += (self.x - self.x_taps) * x;
+        r.pips.extend((0..self.x_taps * x).map(|_| Pip::Tap));
+        (r.x, r.x_taps) = (0, 0);
+        r
+    }
+    /// The same as a waterbend cost: artifacts and creatures can be tapped for
+    /// its generic mana.
+    pub(crate) fn by_tapping(&self) -> ManaCost {
+        let mut r = self.clone();
+        r.x_taps = r.x;
+        r.pips.extend((0..r.generic).map(|_| Pip::Tap));
+        r.generic = 0;
+        r
+    }
+    /// Without what is there because of [`ManaCost::by_tapping`].
+    pub(crate) fn without_tapping(&self) -> ManaCost {
+        let mut r = self.clone();
+        r.pips.retain(|p| *p != Pip::Tap);
+        r.x -= r.x_taps;
+        r.x_taps = 0;
+        r
     }
     pub fn plus(&self, o: &ManaCost) -> ManaCost {
         let mut r = self.clone();
         r.generic += o.generic;
         r.x += o.x;
+        r.x_taps += o.x_taps;
         r.least = r.least.max(o.least);
         r.pips.extend(&o.pips);
         r
@@ -150,10 +175,13 @@ impl ManaCost {
 
     /// What is left once a creature or a card has paid for a part: for a
     /// symbol of this colour, or for one generic mana.
-    pub(crate) fn helped(&self, by: Option<Color>) -> Option<ManaCost> {
+    pub(crate) fn helped(&self, by: Help, color: Option<Color>) -> Option<ManaCost> {
         let mut rest = self.clone();
         rest.least = rest.least.saturating_sub(1);
-        if let Some(c) = by {
+        if by == Help::Waterbend || color.is_none() && rest.generic == 0 && rest.pips.contains(&Pip::Tap) {
+            return rest.without(Pip::Tap);
+        }
+        if let Some(c) = color {
             // Keep the symbols that something else can pay for more easily.
             let choices = |p: &Pip| p.options().iter().flatten().count() + usize::from(p.takes_life());
             let open = rest.pips.iter().enumerate().filter(|(_, p)| p.any_of(&[c]));
@@ -179,9 +207,8 @@ impl ManaCost {
 
 impl fmt::Display for ManaCost {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        for _ in 0..self.x {
-            write!(f, "{{X}}")?;
-        }
+        (self.x_taps..self.x).try_for_each(|_| write!(f, "{{X}}"))?;
+        (0..self.x_taps).try_for_each(|_| write!(f, "{{X/T}}"))?;
         if self.generic > 0 || (self.pips.is_empty() && self.x == 0) {
             write!(f, "{{{}}}", self.generic)?;
         }
@@ -223,7 +250,13 @@ impl FromStr for ManaCost {
                     cost.least = n.parse().map_err(|_| format!("bad mana cost {s:?}"))?;
                     continue;
                 }
+                ["X", "T"] => {
+                    cost.x += 1;
+                    cost.x_taps += 1;
+                    continue;
+                }
                 ["S"] => Pip::Snow,
+                ["1", "T"] => Pip::Tap,
                 ["2", c] => Pip::TwoOr(color(c)?),
                 [c, "P"] => Pip::Phyrexian(color(c)?),
                 [a, b, "P"] => Pip::PhyrexianHybrid(color(a)?, color(b)?),
@@ -323,6 +356,8 @@ const SNOW: u32 = 6;
 const HELP: u32 = 12;
 const HELP_COLORS: Kinds = 0b11111 << HELP;
 const OTHER_HELP: Kinds = 1 << 17;
+/// What only pays for a part of a waterbend cost.
+const TAPPING: Kinds = 1 << 18;
 const ALL_SNOW: Kinds = 0b111111 << SNOW;
 const ALL_MANA: Kinds = ALL_SNOW | 0b111111;
 /// How many ways to use sources with several bigger alternatives are tried.
@@ -357,6 +392,8 @@ pub enum Help {
     Improvise,
     /// Exile a card from the graveyard (rule 702.66).
     Delve,
+    /// Tap an artifact or a creature for a waterbend cost (rule 701.67).
+    Waterbend,
 }
 
 /// One way to pay for a part of a cost.
@@ -394,6 +431,7 @@ impl Offer {
     pub fn units(&self) -> Vec<Kinds> {
         match &self.gives {
             Gives::Help(_, Some(c)) => vec![1 << (HELP + *c as u32)],
+            Gives::Help(Help::Waterbend, None) => vec![TAPPING],
             Gives::Help(..) => vec![OTHER_HELP],
             Gives::Mana { mana, others, snow, .. } => {
                 let each = ManaType::ALL.into_iter().zip(mana.0.into_iter().zip(others.0));
@@ -521,8 +559,8 @@ pub(crate) fn useful(b: &Budget, cost: &ManaCost) -> Vec<Offer> {
         let at = known.iter().position(|k| k.0 == units).unwrap_or_else(|| {
             let ok = |o: &Offer| match &o.gives {
                 Gives::Mana { .. } => b.pay(&others, &o.units(), cost).is_some(),
-                Gives::Help(_, color) => {
-                    let rest = cost.helped(*color);
+                Gives::Help(by, color) => {
+                    let rest = cost.helped(*by, *color);
                     rest.is_some_and(|rest| b.pay(&others, &[], &rest).is_some())
                 }
             };
@@ -667,7 +705,8 @@ impl Budget {
                 rest.pips.push(*p);
             }
         }
-        let help = units.iter().zip(&a.owner).filter(|(u, o)| o.is_none() && helps(u));
+        let help = units.iter().zip(&a.owner);
+        let help = help.filter(|(u, o)| o.is_none() && u.kinds != TAPPING && helps(u));
         rest.generic = rest.generic.saturating_sub(help.count() as u32);
         Some(Payment {
             uses,
@@ -683,16 +722,16 @@ impl Budget {
         fn place(
             pip: usize,
             accepts: &[Kinds],
-            units: &[Unit],
+            (units, order): (&[Unit], &[usize]),
             owner: &mut [Option<usize>],
             seen: &mut [bool],
         ) -> bool {
-            for u in 0..units.len() {
+            for &u in order {
                 if seen[u] || units[u].kinds & accepts[pip] == 0 {
                     continue;
                 }
                 seen[u] = true;
-                if owner[u].is_none_or(|other| place(other, accepts, units, owner, seen)) {
+                if owner[u].is_none_or(|other| place(other, accepts, (units, order), owner, seen)) {
                     owner[u] = Some(pip);
                     return true;
                 }
@@ -700,10 +739,14 @@ impl Budget {
             false
         }
         let accepts: Vec<Kinds> = pips.iter().map(|p| p.accepts(self.any)).collect();
+        // What only pays for a waterbend cost is used for it before mana is.
+        let mut order: Vec<usize> = (0..units.len()).collect();
+        order.sort_by_key(|u| units[*u].kinds != TAPPING);
+        let units_by = (units, &order[..]);
         let mut owner = vec![None; units.len()];
         let mut with_life = 0;
         for (i, p) in pips.iter().enumerate() {
-            if place(i, &accepts, units, &mut owner, &mut vec![false; units.len()]) {
+            if place(i, &accepts, units_by, &mut owner, &mut vec![false; units.len()]) {
                 continue;
             }
             match p {
@@ -713,8 +756,10 @@ impl Budget {
             }
         }
         let missing = |owner: &[Option<usize>]| {
-            let free = owner.iter().filter(|o| o.is_none()).count() as u32;
-            let all = generic.max(least.saturating_sub(owner.len() as u32 - free));
+            let open = |(o, u): (&Option<usize>, &Unit)| o.is_none() && u.kinds != TAPPING;
+            let free = owner.iter().zip(units).filter(|x| open(*x)).count() as u32;
+            let used = owner.iter().flatten().count() as u32;
+            let all = generic.max(least.saturating_sub(used));
             (all, free)
         };
         let delve = self.delve.min(missing(&owner).0);

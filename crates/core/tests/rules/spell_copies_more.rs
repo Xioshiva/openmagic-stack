@@ -87,7 +87,8 @@ fn swapped_targets() {
     let (bear, ox) = (t.target("Bear"), t.target("Ox"));
     t.cast(A, "Shift", &[ox, bear]);
     at_top(&mut t, B, "Bend");
-    choose(&mut t, &[bear, ox]);
+    // Then the other one can't stay, and only Ox is left for it.
+    choose(&mut t, &[bear]);
     t.resolve_all();
     assert_eq!((t.pt("Bear"), t.pt("Ox")), ((5, 5), (1, 3)));
 }

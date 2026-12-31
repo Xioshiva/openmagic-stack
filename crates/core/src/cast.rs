@@ -37,6 +37,7 @@ pub(crate) enum CastKind {
 enum Stage {
     Agree,
     Extras,
+    Splice,
     OneOf,
     Modes,
     X,
@@ -158,6 +159,9 @@ pub(crate) struct Casting {
     /// Optional costs that were not asked about yet.
     extras: Vec<OptionalCost>,
     costs: Vec<Cost>,
+    /// Cards that were spliced onto the spell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    spliced: Vec<ObjectId>,
     /// Objects chosen for each entry of `costs`.
     chosen: Vec<Vec<ObjectId>>,
     /// How many entries of `costs` have all their objects.
@@ -198,6 +202,7 @@ impl Casting {
             mana: ManaCost::default(),
             extras: vec![],
             costs: vec![],
+            spliced: vec![],
             chosen: vec![],
             ready: 0,
             paying: None,
@@ -252,7 +257,8 @@ impl Casting {
 
 impl Look<'_> {
     pub fn body_possible(&self, b: &Body, ctx: &EffectCtx) -> bool {
-        if !self.targets_possible(&b.targets, ctx) {
+        let mut always = std::iter::once(&b.targets).chain(b.spliced.iter().map(|m| &m.targets));
+        if !always.all(|t| self.targets_possible(t, ctx)) {
             return false;
         }
         if b.modes.is_empty() {
@@ -589,8 +595,9 @@ impl Game {
                 Stage::Agree => match answer.take() {
                     None if self.can_go_on(&c, 0) => {
                         let mut cost = Costs(c.costs.clone());
-                        if c.mana != ManaCost::default() || cost.0.is_empty() {
-                            cost.0.insert(0, Cost::Mana(c.mana.clone()));
+                        let mana = c.mana.without_tapping();
+                        if mana != ManaCost::default() || cost.0.is_empty() {
+                            cost.0.insert(0, Cost::Mana(mana));
                         }
                         let kind = self.payment_kind(cost, c.paying.as_ref().unwrap());
                         self.ask(p, kind, vec![Choice::Yes, Choice::No], Task::Cast(Box::new(c)));
@@ -604,7 +611,7 @@ impl Game {
                 },
                 Stage::Extras => {
                     let Some(extra) = c.extras.first().cloned() else {
-                        c.stage = Stage::OneOf;
+                        c.stage = Stage::Splice;
                         continue;
                     };
                     if extra.any_number {
@@ -648,6 +655,26 @@ impl Game {
                             c.extras.remove(0);
                         }
                     }
+                }
+                Stage::Splice => {
+                    if let Some(Choice::Object(card)) = answer {
+                        if let Some(with) = self.spliced(&c, card) {
+                            self.reveal(p, card);
+                            c = with;
+                        }
+                    }
+                    let open = match answer.take() {
+                        Some(Choice::Done) => vec![],
+                        _ => self.can_splice(&c),
+                    };
+                    if open.is_empty() {
+                        c.stage = Stage::OneOf;
+                        continue;
+                    }
+                    let options = open.into_iter().map(Choice::Object).chain([Choice::Done]);
+                    let kind = DecisionKind::Splice { onto: c.ctx.source };
+                    self.ask(p, kind, options.collect(), Task::Cast(Box::new(c)));
+                    return;
                 }
                 Stage::OneOf => {
                     let Some(i) = c.costs.iter().position(|x| matches!(x, Cost::OneOf(_))) else {
@@ -889,7 +916,10 @@ impl Game {
                             Task::Cast(again)
                         };
                         match self.pay_mana(c.purpose(), &c.ctx, c.mana.clone(), &r, answer.take(), again) {
-                            Paid::Yes(spent) if c.kind == CastKind::Spell => self.note_mana(&mut c.ctx, spent),
+                            Paid::Yes(spent) if c.kind == CastKind::Spell => {
+                                self.expend(p, spent.mana.total());
+                                self.note_mana(&mut c.ctx, spent);
+                            }
                             Paid::Yes(_) => {}
                             Paid::NotYet => return,
                             Paid::Impossible => {
@@ -977,6 +1007,59 @@ impl Game {
         Some(true)
     }
 
+    /// The spell with the text of this card as well (rule 702.47), if that is
+    /// possible.
+    fn spliced(&self, c: &Casting, card: ObjectId) -> Option<Casting> {
+        let look = self.look();
+        let onto = |k: &Keyword| match k {
+            Keyword::Named(k) if k.name == "splice" => {
+                let fits = |f: &Filter| look.matches(c.ctx.source, f, c.ctx.pov());
+                k.cost.clone().filter(|_| k.filter.as_ref().is_some_and(fits))
+            }
+            _ => None,
+        };
+        let cost = look.chars(card)?.keywords.iter().find_map(onto)?;
+        let o = self.objects.get(&card)?;
+        let text = self.db.card(o.card.on_side(o.side)).spell.clone()?;
+        let mut with = c.clone();
+        with.pay_also(&OptionalCost {
+            name: "splice".into(),
+            cost,
+            repeat: false,
+            any_number: false,
+        });
+        with.spliced.push(card);
+        with.body.spliced.push(Mode {
+            text: self.name(card),
+            targets: text.targets,
+            effects: text.effects,
+            cost: None,
+        });
+        Some(with)
+    }
+
+    /// Cards in the hand that can be spliced onto this spell now.
+    fn can_splice(&self, c: &Casting) -> Vec<ObjectId> {
+        if c.kind != CastKind::Spell {
+            return vec![];
+        }
+        let hand = self.player(c.ctx.controller).hand.iter().copied();
+        let new = hand.filter(|id| !c.spliced.contains(id));
+        let works = |with: Casting| self.look().body_possible(&with.body, &with.ctx) && self.can_go_on(&with, 0);
+        new.filter(|id| self.spliced(c, *id).is_some_and(works)).collect()
+    }
+
+    /// Notes mana that somebody spent on a spell. "Whenever you expend 4" is
+    /// about the fourth of a turn (rule 700.14).
+    fn expend(&mut self, player: PlayerId, mana: u32) {
+        let pl = &mut self.players[player.0 as usize];
+        let before = pl.expended;
+        pl.expended += mana;
+        for n in before + 1..=before + mana {
+            self.player_did(player, &format!("expends {n}"), n);
+        }
+    }
+
     /// What a spell remembers of the mana that was spent on it.
     fn note_mana(&self, ctx: &mut EffectCtx, spent: Spent) {
         for r in &spent.rules {
@@ -1031,7 +1114,10 @@ impl Game {
     /// The targets so far, and what is possible for the rest.
     fn aims(&self, c: &Casting, ctx: &EffectCtx) -> Aims {
         let look = self.look();
-        if matches!(c.stage, Stage::Agree | Stage::Extras | Stage::OneOf | Stage::Modes) {
+        if matches!(
+            c.stage,
+            Stage::Agree | Stage::Extras | Stage::Splice | Stage::OneOf | Stage::Modes
+        ) {
             return look.open_aims(&c.body, ctx);
         }
         let mut out = Aims::default();

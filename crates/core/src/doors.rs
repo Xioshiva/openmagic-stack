@@ -118,10 +118,15 @@ impl Game {
         let is_room = self.db.card(own).layout == Layout::Room;
         let o = self.objects.get_mut(&id).unwrap();
         o.doors = open;
-        if is_room {
-            o.side = side_with(open);
-        }
         self.dirty = true;
+        if !is_room {
+            return;
+        }
+        o.side = side_with(open);
+        if let Some(top) = o.made_of.first_mut() {
+            top.side = side_with(open);
+            self.put_together(id);
+        }
     }
 
     pub(crate) fn unlocked(&mut self, player: PlayerId, object: ObjectId, door: Door) {

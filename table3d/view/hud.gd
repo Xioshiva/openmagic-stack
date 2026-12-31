@@ -6,6 +6,8 @@ extends CanvasLayer
 signal chosen(option: Dictionary)
 signal card_picked(id: int)
 signal player_picked(seat: int)
+## Creatures shall attack this from now on: {"player": seat} or {"object": id}.
+signal target_picked(target: Dictionary)
 signal pile_wanted(seat: int, which: String)
 signal attack_all
 signal concede_wanted
@@ -28,6 +30,9 @@ const PHASES := [
 const PHASE_OF := {"first_strike_damage": "combat_damage", "end_combat": "combat_damage", "cleanup": "end"}
 ## From this many choices on, there is a box to search in.
 const MANY := 12
+## How big the pictures beside the table are.
+const PREVIEW := Vector2(286, 400)
+const SHOWCASE := Vector2(257, 360)
 ## How many lines of the log are always there to read.
 const LAST_LINES := 3
 
@@ -53,6 +58,8 @@ var _tray: CardList
 var _tray_shows: Array = []
 var _plates: Array[NamePlate] = []
 var _shown_card := {}
+var _names: Array = []
+var _me := 0
 
 @onready var _root: Control = $Root
 @onready var _phases: VBoxContainer = %Steps
@@ -87,6 +94,8 @@ func _ready() -> void:
 
 func show_game(game: TableGame, plain: Array, by_player: Dictionary, loose: Array) -> void:
 	var view: Dictionary = game.state.view
+	_names = game.state.names
+	_me = game.seat
 	var step: String = PHASE_OF.get(view.step, view.step)
 	var mine: bool = game.my_turn_to_choose()
 	for i in PHASES.size():
@@ -152,11 +161,9 @@ func _show_question(game: TableGame, plain: Array, by_player: Dictionary) -> voi
 	if whom.size() > 1:
 		# Whoever is chosen here is attacked by a click on a creature.
 		for target: Dictionary in whom:
-			if target.has("player"):
-				var seat: int = target.player
-				var b := _add_button(game.state.names[seat], func() -> void: player_picked.emit(seat))
-				if target == game.defender():
-					Style.mark(b, colors[seat])
+			var b := _add_button(Wording.target(game, target), func() -> void: target_picked.emit(target))
+			if target == game.defender():
+				Style.mark(b, colors[target.player if target.has("player") else TableLayout.side_of(game.permanent(target.object))])
 	if game.attacks().size() > 1:
 		_add_button("Attack with all" if whom.size() == 1 else "All attack %s" % game.name_of(game.defender()), func() -> void: attack_all.emit())
 	if game.state.can_take_back:
@@ -229,6 +236,9 @@ func _show_plates(game: TableGame, by_player: Dictionary) -> void:
 ## Puts every name above or beside its character, and one's own into the corner.
 func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> void:
 	var screen := _root.size
+	var free := Rect2(8, 8, screen.x - 16, screen.y - 136)
+	# The buttons in the corner and the last lines of the log.
+	var taken: Array[Rect2] = [Rect2(screen.x - 150, 0, 150, 60), Rect2(0, 0, _last_lines.position.x + _last_lines.size.x + 8, _last_lines.position.y + _last_lines.size.y + 6)]
 	for seat in _plates.size():
 		var plate := _plates[seat]
 		if seat == own:
@@ -240,12 +250,31 @@ func place_plates(camera: Camera3D, people: Array[TableCharacter], own: int) -> 
 		if at.y < 8 and absf(at.x + plate.size.x / 2 - screen.x / 2) < screen.x * 0.3:
 			# No room above: next to the head, so that the face stays free.
 			at = camera.unproject_position(top - Vector3(0, 0.22, 0) + camera.global_basis.x * 0.36)
-		at = at.clamp(Vector2(8, 8), screen - plate.size - Vector2(8, 120))
-		if at.x + plate.size.x > screen.x - 150:
-			at.y = maxf(at.y, 60)  # below the buttons in the corner
-		if at.x < _last_lines.position.x + _last_lines.size.x + 8:
-			at.y = maxf(at.y, _last_lines.position.y + _last_lines.size.y + 6)
-		plate.position = at
+		if not plate.visible:
+			continue
+		plate.position = free_place(Rect2(at, plate.size), taken, free)
+		taken.append(Rect2(plate.position, plate.size).grow(4))
+
+
+## The nearest place for `wanted` that covers nothing in `taken` and lies within `free`.
+static func free_place(wanted: Rect2, taken: Array[Rect2], free: Rect2) -> Vector2:
+	var within := func(at: Vector2) -> Vector2: return at.clamp(free.position, (free.end - wanted.size).max(free.position))
+	var start: Vector2 = within.call(wanted.position)
+	var columns: Array[float] = [start.x]
+	var rows: Array[float] = [start.y]
+	for one in taken:
+		columns.append_array([one.position.x - wanted.size.x, one.end.x])
+		rows.append_array([one.position.y - wanted.size.y, one.end.y])
+	var best := start
+	var least := INF
+	for x in columns:
+		for y in rows:
+			var at := Vector2(x, y)
+			var far := at.distance_squared_to(start)
+			if far < least and at.is_equal_approx(within.call(at)) and not taken.any(func(one: Rect2) -> bool: return one.intersects(Rect2(at, wanted.size))):
+				best = at
+				least = far
+	return best
 
 
 ## The seat whose name is at this point of the screen, or -1.
@@ -273,7 +302,7 @@ func showcase(card: Dictionary, text: String, seconds: float) -> void:
 
 func _refresh_showcase() -> void:
 	if _showcase_shows:
-		_showcase_card.texture = faces.picture(_showcase_shows)
+		_show_picture(_showcase_card, _showcase_shows, SHOWCASE)
 
 
 ## `stays` while the player may still answer it.
@@ -297,6 +326,7 @@ func preview(card: Dictionary, on_right := false) -> void:
 
 func _put_preview(on_right: bool) -> void:
 	_preview_right = on_right
+	_preview.custom_minimum_size = PREVIEW
 	_preview_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN if on_right else Control.GROW_DIRECTION_END
 	_preview_box.grow_vertical = Control.GROW_DIRECTION_END if on_right else Control.GROW_DIRECTION_BOTH
 	_preview_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT if on_right else Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 16)
@@ -312,11 +342,17 @@ func previews(card: Variant) -> bool:
 	return is_same(card, _shown_card)
 
 
+## `size` is for a card that stands upright.
+func _show_picture(where: TextureRect, card: Dictionary, size: Vector2) -> void:
+	where.texture = faces.large_picture(card)
+	where.custom_minimum_size = Vector2(size.y, size.x) if TableLayout.is_wide(card) else size
+
+
 func _refresh_preview() -> void:
 	_preview_box.visible = not _shown_card.is_empty()
 	if _shown_card.is_empty():
 		return
-	_preview.texture = faces.picture(_shown_card)
+	_show_picture(_preview, _shown_card, PREVIEW)
 	var lines := PackedStringArray()
 	var now: Dictionary = _shown_card.now
 	if now.name == "" and _shown_card.get("known_as"):
@@ -325,9 +361,12 @@ func _refresh_preview() -> void:
 		lines.append(now.name if now.name else "A face-down card")
 		var strength := Wording.strength(_shown_card)
 		lines.append(Wording.type_line(now, _shown_card.token) + ("   " + strength if strength else ""))
+		lines.append_array(Wording.about(_shown_card, _names, _me))
 		if _shown_card.text:
-			lines.append(_shown_card.text)
+			lines.append(Wording.rules(_shown_card.text))
 	for kind: String in _shown_card.counters:
+		if kind in ["loyalty", "defense"]:
+			continue  # they stand behind the types
 		lines.append("%d × %s counter" % [_shown_card.counters[kind], kind])
 	_preview_text.text = Signs.text("\n".join(lines))
 

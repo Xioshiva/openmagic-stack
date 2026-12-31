@@ -203,6 +203,10 @@ pub enum DecisionKind {
     AttackWhat {
         attacker: ObjectId,
     },
+    /// Add the text of a card with splice from the hand to this spell, or no more.
+    Splice {
+        onto: ObjectId,
+    },
     /// Cast one of these cards now, or no more of them.
     MayCast {
         objects: Vec<ObjectId>,

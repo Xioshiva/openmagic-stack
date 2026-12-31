@@ -537,7 +537,6 @@ fn turned_down_and_up() {
 /// A Room that is a creature can have something under or on top of it. On top it is still
 /// a Room, whose other door can be unlocked (rules 709.5e, 731.2a).
 #[test]
-#[ignore = "engine: a Room that something merged with stays as it was when a door is unlocked"]
 fn a_room_in_it() {
     let door = |name: &str, keyword: &str| {
         json!({"name": name, "types": ["enchantment"], "subtypes": ["Room"], "cost": "{1}", "abilities": [
@@ -745,7 +744,6 @@ fn two_faces_stay_up() {
 /// Rule 731.3e: "if a card would be put into a graveyard, exile it instead" is about a
 /// merged permanent as a whole if it is no token. If it is one, only its cards are exiled.
 #[test]
-#[ignore = "engine: with a token on top the cards go to the graveyard, too"]
 fn cards_that_are_exiled() {
     let helm = card(
         "Helm",
@@ -809,7 +807,6 @@ fn meld(t: &mut Table) -> ObjectId {
 
 /// Rules 201.4e, 713.9: the name of the melded permanent can be chosen.
 #[test]
-#[ignore = "engine: names of melded permanents are not offered"]
 fn its_name_can_be_chosen() {
     let ban = json!({"rules_for": {"who": "each_player", "rules": [{"cant_activate": {"what": {"chosen": "name"}}}]}});
     let needle = card(

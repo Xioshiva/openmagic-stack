@@ -105,6 +105,10 @@ impl ManaCost {
         let now = n.min(self.generic);
         (self.generic, n) = (self.generic - now, n - now);
         while n > 0 {
+            if let Some(rest) = self.without(Pip::Tap) {
+                (*self, n) = (rest, n - 1);
+                continue;
+            }
             let Some(at) = self.pips.iter().position(|p| matches!(p, Pip::TwoOr(_))) else {
                 return;
             };
@@ -151,9 +155,10 @@ impl Look<'_> {
         };
         let first = b.targets.iter().map(|s| one(s, true));
         let modes = b.modes.iter().flat_map(|m| &m.targets).map(|s| one(s, false));
+        let spliced = b.spliced.iter().flat_map(|m| &m.targets).map(|s| one(s, true));
         Aims {
             chosen: vec![],
-            open: first.chain(modes).collect(),
+            open: first.chain(modes).chain(spliced).collect(),
         }
     }
 }

@@ -56,6 +56,7 @@ import howcast  # noqa: F401
 import landed  # noqa: F401
 import piles  # noqa: F401
 import phasing  # noqa: F401
+import rare
 import rooms  # noqa: F401
 import merging
 import either  # noqa: F401 the last one
@@ -116,6 +117,10 @@ def clean(card):
     t = re.sub(r"\b(each (?:(?:other|legendary) )?" + KINDS + ") and (" + KINDS + r")\b(?! token)", r"\1 or \2", t)
     # Its static abilities do nothing elsewhere anyway.
     t = re.sub(r"^As long as ~ is on the battlefield, (it's|you may)", lambda m: "~ is" if m[1][0] == "i" else "You may", t, flags=re.M)
+    t = re.sub(r"^(As long as )another player controls enchanted creature, it ([^.\n]+)\. Otherwise, ([^.\n]+)\.$",
+               r"\1an opponent controls enchanted creature, enchanted creature \2.\n\1you control enchanted creature, \3.", t, flags=re.M)
+    t = re.sub(r"(You may tap or untap target \w+), then you may (?=tap or untap another target)", r"\1. You may ", t)
+    t = re.sub(r"(\byou may put an? [^.,]+ from among them [^.,]+), then you put the rest of those cards ", r"\1. Put the rest ", t)
     # What it costs is a sentence of its own.
     t = re.sub(r"^(As an additional cost to cast ~, [^.\n]+\.) (?=~ costs [^\n]*(?<!this way)\.$)", r"\1\n", t, flags=re.M)
     return [x.strip() for x in t.split("\n") if x.strip()]
@@ -273,7 +278,9 @@ class Converter:
         """ "Flying, vigilance". Returns False if this is not a list of keywords."""
         t = t.rstrip(".")
         low = t.lower()
-        k = self.simple_keyword(t) if " from " in low else None
+        if self.layout == "split" and low == "fuse":
+            return True  # The layout says it, see `card`.
+        k = rare.with_value(t, self.ctx(it="this")) or (self.simple_keyword(t) if " from " in low else None)
         if k:
             d["keywords"] += k if isinstance(k, list) else [k]
             return True
@@ -363,7 +370,7 @@ class Converter:
         # A loyalty ability that something else is given.
         t = re.sub(r"^\[([+-]?\d+)\](?=: )", r"\1", t)
         m = re.match(r"((?:[^\":]|\{[^}]+\})+): (.+)", t, re.S)
-        if m and (re.match(r"\{|[+-]?[\dX]+$|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|blight|exert|collect evidence|forage", m[1], re.I)):
+        if m and (re.match(r"\{|[+-]?[\dX]+$|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|blight|exert|collect evidence|forage|waterbend", m[1], re.I)):
             ab.append(self.activated(m[1], m[2]))
             return
         ab += self.static(t)
@@ -826,6 +833,8 @@ class Converter:
             if "modes" not in b or b.get("choose", 1) != 1:
                 raise Unsupported("keyword: entwine")
             b["choose"] = {"if": {"is": {"paid": "entwine"}, "then": len(b["modes"]), "else": 1}}
+        if any("splice" in k for k in d["keywords"] if isinstance(k, dict)):
+            spell_effects()
         if self.awaken:
             n, cost = self.awaken
             b = json.loads(json.dumps(spell_effects()))

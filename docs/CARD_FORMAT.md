@@ -111,6 +111,7 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `"nonzero_x"` | "X can't be 0", next to the parts with X |
 | `{"its_mana": {}}` | The mana cost of the card itself, for keywords that are given to cards. `{"less": "{2}"}` takes some away, `{"as_generic": true}` is generic mana as much as its mana value |
 | `{"one_of": [COST, COST]}` | The player chooses |
+| `{"waterbend": "{5}"}` | Mana, for which the player may tap artifacts and creatures: each pays for {1}. `{"does": {"who": "you", "word": "waterbends"}}` triggers on it |
 | `{"less_for_it": VALUE}` | So much generic mana less for what is given up in the part before it, such as `{"power_of": "paid"}` |
 
 Numbers in costs are values, so `"x"` works everywhere. Effects can use what was given up with the
@@ -179,6 +180,7 @@ such as those that cost mana, work too, but players have to activate them before
 | `to` | Only spells that match get `gives` |
 | `until` | How long the permanent keeps it; forever if left out |
 | `keeps` | `true`: it does not go away until the end of the turn |
+| `in_combat` | `true`: it stays until the end of combat |
 
 "You may spend mana as though it were mana of any colour" is the ability `{"any_mana": {"any": "color"}}`, or `"type"`
 for any type. `on` limits it like `only` above. `may_play` has a field `any_mana` for the cards that it is about.
@@ -630,6 +632,8 @@ targets. What changed hands is `last`; that is nothing if the exchange is imposs
 
 **Cards**: `{"copy_cards": {"what": SELECTOR, "count": 1}}` makes copies next to the cards, which can be cast while
 something resolves (`cast`, with `last`) and are gone afterwards.
+`{"encode": {"what": SELECTOR, "on": SELECTOR}}` ties an exiled card to a creature, which is then its `"host"`
+(the keyword `"cipher"` does all of it).
 
 **Preparation cards**: `{"prepare": SELECTOR}` and `{"unprepare": SELECTOR}`. While a permanent is prepared, its controller
 may cast a copy of the spell in `faces` in the way `"prepared"`. The filter `{"marked": "prepared"}` asks for it.
@@ -712,7 +716,7 @@ More fields of a triggered ability:
 
 Marks and names tell abilities about each other. `{"becomes": {"what": FILTER, "word": "monstrous"}}` triggers when
 something gets that mark. `{"any_of": [TRIGGER, TRIGGER]}` is one ability with several events. `{"does": {"what": FILTER, "word": "exploits"}}` triggers when the effect
-`{"does": {"word": "exploits"}}` says so. With `who`, it is about what a player does: `{"does": {"who": "you", "word": "wins a clash"}}`. `{"loses_counters": {"what": FILTER, "kind": "time", "last": true}}` is for
+`{"does": {"word": "exploits"}}` says so. With `who`, it is about what a player does: `{"does": {"who": "you", "word": "wins a clash"}}`. `"expends 4"` is the fourth mana that a player spends in a turn. `{"loses_counters": {"what": FILTER, "kind": "time", "last": true}}` is for
 "when the last is removed".
 
 ### What happened this turn
@@ -806,6 +810,8 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   declared as attackers this combat, as they were then),
   `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
   In a static ability, `"that"` in a value is what gets it: "+1/+1 for each other creature that shares a type with it".
+- **"If you do"**: the condition `"done"` asks whether the effect just before changed anything: something moved, was tapped,
+  turned over, attached and so on. For counters taken away use the value `"counters_removed"`.
 - **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`,
   `{"cast_from": "graveyard"}`, `{"turn_of": SELECTOR}`, `{"during": ["upkeep"]}`,
   `{"any_player": ["each_opponent", CONDITION]}` (true for one of them, who is `"that_player"` in it), combined with `all`, `any_of` and `not`.

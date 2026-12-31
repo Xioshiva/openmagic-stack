@@ -235,6 +235,9 @@ pub(crate) struct Retarget {
     /// What became a target of it.
     told: Vec<Target>,
     is_copy: bool,
+    /// Whether one of them is another one now.
+    #[serde(default)]
+    changed: bool,
 }
 
 impl Retarget {
@@ -248,6 +251,7 @@ impl Retarget {
             change,
             told: vec![],
             is_copy,
+            changed: false,
         }
     }
 }
@@ -316,6 +320,50 @@ impl Game {
             new.retain(|x| only.contains(x));
         }
         new
+    }
+
+    /// Whether the target that it is at is not legal next to those before it,
+    /// if this is what they are.
+    fn clashes(&self, at: usize, t: &Retarget, targets: &[Vec<Target>]) -> bool {
+        let item = &self.stack[at];
+        let set = TargetSet::new(self.look(), &item.ctx, &item.parts[t.part].specs);
+        let mut before = targets[..t.slot].to_vec();
+        before.push(targets[t.slot][..t.n].to_vec());
+        before.resize(targets.len(), vec![]);
+        let this = targets[t.slot][t.n];
+        !set.goes(t.slot, this, &before) || set.is_left_out(t.slot, this, &before)
+    }
+
+    /// What it can become so that those after it stay legal or can change as
+    /// well (rule 115.7d).
+    fn new_ones(&self, at: usize, t: &Retarget) -> Vec<Target> {
+        let targets = &self.stack[at].parts[t.part].targets;
+        let mut new = self.one_changes(at, t);
+        new.retain(|x| {
+            let mut then = targets.clone();
+            then[t.slot][t.n] = *x;
+            let later = |slot: usize| (0..then[slot].len()).map(move |n| (slot, n));
+            let mut later = (0..then.len()).flat_map(later).filter(|x| *x > (t.slot, t.n));
+            later.all(|(slot, n)| {
+                let next = Retarget { slot, n, ..t.clone() };
+                !self.clashes(at, &next, &then) || self.clashes(at, &next, targets) || {
+                    let old = then[slot][n];
+                    self.legal_after(at, &next, &then).into_iter().any(|x| x != old)
+                }
+            })
+        });
+        new
+    }
+
+    /// What the target that it is at could be next to those before it.
+    fn legal_after(&self, at: usize, t: &Retarget, targets: &[Vec<Target>]) -> Vec<Target> {
+        let item = &self.stack[at];
+        let set = TargetSet::new(self.look(), &item.ctx, &item.parts[t.part].specs);
+        let mut others = targets.to_vec();
+        others[t.slot].remove(t.n);
+        let mut all = set.legal(t.slot, &others).into_owned();
+        all.retain(|x| set.goes(t.slot, *x, &others));
+        all
     }
 
     /// Whether one of the targets after this can change.
@@ -505,11 +553,13 @@ impl Game {
                 _ => {
                     let new = match &t.change {
                         Change::Must(only) => self.all_change(at, &t, only.as_deref()),
+                        Change::May => self.new_ones(at, &t),
                         _ => self.one_changes(at, &t),
                     };
                     let keep = match &t.change {
                         Change::Must(_) => new.is_empty(),
                         Change::One(_) => new.is_empty() || self.more_can_change(at, &t),
+                        Change::May if t.changed => new.is_empty() || !self.clashes(at, &t, &part.targets),
                         _ => true,
                     };
                     let mut options = Vec::from_iter(keep.then_some(Choice::Target(old)));
@@ -525,6 +575,7 @@ impl Game {
                     }
                 }
             };
+            t.changed |= new != old;
             if (new != old || t.is_copy) && !t.told.contains(&new) {
                 t.told.push(new);
             }

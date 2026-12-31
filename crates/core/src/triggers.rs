@@ -111,6 +111,16 @@ impl Look<'_> {
             (
                 Trigger::Moves { what, from, to },
                 Event::Moved {
+                    new, from: a, to: b, ..
+                },
+            ) if to.0 == [Zone::Battlefield] => {
+                // Entering looks at the result (rule 603.6a).
+                let fits = !looking_back && *b == Zone::Battlefield && from.is_none_or(|z| z == *a);
+                object((*new).filter(|_| fits)?, what)
+            }
+            (
+                Trigger::Moves { what, from, to },
+                Event::Moved {
                     old,
                     new,
                     from: a,

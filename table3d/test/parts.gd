@@ -24,6 +24,8 @@ func _init() -> void:
 
 func _run() -> void:
 	_test_layout()
+	_test_tapped()
+	_test_names()
 	_test_hand()
 	_test_choices()
 	_test_signs()
@@ -87,6 +89,7 @@ func _test_layout() -> void:
 						_check(not areas[0].grow(-0.004).intersects(_area(layout.pile(seat, which))), "our cards lie on the %s of seat %d: %s" % [which, seat, about])
 				if each <= 4:
 					_check(places[0].place.basis.get_scale().x >= TableLayout.LEAST[mini(players, 3)], "cards are too small: " + about)
+	_test_battles()
 	# Equal cards lie on one pile, and only the top one says how many there are.
 	var same: Array = range(5).map(func(i: int) -> Dictionary:
 		var one := _permanent(i, 0, "land")
@@ -95,6 +98,66 @@ func _test_layout() -> void:
 	var counts: Array = TableLayout.new(2, 0).battlefield({"battlefield": same, "combat": []}).values().map(func(p: Dictionary) -> int: return p.count)
 	counts.sort()
 	_check(counts == [0, 0, 0, 0, 5], "a pile of equal cards is counted wrong: %s" % [counts])
+
+
+## A battle lies in front of whoever protects it, turned so that we can read it.
+func _test_battles() -> void:
+	for players in [2, 3, 4]:
+		var layout := TableLayout.new(players, 0)
+		var view := {"battlefield": [], "combat": []}
+		for protector: int in players:
+			for i in 2:
+				var one := _permanent(protector * 10 + i, (protector + 1) % players, "battle")
+				one.protector = protector
+				view.battlefield.append(one)
+			for i in 6:
+				view.battlefield.append(_permanent(protector * 10 + 2 + i, protector, "creature"))
+		var places := layout.battlefield(view)
+		for c: Dictionary in view.battlefield:
+			var place: Transform3D = places[c.id].place
+			var own := layout.seat_space(TableLayout.side_of(c)).affine_inverse() * place.origin
+			_check(layout.area().has_point(Vector2(own.x, own.z)), "%s %d does not lie at its side of %d players" % [c.now.types[0], c.id, players])
+			var up := -place.basis.z.normalized()
+			_check(up.is_equal_approx(Vector3.RIGHT if "battle" in c.now.types else Vector3.FORWARD), "%s %d is turned wrongly" % [c.now.types[0], c.id])
+			_check(Rect2(-Look.HALF, -Look.HALF, Look.HALF * 2, Look.HALF * 2).encloses(_area(place)), "%s %d hangs over the edge" % [c.now.types[0], c.id])
+		for a in players:
+			for b in a:
+				_check(not _area(places[a * 10].place).grow(-0.004).intersects(_area(places[b * 10].place)), "two battles lie on each other")
+
+
+## A tapped card lies on its side, and before nobody it stands on its head.
+func _test_tapped() -> void:
+	for facing: bool in [true, false]:
+		var layout := TableLayout.new(4, 0)
+		layout.facing = facing
+		var view := {"battlefield": [], "combat": []}
+		for seat in 4:
+			view.battlefield.append(_permanent(seat * 2, seat, "land"))
+			view.battlefield.append(_permanent(seat * 2 + 1, seat, "land", true))
+		var places := layout.battlefield(view)
+		for seat in 4:
+			var up: Vector3 = -places[seat * 2].place.basis.z.normalized()
+			var tapped: Vector3 = -places[seat * 2 + 1].place.basis.z.normalized()
+			var away := -layout.seat_space(seat).basis.z
+			_check(absf(up.dot(tapped)) < 0.01, "a tapped card of seat %d does not lie on its side" % seat)
+			_check(up.is_equal_approx(Vector3.FORWARD if facing else away), "a card of seat %d is turned wrongly" % seat)
+			if facing:
+				_check(tapped.dot(away) > -0.01, "a tapped card stands on its head before seat %d" % seat)
+			_check(not _area(places[seat * 2].place).grow(-0.004).intersects(_area(places[seat * 2 + 1].place)), "cards of seat %d lie on each other" % seat)
+
+
+## Names that would cover each other go to the nearest free place.
+func _test_names() -> void:
+	var free := Rect2(8, 8, 1584, 764)
+	var corner: Array[Rect2] = [Rect2(1450, 0, 150, 60), Rect2(0, 0, 200, 66)]
+	_check(Hud.free_place(Rect2(700, 20, 120, 50), corner, free) == Vector2(700, 20), "a name moves without a reason")
+	for at: Vector2 in [Vector2(1500, 10), Vector2(-90, -40), Vector2(760, 300), Vector2(3000, 3000), Vector2(1400, 30)]:
+		var taken := corner.duplicate()
+		for i in 3:
+			var place := Rect2(Hud.free_place(Rect2(at + Vector2(i * 30, i * 9), Vector2(120, 50)), taken, free), Vector2(120, 50))
+			_check(free.encloses(place), "a name at %s leaves the screen" % at)
+			_check(not taken.any(func(one: Rect2) -> bool: return one.intersects(place)), "a name at %s covers something" % at)
+			taken.append(place.grow(4))
 
 
 func _test_hand() -> void:
@@ -149,6 +212,30 @@ func _test_choices() -> void:
 	_check(fight.defender() == {"player": 1}, "attacks somebody who is not there")
 	_check(Wording.gives_up(fight, fight.state.decision.options[0]), "no attack would be the main button")
 	_check("Bo" in Wording.question(fight), "does not say who is attacked")
+
+	var siege := _permanent(9, 0, "battle")
+	siege.protector = 2
+	siege.counters = {"defense": 4}
+	siege.now.subtypes = ["Siege"]
+	siege.now.name = "Siege"
+	fight.state.decision.options.append({"index": 5, "text": "", "choice": {"attack": {"attacker": 7, "defender": {"object": 9}}}})
+	fight.state.view.battlefield = [siege]
+	_check(fight.defenders().size() == 3, "a battle can't be attacked")
+	fight.against = {"object": 9}
+	_check(fight.attacks().size() == 1 and "Siege" in Wording.question(fight), "does not attack the battle")
+	_check(Wording.target(fight, {"object": 9}) == "Siege ▼4 (Cy)", "the button for a battle does not say who protects it")
+	_check(Wording.strength(siege) == "▼4", "a battle does not show its defense")
+	_check("Cy protects it" in " ".join(Wording.about(siege, ["Ann", "Bo", "Cy"], 0)), "does not say who protects a battle")
+	_check("You protect it" in " ".join(Wording.about(siege, ["Ann", "Bo", "Cy"], 2)), "does not say that we protect a battle")
+	var both := siege.duplicate(true)
+	both.now.types = ["battle", "creature"]
+	_check(Wording.strength(both) == "1/1 ▼4", "a battle that is a creature hides something: " + Wording.strength(both))
+	siege.erase("protector")
+	var asks := _game("precombat_main", 0, {"choose": {"source": 9, "topic": "player"}}, [{"player": 1}, {"player": 2}])
+	asks.state.view.battlefield = [siege]
+	_check("Who protects Siege" in Wording.question(asks), "does not ask who protects a battle")
+	_check(Wording.about(_permanent(1, 0, "creature"), ["Ann"], 0).is_empty(), "says something about a plain card")
+	_check("Phased out" in " ".join(Wording.about(_permanent(1, 0, "creature").merged({"phased_out": true}), ["Ann"], 0)), "does not say what is phased out")
 
 
 # ---- Signs and saves ----

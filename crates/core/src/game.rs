@@ -102,6 +102,9 @@ pub struct Player {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outside: Vec<ObjectId>,
     pub lands_played: u32,
+    /// Mana that they spent on spells this turn.
+    #[serde(default)]
+    pub(crate) expended: u32,
     pub mulligans: u32,
     pub lost: bool,
     pub(crate) drew_from_empty: bool,
@@ -593,6 +596,8 @@ pub(crate) struct Move {
     pub with: Option<(Vec<EntersWith>, ObjectId)>,
     /// What it is and has from the moment it enters (rule 611.2e).
     pub gives: Vec<(Vec<Modification>, Duration)>,
+    /// What it can attack as it enters.
+    pub attacks: Vec<Target>,
     /// What exiles it.
     pub by: Option<ObjectId>,
     /// The card that it is melded with. `copies` is what they become.
@@ -619,6 +624,7 @@ impl Move {
             counters: vec![],
             with: None,
             gives: vec![],
+            attacks: vec![],
             by: None,
             melds: None,
         }
@@ -780,6 +786,7 @@ impl Game {
                 command: vec![],
                 outside,
                 lands_played: 0,
+                expended: 0,
                 draws: Draws::default(),
                 mulligans: 0,
                 lost: false,
@@ -1335,6 +1342,7 @@ impl Game {
         self.players[p.0 as usize].turns += 1;
         for pl in &mut self.players {
             pl.lands_played = 0;
+            pl.expended = 0;
             pl.draws = Draws::default();
         }
         let cache = self.cache.clone();
@@ -1948,6 +1956,7 @@ impl Game {
         let mut entered: Vec<ObjectId> = vec![];
         let mut given = vec![];
         let mut opened = vec![];
+        let mut attacking = vec![];
         let mut moved: Vec<Event> = vec![];
         let mut plan = moves;
         let mut to_shuffle: BTreeSet<PlayerId> = BTreeSet::new();
@@ -1955,6 +1964,8 @@ impl Game {
         // commander goes to the command zone (rule 903.9c).
         let mut others: Vec<ObjectId> = vec![];
         let mut without: BTreeMap<ObjectId, Zone> = BTreeMap::new();
+        // Where the cards in a token go if that is somewhere else (rule 731.3e).
+        let mut cards_in_it: BTreeMap<ObjectId, Zone> = BTreeMap::new();
         let mut also = vec![];
         for m in &mut plan {
             let exiled = before.contains_key(&m.id).then(|| self.exiled_instead(m.id, m.to));
@@ -1968,6 +1979,8 @@ impl Game {
             }
             if m.to == Zone::Graveyard {
                 m.to = self.instead_of_graveyard(m.id);
+                let to = self.where_its_cards_go(m.id);
+                cards_in_it.extend(to.filter(|to| *to != m.to).map(|to| (m.id, to)));
                 to_shuffle.extend((m.to == Zone::Library).then(|| self.objects[&m.id].owner));
             }
             if matches!(m.to, Zone::Hand | Zone::Library) && self.diverted.contains(&(m.id, true)) {
@@ -1997,7 +2010,9 @@ impl Game {
                 parts.sort_by_key(|(_, commander)| commander.is_none());
             }
             let mut parts = parts.into_iter();
-            let (card, token, commander) = match (old.made_of.is_empty(), parts.next()) {
+            let elsewhere = cards_in_it.get(&m.id).copied();
+            let first = if elsewhere.is_some() { None } else { parts.next() };
+            let (card, token, commander) = match (old.made_of.is_empty(), first) {
                 (true, _) => (old.card, old.token, old.commander),
                 (false, Some((card, commander))) => (card, false, commander),
                 (false, None) => (old.card, true, None),
@@ -2055,6 +2070,7 @@ impl Game {
                     o.chosen = m.chosen;
                     let you = o.controller;
                     given.extend(m.gives.into_iter().map(|g| (id, you, g)));
+                    attacking.extend((!m.attacks.is_empty()).then_some((id, m.attacks)));
                     self.enters_with(id, &entered, &m.counters, m.with.as_ref());
                     entered.push(id);
                     opened.extend(self.note_doors(id).map(|d| (id, d)));
@@ -2089,6 +2105,7 @@ impl Game {
             });
             for (card, commander) in parts {
                 let to = match commander {
+                    _ if elsewhere.is_some() => elsewhere.unwrap_or(m.to),
                     None => without.get(&m.id).copied().unwrap_or(m.to),
                     Some(_) => m.to,
                 };
@@ -2126,6 +2143,10 @@ impl Game {
         self.dirty = true;
         for (id, controller, (gives, until)) in given {
             self.modify(vec![id], None, gives, until, &EffectCtx::new(id, controller));
+        }
+        self.refresh();
+        for (id, what) in attacking {
+            self.enter_attacking(id, &what);
         }
         self.refresh();
         self.bless();
@@ -2356,6 +2377,19 @@ impl Game {
             look.rules_of(o.owner).any(exiled).then_some(Zone::Exile)
         };
         own.or_else(others).or_else(ruled).unwrap_or(Zone::Graveyard)
+    }
+
+    /// Where the cards in a merged token go that is put into a graveyard, for
+    /// what is only about cards (rule 731.3e).
+    fn where_its_cards_go(&mut self, id: ObjectId) -> Option<Zone> {
+        let o = self.objects.get_mut(&id)?;
+        if !o.token || o.real_cards().is_empty() {
+            return None;
+        }
+        o.token = false;
+        let to = self.instead_of_graveyard(id);
+        self.objects.get_mut(&id)?.token = true;
+        Some(to)
     }
 
     /// The permanents that untap in the untap step of `p`.

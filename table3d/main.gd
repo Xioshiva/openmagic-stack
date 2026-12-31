@@ -96,7 +96,9 @@ func build_room(with_look: Look) -> void:
 	_world = Node3D.new()
 	add_child(_world)
 	_world.add_child(look.room())
-	_world.add_child(look.table())
+	var board := look.table()
+	board.sounded.connect(_sounds.play)
+	_world.add_child(board)
 	for i in mini(4, look.characters().size()):
 		person(i)
 		await get_tree().process_frame
@@ -254,6 +256,7 @@ func play(wish: Dictionary) -> void:
 	view = TableView.new(game, look, rig, hud, _faces, _sounds, people)
 	view.watchers = watchers
 	hud.player_picked.connect(view.pick_player)
+	hud.target_picked.connect(view.attack_there)
 	hud.attack_all.connect(game.attack_with_all)
 	hud.take_back.connect(game.take_back)
 	hud.skip_to.connect(game.skip_to)

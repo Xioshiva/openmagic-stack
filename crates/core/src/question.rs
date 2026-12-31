@@ -117,10 +117,14 @@ impl Game {
                 format!("{card} goes to {to:?}. Put it into the command zone instead?")
             }
             DecisionKind::AttackWhat { attacker } => format!("What does {} attack?", name(attacker)),
+            DecisionKind::Splice { onto } => format!("Splice a card onto {}?", name(onto)),
             DecisionKind::MayCast { objects, free } => {
                 let free = if *free { " for free" } else { "" };
                 match &objects[..] {
-                    [object] => format!("Cast {}{free}?", name(object)),
+                    [object] => match self.other_face_to_cast(*object) {
+                        Some(name) => format!("Cast {name}{free}?"),
+                        None => format!("Cast {}{free}?", name(object)),
+                    },
                     _ => format!("Which card do you cast{free}?"),
                 }
             }

@@ -257,6 +257,7 @@ impl Costs {
 pub(crate) fn mana_in(costs: &[Cost]) -> ManaCost {
     costs.iter().fold(ManaCost::default(), |a, c| match c {
         Cost::Mana(m) => a.plus(m),
+        Cost::Waterbend(m) => a.plus(&m.by_tapping()),
         _ => a,
     })
 }
@@ -328,6 +329,9 @@ pub struct Body {
     pub at_least: Option<Value>,
     /// The same mode can be chosen again.
     pub repeat: bool,
+    /// The text of cards that were spliced onto this spell. No card has it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub spliced: Vec<Mode>,
 }
 
 impl Default for Body {
@@ -339,6 +343,7 @@ impl Default for Body {
             choose: Value::N(1),
             at_least: None,
             repeat: false,
+            spliced: vec![],
         }
     }
 }
@@ -1036,6 +1041,9 @@ pub enum Condition {
     Kicked,
     /// This optional cost was paid.
     Paid(String),
+    /// The effect just before changed something: "if you do". It works after
+    /// `tap`, `untap`, `attach`, `transform` and what moves objects.
+    Done,
     /// It was cast this way: "flashback", "escape"...
     CastAs(String),
     /// It was cast at all, or from this zone.
@@ -1087,6 +1095,9 @@ pub enum Condition {
 #[serde(rename_all = "snake_case")]
 pub enum Cost {
     Mana(ManaCost),
+    /// The same, but for each generic mana in it an untapped artifact or
+    /// creature can be tapped instead (rule 701.67).
+    Waterbend(ManaCost),
     Tap,
     Untap,
     SacrificeThis,
@@ -1987,6 +1998,9 @@ pub struct ManaRule {
     /// It stays until end of turn as steps and phases end.
     #[serde(skip_serializing_if = "is_false")]
     pub keeps: bool,
+    /// The same until end of combat, as for firebending.
+    #[serde(skip_serializing_if = "is_false")]
+    pub in_combat: bool,
 }
 impl Default for ManaRule {
     fn default() -> Self {
@@ -1996,6 +2010,7 @@ impl Default for ManaRule {
             gives: vec![],
             until: Duration::Forever,
             keeps: false,
+            in_combat: false,
         }
     }
 }
@@ -2171,6 +2186,8 @@ pub enum Trigger {
     Leaves(Filter),
     /// A card or permanent leaves a graveyard or the battlefield, or is put
     /// into a graveyard or exile. Drawing and shuffling cannot be seen here.
+    /// Only `to` the battlefield, it enters from any zone and is judged as the
+    /// permanent that it is there.
     Moves {
         what: Filter,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3425,6 +3442,12 @@ pub enum Effect {
         what: Sel,
         to: Sel,
     },
+    /// This card in exile is encoded on a permanent (rule 702.99b), which is its
+    /// `host` from now on.
+    Encode {
+        what: Sel,
+        on: Sel,
+    },
     /// Whether `who` pays this cost while the effect happens (rule 118.12):
     /// "you may pay {2}. If you do, ..." has `then`, "... unless you pay {2}"
     /// has `else`. In them, `that_player` is who was asked.
@@ -3751,13 +3774,18 @@ impl Body {
     pub fn parts(&self, modes: &[usize]) -> Vec<Option<usize>> {
         let common = self.modes.is_empty() || !self.targets.is_empty() || !self.effects.is_empty();
         let first = common.then_some(None);
-        first.into_iter().chain(modes.iter().map(|m| Some(*m))).collect()
+        let spliced = (0..self.spliced.len()).map(|n| Some(self.modes.len() + n));
+        let modes = modes.iter().map(|m| Some(*m));
+        first.into_iter().chain(modes).chain(spliced).collect()
     }
 
     /// Targets and effects of one part: a mode, or what is outside of them.
     pub fn part(&self, mode: Option<usize>) -> (&[TargetSpec], &[Effect]) {
         match mode {
-            Some(m) => (&self.modes[m].targets, &self.modes[m].effects),
+            Some(m) => {
+                let mode = self.modes.iter().chain(&self.spliced).nth(m);
+                mode.map_or((&[], &[]), |m| (&m.targets, &m.effects))
+            }
             None => (&self.targets, &self.effects),
         }
     }

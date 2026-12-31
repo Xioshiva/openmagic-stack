@@ -583,15 +583,17 @@ impl Game {
             Help::Convoke => Keyword::Convoke,
             Help::Improvise => Keyword::Improvise,
             Help::Delve => Keyword::Delve,
+            Help::Waterbend => return false,
         };
         b.what == Purpose::Spell && b.look.chars(b.ctx.source).is_some_and(|c| c.has(&keyword))
     }
 
     /// Creatures and artifacts that help to pay for the spell.
-    pub(crate) fn helpers(&self, b: &Bill) -> Vec<(ObjectId, ManaSource)> {
+    pub(crate) fn helpers(&self, b: &Bill, cost: &ManaCost) -> Vec<(ObjectId, ManaSource)> {
         let (convoke, improvise) = (self.helps(b, Help::Convoke), self.helps(b, Help::Improvise));
+        let waterbend = cost.pips.contains(&Pip::Tap);
         let mut out = vec![];
-        if !convoke && !improvise {
+        if !convoke && !improvise && !waterbend {
             return out;
         }
         for id in self
@@ -617,6 +619,10 @@ impl Game {
                 if c.colors.is_empty() {
                     offers.push(offer(Help::Convoke, None, TAP_CREATURE));
                 }
+            }
+            if waterbend && (c.is(CardType::Artifact) || c.is_creature()) {
+                let price = if c.is_creature() { TAP_CREATURE } else { TAP };
+                offers.push(offer(Help::Waterbend, None, price));
             }
             if !offers.is_empty() {
                 out.push((id, offers));
@@ -713,7 +719,7 @@ impl Game {
 
     fn help(&mut self, by: Help, objects: Vec<ObjectId>) {
         match by {
-            Help::Convoke | Help::Improvise => {
+            Help::Convoke | Help::Improvise | Help::Waterbend => {
                 self.helped.extend(&objects);
                 objects.into_iter().for_each(|id| self.tap(id));
             }
@@ -746,7 +752,7 @@ impl Game {
         match answer {
             Some(c @ Choice::TapForMana { .. }) => more.extend(self.use_mana_ability(p, &c)),
             Some(Choice::Help { object, by, color }) => {
-                cost = cost.helped(color).unwrap_or(cost);
+                cost = cost.helped(by, color).unwrap_or(cost);
                 self.help(by, vec![object]);
             }
             Some(Choice::PayLife(symbol)) => {
@@ -855,10 +861,11 @@ impl Game {
     /// Mana goes away as each step and phase ends (rule 106.4). Some stays
     /// until the turn is over.
     pub(crate) fn empty_pools(&mut self, turn_ends: bool) {
+        let fighting = self.step >= Step::BeginCombat && self.step < Step::EndCombat;
         for i in 0..self.players.len() {
             let kept = self.mana_kept(PlayerId(i as u8));
             let p = &mut self.players[i];
-            let keeps = |m: &Mana| !turn_ends && m.rule.as_ref().is_some_and(|r| r.keeps);
+            let keeps = |m: &Mana| !turn_ends && m.rule.as_ref().is_some_and(|r| r.keeps || r.in_combat && fighting);
             p.marked.retain(|m| keeps(m) || kept.contains(&m.kind));
             for kind in ManaType::ALL.into_iter().filter(|k| !kept.contains(k)) {
                 p.mana.0[kind as usize] = p.marked.iter().filter(|m| m.kind == kind).count() as u32;

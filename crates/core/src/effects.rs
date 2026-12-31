@@ -643,6 +643,7 @@ impl Look<'_> {
         match c {
             Condition::AtLeast(a, b) => self.value(a, ctx) >= self.value(b, ctx),
             Condition::Kicked => ctx.cast.kicked(),
+            Condition::Done => ctx.did,
             Condition::Paid(name) => ctx.cast.times_paid(name) > 0,
             Condition::CastAs(way) => ctx.cast.way == *way,
             Condition::WasCast => ctx.cast.from.is_some(),
@@ -794,6 +795,17 @@ impl Game {
             matches!(zone, Some(Zone::Battlefield | Zone::Exile))
         });
         out
+    }
+
+    /// Runs this, and notes for "if you do" whether it changed any of these.
+    fn changing<T: PartialEq>(&mut self, ids: &[ObjectId], state: impl Fn(&Object) -> T, run: impl FnOnce(&mut Game)) {
+        let states = |g: &Game| -> Vec<Option<T>> { ids.iter().map(|id| g.objects.get(id).map(&state)).collect() };
+        let before = states(self);
+        run(self);
+        let did = states(self) != before;
+        if let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() {
+            ctx.did = did;
+        }
     }
 
     /// Hands a result to the rest of the resolving effects.
@@ -1066,24 +1078,28 @@ impl Game {
                 self.meld(self.live(&what, &ctx), &into, tapped, attacks, &ctx);
             }
             Effect::Transform(s) => {
-                for id in self.on_battlefield(&s, &ctx) {
+                let ids = self.on_battlefield(&s, &ctx);
+                let turn = |g: &mut Game, id: ObjectId| {
                     // Day and night are the only things that turn these over
                     // (rules 702.145b, 702.145e).
-                    if [Keyword::Daybound, Keyword::Nightbound]
-                        .iter()
-                        .any(|k| self.cache[&id].has(k))
-                    {
-                        continue;
-                    }
+                    let mut kept = [Keyword::Daybound, Keyword::Nightbound].iter();
                     // Not if it did so since the ability went on the stack, or
                     // since a delayed trigger was set up (rule 701.27g).
-                    if ctx.source != id || self.objects[&id].turned < ctx.made.unwrap_or(ctx.item) {
-                        self.transform(id);
+                    let new = ctx.source != id || g.objects[&id].turned < ctx.made.unwrap_or(ctx.item);
+                    if new && !kept.any(|k| g.cache[&id].has(k)) {
+                        g.transform(id);
                     }
-                }
+                };
+                self.changing(&ids, |o| o.turned, |g| ids.iter().for_each(|id| turn(g, *id)));
             }
-            Effect::Tap(s) => self.on_battlefield(&s, &ctx).into_iter().for_each(|o| self.tap(o)),
-            Effect::Untap(s) => self.on_battlefield(&s, &ctx).into_iter().for_each(|o| self.untap(o)),
+            Effect::Tap(s) => {
+                let ids = self.on_battlefield(&s, &ctx);
+                self.changing(&ids, |o| o.tapped, |g| ids.iter().for_each(|id| g.tap(*id)));
+            }
+            Effect::Untap(s) => {
+                let ids = self.on_battlefield(&s, &ctx);
+                self.changing(&ids, |o| o.tapped, |g| ids.iter().for_each(|id| g.untap(*id)));
+            }
             Effect::StaysTapped(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
                     self.objects.get_mut(&id).unwrap().stays_tapped = true;
@@ -1790,13 +1806,18 @@ impl Game {
                 let specs = vec![hit(a, b), hit(b, a)];
                 self.deal_damage(specs);
             }
+            Effect::Encode { what, on } => {
+                let on = self.on_battlefield(&on, &ctx).first().copied();
+                for id in self.live(&what, &ctx) {
+                    self.objects.get_mut(&id).unwrap().attached_to = on;
+                    self.dirty = true;
+                }
+            }
             Effect::Attach { what, to } => {
                 let (a, b) = (self.on_battlefield(&what, &ctx), self.on_battlefield(&to, &ctx));
-                for a in a {
-                    if let Some(&b) = b.first() {
-                        self.attach(a, b);
-                    }
-                }
+                let to = b.first().copied();
+                let attach = |g: &mut Game| a.iter().zip(to.iter().cycle()).for_each(|(a, b)| g.attach(*a, *b));
+                self.changing(&a, |o| o.attached_to, attach);
             }
             Effect::May {
                 who,
@@ -2235,6 +2256,7 @@ impl Game {
         for id in shielded {
             self.remove_counters(id, counters::SHIELD, 1);
         }
+        let ids = self.armored(ids);
         for id in &ids {
             self.events.push(Event::Destroyed { object: *id });
         }
@@ -2257,6 +2279,43 @@ impl Game {
             self.remove_from_combat(id);
         }
         gone
+    }
+
+    /// An Aura with umbra armor is destroyed instead of what it enchants (rule
+    /// 702.89a). Returns what is still destroyed.
+    pub(crate) fn armored(&mut self, ids: Vec<ObjectId>) -> Vec<ObjectId> {
+        let armor = |on: &ObjectId| {
+            let look = self.look();
+            let is = |a: &&ObjectId| {
+                self.objects[a].attached_to == Some(*on) && look.chars(**a).is_some_and(|c| c.has_named("umbra_armor"))
+            };
+            self.battlefield.iter().find(is).copied()
+        };
+        let saved: Vec<(ObjectId, ObjectId)> = ids.iter().filter_map(|id| Some((*id, armor(id)?))).collect();
+        if saved.is_empty() {
+            return ids;
+        }
+        let mut gone = ids;
+        for (id, by) in saved {
+            gone.retain(|x| *x != id);
+            let o = self.objects.get_mut(&id).unwrap();
+            o.damage = 0;
+            o.deathtouched = false;
+            let lasts = |c: &Arc<Characteristics>| c.has(&Keyword::Indestructible);
+            if !gone.contains(&by) && !self.cache.get(&by).is_some_and(lasts) {
+                gone.extend(self.regenerate(vec![by]));
+            }
+        }
+        gone
+    }
+
+    pub(crate) fn player_did(&mut self, player: PlayerId, word: &str, amount: u32) {
+        self.emit(Event::PlayerDid {
+            player,
+            word: word.into(),
+            object: None,
+            amount,
+        });
     }
 
     pub(crate) fn sacrifice(&mut self, player: PlayerId, ids: Vec<ObjectId>) {

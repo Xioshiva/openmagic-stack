@@ -388,7 +388,6 @@ fn put_there_this_turn() {
 /// "That entered from your hand", "from exile": the same question for every zone it can
 /// come from. A permanent spell comes from the stack.
 #[test]
-#[ignore = "engine: only for the graveyard it is known where something came from"]
 fn where_it_came_from() {
     for zone in ["graveyard", "hand", "exile", "library", "command", "stack"] {
         let from =

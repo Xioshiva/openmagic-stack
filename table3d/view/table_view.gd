@@ -30,12 +30,15 @@ var _arrows := Arrow3D.new()
 var _came_from := {}  # id: [zone, seat], for cards that are new on the table
 var _was := {}  # id before this change: Card3D
 var effects := Effects.new()
+var _places := Places.new()
 ## The cards that take off in this change, so that they leave one after the other.
 var _starts := 0
 
 var _by_object := {}
 var _by_player := {}
 var _plain: Array = []
+## Whom and what creatures could attack now.
+var _targets: Array = []
 
 var _input := TableInput.new(self)
 var _story := TableStory.new(self)
@@ -59,6 +62,7 @@ func _ready() -> void:
 	_back.albedo_texture = faces.back
 	_back.roughness = 0.5
 	_back.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	add_child(_places)
 	add_child(_arrows)
 	add_child(effects)
 	add_child(_input)
@@ -108,9 +112,12 @@ func _new_card(id: int) -> Card3D:
 func _on_landed(card: Card3D) -> void:
 	if not card.lies():
 		return
-	sounds.play("place", card.global_position)
-	if card.data and "creature" in card.data.now.types and cards.get(card.id) == card and not card.has_meta("pile"):
-		effects.puff(card.goal.origin, card.goal.basis.x.length() * Card3D.WIDTH * 0.6)
+	var heavy := card.weight() if cards.get(card.id) == card and not card.has_meta("pile") else 0.0
+	sounds.play("place", card.global_position, heavy * 7, 1 - heavy * 0.4)
+	if heavy > 0:
+		effects.land(card.goal.origin, card.goal.basis.x.length() * Card3D.WIDTH * 0.6, heavy)
+	if heavy > 0.45 and effects.strong:
+		rig.shake(heavy * 0.35)
 
 
 ## Lets a card fly to its goal, a moment after the ones before it.
@@ -133,8 +140,21 @@ func refresh(events: Array) -> void:
 	_place_cards()
 	_place_hidden_cards()
 	_draw_arrows()
+	_show_turn()
 	_story.tell(events)
 	hud.show_game(game, _plain, _by_player, _loose_cards())
+
+
+## The places on the cloth, and whose turn it is.
+func _show_turn() -> void:
+	var colors: Array[Color] = []
+	for seat in _lives.size():
+		colors.append(color_of(seat))
+		_lives[seat].active = seat == game.state.view.active
+	var piles: Array[String] = ["library", "graveyard", "exile"]
+	if game.setup.get("format") == "commander":
+		piles.append("command")
+	_places.show_for(_layout, colors, piles, game.state.view.active)
 
 
 ## Keeps cards the same thing when they change zones, although the engine numbers them anew.
@@ -157,8 +177,10 @@ func _follow(events: Array) -> void:
 func _place_cards() -> void:
 	var view: Dictionary = game.state.view
 	var wanted := {}
-	var places := _layout.battlefield(view)
-	for c: Dictionary in view.battlefield:
+	# What phased out keeps its place, but is only half there.
+	var on_table: Array = view.battlefield + view.get("phased_out", []).map(func(c: Dictionary) -> Dictionary: return c.merged({"phased_out": true}))
+	var places := _layout.battlefield(view.merged({"battlefield": on_table}, true))
+	for c: Dictionary in on_table:
 		_put(wanted, c, places[c.id].place, true, places[c.id].count)
 	for p: Dictionary in view.players:
 		_put_pile(wanted, p.graveyard, p.id, "graveyard")
@@ -166,7 +188,7 @@ func _place_cards() -> void:
 		_put_pile(wanted, view.exile.filter(func(c: Dictionary) -> bool: return c.owner == p.id), p.id, "exile")
 	for i in view.stack.size():
 		var item: Dictionary = view.stack[i]
-		_put(wanted, as_card(item), _layout.stack(rig.camera, i, view.stack.size()), false)
+		_put(wanted, as_card(item), _layout.stack(rig.camera, i, view.stack.size(), TableLayout.is_wide(as_card(item))), false)
 		cards[item.id].set_meta("stack", [i, view.stack.size()])
 	var being_cast: Variant = view.announcing
 	for i in view.hand.size():
@@ -177,7 +199,7 @@ func _place_cards() -> void:
 		card.quick = true
 	if being_cast != null and being_cast.card != null and not wanted.has(being_cast.source):
 		var c := as_card({"id": being_cast.source, "card": being_cast.card, "name": being_cast.name, "text": being_cast.text, "controller": being_cast.controller})
-		_put(wanted, c, _layout.stack(rig.camera, 0, 1), false)
+		_put(wanted, c, _layout.stack(rig.camera, 0, 1, TableLayout.is_wide(c)), false)
 		cards[being_cast.source].set_meta("stack", [view.stack.size(), view.stack.size() + 1])
 	for id: int in cards.keys():
 		if not wanted.has(id):
@@ -198,9 +220,11 @@ func _put(wanted: Dictionary, data: Dictionary, place: Transform3D, on_battlefie
 	card.quick = false
 	card.goal = place
 	card.dress(faces.front(data), _back)
-	var printed: Dictionary = faces.definition.call(data.card)
-	card.write(data, on_battlefield, "%s/%s" % [printed.get("power"), printed.get("toughness")], count)
+	# Loyalty and defense go up and down all the time, so only a creature that changed stands out.
+	var usual := Wording.printed_strength(faces.definition.call(data.card)) if "creature" in data.now.types else Wording.strength(data)
+	card.write(data, on_battlefield, usual, count)
 	card.shine(_glow_of(data))
+	card.fade(data.has("phased_out"))
 	if card.has_meta("takes_off"):
 		card.remove_meta("takes_off")
 		_launch(card)
@@ -286,6 +310,8 @@ func _glow_of(card: Dictionary) -> String:
 			return "attack"
 		if card.id in a.blockers:
 			return "block"
+	if {"object": card.id} in _targets:
+		return "attack" if game.defender() == {"object": card.id} else "usable"
 	return "usable" if _by_object.has(card.id) else "none"
 
 
@@ -330,8 +356,9 @@ func hand_point(seat: int) -> Vector3:
 	return life_point(seat) + Vector3(0, 0.1, 0) if seat == game.seat else people[seat].held_cards().origin
 
 
+## In the flame, so that what points at it does not cover the number.
 func life_point(seat: int) -> Vector3:
-	return _lives[seat].global_position
+	return _lives[seat].global_position + Vector3(0, 0.115, 0)
 
 
 ## The life total on the table. After a blow it waits until that hits.
@@ -364,7 +391,7 @@ func _process(delta: float) -> void:
 			card.goal = TableLayout.hand(camera, at[0], at[1], card == hovered, _hand_down)
 		elif card.has_meta("stack"):
 			var at: Array = card.get_meta("stack")
-			card.goal = _layout.stack(camera, at[0], at[1])
+			card.goal = _layout.stack(camera, at[0], at[1], TableLayout.is_wide(card.data))
 		card.raised = 0.012 if card == hovered and card.lies() and not card.has_meta("pile") else 0.0
 	for seat in _hands.size():
 		var fan := people[seat].held_cards()
@@ -384,6 +411,7 @@ func _sort_options() -> void:
 	_by_object.clear()
 	_by_player.clear()
 	_plain = []
+	_targets = game.defenders()
 	if not game.my_turn_to_choose():
 		return
 	var kind := TableGame.kind_of(game.state.decision)
@@ -393,6 +421,9 @@ func _sort_options() -> void:
 			continue
 		if TableGame.object_of(option) >= 0:
 			_by_object.get_or_add(TableGame.object_of(option), []).append(option)
+			# Such a card may lie anywhere, and its other side may be meant.
+			if kind == "may_cast":
+				_plain.append(option)
 		elif TableGame.player_of(option) >= 0:
 			_by_player.get_or_add(TableGame.player_of(option), []).append(option)
 		else:
@@ -405,7 +436,7 @@ func _loose_cards() -> Array:
 	var out: Array = view.looking_at.duplicate()
 	if game.my_turn_to_choose():
 		for p: Dictionary in view.players:
-			for c: Dictionary in p.graveyard:
+			for c: Dictionary in p.graveyard + view.exile.filter(func(c: Dictionary) -> bool: return c.owner == p.id):
 				if _by_object.has(c.id) and TableGame.kind_of(game.state.decision) != "priority":
 					out.append(c)
 	return out
@@ -413,7 +444,7 @@ func _loose_cards() -> Array:
 
 func find(id: Variant) -> Variant:
 	var view: Dictionary = game.state.view
-	var all: Array = view.battlefield + view.hand + view.looking_at + view.exile
+	var all: Array = view.battlefield + view.get("phased_out", []) + view.hand + view.looking_at + view.exile
 	for p: Dictionary in view.players:
 		all += p.graveyard + p.command
 	for c: Dictionary in all:
@@ -494,12 +525,13 @@ func aim(id: int, target: Dictionary) -> void:
 	var options: Array = _by_object.get(id, [])
 	var fitting := options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == target)
 	if fitting.is_empty() and target.has("object") and options and TableGame.choice_of(options[0]) == "attack":
-		# Any card of a player stands for that player.
+		# Any card in front of a player stands for that player.
 		var card: Variant = find(target.object)
 		if card != null:
-			fitting = options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == {"player": card.now.controller})
+			fitting = options.filter(func(o: Dictionary) -> bool: return TableGame.aim_of(o) == {"player": TableLayout.side_of(card)})
 	if fitting:
-		game.against = target if TableGame.choice_of(fitting[0]) == "attack" and target.has("player") else game.against
+		if TableGame.choice_of(fitting[0]) == "attack":
+			game.against = TableGame.aim_of(fitting[0])
 		_use(fitting[0])
 
 

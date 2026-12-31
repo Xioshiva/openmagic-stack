@@ -183,6 +183,7 @@ impl Game {
             return None;
         }
         let destroyed = self.regenerate(destroyed);
+        let destroyed = self.armored(destroyed);
         for id in &destroyed {
             self.events.push(Event::Destroyed { object: *id });
         }

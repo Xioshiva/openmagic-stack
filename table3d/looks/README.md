@@ -43,6 +43,9 @@ In `environment`, `white` says how bright something must be to look white: a low
 `glow`. Those named in `flames` move like fire. The program also uses the sheen of cloth and fur and the varnish
 (`KHR_materials_sheen`, `KHR_materials_clearcoat`) as far as Godot can, and cuts out hair cleanly.
 
+The **table** is built by the program: `cloth` and `wood` are its materials, and the bronze goes with both. The things
+at its corners are scripts, see `corner_piece.gd`.
+
 **Sounds**: the program makes its own, and a file (`.ogg`, `.mp3` or `.wav`) can take the place of each:
 `slide`, `place`, `tap`, `shuffle`, `cast`, `hit`, `big_hit`, `heal`, `destroy`, `dice`, `click`, `turn`, `win`, `lose` and
 `fire`, which plays over and over. `cast_W`, `cast_U`, `cast_B`, `cast_R` and `cast_G` are for spells of one colour, and
@@ -58,6 +61,9 @@ on the floor under them and they look along +Z. What a model has of this is used
 - face shapes called `blink`, `happy`, `sad`, `angry`, `surprised` and `relaxed`, `lookLeft`, `lookRight`, `lookUp` and
   `lookDown` for the eyes, and `aa`, `oh` and `ee` for the mouth
 - a mesh with `CardFan` in its name, in the hand `hand_L`: the real hand of cards takes its place
+
+If a belly or a robe goes through the table, `"back": 0.05` moves a character that many metres away from it, and
+`"tucked": {"robe_f1_L": 50}` always turns a bone by so many degrees, so that what hangs from it goes back.
 
 `temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans.
 
