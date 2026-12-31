@@ -46,6 +46,8 @@ network player all answer the same way: with the number of an option.
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md): how the parts fit and how to replace them
+- [Sessions](docs/SESSION.md): JSON messages, saves and JavaScript, for interfaces and servers
+- [Deck formats](docs/FORMATS.md)
 - [Card format](docs/CARD_FORMAT.md): how to write cards as JSON
 - [Card list](docs/CARDS.md): every implemented card
 - [Rules coverage](docs/RULES_COVERAGE.md)

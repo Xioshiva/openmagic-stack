@@ -1,0 +1,33 @@
+// Plays a whole game through the bindings: crates/wasm/build.sh nodejs && node crates/wasm/smoke-test.cjs
+const assert = require('node:assert')
+const { GameSession, cards, formats, bots, parseDeck, checkDeck } = require('./pkg/rules_wasm.js')
+
+const deck = JSON.parse(parseDeck('24 Forest\n4 Timber Bear\n4 Trampling Boar\n4 Grove Mystic\n24 Mountain'))
+assert.deepEqual(JSON.parse(checkDeck('sixty_card', JSON.stringify(deck))), [])
+assert.equal(JSON.parse(checkDeck('sixty_card', '{"main": [["Forest", 1]]}')).length, 1)
+assert(JSON.parse(cards()).some(c => c.name === 'Forest'))
+assert(JSON.parse(formats()).some(f => f.id === 'sixty_card'))
+assert.deepEqual(JSON.parse(bots()), ['random'])
+assert.throws(() => new GameSession('{"seed": 1, "seats": []}'), Error)
+
+let game = new GameSession(JSON.stringify({ seed: 5, seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'random' }] }))
+const ask = request => JSON.parse(game.handle(0, JSON.stringify(request)))
+let seen = 0
+let steps = 0
+for (;;) {
+  game.runBots(100000)
+  const now = ask({ type: 'look', seen })
+  seen = now.seen
+  if (now.view.result) break
+  assert(now.decision.options.length > 0)
+  const option = (steps * 7) % now.decision.options.length
+  const after = ask({ type: 'choose', revision: now.revision, option, seen })
+  assert.equal(after.type, 'update')
+  seen = after.seen
+  // Save and load in the middle, through JavaScript's own JSON.
+  if (++steps === 50) game = GameSession.fromRecord(JSON.stringify(JSON.parse(game.record())))
+  assert(steps < 100000)
+}
+assert(steps > 50)
+assert.equal(game.waitingFor(), undefined)
+console.log(`ok: ${steps} choices, ${seen} events`)

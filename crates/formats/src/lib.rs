@@ -1,0 +1,166 @@
+//! Decks and deck formats. A format says which decks are allowed and which
+//! numbers a game starts with. Implement [`Format`] for your own, or fill in
+//! [`DeckRules`], which is plain data.
+
+use rules_core::{CardDb, CardType, GameConfig, Supertype};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
+
+mod deck;
+pub use deck::Deck;
+
+pub trait Format {
+    /// Short and stable, for saves and settings.
+    fn id(&self) -> &str;
+    /// For people.
+    fn name(&self) -> &str;
+    fn players(&self) -> RangeInclusive<usize>;
+    fn config(&self) -> GameConfig;
+    /// Everything wrong with the deck. Empty means it is allowed.
+    fn check(&self, deck: &Deck, db: &CardDb) -> Vec<Problem>;
+}
+
+/// One reason why a deck is not allowed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Problem {
+    /// The card at fault, if it is a single one.
+    pub card: Option<String>,
+    pub message: String,
+}
+
+/// A format described by numbers and card lists. It can be written as JSON.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeckRules {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "two")]
+    pub min_players: usize,
+    #[serde(default = "two")]
+    pub max_players: usize,
+    #[serde(default)]
+    pub config: GameConfig,
+    #[serde(default)]
+    pub min_main: u32,
+    #[serde(default)]
+    pub max_main: Option<u32>,
+    #[serde(default)]
+    pub max_sideboard: Option<u32>,
+    /// Counted over main deck and sideboard together. Basic lands are exempt.
+    #[serde(default)]
+    pub max_copies: Option<u32>,
+    /// If set, only these cards and basic lands are allowed.
+    #[serde(default)]
+    pub allowed: Option<Vec<String>>,
+    #[serde(default)]
+    pub banned: Vec<String>,
+}
+fn two() -> usize {
+    2
+}
+
+impl DeckRules {
+    /// Two players, at least 60 cards, a sideboard of up to 15 and up to four
+    /// copies of a card (rule 100.2a, 100.4a).
+    pub fn sixty_card() -> Self {
+        DeckRules {
+            id: "sixty_card".into(),
+            name: "60 cards".into(),
+            max_players: 2,
+            min_main: 60,
+            max_sideboard: Some(15),
+            max_copies: Some(4),
+            ..Self::open()
+        }
+    }
+
+    /// Any deck of known cards. For tests and experiments.
+    pub fn open() -> Self {
+        DeckRules {
+            id: "open".into(),
+            name: "Anything goes".into(),
+            min_players: 2,
+            max_players: 8,
+            config: GameConfig::default(),
+            min_main: 0,
+            max_main: None,
+            max_sideboard: None,
+            max_copies: None,
+            allowed: None,
+            banned: vec![],
+        }
+    }
+}
+
+impl Format for DeckRules {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn players(&self) -> RangeInclusive<usize> {
+        self.min_players..=self.max_players
+    }
+    fn config(&self) -> GameConfig {
+        self.config.clone()
+    }
+
+    fn check(&self, deck: &Deck, db: &CardDb) -> Vec<Problem> {
+        let mut out = vec![];
+        let mut whole = |message: String| out.push(Problem { card: None, message });
+        let (main, side) = (Deck::count(&deck.main), Deck::count(&deck.sideboard));
+        if main < self.min_main as u64 {
+            whole(format!(
+                "the main deck has {main} cards and needs at least {}",
+                self.min_main
+            ));
+        }
+        if let Some(max) = self.max_main.filter(|m| main > *m as u64) {
+            whole(format!("the main deck has {main} cards and may have at most {max}"));
+        }
+        if let Some(max) = self.max_sideboard.filter(|m| side > *m as u64) {
+            whole(format!("the sideboard has {side} cards and may have at most {max}"));
+        }
+
+        let mut copies: BTreeMap<&str, u64> = BTreeMap::new();
+        for (name, n) in deck.main.iter().chain(&deck.sideboard) {
+            *copies.entry(name).or_default() += *n as u64;
+        }
+        for (name, n) in copies {
+            let mut card = |message: String| {
+                out.push(Problem {
+                    card: Some(name.to_string()),
+                    message,
+                })
+            };
+            let Some(def) = db.find(name).map(|id| db.card(id)) else {
+                card(format!("{name} is not a known card"));
+                continue;
+            };
+            if def.token {
+                card(format!("{name} is a token and cannot be in a deck"));
+                continue;
+            }
+            if self.banned.iter().any(|b| b == name) {
+                card(format!("{name} is banned"));
+            }
+            if def.supertypes.contains(&Supertype::Basic) && def.types.contains(&CardType::Land) {
+                continue;
+            }
+            if self.allowed.as_ref().is_some_and(|a| !a.iter().any(|c| c == name)) {
+                card(format!("{name} is not part of this format"));
+            }
+            if let Some(max) = self.max_copies.filter(|m| n > *m as u64) {
+                card(format!("{n} copies of {name}, at most {max} are allowed"));
+            }
+        }
+        out
+    }
+}
+
+/// The formats that ship with the engine.
+pub fn builtin() -> Vec<DeckRules> {
+    vec![DeckRules::sixty_card(), DeckRules::open()]
+}

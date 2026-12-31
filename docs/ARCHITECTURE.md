@@ -5,7 +5,10 @@
 | `crates/core` (`rules-core`) | The rules, and nothing else | serde |
 | `crates/cards` (`rules-cards`) | Card data: the `CardSource` trait, a JSON loader, the starter set | core |
 | `crates/bots` (`rules-bots`) | The `Agent` trait and example players | core |
-| `crates/cli` (`rules-cli`) | Command line program | all of the above |
+| `crates/formats` (`rules-formats`) | Decks, deck lists and the `Format` trait | core |
+| `crates/session` (`rules-session`) | One game for several seats: JSON messages, records | core, formats |
+| `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | all of the above |
+| `crates/cli` (`rules-cli`) | Command line program | core, cards, bots |
 
 ## What you can replace
 
@@ -13,7 +16,8 @@
 |---|---|
 | Graphics, sound | Draw `PlayerView`; animate and play sounds from the `Event` list |
 | Players (people, bots, remote) | Answer `Decision`s, for example through the `Agent` trait |
-| Networking | Send views and events out, receive option numbers |
+| Networking | Carry the JSON messages of [a session](SESSION.md) |
+| Deck formats | Write [`DeckRules`](FORMATS.md) as data, or implement `Format` |
 | Card data | Implement `CardSource`, or fill a `CardDb` yourself |
 | Unusual cards | `CardDb::register_script` |
 
@@ -64,3 +68,6 @@ meant for tests, puzzles and tutorials; `crates/core/tests/effects.rs` shows how
 
 `Game` serialises with serde. After loading, call `Game::attach_db`; it refuses
 different card data. A replay is the arguments of `Game::new` plus `Game::history()`.
+
+Programs normally use the smaller `Record` of [a session](SESSION.md), which also
+remembers conceding and actions that were taken back.

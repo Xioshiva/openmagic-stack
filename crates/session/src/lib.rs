@@ -1,0 +1,178 @@
+//! One game with everything a program around it needs: named seats, a log,
+//! JSON messages, and a record for saves and replays.
+//!
+//! ```text
+//! let mut s = Session::start(db, &DeckRules::sixty_card(), seats, seed)?;
+//! let reply = s.handle_json(PlayerId(0), r#"{"type": "look"}"#);
+//! ```
+//!
+//! The session trusts the caller about who is talking: a server decides which
+//! seat a connection belongs to and passes it in. What comes back for a seat
+//! only holds what that player may know. See `docs/SESSION.md`.
+
+use rules_core::*;
+use rules_formats::{Deck, Format};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+mod message;
+mod record;
+pub use message::*;
+pub use record::*;
+
+/// No real deck comes close. Stops a typo or a hostile client from using up the memory.
+pub const MAX_DECK: u64 = 2_000;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Seat {
+    pub name: String,
+    pub deck: Deck,
+    /// Which computer player sits here. The session only remembers it; the
+    /// program around it makes the bot play.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Session {
+    game: Game,
+    setup: Setup,
+    actions: Vec<Action>,
+    log: Vec<LogEntry>,
+}
+
+#[derive(Clone, Debug)]
+struct LogEntry {
+    event: Event,
+    text: Option<String>,
+}
+
+impl Session {
+    /// Checks the decks against the format and starts the game. The seed
+    /// decides every shuffle, so keep it from the players.
+    pub fn start(db: Arc<CardDb>, format: &dyn Format, seats: Vec<Seat>, seed: u64) -> Result<Session, String> {
+        let allowed = format.players();
+        if !allowed.contains(&seats.len()) {
+            return Err(format!(
+                "{} is for {} to {} players, not {}",
+                format.name(),
+                allowed.start(),
+                allowed.end(),
+                seats.len()
+            ));
+        }
+        for s in &seats {
+            if let Some(p) = format.check(&s.deck, &db).first() {
+                return Err(format!("the deck of {}: {}", s.name, p.message));
+            }
+        }
+        Self::from_setup(
+            db,
+            Setup {
+                format: format.id().into(),
+                config: format.config(),
+                seed,
+                seats,
+            },
+        )
+    }
+
+    fn from_setup(db: Arc<CardDb>, setup: Setup) -> Result<Session, String> {
+        if let Some(s) = setup.seats.iter().find(|s| Deck::count(&s.deck.main) > MAX_DECK) {
+            return Err(format!("the deck of {} has more than {MAX_DECK} cards", s.name));
+        }
+        let decks: Vec<_> = setup.seats.iter().map(|s| s.deck.main.clone()).collect();
+        let mut game = Game::new(db, setup.config.clone(), &decks, setup.seed)?;
+        let events = game.take_events();
+        let mut s = Session {
+            game,
+            setup,
+            actions: vec![],
+            log: vec![],
+        };
+        s.append(events);
+        Ok(s)
+    }
+
+    /// The real game, with everything hidden in it. Do not hand it to players.
+    pub fn game(&self) -> &Game {
+        &self.game
+    }
+    pub fn seats(&self) -> &[Seat] {
+        &self.setup.seats
+    }
+    /// Grows by one with every action. An answer names the revision it was
+    /// made for, so a late or doubled answer cannot hit the next decision.
+    pub fn revision(&self) -> usize {
+        self.actions.len()
+    }
+    /// Whose decision the game waits for. Empty when it is over.
+    pub fn waiting_for(&self) -> Option<PlayerId> {
+        self.game.decision().map(|d| d.player)
+    }
+    pub fn result(&self) -> Option<GameResult> {
+        self.game.result()
+    }
+
+    /// Picks an option of the current decision.
+    pub fn choose(&mut self, seat: PlayerId, option: usize) -> Result<(), Refusal> {
+        self.must_decide(seat)?;
+        let events = self.game.choose(option).map_err(Refusal::illegal)?;
+        self.done(Action::Choose(option as u32), events);
+        Ok(())
+    }
+
+    /// Lets a bot decide: `pick` gets the view and the decision and returns
+    /// the number of an option. Fits `rules_bots::Agent::choose`.
+    pub fn choose_with(
+        &mut self,
+        seat: PlayerId,
+        pick: impl FnOnce(&PlayerView, &Decision) -> usize,
+    ) -> Result<(), Refusal> {
+        self.must_decide(seat)?;
+        let view = self.game.view(seat);
+        let option = pick(&view, view.decision.as_ref().expect("it is this seat's decision"));
+        self.choose(seat, option)
+    }
+
+    /// Whether the player can undo the spell or ability they are announcing.
+    pub fn can_take_back(&self, seat: PlayerId) -> bool {
+        self.waiting_for() == Some(seat) && self.game.can_take_back()
+    }
+
+    pub fn take_back(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        self.must_decide(seat)?;
+        let events = self.game.take_back().map_err(Refusal::illegal)?;
+        self.done(Action::TakeBack, events);
+        Ok(())
+    }
+
+    /// Works at any time, also while somebody else decides.
+    pub fn concede(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        let events = self.game.concede(seat).map_err(Refusal::illegal)?;
+        self.done(Action::Concede(seat), events);
+        Ok(())
+    }
+
+    fn must_decide(&self, seat: PlayerId) -> Result<(), Refusal> {
+        match self.waiting_for() {
+            Some(p) if p == seat => Ok(()),
+            Some(p) => Err(Refusal::new(ErrorCode::NotYourDecision, format!("{p} has to decide"))),
+            None => Err(Refusal::new(ErrorCode::GameOver, "the game is over")),
+        }
+    }
+
+    fn done(&mut self, action: Action, events: Vec<Event>) {
+        self.actions.push(action);
+        self.append(events);
+    }
+
+    fn append(&mut self, events: Vec<Event>) {
+        for event in events {
+            // Names have to be looked up now: objects are forgotten later.
+            let text = self.game.describe_event(&event);
+            self.log.push(LogEntry { event, text });
+        }
+    }
+}
