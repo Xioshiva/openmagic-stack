@@ -72,7 +72,6 @@ fn one_shot_bonus_misses_later_creatures() {
 /// L4b, rule 611.2c: an effect that changes no characteristics changes the
 /// rules of the game, so "creatures can't block this turn" catches later ones.
 #[test]
-#[ignore = "engine: rule 611.2c, modify fixes its objects for rule changes too"]
 fn cant_block_this_turn_affects_later_creatures() {
     let panic = instant(
         "Panic",

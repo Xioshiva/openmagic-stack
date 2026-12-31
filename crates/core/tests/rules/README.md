@@ -15,6 +15,8 @@ cargo test -p rules-core --test rules -- --ignored   # known engine bugs
   Remove the mark together with the fix. Never change what it expects without
   checking the rule.
 
+Scenarios R4 and R5 (two effects that change damage) are in `../effects.rs`.
+
 ## Not written yet
 
 The engine cannot express these situations so far.
@@ -25,9 +27,6 @@ The engine cannot express these situations so far.
 | B6 | Two 3/3 tramplers both blocked by one 4/4 | They assign it at least 4 together | 702.19b | Blocking several attackers |
 | B11 | Creature enters attacking | No "whenever attacks" trigger | 508.4 | Entering attacking |
 | B12 | Must-attack creature with a cost to attack | Its player may decline to pay | 508.1d | Costs to attack |
-| R4 | Two damage doublers, 3 damage | 12 | 614.5, 616.1f | General replacement effects |
-| R5 | One effect doubles, one adds 1, 3 damage | 7 or 8, the affected player chooses | 616.1 | General replacement effects |
-| R7 | 0 damage and an effect that adds 1 | Still nothing | 120.8, 614.7a | General replacement effects |
 | M1 | Commander dies, owner moves it to the command zone | Dies triggers happen | 903.9a | Commander |
 | M2 | Commander would return to hand | Owner may use the command zone instead | 903.9b | Commander |
 | M3 | Third cast from the command zone | {4} more | 903.8 | Commander |

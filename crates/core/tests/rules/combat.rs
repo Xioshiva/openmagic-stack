@@ -231,7 +231,6 @@ fn attacker_of_a_gone_planeswalker_deals_nothing() {
 
 /// B14b, rule 506.4c: that attacker is still attacking and may be blocked.
 #[test]
-#[ignore = "engine: rule 506.4c, no block is offered once the planeswalker is gone"]
 fn attacker_of_a_gone_planeswalker_can_be_blocked() {
     let mut t = game(vec![creature("Bear", 2, 2), creature("Ogre", 3, 3), sage(), kill()])
         .field(A, &["Bear"])

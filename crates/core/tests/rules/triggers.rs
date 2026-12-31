@@ -125,3 +125,26 @@ fn exile_instead_of_dying_does_not_trigger() {
     assert!(!t.in_graveyard(B, "Bear"));
     assert_eq!(t.life(A), 20);
 }
+
+/// R7, rules 120.8 and 614.7a: 0 damage is not dealt at all, so an effect that
+/// adds 1 has nothing to change.
+#[test]
+fn zero_damage_cannot_be_increased() {
+    let adder = card(
+        "Adder",
+        json!({"types": ["enchantment"], "abilities": [{"change_damage": {"to": "anything", "plus": 1}}]}),
+    );
+    for (amount, life) in [(0, 20), (1, 18)] {
+        let zap = instant(
+            "Zap",
+            &[json!("any_target")],
+            json!([{"damage": {"amount": amount, "to": {"target": 0}}}]),
+        );
+        let mut t = game(vec![adder.clone(), zap])
+            .field(A, &["Adder"])
+            .hand(A, &["Zap"])
+            .start();
+        t.cast_and_resolve(A, "Zap", &[Target::Player(B)]);
+        assert_eq!(t.life(B), life);
+    }
+}

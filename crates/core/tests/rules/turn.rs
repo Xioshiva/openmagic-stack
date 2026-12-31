@@ -138,7 +138,6 @@ fn no_attack_skips_blocks_and_damage() {
 /// T8b, rule 508.8: only the declaration counts. If the attacker dies before
 /// blocks, the declare blockers step still happens.
 #[test]
-#[ignore = "engine: rule 508.8, end_step looks at who is attacking now"]
 fn blockers_step_happens_after_the_only_attacker_died() {
     let kill = instant("Kill", &[a_creature()], json!([{"destroy": {"target": 0}}]));
     let mut t = game(vec![creature("Bear", 2, 2), kill])
