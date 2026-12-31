@@ -793,7 +793,7 @@ fn skipped_steps_and_turns() {
     assert_eq!(t.game.active_player(), A);
     t.go_to_turn(5, Upkeep);
     assert_eq!(t.game.active_player(), B);
-    assert_eq!(steps_of_turn(&mut t).contains(&BeginCombat), true);
+    assert!(steps_of_turn(&mut t).contains(&BeginCombat));
 }
 
 // ---- Life totals ----
