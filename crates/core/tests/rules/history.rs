@@ -384,3 +384,48 @@ fn put_there_this_turn() {
     t.cast_and_resolve(A, "Rise", &[]);
     assert_eq!(["Bear", "Wolf", "Elk"].map(|n| t.lives(n)), [false, true, false]);
 }
+
+/// "That entered from your hand", "from exile": the same question for every zone it can
+/// come from. A permanent spell comes from the stack.
+#[test]
+#[ignore = "engine: only for the graveyard it is known where something came from"]
+fn where_it_came_from() {
+    for zone in ["graveyard", "hand", "exile", "library", "command", "stack"] {
+        let from =
+            |zone: &str| json!({"this_turn": {"moves": {"what": {"owner": "you"}, "from": zone, "to": "battlefield"}}});
+        let watch = card(
+            "Watch",
+            json!({"types": ["artifact"], "abilities": [
+                trigger(json!({"enters": {"all": [{"type": "creature"}, from(zone)]}}), json!([{"gain_life": {"amount": 1}}])),
+                trigger(json!({"enters": {"all": [{"type": "creature"}, {"not": from(zone)}]}}), json!([{"gain_life": {"amount": 10}}]))
+            ]}),
+        );
+        let put = |name: &str, what: Json| instant(name, &[], json!([{"put_onto_battlefield": {"what": what}}]));
+        let cards = |zone: &str| json!({"cards_in": {"zone": zone, "who": "you", "filter": {"type": "creature"}}});
+        let spells = vec![
+            put("graveyard", cards("graveyard")),
+            put("hand", cards("hand")),
+            instant(
+                "exile",
+                &[],
+                json!([{"exile": {"top_cards": {"count": 1}}}, {"put_onto_battlefield": {"what": "last"}}]),
+            ),
+            put("library", json!({"top_cards": {"count": 1}})),
+            put("command", cards("command")),
+        ];
+        let mut s = game([spells, vec![watch, creature("Bear", 2, 2)]].concat()).field(A, &["Watch"]);
+        match zone {
+            "graveyard" => s.seat(A).graveyard = vec!["Bear".into()],
+            "hand" | "stack" => s = s.hand(A, &["Bear"]),
+            "command" => s = s.commanders(A, &["Bear"]),
+            _ => s = s.on_top(A, &["Bear"]),
+        }
+        if zone != "stack" {
+            s.seat(A).hand.push(zone.into());
+        }
+        let mut t = s.start();
+        t.to(Step::PrecombatMain);
+        t.cast_and_resolve(A, if zone == "stack" { "Bear" } else { zone }, &[]);
+        assert_eq!(t.life(A), 21, "{zone}");
+    }
+}
