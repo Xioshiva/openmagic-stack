@@ -147,7 +147,7 @@ impl Table {
     fn answer(&mut self) {
         let d = self.g.decision().unwrap().clone();
         let i = match d.kind {
-            DecisionKind::PayMana { .. } => 0,
+            DecisionKind::PayMana { .. } | DecisionKind::OrderTriggers => 0,
             DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => {
                 d.options.iter().position(|c| *c == Choice::Done).unwrap()
             }
@@ -831,6 +831,11 @@ fn lands() {
         ("Cinderbone Gorge", ["{B}", "{R}"]),
         ("Emberwood Pass", ["{R}", "{G}"]),
         ("Sunlit Orchard", ["{G}", "{W}"]),
+        ("Candlewax Cloister", ["{W}", "{B}"]),
+        ("Stormglass Spire", ["{U}", "{R}"]),
+        ("Rotroot Hollow", ["{B}", "{G}"]),
+        ("Bannerfall Mesa", ["{R}", "{W}"]),
+        ("Kelpwood Shallows", ["{G}", "{U}"]),
     ] {
         let mut t = table(&[name], &[], &[]);
         play(&mut t, name);
@@ -881,11 +886,14 @@ fn random_games_with_every_card() {
             // Lands for everything are in play, so expensive cards get their turn too.
             let basics = ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(String::from);
             let seats: Vec<SeatSetup> = (0..2)
-                .map(|_| {
+                .map(|seat| {
+                    // Opening hands go through the whole set, so that every card turns up.
+                    let at = (seed as usize * 2 + seat) * 7;
+                    let hand = cards.iter().cycle().skip(at).take(7).cloned().collect();
                     let mut names = cards.clone();
                     rng.shuffle(&mut names);
                     SeatSetup {
-                        hand: names.split_off(names.len() - 7),
+                        hand,
                         library: names.split_off(names.len() - 40),
                         battlefield: basics.iter().chain(&basics).cloned().collect(),
                         ..Default::default()
@@ -895,7 +903,12 @@ fn random_games_with_every_card() {
             let mut g = Game::from_position(db.clone(), GameConfig::default(), &seats, seed).unwrap();
             for _ in 0..60_000 {
                 let Some(d) = g.decision() else { break };
-                let i = rng.below(d.options.len());
+                // Cards that have not been played yet go first.
+                let fresh = |c: &Choice| matches!(c, Choice::Cast(id) if !played.contains(&g.name(*id)));
+                let i = match d.options.iter().position(fresh) {
+                    Some(i) => i,
+                    None => rng.below(d.options.len()),
+                };
                 for e in g.choose(i).unwrap() {
                     if let Event::Moved {
                         card: Some(c),
@@ -1007,4 +1020,249 @@ fn changed_damage() {
     // A 2/2 after the counter: 2 damage and 1 more kill a creature with toughness 3.
     t.cast("Territorial Clash", &[Mine("Cinder Apprentice"), Theirs(BOAR)]);
     assert_eq!(t.count(FOE, BOAR), 0);
+}
+
+#[test]
+fn commanders_of_white_and_blue_pairs() {
+    let mut t = table(&[], &["Aurelin, Warden of Winds", "Mist Drake"], &[]);
+    t.attack(&["Aurelin, Warden of Winds", "Mist Drake"]);
+    t.until(Step::PostcombatMain);
+    assert_eq!(t.hand(ME), 2);
+
+    let mut t = table(&["Final Breath"], &["Corvane, the Drowned Oracle"], &[BOAR]);
+    t.cast("Final Breath", &[Theirs(BOAR)]);
+    t.activate("Corvane, the Drowned Oracle", 1, &[Theirs(BOAR)]);
+    assert_eq!(t.count(ME, BOAR), 1);
+    t.until(Step::Draw);
+    t.until(Step::Upkeep);
+    assert_eq!(t.g.active_player(), ME);
+    assert_eq!(t.g.player(FOE).graveyard.len(), 2);
+
+    let mut t = table(&["Radiant Judgment"], &["Ilvane, Candle of the Dead", BEAR, BOAR], &[]);
+    t.cast("Radiant Judgment", &[]);
+    assert_eq!(t.count(ME, "Spirit"), 2);
+
+    let mut t = table(&["Ember Bolt"], &["Zephrine Voltweaver"], &[]);
+    t.start("Ember Bolt", &[Player(FOE)]);
+    // The trigger resolves first.
+    t.g.submit(&Choice::Pass).unwrap();
+    t.g.submit(&Choice::Pass).unwrap();
+    assert_eq!(t.life(), (20, 19));
+    t.answers.push_back(Mine("Ember Bolt"));
+    let copy = Choice::Activate {
+        object: t.find(ME, "Zephrine Voltweaver"),
+        ability: 1,
+    };
+    t.g.submit(&copy).unwrap();
+    while t.g.decision().unwrap().kind != DecisionKind::Priority {
+        t.answer();
+    }
+    t.answers.push_back(Player(FOE)); // The copy keeps its target.
+    t.resolve();
+    assert_eq!(t.life(), (20, 15));
+
+    let mut t = table(&[], &["Thessal, Reef Cultivator", BEAR], &[]);
+    t.advance(Step::BeginCombat, &[Mine(BEAR)]);
+    assert_eq!(t.size(ME, BEAR), (4, 4));
+}
+
+#[test]
+fn other_commanders() {
+    let mut t = table(&[], &["Kazrith, Ember Butcher", BEAR], &[]);
+    t.activate("Kazrith, Ember Butcher", 1, &[Mine(BEAR)]);
+    assert_eq!((t.size(ME, "Kazrith, Ember Butcher"), t.life()), ((4, 3), (20, 19)));
+
+    let mut t = table(&[BOAR, BEAR], &["Hurda, Herald of Giants"], &[]);
+    t.cast(BEAR, &[]);
+    assert_eq!(t.life(), (20, 20));
+    t.cast(BOAR, &[]);
+    assert_eq!(t.life(), (20, 18));
+
+    let mut t = table(&["Final Breath"], &["Ulgrath, Rot Gardener", BEAR], &[BOAR]);
+    t.cast("Final Breath", &[Theirs(BOAR)]);
+    assert_eq!(t.size(ME, "Ulgrath, Rot Gardener"), (4, 5));
+    t.attack(&[BEAR]);
+    t.until(Step::PostcombatMain);
+    assert_eq!((t.life(), t.g.player(FOE).poison), ((20, 18), 1));
+
+    let mut t = table(&[], &["Captain Halric, First to the Gate"], &[]);
+    t.attack(&["Captain Halric, First to the Gate"]);
+    t.until(Step::PostcombatMain);
+    assert_eq!((t.count(ME, "Soldier"), t.life()), (1, (20, 16)));
+    assert!(t.tapped(ME, "Soldier"));
+}
+
+#[test]
+fn attack_costs_and_blocking() {
+    // The attacker has 30 lands and pays {2}.
+    let mut t = table(&[], &[BEAR], &["Tithe of Passage"]);
+    t.attack(&[BEAR]);
+    let tapped = t.g.battlefield().iter().filter(|i| t.g.object(**i).unwrap().tapped);
+    assert_eq!(tapped.count(), 3);
+    t.until(Step::PostcombatMain);
+    assert_eq!(t.life(), (20, 18));
+
+    // Only fliers can block the Smuggler, and the Giant blocks two.
+    let mut t = table(
+        &[],
+        &["Harborfog Smuggler", BEAR, "Dawn Recruit"],
+        &["Shieldring Giant", "Mist Drake"],
+    );
+    t.attack(&["Harborfog Smuggler", BEAR, "Dawn Recruit"]);
+    while t.g.decision().unwrap().kind != DecisionKind::DeclareBlockers {
+        t.g.submit(&Choice::Pass).unwrap();
+    }
+    let block = |t: &Table, b, a| Choice::Block {
+        blocker: t.find(FOE, b),
+        attacker: t.find(ME, a),
+    };
+    let can = |t: &Table, c: Choice| t.g.decision().unwrap().options.contains(&c);
+    assert!(!can(&t, block(&t, "Shieldring Giant", "Harborfog Smuggler")));
+    assert!(can(&t, block(&t, "Mist Drake", "Harborfog Smuggler")));
+    t.g.submit(&block(&t, "Shieldring Giant", BEAR)).unwrap();
+    t.g.submit(&block(&t, "Shieldring Giant", "Dawn Recruit")).unwrap();
+}
+
+#[test]
+fn more_tokens_and_life() {
+    let mut t = table(&["Teeming Burrow", "Riot at the Gates"], &[], &[]);
+    t.cast("Teeming Burrow", &[]);
+    assert_eq!(t.count(ME, "Seedling"), 2);
+    t.cast("Riot at the Gates", &[]);
+    assert_eq!(t.count(ME, "Goblin"), 6);
+
+    let mut t = table(&["Wellspring of Grace", "Chapel Bellringer"], &[BEAR], &[]);
+    t.cast("Wellspring of Grace", &[]);
+    t.cast("Chapel Bellringer", &[]);
+    assert_eq!(t.life(), (24, 20));
+
+    let mut t = table(&["Final Breath", "Mourner's Ledger"], &[BEAR], &[]);
+    t.cast("Mourner's Ledger", &[]);
+    t.cast("Final Breath", &[Mine(BEAR), Done]);
+    assert_eq!(t.life(), (21, 20));
+}
+
+#[test]
+fn poison_and_wither() {
+    let mut t = table(&["Tainted Libation"], &["Festermaw Viper", "Sporeback Toad"], &[]);
+    t.cast("Tainted Libation", &[]);
+    assert_eq!((t.g.player(FOE).poison, t.hand(ME)), (2, 1));
+    t.attack(&["Festermaw Viper", "Sporeback Toad"]);
+    t.until(Step::PostcombatMain);
+    assert_eq!((t.g.player(FOE).poison, t.life()), (4, (20, 18)));
+
+    let mut t = table(&[], &["Blightblade Ghoul"], &["Shieldring Giant"]);
+    t.attack(&["Blightblade Ghoul"]);
+    t.block("Shieldring Giant", "Blightblade Ghoul");
+    t.until(Step::PostcombatMain);
+    assert_eq!(t.size(FOE, "Shieldring Giant"), (0, 3));
+}
+
+#[test]
+fn spells_from_elsewhere() {
+    let mut t = table(&["Reckless Prospecting"], &[], &[]);
+    t.cast("Reckless Prospecting", &[]);
+    assert_eq!(t.g.exile().len(), 2);
+    let land = t.g.exile()[0];
+    t.g.submit(&Choice::PlayLand(land)).unwrap();
+    assert_eq!(t.g.exile().len(), 1);
+
+    // Three known cards on top: a land stays, the others can be cast.
+    let db = starter_db();
+    let names = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let seats = [
+        SeatSetup {
+            hand: names(&["Unstable Rift"]),
+            battlefield: names(&["Mountain"; 6]),
+            library: names(&[BEAR, "Forest", BOAR, "Forest", "Forest"]),
+            ..Default::default()
+        },
+        SeatSetup {
+            library: names(&["Forest"; 5]),
+            ..Default::default()
+        },
+    ];
+    let mut t = Table {
+        g: Game::from_position(db, GameConfig::default(), &seats, 1).unwrap(),
+        answers: VecDeque::new(),
+    };
+    t.start("Unstable Rift", &[]);
+    t.g.submit(&Choice::Pass).unwrap();
+    t.g.submit(&Choice::Pass).unwrap();
+    while matches!(t.g.decision().unwrap().kind, DecisionKind::MayCast { .. }) {
+        t.g.choose(0).unwrap();
+    }
+    t.resolve();
+    assert_eq!((t.count(ME, BEAR), t.count(ME, BOAR), t.g.exile().len()), (1, 1, 1));
+
+    let mut t = table(&["Ember Bolt", "Misdirected Fate"], &[], &[]);
+    t.start("Ember Bolt", &[Player(ME)]);
+    t.cast("Misdirected Fate", &[Mine("Ember Bolt"), Player(FOE)]);
+    assert_eq!(t.life(), (20, 18));
+}
+
+#[test]
+fn when_you_do() {
+    let mut t = table(&["Bargaining Fiend", "Bargaining Fiend"], &[BEAR], &[BOAR]);
+    t.cast("Bargaining Fiend", &[Yes, Theirs(BOAR)]);
+    assert_eq!((t.count(ME, BEAR), t.count(FOE, BOAR)), (0, 0));
+    // Without another creature there is no offer.
+    let mut t = table(&["Bargaining Fiend"], &[], &[BOAR]);
+    t.cast("Bargaining Fiend", &[]);
+    assert_eq!(t.count(FOE, BOAR), 1);
+}
+
+#[test]
+fn more_sorceries_and_creatures() {
+    let mut t = table(&["Humble the Mighty"], &[BEAR], &[BOAR]);
+    t.cast("Humble the Mighty", &[]);
+    assert_eq!((t.count(ME, BEAR), t.count(FOE, BOAR)), (1, 0));
+
+    let mut t = table(&["Crashing Breakers"], &[BEAR], &[BOAR]);
+    t.cast("Crashing Breakers", &[]);
+    assert_eq!((t.hand(ME), t.hand(FOE)), (1, 1));
+
+    let mut t = table(&["Night Without Stars"], &[BEAR], &[BOAR]);
+    t.cast("Night Without Stars", &[]);
+    assert_eq!((t.count(ME, BEAR), t.count(FOE, BOAR), t.life()), (0, 0, (18, 20)));
+
+    let mut t = table(&["Molten Upheaval"], &["Shieldring Giant"], &[BOAR]);
+    t.cast("Molten Upheaval", &[]);
+    assert_eq!((t.count(ME, "Shieldring Giant"), t.count(FOE, BOAR)), (1, 0));
+
+    let mut t = table(&["Deny"], &["Patient Cartographer"], &[]);
+    t.activate("Patient Cartographer", 0, &[Mine("Deny")]);
+    assert_eq!((t.hand(ME), t.in_graveyard(ME, "Deny")), (1, true));
+
+    let mut t = table(&["Many Winding Paths"], &[], &[]);
+    t.cast("Many Winding Paths", &[Mine("Forest"), Mine("Forest")]);
+    assert_eq!(t.count(ME, "Forest"), 8);
+
+    let mut t = table(&["Final Breath", "Moss-Hung Reclaimer"], &[BEAR], &[]);
+    t.cast("Final Breath", &[Mine(BEAR)]);
+    t.cast("Moss-Hung Reclaimer", &[Mine("Final Breath")]);
+    assert_eq!(t.hand(ME), 1);
+}
+
+#[test]
+fn more_artifacts() {
+    let mut t = table(&["Pathlight Lantern"], &["Banner of Allies", BEAR], &[]);
+    assert_eq!(t.size(ME, BEAR), (3, 2));
+    t.cast("Pathlight Lantern", &[]);
+    t.activate("Pathlight Lantern", 0, &[Mine("Forest")]);
+    assert_eq!((t.count(ME, "Forest"), t.count(ME, "Pathlight Lantern")), (7, 0));
+
+    let mut t = table(&["Tinplate Scout"], &["Scrying Basin"], &[]);
+    t.cast("Tinplate Scout", &[Done]);
+    t.activate("Scrying Basin", 0, &[Mine("Forest")]);
+
+    // One permanent makes two mana.
+    for (name, mana) in [("Twinstone Obelisk", "{C}{C}"), ("Canopy Elder", "{G}{G}")] {
+        let t = table(&[], &[name], &[]);
+        let made = t.g.decision().unwrap().options.iter().find_map(|c| match c {
+            Choice::TapForMana { object, mana, .. } if *object == t.find(ME, name) => Some(*mana),
+            _ => None,
+        });
+        assert_eq!(made.unwrap(), mana.parse::<ManaCost>().unwrap().as_mana());
+    }
 }

@@ -1,0 +1,74 @@
+// Black and green: poison and decay
+Commander
+1 Ulgrath, Rot Gardener
+
+Deck
+1 A Life for a Life
+1 Altar Fanatic
+1 Banner of Allies
+1 Bargaining Fiend
+1 Barrow Shepherd
+1 Blightblade Ghoul
+1 Blightfinger Witch
+1 Bonewoven Knight
+1 Brass Sentinel
+1 Canopy Elder
+1 Clockwork Hive
+1 Debt to Tomorrow
+1 Dusk Shade
+1 Empty the Mind
+1 Festermaw Viper
+1 Final Breath
+1 Glade Matriarch
+1 Grave Chorus
+1 Gravebound Troll
+1 Grim Exchange
+1 Grove Mystic
+1 Gutter Vermin
+1 Herd Caller
+1 Iron Blade
+1 Lingering Hex
+1 Living Thicket
+1 Many Winding Paths
+1 Many-Rooted Hydra
+1 Moss-Hung Reclaimer
+1 Mossback Colossus
+1 Mourner's Ledger
+1 Night Stalker
+1 Night Without Stars
+1 Overgrown Strength
+1 Packleader Wolf
+1 Pathlight Lantern
+1 Pit Tyrant
+1 Prospector's Cache
+1 Quillback Ambusher
+1 Raise from the Barrow
+1 Season of Plenty
+1 Soul Gaoler
+1 Sporeback Toad
+1 Sudden Growth
+1 Tainted Libation
+1 Teeming Burrow
+1 Tend the Wilds
+1 Territorial Clash
+1 Thornhide Rhino
+1 Thundering Aurochs
+1 Timber Bear
+1 Tinplate Scout
+1 Trampling Boar
+1 Travelling Lodestone
+1 Twinstone Obelisk
+1 Vein Tax
+1 Velvet Courtier
+1 Venomous Asp
+1 Vessarine, Grave Regent
+1 Waking Meadow
+1 Webweaver Matron
+1 Windrider Boots
+1 Yvane, Root Speaker
+1 Crossroads Shrine
+1 Fallow Terrace
+1 Pilgrim's Waystation
+1 Rotroot Hollow
+16 Swamp
+16 Forest

@@ -1,0 +1,74 @@
+// Green and white: gain life, make tokens and grow
+Commander
+1 Sister Oriane, Lifekeeper
+
+Deck
+1 Banner Captain
+1 Banner of Allies
+1 Blinding Pollen
+1 Brass Sentinel
+1 Call the Militia
+1 Canopy Elder
+1 Cast Beyond the Veil
+1 Chapel Bellringer
+1 Clockwork Hive
+1 Dawn Recruit
+1 Drillmaster's Creed
+1 Echoing Ranks
+1 Gilded Lancer
+1 Glade Matriarch
+1 Gravebound Troll
+1 Grove Mystic
+1 Hearthlight Priest
+1 Herd Caller
+1 Hold the Causeway
+1 Humble the Mighty
+1 Iron Blade
+1 Lantern Seraph
+1 Lifebinder Acolyte
+1 Living Thicket
+1 Many Winding Paths
+1 Many-Rooted Hydra
+1 Mirelle, Dawn Marshal
+1 Moss-Hung Reclaimer
+1 Mossback Colossus
+1 Oathkept Paladin
+1 Overgrown Strength
+1 Packleader Wolf
+1 Pathlight Lantern
+1 Prospector's Cache
+1 Quillback Ambusher
+1 Radiant Mantle
+1 Rampart Keeper
+1 Rouse the Fallen
+1 Runed Tablet
+1 Season of Plenty
+1 Shackles of Truce
+1 Shieldring Giant
+1 Shieldwall Veteran
+1 Skyward Gryphon
+1 Slumbering Automaton
+1 Stride Through Absence
+1 Sunspear Squire
+1 Teeming Burrow
+1 Tend the Wilds
+1 Territorial Clash
+1 Thornhide Rhino
+1 Thundering Aurochs
+1 Timber Bear
+1 Tinplate Scout
+1 Tithe of Passage
+1 Toll Warden
+1 Trampling Boar
+1 Travelling Lodestone
+1 Twinstone Obelisk
+1 Webweaver Matron
+1 Wellspring of Grace
+1 Windrider Boots
+1 Yvane, Root Speaker
+1 Crossroads Shrine
+1 Fallow Terrace
+1 Pilgrim's Waystation
+1 Sunlit Orchard
+16 Forest
+16 Plains

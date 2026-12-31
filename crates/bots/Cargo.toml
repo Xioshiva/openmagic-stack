@@ -11,4 +11,5 @@ rules-core.workspace = true
 
 [dev-dependencies]
 rules-cards.workspace = true
+rules-formats.workspace = true
 serde_json.workspace = true
