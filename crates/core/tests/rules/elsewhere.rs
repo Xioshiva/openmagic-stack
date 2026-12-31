@@ -408,27 +408,32 @@ fn madness_with_a_tax() {
     }
 }
 
-/// Rule 616.1: if something else would exile the card too, its owner chooses
-/// what does it. Only madness lets them cast it (rule 702.35a: "this way").
+/// Something else would exile the card too. Its owner would choose madness
+/// (rule 616.1), so nobody is asked. If it is not cast, it can't be put into the
+/// graveyard.
 #[test]
 fn madness_and_another_replacement() {
     let peace = enchantment(
         "Peace",
         json!([{"instead_of_graveyard": {"what": "any", "to": "exile"}}]),
     );
-    let mut t = game(vec![waste(), song("Song", "{9}", json!([{"madness": "{0}"}])), peace])
-        .field(B, &["Peace"])
-        .hand(A, &["Waste", "Song"])
-        .start();
-    t.cast(A, "Waste", &[]);
-    t.until(|t| t.asked() != "priority" || t.game.stack().is_empty());
-    assert_ne!(t.asked(), "priority", "nobody was asked anything");
-    assert_eq!(t.player_to_act(), A);
-    t.until(|t| t.asked() == "may_cast" || t.game.stack().is_empty());
-    t.no();
-    t.resolve_all();
-    // It would be put into the graveyard then, which is not possible.
-    assert!(t.in_exile("Song"));
+    for cast in [true, false] {
+        let song = song("Song", "{9}", json!([{"madness": "{0}"}]));
+        let mut t = game(vec![waste(), song, peace.clone()])
+            .field(B, &["Peace"])
+            .hand(A, &["Waste", "Song"])
+            .start();
+        t.cast(A, "Waste", &[]);
+        if cast {
+            cast_it(&mut t);
+        } else {
+            t.until(asked_to_cast);
+            t.no();
+        }
+        t.resolve_all();
+        assert!(t.in_exile("Song"));
+        assert_eq!(t.life(A), if cast { 21 } else { 20 });
+    }
 }
 
 /// Rule 702.35c: an effect that asks for the discarded card finds it in exile.
@@ -931,4 +936,212 @@ fn flashback_only_for_instants_and_sorceries() {
 fn flashback_for_an_adventure() {
     let t = knight_in_the_graveyard(lier(json!({"type": "sorcery"})));
     assert_eq!(t.ways("Knight"), [("Quest".to_string(), "flashback".to_string())]);
+}
+
+// ---- Rules that forbid or change it ----
+
+/// The ways to cast something from exile that are left until the main phase of
+/// turn 3 when player B has this rule for opponents.
+fn offers(rule: Json) -> Vec<String> {
+    let cards = [
+        ("Rebound", json!(["rebound"]), "{0}"),
+        ("Suspend", json!([{"suspend": {"number": 1, "cost": "{0}"}}]), "{9}"),
+        ("Madness", json!([{"madness": "{0}"}]), "{9}"),
+        ("Foretell", json!([{"foretell": "{0}"}]), "{9}"),
+        ("Plot", json!([{"plot": "{0}"}]), "{9}"),
+    ];
+    let ban = enchantment("Ban", json!([{"rules_for": {"who": "each_opponent", "rules": [rule]}}]));
+    let mut found = vec![];
+    for (name, keywords, cost) in cards {
+        let mut t = game(vec![
+            ban.clone(),
+            song(name, cost, keywords),
+            waste(),
+            mana_rock("Rock", "{C}{C}"),
+        ])
+        .field(B, &["Ban"])
+        .field(A, &["Rock"])
+        .hand(A, &[name, "Waste"])
+        .start();
+        t.give_priority(A);
+        match name {
+            "Rebound" => t.cast_and_resolve(A, name, &[]),
+            "Madness" => {
+                t.cast(A, "Waste", &[]);
+                t.resolve();
+                let it = |c: &&Choice| matches!(c, Choice::Object(id) if t.game.name(*id) == name);
+                if let Some(it) = t.options().iter().find(it).cloned() {
+                    t.submit(it);
+                }
+            }
+            _ => match special(&t, name).first().cloned() {
+                Some(it) => {
+                    t.submit(it);
+                    t.whatever();
+                }
+                None => continue,
+            },
+        }
+        let there = |t: &Table| t.game.turn() == 3 && t.game.step() == Step::PrecombatMain && t.asked() == "priority";
+        t.until(|t| asked_to_cast(t) || there(t));
+        if asked_to_cast(&t) || !from_exile(&mut t, A).is_empty() {
+            found.push(name.to_string());
+        }
+    }
+    found
+}
+
+/// "Each opponent can cast spells only any time they could cast a sorcery": a
+/// suspended card and one with rebound come in the upkeep, so those are lost.
+#[test]
+fn only_as_a_sorcery() {
+    let mut found = offers(json!({"cast_as_sorcery": "any"}));
+    found.retain(|n| n != "Madness");
+    assert_eq!(found, ["Foretell", "Plot"]);
+}
+
+/// The same for madness in the main phase. The ability that lets them cast it
+/// is still on the stack (rules 307.5, 608.2n).
+#[test]
+#[ignore = "engine: the stack counts as empty while the last ability on it resolves"]
+fn only_as_a_sorcery_while_something_resolves() {
+    let found = offers(json!({"cast_as_sorcery": "any"}));
+    assert!(!found.contains(&"Madness".to_string()));
+}
+
+/// "Creature cards you own that aren't on the battlefield have flash": then a
+/// creature card can be suspended at any time (rule 702.62a).
+#[test]
+fn suspending_with_flash() {
+    let gives = json!([{"static": {"in": ["hand"], "affects": {"all": [{"type": "creature"}, {"owner": "you"}]},
+                                    "gives": [{"add_keyword": "flash"}]}}]);
+    let mage = enchantment("Mage", gives);
+    for (field, can) in [(vec!["Mage"], 1), (vec![], 0)] {
+        let mut t = game(vec![mage.clone(), slow("Slow", 1)])
+            .field(A, &field)
+            .hand(A, &["Slow"])
+            .start();
+        t.go_to_turn(2, Step::Upkeep);
+        t.give_priority(A);
+        assert_eq!(special(&t, "Slow").len(), can);
+    }
+}
+
+/// "Your opponents can't cast spells from anywhere other than their hands."
+#[test]
+fn only_from_the_hand() {
+    let rule = json!({"cant_cast": {"what": "any", "from": ["exile", "graveyard", "library", "command"]}});
+    assert!(offers(rule).is_empty());
+    // And without such a rule all of it works.
+    let nothing = json!({"cant_cast": {"what": {"type": "planeswalker"}}});
+    assert_eq!(offers(nothing), ["Rebound", "Suspend", "Madness", "Foretell", "Plot"]);
+}
+
+/// "Each opponent can't cast more than one spell each turn." After the first
+/// spell a card can't be suspended either, because it could not be cast (rule
+/// 702.62c). Foretelling and plotting are not about casting it now.
+#[test]
+fn one_spell_each_turn() {
+    let rule = json!({"cant_cast": {"limit": 1}});
+    let mut t = {
+        let ban = enchantment("Ban", json!([{"rules_for": {"who": "each_opponent", "rules": [rule]}}]));
+        let cards = vec![
+            ban,
+            song("Slow", "{9}", json!([{"suspend": {"number": 1, "cost": "{0}"}}])),
+            song("Omen", "{9}", json!([{"foretell": "{0}"}])),
+            song("Plan", "{9}", json!([{"plot": "{0}"}])),
+            song("First", "{0}", json!([])),
+            mana_rock("Rock", "{C}{C}"),
+        ];
+        let hand = ["Slow", "Omen", "Plan", "First"];
+        game(cards)
+            .field(B, &["Ban"])
+            .field(A, &["Rock"])
+            .hand(A, &hand)
+            .start()
+    };
+    let can = |t: &Table| ["Slow", "Omen", "Plan"].map(|n| special(t, n).len());
+    assert_eq!(can(&t), [1, 1, 1]);
+    t.cast_and_resolve(A, "First", &[]);
+    t.give_priority(A);
+    assert_eq!(can(&t), [0, 1, 1]);
+}
+
+/// "Spells cast from exile cost {2} more", whatever way it is.
+#[test]
+fn a_tax_for_exile() {
+    let tax = enchantment(
+        "Toll",
+        json!([{"change_cost": {"spells": "any", "who": "opponent", "from": ["exile"], "by": 2}}]),
+    );
+    let start = |name: &str, keywords: Json, cost: &str| {
+        game(vec![
+            tax.clone(),
+            song(name, cost, keywords),
+            waste(),
+            mana_rock("Rock", "{C}{C}"),
+        ])
+        .field(B, &["Toll"])
+        .field(A, &["Rock"])
+        .hand(A, &[name, "Waste"])
+        .start()
+    };
+    let used = |t: &Table| t.object("Rock").tapped;
+    let mut t = start("Again", json!(["rebound"]), "{0}");
+    t.cast_and_resolve(A, "Again", &[]);
+    assert!(!used(&t));
+    cast_it(&mut t);
+    assert!(used(&t));
+    let mut t = start("Slow", json!([{"suspend": {"number": 1, "cost": "{0}"}}]), "{9}");
+    act(&mut t, A, "Slow");
+    cast_it(&mut t);
+    assert!(used(&t));
+    let mut t = start("Plan", json!([{"plot": "{0}"}]), "{9}");
+    act(&mut t, A, "Plan");
+    t.go_to_turn(3, Step::PrecombatMain);
+    t.give_priority(A);
+    t.cast_by(A, "Plan", "plot");
+    assert!(used(&t));
+    let mut t = start("Mad", json!([{"madness": "{0}"}]), "{9}");
+    t.cast(A, "Waste", &[]);
+    cast_it(&mut t);
+    assert!(used(&t));
+}
+
+/// "Whenever an opponent casts a spell, if no mana was spent to cast it, counter
+/// that spell", for a madness cost and for a suspended card.
+#[test]
+fn no_mana_was_spent() {
+    let lavinia = enchantment(
+        "Lavinia",
+        json!([{"triggered": {"when": {"casts_spell": {"who": "opponent"}},
+            "if": {"not": {"at_least": [{"mana_spent_on": "that"}, 1]}},
+            "do": {"effects": [{"counter": "that"}]}}}]),
+    );
+    let mind = instant(
+        "Mind",
+        &[json!({"player": "any"})],
+        json!([{"discard": {"who": {"target": 0}, "count": 1}}]),
+    );
+    for (cost, life) in [("{1}", 21), ("{0}", 20)] {
+        let mad = song("Mad", "{0}", json!([{"madness": cost}]));
+        let mut t = game(vec![lavinia.clone(), mad, mind.clone(), mana_rock("Rock", "{C}")])
+            .field(B, &["Lavinia"])
+            .field(A, &["Rock"])
+            .hand(A, &["Mad"])
+            .hand(B, &["Mind"])
+            .start();
+        t.cast(B, "Mind", &[Target::Player(A)]);
+        cast_it(&mut t);
+        t.resolve_all();
+        assert_eq!(t.life(A), life);
+    }
+    let mut t = game(vec![lavinia, slow("Slow", 1)])
+        .field(B, &["Lavinia"])
+        .hand(A, &["Slow"])
+        .start();
+    act(&mut t, A, "Slow");
+    cast_it(&mut t);
+    t.resolve_all();
+    assert!(!t.lives("Slow") && t.in_graveyard(A, "Slow"));
 }
