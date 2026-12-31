@@ -105,12 +105,6 @@ def s_life(m, c, p):
     return [{"change_life_gain": amount(m)}]
 
 
-@rule(r"(players|your opponents|you) can't gain life")
-def s_no_life(m, c, p):
-    who = {"players": "any", "your opponents": "opponent", "you": "you"}[m[1].lower()]
-    return [{"change_life_gain": {"who": who, "times": 0}}]
-
-
 @rule(r"if one or more (?:(\+1/\+1|-1/-1) )?counters would be put on (?:an? (?=.)|(?=another ))(.+?), " + AMOUNT.replace("those tokens", "those counters") +
       r"(?: of)?(?: those| of those kinds of)?(?: (?:\+1/\+1|-1/-1))? counters are put on (?:it|that \w+) instead")
 def s_counters(m, c, p):

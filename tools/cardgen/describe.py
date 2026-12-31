@@ -44,7 +44,8 @@ def noun(f, one=False):
             return
         if isinstance(f, str):
             {"this": lambda: main.append("this"), "host": lambda: main.append("attached permanent"),
-             "token": lambda: main.append("token"), "has_counters": lambda: post.append("with counters")}.get(f, lambda: pre.append(f))()
+             "token": lambda: main.append("token"), "has_counters": lambda: post.append("with counters"),
+             "exiled_with_this": lambda: post.append("exiled with this")}.get(f, lambda: pre.append(f))()
             return
         if f == OUTLAW:
             main.append("outlaw")
@@ -109,7 +110,7 @@ def noun(f, one=False):
 
 # Effects that hold a selector instead of fields.
 OBJECT = {"destroy", "exile", "tap", "untap", "regenerate", "counter", "return_to_hand", "shuffle_into_library", "scry", "surveil",
-          "sacrifice_objects", "new_targets", "lose_game", "extra_turn", "damage_divided"}
+          "sacrifice_objects", "new_targets", "lose_game", "extra_turn", "damage_divided", "exile_until_leaves", "skip_turn"}
 
 
 class Say:
@@ -324,6 +325,22 @@ class Say:
                 t for x, t in (("tapped", " tapped"), ("attacking", " attacking"), ("transformed", " with its back up"),
                                ("yours", " under your control")) if v.get(x)) + (
                 " with " + join([f"{val(n)} {kind} counters" for kind, n in v["counters"]], "and") if v.get("counters") else "")
+        if k == "exile_until_leaves":
+            return f"exile {s(v)} until this leaves the battlefield"
+        if k == "rules_for":
+            return player_rules(v) + self.until(v.get("until"))
+        if k == "set_life":
+            return f"the life total of {s(v.get('who', 'you'))} becomes {val(v['to'])}"
+        if k == "exchange_life":
+            return f"{s(v[0])} and {s(v[1])} exchange life totals"
+        if k == "skip_turn":
+            return f"{s(v)} skip{'s' * (v != 'you')} the next turn"
+        if k == "skip_step":
+            return f"{s(v['who'])} skip{'s' * (v['who'] != 'you')} the next {STEP.get(v['step'], say(v['step']) + ' step')}"
+        if k == "extra_phases":
+            return "after this phase there is a new " + join([f"{x} phase" for x in v], "and then a")
+        if k == "emblem":
+            return f"{s(v.get('who', 'you'))} get{'s' * ('who' in v)} an emblem with \"{' '.join(sentence(ability(a)) for a in v['abilities'])}\""
         if k == "stays_tapped":
             return f"{s(v)} doesn't untap in its next untap step"
         if k == "exile_after":
@@ -610,6 +627,53 @@ def part(c):
     return f"{verb} {n} {noun(v['what'])}"
 
 
+STEP = {"begin_combat": "combat phase"}
+RULE = {"no_max_hand_size": "no maximum hand size", "any_number_of_lands": "may play any number of lands", "cant_play_lands": "can't play lands",
+        "cant_gain_life": "can't gain life", "cant_lose_life": "can't lose life", "survive_damage": "keep at least 1 life when dealt damage",
+        "no_loss_from_life": "don't lose for having no life left", "cant_lose": "can't lose the game", "cant_win": "can't win the game",
+        "cant_get_counters": "can't get counters", "cant_search": "can't search libraries"}
+
+
+def player_rule(r):
+    if isinstance(r, str):
+        return RULE.get(r) or say(r)
+    k, v = only(r)
+    if k == "protection":
+        return f"protection from {noun(v)}"
+    if k in ("max_hand_size", "change_hand_size"):
+        return f"maximum hand size {'' if k[0] == 'm' else 'changed by '}{PLAIN.val(v)}"
+    if k == "extra_lands":
+        return f"may play {v} more land{'s' * (v != 1)} each turn"
+    if k == "cant_cast":
+        t = f"can't cast {noun(v.get('what', 'any')).replace('anything', '')} spells".replace("  ", " ")
+        t += f" from {join([ZONE.get(z, z) for z in v['from']], 'or')}" if "from" in v else ""
+        return t + (f" beyond {v['limit']} each turn" if "limit" in v else "")
+    if k == "cast_as_sorcery":
+        return f"can cast {noun(v).replace('anything', '')} spells only when they could cast a sorcery".replace("  ", " ")
+    if k == "cant_activate":
+        t = f"can't activate abilities of {noun(v.get('what', 'any'))}" + (" in any zone" if v.get("cards") else "")
+        return t + ("" if v.get("mana") else ", except for mana")
+    if k == "spells_cant_be_countered":
+        return f"{noun(v).replace('anything', '')} spells can't be countered".strip()
+    if k == "cant_be_attacked":
+        return f"{noun(v.get('by', {'type': 'creature'}))} can't attack them" + (" or their planeswalkers" if v.get("planeswalkers") else "")
+    if k == "draw_limit":
+        return f"can't draw more than {v} cards each turn"
+    if k == "skip_step":
+        return f"skips every {STEP.get(v, say(v) + ' step')}"
+    if k == "keeps_mana":
+        return "keeps unspent mana of the types " + " ".join(v)
+    if k == "no_legend_rule":
+        return f"the legend rule is not for {noun(v)}"
+    if k == "cant_prevent_damage":
+        return "damage" + ("" if v == "any" else f" from {noun(v)}") + " can't be prevented"
+    return f"{say(k)} {say(v)}"
+
+
+def player_rules(v):
+    return f"for {PLAIN.sel(v.get('who', 'you')) if NOW is PLAIN else NOW.sel(v.get('who', 'you'))}: " + join([player_rule(r) for r in v["rules"]])
+
+
 def costs(cs):
     return ", ".join(part(c) for c in cs)
 
@@ -643,6 +707,10 @@ def ability(a):
         c = f" as long as {none.cond(v['if'])}" if "if" in v else ""
         f = v["affects"]
         return f"{noun(f)} {none.mods(v['gives'])}{c}"
+    if k == "rules_for":
+        return player_rules(v) + (f" as long as {none.cond(v['if'])}" if "if" in v else "")
+    if k == "in":
+        return f"while this is in {ZONE.get(v['zone'], 'the ' + v['zone'] + ' zone')}: {ability(v['ability'])}"
     if k == "enters_with":
         t = "enters" + (" tapped" if v.get("tapped") else "")
         for kind, n in v.get("counters", []):
@@ -699,11 +767,18 @@ SMOOTH = [(re.compile(a), b) for a, b in (
     (r"\b(\S+ [0-9A-Za-z+-]+) or less \1 or more\b", r"\1"))]
 
 
-def describe(d):
-    t = whole(d)
+def smooth(t):
     for rx, new in SMOOTH:
         t = rx.sub(new, t)
     return t
+
+
+def sentence(x):
+    return x[0].upper() + x[1:] + "."
+
+
+def describe(d):
+    return smooth(whole(d))
 
 
 def whole(d):
@@ -743,4 +818,4 @@ def face(d):
         out.append("tap: add " + join([BASIC[b] for b in basics], "or"))
     if not out:
         return "No abilities."
-    return " ".join(x[0].upper() + x[1:] + "." for x in out)
+    return " ".join(sentence(x) for x in out)

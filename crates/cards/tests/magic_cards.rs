@@ -614,3 +614,151 @@ fn a_counter_as_a_price() {
     }
     assert_eq!(t.size(ME, "Slumbering Walker"), (4, 7));
 }
+
+#[test]
+fn exiled_until_it_leaves() {
+    let mut t = table(&["Banishing Light", "Disenchant"], &[], &["Serra Angel"]);
+    t.cast("Banishing Light", &[Theirs("Serra Angel")]);
+    assert!(exiled(&t, "Serra Angel"));
+    t.cast("Disenchant", &[Mine("Banishing Light")]);
+    assert_eq!(t.count(FOE, "Serra Angel"), 1);
+
+    // Gone before the ability resolves: nothing is exiled (rule 610.3b).
+    let mut t = table(&["Banishing Light", "Disenchant"], &[], &["Serra Angel"]);
+    t.start("Banishing Light", &[]);
+    t.answers.extend([Theirs("Serra Angel")]);
+    while t.count(ME, "Banishing Light") == 0 || t.g.stack().is_empty() {
+        if t.g.decision().unwrap().kind == DecisionKind::Priority {
+            t.g.submit(&Choice::Pass).unwrap();
+        } else {
+            t.answer();
+        }
+    }
+    t.cast("Disenchant", &[Mine("Banishing Light")]);
+    assert_eq!(t.count(FOE, "Serra Angel"), 1);
+
+    // Safe Haven brings back what it exiled, after it was sacrificed for that.
+    let mut t = table(&[], &["Safe Haven", BEAR], &[]);
+    t.activate("Safe Haven", 0, &[Mine(BEAR)]);
+    assert!(exiled(&t, BEAR));
+    t.until(Step::Upkeep);
+    t.until(Step::End);
+    t.advance(Step::Upkeep, &[Yes]);
+    assert_eq!((t.count(ME, BEAR), t.count(ME, "Safe Haven")), (1, 0));
+}
+
+#[test]
+fn rules_for_players() {
+    // "You can't lose the game and your opponents can't win the game."
+    let mut t = table(
+        &["Lava Axe", "Lava Axe", "Lava Axe", "Lava Axe", "Murder"],
+        &["Platinum Angel"],
+        &[],
+    );
+    for _ in 0..4 {
+        t.cast("Lava Axe", &[Player(ME)]);
+    }
+    assert_eq!((t.life(), t.g.result().is_some()), ((0, 20), false));
+    t.cast("Murder", &[Mine("Platinum Angel")]);
+    assert!(t.g.result().is_some());
+
+    // "Damage that would reduce your life total to less than 1 reduces it to 1 instead."
+    let mut t = table(&["Lava Axe"; 4], &["Fortune Thief"], &[]);
+    for _ in 0..4 {
+        t.cast("Lava Axe", &[Player(ME)]);
+    }
+    assert_eq!(t.life(), (1, 20));
+
+    // One spell each turn, and a land more.
+    let mut t = table(
+        &["Rule of Law", BEAR, "Forest", "Forest", "Forest"],
+        &["Exploration"],
+        &[],
+    );
+    t.cast("Rule of Law", &[]);
+    assert!(!t.castable(BEAR));
+    let lands = t.count(ME, "Forest");
+    for _ in 0..2 {
+        let d = t.g.decision().unwrap();
+        let land = d
+            .options
+            .iter()
+            .find(|c| matches!(c, Choice::PlayLand(_)))
+            .unwrap()
+            .clone();
+        t.g.submit(&land).unwrap();
+    }
+    assert_eq!(t.count(ME, "Forest"), lands + 2);
+    let d = t.g.decision().unwrap();
+    assert!(!d.options.iter().any(|c| matches!(c, Choice::PlayLand(_))));
+
+    // Silence, and spells that can't be countered.
+    let mut t = table(&["Silence", BEAR, "Counterspell"], &["Gaea's Herald"], &[]);
+    t.cast("Silence", &[]);
+    t.start(BEAR, &[]);
+    t.cast("Counterspell", &[Mine(BEAR)]);
+    assert_eq!(t.count(ME, BEAR), 1);
+}
+
+#[test]
+fn emblems_and_life_totals() {
+    // "+2: Each opponent gets an emblem with 'At the beginning of your upkeep, this emblem deals 1 damage to you.'"
+    let mut t = table(&["Chandra, Awakened Inferno", "Mirror Universe"], &[], &[]);
+    t.cast("Chandra, Awakened Inferno", &[]);
+    t.activate("Chandra, Awakened Inferno", 1, &[]);
+    next_turn(&mut t, Step::PrecombatMain);
+    assert_eq!(t.life(), (20, 19));
+    t.activate("Chandra, Awakened Inferno", 1, &[]);
+    t.cast("Mirror Universe", &[]);
+    next_turn(&mut t, Step::Upkeep);
+    assert_eq!(t.life(), (20, 17));
+    t.activate("Mirror Universe", 0, &[Player(FOE)]);
+    assert_eq!(t.life(), (17, 20));
+}
+
+#[test]
+fn hand_sizes_and_skipped_steps() {
+    // Seven cards less for the opponent, who drew one: it is discarded.
+    let mut t = table(&["Jin-Gitaxias, Core Augur"], &["Reliquary Tower"], &[]);
+    t.cast("Jin-Gitaxias, Core Augur", &[]);
+    t.until(Step::Upkeep);
+    assert_eq!((t.hand(ME), t.hand(FOE)), (7, 0));
+    t.until(Step::End);
+    assert_eq!(t.hand(FOE), 1);
+    t.until(Step::Upkeep);
+    assert_eq!(t.hand(FOE), 0);
+
+    // "Draw four cards. You skip your next turn."
+    let mut t = table(&["Meditate"], &[], &[]);
+    t.cast("Meditate", &[]);
+    assert_eq!(t.hand(ME), 4);
+    for _ in 0..2 {
+        t.until(Step::Upkeep);
+        assert_eq!(t.g.active_player(), FOE);
+        t.until(Step::End);
+    }
+    t.until(Step::Upkeep);
+    assert_eq!(t.g.active_player(), ME);
+}
+
+#[test]
+fn another_combat() {
+    // Untapped and attacking again.
+    let mut t = table(&["Relentless Assault"], &["Serra Angel", BEAR], &[]);
+    t.attack(&[BEAR]);
+    t.until(Step::PostcombatMain);
+    assert_eq!(t.life(), (20, 18));
+    t.cast("Relentless Assault", &[]);
+    t.attack(&[BEAR, "Serra Angel"]);
+    t.until(Step::PostcombatMain);
+    assert_eq!(t.life(), (20, 12));
+}
+
+#[test]
+fn abilities_in_the_graveyard() {
+    let t = table_with(db(), &[], &[BEAR], &[BEAR], &["Anger"]);
+    assert!(t.has(ME, BEAR, Keyword::Haste) && !t.has(FOE, BEAR, Keyword::Haste));
+    let mut t = table_with(db(), &["Rest in Peace"], &[BEAR], &[], &["Anger"]);
+    t.cast("Rest in Peace", &[]);
+    assert!(!t.has(ME, BEAR, Keyword::Haste));
+}
