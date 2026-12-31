@@ -5,6 +5,7 @@
 //! ...) number the scenarios.
 
 mod actions;
+mod actions_more;
 mod arrivals;
 mod bans;
 mod becoming;
@@ -40,6 +41,7 @@ mod picking;
 mod players;
 mod pools;
 mod prices;
+mod repeats;
 mod requirements;
 mod sagas;
 mod searching;
@@ -49,6 +51,7 @@ mod solver;
 mod state_based;
 mod stories;
 mod table;
+mod targets_more;
 mod titles;
 mod together;
 mod triggers;
