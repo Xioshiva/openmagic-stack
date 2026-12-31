@@ -28,6 +28,9 @@ Some files mix two or more rules on purpose:
 - `secrets.rs`: face-down cards with copies, layers, combat, commanders and other zones
 - `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
 
+Scenarios with real cards are in `../../../cards/tests/rules/`, and random Commander games with
+them in `../../../cards/tests/magic_commander.rs`.
+
 Scenarios R4 and R5 (two effects that change damage) are in `../effects.rs`. Random games with
 everything mixed are in `../engine.rs` and `../commander.rs`. What the engine cannot express
 yet is listed in `docs/RULES_COVERAGE.md`.

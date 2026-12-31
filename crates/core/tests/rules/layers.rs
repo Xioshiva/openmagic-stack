@@ -536,3 +536,73 @@ fn losing_the_ability_that_defines_power() {
     t.cast_and_resolve(A, "Hush", &[t.target("Horde")]);
     assert!(t.in_graveyard(A, "Horde"));
 }
+
+/// Rule 611.3a: what a static ability asks for counts at every moment, also
+/// when only the order of a library changes.
+#[test]
+#[ignore = "engine: does not look again after scrying or shuffling"]
+fn a_bonus_that_depends_on_the_top_card() {
+    let seer = with(
+        creature("Seer", 1, 1),
+        json!({"abilities": [{"static": {"affects": "this", "gives": [{"add_pt": [3, 3]}],
+            "if": {"matches": [{"top_cards": {}}, {"type": "creature"}]}}}]}),
+    );
+    let scry = instant("Scry", &[], json!([{"scry": 2}]));
+    let search = |what: &str, to: &str| json!([{"search": {"what": {"type": what}, "to": to}}]);
+    let cards = vec![
+        seer,
+        scry,
+        instant("Tutor", &[], search("creature", "library")),
+        instant("Fetch", &[], search("planeswalker", "hand")),
+        creature("Bear", 2, 2),
+    ];
+    let start = |spell: &str| {
+        let t = game(cards.clone())
+            .library_size(A, 0)
+            .field(A, &["Seer"])
+            .hand(A, &[spell; 6])
+            .on_top(A, &["Bear", "Pebble", "Bear", "Bear", "Pebble"])
+            .start();
+        assert_eq!(t.pt("Seer"), (4, 4));
+        t
+    };
+    let right = |t: &Table| {
+        let top = *t.game.player(A).library.last().unwrap();
+        assert_eq!(t.pt("Seer").0, if t.game.name(top) == "Bear" { 4 } else { 1 });
+    };
+
+    // The Bear goes to the bottom.
+    let mut t = start("Scry");
+    t.cast(A, "Scry", &[]);
+    t.resolve();
+    let bear = t.options().iter().find(|c| t.game.describe(c).contains("Bear"));
+    t.submit(bear.unwrap().clone());
+    t.submit(Choice::Done);
+    assert_eq!(t.pt("Seer"), (1, 1));
+
+    // The two cards change places.
+    let mut t = start("Scry");
+    t.cast(A, "Scry", &[]);
+    t.resolve();
+    t.submit(Choice::Done);
+    for name in ["Bear", "Pebble"] {
+        let next = t.options().iter().find(|c| t.game.describe(c).contains(name));
+        if let Some(c) = next.cloned() {
+            t.submit(c);
+        }
+    }
+    right(&t);
+
+    // One puts a creature on top, the other finds nothing and only shuffles.
+    for spell in ["Tutor", "Fetch"] {
+        let mut t = start(spell);
+        for _ in 0..6 {
+            t.cast(A, spell, &[]);
+            t.resolve();
+            if t.asked() != "priority" {
+                t.submit(t.options()[0].clone());
+            }
+            right(&t);
+        }
+    }
+}

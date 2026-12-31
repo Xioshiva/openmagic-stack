@@ -618,3 +618,70 @@ fn manifest_dread_with_few_cards() {
         assert_eq!(t.game.player(A).library.len(), 0);
     }
 }
+
+/// Rules 401.5, 602.2a: a top card that is played revealed, and a card in hand
+/// whose ability is being activated, are no secrets. A guess about what others
+/// have, for bots that try things out, keeps both.
+#[test]
+#[ignore = "engine: shuffles both away"]
+fn guesses_keep_what_everybody_sees() {
+    let show = card(
+        "Show",
+        json!({"types": ["enchantment"], "abilities": [{"see_top_card": {"everyone": true}}]}),
+    );
+    let trick = with(
+        creature("Trick", 1, 1),
+        json!({"cost": "{8}", "abilities": [{"activated": {
+            "cost": ["discard_this"], "from": "hand",
+            "do": {"targets": [{"what": "any_target"}], "effects": [{"damage": {"amount": 1, "to": {"target": 0}}}]}
+        }}]}),
+    );
+    let same = |t: &Table| (0..20).all(|seed| t.game.guess_hidden(B, seed).view(B) == t.game.view(B));
+    let mut t = game(vec![show, trick, creature("Top", 2, 2)])
+        .field(A, &["Show"])
+        .hand(A, &["Trick", "Pebble", "Pebble"])
+        .on_top(A, &["Top"])
+        .start();
+    assert_eq!(t.game.view(B).looking_at[0].now.name, "Top");
+    assert!(same(&t), "the top card");
+    let card = t
+        .options()
+        .iter()
+        .find(|c| matches!(c, Choice::Activate { .. }))
+        .unwrap();
+    t.submit(card.clone());
+    assert_eq!(t.asked(), "choose_target");
+    assert_eq!(t.game.view(B).announcing.unwrap().name, "Trick");
+    assert!(same(&t), "the card that is used");
+}
+
+/// Rules 708.5, 903.3: nobody else learns that a card from the library which
+/// was put onto the battlefield face down is somebody's commander.
+#[test]
+#[ignore = "engine: tells everybody"]
+fn a_manifested_commander_is_a_secret() {
+    let hide = instant(
+        "Hide",
+        &[a_creature()],
+        json!([{"shuffle_into_library": {"target": 0}}]),
+    );
+    let mut t = game(vec![legend("Boss", 3, 3), hide, show()])
+        .library_size(A, 0)
+        .commanders(A, &["Boss"])
+        .hand(A, &["Hide", "Show"])
+        .start();
+    t.cast_commander(A, "Boss");
+    t.resolve_all();
+    t.cast(A, "Hide", &[t.target("Boss")]);
+    t.resolve();
+    t.no();
+    t.cast_and_resolve(A, "Show", &[]);
+    let id = only_hidden(&t);
+    let seen = |p: PlayerId| {
+        let v = t.game.view(p);
+        let object = v.battlefield.iter().find(|o| o.id == id).unwrap().commander;
+        (v.players[0].commanders[0].object, object)
+    };
+    assert_eq!(seen(A), (Some(id), true));
+    assert_eq!(seen(B), (None, false));
+}

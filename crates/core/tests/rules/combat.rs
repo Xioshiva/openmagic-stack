@@ -499,3 +499,33 @@ fn ten_poison_counters_lose() {
     t.cast_and_resolve(A, "Venom", &[]);
     assert_eq!(t.game.result(), Some(GameResult::Won(A)));
 }
+
+/// Rules 508.1k, 508.1m, 509.1g and 509.1i: chosen creatures are attacking or
+/// blocking first, with everything that this gives them, and then abilities
+/// trigger. What asks for the power sees the higher one.
+#[test]
+#[ignore = "engine: triggers for blocking see the power from before"]
+fn bonuses_for_fighting_come_before_triggers() {
+    let strong = |what: &str| watcher(what, json!({what: {"power_at_least": 3}}));
+    let bonus = |name: &str, who: &str| {
+        let gives = json!({"static": {"affects": {"all": [{"type": "creature"}, who]}, "gives": [{"add_pt": [2, 0]}]}});
+        card(name, json!({"types": ["enchantment"], "abilities": [gives]}))
+    };
+    let mut t = game(vec![
+        creature("Knight", 1, 1),
+        creature("Guard", 1, 1),
+        strong("attacks"),
+        strong("blocks"),
+        bonus("Horn", "attacking"),
+        bonus("Tower", "blocking"),
+    ])
+    .field(A, &["Knight", "attacks", "Horn"])
+    .field(B, &["Guard", "blocks", "Tower"])
+    .start();
+    t.attack(&["Knight"]);
+    t.resolve_all();
+    assert_eq!((t.pt("Knight"), t.life(A)), ((3, 1), 21));
+    t.block(&[("Guard", "Knight")]);
+    t.resolve_all();
+    assert_eq!((t.pt("Guard"), t.life(B)), ((3, 1), 21));
+}

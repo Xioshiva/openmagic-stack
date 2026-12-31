@@ -1,0 +1,9 @@
+//! Rules scenarios with real cards, on the same table as the ones in
+//! `crates/core/tests/rules`. Each test names the rule it checks.
+#![cfg(feature = "magic")]
+
+mod commander;
+mod real;
+#[allow(dead_code)]
+#[path = "../../../core/tests/rules/table.rs"]
+mod table;
