@@ -52,7 +52,8 @@ pub(crate) fn can_lead_together(a: &CardDef, b: &CardDef) -> bool {
             && (keyword(a, "choose_a_background").is_some() && background
                 || keyword(a, "doctors_companion").is_some() && doctor)
     };
-    names(a, b) && names(b, a) || helps(a, b) || helps(b, a)
+    let both_lead = can_lead(a) && can_lead(b);
+    both_lead && names(a, b) && names(b, a) || helps(a, b) || helps(b, a)
 }
 
 /// How many copies a deck may have, if the card itself says something about it.

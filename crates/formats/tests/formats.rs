@@ -337,7 +337,6 @@ fn decks_with_two_commanders() {
 
 /// Rule 702.124j: "two legendary cards". Some pairs that name each other are not.
 #[test]
-#[ignore = "engine: two cards with \"partner with\" that are not legendary can lead a deck (702.124j)"]
 fn partners_that_are_not_legendary() {
     let mut db = CardDb::new();
     for (name, other) in [("Cub", "Den"), ("Den", "Cub")] {
