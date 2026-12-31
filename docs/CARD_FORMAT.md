@@ -367,8 +367,9 @@ Examples:
 ## Tapped, exiled, protected by counters
 
 - Counters with rules of their own: `stun`, `shield`, `finality`, and keywords such as `flying`.
-- `{"stays_tapped": SELECTOR}`: it doesn't untap during its controller's next untap step. `{"rule": "doesnt_untap"}` is
-  for every untap step, `{"rule": "may_stay_tapped"}` asks each time.
+- `{"stays_tapped": SELECTOR}`: it doesn't untap during its controller's next untap step. `{"exert": SELECTOR}`: not
+  during your next untap step, whoever controls it then. `{"rule": "doesnt_untap"}` is for every untap step,
+  `{"rule": "may_stay_tapped"}` asks each time.
 - `{"modify": {"what": SELECTOR, "gives": [{"rule": "exiled_instead_of_dying"}]}}`: "if it would die this turn, exile it
   instead". `exiled_instead_of_leaving` is for "if it would leave the battlefield". `"damaged"` selects what the latest
   damage of the same spell or ability was dealt to.
@@ -596,7 +597,8 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   win, repeat this process".
 
 - **One after the other**: `{"for_each": {"of": SELECTOR, "do": [EFFECTS]}}`. In the effects, `"that"` or `"that_player"` is
-  the one whose turn it is.
+  the one whose turn it is. Players do it in turn order. With `"in_chosen_order": true` the players who control the
+  objects choose which one is next, as for explore and connive.
 - **Digging**: `{"dig_until": {"until": FILTER, "exile": true}}` turns cards over until enough match. Then `"last"` is
   what was found, `"dug"` are all the cards and `"rest"` the others. `{"put_on_library": {"what": "dug",
   "bottom": true, "random": true}}` puts them back, without `random` in the order that their owner likes, and

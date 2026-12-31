@@ -488,6 +488,8 @@ class Say:
             return "after this phase there is a new " + join([f"{x} phase" for x in v], "and then a")
         if k == "emblem":
             return f"{s(v.get('who', 'you'))} get{'s' * ('who' in v)} an emblem with \"{' '.join(sentence(ability(a)) for a in v['abilities'])}\""
+        if k == "exert":
+            return f"{s(v)} doesn't untap in your next untap step"
         if k == "stays_tapped":
             return f"{s(v)} doesn't untap in its next untap step"
         if k == "exile_after":

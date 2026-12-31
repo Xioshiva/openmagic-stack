@@ -490,7 +490,7 @@ impl Game {
                     let on = if on.is_some() { picked } else { vec![source] };
                     on.into_iter().for_each(|id| self.add_counters(id, kind, n, p));
                 }
-                Cost::ExertThis => self.exert(source),
+                Cost::ExertThis => self.exert(source, p),
                 Cost::Named(word) => self.emit(Event::PlayerDid {
                     player: p,
                     word: word.clone(),

@@ -190,11 +190,21 @@ pub(crate) enum PickThen {
         aura: ObjectId,
     },
     RingBearer,
+    /// The pick is the next one of these.
+    Next(Box<OneByOne>),
     /// This enters as a copy of the pick, if there is one.
     EnterAsCopy {
         object: ObjectId,
         except: Vec<Modification>,
     },
+}
+
+/// Objects for which these effects still have to happen, one after the other.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct OneByOne {
+    ids: Vec<ObjectId>,
+    pub ctx: EffectCtx,
+    effects: Vec<Effect>,
 }
 
 /// Picking cards or permanents one at a time.
@@ -210,6 +220,14 @@ pub(crate) struct Pick {
 }
 
 impl Pick {
+    /// What goes on without the player who picks.
+    pub fn rest(&self) -> Option<Task> {
+        match &self.then {
+            PickThen::Next(all) => Some(Task::OneByOne(all.clone())),
+            _ => None,
+        }
+    }
+
     pub fn new(player: PlayerId, kind: DecisionKind, from: Vec<ObjectId>, min: u32, max: u32, then: PickThen) -> Self {
         Pick {
             player,
@@ -798,6 +816,11 @@ impl Game {
             Effect::StaysTapped(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
                     self.objects.get_mut(&id).unwrap().stays_tapped = true;
+                }
+            }
+            Effect::Exert(s) => {
+                for id in self.on_battlefield(&s, &ctx) {
+                    self.exert(id, ctx.controller);
                 }
             }
             Effect::ExileAfter(s) => {
@@ -1414,7 +1437,12 @@ impl Game {
             Effect::Does {
                 what, who: None, word, ..
             } => {
-                for object in self.with_counters(&what, &ctx) {
+                // What is gone did it all the same (rules 701.44b, 701.50f).
+                let mut ids = self.look().objects(&what, &ctx);
+                ids.retain(|id| !self.objects.contains_key(id) && self.lki.contains_key(id));
+                let moved = self.with_counters(&what, &ctx);
+                ids.retain(|id| self.lki[id].became.is_none_or(|new| !moved.contains(&new)));
+                for object in moved.into_iter().chain(ids) {
                     let word = word.clone();
                     self.emit(Event::Did { object, word });
                 }
@@ -1441,8 +1469,22 @@ impl Game {
                 let a = a.settled(|v| look.value(v, &ctx), |s| look.select(s, &ctx));
                 self.insert_effects(a.effects().to_vec());
             }
-            Effect::ForEach { of, effects } => {
-                for t in self.look().select(&of, &ctx).into_iter().rev() {
+            Effect::ForEach {
+                of,
+                in_chosen_order: true,
+                effects,
+            } => {
+                let ids = self.look().objects(&of, &ctx);
+                self.do_next(Box::new(OneByOne { ids, ctx, effects }));
+            }
+            Effect::ForEach { of, effects, .. } => {
+                let mut all = self.look().select(&of, &ctx);
+                let order = self.apnap();
+                all.sort_by_key(|t| match t {
+                    Target::Player(p) => order.iter().position(|q| q == p).map_or(order.len(), |i| i + 1),
+                    Target::Object(_) => 0,
+                });
+                for t in all.into_iter().rev() {
                     let mut ctx = ctx.clone();
                     match t {
                         Target::Object(id) => ctx.that = Some(id),
@@ -1989,6 +2031,30 @@ impl Game {
         self.add_mana(ctx.controller, ctx.source, mana.times(times), snow, rule);
     }
 
+    /// The first player in turn order who controls some of these chooses one
+    /// of them, for which the effects happen (rules 701.44d, 701.50c).
+    pub(crate) fn do_next(&mut self, all: Box<OneByOne>) {
+        let look = self.look();
+        let whose = |p: PlayerId| -> Vec<ObjectId> {
+            let ids = all.ids.iter().copied();
+            ids.filter(|id| look.controller(*id) == Some(p)).collect()
+        };
+        let Some((p, ids)) = self
+            .apnap()
+            .into_iter()
+            .map(|p| (p, whose(p)))
+            .find(|x| !x.1.is_empty())
+        else {
+            return;
+        };
+        let kind = DecisionKind::WhichNext {
+            source: all.ctx.source,
+            effects: all.effects.clone(),
+        };
+        let then = PickThen::Next(all);
+        self.agenda.push(Task::Pick(Pick::new(p, kind, ids, 1, 1, then)));
+    }
+
     pub(crate) fn pick(&mut self, mut p: Pick, answer: Option<Choice>) {
         let mut done = false;
         match answer {
@@ -2115,6 +2181,17 @@ impl Game {
             PickThen::RingBearer => {
                 self.set_last(picked.iter().map(|id| Target::Object(*id)).collect());
                 self.tempted(p.player, picked.first().copied());
+            }
+            PickThen::Next(mut all) => {
+                let Some(next) = picked.first().copied() else { return };
+                all.ids.retain(|id| *id != next);
+                let ctx = EffectCtx {
+                    that: Some(next),
+                    ..all.ctx.clone()
+                };
+                let queue = all.effects.clone().into();
+                self.agenda.push(Task::OneByOne(all));
+                self.agenda.push(Task::Effects { ctx, queue });
             }
             PickThen::EnterAsCopy { object, except } => {
                 let copies = picked.first().and_then(|id| self.copy_of(*id, except, false));

@@ -2243,6 +2243,8 @@ pub enum Effect {
     Untap(Sel),
     /// It doesn't untap during its controller's next untap step.
     StaysTapped(Sel),
+    /// These permanents don't untap in your next untap step (rule 701.43).
+    Exert(Sel),
     Draw {
         #[serde(default = "sel_you")]
         who: Sel,
@@ -2670,9 +2672,13 @@ pub enum Effect {
     /// Their owners discard these cards.
     DiscardCards(Sel),
     /// The effects happen for one of these after the other. In them, it is
-    /// `that` or `that_player`.
+    /// `that` or `that_player`. Players do it in turn order.
     ForEach {
         of: Sel,
+        /// The players who control these objects choose which one is next, the
+        /// active player first (rules 701.44d, 701.50c).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        in_chosen_order: bool,
         #[serde(rename = "do")]
         effects: Vec<Effect>,
     },

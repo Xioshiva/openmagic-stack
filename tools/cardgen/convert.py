@@ -348,10 +348,11 @@ class Converter:
             rest, more = rest[:q.start()] + ".", {"once_per_turn": True}
         q = re.search(r"\.? do this only once each turn\.$", rest, re.I)
         if q:
-            # Doing it leaves a mark, and with that mark it does not trigger (rule 603.2h).
+            # Doing it leaves a mark, and with that mark it does not trigger for the
+            # player who did it (rule 603.2h).
             self.marks += 1
             mark = f"{DONE} {self.marks}" if self.marks > 1 else DONE
-            rest, more = rest[:q.start()] + ".", {"if": {"not": at_least({"happened": {"does": {"what": "this", "word": mark}}}, 1)}}
+            rest, more = rest[:q.start()] + ".", {"if": {"not": at_least({"happened": {"does": {"who": "you", "what": "this", "word": mark}}}, 1)}}
         if re.search(r"this ability triggers|do this only once", rest, re.I):
             raise Unsupported("trigger limit: " + t)
         # The event ends at some comma; take the shortest that is understood.
@@ -378,7 +379,7 @@ class Converter:
         for e in effects:
             for name, inside in (("may", "do"), ("pay", "then")):
                 if isinstance(e, dict) and name in e:
-                    e[name].setdefault(inside, []).insert(0, {"does": {"word": mark}})
+                    e[name].setdefault(inside, []).insert(0, {"does": {"who": "you", "word": mark}})
                     return
         raise Unsupported("trigger limit: " + whole)
 

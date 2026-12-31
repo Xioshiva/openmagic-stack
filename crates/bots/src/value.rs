@@ -884,7 +884,7 @@ impl<'a> Eval<'a> {
                     .map(|c| self.sign(c.now.controller) * 0.2 * self.permanent(c))
                     .sum()
             }
-            Effect::StaysTapped(s) => {
+            Effect::StaysTapped(s) | Effect::Exert(s) => {
                 let cards = self.cards(s);
                 cards
                     .iter()
@@ -973,7 +973,7 @@ impl<'a> Eval<'a> {
             Effect::Action(a) => self.effects(a.effects()),
             Effect::Repeat { times, effects } => count(times) * self.effects(effects),
             Effect::Again => 0.0,
-            Effect::ForEach { of, effects } => self.select(of).len() as f32 * self.effects(effects),
+            Effect::ForEach { of, effects, .. } => self.select(of).len() as f32 * self.effects(effects),
             Effect::PutCounters { on, kind, count: n } => {
                 let each = counter_worth(kind);
                 let cards = self.cards(on);

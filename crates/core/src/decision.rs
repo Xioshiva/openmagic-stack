@@ -78,6 +78,11 @@ pub enum DecisionKind {
         /// here, and `rest` is what is left.
         then: Vec<Effect>,
     },
+    /// Which of these permanents of yours does this next, such as explore.
+    WhichNext {
+        source: ObjectId,
+        effects: Vec<Effect>,
+    },
     /// Which of the two piles is chosen. Options are "the first pile" and "the
     /// second pile"; the other one is `rest` in `then`.
     ChoosePile {

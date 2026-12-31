@@ -16,7 +16,7 @@ use crate::counting::Taking;
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
-use crate::effects::{EffectCtx, Pick, PickThen, Shield};
+use crate::effects::{EffectCtx, OneByOne, Pick, PickThen, Shield};
 use crate::entering::{Arrival, Entering, Then};
 use crate::event::*;
 use crate::face_down::FaceDown;
@@ -142,6 +142,9 @@ pub struct Object {
     /// It doesn't untap during its controller's next untap step.
     #[serde(default)]
     pub(crate) stays_tapped: bool,
+    /// The players who exerted this since their last untap step.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) exerted_by: Vec<PlayerId>,
     pub counters: BTreeMap<String, u32>,
     /// When counters of each kind were last put on it.
     pub(crate) counter_times: BTreeMap<String, u64>,
@@ -271,6 +274,7 @@ pub(crate) enum Task {
         rule: Option<Arc<ManaRule>>,
     },
     Pick(Pick),
+    OneByOne(Box<OneByOne>),
     Choosing(Choosing),
     Rolled(Rolled),
     Select(Selecting),
@@ -1053,6 +1057,7 @@ impl Game {
                 rule,
             } => self.choose_mana(ctx, options, times, rule, answer),
             Task::Pick(p) => self.pick(p, answer),
+            Task::OneByOne(all) => self.do_next(all),
             Task::Choosing(c) => self.go_on_choosing(c, answer),
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Select(s) => self.select_some(s, answer),
@@ -1688,6 +1693,7 @@ impl Game {
                 deathtouched: false,
                 regeneration: 0,
                 stays_tapped: false,
+                exerted_by: vec![],
                 counters: BTreeMap::new(),
                 counter_times: BTreeMap::new(),
                 attached_to: None,
@@ -2020,8 +2026,15 @@ impl Game {
     /// The permanents that untap in the untap step of `p`.
     fn permanents_to_untap(&mut self, p: PlayerId) -> Vec<ObjectId> {
         let mut out = vec![];
+        let mut exerted = vec![];
+        for (id, o) in &mut self.objects {
+            if o.exerted_by.contains(&p) {
+                o.exerted_by.retain(|q| *q != p);
+                exerted.push(*id);
+            }
+        }
         for id in self.controlled_by(p).collect::<Vec<_>>() {
-            let held = std::mem::take(&mut self.objects.get_mut(&id).unwrap().stays_tapped);
+            let held = std::mem::take(&mut self.objects.get_mut(&id).unwrap().stays_tapped) || exerted.contains(&id);
             if self.objects[&id].tapped && !held && !self.cache[&id].restricted(Restriction::DoesntUntap) {
                 out.push(id);
             }
