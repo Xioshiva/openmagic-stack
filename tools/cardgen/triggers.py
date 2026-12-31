@@ -51,6 +51,8 @@ LIMITS = [
     (r"(.+?) during your turn", lambda m: {"while": "your_turn"}),
     (r"(.+?) during (?:an opponent's|another player's|each opponent's) turn", lambda m: {"while": {"not": "your_turn"}}),
     (r"(.+?) during your main phase", lambda m: {"while": condition("it's your main phase", Ctx(None))}),
+    (r"(.+?) while saddled", lambda m: {"while": {"matches": ["this", {"marked": "saddled"}]}}),
+    (r"(.+?) while (?:~|this card) is in your graveyard", lambda m: {"from": "graveyard"}),
     (r"(.+?) while (.+)", lambda m: {"while": condition(m[2], Ctx(None, it="this"))}),
 ]
 

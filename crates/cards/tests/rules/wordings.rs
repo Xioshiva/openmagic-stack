@@ -20,7 +20,6 @@ fn put_on(t: &mut Table, what: &str, creature: &str) {
 
 /// "Put a +1/+1 counter on equipped creature if it's green": the creature.
 #[test]
-#[ignore = "card: asks for the colour of the Ring"]
 fn ring_of_kalonia() {
     let mut t = duel((&["Ring of Kalonia", "Grizzly Bears", "Hill Giant"], &[]), (&[], &[]));
     t.to(Step::PrecombatMain);
@@ -35,7 +34,6 @@ fn ring_of_kalonia() {
 /// "Each untapped creature you control gets +0/+2 as long as it's not attacking":
 /// each for itself, whatever Arcades does.
 #[test]
-#[ignore = "card: asks whether Arcades is attacking"]
 fn arcades_sabboth() {
     let mut t = duel((&["Arcades Sabboth", "Serra Angel", "Grizzly Bears"], &[]), (&[], &[]));
     t.go_to_attackers();
@@ -47,7 +45,6 @@ fn arcades_sabboth() {
 
 /// "Each land gets +2/+2 as long as it's a creature."
 #[test]
-#[ignore = "card: asks whether the enchantment is a creature"]
 fn earth_surge() {
     let mut t = duel((&["Earth Surge", "Faerie Conclave"], &[]), (&[], &[]));
     t.to(Step::PrecombatMain);
@@ -61,7 +58,6 @@ fn earth_surge() {
 /// "Enchanted creature has first strike as long as it's blocking and you control
 /// a snow land": the creature blocks, not the Aura.
 #[test]
-#[ignore = "card: asks whether the Aura is blocking"]
 fn snow_devil() {
     let mut t = duel(
         (&["Grizzly Bears", "Snow-Covered Forest"], &["Snow Devil"]),
@@ -79,7 +75,6 @@ fn snow_devil() {
 
 /// "Enchanted creature has shroud as long as it's untapped."
 #[test]
-#[ignore = "card: asks whether the Aura is untapped"]
 fn spectral_cloak() {
     let mut t = duel((&["Grizzly Bears"], &["Spectral Cloak"]), (&[], &[]));
     let bears = t.target("Grizzly Bears");
@@ -91,7 +86,6 @@ fn spectral_cloak() {
 
 /// "Equipped creature can't be blocked as long as its power is 3 or less."
 #[test]
-#[ignore = "card: asks for the power of the Equipment"]
 fn thieves_tools() {
     for (creature, blocked) in [("Hill Giant", false), ("Serra Angel", true)] {
         let mut t = duel(
@@ -108,7 +102,6 @@ fn thieves_tools() {
 
 /// "Enchanted creature deals 1 damage to its owner": the owner of the creature.
 #[test]
-#[ignore = "card: the owner of the Aura is dealt the damage"]
 fn enslave() {
     let mut t = duel((&[], &["Enslave"]), (&["Grizzly Bears"], &[]));
     let bears = t.target("Grizzly Bears");
@@ -120,7 +113,6 @@ fn enslave() {
 
 /// A card that calls itself by a part of its name, which is also a creature type.
 #[test]
-#[ignore = "card: every Wraith can't be blocked, and this Human can"]
 fn wraith_vicious_vigilante() {
     let mut t = duel(
         (&["Wraith, Vicious Vigilante", "Ringwraiths"], &[]),
@@ -135,7 +127,6 @@ fn wraith_vicious_vigilante() {
 /// "Destroy all creatures. They can't be regenerated": the ones that enter later
 /// can (rules 611.2c, 701.19c).
 #[test]
-#[ignore = "card: no creature can be regenerated for the rest of the turn"]
 fn wrath_of_god() {
     for wrath in ["Wrath of God", "Damnation"] {
         let hand = [wrath, "Drudge Skeletons", "Murder"];
@@ -156,7 +147,6 @@ fn wrath_of_god() {
 /// "Goad all creatures your opponents control. Until your next turn, those
 /// creatures can't block": not the ones that come later (rule 611.2c).
 #[test]
-#[ignore = "card: creatures that enter later can't block"]
 fn taunt_from_the_rampart() {
     let mut t = duel(
         (&["Grizzly Bears"], &["Taunt from the Rampart"]),
@@ -177,7 +167,6 @@ fn taunt_from_the_rampart() {
 /// "Gain control of all artifacts your opponents control until end of turn. Untap
 /// them. They gain haste": no opponent controls them by then.
 #[test]
-#[ignore = "card: nothing untaps and nothing gains haste"]
 fn broadcast_takeover() {
     let mut t = duel((&[], &["Broadcast Takeover"]), (&["Memnite"], &[]));
     t.go_to_turn(2, Step::PrecombatMain);
@@ -192,7 +181,6 @@ fn broadcast_takeover() {
 /// "Gain control of all creatures with power 3 or less. Untap those creatures.
 /// They gain haste": also when your Glorious Anthem makes them 4/4.
 #[test]
-#[ignore = "card: asks for the power again after the creatures changed sides"]
 fn mob_rule() {
     let mut t = duel((&["Glorious Anthem"], &["Mob Rule"]), (&["Hill Giant"], &[]));
     t.give_priority(A);
@@ -210,7 +198,6 @@ fn mob_rule() {
 /// "3 damage to each creature and each player instead": the creatures are not
 /// dealt the other damage as well.
 #[test]
-#[ignore = "card: the creatures are dealt both amounts"]
 fn sulfurous_blast() {
     let mut t = duel((&["Serra Angel"], &["Sulfurous Blast"]), (&["Hill Giant"], &[]));
     t.to(Step::PrecombatMain);
@@ -231,7 +218,6 @@ fn sulfurous_blast() {
 
 /// The same with kicker: "it deals 4 damage to each creature without flying".
 #[test]
-#[ignore = "card: the creatures are dealt both amounts"]
 fn breath_of_darigaaz() {
     for (spell, name) in [
         ("Breath of Darigaaz", "Earth Elemental"),
@@ -253,7 +239,6 @@ fn breath_of_darigaaz() {
 /// "You may pay {G/W}. If you do, put a +1/+1 counter on it. If it's a Unicorn, put
 /// two on it instead": also for a Unicorn only if you pay.
 #[test]
-#[ignore = "card: a Unicorn gets them without paying"]
 fn emiel_the_blessed() {
     for (name, count) in [("Grizzly Bears", 1), ("Pearled Unicorn", 2)] {
         for pays in [false, true] {
@@ -271,7 +256,6 @@ fn emiel_the_blessed() {
 /// "If that land is a Swamp, those creatures get +2/+0 instead": the land that
 /// entered.
 #[test]
-#[ignore = "card: asks whether the creatures are Swamps"]
 fn guul_draz_overseer() {
     for (land, power) in [("Swamp", 4), ("Forest", 3)] {
         let mut t = duel((&["Guul Draz Overseer", "Grizzly Bears"], &[land]), (&[], &[]));
@@ -287,7 +271,6 @@ fn guul_draz_overseer() {
 /// "If you didn't put a card onto the battlefield this way, create a Goblin": also
 /// when it was no land, or when you didn't want to.
 #[test]
-#[ignore = "card: never makes a Goblin, as the card that was looked at counts"]
 fn rulik_mons() {
     for (top, puts) in [("Island", false), ("Island", true), ("Murder", false)] {
         let mut t = setup((&["Rulik Mons, Warren Chief"], &[]), (&[], &["Murder"]))

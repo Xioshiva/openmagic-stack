@@ -42,6 +42,8 @@ Some files mix two or more rules on purpose:
 - `targets_more.rs`: targets that belong together, with copies, stolen creatures and hexproof
 - `results.rs`: what an effect did, for the effects after it ("destroyed this way"), and choices of several players at once
 - `each_of_them.rs`: one effect that is not the same for each player, and offers nobody can take
+- `asking.rs`: what conditions and numbers ask about: the last turn, this combat, the party, how a spell was paid for,
+  what was true as it was cast
 - `wordings.rs`: what a sentence is about and for how long, found by comparing real cards with their definitions
 - `bans.rs`: rules for players, emblems, cards held in exile and extra phases
 - `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return

@@ -38,6 +38,7 @@ it, so 35,000 cards load in about a tenth of a second.
 | `additional_costs` | A list of costs that always have to be paid |
 | `optional_costs`, `kicker` | See [Optional costs](#optional-costs) |
 | `ways`, `flashback` | See [Other ways to cast](#other-ways-to-cast) |
+| `as_cast` | Conditions that the spell remembers from the moment it was cast. See [Other times](#other-times) |
 | `layout`, `faces` | See [Cards with several faces](#cards-with-several-faces) |
 | `enchant` | For Auras: a filter |
 | `abilities` | See below |
@@ -177,7 +178,9 @@ such as those that cost mana, work too, but players have to activate them before
 
 "You may spend mana as though it were mana of any colour" is the ability `{"any_mana": {"any": "color"}}`, or `"type"`
 for any type. `on` limits it like `only` above. `may_play` has a field `any_mana` for the cards that it is about.
-The values `"mana_spent"`, `"colors_spent"` and `"snow_spent"` ask what a spell was paid with.
+The values `"mana_spent"`, `"colors_spent"` and `"snow_spent"` ask what a spell was paid with, and
+`{"spent_of": {"what": "W"}}` how much of it was of this kind: a colour, `"C"`, `"snow"`, `"treasure"` or `"creature"`. With
+`on`, it is about other spells: `{"spent_of": {"what": "creature", "on": "that"}}`. Nothing was spent on a copy.
 
 ## Cards with several faces
 
@@ -557,12 +560,27 @@ zone: "that was put there from the battlefield this turn" is `{"this_turn": {"mo
 - "a creature dealt damage by this creature this turn":
   `{"this_turn": {"deals_damage": {"source": "this", "to": "creature"}}}`
 - "for each creature that attacked this turn": `{"objects_of": {"attacks": {"type": "creature"}}}`
+- "if you created a token this turn": `{"creates": {}}`, "if a creature was dealt excess damage this turn":
+  `{"is_dealt_excess": {"what": {"type": "creature"}}}`. As triggers, `"that"` is the token, and `"that_much"` the excess damage
+
+### Other times
+
+These conditions ask the same questions about another time:
+
+- `{"last_turn": {"is": CONDITION}}`: "this turn" in it means the turn before this one, and with `"of": SELECTOR` the last
+  turn of one of these players. "If no spells were cast last turn" is
+  `{"last_turn": {"is": {"not": {"at_least": [{"happened": {"casts_spell": {"who": "any"}}}, 1]}}}}`
+- `{"this_combat": CONDITION}` and `{"this_step": CONDITION}`: only what happened since the last combat, or the last step, began
+- `{"as_cast": 0}`: whether the first condition in the card's `as_cast` was true when it was cast: "if you controlled a
+  Dragon as you cast this spell". Never for a copy
+- `{"cast_this_game": "Rat"}` is how many spells with this name you have cast this game, `{"cast_this_game": null}` all of
+  them, and `{"tally": {"of": "turns"}}` how many turns you have begun
 
 ## What an effect did
 
 These selectors and values are for the effects after it, in the same spell or ability:
 
-- `"moved"`: what the latest effect destroyed, exiled, sacrificed, discarded, milled or returned, as it was before, tokens
+- `"moved"`: what the latest effect destroyed, exiled, sacrificed, discarded, milled, returned or countered, as it was before, tokens
   too. "For each creature destroyed this way" is `{"count_sel": {"among": {"those": "moved", "what": {"type": "creature"}}}}`,
   and `{"controller_of": "that"}` in a `for_each` over it is who controlled it. `{"moved_to": "graveyard"}` leaves out what went
   elsewhere, such as a creature that was exiled instead of dying
@@ -615,7 +633,8 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `{"greatest": {"of": SELECTOR, "what": "power"}}`, `{"kinds": {"of": SELECTOR, "what": "card_type"}}` (how many different
   ones: `color`, `name`, `basic_land_type`, `permanent_type`, `controller`, `power`, `mana_value`),
   `{"alike": {"of": SELECTOR, "what": "name"}}` (the most that have one in common: "three with the same name"),
-  `{"devotion": ["B"]}`,
+  `{"devotion": ["B"]}`, `{"party": "you"}`, `"starting_life"`, `"attack_power"` (the total power of the creatures that were
+  declared as attackers this combat, as they were then),
   `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
   In a static ability, `"that"` in a value is what gets it: "+1/+1 for each other creature that shares a type with it".
 - **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`,

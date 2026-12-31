@@ -491,6 +491,12 @@ def c_picked(m, c):
     if not c.pool or c.last == c.pool["mark"]:
         fail("condition", m[0])
     r = at_least({"count_sel": "picked"}, 1)
+    if "pick" not in str(c.acts):
+        # Without a choice "picked" is what was looked at.
+        if "onto the battlefield" not in m[0]:
+            fail("condition", m[0])
+        import landed
+        r = at_least(landed.arrived("permanent", c), 1)
     return conditions.none(r) if m[1] else r
 
 

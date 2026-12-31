@@ -78,6 +78,11 @@ pub struct CardDef {
     pub optional_costs: Vec<OptionalCost>,
     /// Other ways to cast it than for its mana cost from the hand.
     pub ways: Vec<Way>,
+    /// What the spell remembers from the moment that it was cast: "if you
+    /// controlled a Dragon as you cast this spell". Asked for with the
+    /// condition `as_cast`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub as_cast: Vec<Condition>,
     /// Short for an entry in `optional_costs`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kicker: Option<Costs>,
@@ -440,6 +445,8 @@ pub enum Tally {
     CommanderCasts,
     /// Spells that they cast this turn.
     SpellsCast,
+    /// Turns that they have begun this game.
+    Turns,
 }
 
 impl Keyword {
@@ -819,6 +826,23 @@ pub enum Value {
     ColorsSpent,
     /// How much of it was from snow permanents.
     SnowSpent,
+    /// How much of it was of this kind: "if {W} was spent to cast this spell",
+    /// "for each mana from a Treasure spent to cast it". With `on`, the mana
+    /// that was spent to cast those.
+    SpentOf {
+        what: SpentKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<Sel>,
+    },
+    /// How many spells you have cast this game, or only those with this name.
+    CastThisGame(Option<String>),
+    /// The life total that players start the game with.
+    StartingLife,
+    /// Creatures in the party of these players (rule 700.8).
+    Party(Sel),
+    /// The total power of the creatures that were declared as attackers this
+    /// combat, as they were then (pack tactics).
+    AttackPower,
     /// Mana spent to cast these spells or permanents.
     ManaSpentOn(Sel),
     ChosenNumber,
@@ -851,6 +875,24 @@ pub enum Value {
     },
     #[serde(untagged)]
     N(i32),
+}
+
+/// What [`Value::SpentOf`] counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpentKind {
+    W,
+    U,
+    B,
+    R,
+    G,
+    C,
+    /// Mana from snow permanents.
+    #[serde(rename = "snow")]
+    Snow,
+    #[serde(rename = "treasure")]
+    Treasure,
+    #[serde(rename = "creature")]
+    Creature,
 }
 
 /// What [`Value::Kinds`], [`Value::Greatest`] and [`Filter::Shares`] look at.
@@ -908,6 +950,19 @@ pub enum Condition {
     },
     /// It is day, or it is night.
     Time(DayTime),
+    /// It is true when "this turn" means the turn before this one, or the last
+    /// turn of one of these players: "if you lost life last turn".
+    LastTurn {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        of: Option<Sel>,
+        is: Box<Condition>,
+    },
+    /// It is true when "this turn" means only this combat, or only this step:
+    /// "if it attacked or blocked this combat".
+    ThisCombat(Box<Condition>),
+    ThisStep(Box<Condition>),
+    /// The card's `as_cast` with this number was true when it was cast.
+    AsCast(usize),
     /// You completed the dungeon with this name.
     CompletedDungeon(String),
     Not(Box<Condition>),
@@ -1815,6 +1870,13 @@ pub enum Trigger {
         #[serde(default = "any_filter")]
         what: Filter,
     },
+    /// Creates a token. `that` is the token.
+    Creates {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        what: Filter,
+    },
     BecomesBlocked(Filter),
     /// Turns over to its other face.
     Transforms(Filter),
@@ -1836,6 +1898,12 @@ pub enum Trigger {
         noncombat_only: bool,
     },
     IsDealtDamage(Filter),
+    /// Is dealt more than lethal damage. `amount` is how much more.
+    IsDealtExcess {
+        what: Filter,
+        #[serde(default, skip_serializing_if = "is_false")]
+        noncombat_only: bool,
+    },
     StepBegins {
         step: Step,
         #[serde(default = "yes_you")]

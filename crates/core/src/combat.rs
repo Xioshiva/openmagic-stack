@@ -34,6 +34,9 @@ pub struct Combat {
     /// Players that creatures were declared to attack.
     #[serde(default)]
     pub(crate) attacked_players: Vec<PlayerId>,
+    /// The total power of the declared attackers.
+    #[serde(default)]
+    pub(crate) attack_power: i32,
     /// From here on, attackers are blocked or unblocked creatures.
     #[serde(default)]
     pub(crate) blocks_declared: bool,
@@ -268,6 +271,8 @@ impl Game {
         c.attacked_players = c.attackers.iter().filter_map(|a| a.defender.player()).collect();
         c.attacked_players.sort();
         c.attacked_players.dedup();
+        let power = |a: &Attacker| self.cache.get(&a.id).map_or(0, |c| c.pow());
+        c.attack_power = c.attackers.iter().map(power).sum();
         self.dirty = true;
         let attackers = c.attackers.clone();
         if !attackers.is_empty() {

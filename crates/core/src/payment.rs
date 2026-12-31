@@ -50,6 +50,8 @@ pub(crate) struct Reserved {
 pub(crate) struct Spent {
     pub mana: ManaPool,
     pub snow: u32,
+    pub treasure: u32,
+    pub creature: u32,
     pub rules: Vec<Arc<ManaRule>>,
 }
 
@@ -269,6 +271,16 @@ impl Usable {
     }
 }
 
+impl ManaFrom {
+    pub(crate) fn of(c: &Characteristics) -> ManaFrom {
+        ManaFrom {
+            snow: c.supertypes.contains(&Supertype::Snow),
+            treasure: c.is_a("Treasure"),
+            creature: c.is_creature(),
+        }
+    }
+}
+
 impl Offer {
     pub(crate) fn choice(&self) -> Choice {
         let object = self.object;
@@ -444,7 +456,7 @@ impl Game {
             if self.fits_rule(b, m.rule.as_ref()) {
                 out.push(InPool {
                     kind: m.kind,
-                    snow: m.snow,
+                    snow: m.from.snow,
                     marked: Some(i),
                 });
             }
@@ -551,7 +563,7 @@ impl Game {
         let ability = chars.abilities[ability].clone();
         let Ability::Activated(a) = &*ability else { return None };
         let s = simple_mana(a)?;
-        let snow = chars.supertypes.contains(&Supertype::Snow);
+        let from = ManaFrom::of(&chars);
         let rule = self.look().settled_mana(s.rule, EffectCtx::new(object, p).pov());
         if a.cost == [Cost::Tap] {
             self.tap(object);
@@ -564,7 +576,7 @@ impl Game {
             self.objects.get_mut(&object)?.note_use(used);
             self.pay_costs(&mut EffectCtx::new(object, p), &a.cost, &chosen);
         }
-        self.add_mana(p, object, mana, snow, rule);
+        self.add_mana(p, object, mana, from, rule);
         self.note_mana_ability(p, object, a);
         if s.more.is_empty() {
             return None;
@@ -691,7 +703,10 @@ impl Game {
             out.mana.0[m.kind as usize] += 1;
             out.snow += u32::from(m.snow);
             if let Some(i) = m.marked {
-                out.rules.extend(pl.marked[i].rule.clone());
+                let m = &pl.marked[i];
+                out.treasure += u32::from(m.from.treasure);
+                out.creature += u32::from(m.from.creature);
+                out.rules.extend(m.rule.clone());
                 marked.push(i);
             }
         }
@@ -707,16 +722,16 @@ impl Game {
         player: PlayerId,
         source: ObjectId,
         mana: ManaPool,
-        snow: bool,
+        from: ManaFrom,
         rule: Option<Arc<ManaRule>>,
     ) {
         let pl = &mut self.players[player.0 as usize];
         pl.mana.add(&mana);
-        if snow || rule.is_some() {
+        if from != ManaFrom::default() || rule.is_some() {
             for kind in ManaType::ALL {
                 let one = Mana {
                     kind,
-                    snow,
+                    from,
                     rule: rule.clone(),
                 };
                 pl.marked.extend((0..mana.0[kind as usize]).map(|_| one.clone()));

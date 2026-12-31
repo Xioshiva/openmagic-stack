@@ -33,7 +33,10 @@ import players
 import prices
 import statics
 import thisway  # noqa: F401
+import thisturn  # noqa: F401
 import foreach  # noqa: F401
+import howcast  # noqa: F401
+import landed  # noqa: F401
 import piles  # noqa: F401
 import titles
 import triggers
@@ -70,12 +73,17 @@ def clean(card):
         elif n in words.PLANESWALKERS:
             # Its name is a planeswalker type as well: "a Jace planeswalker".
             t = re.sub(r"(?<![\w-])(?<!\ba )(?<!\ban )(?<!target )(?<!each )(?<!other )(?<!named )" + re.escape(n) + r"(?![\w-])(?! planeswalker| [a-z]+s you control)", "~", t)
+        elif n == names[-1] and len(names) == 2 and n != card["name"]:
+            # A creature type as well: "Wraith can't be blocked" is the card, "a Wraith" is not.
+            t = re.sub(r"(?<![\w-])" + "".join(rf"(?<!\b{w} )" for w in ("a", "an", "another", "target", "each", "other", "all", "nontoken", "or", "and"))
+                       + re.escape(n) + r"(?![\w-])(?! (?:creature|card|token|spell|you)\b)", "~", t)
         elif n == card["name"]:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
     t = given.with_costs(t.replace("\u2212", "-").replace("\u2019", "'"))
     if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
         t = nameless(t)
+    t = re.sub(r"(Whenever you cast) a spell, if it's the (first|second|third) (\w+) spell you cast this turn,", r"\1 your \2 \3 spell each turn,", t)
     # What it costs is a sentence of its own.
     t = re.sub(r"^(As an additional cost to cast ~, [^.\n]+\.) (?=~ costs [^\n]*(?<!this way)\.$)", r"\1\n", t, flags=re.M)
     return [x.strip() for x in t.split("\n") if x.strip()]
@@ -97,6 +105,22 @@ def mana_cost(s):
 ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 
 
+def each_for_itself(f, cond, whole):
+    """ "Each land gets +2/+2 as long as it's a creature": what is asked about the
+    permanents themselves belongs to the filter."""
+    parts, rest = [f], []
+    for x in cond["all"] if isinstance(cond, dict) and "all" in cond else [cond]:
+        no = isinstance(x, dict) and "not" in x
+        m = x["not"] if no else x
+        if isinstance(m, dict) and "matches" in m and m["matches"][0] == "that":
+            parts.append({"not": m["matches"][1]} if no else m["matches"][1])
+        elif '"that"' in json.dumps(x):
+            raise Unsupported("line: " + whole)
+        else:
+            rest.append(x)
+    return all_of(parts), all_of(rest) if rest else None
+
+
 DONE = "does it this turn"
 
 
@@ -104,6 +128,7 @@ class Converter:
     def __init__(self):
         self.tokens = fx.Tokens()
         self.marks = 0
+        self.notes = []  # conditions that the spell remembers
         self.x_cost = False  # whether the card is cast for {X}
         self.x_cycling = False  # whether it is cycled for {X}
         self.printed = None  # power and toughness of the card, if they have a star
@@ -119,7 +144,9 @@ class Converter:
         return d["keywords"], d["abilities"], extra
 
     def ctx(self, **kw):
-        return fx.Ctx(self.tokens, **kw)
+        c = fx.Ctx(self.tokens, **kw)
+        c.notes = self.notes
+        return c
 
     def do(self, text, c):
         """An effect text as the engine's body."""
@@ -327,6 +354,10 @@ class Converter:
             frm = "hand"
         elif re.search(r"return ~ from your graveyard|put ~ from your graveyard", limits.text, re.I):
             frm = "graveyard"
+        found = [x for x in limits.found if re.fullmatch(r"activate only if (?:~|this card) is in your graveyard", x)]
+        if found:
+            limits.found = [x for x in limits.found if x not in found]
+            frm = "graveyard"
         a.update(limits.fields(c))
         if frm:
             a["from"] = frm
@@ -447,7 +478,11 @@ class Converter:
         else:
             m = re.fullmatch(r"([^\"]+|.+\") as long as ([^\"]+)", t, re.I)
             if m:
+                # "Equipped creature has flying as long as it's white": the creature.
+                about = re.match(r"(~|it\b|you\b|your\b)|(?:enchanted|equipped|fortified) ", m[1], re.I)
+                c.it = "this" if about and about[1] else "host" if about else "that"
                 cond, t = self.while_(m[2], c), m[1]
+                c.it = "this"
         low = t.lower()
         m = re.fullmatch(r"~'s power and toughness are each equal to (.+)", low)
         if m and not cond:
@@ -498,10 +533,7 @@ class Converter:
         g = fx.others(fx.gives(rest, c, self.quoted), f, static=True)
         if c.has_x:
             raise Unsupported("X in a static ability: " + whole)
-        s = {"affects": f, "gives": g}
-        if cond is not None:
-            s["if"] = cond
-        return [{"static": s}]
+        return [self.only_if({"static": {"affects": f, "gives": g}}, cond, whole)]
 
     def only_if(self, a, cond, whole):
         """A static ability that works only sometimes."""
@@ -510,6 +542,13 @@ class Converter:
         name, e = next(iter(a.items()))
         if name not in ("static", "change_cost", "rules_for"):
             raise Unsupported("line: " + whole)
+        if '"that"' in json.dumps(cond):
+            if name != "static" or e["affects"] in ("this", "host"):
+                raise Unsupported("line: " + whole)
+            f, cond = each_for_itself(e["affects"], cond, whole)
+            e = {**e, "affects": f}
+            if cond is None:
+                return {name: e}
         return {name: {**e, "if": {"all": [cond, e["if"]]} if "if" in e else cond}}
 
     def while_(self, t, c):
@@ -558,7 +597,7 @@ class Converter:
         words.TOPICS = chosen.topics(" ".join(clean(card)))
         cost = card.get("mana_cost") or ""
         self.x_cost = "{X}" in cost
-        self.marks = 0
+        self.marks, self.notes = 0, []
         self.x_cycling = bool(re.search(r"Cycling \S*\{X\}", card["oracle_text"]))
         self.layout, self.side = layout, side
         # What keywords leave for later, when the rest is known.
@@ -626,6 +665,8 @@ class Converter:
         if problems:
             raise Problems(problems)
         self.finish(d)
+        if self.notes:
+            d["as_cast"] = self.notes
         if ("Aura" in d.get("subtypes", [])) != ("enchant" in d):
             raise Unsupported("enchant: missing")
         for k in ("keywords", "abilities"):

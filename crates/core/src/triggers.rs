@@ -363,6 +363,17 @@ impl Look<'_> {
                     follow: true,
                 })
             }
+            (
+                Trigger::Creates { who, what },
+                Event::TokenCreated {
+                    token: o,
+                    controller: player,
+                    ..
+                },
+            ) if who.is(*player, you) && self.matches(*o, what, pov) => Some(About {
+                player: Some(*player),
+                ..object(*o, &Filter::Any)?
+            }),
             (Trigger::Transforms(f), Event::Transformed { object: o, .. })
             | (Trigger::TurnedFaceUp(f), Event::TurnedFaceUp { object: o, .. }) => object(*o, f),
             (
@@ -377,6 +388,7 @@ impl Look<'_> {
                     to: hit,
                     amount,
                     combat,
+                    ..
                 },
             ) => {
                 let right_kind = if *combat { !noncombat_only } else { !combat_only };
@@ -395,6 +407,15 @@ impl Look<'_> {
                     ..
                 },
             ) => object(*o, f).map(|a| About { amount: *amount, ..a }),
+            (
+                Trigger::IsDealtExcess { what, noncombat_only },
+                Event::Damage {
+                    to: Target::Object(o),
+                    excess: n @ 1..,
+                    combat,
+                    ..
+                },
+            ) if !(*combat && *noncombat_only) => object(*o, what).map(|a| About { amount: *n, ..a }),
             (Trigger::StepBegins { step, whose }, Event::StepBegan { step: s }) => {
                 (step == s && whose.is(self.g.active, you)).then(|| About {
                     player: Some(self.g.active),

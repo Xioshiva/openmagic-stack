@@ -17,13 +17,14 @@ from words import Unsupported, all_of, exact_noun
 # Effects that move something, and what the text calls that.
 MOVERS = {"destroy": "destroyed", "exile": "exiled", "exile_until_leaves": "exiled", "return_to_hand": "returned", "mill": "milled",
           "sacrifice": "sacrificed", "sacrifice_objects": "sacrificed", "controller_sacrifices": "sacrificed",
+          "counter": "countered", "counter_into": "countered",
           "discard": "discarded", "discard_cards": "discarded", "put_into_graveyard": "put", "put_on_library": "shuffled"}
 # Effects that do so much to somebody.
 DOERS = {"damage": "dealt", "damage_divided": "dealt", "lose_life": "lost", "gain_life": "gained", "draw": "drawn"}
 BURIES = ("destroyed", "sacrificed", "discarded", "milled", "put")
 
 WAY = r"(?: this way)"
-VERB = (r"(?P<verb>destroyed|sacrificed|discarded|milled|exiled(?: from (?:your|their|that player's) (?:hand|graveyard|library))?|"
+VERB = (r"(?P<verb>destroyed|countered|sacrificed|discarded|milled|exiled(?: from (?:your|their|that player's) (?:hand|graveyard|library))?|"
         r"returned(?: to (?:your|its owner's|their owners'|their owner's) hands?)?|"
         r"put into (?:a|your|their|its owner's|their owners'|that player's) graveyards?(?: from the battlefield)?)")
 WHOSE = r"(?: (?P<whose>you|they|that player) controlled)?"
@@ -126,7 +127,7 @@ def those(t, c, now=False):
     if re.search(r"\b(?:this way|opponents?|players?)\b", what):
         fail("this way", t)
     card = CARDS.search(what)
-    f = exact_noun(what, "graveyard" if card else "battlefield", c=c)
+    f = exact_noun(what, "stack" if m["verb"] == "countered" else "graveyard" if card else "battlefield", c=c)
     more = []
     if m["whose"]:
         more = [{"controller": "you"} if m["whose"] == "you" else {"controlled_by": c.they or fail("player", t)}]
@@ -244,19 +245,21 @@ def one_of_those(t, c):
 
 # ---- Conditions ----
 
-@conditions.rule(QUANTITY + r"(?P<what>[^\"]+?)" + WHOSE + r" (?:is|are|was|were) " + VERB + WAY)
+@conditions.rule(QUANTITY + r"(?P<what>[^\"]+?)" + WHOSE + r" (?:(?:is|are|was|were) (?:" + VERB + r"|put into (?P<exile>exile))|(?P<dies>dies|die))" + WAY)
 def c_moved(m, c):
-    s = those(f"{m['what']}{' ' + m['whose'] + ' controlled' if m['whose'] else ''} {m['verb']} this way", c) or fail("condition", m[0])
-    if m["q"] == "another":
-        fail("condition", m[0])
+    verb = m["verb"] or ("exiled" if m["exile"] else "put into a graveyard")
+    what = ("other " if m["q"] == "another" else "") + m["what"]
+    s = those(f"{what}{' ' + m['whose'] + ' controlled' if m['whose'] else ''} {verb} this way", c) or fail("condition", m[0])
     return compare({"count_sel": s}, *quantity(m["q"]))
 
 
-@conditions.rule(r"(?P<who>you|they|that player|the player) (?P<no>didn't |don't |did not |doesn't )?(?P<verb>sacrifice|discard|exile|mill|destroy)(?:s|d|ed)? "
-                 + QUANTITY + r"(?P<what>[^\"]+?)" + WAY)
+@conditions.rule(r"(?P<who>you|they|that player|the player) (?P<no>didn't |don't |did not |doesn't )?(?P<verb>sacrifice|discard|exile|mill|destroy|return)(?:s|d|ed)? "
+                 + QUANTITY + r"(?P<what>[^\"]+?)(?P<hand> to (?:your|its owner's) hand)?" + WAY)
 def c_did(m, c):
-    verb = {"sacrifice": "sacrificed", "discard": "discarded", "exile": "exiled", "mill": "milled", "destroy": "destroyed"}[m["verb"]]
-    if m["q"] == "another" or m["who"] != "you" and verb in ("exiled", "destroyed"):
+    if m["hand"] and m["verb"] != "return":
+        fail("condition", m[0])
+    verb = {"return": "returned", "sacrifice": "sacrificed", "discard": "discarded", "exile": "exiled", "mill": "milled", "destroy": "destroyed"}[m["verb"]]
+    if m["q"] == "another" or m["who"] != "you" and verb in ("exiled", "destroyed", "returned"):
         fail("condition", m[0])
     by = " " + m["who"] if verb in ("sacrificed", "discarded", "milled") else ""
     s = those(f"{m['what']}{by} {verb} this way", c) or fail("condition", m[0])
@@ -264,11 +267,15 @@ def c_did(m, c):
     return none(r) if m["no"] else r
 
 
-@conditions.rule(r"(?:it|~|(?:that|the) (?:creature|permanent|artifact|enchantment|land|token|planeswalker|card)) (?:is|was) (destroyed|exiled|sacrificed|discarded|put into a graveyard)" + WAY)
+@conditions.rule(r"(?:it|(~)|(?:that|the) (?:creature|permanent|artifact|enchantment|land|token|planeswalker|card|spell)) (?:(?:is|was) (destroyed|exiled|sacrificed|discarded|countered|put into a graveyard)|dies)" + WAY)
 def c_it_moved(m, c):
-    if any("max" in t for t in c.targets) or len(c.targets) != 1:
+    if m[1] and not c.targets:
+        # "Destroy this creature unless you pay ..."
+        if not any(d.get("destroy") == "this" for e in c.acts for d in fx.walk(e)):
+            fail("condition", m[0])
+    elif any("max" in t for t in c.targets) or len(c.targets) != 1:
         fail("condition", m[0])
-    s = moved(m[1], c) or fail("condition", m[0])
+    s = moved(m[2] or "put into a graveyard", c) or fail("condition", m[0])
     return at_least({"count_sel": s}, 1)
 
 
