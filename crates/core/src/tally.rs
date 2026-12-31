@@ -8,6 +8,9 @@ use std::collections::BTreeSet;
 
 impl Look<'_> {
     fn numbers(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> Vec<i32> {
+        if what == Quality::Life {
+            return (self.players(of, ctx).into_iter()).map(|p| self.g.player(p).life).collect();
+        }
         let number = |id: ObjectId| match what {
             Quality::Power => self.chars(id)?.power,
             Quality::Toughness => self.chars(id)?.toughness,
@@ -37,7 +40,7 @@ impl Look<'_> {
     }
 
     pub(crate) fn kinds(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> i32 {
-        if matches!(what, Quality::Power | Quality::Toughness | Quality::ManaValue) {
+        if matches!(what, Quality::Power | Quality::Toughness | Quality::ManaValue | Quality::Life) {
             return BTreeSet::from_iter(self.numbers(of, what, ctx)).len() as i32;
         }
         let basic = |s: &String| BASIC_LAND_TYPES.iter().any(|(t, _)| t == s);

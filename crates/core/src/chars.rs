@@ -371,6 +371,11 @@ impl<'a> Look<'a> {
             Filter::Color(x) => c.colors.contains(x),
             Filter::Colorless => c.colors.is_empty(),
             Filter::Keyword(k) => c.keywords.contains(k),
+            Filter::HasKeyword(name) => {
+                // Landcycling and the like are cycling, too (rule 702.29f).
+                let cycling = |a: &Arc<Ability>| matches!(&**a, Ability::Activated(a) if a.cycling);
+                c.keywords.iter().any(|k| k.name() == name) || name == "cycling" && c.abilities.iter().any(cycling)
+            }
             Filter::Token => o.token,
             Filter::Tapped => o.tapped,
             Filter::Attacking => self
@@ -383,6 +388,18 @@ impl<'a> Look<'a> {
                 .combat
                 .as_ref()
                 .is_some_and(|x| x.attackers.iter().any(|a| a.blockers.contains(&id))),
+            Filter::Unblocked => self.g.combat.as_ref().is_some_and(|x| {
+                let free = |a: &crate::combat::Attacker| a.id == id && !a.blocked;
+                x.blocks_declared && x.attackers.iter().any(free)
+            }),
+            Filter::Blocks(s) => self.g.combat.as_ref().is_some_and(|x| {
+                let of = self.simple_objects(s, pov);
+                (x.attackers.iter()).any(|a| a.blockers.contains(&id) && of.contains(&a.id))
+            }),
+            Filter::BlockedBy(s) => self.g.combat.as_ref().is_some_and(|x| {
+                let by = self.simple_objects(s, pov);
+                (x.attackers.iter()).any(|a| a.id == id && a.blockers.iter().any(|b| by.contains(b)))
+            }),
             Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
             Filter::Owner(w) => w.is(o.owner, pov.you),
             Filter::ControlledBy(s) => self

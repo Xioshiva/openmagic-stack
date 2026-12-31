@@ -315,7 +315,7 @@ impl Game {
                 }
                 Cost::TapOthers { .. } => r.busy.extend(picked),
                 Cost::PayLife(v) => r.life += self.look().value(v, ctx).max(0),
-                Cost::Reveal { .. } | Cost::RemoveCounters { .. } => {}
+                Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => {}
                 _ => r.leaving.extend(picked),
             }
         }
@@ -346,7 +346,7 @@ impl Game {
         let mut order: Vec<(usize, &Cost)> = costs.iter().enumerate().collect();
         order.sort_by_key(|(_, c)| match c {
             Cost::Tap | Cost::Untap | Cost::TapOthers { .. } => 0,
-            Cost::Reveal { .. } | Cost::RemoveCounters { .. } => 1,
+            Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => 1,
             _ => 2,
         });
         for (i, cost) in order {
@@ -386,6 +386,7 @@ impl Game {
                     paid.extend(&hand);
                     self.discard(p, hand);
                 }
+                Cost::RevealThis => self.reveal(p, source),
                 Cost::Reveal { .. } => {
                     for card in picked {
                         self.reveal(p, card);

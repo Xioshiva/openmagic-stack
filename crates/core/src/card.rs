@@ -427,6 +427,52 @@ pub enum Tally {
     Dungeons,
 }
 
+impl Keyword {
+    /// How it is written in JSON, without its number or cost.
+    pub fn name(&self) -> &str {
+        match self {
+            Keyword::Deathtouch => "deathtouch",
+            Keyword::Defender => "defender",
+            Keyword::DoubleStrike => "double_strike",
+            Keyword::FirstStrike => "first_strike",
+            Keyword::Flash => "flash",
+            Keyword::Flying => "flying",
+            Keyword::Haste => "haste",
+            Keyword::Hexproof => "hexproof",
+            Keyword::Indestructible => "indestructible",
+            Keyword::Lifelink => "lifelink",
+            Keyword::Menace => "menace",
+            Keyword::Prowess => "prowess",
+            Keyword::Reach => "reach",
+            Keyword::Shroud => "shroud",
+            Keyword::Trample => "trample",
+            Keyword::Vigilance => "vigilance",
+            Keyword::Protection(_) => "protection",
+            Keyword::Ward(_) => "ward",
+            Keyword::Equip(_) => "equip",
+            Keyword::Cycling(_) => "cycling",
+            Keyword::Wither => "wither",
+            Keyword::Infect => "infect",
+            Keyword::Toxic(_) => "toxic",
+            Keyword::Morph(_) => "morph",
+            Keyword::Megamorph(_) => "megamorph",
+            Keyword::Disguise(_) => "disguise",
+            Keyword::Foretell(_) => "foretell",
+            Keyword::Plot(_) => "plot",
+            Keyword::Crew(_) => "crew",
+            Keyword::Saddle(_) => "saddle",
+            Keyword::Convoke => "convoke",
+            Keyword::Improvise => "improvise",
+            Keyword::Delve => "delve",
+            Keyword::Daybound => "daybound",
+            Keyword::Nightbound => "nightbound",
+            Keyword::Ascend => "ascend",
+            Keyword::StartYourEngines => "start_your_engines",
+            Keyword::Named(k) => &k.name,
+        }
+    }
+}
+
 impl Who {
     /// Whether this is `p`, seen by `you`.
     pub fn is(self, p: PlayerId, you: PlayerId) -> bool {
@@ -455,10 +501,18 @@ pub enum Filter {
     Color(Color),
     Colorless,
     Keyword(Keyword),
+    /// The keyword with this name, whatever its number or cost: "with cycling".
+    HasKeyword(String),
     Token,
     Tapped,
     Attacking,
     Blocking,
+    /// Attacks, and nothing was declared as a blocker for it (rule 509.1h).
+    Unblocked,
+    /// Is blocking one of these.
+    Blocks(Box<Sel>),
+    /// One of these is blocking it.
+    BlockedBy(Box<Sel>),
     Controller(Who),
     Owner(Who),
     /// One of these players controls it: "target creature that player controls".
@@ -589,6 +643,15 @@ pub enum Sel {
         those: Box<Sel>,
         what: Filter,
     },
+    /// The first ones without the second ones: "each opponent other than ...".
+    Except(Box<Sel>, Box<Sel>),
+    /// The other cards that [`Effect::DigUntil`] turned over: "put the rest
+    /// on the bottom of your library".
+    Rest,
+    /// All the cards that it turned over.
+    Dug,
+    /// Players that were attacked with creatures this combat.
+    AttackedPlayers,
 }
 
 /// A number. Plain JSON numbers work, as do the computed forms.
@@ -635,6 +698,8 @@ pub enum Value {
     ColorsSpent,
     /// How much of it was from snow permanents.
     SnowSpent,
+    /// Mana spent to cast these spells or permanents.
+    ManaSpentOn(Sel),
     ChosenNumber,
     /// The total of the dice that were just rolled, or how many flips were won.
     Rolled,
@@ -678,6 +743,8 @@ pub enum Quality {
     Power,
     Toughness,
     ManaValue,
+    /// Of players.
+    Life,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -704,6 +771,9 @@ pub enum Condition {
     AnyPlayer(Sel, Box<Condition>),
     /// This word was chosen.
     Chose(String),
+    /// It came under its controller's control since the beginning of their
+    /// last upkeep (rule 702.30a).
+    CameSinceUpkeep(Sel),
     /// One of these players has the title: "if you're the monarch".
     HasTitle {
         #[serde(default = "sel_you")]
@@ -744,6 +814,8 @@ pub enum Cost {
         random: bool,
     },
     DiscardHand,
+    /// Show this card.
+    RevealThis,
     /// Show other cards from the hand.
     Reveal {
         what: Filter,
@@ -1191,6 +1263,7 @@ impl Activated {
                 Draw { .. }
                     | Mill { .. }
                     | Search { .. }
+                    | DigUntil { .. }
                     | Scry(_)
                     | Surveil(_)
                     | PutOnLibrary { .. }
@@ -1235,6 +1308,9 @@ pub struct Triggered {
     /// "This ability triggers only once each turn."
     #[serde(default, skip_serializing_if = "is_false")]
     pub once_per_turn: bool,
+    /// What `that_much` is, worked out as it triggers and not when it resolves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<Value>,
     /// Where the card must be. On the stack for "when you cast this spell".
     #[serde(default = "battlefield", skip_serializing_if = "is_battlefield")]
     pub from: Zone,
@@ -1253,6 +1329,7 @@ impl Triggered {
             one_or_more: false,
             nth: None,
             once_per_turn: false,
+            amount: None,
             from: Zone::Battlefield,
             body,
         }
@@ -1647,10 +1724,27 @@ pub enum Effect {
     /// (rule 610.3).
     ExileUntilLeaves(Sel),
     ReturnToHand(Sel),
+    PutIntoGraveyard(Sel),
+    /// The owner arranges two or more cards (rule 401.4).
     PutOnLibrary {
         what: Sel,
         #[serde(default)]
         bottom: bool,
+        /// In a random order.
+        #[serde(default, skip_serializing_if = "is_false")]
+        random: bool,
+    },
+    /// Reveals cards from the top of the library until `count` of them match,
+    /// or exiles them face up instead. `last` are those that match, `rest` the
+    /// others and `dug` all of them.
+    DigUntil {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        until: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
+        #[serde(default, skip_serializing_if = "is_false")]
+        exile: bool,
     },
     ShuffleIntoLibrary(Sel),
     PutOntoBattlefield {
@@ -1810,6 +1904,9 @@ pub enum Effect {
     },
     /// Copies a spell or ability on the stack (rule 707.10).
     CopySpell {
+        /// Who gets the copies and chooses their new targets.
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
         what: Sel,
         #[serde(default = "value_one")]
         count: Value,
@@ -1975,12 +2072,18 @@ pub enum Effect {
         what: Filter,
         #[serde(default = "value_one")]
         count: Value,
+        /// As many as they like, instead of `count`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        any_number: bool,
     },
     SacrificeObjects(Sel),
     /// "Its controller sacrifices it", whoever that is.
     ControllerSacrifices(Sel),
     /// Search your library, then shuffle.
     Search {
+        /// Who searches their own library and gets the cards.
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
         what: Filter,
         to: Zone,
         #[serde(default = "value_one")]
@@ -2026,6 +2129,13 @@ pub enum Effect {
         then: Vec<Effect>,
         #[serde(default, rename = "else")]
         otherwise: Vec<Effect>,
+    },
+    /// The effects happen for one of these after the other. In them, it is
+    /// `that` or `that_player`.
+    ForEach {
+        of: Sel,
+        #[serde(rename = "do")]
+        effects: Vec<Effect>,
     },
     /// The next time it would be destroyed this turn, it is not (rule 701.19).
     Regenerate(Sel),
@@ -2300,7 +2410,7 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
                     check_inner(&mut r.effects)?;
                 }
             }
-            Effect::Later { effects, .. } => check_inner(effects)?,
+            Effect::Later { effects, .. } | Effect::ForEach { effects, .. } => check_inner(effects)?,
             Effect::Emblem { abilities, .. } => {
                 for a in std::mem::take(abilities) {
                     a.body().map_or(Ok(()), Body::validate)?;

@@ -437,7 +437,7 @@ impl Game {
                     continue;
                 }
                 let o = look.object(id);
-                let ctx = EffectCtx {
+                let mut ctx = EffectCtx {
                     that: about.that,
                     that_player: about.player,
                     amount: if t.one_or_more {
@@ -451,6 +451,9 @@ impl Game {
                     cast: o.map(|o| o.cast.clone()).unwrap_or_default(),
                     ..EffectCtx::new(id, you)
                 };
+                if let Some(v) = &t.amount {
+                    ctx.amount = look.value(v, &ctx);
+                }
                 let true_now = |c: &Option<Condition>| c.as_ref().is_none_or(|c| look.condition(c, &ctx));
                 if !true_now(&t.condition) || !true_now(&t.only_while) {
                     continue;

@@ -155,10 +155,22 @@ impl<'a> Eval<'a> {
             Filter::Color(x) => c.now.colors.contains(x),
             Filter::Colorless => c.now.colors.is_empty(),
             Filter::Keyword(k) => c.now.has(k),
+            Filter::HasKeyword(name) => c.now.keywords.iter().any(|k| k.name() == name),
             Filter::Token => c.token,
             Filter::Tapped => c.tapped,
             Filter::Attacking => self.view.combat.iter().any(|a| a.attacker == c.id),
             Filter::Blocking => self.view.combat.iter().any(|a| a.blockers.contains(&c.id)),
+            Filter::Unblocked => self.view.combat.iter().any(|a| a.attacker == c.id && a.blockers.is_empty()),
+            Filter::Blocks(s) => {
+                let of = self.select(s);
+                let mut all = self.view.combat.iter();
+                all.any(|a| a.blockers.contains(&c.id) && of.contains(&Target::Object(a.attacker)))
+            }
+            Filter::BlockedBy(s) => {
+                let by = self.select(s);
+                let mut all = self.view.combat.iter();
+                all.any(|a| a.attacker == c.id && a.blockers.iter().any(|b| by.contains(&Target::Object(*b))))
+            }
             Filter::Controller(w) => self.who(*w, c.now.controller),
             Filter::Owner(w) => self.who(*w, c.owner),
             Filter::Chosen(topic) => self.chosen(c, *topic),
@@ -507,6 +519,20 @@ impl<'a> Eval<'a> {
             Sel::This => self.source.iter().map(|c| Target::Object(c.id)).collect(),
             Sel::Target(n) => self.targets.get(*n).cloned().unwrap_or_default(),
             Sel::That | Sel::ThatPlayer | Sel::Last | Sel::Damaged | Sel::Paid | Sel::TopCards { .. } => vec![],
+            Sel::Rest | Sel::Dug => vec![],
+            Sel::AttackedPlayers => {
+                let mut all: Vec<Target> = self.view.combat.iter().map(|a| a.defender).collect();
+                all.retain(|t| matches!(t, Target::Player(_)));
+                all.sort();
+                all.dedup();
+                all
+            }
+            Sel::Except(all, but) => {
+                let but = self.select(but);
+                let mut all = self.select(all);
+                all.retain(|t| !but.contains(t));
+                all
+            }
             Sel::Among { those, what } => {
                 let cards = self.cards(those).into_iter().filter(|c| self.matches(c, what));
                 cards.map(|c| Target::Object(c.id)).collect()
@@ -615,6 +641,7 @@ impl<'a> Eval<'a> {
                 n as i32
             }),
             Value::SnowSpent => self.cast.snow_spent as i32,
+            Value::ManaSpentOn(s) => sum(s, &|c| c.now.mana_value as i32),
             Value::ColorsSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
                 _ => self.cast.spent.0.iter().take(5).filter(|n| **n > 0).count() as i32,
@@ -658,7 +685,7 @@ impl<'a> Eval<'a> {
                 chosen.is_some_and(|c| c.words.contains(word))
             }
             // Which of the players it would be true for is not worked out.
-            Condition::AnyPlayer(..) => true,
+            Condition::AnyPlayer(..) | Condition::CameSinceUpkeep(_) => true,
             Condition::Not(c) => !self.condition(c),
             Condition::All(v) => v.iter().all(|c| self.condition(c)),
             Condition::AnyOf(v) => v.iter().any(|c| self.condition(c)),
@@ -718,7 +745,9 @@ impl<'a> Eval<'a> {
                 let back = graves.map(|c| self.sign(c.owner) * 0.7 * self.card(self.db.card(c.card)));
                 self.lose(&cards, 0.5) + back.sum::<f32>()
             }
+            Effect::PutIntoGraveyard(what) => self.lose(&self.cards(what), 1.0),
             Effect::PutOnLibrary { what, .. } => self.lose(&self.cards(what), 0.8),
+            Effect::DigUntil { count: n, .. } => CARD * count(n),
             Effect::ShuffleIntoLibrary(what) => self.lose(&self.cards(what), 0.9),
             Effect::PutOntoBattlefield { what, .. } => self
                 .cards(what)
@@ -816,6 +845,7 @@ impl<'a> Eval<'a> {
                 all.sum::<f32>() * each * count(n)
             }
             Effect::Later { effects, .. } => 0.7 * self.effects(effects),
+            Effect::ForEach { of, effects } => self.select(of).len() as f32 * self.effects(effects),
             Effect::PutCounters { on, kind, count: n } => {
                 let each = counter_worth(kind);
                 let cards = self.cards(on);
@@ -873,7 +903,10 @@ impl<'a> Eval<'a> {
             Effect::Modify { what, gives, until } => {
                 self.cards(what).into_iter().map(|c| self.modify(c, gives, until)).sum()
             }
-            Effect::Sacrifice { who, what, count: n } => {
+            Effect::Sacrifice { any_number: true, .. } => 0.0,
+            Effect::Sacrifice {
+                who, what, count: n, ..
+            } => {
                 let mut v = 0.0;
                 for p in self.players(who) {
                     let mut e = self.clone();
@@ -891,7 +924,10 @@ impl<'a> Eval<'a> {
                 v
             }
             Effect::SacrificeObjects(s) | Effect::ControllerSacrifices(s) => self.lose(&self.cards(s), 1.0),
-            Effect::Search { count: n, .. } => 2.5 * count(n),
+            Effect::Search { who, count: n, .. } => {
+                let each = self.players(who).into_iter().map(|p| self.sign(p));
+                2.5 * count(n) * each.sum::<f32>()
+            }
             Effect::Scry(n) => 0.4 * count(n),
             Effect::Surveil(n) => 0.5 * count(n),
             Effect::Fight(a, b) => {
@@ -960,7 +996,10 @@ impl<'a> Eval<'a> {
                 Sel::TopCards { count: n, .. } => count(n) * if *free { 1.5 * CARD } else { 0.8 * CARD },
                 _ => 1.5,
             },
-            Effect::CopySpell { count: n, .. } => 2.5 * count(n),
+            Effect::CopySpell { who, count: n, .. } => {
+                let each = self.players(who).into_iter().map(|p| self.sign(p));
+                2.5 * count(n) * each.sum::<f32>()
+            }
             Effect::NewTargets(_) => 0.5,
             Effect::ExileAfter(_) => 0.0,
             // Its targets are not known yet, so nothing can be worked out.
@@ -1073,7 +1112,7 @@ impl<'a> Eval<'a> {
     pub fn extra_costs(&self, costs: &[Cost]) -> f32 {
         let count = |v: &Value| self.number(v).max(0) as f32;
         let one = |c: &Cost| match c {
-            Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } => 0.0,
+            Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } | Cost::RevealThis => 0.0,
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => match self.source {
                 Some(c) if c.zone == Zone::Battlefield => -self.permanent(c),
                 _ => 0.0,
@@ -1082,6 +1121,7 @@ impl<'a> Eval<'a> {
                 who: Sel::You,
                 what: what.clone(),
                 count: count.clone(),
+                any_number: false,
             }),
             Cost::DiscardThis => -CARD,
             Cost::Discard { count: n, .. } => -1.6 * count(n),

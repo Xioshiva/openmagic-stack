@@ -30,6 +30,12 @@ pub struct Combat {
     pub(crate) attacked: bool,
     /// Who had first or double strike when the first damage step began.
     pub(crate) struck_first: Vec<ObjectId>,
+    /// Players that creatures were declared to attack.
+    #[serde(default)]
+    pub(crate) attacked_players: Vec<PlayerId>,
+    /// From here on, attackers are blocked or unblocked creatures.
+    #[serde(default)]
+    pub(crate) blocks_declared: bool,
 }
 
 /// Damage being assigned; it is all dealt together at the end.
@@ -209,6 +215,10 @@ impl Game {
     pub(crate) fn attackers_declared(&mut self) {
         let Some(c) = &mut self.combat else { return };
         c.attacked = !c.attackers.is_empty();
+        c.attacked_players = c.attackers.iter().filter_map(|a| a.defender.player()).collect();
+        c.attacked_players.sort();
+        c.attacked_players.dedup();
+        self.dirty = true;
         let attackers = c.attackers.clone();
         if !attackers.is_empty() {
             self.emit(Event::AttackersDeclared {
@@ -341,6 +351,7 @@ impl Game {
         }
         let mut events = vec![];
         if let Some(c) = &mut self.combat {
+            c.blocks_declared = true;
             let mut seen = vec![];
             for a in &mut c.attackers {
                 if a.blockers.is_empty() {

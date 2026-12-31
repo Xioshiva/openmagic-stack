@@ -669,6 +669,7 @@ impl std::fmt::Display for Cost {
                 write!(f, "discard {}{}", n(count), if *random { " at random" } else { "" })
             }
             Cost::DiscardHand => write!(f, "discard your hand"),
+            Cost::RevealThis => write!(f, "reveal it"),
             Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
             Cost::Exile { count, from, .. } => write!(f, "exile {} from {from:?}", n(count)),
             Cost::Return { count, .. } => write!(f, "return {} to hand", n(count)),

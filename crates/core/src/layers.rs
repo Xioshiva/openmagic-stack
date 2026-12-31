@@ -89,12 +89,12 @@ fn filter_reads(f: &Filter) -> u8 {
     match f {
         Filter::Type(_) | Filter::Supertype(_) | Filter::Subtype(_) => about::TYPES,
         Filter::Color(_) | Filter::Colorless => about::COLORS,
-        Filter::Keyword(_) => about::KEYWORDS,
+        Filter::Keyword(_) | Filter::HasKeyword(_) => about::KEYWORDS,
         Filter::Controller(_) | Filter::ControlledByPlayer(_) | Filter::Chosen(Topic::Player) => about::CONTROL,
         Filter::Chosen(Topic::Color) => about::COLORS,
         Filter::Chosen(_) => about::TYPES,
         Filter::ControlledBy(s) => about::CONTROL | sel_reads(s),
-        Filter::OwnedBy(s) => sel_reads(s),
+        Filter::OwnedBy(s) | Filter::Blocks(s) | Filter::BlockedBy(s) => sel_reads(s),
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
             about::POWER | about::TYPES | value_reads(v)
         }
@@ -111,6 +111,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Tapped
         | Filter::Attacking
         | Filter::Blocking
+        | Filter::Unblocked
         | Filter::Owner(_)
         | Filter::Named(_)
         | Filter::HasCounter(_)
@@ -130,6 +131,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
         Sel::OwnerOf(s) => sel_reads(s),
+        Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
         // They all look at who controls the source.
         Sel::You | Sel::EachOpponent => about::CONTROL,
         Sel::This
@@ -141,6 +143,9 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Paid
         | Sel::Host
         | Sel::ChosenPlayer
+        | Sel::Rest
+        | Sel::Dug
+        | Sel::AttackedPlayers
         | Sel::EachPlayer => 0,
     }
 }
@@ -157,12 +162,13 @@ fn value_reads(v: &Value) -> u8 {
                 Quality::CardType | Quality::BasicLandType => about::TYPES,
                 Quality::Color => about::COLORS,
                 Quality::Power | Quality::Toughness => about::POWER,
-                Quality::Name | Quality::ManaValue => 0,
+                Quality::Name | Quality::ManaValue | Quality::Life => 0,
             };
             read | sel_reads(of)
         }
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),
+        Value::ManaSpentOn(s) => sel_reads(s),
         Value::Tally { who, .. } => sel_reads(who),
         Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),
         Value::If {
@@ -192,6 +198,7 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::YourTurn => about::CONTROL,
         Condition::TurnOf(s) => sel_reads(s),
+        Condition::CameSinceUpkeep(s) => about::CONTROL | sel_reads(s),
         Condition::HasTitle { who, .. } => sel_reads(who),
         Condition::CompletedDungeon(_) => about::CONTROL,
         Condition::AnyPlayer(s, c) => sel_reads(s) | condition_reads(c),

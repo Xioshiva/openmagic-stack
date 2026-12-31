@@ -95,6 +95,9 @@ pub struct Player {
     pub mulligans: u32,
     pub lost: bool,
     pub(crate) drew_from_empty: bool,
+    /// When their last two upkeeps began.
+    #[serde(default)]
+    pub(crate) upkeeps: [u64; 2],
     /// Steps and turns that they skip the next time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) skips: Vec<Step>,
@@ -114,6 +117,9 @@ pub struct Object {
     pub owner: PlayerId,
     /// Controller before control-changing effects.
     pub(crate) controller: PlayerId,
+    /// When its controller got it.
+    #[serde(default)]
+    pub(crate) came: u64,
     pub token: bool,
     /// What it is a copy of since it is there (rule 707.2).
     pub copies: Option<Arc<Copied>>,
@@ -605,6 +611,7 @@ impl Game {
                 mulligans: 0,
                 lost: false,
                 drew_from_empty: false,
+                upkeeps: [0; 2],
                 skips: vec![],
                 skip_turns: 0,
                 status: Status::default(),
@@ -1149,6 +1156,11 @@ impl Game {
         if s == Step::BeginCombat {
             self.combat = Some(Combat::default());
         }
+        if s == Step::Upkeep {
+            let now = self.tick();
+            let last = &mut self.players[p.0 as usize].upkeeps;
+            *last = [last[1], now];
+        }
         self.emit(Event::StepBegan { step: s });
         match s {
             Step::Untap => {
@@ -1512,7 +1524,9 @@ impl Game {
             .map(|(id, _)| *id)
             .collect();
         for id in changed {
-            self.objects.get_mut(&id).unwrap().sick = true;
+            let now = self.tick();
+            let o = self.objects.get_mut(&id).unwrap();
+            (o.sick, o.came) = (true, now);
             self.remove_from_combat(id);
         }
         if self.combat.is_some() {
@@ -1577,6 +1591,7 @@ impl Game {
                 side: card.side(),
                 owner,
                 controller: owner,
+                came: timestamp,
                 token: self.db.card(card).token,
                 copies: None,
                 becomes: None,

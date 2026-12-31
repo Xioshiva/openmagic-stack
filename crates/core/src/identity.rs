@@ -123,7 +123,7 @@ impl Symbols {
                 | Effect::CreateCopy { except: gives, .. } => self.modifications(gives),
                 Effect::MayPlay { cost: Some(c), .. } => self.costs(c),
                 Effect::WhenYouDo(b) => self.body(b),
-                Effect::Later { effects, .. } => self.effects(effects),
+                Effect::Later { effects, .. } | Effect::ForEach { effects, .. } => self.effects(effects),
                 Effect::Emblem { abilities, .. } => abilities.iter().for_each(|a| self.ability(a)),
                 Effect::Pay {
                     cost, then, otherwise, ..
