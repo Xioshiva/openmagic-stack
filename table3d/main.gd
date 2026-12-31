@@ -15,12 +15,13 @@ var view: TableView
 var hud: Hud
 var start: StartScreen
 
-var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55}
+var _settings := {"stops": "useful", "auto_pay": true, "delay": 0.55, "sound": 0.7, "room": 0.5, "effects": true, "fine": true, "facing": true, "calm": true, "full": false}
 var _wish := {}
 var _light := WorldEnvironment.new()
 var _world: Node3D
 var _cast := {}  # position in look.characters(): TableCharacter
 var _dice: Dice
+var _sounds := Sounds.new()
 var _faces: CardFaces
 var _book: CardBook
 var _pictures: Pictures
@@ -30,7 +31,12 @@ var _time := 0.0
 func _ready() -> void:
 	add_child(_light)
 	add_child(rig)
+	add_child(_sounds)
 	_read_settings()
+	_sounds.set_volumes(_settings)
+	_use_screen()
+	get_window().size_changed.connect(_fit_words)
+	_fit_words()
 	looks = FolderLook.find_all()
 	looks.append(Look.new())
 	if not ClassDB.class_exists("RulesEngine"):
@@ -53,7 +59,9 @@ func build_room(with_look: Look) -> void:
 	_cast.clear()
 	look = with_look
 	_wish.look = look.name
-	_light.environment = look.environment()
+	_set_quality()
+	_sounds.use(look.sounds())
+	_sounds.burn(look.fires())
 	_world = Node3D.new()
 	add_child(_world)
 	_world.add_child(look.room())
@@ -63,6 +71,7 @@ func build_room(with_look: Look) -> void:
 		await get_tree().process_frame
 	_dice = Dice.new()
 	_dice.camera = rig.camera
+	_dice.knocked.connect(func(at: Vector3, how: float) -> void: _sounds.play("dice", at, linear_to_db(how)))
 	_world.add_child(_dice)
 	words.queue_free()
 
@@ -161,15 +170,16 @@ func play(wish: Dictionary) -> void:
 	for at in sitting:
 		hud.colors.append(look.characters()[at].color)
 	add_child(hud)
-	view = TableView.new(game, look, rig, hud, _faces, people)
+	view = TableView.new(game, look, rig, hud, _faces, _sounds, people)
 	view.watchers = watchers
 	hud.player_picked.connect(view.pick_player)
 	hud.attack_all.connect(game.attack_with_all)
 	hud.take_back.connect(game.take_back)
 	hud.skip_to.connect(game.skip_to)
-	hud.settings_changed.connect(_write_settings)
+	hud.settings_changed.connect(_use_settings)
 	hud.save_wanted.connect(save_record)
 	hud.leave_wanted.connect(leave)
+	hud.concede_wanted.connect(game.concede)
 	add_child(view)
 	# Whoever comes last hears of the mouse first, and dice lie on top.
 	_world.move_child(_dice, -1)
@@ -224,9 +234,54 @@ func _read_settings() -> void:
 		return
 	for key: String in _settings:
 		_settings[key] = file.get_value("play", key, _settings[key])
+	_settings.delay = maxf(_settings.delay, 0.05)
 	if file.has_section("start"):
 		for key in file.get_section_keys("start"):
 			_wish[key] = file.get_value("start", key)
+
+
+func _set_quality() -> void:
+	_light.environment = look.environment(_settings.fine)
+	get_viewport().msaa_3d = Viewport.MSAA_4X if _settings.fine else Viewport.MSAA_DISABLED
+
+
+## After the player changed something in the options.
+func _use_settings() -> void:
+	_sounds.set_volumes(_settings)
+	if _light.environment.ssil_enabled != _settings.fine:
+		_set_quality()
+	_use_screen()
+	if view:
+		view.use_settings()
+	_write_settings()
+
+
+## A card game needs no more than 60 pictures a second, and the graphics card stays cool.
+func _use_screen() -> void:
+	Engine.max_fps = 60 if _settings.calm else 0
+	if remember and _is_full() != _settings.full:
+		get_window().mode = Window.MODE_FULLSCREEN if _settings.full else Window.MODE_MAXIMIZED
+
+
+func _is_full() -> bool:
+	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+
+
+## Words and buttons shrink with the window, but not until nobody can read them.
+func _fit_words() -> void:
+	const SMALLEST := 0.8
+	var window := get_window()
+	var shrunk := minf(window.size.x / 1600.0, window.size.y / 900.0)
+	var factor := maxf(1.0, SMALLEST / maxf(shrunk, 0.1))
+	if not is_equal_approx(window.content_scale_factor, factor):
+		window.content_scale_factor = factor
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("full_screen"):
+		_settings.full = not _is_full()
+		_use_settings()
+		get_viewport().set_input_as_handled()
 
 
 func _write_settings() -> void:
