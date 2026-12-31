@@ -39,7 +39,10 @@ impl Event {
             Event::Sacrificed { object, .. } | Event::TurnedFaceUp { object, .. } => vec![*object],
             Event::Blocked { blocker, attacker, .. } => vec![*blocker, *attacker],
             Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
-            Event::CountersAdded { object, .. } => vec![*object],
+            Event::CountersAdded { object, .. }
+            | Event::CountersRemoved { object, .. }
+            | Event::Did { object, .. }
+            | Event::Marked { object, .. } => vec![*object],
             Event::BecameTarget { target, item, .. } => target.object().into_iter().chain([*item]).collect(),
             Event::AbilityActivated { targets, .. } | Event::AbilityTriggered { targets, .. } if targets.is_empty() => {
                 return None

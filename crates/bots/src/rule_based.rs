@@ -726,7 +726,8 @@ impl Agent for RuleBot {
             DecisionKind::CommandZone { to, .. } => first(if *to == Zone::Hand { Choice::No } else { Choice::Yes }),
             DecisionKind::MayCast { free, .. } => {
                 let mana = if *free { 0 } else { available_mana(view) };
-                let plan = (0..options.len()).find_map(|i| self.candidate(&e, i, &options[i], mana));
+                let plans = (0..options.len()).filter_map(|i| self.candidate(&e, i, &options[i], mana));
+                let plan = plans.max_by(|a, b| a.plan.value.total_cmp(&b.plan.value));
                 match plan {
                     Some(c) if c.plan.value > if *free { -1.2 } else { 0.0 } => {
                         self.doing = Some(c.plan);

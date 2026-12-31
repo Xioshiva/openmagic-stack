@@ -211,6 +211,9 @@ pub struct Way {
     /// Paid instead of the mana cost. Without it, the mana cost stays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<Costs>,
+    /// Paid on top of that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plus: Option<Costs>,
     /// Where the card is. "Hand" stands for wherever it can be cast from.
     #[serde(default = "hand")]
     pub from: Zone,
@@ -542,6 +545,18 @@ pub enum Filter {
     ExiledWithThis,
     /// The Ring-bearer of whoever controls it (rule 701.54e).
     RingBearer,
+    /// Somebody's commander.
+    Commander,
+    /// A spell that was cast in this way, or the permanent it became.
+    CastAs(String),
+    /// The same for an optional cost that was paid: `{"paid": "kicker"}`.
+    Paid(String),
+    /// It has a colour, a creature type or something else in common with one
+    /// of these.
+    Shares {
+        what: Quality,
+        with: Box<Sel>,
+    },
     /// What `that` is in an event of this turn, such as a creature that was
     /// dealt damage by the source.
     ThisTurn(Box<Trigger>),
@@ -652,6 +667,8 @@ pub enum Sel {
     Dug,
     /// Players that were attacked with creatures this combat.
     AttackedPlayers,
+    /// The defending player for each of these attackers.
+    Defending(Box<Sel>),
 }
 
 /// A number. Plain JSON numbers work, as do the computed forms.
@@ -732,11 +749,12 @@ pub enum Value {
     N(i32),
 }
 
-/// What [`Value::Kinds`] and [`Value::Greatest`] look at.
+/// What [`Value::Kinds`], [`Value::Greatest`] and [`Filter::Shares`] look at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Quality {
     CardType,
+    CreatureType,
     Color,
     Name,
     BasicLandType,
@@ -1373,6 +1391,25 @@ pub enum Trigger {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reaches: Option<u32>,
     },
+    /// Counters are removed from a matching permanent. `amount` is how many.
+    LosesCounters {
+        what: Filter,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
+        /// Only if none of that kind are left.
+        #[serde(default, skip_serializing_if = "is_false")]
+        last: bool,
+    },
+    /// Gets this mark while it does not have it: "becomes monstrous".
+    Becomes {
+        what: Filter,
+        word: String,
+    },
+    /// See [`Effect::Does`].
+    Does {
+        what: Filter,
+        word: String,
+    },
     /// A player gets counters such as energy. `amount` is how many.
     PlayerGetsCounters {
         #[serde(default = "yes_you")]
@@ -1607,6 +1644,8 @@ pub enum Modification {
     BlockMore(u32),
     /// Only matching creatures can block this.
     BlockedOnlyBy(Filter),
+    /// It can block only matching creatures.
+    BlocksOnly(Filter),
     /// A word that [`Filter::Marked`] finds: "saddled", "monstrous"...
     Mark(String),
 }
@@ -1704,6 +1743,57 @@ pub enum ManaOf {
     LandsAnyType(Filter),
 }
 
+/// Whether something enters attacking, and what it attacks (rule 508.4). In JSON
+/// it is `true` or `false`, or it says who is attacked.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "AttackForm", into = "AttackForm")]
+pub enum Attacking {
+    #[default]
+    No,
+    /// Its controller chooses.
+    Any,
+    Of(AttackOf),
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttackOf {
+    /// This player.
+    Player(Sel),
+    /// This player, or a planeswalker they control.
+    Near(Sel),
+    /// The same as this creature attacks, or attacked when it left.
+    Like(Sel),
+}
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum AttackForm {
+    Flag(bool),
+    Of(AttackOf),
+}
+impl From<AttackForm> for Attacking {
+    fn from(f: AttackForm) -> Self {
+        match f {
+            AttackForm::Flag(false) => Attacking::No,
+            AttackForm::Flag(true) => Attacking::Any,
+            AttackForm::Of(a) => Attacking::Of(a),
+        }
+    }
+}
+impl From<Attacking> for AttackForm {
+    fn from(a: Attacking) -> Self {
+        match a {
+            Attacking::No => AttackForm::Flag(false),
+            Attacking::Any => AttackForm::Flag(true),
+            Attacking::Of(a) => AttackForm::Of(a),
+        }
+    }
+}
+impl Attacking {
+    fn is_no(&self) -> bool {
+        *self == Attacking::No
+    }
+}
+
 /// One instruction of a spell or ability.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1756,7 +1846,7 @@ pub enum Effect {
         yours: bool,
         /// Already attacking (rule 508.4).
         #[serde(default)]
-        attacking: bool,
+        attacking: Attacking,
         /// With its back face up. Only double-faced cards can do that.
         #[serde(default)]
         transformed: bool,
@@ -1830,6 +1920,8 @@ pub enum Effect {
         tapped: bool,
         #[serde(default)]
         counters: Vec<(String, Value)>,
+        #[serde(default, skip_serializing_if = "Attacking::is_no")]
+        attacking: Attacking,
         /// It is put there instead.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instead: Option<Zone>,
@@ -1856,7 +1948,7 @@ pub enum Effect {
         tapped: bool,
         /// Already attacking (rule 508.4).
         #[serde(default)]
-        attacking: bool,
+        attacking: Attacking,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         counters: Vec<(String, Value)>,
     },
@@ -1870,7 +1962,7 @@ pub enum Effect {
         #[serde(default)]
         tapped: bool,
         #[serde(default)]
-        attacking: bool,
+        attacking: Attacking,
         /// "Except it has haste", and so on. Part of what others can copy.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         except: Vec<Modification>,
@@ -1916,12 +2008,30 @@ pub enum Effect {
     },
     /// You may choose new targets for a spell or ability (rule 115.7d).
     NewTargets(Sel),
-    /// You may cast these cards now, one after the other. `last` is what was cast.
+    /// `who` may cast these cards now, in any order. `last` is what was cast.
     Cast {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
         what: Sel,
         /// Without paying the mana cost; X is 0 (rule 107.3b).
         #[serde(default = "yes")]
         free: bool,
+        /// Paid instead of the mana cost.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<Costs>,
+        /// What [`Condition::CastAs`] calls it.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        by: String,
+        /// Only if the spell matches, whatever the card does: "if the
+        /// resulting spell's mana value is less than 4".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spell: Option<Filter>,
+        /// No more than so many of them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        count: Option<Value>,
+        /// If the spell would be put into a graveyard, it is exiled instead.
+        #[serde(default, skip_serializing_if = "is_false")]
+        exile_after: bool,
     },
     /// You may play these cards from where they are.
     MayPlay {
@@ -2129,6 +2239,13 @@ pub enum Effect {
         then: Vec<Effect>,
         #[serde(default, rename = "else")]
         otherwise: Vec<Effect>,
+    },
+    /// Tells others that these permanents did something that has a name, such
+    /// as "evolves" or "exploits". See [`Trigger::Does`].
+    Does {
+        #[serde(default = "sel_this")]
+        what: Sel,
+        word: String,
     },
     /// The effects happen for one of these after the other. In them, it is
     /// `that` or `that_player`.

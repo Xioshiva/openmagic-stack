@@ -317,6 +317,7 @@ impl Look<'_> {
                 }
             }
             BlockedOnlyBy(f) if chooses(f) => vec![Cow::Owned(BlockedOnlyBy(self.settled_filter(f, pov)))],
+            BlocksOnly(f) if chooses(f) => vec![Cow::Owned(BlocksOnly(self.settled_filter(f, pov)))],
             _ => vec![Cow::Borrowed(m)],
         }
     }

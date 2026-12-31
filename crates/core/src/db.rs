@@ -86,6 +86,7 @@ fn write_out(d: &mut CardDef) {
         d.ways.push(Way {
             name: "flashback".into(),
             cost: Some(cost),
+            plus: None,
             from: Zone::Graveyard,
             condition: None,
             side: 0,
@@ -140,6 +141,7 @@ fn join_halves(card: &mut CardDef, halves: &mut [CardDef]) {
         halves[1].ways.push(Way {
             name: "aftermath".into(),
             cost: None,
+            plus: None,
             from: Zone::Graveyard,
             condition: None,
             side: 0,

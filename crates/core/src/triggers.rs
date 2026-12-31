@@ -284,6 +284,26 @@ impl Look<'_> {
                 player: self.defending(*defender),
                 ..a
             }),
+            (Trigger::Becomes { what, word }, Event::Marked { object: o, word: w })
+            | (Trigger::Does { what, word }, Event::Did { object: o, word: w })
+                if word == w =>
+            {
+                object(*o, what)
+            }
+            (
+                Trigger::LosesCounters { what, kind, last },
+                Event::CountersRemoved {
+                    object: o,
+                    kind: k,
+                    count,
+                },
+            ) if kind.as_ref().is_none_or(|kind| kind == k) => {
+                let left = self.object(*o)?.counters.get(k).copied().unwrap_or(0);
+                if *last && left > 0 {
+                    return None;
+                }
+                object(*o, what).map(|a| About { amount: *count, ..a })
+            }
             (Trigger::BecomesTapped(f), Event::Tapped { object: o })
             | (Trigger::BecomesUntapped(f), Event::Untapped { object: o }) => object(*o, f),
             (Trigger::Sacrifices { who, what }, Event::Sacrificed { player, object: o })
@@ -449,6 +469,7 @@ impl Game {
                     ability: Some(a.clone()),
                     x: o.map_or(0, |o| o.cast.x),
                     cast: o.map(|o| o.cast.clone()).unwrap_or_default(),
+                    paid: o.map(|o| o.cast.with.clone()).unwrap_or_default(),
                     ..EffectCtx::new(id, you)
                 };
                 if let Some(v) = &t.amount {

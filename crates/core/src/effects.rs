@@ -2,13 +2,12 @@
 
 use crate::builtin;
 use crate::card::*;
-use crate::cast::CastInfo;
+use crate::cast::{CastInfo, Offer};
 use crate::chars::*;
 use crate::chosen::Chosen;
 use crate::copies::{Copied, Retarget};
 use crate::damage::DamageSpec;
 use crate::decision::*;
-use crate::entering::Then;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
@@ -276,6 +275,12 @@ impl Look<'_> {
                 let players = g.combat.iter().flat_map(|c| &c.attacked_players);
                 players.map(|p| Target::Player(*p)).collect()
             }
+            Sel::Defending(s) => {
+                let all = g.combat.iter().flat_map(|c| &c.attackers);
+                let of = self.objects(s, ctx);
+                let of = all.filter(|a| of.contains(&a.id));
+                of.map(|a| Target::Player(a.defending)).collect()
+            }
             Sel::ChosenPlayer => self.chosen_players(ctx.pov()).into_iter().map(Target::Player).collect(),
             Sel::OwnerOf(s) => self
                 .select(s, ctx)
@@ -436,6 +441,7 @@ impl Look<'_> {
         if let Some(o) = self.object(source) {
             ctx.x = o.cast.x;
             ctx.cast = o.cast.clone();
+            ctx.paid = o.cast.with.clone();
         }
         ctx
     }
@@ -631,9 +637,9 @@ impl Game {
                     ids.retain(|id| self.db.card(self.objects[id].card).layout == Layout::Transform);
                 }
                 let who = yours.then_some(ctx.controller);
-                let then = if attacking { Then::Attack } else { Then::Nothing };
+                let attacks = self.what_it_attacks(&attacking, &ctx);
                 let counters = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
-                self.put_onto_battlefield(ids, who, tapped, counters, transformed.into(), then);
+                self.put_onto_battlefield(ids, who, tapped, counters, transformed.into(), attacks);
             }
             Effect::Transform(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
@@ -725,10 +731,13 @@ impl Game {
             Effect::Enter {
                 tapped,
                 counters,
+                attacking,
                 instead,
             } => {
                 let counters: Vec<_> = counters.into_iter().map(|(k, v)| (k, num(self, &v))).collect();
+                let attacks = self.what_it_attacks(&attacking, &ctx);
                 if let Some(a) = self.arrival(ctx.source) {
+                    a.attacks.extend(attacks);
                     a.tapped |= tapped;
                     a.counters.extend(counters);
                     a.instead = instead.or(a.instead);
@@ -801,9 +810,9 @@ impl Game {
                 let n = num(self, &count);
                 let Some(card) = self.db.find(&token) else { return };
                 let card = Copied::new(card, vec![]);
-                let then = if attacking { Then::Attack } else { Then::Nothing };
+                let attacks = self.what_it_attacks(&attacking, &ctx);
                 let counters: Vec<_> = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
-                self.create_tokens(&card, n, self.look().players(&who, &ctx), tapped, &counters, then);
+                self.create_tokens(&card, n, self.look().players(&who, &ctx), tapped, &counters, attacks);
             }
             Effect::CopySpell {
                 who,
@@ -828,14 +837,32 @@ impl Game {
                 let items = self.look().objects(&s, &ctx);
                 self.agenda.extend(items.into_iter().map(ask));
             }
-            Effect::Cast { what, free } => {
+            Effect::Cast {
+                who,
+                what,
+                free,
+                cost,
+                by,
+                spell,
+                count,
+                exile_after,
+            } => {
                 let objects = self.live(&what, &ctx);
-                self.agenda.push(Task::MayCast {
-                    player: ctx.controller,
-                    objects,
-                    free,
-                    cast: vec![],
-                });
+                let left = count.map_or(u32::MAX, |c| num(self, &c));
+                for player in self.look().players(&who, &ctx).into_iter().rev() {
+                    self.agenda.push(Task::MayCast(Box::new(Offer {
+                        player,
+                        ctx: ctx.clone(),
+                        objects: objects.clone(),
+                        free: free && cost.is_none(),
+                        cost: cost.clone(),
+                        by: by.clone(),
+                        spell: spell.clone(),
+                        left,
+                        exile_after,
+                        cast: vec![],
+                    })));
+                }
             }
             Effect::MayPlay {
                 what,
@@ -953,8 +980,8 @@ impl Game {
                     let Some(copied) = self.copy_of(id, except.clone(), true) else {
                         continue;
                     };
-                    let then = if attacking { Then::Attack } else { Then::Nothing };
-                    self.create_tokens(&copied, n, self.look().players(&who, &ctx), tapped, &[], then);
+                    let attacks = self.what_it_attacks(&attacking, &ctx);
+                    self.create_tokens(&copied, n, self.look().players(&who, &ctx), tapped, &[], attacks);
                 }
             }
             Effect::BecomeCopy {
@@ -1062,7 +1089,25 @@ impl Game {
                     Sel::Each(f) => Some(self.look().settled_filter(&f, ctx.pov())),
                     _ => None,
                 };
+                let marks: Vec<String> = (gives.iter())
+                    .filter_map(|g| match g {
+                        Modification::Mark(word) => Some(word.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                let has = |g: &Game, id: &ObjectId, w: &String| g.cache.get(id).is_some_and(|c| c.marks.contains(w));
+                let new = marks
+                    .iter()
+                    .flat_map(|w| objects.iter().map(move |id| (*id, w.clone())));
+                let mut new: Vec<(ObjectId, String)> = new.filter(|(id, w)| !has(self, id, w)).collect();
                 self.modify(objects, group, gives, until, &ctx);
+                if !new.is_empty() {
+                    self.refresh();
+                    new.retain(|(id, w)| has(self, id, w));
+                    for (object, word) in new {
+                        self.emit(Event::Marked { object, word });
+                    }
+                }
             }
             Effect::Sacrifice {
                 who,
@@ -1192,6 +1237,12 @@ impl Game {
             } => {
                 let yes = self.look().condition(&condition, &ctx);
                 self.insert_effects(if yes { then } else { otherwise });
+            }
+            Effect::Does { what, word } => {
+                for object in self.on_battlefield(&what, &ctx) {
+                    let word = word.clone();
+                    self.emit(Event::Did { object, word });
+                }
             }
             Effect::ForEach { of, effects } => {
                 for t in self.look().select(&of, &ctx).into_iter().rev() {
@@ -1596,7 +1647,7 @@ impl Game {
         let legal = if self.db.card(self.objects[&what].face()).enchant.is_some() {
             self.can_enchant(what, self.cache[&what].controller, to)
         } else {
-            self.cache[&to].is_creature() && !self.protected(to, what)
+            self.can_hold(to, what)
         };
         if !legal || what == to || self.objects[&what].attached_to == Some(to) || self.cache[&what].is_creature() {
             return;
@@ -1607,6 +1658,15 @@ impl Game {
         o.timestamp = timestamp;
         self.dirty = true;
         self.events.push(Event::Attached { object: what, to });
+    }
+
+    /// Whether an Equipment or a Fortification can be attached to this.
+    pub(crate) fn can_hold(&self, host: ObjectId, what: ObjectId) -> bool {
+        let kind = match self.cache[&what].subtypes.contains("Fortification") {
+            true => CardType::Land, // Rule 301.6.
+            false => CardType::Creature,
+        };
+        self.cache.get(&host).is_some_and(|h| h.is(kind)) && !self.protected(host, what)
     }
 
     /// Returns the card where it is now.
@@ -1786,7 +1846,7 @@ impl Game {
                 match to {
                     Zone::Battlefield => {
                         self.agenda.push(Task::Shuffle(p.player));
-                        self.put_onto_battlefield(picked, Some(p.player), tapped, vec![], 0, Then::Nothing);
+                        self.put_onto_battlefield(picked, Some(p.player), tapped, vec![], 0, vec![]);
                         return;
                     }
                     Zone::Library => {

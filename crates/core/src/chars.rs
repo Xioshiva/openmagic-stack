@@ -1,6 +1,7 @@
 //! What objects are, and the filters that test it. The layers are in `layers.rs`.
 
 use crate::card::*;
+use crate::cast::CastInfo;
 use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
 use crate::layers::is_defining;
@@ -39,6 +40,9 @@ pub struct Characteristics {
     /// Each blocker has to match all of these.
     #[serde(default)]
     pub blocked_only_by: Vec<Filter>,
+    /// What it blocks has to match all of these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks_only: Vec<Filter>,
     /// Words such as "saddled" and "monstrous".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marks: BTreeSet<String>,
@@ -75,6 +79,7 @@ impl Characteristics {
             restrictions: BTreeSet::new(),
             extra_blocks: 0,
             blocked_only_by: vec![],
+            blocks_only: vec![],
             marks: BTreeSet::new(),
         };
         let kws: Vec<_> = c.keywords.iter().flat_map(keyword_abilities).collect();
@@ -425,6 +430,13 @@ impl<'a> Look<'a> {
                 let of = self.controller(id).map(|p| self.g.player(p).status.ring_bearer);
                 of == Some(Some(id))
             }
+            Filter::Commander => o.commander.is_some(),
+            Filter::CastAs(way) => self.cast_info(o).way == *way,
+            Filter::Paid(name) => self.cast_info(o).times_paid(name) > 0,
+            Filter::Shares { what, with } => {
+                let mut with = self.simple_objects(with, pov).into_iter();
+                with.any(|other| self.share(*what, id, other))
+            }
             Filter::HasAttached(f) => self.g.battlefield.iter().any(|a| {
                 let on = |o: &Object| o.attached_to == Some(id);
                 self.g.objects.get(a).is_some_and(on) && self.matches(*a, f, pov)
@@ -433,6 +445,42 @@ impl<'a> Look<'a> {
             Filter::All(v) => v.iter().all(|f| self.matches(id, f, pov)),
             Filter::AnyOf(v) => v.iter().any(|f| self.matches(id, f, pov)),
             Filter::Not(f) => !self.matches(id, f, pov),
+        }
+    }
+
+    /// How a spell or permanent was cast, also while it is still being cast.
+    fn cast_info(&self, o: &'a Object) -> &'a CastInfo {
+        let item = self.g.stack.iter().find(|i| i.is_spell() && i.id == o.id);
+        item.map_or(&o.cast, |i| &i.ctx.cast)
+    }
+
+    /// Whether two objects have something of this kind in common.
+    fn share(&self, what: Quality, a: ObjectId, b: ObjectId) -> bool {
+        let (Some(x), Some(y)) = (self.chars(a), self.chars(b)) else {
+            return false;
+        };
+        let creature = |s: &&String| subtype_of(s) == CardType::Creature;
+        let basic = |s: &&String| BASIC_LAND_TYPES.iter().any(|(t, _)| t == *s);
+        match what {
+            Quality::CardType => !x.types.is_disjoint(&y.types),
+            Quality::Color => !x.colors.is_disjoint(&y.colors),
+            Quality::CreatureType => {
+                let of = |c: &Characteristics, d: &Characteristics| {
+                    let mut own = c.subtypes.iter().filter(creature);
+                    own.any(|s| d.is_a(s))
+                };
+                x.every_creature_type && y.every_creature_type || of(x, y) || of(y, x)
+            }
+            Quality::BasicLandType => x.subtypes.iter().filter(basic).any(|s| y.subtypes.contains(s)),
+            Quality::Name => {
+                // Both halves of a split card count (rule 201.2).
+                let mut names = x.name.split(" // ").filter(|n| !n.is_empty());
+                names.any(|n| y.name.split(" // ").any(|m| m == n))
+            }
+            Quality::Power => x.power.is_some() && x.power == y.power,
+            Quality::Toughness => x.toughness.is_some() && x.toughness == y.toughness,
+            Quality::ManaValue => self.mana_value(a) == self.mana_value(b),
+            Quality::Life => false,
         }
     }
 
@@ -446,9 +494,10 @@ impl<'a> Look<'a> {
     /// Mana value; on the stack, X counts as its chosen value (rule 202.3e).
     pub fn mana_value(&self, id: ObjectId) -> u32 {
         let base = self.chars(id).map_or(0, |c| c.mana_value);
-        let x = self.g.stack.iter().find(|i| i.id == id && i.is_spell()).map_or(0, |i| {
-            let o = &self.g.objects[&id];
-            self.g.db.card(o.face()).cost.as_ref().map_or(0, |c| c.x * i.ctx.x)
+        let spells = self.g.stack.iter().chain(&self.g.past).filter(|i| i.is_spell());
+        let x = { spells }.find(|i| i.id == id).map_or(0, |i| {
+            let face = self.object(id).map(|o| self.g.db.card(o.face()));
+            face.and_then(|f| f.cost.as_ref()).map_or(0, |c| c.x * i.ctx.x)
         });
         base + x
     }

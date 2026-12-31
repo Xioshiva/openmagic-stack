@@ -3,13 +3,16 @@
 use crate::card::*;
 use crate::chars::*;
 use crate::effects::EffectCtx;
+use crate::subtypes::subtype_of;
 use crate::types::*;
 use std::collections::BTreeSet;
 
 impl Look<'_> {
     fn numbers(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> Vec<i32> {
         if what == Quality::Life {
-            return (self.players(of, ctx).into_iter()).map(|p| self.g.player(p).life).collect();
+            return (self.players(of, ctx).into_iter())
+                .map(|p| self.g.player(p).life)
+                .collect();
         }
         let number = |id: ObjectId| match what {
             Quality::Power => self.chars(id)?.power,
@@ -40,15 +43,20 @@ impl Look<'_> {
     }
 
     pub(crate) fn kinds(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> i32 {
-        if matches!(what, Quality::Power | Quality::Toughness | Quality::ManaValue | Quality::Life) {
+        if matches!(
+            what,
+            Quality::Power | Quality::Toughness | Quality::ManaValue | Quality::Life
+        ) {
             return BTreeSet::from_iter(self.numbers(of, what, ctx)).len() as i32;
         }
         let basic = |s: &String| BASIC_LAND_TYPES.iter().any(|(t, _)| t == s);
+        let creature = |s: &String| subtype_of(s) == CardType::Creature;
         let mut seen = BTreeSet::new();
         for c in self.objects(of, ctx).into_iter().filter_map(|id| self.chars(id)) {
             match what {
                 Quality::CardType => seen.extend(c.types.iter().map(|t| format!("{t:?}"))),
                 Quality::Color => seen.extend(c.colors.iter().map(|t| format!("{t:?}"))),
+                Quality::CreatureType => seen.extend(c.subtypes.iter().filter(|s| creature(s)).cloned()),
                 Quality::BasicLandType => seen.extend(c.subtypes.iter().filter(|s| basic(s)).cloned()),
                 // Nameless objects have no name in common, and none of their own (rule 201.2b).
                 _ if c.name.is_empty() => {}

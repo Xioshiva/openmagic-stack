@@ -36,6 +36,9 @@ pub(crate) struct Arrival {
     /// On top of what its abilities say.
     pub counters: Vec<(String, u32)>,
     pub gives: Vec<(Vec<Modification>, Duration)>,
+    /// It enters attacking one of these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attacks: Vec<Target>,
     /// It goes there instead.
     pub instead: Option<Zone>,
     /// It stays where it is.
@@ -55,6 +58,7 @@ impl Arrival {
             chosen: None,
             counters: vec![],
             gives: vec![],
+            attacks: vec![],
             instead: None,
             stays: false,
             asked: Asked::Nothing,
@@ -69,8 +73,6 @@ pub(crate) enum Then {
     Nothing,
     /// Nothing, and no other effect asked for it.
     Quietly,
-    /// They are attacking (rule 508.4).
-    Attack,
     LandPlayed(PlayerId),
 }
 
@@ -103,7 +105,7 @@ impl Game {
         tapped: bool,
         counters: Vec<(String, u32)>,
         side: u8,
-        then: Then,
+        attacks: Vec<Target>,
     ) {
         let permanent = |id: &ObjectId| self.db.card(self.objects[id].card.on_side(side)).is_permanent();
         let ids = ids.into_iter().filter(permanent);
@@ -111,11 +113,12 @@ impl Game {
             tapped,
             counters: counters.clone(),
             side,
+            attacks: attacks.clone(),
             ..Arrival::new(id, who.unwrap_or(self.objects[&id].owner))
         });
         self.enter(Entering {
             all: all.collect(),
-            then,
+            then: Then::Nothing,
         });
     }
 
@@ -224,6 +227,7 @@ impl Game {
                 ctx: EffectCtx {
                     x: o.cast.x,
                     cast: o.cast.clone(),
+                    paid: o.cast.with.clone(),
                     ability: Some(x.clone()),
                     ..EffectCtx::new(a.object, a.controller)
                 },
@@ -295,10 +299,14 @@ impl Game {
                 new
             }
         };
+        let mut attacking = vec![];
         for (a, id) in all.iter().zip(&new) {
             let Some(id) = id.filter(|_| a.instead.is_none()) else {
                 continue;
             };
+            if !a.attacks.is_empty() {
+                attacking.push(Task::JoinAttack(id, a.attacks.clone()));
+            }
             for (gives, until) in &a.gives {
                 let ctx = EffectCtx::new(id, a.controller);
                 self.modify(vec![id], None, gives.clone(), until.clone(), &ctx);
@@ -307,11 +315,10 @@ impl Game {
         if e.then != Then::Quietly {
             self.set_last(new.iter().flatten().map(|id| Target::Object(*id)).collect());
         }
-        let there = new.into_iter().flatten();
-        match e.then {
-            Then::Nothing | Then::Quietly => {}
-            Then::Attack => self.agenda.extend(there.rev().map(Task::JoinAttack)),
-            Then::LandPlayed(player) => there.for_each(|land| self.emit(Event::LandPlayed { player, land })),
+        self.agenda.extend(attacking.into_iter().rev());
+        if let Then::LandPlayed(player) = e.then {
+            let there = new.into_iter().flatten();
+            there.for_each(|land| self.emit(Event::LandPlayed { player, land }));
         }
     }
 
@@ -325,6 +332,7 @@ impl Game {
             let ctx = EffectCtx {
                 x: o.cast.x,
                 cast: o.cast.clone(),
+                paid: o.cast.with.clone(),
                 ..EffectCtx::new(o.id, o.controller)
             };
             self.agenda.push(Task::Effects { ctx, queue });
@@ -345,7 +353,7 @@ impl Game {
         players: Vec<PlayerId>,
         tapped: bool,
         counters: &[(String, u32)],
-        then: Then,
+        attacks: Vec<Target>,
     ) {
         let special = (!copied.except.is_empty() || copied.one_face).then(|| Arc::new(copied.clone()));
         let mut all = vec![];
@@ -362,11 +370,15 @@ impl Game {
                 all.push(Arrival {
                     tapped,
                     counters: counters.to_vec(),
+                    attacks: attacks.clone(),
                     ..Arrival::new(id, p)
                 });
             }
         }
-        self.enter(Entering { all, then });
+        self.enter(Entering {
+            all,
+            then: Then::Nothing,
+        });
     }
 
     fn tokens_arrive(&mut self, all: &[Arrival]) -> Vec<Option<ObjectId>> {

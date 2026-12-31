@@ -227,6 +227,16 @@ pub enum Event {
         count: u32,
         by: PlayerId,
     },
+    /// See [`crate::Effect::Does`].
+    Did {
+        object: ObjectId,
+        word: String,
+    },
+    /// It has a new mark, such as "saddled".
+    Marked {
+        object: ObjectId,
+        word: String,
+    },
     CountersRemoved {
         object: ObjectId,
         kind: String,

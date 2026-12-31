@@ -1,6 +1,7 @@
 //! What a player can cast, and in which ways (rules 601.3, 118.9).
 
 use crate::card::*;
+use crate::cast::Offer;
 use crate::chars::*;
 use crate::decision::*;
 use crate::effects::EffectCtx;
@@ -202,14 +203,15 @@ impl Game {
             if face.is(CardType::Land) {
                 return;
             }
-            let extra = &face.additional_costs;
+            let more = w.and_then(|w| w.plus.as_ref()).map_or(&[][..], |c| &c.0);
+            let extra: Vec<Cost> = face.additional_costs.iter().chain(more).cloned().collect();
             let new = CastWay {
                 side,
                 name: w.map_or(&a.name, |w| &w.name).clone(),
-                mana: base.mana().plus(&mana_in(extra)).plus(&ManaCost::generic(a.tax)),
+                mana: base.mana().plus(&mana_in(&extra)).plus(&ManaCost::generic(a.tax)),
                 costs: base
                     .rest()
-                    .chain(extra)
+                    .chain(&extra)
                     .filter(|c| !matches!(c, Cost::Mana(_)))
                     .cloned()
                     .collect(),
@@ -327,8 +329,8 @@ impl Game {
                 _ => continue,
             };
             if seen.as_ref().is_none_or(|s| s.0 != id) {
-                let ways = match d.kind {
-                    DecisionKind::MayCast { free, .. } => self.ways_while_resolving(d.player, id, free),
+                let ways = match self.agenda.last() {
+                    Some(Task::MayCast(o)) => self.offered_ways(o, id),
                     _ => self.cast_ways(d.player, id),
                 };
                 seen = Some((id, ways));
@@ -358,12 +360,23 @@ impl Game {
     }
 
     /// The ways to cast a card that an effect offers (rule 608.2g).
-    pub(crate) fn ways_while_resolving(&self, p: PlayerId, id: ObjectId, free: bool) -> Vec<CastWay> {
+    pub(crate) fn offered_ways(&self, o: &Offer, id: ObjectId) -> Vec<CastWay> {
         let allowed = Allowed {
-            free,
+            free: o.free,
+            cost: o.cost.clone(),
+            name: o.by.clone(),
+            exile_if_buried: o.exile_after,
             ..Allowed::default()
         };
-        self.cast_ways_if(p, id, &[allowed])
+        let mut ways = self.cast_ways_if(o.player, id, &[allowed]);
+        if let Some(f) = &o.spell {
+            let pov = Pov {
+                you: o.player,
+                ..o.ctx.pov()
+            };
+            ways.retain(|w| self.as_cast(id, w).matches(id, f, pov));
+        }
+        ways
     }
 
     /// The game as if this card looked like the spell that it would be.

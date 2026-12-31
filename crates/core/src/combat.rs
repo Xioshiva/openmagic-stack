@@ -36,6 +36,9 @@ pub struct Combat {
     /// From here on, attackers are blocked or unblocked creatures.
     #[serde(default)]
     pub(crate) blocks_declared: bool,
+    /// What creatures attacked that are not attacking any more.
+    #[serde(default)]
+    pub(crate) former: Vec<(ObjectId, Target)>,
 }
 
 /// Damage being assigned; it is all dealt together at the end.
@@ -65,6 +68,8 @@ impl Game {
         if let Some(c) = &mut self.combat {
             let fighters = |c: &Combat| c.attackers.iter().map(|a| 1 + a.blockers.len()).sum::<usize>();
             let before = fighters(c);
+            let gone = c.attackers.iter().filter(|a| a.id == id).map(|a| (id, a.defender));
+            c.former.extend(gone);
             c.attackers.retain(|a| a.id != id);
             for a in &mut c.attackers {
                 a.blockers.retain(|b| *b != id);
@@ -234,9 +239,37 @@ impl Game {
         }
     }
 
+    /// What something attacks that enters now. Nothing if it does not attack.
+    pub(crate) fn what_it_attacks(&self, a: &Attacking, ctx: &EffectCtx) -> Vec<Target> {
+        let mut all = self.defenders();
+        match a {
+            Attacking::No => all.clear(),
+            Attacking::Any => {}
+            Attacking::Of(AttackOf::Player(s)) => {
+                let players = self.look().players(s, ctx);
+                all.retain(|t| t.player().is_some_and(|p| players.contains(&p)));
+            }
+            Attacking::Of(AttackOf::Near(s)) => {
+                let players = self.look().players(s, ctx);
+                all.retain(|t| self.defending_player(*t).is_some_and(|p| players.contains(&p)));
+            }
+            Attacking::Of(AttackOf::Like(s)) => {
+                let like = self.look().objects(s, ctx);
+                let of = |c: &Combat| {
+                    let now = c.attackers.iter().map(|a| (a.id, a.defender));
+                    let both = now.chain(c.former.iter().copied()).filter(|(id, _)| like.contains(id));
+                    both.map(|(_, t)| t).collect::<Vec<_>>()
+                };
+                let same = self.combat.as_ref().map_or(vec![], of);
+                all.retain(|t| same.contains(t));
+            }
+        }
+        all
+    }
+
     /// Something entered the battlefield attacking (rule 508.4). It was not
     /// declared as an attacker, so nothing triggers.
-    pub(crate) fn join_attack(&mut self, id: ObjectId, answer: Option<Choice>) {
+    pub(crate) fn join_attack(&mut self, id: ObjectId, what: Vec<Target>, answer: Option<Choice>) {
         let fighting = matches!(
             self.step,
             Step::DeclareAttackers | Step::DeclareBlockers | Step::FirstStrikeDamage | Step::CombatDamage
@@ -245,14 +278,15 @@ impl Game {
         if !fighting || !self.cache.get(&id).is_some_and(|c| able(c)) {
             return;
         }
-        let defenders = self.defenders();
+        let mut defenders = self.defenders();
+        defenders.retain(|t| what.contains(t));
         let defender = match answer {
             Some(Choice::Attack { defender, .. }) => defender,
             _ if defenders.len() > 1 => {
                 let attack = |&defender: &Target| Choice::Attack { attacker: id, defender };
                 let options = defenders.iter().map(attack).collect();
                 let kind = DecisionKind::AttackWhat { attacker: id };
-                self.ask(self.active, kind, options, Task::JoinAttack(id));
+                self.ask(self.active, kind, options, Task::JoinAttack(id, what));
                 return;
             }
             _ => match defenders.first() {
@@ -295,6 +329,10 @@ impl Game {
             && a.blocked_only_by.iter().all(|f| {
                 let pov = Pov::new(a.controller, attacker);
                 self.look().matches(blocker, f, pov)
+            })
+            && b.blocks_only.iter().all(|f| {
+                let pov = Pov::new(b.controller, blocker);
+                self.look().matches(attacker, f, pov)
             })
             && !self.protected(attacker, blocker)
     }

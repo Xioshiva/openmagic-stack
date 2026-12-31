@@ -87,12 +87,7 @@ fn fill(json: &Json, with: &BTreeMap<&str, Json>) -> Json {
 
 impl NamedKeyword {
     /// Fails if there is no such keyword, or if it needs something else.
-    pub fn new(
-        name: &str,
-        number: Option<Value>,
-        cost: Option<Costs>,
-        filter: Option<Filter>,
-    ) -> Result<Self, String> {
+    pub fn new(name: &str, number: Option<Value>, cost: Option<Costs>, filter: Option<Filter>) -> Result<Self, String> {
         let Some(e) = table().get(name) else {
             return Err(format!("unknown keyword {name:?}"));
         };
@@ -214,7 +209,9 @@ impl<'de> Deserialize<'de> for Keyword {
             Form::With(map) => map.keys().next(),
         };
         if name.is_some_and(|n| table().contains_key(n)) {
-            return read(form).map(|k| Keyword::Named(Box::new(k))).map_err(D::Error::custom);
+            return read(form)
+                .map(|k| Keyword::Named(Box::new(k)))
+                .map_err(D::Error::custom);
         }
         let json = serde_json::to_value(form).map_err(D::Error::custom)?;
         Keyword::deserialize(json).map_err(|e| {
@@ -277,14 +274,18 @@ mod tests {
             let k = NamedKeyword::new(
                 name,
                 takes(Takes::Number).then_some(Value::N(2)),
-                takes(Takes::Cost).then(|| Costs(vec![Cost::Mana("{1}{R}".parse().unwrap()), Cost::PayLife(Value::N(2))])),
+                takes(Takes::Cost)
+                    .then(|| Costs(vec![Cost::Mana("{1}{R}".parse().unwrap()), Cost::PayLife(Value::N(2))])),
                 takes(Takes::Filter).then(|| Filter::Type(crate::types::CardType::Artifact)),
             );
             let k = Keyword::Named(Box::new(k.unwrap_or_else(|e| panic!("{e}"))));
             let text = serde_json::to_string(&k).unwrap();
             assert_eq!(serde_json::from_str::<Keyword>(&text).unwrap(), k, "{text}");
             let Keyword::Named(k) = k else { unreachable!() };
-            assert!(!format!("{k:?}").contains("Null"), "{name} uses something that it does not take");
+            assert!(
+                !format!("{k:?}").contains("Null"),
+                "{name} uses something that it does not take"
+            );
         }
     }
 }

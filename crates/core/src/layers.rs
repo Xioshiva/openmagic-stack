@@ -52,7 +52,7 @@ fn layer_of(m: &Modification) -> Layer {
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
-        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) => Layer::Rules,
+        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | BlocksOnly(_) => Layer::Rules,
         Mark(_) => Layer::Marks,
     }
 }
@@ -118,8 +118,21 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::HasCounters
         | Filter::FaceDown
         | Filter::ExiledWithThis
-        | Filter::Marked(_) => 0,
+        | Filter::Marked(_)
+        | Filter::Commander
+        | Filter::CastAs(_)
+        | Filter::Paid(_) => 0,
+        Filter::Shares { what, with } => quality_reads(*what) | sel_reads(with),
         Filter::RingBearer => about::CONTROL,
+    }
+}
+
+fn quality_reads(q: Quality) -> u8 {
+    match q {
+        Quality::CardType | Quality::CreatureType | Quality::BasicLandType => about::TYPES,
+        Quality::Color => about::COLORS,
+        Quality::Power | Quality::Toughness => about::POWER,
+        Quality::Name | Quality::ManaValue | Quality::Life => 0,
     }
 }
 
@@ -130,7 +143,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::TopCards { who, count } => sel_reads(who) | value_reads(count),
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
-        Sel::OwnerOf(s) => sel_reads(s),
+        Sel::OwnerOf(s) | Sel::Defending(s) => sel_reads(s),
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
         // They all look at who controls the source.
         Sel::You | Sel::EachOpponent => about::CONTROL,
@@ -157,15 +170,7 @@ fn value_reads(v: &Value) -> u8 {
             sel_reads(s)
         }
         Value::Devotion(_) | Value::Happened(_) | Value::TotalOf(_) => about::CONTROL,
-        Value::Kinds { of, what } | Value::Greatest { of, what } => {
-            let read = match what {
-                Quality::CardType | Quality::BasicLandType => about::TYPES,
-                Quality::Color => about::COLORS,
-                Quality::Power | Quality::Toughness => about::POWER,
-                Quality::Name | Quality::ManaValue | Quality::Life => 0,
-            };
-            read | sel_reads(of)
-        }
+        Value::Kinds { of, what } | Value::Greatest { of, what } => quality_reads(*what) | sel_reads(of),
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),
         Value::ManaSpentOn(s) => sel_reads(s),
@@ -865,6 +870,7 @@ impl Characteristics {
             }
             BlockMore(n) => self.extra_blocks += n,
             BlockedOnlyBy(f) => self.blocked_only_by.push(f.clone()),
+            BlocksOnly(f) => self.blocks_only.push(f.clone()),
             Mark(word) => {
                 self.marks.insert(word.clone());
             }

@@ -240,6 +240,11 @@ pub fn can_block(e: &Eval, blocker: ObjectId, attacker: ObjectId) -> bool {
             e.you = a.now.controller;
             e.matches(b, f)
         })
+        && (b.now.blocks_only.iter()).all(|f| {
+            let mut e = e.with_source(Some(b));
+            e.you = b.now.controller;
+            e.matches(a, f)
+        })
         && !e.protected(a, b)
 }
 

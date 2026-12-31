@@ -157,9 +157,9 @@ pub enum DecisionKind {
     AttackWhat {
         attacker: ObjectId,
     },
-    /// Cast this card now, or not.
+    /// Cast one of these cards now, or no more of them.
     MayCast {
-        object: ObjectId,
+        objects: Vec<ObjectId>,
         free: bool,
     },
     /// A new target for a spell or ability instead of `old`. The first option keeps it.

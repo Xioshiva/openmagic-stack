@@ -588,6 +588,8 @@ impl Game {
             Event::TurnedFaceDown { .. } => "A creature is turned face down".into(),
             Event::BecameCopy { card, .. } => format!("It becomes a copy of {}", self.card_name(*card)),
             Event::Transformed { object, .. } => format!("It turns into {}", self.name(*object)),
+            Event::Did { object, word } => format!("{} {word}", self.name(*object)),
+            Event::Marked { object, word } => format!("{} becomes {word}", self.name(*object)),
             Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
             Event::PlayerGotCounters { player, kind, count } => format!("{player} gets {count} {kind} counters"),

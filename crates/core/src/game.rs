@@ -6,7 +6,7 @@
 //! any decision.
 
 use crate::card::*;
-use crate::cast::{CastInfo, Casting};
+use crate::cast::{CastInfo, Casting, Offer};
 use crate::chars::*;
 use crate::chosen::{Choosing, Chosen};
 use crate::combat::{Combat, DamageTask};
@@ -282,20 +282,15 @@ pub(crate) enum Task {
         to: Zone,
         instead: bool,
     },
-    /// Offers these cards for casting in the middle of a resolution.
-    MayCast {
-        player: PlayerId,
-        objects: Vec<ObjectId>,
-        free: bool,
-        cast: Vec<Target>,
-    },
+    MayCast(Box<Offer>),
     /// Tells everybody about it once what was in between is done.
     Emit(Event),
     NewTargets(Retarget),
     Attackers,
     PayToAttack(crate::mana::ManaCost),
     AttackersDeclared,
-    JoinAttack(ObjectId),
+    /// It can attack one of these.
+    JoinAttack(ObjectId, Vec<Target>),
     Blockers(Vec<PlayerId>),
     Damage(DamageTask),
     /// Starts assigning combat damage from the beginning.
@@ -983,12 +978,7 @@ impl Game {
             Task::Enter(e) => self.enter(e),
             Task::Shuffle(p) => self.shuffle(p),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
-            Task::MayCast {
-                player,
-                objects,
-                free,
-                cast,
-            } => self.may_cast(player, objects, free, cast, answer),
+            Task::MayCast(o) => self.may_cast(o, answer),
             Task::Emit(event) => self.emit(event),
             Task::NewTargets(t) => self.new_targets(t, answer),
             Task::Attackers => self.declare_attackers(answer),
@@ -998,7 +988,7 @@ impl Game {
                 self.pay_mana(Purpose::Other, &ctx, cost, &nothing, answer, Task::PayToAttack);
             }
             Task::AttackersDeclared => self.attackers_declared(),
-            Task::JoinAttack(id) => self.join_attack(id, answer),
+            Task::JoinAttack(id, what) => self.join_attack(id, what, answer),
             Task::Blockers(p) => self.declare_blockers(p, answer),
             Task::Damage(d) => self.combat_damage(d, answer),
             Task::AssignAgain => self.start_combat_damage(self.step == Step::FirstStrikeDamage),
@@ -2035,7 +2025,7 @@ impl Game {
             o.counters.insert(kind.into(), have - n);
         }
         self.dirty = true;
-        self.events.push(Event::CountersRemoved {
+        self.emit(Event::CountersRemoved {
             object: id,
             kind: kind.into(),
             count: n,

@@ -70,6 +70,27 @@ pub struct CastInfo {
     /// It is exiled instead of going to the graveyard from the stack.
     #[serde(default)]
     pub exile_if_buried: bool,
+    /// What was sacrificed, discarded, exiled... to pay the costs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<ObjectId>,
+}
+
+/// Cards that an effect lets somebody cast while it resolves (rule 608.2g).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Offer {
+    pub player: PlayerId,
+    /// What the effect knows.
+    pub ctx: EffectCtx,
+    pub objects: Vec<ObjectId>,
+    pub free: bool,
+    pub cost: Option<Costs>,
+    pub by: String,
+    /// What the spell has to be.
+    pub spell: Option<Filter>,
+    /// How many of them can still be cast.
+    pub left: u32,
+    pub exile_after: bool,
+    pub cast: Vec<Target>,
 }
 
 pub(crate) fn is_zero(n: &u32) -> bool {
@@ -358,60 +379,44 @@ impl Game {
     }
 
     /// Offers cards for casting while something else resolves (rule 608.2g).
-    pub(crate) fn may_cast(
-        &mut self,
-        player: PlayerId,
-        mut objects: Vec<ObjectId>,
-        free: bool,
-        mut cast: Vec<Target>,
-        answer: Option<Choice>,
-    ) {
+    pub(crate) fn may_cast(&mut self, mut o: Box<Offer>, answer: Option<Choice>) {
         let picked = match answer {
             Some(Choice::Cast(id)) => Some((id, 0)),
             Some(Choice::CastAs { object, way, .. }) => Some((object, way)),
             Some(_) => {
-                objects.remove(0);
+                o.left = 0;
                 None
             }
             None => None,
         };
         if let Some((id, way)) = picked {
-            objects.remove(0);
+            o.objects.retain(|x| *x != id);
+            o.left -= 1;
             let at = self.agenda.len();
-            let way = self.ways_while_resolving(player, id, free).swap_remove(way);
-            cast.push(Target::Object(self.begin_cast(player, id, way)));
-            let next = Task::MayCast {
-                player,
-                objects,
-                free,
-                cast,
-            };
-            self.agenda.insert(at, next);
+            let way = self.offered_ways(&o, id).swap_remove(way);
+            o.cast.push(Target::Object(self.begin_cast(o.player, id, way)));
+            self.agenda.insert(at, Task::MayCast(o));
             return;
         }
-        while let Some(&object) = objects.first() {
-            let there = self
-                .objects
-                .get(&object)
-                .is_some_and(|o| !matches!(o.zone, Zone::Battlefield | Zone::Stack));
-            if there {
-                let mut options =
-                    self.cast_choices(player, object, &self.ways_while_resolving(player, object, free), true);
-                if !options.is_empty() {
-                    options.push(Choice::No);
-                    let next = Task::MayCast {
-                        player,
-                        objects,
-                        free,
-                        cast,
-                    };
-                    self.ask(player, DecisionKind::MayCast { object, free }, options, next);
-                    return;
-                }
-            }
-            objects.remove(0);
+        let there = |id: &ObjectId| {
+            let zone = self.objects.get(id).map(|o| o.zone);
+            zone.is_some_and(|z| !matches!(z, Zone::Battlefield | Zone::Stack))
+        };
+        o.objects.retain(there);
+        let choices = |id: &ObjectId| self.cast_choices(o.player, *id, &self.offered_ways(&o, *id), true);
+        let mut options: Vec<Choice> = match o.left {
+            0 => vec![],
+            _ => o.objects.iter().flat_map(choices).collect(),
+        };
+        if options.is_empty() {
+            return self.set_last(o.cast);
         }
-        self.set_last(cast);
+        options.push(Choice::No);
+        let kind = DecisionKind::MayCast {
+            objects: o.objects.clone(),
+            free: o.free,
+        };
+        self.ask(o.player, kind, options, Task::MayCast(o));
     }
 
     pub(crate) fn begin_activate(&mut self, p: PlayerId, id: ObjectId, index: usize) {
@@ -936,6 +941,9 @@ impl Game {
     fn finish_cast(&mut self, mut c: Casting) {
         self.snapshot = None;
         let p = c.ctx.controller;
+        if c.kind == CastKind::Spell {
+            c.ctx.cast.with = c.ctx.paid.clone();
+        }
         let targets: Vec<Target> = c
             .parts
             .iter()

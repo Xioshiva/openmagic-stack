@@ -82,9 +82,8 @@ impl Game {
                 }
                 Some(host) => {
                     let ok = !c.is_creature()
-                        && c.subtypes.contains("Equipment")
-                        && self.cache.get(&host).is_some_and(|h| h.is_creature())
-                        && !self.protected(host, id);
+                        && ["Equipment", "Fortification"].iter().any(|s| c.subtypes.contains(*s))
+                        && self.can_hold(host, id);
                     if !ok {
                         detach.push(id);
                     }

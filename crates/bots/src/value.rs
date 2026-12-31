@@ -160,7 +160,11 @@ impl<'a> Eval<'a> {
             Filter::Tapped => c.tapped,
             Filter::Attacking => self.view.combat.iter().any(|a| a.attacker == c.id),
             Filter::Blocking => self.view.combat.iter().any(|a| a.blockers.contains(&c.id)),
-            Filter::Unblocked => self.view.combat.iter().any(|a| a.attacker == c.id && a.blockers.is_empty()),
+            Filter::Unblocked => self
+                .view
+                .combat
+                .iter()
+                .any(|a| a.attacker == c.id && a.blockers.is_empty()),
             Filter::Blocks(s) => {
                 let of = self.select(s);
                 let mut all = self.view.combat.iter();
@@ -188,6 +192,18 @@ impl<'a> Eval<'a> {
             Filter::ExiledWithThis => c.exiled_by.is_some() && c.exiled_by == source,
             Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
             Filter::FaceDown => c.face_down.is_some(),
+            Filter::Commander => c.commander,
+            Filter::CastAs(_) | Filter::Paid(_) => false,
+            Filter::Shares { what, with } => self.cards(with).into_iter().any(|o| match what {
+                Quality::Color => !c.now.colors.is_disjoint(&o.now.colors),
+                Quality::CardType => !c.now.types.is_disjoint(&o.now.types),
+                Quality::Name => c.now.name == o.now.name,
+                Quality::Power => c.now.power == o.now.power,
+                Quality::Toughness => c.now.toughness == o.now.toughness,
+                Quality::ManaValue => c.now.mana_value == o.now.mana_value,
+                Quality::CreatureType | Quality::BasicLandType => !c.now.subtypes.is_disjoint(&o.now.subtypes),
+                Quality::Life => false,
+            }),
             Filter::Marked(word) => c.now.marks.contains(word),
             Filter::HasAttached(f) => {
                 let on = |a: &&CardView| a.attached_to == Some(c.id);
@@ -527,6 +543,19 @@ impl<'a> Eval<'a> {
                 all.dedup();
                 all
             }
+            Sel::Defending(s) => {
+                let of = self.select(s);
+                let all = self
+                    .view
+                    .combat
+                    .iter()
+                    .filter(|a| of.contains(&Target::Object(a.attacker)));
+                let whose = |t: Target| match t {
+                    Target::Object(id) => self.view.card(id).map(|c| Target::Player(c.now.controller)),
+                    player => Some(player),
+                };
+                all.filter_map(|a| whose(a.defender)).collect()
+            }
             Sel::Except(all, but) => {
                 let but = self.select(but);
                 let mut all = self.select(all);
@@ -845,6 +874,7 @@ impl<'a> Eval<'a> {
                 all.sum::<f32>() * each * count(n)
             }
             Effect::Later { effects, .. } => 0.7 * self.effects(effects),
+            Effect::Does { .. } => 0.0,
             Effect::ForEach { of, effects } => self.select(of).len() as f32 * self.effects(effects),
             Effect::PutCounters { on, kind, count: n } => {
                 let each = counter_worth(kind);
@@ -992,7 +1022,7 @@ impl<'a> Eval<'a> {
             Effect::LoseGame(s) => self.players(s).into_iter().map(|p| -WIN * self.sign(p)).sum(),
             Effect::WinGame => WIN,
             Effect::Regenerate(_) => 0.3,
-            Effect::Cast { what, free } | Effect::MayPlay { what, free, .. } => match what {
+            Effect::Cast { what, free, .. } | Effect::MayPlay { what, free, .. } => match what {
                 Sel::TopCards { count: n, .. } => count(n) * if *free { 1.5 * CARD } else { 0.8 * CARD },
                 _ => 1.5,
             },
