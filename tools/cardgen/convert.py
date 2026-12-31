@@ -21,6 +21,7 @@ import instead  # noqa: F401
 import itself
 import keywords
 import mana  # noqa: F401
+import players
 import statics
 import triggers
 import words
@@ -48,6 +49,9 @@ def clean(card):
     for n in names:
         if len(n) > 2 and n.lower() not in ("the",) and n.lower() not in SUBTYPES:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", "~", t)
+        elif n in words.PLANESWALKERS:
+            # Its name is a planeswalker type as well: "a Jace planeswalker".
+            t = re.sub(r"(?<![\w-])(?<!\ba )(?<!\ban )(?<!target )(?<!each )(?<!other )(?<!named )" + re.escape(n) + r"(?![\w-])(?! planeswalker| [a-z]+s you control)", "~", t)
         elif n == card["name"]:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
@@ -325,6 +329,9 @@ class Converter:
 
     def static(self, t):
         t = t.strip().rstrip(".")
+        out = players.elsewhere(self, t)
+        if out:
+            return out
         if re.search(r"until end of turn|this turn", re.sub(r"dealt damage by ~ this turn", "", t)):
             raise Unsupported("line: " + t)
         cond = None
@@ -398,7 +405,7 @@ class Converter:
         if cond is None:
             return a
         name, e = next(iter(a.items()))
-        if name not in ("static", "change_cost"):
+        if name not in ("static", "change_cost", "rules_for"):
             raise Unsupported("line: " + whole)
         return {name: {**e, "if": {"all": [cond, e["if"]]} if "if" in e else cond}}
 

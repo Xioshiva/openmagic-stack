@@ -31,6 +31,9 @@ SELF = None
 TOPICS = set()
 
 
+PLANESWALKERS = set()
+
+
 def learn_subtypes(cards):
     for c in cards:
         for f in c.get("card_faces") or [c]:
@@ -43,6 +46,8 @@ def learn_subtypes(cards):
                 SUBTYPES["time lord"] = "Time Lord"
             for s in right.split("//")[0].split():
                 SUBTYPES[s.lower()] = s
+                if "Planeswalker" in left and "Artifact" not in left:
+                    PLANESWALKERS.add(s)
     for s in TOKEN_ONLY:
         SUBTYPES.setdefault(s.lower(), s)
     for low, s in list(SUBTYPES.items()):

@@ -551,9 +551,9 @@ def r_until_first(m, c, p):
 def r_next_turn(m, c, p):
     out = one(m[1] + " until end of turn", c, p)
     for e in out:
-        if set(e) != {"modify"}:
+        if not set(e) <= {"modify", "rules_for"}:
             fail("until your next turn", m[0])
-        e["modify"]["until"] = "your_next_turn"
+        next(iter(e.values()))["until"] = "your_next_turn"
     return out
 
 
@@ -790,7 +790,7 @@ def joined(t, c, p):
             left = one(a, c, p)
             if not re.match(r"(?:~|it|you|that|they|each|target|its|draw|gain|lose|put|create|destroy|exile|return|tap|untap|scry|"
                             r"surveil|discard|mill|sacrifice|search|shuffle|counter|up to|copy|attach|investigate|regenerate|deal|prevent|those|defending|"
-                            r"enchanted|equipped|add|remove|all|creatures|other|gain|get|proliferate|double|move|flip|roll|distribute)", b, re.I):
+                            r"enchanted|equipped|add|remove|all|creatures|other|gain|get|proliferate|double|move|flip|roll|distribute|after|there|skip)", b, re.I):
                 raise Unsupported("joint: " + t)
             subject = None
             if re.match(r"(?:draws?|gains?|loses?|discards?|mills?|creates?|sacrifices?|gets (?=\{E\}|.+ (?:poison|rad) counter)) ?", b) and not re.match(

@@ -41,6 +41,7 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `chosen.py` | "choose a creature type", "the chosen color", "for as long as ..." |
 | `chance.py` | coins and dice, with the tables below "roll a d20" |
 | `counters.py` | energy and other counters on players, proliferate, moving and dividing counters |
+| `players.py` | what players can and can't do, hand sizes, life totals, emblems, extra and skipped turns and steps, "until ~ leaves the battlefield", cards exiled with ~, abilities that work in the graveyard |
 | `casting.py` | "you may play that card this turn" |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |
