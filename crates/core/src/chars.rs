@@ -353,6 +353,10 @@ impl<'a> Look<'a> {
                 .is_some_and(|x| x.attackers.iter().any(|a| a.blockers.contains(&id))),
             Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
             Filter::Owner(w) => w.is(o.owner, pov.you),
+            Filter::ControlledBy(s) => self
+                .controller(id)
+                .is_some_and(|p| self.simple_players(s, pov).contains(&p)),
+            Filter::OwnedBy(s) => self.simple_players(s, pov).contains(&o.owner),
             // A permanent that is not a creature has no power, whatever is
             // printed on it (rule 208.3).
             Filter::PowerAtLeast(n) => self.power(o, c).is_some_and(|p| p >= self.simple_value(n, pov)),

@@ -123,6 +123,8 @@ impl<'a> Eval<'a> {
             Filter::Blocking => self.view.combat.iter().any(|a| a.blockers.contains(&c.id)),
             Filter::Controller(w) => self.who(*w, c.now.controller),
             Filter::Owner(w) => self.who(*w, c.owner),
+            // Which player it is about is not known here.
+            Filter::ControlledBy(_) | Filter::OwnedBy(_) => true,
             Filter::PowerAtLeast(n) => c.now.power.is_some_and(|p| p >= self.number(n)),
             Filter::PowerAtMost(n) => c.now.power.is_some_and(|p| p <= self.number(n)),
             Filter::ToughnessAtMost(n) => c.now.toughness.is_some_and(|p| p <= self.number(n)),

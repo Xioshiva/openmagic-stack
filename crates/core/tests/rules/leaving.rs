@@ -769,3 +769,28 @@ fn a_blocking_player_leaves_during_the_division() {
     assert_eq!((t.object("Ox").damage, t.object("Ogre").damage), (0, 4));
     assert_eq!(t.life(B), 20);
 }
+
+/// Rules 604.2, 104.3: an ability that looks at the opponents sees at once
+/// that one has lost, also when that ends the game.
+#[test]
+fn abilities_see_who_is_left() {
+    let phantom = with(
+        creature("Phantom", 1, 1),
+        json!({"abilities": [{"static": {
+            "affects": "this",
+            "gives": [{"add_pt": [4, 4]}],
+            "if": {"any_player": ["each_opponent", {"at_least": [{"life_of": "that_player"}, 15]}]}
+        }}]}),
+    );
+    for players in [2, 3] {
+        let mut t = game(vec![phantom.clone()])
+            .players(players)
+            .life(PlayerId(players as u8 - 1), 10)
+            .life(B, 20)
+            .field(A, &["Phantom"])
+            .start();
+        assert_eq!(t.pt("Phantom"), (5, 5));
+        t.leave(B);
+        assert_eq!(t.pt("Phantom"), (1, 1));
+    }
+}

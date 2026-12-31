@@ -59,6 +59,8 @@ impl Game {
                 reason: *reason,
             });
         }
+        // Some abilities look at the opponents that are left.
+        self.dirty = true;
         match self.living()[..] {
             [] => self.finish(GameResult::Draw),
             [w] => self.finish(GameResult::Won(w)),

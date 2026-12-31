@@ -18,10 +18,23 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 - **A card is written only if every sentence was understood.** Everything else goes to `failed.json`
   with the part that was not understood. Never make a rule here that skips words.
 - `check.py` compares the result with the text in other ways: numbers, targets, telling words.
-  Look at every line it prints. The differences known to be harmless are "if able", reminder
-  text of modular, "any number of" and the word "muster".
+  Look at the lines it prints for cards that you added. Known to be harmless are targets that only
+  reminder text mentions, "if ... would" (replacement effects) and "if this card is in your graveyard".
 - `missing.py` ranks what is missing by the number of cards it blocks.
 - The descriptions in the pack come from the definitions (`describe.py`), never from the printed text.
 
-Files: `words.py` reads noun phrases ("another creature you control"), `effects.py` reads
-instructions, `convert.py` reads whole cards, `output.py` writes the pack.
+- Cards with two faces keep the name of each face, as Scryfall gives it. Split cards also have the
+  full name, "Fire // Ice".
+
+| File | What it reads |
+|---|---|
+| `words.py` | noun phrases ("another creature you control") |
+| `phrases.py` | numbers, "it", "that creature", "its controller" |
+| `conditions.py`, `costs.py`, `triggers.py` | "if ...", costs, "whenever ..." |
+| `effects.py`, `actions.py` | instructions, sentence by sentence |
+| `becomes.py`, `tokens.py` | "a 3/3 blue Frog creature with flying", tokens |
+| `keywords.py` | keyword abilities and keywords that are costs |
+| `statics.py` | abilities that work all the time |
+| `itself.py` | how the card is cast and how it enters |
+| `convert.py` | whole cards and their faces |
+| `describe.py`, `output.py` | nothing: they write the description and the pack |

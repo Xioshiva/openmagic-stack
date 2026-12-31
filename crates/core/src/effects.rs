@@ -340,6 +340,12 @@ impl Look<'_> {
             _ => self.value(v, &self.plain_ctx(pov)),
         }
     }
+    pub fn simple_players(&self, s: &Sel, pov: Pov) -> Vec<PlayerId> {
+        match pov.ctx {
+            Some(ctx) => self.players(s, ctx),
+            _ => self.players(s, &self.plain_ctx(pov)),
+        }
+    }
     pub fn simple_condition(&self, c: &Condition, pov: Pov) -> bool {
         self.condition(c, &self.plain_ctx(pov))
     }
@@ -1134,7 +1140,10 @@ impl Game {
 
     /// Uses up regeneration shields. Returns what is still destroyed.
     pub(crate) fn regenerate(&mut self, ids: Vec<ObjectId>) -> Vec<ObjectId> {
-        let (saved, gone): (Vec<_>, Vec<_>) = ids.into_iter().partition(|id| self.objects[id].regeneration > 0);
+        let (saved, gone): (Vec<_>, Vec<_>) = ids.into_iter().partition(|id| {
+            let forbidden = |c: &Arc<Characteristics>| c.restricted(Restriction::CantBeRegenerated);
+            self.objects[id].regeneration > 0 && !self.cache.get(id).is_some_and(forbidden)
+        });
         for id in saved {
             let o = self.objects.get_mut(&id).unwrap();
             o.regeneration -= 1;

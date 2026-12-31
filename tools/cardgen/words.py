@@ -74,32 +74,139 @@ def any_of(fs):
 PERMANENT_TYPES = any_of([{"type": t} for t in ("artifact", "battle", "creature", "enchantment", "land", "planeswalker")])
 MULTI = {"any_of": [{"all": [{"color": a}, {"color": b}]} for i, a in enumerate("WUBRG") for b in "WUBRG"[i + 1:]]}
 
+KW = "|".join(sorted(KEYWORDS, key=len, reverse=True))
+STAT = {"power": "power", "toughness": "toughness", "mana value": "mana_value"}
+EQUIPPED = {"has_attached": {"subtype": "Equipment"}}
+ENCHANTED = {"has_attached": {"subtype": "Aura"}}
+# "Modified" (rule 700.9): counters, an Equipment or an Aura of its controller.
+MODIFIED = {"any_of": ["has_counters", EQUIPPED, {"has_attached": {"all": [{"subtype": "Aura"}, {"controller": "you"}]}}]}
+
+
+def this_turn(trigger):
+    return {"this_turn": trigger}
+
+
+def compare(stat, word, v):
+    """ "power" "or less" 3 """
+    if word == "or less":
+        return {stat + "_at_most": v}
+    if stat == "toughness":  # There is only an upper limit for it.
+        if not isinstance(v, int):
+            raise Unsupported("noun: toughness")
+        return {"all": [{"type": "creature"}, {"not": {"toughness_at_most": v - 1}}]}
+    return {stat + "_at_least": v}
+
+
+def compare_value(m, c):
+    """ "with power less than or equal to the number of cards in your hand" """
+    import phrases
+    v = phrases.value(m[3], c or phrases.Ctx(None))
+    stat = STAT[m[1]]
+    less, same = m[2].startswith("less"), "equal" in m[2]
+    if not same:
+        v = {"plus": [v, -1 if less else 1]}
+    return compare(stat, "or less" if less else "or greater", v)
+
+
+def compare_same(m, c):
+    import phrases
+    v = phrases.value(m[2], c or phrases.Ctx(None))
+    stat = STAT[m[1]]
+    return {"all": [compare(stat, "or less", v), compare(stat, "or greater", v)]}
+
+
+def relative(m, c):
+    """ "creature with greater power", next to "this creature". """
+    import phrases
+    if c is not None and c.it != "this":
+        raise Unsupported("noun: " + m[0])
+    v = {STAT[m[2]] + "_of": "this"}
+    return compare(STAT[m[2]], "or less" if m[1] == "lesser" else "or greater", {"plus": [v, -1 if m[1] == "lesser" else 1]})
+
+
+def greatest(m, c):
+    stat = STAT[m[2]]
+    v = {"greatest": {"of": {"each": exact_noun(m[3], c=c)}, "what": stat}}
+    return compare(stat, "or greater", v)
+
+
+def players_things(m, c):
+    """ "creature that player controls" """
+    import phrases
+    if c is None:
+        raise Unsupported("noun: " + m[0])
+    return {"controlled_by": phrases.player(m[1], c)}
+
+
+def one_or_two(m, table):
+    return any_of([table[w] for w in m.groups() if w])
+
+
+def num(x):
+    n = "x" if x == "x" else number(x)
+    if n is None:
+        raise Unsupported("noun: " + x)
+    return n
+
+
 SUFFIXES = [
-    (r"you control", lambda m: {"controller": "you"}),
-    (r"you own", lambda m: {"owner": "you"}),
-    (r"you don't control", lambda m: {"controller": "opponent"}),
-    (r"(?:an opponent controls|your opponents control|opponents control)", lambda m: {"controller": "opponent"}),
-    (r"with (?:power|base power) (\d+) or greater", lambda m: {"power_at_least": int(m[1])}),
-    (r"with power (\d+) or less", lambda m: {"power_at_most": int(m[1])}),
-    (r"with toughness (\d+) or less", lambda m: {"toughness_at_most": int(m[1])}),
-    (r"with toughness (\d+) or greater",
-     lambda m: {"all": [{"type": "creature"}, {"not": {"toughness_at_most": int(m[1]) - 1}}]}),
-    (r"with mana value (\d+) or greater", lambda m: {"mana_value_at_least": int(m[1])}),
-    (r"with mana value (\d+) or less", lambda m: {"mana_value_at_most": int(m[1])}),
-    (r"with mana value (\d+)", lambda m: {"all": [{"mana_value_at_least": int(m[1])}, {"mana_value_at_most": int(m[1])}]}),
-    (r"with an? (\+1/\+1|-1/-1|[a-z]+) counter on (?:it|them)", lambda m: {"has_counter": m[1]}),
-    (r"with \+1/\+1 counters? on (?:it|them)", lambda m: {"has_counter": "+1/+1"}),
-    (r"with no (\+1/\+1|-1/-1|[a-z]+) counters? on (?:it|them)", lambda m: {"not": {"has_counter": m[1]}}),
-    (r"with (%s)" % "|".join(KEYWORDS), lambda m: {"keyword": KEYWORDS[m[1]]}),
-    (r"without (%s)" % "|".join(KEYWORDS), lambda m: {"not": {"keyword": KEYWORDS[m[1]]}}),
-    (r"that's (white|blue|black|red|green)", lambda m: {"color": COLORS[m[1]]}),
-    (r"(?:that's|that are) colorless", lambda m: "colorless"),
-    (r"(?:that's|that are) tapped", lambda m: "tapped"),
-    (r"(?:that isn't|that's not|that aren't) (white|blue|black|red|green)", lambda m: {"not": {"color": COLORS[m[1]]}}),
-    (r"other than ~", lambda m: "other"),
-    (r"named ~", lambda m: {"named": SELF}),
+    (r"you control but don't own", lambda m, c: {"all": [{"controller": "you"}, {"not": {"owner": "you"}}]}),
+    (r"you own but don't control", lambda m, c: {"all": [{"owner": "you"}, {"not": {"controller": "you"}}]}),
+    (r"you both own and control", lambda m, c: {"all": [{"owner": "you"}, {"controller": "you"}]}),
+    (r"you control", lambda m, c: {"controller": "you"}),
+    (r"you own", lambda m, c: {"owner": "you"}),
+    (r"you don't control", lambda m, c: {"controller": "opponent"}),
+    (r"you don't own", lambda m, c: {"owner": "opponent"}),
+    (r"(?:an opponent controls|your opponents control|opponents control|controlled by your opponents)", lambda m, c: {"controller": "opponent"}),
+    (r"(that player|defending player|they|that opponent|target player|target opponent) controls?", players_things),
+    (r"with (?:base )?(power|toughness|mana value) (x|\d+) (or less|or greater)", lambda m, c: compare(STAT[m[1]], m[3], num(m[2]))),
+    (r"with power or toughness (\d+) or less", lambda m, c: {"any_of": [{"power_at_most": int(m[1])}, {"toughness_at_most": int(m[1])}]}),
+    (r"with power or toughness (\d+) or greater",
+     lambda m, c: {"any_of": [{"power_at_least": int(m[1])}, compare("toughness", "or greater", int(m[1]))]}),
+    (r"with (power|toughness|mana value) (less than or equal to|greater than or equal to|less than|greater than) ([^.]+)", compare_value),
+    (r"with (power|mana value) equal to ([^.]+)", compare_same),
+    (r"with (lesser|greater) (power|mana value)", relative),
+    (r"with (the greatest|the highest) (power|toughness|mana value) among ([^.]+)", greatest),
+    (r"with (power|mana value) (x|\d+)", lambda m, c: {"all": [compare(STAT[m[1]], w, num(m[2])) for w in ("or less", "or greater")]}),
+    (r"with an? (\+1/\+1|-1/-1|[a-z]+) counter on (?:it|them)", lambda m, c: {"has_counter": m[1]}),
+    (r"with (\+1/\+1|-1/-1|[a-z]+) counters? on (?:it|them)", lambda m, c: {"has_counter": m[1]}),
+    (r"with (?:a counter|counters|one or more counters) on (?:it|them)", lambda m, c: "has_counters"),
+    (r"with no counters on (?:it|them)", lambda m, c: {"not": "has_counters"}),
+    (r"with(?:out| no) an? (\+1/\+1|-1/-1|[a-z]+) counter on (?:it|them)", lambda m, c: {"not": {"has_counter": m[1]}}),
+    (r"with no (\+1/\+1|-1/-1|[a-z]+) counters? on (?:it|them)", lambda m, c: {"not": {"has_counter": m[1]}}),
+    (r"with (%s) (?:or|and/or) (%s)" % (KW, KW), lambda m, c: any_of([{"keyword": KEYWORDS[w]} for w in m.groups()])),
+    (r"with (%s)" % KW, lambda m, c: {"keyword": KEYWORDS[m[1]]}),
+    (r"without (%s)" % KW, lambda m, c: {"not": {"keyword": KEYWORDS[m[1]]}}),
+    (r"(?:that's|that are) (white|blue|black|red|green)(?: or (white|blue|black|red|green))?",
+     lambda m, c: any_of([{"color": COLORS[w]} for w in m.groups() if w])),
+    (r"(?:that's|that are) colorless", lambda m, c: "colorless"),
+    (r"(?:that's|that are) (?:one or more colors|colored)", lambda m, c: {"not": "colorless"}),
+    (r"(?:that's|that are) tapped", lambda m, c: "tapped"),
+    (r"(?:that's|that are) (enchanted|equipped|modified)", lambda m, c: word_filter(m[1])),
+    (r"(?:that isn't|that's not|that aren't) (enchanted|equipped)", lambda m, c: {"not": word_filter(m[1])}),
+    (r"(?:that isn't|that's not|that aren't) (white|blue|black|red|green)", lambda m, c: {"not": {"color": COLORS[m[1]]}}),
+    (r"(?:that isn't|that's not|that aren't) (legendary|colorless|attacking|token)", lambda m, c: {"not": word_filter(m[1])}),
+    (r"(?:that isn't|that's not) an? ([a-z]+)", lambda m, c: {"not": known_type(m[1])}),
+    (r"other than ~", lambda m, c: "other"),
+    (r"named ~", lambda m, c: {"named": SELF}),
+    # What happened this turn.
+    (r"(?:that was |that were )?dealt damage by ~ this turn", lambda m, c: this_turn({"deals_damage": {"source": "this", "to": "creature"}})),
+    (r"(?:that was |that were |that's been |that have been )?dealt damage this turn", lambda m, c: this_turn({"is_dealt_damage": "any"})),
+    (r"that entered(?: the battlefield)? this turn", lambda m, c: this_turn({"enters": "any"})),
+    (r"that (attacked or blocked|attacked|blocked) this turn",
+     lambda m, c: any_of([this_turn({w[:-2] + "s": "any"}) for w in m[1].split(" or ")])),
+    (r"that didn't attack this turn", lambda m, c: {"not": this_turn({"attacks": "any"})}),
+    (r"that (?:came under|entered under) your control this turn", lambda m, c: unsupported(m[0])),
 ]
 SUFFIXES = [(re.compile(p + r"(?=$|[ ,.])"), f) for p, f in SUFFIXES]
+
+
+def unsupported(t):
+    raise Unsupported("noun: " + t)
+
+
+def known_type(w):
+    return type_filter(w) or unsupported(w)
 
 
 def word_filter(w):
@@ -112,6 +219,10 @@ def word_filter(w):
         return w
     if w == "untapped":
         return {"not": "tapped"}
+    if w == "blocked" or w == "unblocked":
+        return None
+    if w in ("equipped", "enchanted", "modified"):
+        return {"equipped": EQUIPPED, "enchanted": ENCHANTED, "modified": MODIFIED}[w]
     if w == "multicolored":
         return MULTI
     if w == "monocolored":
@@ -130,6 +241,8 @@ def type_filter(w):
     s = {"sorceries": "sorcery"}.get(w, w[:-1] if w.endswith("s") else w)
     if s in TYPES:
         return {"type": s}
+    if w in ("outlaw", "outlaws"):
+        return any_of([{"subtype": t} for t in ("Assassin", "Mercenary", "Pirate", "Rogue", "Warlock")])
     if w in SUBTYPES:
         return {"subtype": SUBTYPES[w]}
     return None
@@ -139,8 +252,9 @@ def type_filter(w):
 AND = re.compile(r"s and (?!other)[a-z-]+s$|[a-z] and [a-z]+ (?:cards|spells)\b")
 
 
-def noun_phrase(text, zone="battlefield"):
-    """Reads a noun phrase without its article. Returns (filter, rest)."""
+def noun_phrase(text, zone="battlefield", c=None):
+    """Reads a noun phrase without its article. Returns (filter, rest). `c` is
+    what earlier words have introduced, for "creature that player controls"."""
     s = text
     low = s.lower()
     pre = []
@@ -241,8 +355,9 @@ def noun_phrase(text, zone="battlefield"):
         for rx, f in SUFFIXES:
             m = rx.match(rest)
             if m:
-                got = f(m)
-                if len(nouns) > 1 and m[0].startswith(("with", "that", "other")) and "mana value" not in m[0]:
+                got = f(m, c)
+                if len(nouns) > 1 and m[0].startswith(("with", "that ", "that's", "other")) and "control" not in m[0] \
+                        and not re.search("mana value|counter|this turn", m[0]):
                     # "artifact or creature with flying": only creatures have flying.
                     if "keyword" not in str(got):
                         raise Unsupported("noun: " + text)
@@ -255,8 +370,8 @@ def noun_phrase(text, zone="battlefield"):
     return all_of(out), rest
 
 
-def exact_noun(text, zone="battlefield"):
-    f, rest = noun_phrase(text, zone)
+def exact_noun(text, zone="battlefield", c=None):
+    f, rest = noun_phrase(text, zone, c)
     if rest:
         raise Unsupported("noun: " + text)
     return f
