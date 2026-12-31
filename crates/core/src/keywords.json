@@ -416,6 +416,14 @@
     }
   },
   {
+    "name": "flashback",
+    "takes": ["cost"],
+    "text": "You may cast this card from your graveyard for its flashback cost. Then exile it.",
+    "is": {
+      "ways": [{"name": "flashback", "cost": "$cost", "from": "graveyard", "exile_after": true}]
+    }
+  },
+  {
     "name": "flanking",
     "text": "Whenever a creature without flanking blocks this, that creature gets -1/-1 until end of turn.",
     "is": {

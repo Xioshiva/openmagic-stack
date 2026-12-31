@@ -3,6 +3,7 @@
 use crate::card::*;
 use crate::cast::CastInfo;
 use crate::effects::EffectCtx;
+use crate::elsewhere::Guise;
 use crate::game::{Game, Object};
 use crate::layers::is_defining;
 use crate::mana::ManaCost;
@@ -333,14 +334,20 @@ impl Pov<'_> {
 pub(crate) struct Look<'a> {
     pub g: &'a Game,
     pub map: &'a CharMap,
-    /// Looks at this object as if it were another card: a card that could be
-    /// cast is judged by the face it would have as a spell (rule 601.3e).
-    pub guise: Option<(ObjectId, CardId)>,
+    /// What is not as printed outside the battlefield.
+    pub beside: &'a CharMap,
+    /// A card that is looked at as a spell.
+    pub guise: Option<Guise<'a>>,
 }
 
 impl<'a> Look<'a> {
     pub fn new(g: &'a Game, map: &'a CharMap) -> Self {
-        Look { g, map, guise: None }
+        Look {
+            g,
+            map,
+            beside: &g.defined,
+            guise: None,
+        }
     }
 
     /// Current characteristics, or last known information (rule 608.2h).
@@ -348,11 +355,11 @@ impl<'a> Look<'a> {
         if let Some(c) = self.map.get(&id) {
             return Some(&**c);
         }
-        if let Some((_, card)) = self.guise.filter(|g| g.0 == id) {
-            return Some(self.g.db.base(card));
+        if let Some(g) = self.guise.filter(|g| g.id == id) {
+            return Some(g.chars);
         }
         if let Some(o) = self.g.objects.get(&id) {
-            return Some(self.g.defined.get(&id).unwrap_or(self.g.db.base_of(o)));
+            return Some(self.beside.get(&id).unwrap_or(self.g.db.base_of(o)));
         }
         self.g.lki.get(&id).map(|l| &*l.chars)
     }
@@ -362,7 +369,7 @@ impl<'a> Look<'a> {
             return Some(c.clone());
         }
         match self.g.objects.get(&id) {
-            Some(o) => Some(self.g.defined.get(&id).unwrap_or(self.g.db.base_of(o)).clone()),
+            Some(o) => Some(self.beside.get(&id).unwrap_or(self.g.db.base_of(o)).clone()),
             None => self.g.lki.get(&id).map(|l| l.chars.clone()),
         }
     }
@@ -381,6 +388,9 @@ impl<'a> Look<'a> {
         }
         if let Some(i) = self.g.stack.iter().find(|i| i.id == id) {
             return Some(i.controller);
+        }
+        if let Some(g) = self.as_spell(id) {
+            return Some(g.you);
         }
         if let Some(o) = self.g.objects.get(&id) {
             return Some(o.controller);
@@ -471,6 +481,14 @@ impl<'a> Look<'a> {
             Filter::Is(s) => self.simple_objects(s, pov).contains(&id),
             Filter::OnBattlefield => o.zone == Zone::Battlefield && self.g.objects.contains_key(&id),
             Filter::SummoningSick => o.sick && c.is_creature() && !c.has(&Keyword::Haste),
+            Filter::CastFrom(zones) => {
+                let from = match self.as_spell(id) {
+                    Some(_) => Some(o.zone),
+                    None => o.cast.from,
+                };
+                from.is_some_and(|z| zones.contains(&z))
+            }
+            Filter::FirstEachTurn(f) => self.first_each_turn(id, f),
             Filter::CastAs(way) => self.cast_info(o).way == *way,
             Filter::Paid(name) => self.cast_info(o).times_paid(name) > 0,
             Filter::Shares { what, with, another } => {

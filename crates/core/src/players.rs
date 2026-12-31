@@ -17,11 +17,11 @@ pub(crate) struct Ruled {
     pub player: PlayerId,
     pub rule: PlayerRule,
     you: PlayerId,
-    source: ObjectId,
+    pub source: ObjectId,
 }
 
 impl Ruled {
-    fn pov(&self) -> Pov<'static> {
+    pub fn pov(&self) -> Pov<'static> {
         Pov::new(self.you, self.source)
     }
 }
@@ -366,6 +366,11 @@ impl Look<'_> {
                 times: v(&c.times),
                 ..(**c).clone()
             })),
+            PlayerRule::SpellsGain { what, gives, next } => PlayerRule::SpellsGain {
+                what: f(what),
+                gives: gives.clone(),
+                next: *next,
+            },
             r => r.clone(),
         }
     }

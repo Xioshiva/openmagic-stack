@@ -255,7 +255,7 @@ impl Look<'_> {
             Sel::CardsIn { zone, who, filter } => {
                 let players = self.players(who, ctx);
                 // A card that is being cast is on the stack as its cost is worked out.
-                let leaves = self.guise.map(|(id, _)| id).filter(|_| *zone != Zone::Battlefield);
+                let leaves = self.guise.map(|g| g.id).filter(|_| *zone != Zone::Battlefield);
                 g.objects
                     .values()
                     .filter(|o| Some(o.id) != leaves)
@@ -373,7 +373,7 @@ impl Look<'_> {
                 .players(s, ctx)
                 .into_iter()
                 .map(|p| {
-                    let stays = |id: &&ObjectId| self.guise.is_none_or(|(x, _)| x != **id);
+                    let stays = |id: &&ObjectId| self.guise.is_none_or(|g| g.id != **id);
                     self.g.player(p).hand.iter().filter(stays).count() as i32
                 })
                 .sum(),
@@ -1229,7 +1229,9 @@ impl Game {
                     self.arrival(ctx.source).unwrap().gives.push((gives, until));
                     return;
                 }
-                let objects = self.on_battlefield(&what, &ctx);
+                // Also cards in the graveyard and the like, and spells.
+                let mut objects = self.look().objects(&what, &ctx);
+                objects.retain(|id| self.objects.contains_key(id));
                 // Restrictions on a whole group are a separate, open-ended part (rule 611.2c).
                 let group = match what {
                     Sel::Each(f) => Some(self.look().settled_filter(&f, ctx.pov())),
@@ -1871,10 +1873,11 @@ impl Game {
         if item.is_spell() {
             // A spell's own "can't be countered" works on the stack.
             let rule = Modification::Rule(Restriction::CantBeCountered);
-            let safe =
-                self.db.base_of(&self.objects[&id]).abilities.iter().any(
+            let now = self.look().chars(id).expect("it is on the stack");
+            let safe = now.restricted(Restriction::CantBeCountered)
+                || now.abilities.iter().any(
                     |a| matches!(&**a, Ability::Static(s) if s.affects == Filter::This && s.gives.contains(&rule)),
-                ) || item.ctx.cast.gained.iter().any(|g| g.0.contains(&rule));
+                );
             if safe || self.spell_is_safe(id, item.controller) {
                 return vec![];
             }

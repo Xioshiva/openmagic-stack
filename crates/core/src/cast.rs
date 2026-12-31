@@ -364,12 +364,7 @@ impl Game {
 
     /// Starts casting a card in one of its [`Game::cast_ways`]. Returns the spell.
     pub(crate) fn begin_cast(&mut self, p: PlayerId, id: ObjectId, way: CastWay) -> ObjectId {
-        let o = &self.objects[&id];
-        let from = o.zone;
-        let extras = match way.face_down {
-            Some(_) => vec![],
-            None => self.db.card(o.card.on_side(way.side)).optional_costs.clone(),
-        };
+        let from = self.objects[&id].zone;
         self.helped.clear();
         let new = self.move_objects(vec![Move {
             controller: Some(p),
@@ -388,10 +383,12 @@ impl Game {
             exile_if_buried: way.exile_if_buried,
             ..CastInfo::default()
         };
+        self.objects.get_mut(&new).unwrap().cast = ctx.cast.clone();
+        self.dirty = true;
         let mut c = Casting::new(CastKind::Spell, way.body, None, ctx);
         c.mana = way.mana;
         c.costs = way.costs;
-        c.extras = extras;
+        c.extras = way.extras;
         self.agenda.push(Task::Cast(Box::new(c)));
         new
     }
@@ -1069,6 +1066,7 @@ impl Game {
                     self.commanders[i as usize].casts += 1;
                     self.dirty = true;
                 }
+                self.keep_what_it_got(&c.ctx);
                 (c.ctx.source, StackKind::Spell)
             }
             CastKind::Ability { index } => {
@@ -1160,27 +1158,6 @@ impl Game {
     }
 
     // ---- Resolving ----
-
-    /// What mana gave a spell stays with the permanent (rule 400.7e).
-    pub(crate) fn keep_gains(&mut self, item: &StackItem, new: Option<ObjectId>) {
-        let Some(id) = new else { return };
-        for (gives, until) in &item.ctx.cast.gained {
-            let timestamp = self.tick();
-            self.floating.push(FloatingEffect {
-                timestamp,
-                source: id,
-                controller: item.controller,
-                objects: vec![id],
-                matching: None,
-                gives: gives.clone(),
-                players: vec![],
-                rules: vec![],
-                until: until.clone(),
-                since: self.turn,
-            });
-            self.dirty = true;
-        }
-    }
 
     pub(crate) fn resolve_top(&mut self) {
         let Some(mut item) = self.stack.last().cloned() else {

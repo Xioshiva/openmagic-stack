@@ -124,6 +124,12 @@ impl ManaCost {
         r.pips.extend(&o.pips);
         r
     }
+    /// Less, as far as that is there (rule 118.7).
+    pub(crate) fn minus(&self, o: &ManaCost) -> ManaCost {
+        let mut r = self.clone();
+        r.reduce(o, false);
+        r
+    }
     pub fn colors(&self) -> Vec<Color> {
         Color::ALL
             .into_iter()

@@ -63,7 +63,7 @@ impl ManaCost {
 
     /// Rules 118.7b to 118.7g. For `{R/W}` the player chooses what helps the
     /// most, so as many symbols as possible take one away.
-    fn reduce(&mut self, by: &ManaCost, only_colored: bool) {
+    pub(crate) fn reduce(&mut self, by: &ManaCost, only_colored: bool) {
         fn place(n: usize, takes: &[Vec<usize>], taken: &mut [Option<usize>], seen: &mut Vec<usize>) -> bool {
             takes[n].iter().any(|at| {
                 if seen.contains(at) {

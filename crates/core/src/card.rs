@@ -580,6 +580,11 @@ pub enum Filter {
     CastAs(String),
     /// The same for an optional cost that was paid: `{"paid": "kicker"}`.
     Paid(String),
+    /// It was cast from one of these zones.
+    CastFrom(Vec<Zone>),
+    /// "The first instant or sorcery spell you cast each turn": the first
+    /// spell like this that its controller cast this turn.
+    FirstEachTurn(Box<Filter>),
     /// It has a colour, a creature type or something else in common with one
     /// of these.
     Shares {
@@ -971,6 +976,18 @@ pub enum Cost {
     LoyaltyMinusX,
     /// The player chooses one of these.
     OneOf(Vec<Costs>),
+    /// "The flashback cost is equal to its mana cost", only for keywords that
+    /// are given to cards.
+    ItsMana {
+        #[serde(default, skip_serializing_if = "no_mana")]
+        less: ManaCost,
+        /// Only generic mana, as much as its mana value.
+        #[serde(default, skip_serializing_if = "is_false")]
+        as_generic: bool,
+    },
+}
+fn no_mana(m: &ManaCost) -> bool {
+    *m == ManaCost::default()
 }
 fn graveyard() -> Zone {
     Zone::Graveyard
@@ -1185,6 +1202,15 @@ pub enum PlayerRule {
     CantPreventDamage(Filter),
     /// What they cast or activate costs more or less.
     ChangeCost(Box<CostChange>),
+    /// Matching spells get this as they cast them, or only the `next` one:
+    /// "the next spell you cast this turn has cascade".
+    SpellsGain {
+        #[serde(default = "any_filter")]
+        what: Filter,
+        gives: Vec<Modification>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        next: bool,
+    },
 }
 
 /// How much more or less spells or abilities cost (rules 118.7, 601.2f).
@@ -1806,6 +1832,10 @@ pub enum DamageTo {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Static {
+    /// Where the objects are that it affects, if not on the battlefield: the
+    /// hand, the graveyard, the stack...
+    #[serde(default, rename = "in", skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<Zone>,
     pub affects: Filter,
     pub gives: Vec<Modification>,
     #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]

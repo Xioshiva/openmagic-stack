@@ -423,6 +423,9 @@ pub struct Game {
     /// The same for cards in other zones that define their own power.
     #[serde(skip)]
     pub(crate) defined: CharMap,
+    /// Whether something changes what spells are.
+    #[serde(skip)]
+    pub(crate) spells_change: bool,
     /// Whether there are such cards in the game.
     #[serde(skip)]
     pub(crate) defines: bool,
@@ -622,6 +625,7 @@ impl Game {
             snapshot: None,
             cache: Default::default(),
             defined: Default::default(),
+            spells_change: false,
             beyond: Default::default(),
             rules: vec![],
             copying: false,
@@ -1558,7 +1562,7 @@ impl Game {
                 Duration::WhileIt(filter) => {
                     let look = self.look();
                     let pov = Pov::new(f.controller, f.source);
-                    let still = |id: &&ObjectId| self.cache.contains_key(id) && look.matches(**id, filter, pov);
+                    let still = |id: &&ObjectId| self.objects.contains_key(id) && look.matches(**id, filter, pov);
                     let left: Vec<ObjectId> = f.objects.iter().filter(still).copied().collect();
                     (left.is_empty(), left)
                 }
@@ -1587,6 +1591,7 @@ impl Game {
             debug_assert_eq!(self.beyond, self.acting_elsewhere(), "a change was not reported");
             debug_assert_eq!(*self.cache, self.compute_characteristics(), "a change was not reported");
             debug_assert_eq!(self.rules, self.rules_for_players(), "a change was not reported");
+            debug_assert_eq!(self.defined, self.work_out_elsewhere().0, "a change was not reported");
             return;
         }
         let old = self.cache.clone();
@@ -1629,8 +1634,8 @@ impl Game {
         self.note_copies();
         self.beyond = self.acting_elsewhere();
         self.cache = Arc::new(self.compute_characteristics());
-        self.defined = self.defined_elsewhere();
         self.rules = self.rules_for_players();
+        (self.defined, self.spells_change) = self.work_out_elsewhere();
     }
 
     pub(crate) fn controlled_by(&self, p: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
@@ -1806,6 +1811,10 @@ impl Game {
                         o.side = old.side;
                         o.face_down = old.face_down;
                         o.cast = old.cast.clone();
+                        // What effects gave the spell stays (rule 400.7a).
+                        for f in &mut self.floating {
+                            f.objects.iter_mut().filter(|x| **x == m.id).for_each(|x| *x = id);
+                        }
                     }
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.tapped = m.tapped;

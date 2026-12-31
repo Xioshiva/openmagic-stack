@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Layer {
+pub(crate) enum Layer {
     /// Worked out before, by [`Game::note_copies`].
     Copy,
     /// "Saddled" and the like, which everything else can ask about.
@@ -25,7 +25,7 @@ enum Layer {
     PtSwitch,
     Rules,
 }
-const LAYERS: [Layer; 10] = [
+pub(crate) const LAYERS: [Layer; 10] = [
     Layer::Marks,
     Layer::Control,
     Layer::Type,
@@ -38,7 +38,7 @@ const LAYERS: [Layer; 10] = [
     Layer::Rules,
 ];
 
-fn layer_of(m: &Modification) -> Layer {
+pub(crate) fn layer_of(m: &Modification) -> Layer {
     use Modification::*;
     match m {
         SetName(_) | NoManaCost | ThisAbility | Become(_) => Layer::Copy,
@@ -132,7 +132,9 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Commander
         | Filter::OnBattlefield
         | Filter::CastAs(_)
+        | Filter::CastFrom(_)
         | Filter::Paid(_) => 0,
+        Filter::FirstEachTurn(_) => about::CONTROL,
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
         Filter::RingBearer => about::CONTROL,
     }
@@ -242,7 +244,7 @@ fn condition_reads(c: &Condition) -> u8 {
     }
 }
 
-fn numbers(m: &Modification) -> [Option<&Value>; 2] {
+pub(crate) fn numbers(m: &Modification) -> [Option<&Value>; 2] {
     match m {
         Modification::DefinePt(p, t) | Modification::SetPt(p, t) => [p.as_ref(), t.as_ref()],
         Modification::AddPt(p, t) => [Some(p), Some(t)],
@@ -371,7 +373,7 @@ pub(crate) fn is_defining(s: &Static) -> bool {
             Modification::DefinePt(..) | Modification::SetColors(_) | Modification::EveryCreatureType
         )
     };
-    s.affects == Filter::This && s.condition.is_none() && s.gives.iter().all(defines)
+    s.zones.is_empty() && s.affects == Filter::This && s.condition.is_none() && s.gives.iter().all(defines)
 }
 
 /// Whether a card defines its own power or toughness.
@@ -404,36 +406,6 @@ impl Game {
         };
         LAYERS.into_iter().for_each(|l| w.layer(l));
         w.m
-    }
-
-    /// Cards outside the battlefield that define their own power and
-    /// toughness, which works in every zone (rule 604.3).
-    pub(crate) fn defined_elsewhere(&self) -> CharMap {
-        let mut out = CharMap::new();
-        if !self.defines {
-            return out;
-        }
-        for o in self.objects.values().filter(|o| o.zone != Zone::Battlefield) {
-            let base = self.db.base_of(o);
-            for a in &base.abilities {
-                let Ability::Static(s) = &**a else { continue };
-                if !is_defining(s) {
-                    continue;
-                }
-                let look = self.look();
-                for g in &s.gives {
-                    if let Modification::DefinePt(p, t) = g {
-                        let pov = Pov::new(o.controller, o.id);
-                        let read = |v: &Option<Value>| v.as_ref().map(|v| look.simple_value(v, pov));
-                        let (p, t) = (read(p), read(t));
-                        let c = Arc::make_mut(out.entry(o.id).or_insert_with(|| base.clone()));
-                        c.power = p.or(c.power);
-                        c.toughness = t.or(c.toughness);
-                    }
-                }
-            }
-        }
-        out
     }
 }
 
@@ -484,6 +456,9 @@ impl Work<'_> {
             let Some(o) = self.g.objects.get(&id) else { continue };
             for (i, a) in c.abilities.iter().enumerate() {
                 let Ability::Static(s) = &**a else { continue };
+                if !s.zones.is_empty() {
+                    continue; // See `elsewhere.rs`.
+                }
                 let (ptr, nth) = index_of(&c.abilities, i);
                 let key = (id, ptr, nth);
                 let given = self.given.get(&key).copied();

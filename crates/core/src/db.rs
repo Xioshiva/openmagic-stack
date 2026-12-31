@@ -4,6 +4,7 @@ use crate::card::*;
 use crate::chars::Characteristics;
 use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
+use crate::keywords::NamedKeyword;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -68,6 +69,10 @@ fn prepare(def: CardDef) -> Result<Ready, String> {
 /// Turns the short forms of kicker and flashback into the general ones, and
 /// writes down what keywords say about casting the card.
 fn write_out(d: &mut CardDef) {
+    if let Some(cost) = d.flashback.take() {
+        let k = NamedKeyword::new("flashback", None, Some(cost), None).expect("it is in the table");
+        d.keywords.push(Keyword::Named(Box::new(k)));
+    }
     for k in &d.keywords {
         if let Keyword::Named(k) = k {
             d.optional_costs.extend(k.parts().optional_costs.iter().cloned());
@@ -82,20 +87,6 @@ fn write_out(d: &mut CardDef) {
             any_number: false,
         };
         d.optional_costs.insert(0, kicker);
-    }
-    if let Some(cost) = d.flashback.take() {
-        d.ways.push(Way {
-            name: "flashback".into(),
-            cost: Some(cost),
-            plus: None,
-            from: Some(Zone::Graveyard),
-            condition: None,
-            side: 0,
-            spell: None,
-            flash: false,
-            exile_after: true,
-            then: vec![],
-        });
     }
 }
 

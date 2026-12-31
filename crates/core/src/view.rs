@@ -709,6 +709,14 @@ impl std::fmt::Display for Cost {
             Cost::AddCounters { kind, count, .. } => write!(f, "put {} {kind} on a permanent", n(count)),
             Cost::ExertThis => write!(f, "exert it"),
             Cost::Named(word) => write!(f, "{word}"),
+            Cost::ItsMana { less, as_generic } => {
+                let what = if *as_generic { "mana value" } else { "mana cost" };
+                write!(f, "its {what}")?;
+                match less.is_free() {
+                    true => Ok(()),
+                    false => write!(f, " reduced by {less}"),
+                }
+            }
             Cost::Loyalty(n) => write!(f, "{n:+}"),
             Cost::LoyaltyMinusX => write!(f, "-X"),
             Cost::OneOf(all) => {

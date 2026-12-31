@@ -159,7 +159,7 @@ impl Game {
         let cast = self.stack.iter().filter(|i| i.is_spell());
         cards
             .chain(cast.map(|i| (i.id, Zone::Stack, i.controller)))
-            .map(|(id, zone, you)| (id, zone, you, &**self.db.base_of(&self.objects[&id])))
+            .map(|(id, zone, you)| (id, zone, you, self.look().chars(id).expect("it is there")))
     }
 }
 
@@ -273,6 +273,7 @@ pub(crate) fn looks_back(card: &CardDef) -> bool {
         "PlayersOf(",
         "ThisTurn(",
         "SpellsCast",
+        "FirstEachTurn(",
     ]
     .iter()
     .any(|w| text.contains(w))

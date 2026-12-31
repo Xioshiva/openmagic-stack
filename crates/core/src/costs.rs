@@ -388,7 +388,7 @@ impl Game {
         order.sort_by_key(|(_, c)| match c {
             Cost::Tap | Cost::Untap | Cost::TapOthers { .. } => 0,
             Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => 1,
-            Cost::Named(_) => 3,
+            Cost::Named(_) | Cost::ItsMana { .. } => 3,
             _ => 2,
         });
         for (i, cost) in order {
@@ -500,6 +500,7 @@ impl Game {
                     }
                 }
                 Cost::LoyaltyMinusX => self.remove_counters(source, counters::LOYALTY, ctx.x),
+                Cost::ItsMana { .. } => {} // It was replaced by mana before.
             }
         }
         ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();

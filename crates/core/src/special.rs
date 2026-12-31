@@ -4,6 +4,7 @@ use crate::card::*;
 use crate::cast::Casting;
 use crate::decision::*;
 use crate::effects::EffectCtx;
+use crate::elsewhere::own_cost;
 use crate::game::*;
 use crate::mana::{AnyMana, ManaCost};
 use crate::pay::Paying;
@@ -75,7 +76,8 @@ impl Game {
             }
         }
         for &id in &self.player(p).hand {
-            for k in &self.db.card(self.objects[&id].card).keywords {
+            let mana = self.db.card(self.objects[&id].card).cost.as_ref();
+            for k in self.look().chars(id).iter().flat_map(|c| &c.keywords) {
                 match k {
                     Keyword::Foretell(cost) if self.active == p => out.push(Special {
                         object: id,
@@ -89,12 +91,14 @@ impl Game {
                             cast_later("foretell", Some(cost.clone()), false),
                         ],
                     }),
-                    Keyword::Plot(cost) if self.sorcery_timing(p) => out.push(Special {
-                        object: id,
-                        action: SpecialAction::Plot,
-                        cost: cost.clone(),
-                        then: vec![Effect::Exile(Sel::This), cast_later("plot", None, true)],
-                    }),
+                    Keyword::Plot(cost) if self.sorcery_timing(p) => {
+                        out.extend(own_cost(&cost.0, mana).map(|cost| Special {
+                            object: id,
+                            action: SpecialAction::Plot,
+                            cost: Costs(cost),
+                            then: vec![Effect::Exile(Sel::This), cast_later("plot", None, true)],
+                        }))
+                    }
                     _ => {}
                 }
             }

@@ -324,8 +324,7 @@ impl Game {
                 });
                 let new = self.move_objects(moves.collect());
                 for (item, new) in items.iter().zip(&new) {
-                    if let Some(item) = item {
-                        self.keep_gains(item, *new);
+                    if item.is_some() {
                         self.after_entering(*new);
                     }
                 }

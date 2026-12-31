@@ -212,7 +212,8 @@ impl<'a> Eval<'a> {
             Filter::Is(s) => self.select(s).contains(&Target::Object(c.id)),
             Filter::OnBattlefield => c.zone == Zone::Battlefield,
             Filter::SummoningSick => c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste),
-            Filter::CastAs(_) | Filter::Paid(_) => false,
+            Filter::CastAs(_) | Filter::Paid(_) | Filter::CastFrom(_) => false,
+            Filter::FirstEachTurn(f) => self.matches(c, f),
             Filter::Shares { what, with, .. } => self.cards(with).into_iter().any(|o| match what {
                 Quality::Color => !c.now.colors.is_disjoint(&o.now.colors),
                 Quality::CardType | Quality::PermanentType => !c.now.types.is_disjoint(&o.now.types),
@@ -1249,6 +1250,7 @@ impl<'a> Eval<'a> {
         let count = |v: &Value| self.number(v).max(0) as f32;
         let one = |c: &Cost| match c {
             Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } | Cost::RevealThis | Cost::Named(_) => 0.0,
+            Cost::ItsMana { .. } => 0.0,
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => match self.source {
                 Some(c) if c.zone == Zone::Battlefield => -self.permanent(c),
                 _ => 0.0,

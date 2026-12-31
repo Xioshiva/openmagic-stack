@@ -514,7 +514,7 @@ impl Game {
         let look = Look::new(self, map);
         let mut found: Vec<Waiting> = vec![];
         let (mut used, mut again, mut first) = (vec![], vec![], vec![]);
-        let outside = self.outside.then(|| self.outside_the_battlefield(looking_back));
+        let outside = (self.outside || !self.defined.is_empty()).then(|| self.outside_the_battlefield(looking_back));
         let everywhere = map
             .iter()
             .chain(&self.beyond)
