@@ -96,6 +96,11 @@ impl Allowed {
     }
 }
 
+/// Whether this is a way to cast a card that may be cast from `zone` anyway.
+fn works_from(w: &Way, zone: Zone) -> bool {
+    w.from.is_none_or(|z| (z, zone) == (Zone::Hand, Zone::Hand))
+}
+
 /// What a spell does as far as targets are concerned. Auras target.
 fn spell_body(def: &CardDef) -> Body {
     match (&def.spell, &def.enchant) {
@@ -119,6 +124,26 @@ impl Game {
             Layout::Fuse => vec![1, 2],
             Layout::Aftermath => vec![1],
         }
+    }
+
+    /// The same with the sides that its own ways lead to, such as the Aura that
+    /// a bestowed card is. Each one is looked at by itself (rules 702.103d, 712.8c).
+    fn spell_sides(&self, id: ObjectId) -> Vec<u8> {
+        let o = &self.objects[&id];
+        let mut out = self.playable_sides(o.card, o.zone);
+        for side in out.clone() {
+            let ways = &self.db.card(o.card.on_side(side)).ways;
+            let here = ways.iter().filter(|w| works_from(w, o.zone) && w.side > 0);
+            out.extend(here.map(|w| w.side));
+        }
+        let mut seen = vec![];
+        out.retain(|s| {
+            !seen.contains(s) && {
+                seen.push(*s);
+                true
+            }
+        });
+        out
     }
 
     /// What lets `p` play this card from where it is, the cheapest way first.
@@ -161,22 +186,47 @@ impl Game {
             if rule.from.is_some_and(|z| (z, o.zone) != (Zone::Hand, Zone::Hand)) {
                 continue;
             }
-            for a in out.iter_mut() {
-                if !usual(&&*a) {
+            let mut better = vec![];
+            for mut a in out {
+                if !usual(&&a) {
+                    better.push(a);
                     continue;
                 }
-                let sides = a.side.map_or_else(|| self.playable_sides(o.card, o.zone), |s| vec![s]);
-                let all = sides.len();
-                let mut sides = sides;
-                sides.retain(|s| self.is_about(p, id, *s, &rule.what, pov));
+                let sides = a.side.map_or_else(|| self.spell_sides(id), |s| vec![s]);
+                let about: Vec<bool> = sides
+                    .iter()
+                    .map(|s| self.is_about(p, id, *s, &rule.what, pov))
+                    .collect();
+                if !rule.only_better() {
+                    let fit = sides.into_iter().zip(about).filter(|(_, about)| *about);
+                    more.extend(fit.map(|(side, _)| a.with(rule, source, side)));
+                    better.push(a);
+                    continue;
+                }
                 // What costs nothing is just better, not another way.
-                if rule.only_better() && sides.len() == all {
+                let improve = |a: &mut Allowed| {
                     a.flash |= rule.flash;
                     a.any_mana = a.any_mana.max(rule.any_mana);
+                };
+                if about.iter().all(|x| *x) {
+                    improve(&mut a);
+                }
+                if about.iter().all(|x| *x == about[0]) {
+                    better.push(a);
                     continue;
                 }
-                more.extend(sides.into_iter().map(|side| a.with(rule, source, side)));
+                for (side, about) in sides.into_iter().zip(about) {
+                    let mut a = Allowed {
+                        side: Some(side),
+                        ..a.clone()
+                    };
+                    if about {
+                        improve(&mut a);
+                    }
+                    better.push(a);
+                }
             }
+            out = better;
         }
         out.extend(more);
         out
@@ -253,7 +303,7 @@ impl Game {
             if rule.from != Some(o.zone) || !(o.owner == p || rule.anyones || o.exiled_by == Some(source)) {
                 continue;
             }
-            let mut sides = self.playable_sides(o.card, o.zone);
+            let mut sides = self.spell_sides(id);
             sides.retain(|s| self.is_about(p, id, *s, &rule.what, pov));
             special.extend(
                 sides
@@ -269,7 +319,7 @@ impl Game {
             let look = self.look_as(p, id, &chars);
             open.iter().any(|(what, pov)| look.matches(id, what, *pov))
         };
-        let mut sides = self.playable_sides(o.card, o.zone);
+        let mut sides = self.spell_sides(id);
         sides.retain(|side| allows(o.card.on_side(*side)));
         let mut out: Vec<Allowed> = sides
             .into_iter()
@@ -338,6 +388,11 @@ impl Game {
             let more = more.iter().chain(a.plus.iter().flat_map(|c| &c.0));
             let extra: Vec<Cost> = face.additional_costs.iter().chain(more).cloned().collect();
             let chars = self.spell_chars(p, id, card.on_side(side));
+            // Flashback is only for what would be an instant or sorcery spell.
+            let there = |c: &Condition| self.look_as(p, id, &chars).simple_condition(c, Pov::new(p, id));
+            if !w.and_then(|w| w.condition.as_ref()).is_none_or(there) {
+                return;
+            }
             let given = given_keywords(self.db.base(card.on_side(side)), &chars).filter_map(|k| match k {
                 Keyword::Named(k) => Some(&k.parts().optional_costs),
                 _ => None,
@@ -373,15 +428,15 @@ impl Game {
                 out.push(new);
             }
         };
-        let fits = |w: &Way| {
-            let pov = Pov::new(p, id);
-            w.condition
-                .as_ref()
-                .is_none_or(|c| self.look().simple_condition(c, pov))
-        };
         for a in allowed.iter().filter(|a| a.face_down != Some(true)) {
-            let sides = a.side.map_or_else(|| self.playable_sides(card, o.zone), |s| vec![s]);
+            let mut sides = self.playable_sides(card, o.zone);
+            // One that only a way of the card leads to can't be cast otherwise.
+            let only = a.side.filter(|s| !sides.contains(s));
+            sides.retain(|s| only.is_some() || a.side.is_none_or(|x| x == *s));
             for side in sides {
+                if only.is_some() && (a.free || a.cost.is_some()) {
+                    continue;
+                }
                 let face = self.db.card(card.on_side(side));
                 if a.free {
                     // Also a card without a mana cost can be free (rule 118.6a).
@@ -389,19 +444,20 @@ impl Game {
                     continue;
                 }
                 let usual = face.cost.clone().map(Costs::from);
-                if let Some(cost) = a.cost.as_ref().or(usual.as_ref()) {
+                if let Some(cost) = a.cost.as_ref().or(usual.as_ref()).filter(|_| only.is_none()) {
                     add(side, cost, None, a);
                 }
                 if a.cost.is_some() {
                     continue; // Only one alternative cost at a time (rule 118.9a).
                 }
                 let given = self.given_ways(p, id, side, true);
-                let there = |w: &&Way| w.from.is_none_or(|z| (z, o.zone) == (Zone::Hand, Zone::Hand));
                 let ways = face.ways.iter().filter(|w| self.still_has(id, w)).chain(&given);
-                for w in ways.filter(there).filter(|w| fits(w)) {
+                for w in ways.filter(|w| works_from(w, o.zone)) {
                     if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
                         let side = if w.side > 0 { w.side } else { side };
-                        add(side, cost, Some(w), a);
+                        if only.or(a.side).is_none_or(|s| s == side) {
+                            add(side, cost, Some(w), a);
+                        }
                     }
                 }
             }
@@ -416,7 +472,7 @@ impl Game {
                     false => vec![],
                 };
                 let ways = face.ways.iter().filter(|w| self.still_has(id, w)).chain(&given);
-                for w in ways.filter(|w| w.from == Some(o.zone) && fits(w)) {
+                for w in ways.filter(|w| w.from == Some(o.zone)) {
                     let side = if w.side > 0 { w.side } else { side };
                     let usual = self.db.card(card.on_side(side)).cost.clone().map(Costs::from);
                     if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
@@ -577,10 +633,22 @@ impl Game {
                 }
             }
         };
-        if let Some(now) = self.defined.get(&id) {
-            find(self.db.base_of(o), now);
-        }
         let card = o.card.on_side(side);
+        // Only the face that would be cast counts (rules 712.8c, 716.3a). Both
+        // halves of a split card have what the card has.
+        let split = matches!(
+            self.db.card(o.card.front()).layout,
+            Layout::Split | Layout::Fuse | Layout::Aftermath
+        );
+        let other = (side != o.side && !split).then(|| self.card_chars(p, id, card));
+        match &other {
+            Some(now) => find(self.db.base(card), now),
+            None => {
+                if let Some(now) = self.defined.get(&id) {
+                    find(self.db.base_of(o), now);
+                }
+            }
+        }
         let spell = as_spell.then(|| self.spell_chars(p, id, card));
         if let Some(now) = &spell {
             find(self.db.base(card), now);

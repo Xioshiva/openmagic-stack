@@ -93,7 +93,6 @@ fn from_the_graveyard(what: Json) -> Vec<(String, String)> {
 /// Rule 702.103d: "you may cast creature spells from your graveyard" is not
 /// for a bestowed Aura.
 #[test]
-#[ignore = "engine: a card that may be cast as a creature spell can be bestowed too"]
 fn permission_for_creature_spells() {
     let ways = from_the_graveyard(json!({"type": "creature"}));
     assert_eq!(ways, [("Satyr".to_string(), String::new())]);
@@ -102,7 +101,6 @@ fn permission_for_creature_spells() {
 /// Rule 702.103d, the other way round: "you may cast Aura spells from your
 /// graveyard" is for the bestowed card.
 #[test]
-#[ignore = "engine: bestow is not looked at when only Aura spells may be cast"]
 fn permission_for_aura_spells() {
     let ways = from_the_graveyard(json!({"subtype": "Aura"}));
     assert_eq!(ways, [("Satyr".to_string(), "bestow".to_string())]);

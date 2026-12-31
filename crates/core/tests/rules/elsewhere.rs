@@ -918,21 +918,20 @@ fn knight_in_the_graveyard(lier: Json) -> Table {
 /// Rule 702.34a: only as an instant or sorcery spell, so the adventure of a
 /// creature card can be cast with flashback, but not the creature.
 #[test]
-#[ignore = "engine: a creature card with flashback can be cast as a creature"]
 fn flashback_only_for_instants_and_sorceries() {
     let mut t = knight_in_the_graveyard(lier(json!("any")));
     assert_eq!(t.ways("Knight"), [("Quest".to_string(), "flashback".to_string())]);
     t.cast_by(A, "Quest", "flashback");
     t.resolve_all();
-    // Exiled because of flashback, so not on an adventure (rule 716.3d).
+    // Both flashback and the adventure would exile it "instead" (rules 702.34a,
+    // 716.3d). Its controller chooses, and only the adventure is good for them (616.1).
     assert!(t.in_exile("Knight"));
-    assert!(from_exile(&mut t, A).is_empty());
+    assert_eq!(from_exile(&mut t, A).len(), 1);
 }
 
 /// Rule 716.3a: "each sorcery card in your graveyard has flashback" is also for
 /// an adventure that is a sorcery.
 #[test]
-#[ignore = "engine: only the creature is looked at, so the adventure has no flashback"]
 fn flashback_for_an_adventure() {
     let t = knight_in_the_graveyard(lier(json!({"type": "sorcery"})));
     assert_eq!(t.ways("Knight"), [("Quest".to_string(), "flashback".to_string())]);
@@ -1003,7 +1002,6 @@ fn only_as_a_sorcery() {
 /// The same for madness in the main phase. The ability that lets them cast it
 /// is still on the stack (rules 307.5, 608.2n).
 #[test]
-#[ignore = "engine: the stack counts as empty while the last ability on it resolves"]
 fn only_as_a_sorcery_while_something_resolves() {
     let found = offers(json!({"cast_as_sorcery": "any"}));
     assert!(!found.contains(&"Madness".to_string()));

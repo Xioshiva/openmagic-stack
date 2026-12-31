@@ -1148,8 +1148,8 @@ def unless(t, c, p):
     """ "Sacrifice this unless you pay {2}." """
     t = re.sub(r"^then,? ", "", t, flags=re.I)
     m = re.fullmatch(r"(.+) unless " + ASKED + r" (pays?|sacrifices?|discards?|exiles?|returns?|taps?|removes?|puts?|mills?|reveals?) (.+)", t, re.I)
-    if not m or '"' in m[0] or re.match(r"for each ", t, re.I):
-        return None
+    if not m or '"' in m[0] or re.match(r"for each |at the beginning of ", t, re.I):
+        return None  # What is paid later is asked later.
     spell = re.fullmatch(r"counter (.+)", m[1], re.I)
     before = len(c.acts)
     main = joined(m[1], c, p)

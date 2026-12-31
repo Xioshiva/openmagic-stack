@@ -1588,7 +1588,9 @@ impl Game {
     }
 
     pub(crate) fn sorcery_timing(&self, p: PlayerId) -> bool {
-        p == self.active && self.step.is_main() && self.stack.is_empty()
+        // An ability is on the stack until it has resolved (rule 608.2n).
+        let resolves = |t: &Task| matches!(t, Task::Effects { .. });
+        p == self.active && self.step.is_main() && self.stack.is_empty() && !self.agenda.iter().any(resolves)
     }
 
     // ---- State changes that everything else is built from ----

@@ -483,7 +483,7 @@
     "takes": ["cost"],
     "text": "You may cast this card from your graveyard for its flashback cost. Then exile it.",
     "is": {
-      "ways": [{"name": "flashback", "cost": "$cost", "from": "graveyard", "exile_after": true}]
+      "ways": [{"name": "flashback", "cost": "$cost", "from": "graveyard", "if": {"matches": ["this", {"any_of": [{"type": "instant"}, {"type": "sorcery"}]}]}, "exile_after": true}]
     }
   },
   {
@@ -636,7 +636,7 @@
     "text": "You may cast this card from your graveyard if you also discard a card. Then it is exiled.",
     "is": {
       "ways": [
-        {"name": "jump-start", "plus": [{"discard": {}}], "from": "graveyard", "exile_after": true}
+        {"name": "jump-start", "plus": [{"discard": {}}], "from": "graveyard", "if": {"matches": ["this", {"any_of": [{"type": "instant"}, {"type": "sorcery"}]}]}, "exile_after": true}
       ]
     }
   },

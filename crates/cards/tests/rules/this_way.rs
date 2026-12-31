@@ -150,7 +150,6 @@ fn an_escape_from_a_later_creature() {
 
 /// Ashling: whether to pay for the token is asked at the end step.
 #[test]
-#[ignore = "card: asks for the mana when the token comes, not at the next end step"]
 fn ashling_asks_at_the_end() {
     let mut t = duel((&["Ashling, the Limitless"], &["Mulldrifter"]), (&[], &[]));
     t.give_priority(A);

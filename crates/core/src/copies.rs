@@ -261,6 +261,8 @@ impl Game {
         copy.ctx.item = id;
         copy.ctx.controller = player;
         self.stack.push(copy);
+        // Effects on all spells are for the copy, too.
+        self.dirty = true;
         self.emit(Event::StackCopied { player, item: id, of });
         Some(id)
     }

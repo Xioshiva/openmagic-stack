@@ -276,7 +276,6 @@ fn a_vision_in_the_graveyard() {
 /// Lier: also an adventure can be cast with flashback, for its own cost, but
 /// not the creature (from the rulings).
 #[test]
-#[ignore = "engine: only the creature is looked at, so the adventure has no flashback"]
 fn lier_and_an_adventure() {
     let mut t = setup(
         (&["Lier, Disciple of the Drowned"], &["Brazen Borrower", "Murder"]),

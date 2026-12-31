@@ -411,6 +411,7 @@ impl Game {
     pub(crate) fn begin_cast(&mut self, p: PlayerId, id: ObjectId, way: CastWay) -> ObjectId {
         let from = self.objects[&id].zone;
         self.helped.clear();
+        let gave = self.gave_the_way(p, id, &way);
         let new = self.move_objects(vec![Move {
             controller: Some(p),
             side: way.side,
@@ -426,10 +427,11 @@ impl Game {
             any_mana: way.any_mana,
             then: way.then,
             exile_if_buried: way.exile_if_buried,
-            gained: match way.gives.is_empty() {
-                true => vec![],
-                false => vec![(way.gives, Duration::Forever)],
-            },
+            gained: [way.gives, gave]
+                .into_iter()
+                .filter(|g| !g.is_empty())
+                .map(|g| (g, Duration::Forever))
+                .collect(),
             ..CastInfo::default()
         };
         self.objects.get_mut(&new).unwrap().cast = ctx.cast.clone();
