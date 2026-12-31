@@ -123,6 +123,11 @@ Some files mix two or more rules on purpose:
 - `chosen_names.rs`: the name of one half of a card, of a face-down spell, and abilities of cards with a chosen name
 - `piles.rs`: two piles with nothing in them, with copies, controlled players and everything at once
 - `not_made_to.rs`: what an opponent can't make somebody do, and what can't be sacrificed, with keywords and costs
+- `tolls_more.rs`: costs to attack and to block with creatures that must, several tolls and creatures that pay for themselves
+- `attractions_more.rs`: Attractions with thieves, blinking, phasing, dice and players who leave
+- `x_targets.rs`: X that the targets need with other costs, helpers, free spells and copies
+- `staples_more.rs`: extra turns, excess damage, milling, proliferating and copying more with older rules
+- `worked_out.rs`: when a number is worked out and from where, and choices that are impossible
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in
