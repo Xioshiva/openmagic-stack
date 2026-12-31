@@ -114,6 +114,14 @@ impl ManaCost {
         }
     }
 
+    /// With so much generic mana less, after everything else that changes it.
+    pub(crate) fn cheaper(&self, n: u32) -> ManaCost {
+        let mut cost = self.clone();
+        cost.less_generic(n);
+        cost.at_least(cost.least);
+        cost
+    }
+
     fn at_least(&mut self, n: u32) {
         self.generic += n.saturating_sub(self.mana_value());
     }
@@ -301,7 +309,10 @@ impl Game {
             cost.at_least(s.keeps.min(before));
         }
         cost.at_least(at_least);
-        if cost.pips.iter().any(|p| p.takes_life() || matches!(p, Pip::TwoOr(_))) {
+        // What is sacrificed for emerge makes it cheaper later.
+        if at_least > 0 && matches!(what, Priced::Spell)
+            || cost.pips.iter().any(|p| p.takes_life() || matches!(p, Pip::TwoOr(_)))
+        {
             cost.least = at_least;
         }
         cost

@@ -1368,7 +1368,7 @@ impl<'a> Eval<'a> {
         let count = |v: &Value| self.number(v).max(0) as f32;
         let one = |c: &Cost| match c {
             Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } | Cost::RevealThis => 0.0,
-            Cost::Named(_) | Cost::NonzeroX | Cost::ItsMana { .. } => 0.0,
+            Cost::Named(_) | Cost::NonzeroX | Cost::LessForIt(_) | Cost::ItsMana { .. } => 0.0,
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => match self.source {
                 Some(c) if c.zone == Zone::Battlefield => -self.permanent(c),
                 _ => 0.0,

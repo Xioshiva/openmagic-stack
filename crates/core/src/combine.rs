@@ -408,7 +408,10 @@ impl Game {
     }
 
     pub(crate) fn can_pay(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> bool {
-        self.enough_with(b, cost, r, &[])
+        match r.saves {
+            0 => self.enough_with(b, cost, r, &[]),
+            n => self.enough_with(b, &cost.cheaper(n), r, &[]),
+        }
     }
 
     /// The way to pay that the engine picks, if there is one, and what is used

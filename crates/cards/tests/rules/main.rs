@@ -8,6 +8,7 @@ mod given;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;
+mod permissions;
 mod real;
 mod results;
 mod searching;

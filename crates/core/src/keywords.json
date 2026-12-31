@@ -322,6 +322,36 @@
     }
   },
   {
+    "name": "emerge",
+    "takes": ["cost"],
+    "text": "You may cast this for its emerge cost if you sacrifice a creature. That creature's mana value is taken off the generic mana.",
+    "is": {
+      "ways": [
+        {"name": "emerge", "cost": "$cost", "plus": [{"sacrifice": {"what": {"type": "creature"}}}, {"less_for_it": {"mana_value_of": "paid"}}]}
+      ]
+    }
+  },
+  {
+    "name": "emerge_from",
+    "takes": ["cost", "filter"],
+    "text": "You may cast this for its emerge cost if you sacrifice such a permanent. Its mana value is taken off the generic mana.",
+    "is": {
+      "ways": [
+        {"name": "emerge", "cost": "$cost", "plus": [{"sacrifice": {"what": "$filter"}}, {"less_for_it": {"mana_value_of": "paid"}}]}
+      ]
+    }
+  },
+  {
+    "name": "encore",
+    "takes": ["cost"],
+    "text": "Exile this card from your graveyard: for each opponent, create a token copy that attacks them this turn if able. The tokens have haste and are sacrificed at the next end step. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "exile_this"], "from": "graveyard", "sorcery_speed": true, "do": {"effects": [{"for_each": {"of": "each_opponent", "do": [{"create_copy": {"of": "this"}}, {"modify": {"what": "last", "gives": [{"add_keyword": "haste"}], "until": "forever"}}, {"modify": {"what": "last", "gives": [{"combat": {"must_attack": {"player": "that_player"}}}], "until": "end_of_turn"}}, {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"sacrifice_objects": "last"}]}}]}}]}}}
+      ]
+    }
+  },
+  {
     "name": "enlist",
     "text": "As this attacks, you may tap a creature of yours that does not attack and could. If you do, this gets its power until end of turn.",
     "is": {
@@ -521,6 +551,17 @@
     "is": {
       "abilities": [
         {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "amount": {"happened": {"dies": "any"}}, "do": {"effects": [{"copy_spell": {"what": "this", "count": "that_much"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "harmonize",
+    "takes": ["cost"],
+    "text": "You may cast this card from your graveyard for its harmonize cost. You may tap a creature to take its power off the generic mana. Then exile the card.",
+    "is": {
+      "ways": [
+        {"name": "harmonize", "cost": "$cost", "from": "graveyard", "exile_after": true},
+        {"name": "harmonize", "cost": "$cost", "from": "graveyard", "exile_after": true, "plus": [{"tap_others": {"what": {"type": "creature"}}}, {"less_for_it": {"power_of": "paid"}}]}
       ]
     }
   },
@@ -884,6 +925,16 @@
     "is": {
       "abilities": [
         {"as_enters": [{"may": {"do": [{"enter": {"counters": [["+1/+1", 1]]}}], "otherwise": [{"modify": {"what": "this", "gives": [{"add_keyword": "haste"}], "until": "forever"}}]}}]}
+      ]
+    }
+  },
+  {
+    "name": "ripple",
+    "takes": ["number"],
+    "text": "When you cast this spell, you may reveal so many cards from the top of your library and cast those with the same name for free. The others go to the bottom.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "do": {"effects": [{"may": {"do": [{"reveal": {"top_cards": {"count": "$number"}}}, {"cast": {"what": "picked", "spell": {"shares": {"what": "name", "with": "this"}}}}, {"put_on_library": {"what": "picked", "bottom": true}}]}}]}}}
       ]
     }
   },

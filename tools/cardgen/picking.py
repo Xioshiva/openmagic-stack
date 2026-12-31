@@ -21,7 +21,7 @@ DEST = re.compile(
     r"|(?:back )?on (?:the )?(?P<end>top|bottom)(?: of (?P<library>your|their|that player's|its owner's|the) library)?" + ORDER.replace("(any", "(?P<order>any") +
     r"|back" + ORDER.replace("(any", "(?P<back>any") + r")$")
 REST = re.compile(r"(?:the rest|the others?|the (?:other|remaining) cards?|(?:the rest|all) of the other cards|the rest of (?:them|those cards|the (?:revealed )?cards|the cards revealed this way)|"
-                  r"(?:all|the) (?:other )?(?:revealed )?cards (?:revealed this way )?(?:that weren't|not|that you didn't)(?: put)?(?: onto the battlefield| into your hand)?(?: this way)?|"
+                  r"(?:all|the) (?:other )?(?:revealed |exiled )?(?:instant and sorcery )?cards (?:(?:revealed|exiled) this way )?(?:that weren't|not|that you didn't)(?: put| cast)?(?: onto the battlefield| into your hand)?(?: this way)?|"
                   r"(?:all|the) other (?:revealed cards|cards revealed this way|cards))")
 WHOLE = re.compile(r"(?:them|it|(?:each of )?those cards|each of them|that card|the card|the revealed cards?|the cards|all of them|(?:all |the |all the )?cards revealed this way|"
                    r"that [a-z]+ card|those [a-z]+ cards|the chosen cards?|the chosen creatures?)")

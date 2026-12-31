@@ -102,8 +102,15 @@ impl Symbols {
 
     fn rules(&mut self, all: &[PlayerRule]) {
         for r in all {
-            if let PlayerRule::InsteadOfDraw(i) = r {
-                self.effects(&i.effects);
+            match r {
+                PlayerRule::InsteadOfDraw(i) => self.effects(&i.effects),
+                PlayerRule::ChangeCost(c) => self.cost_change(c),
+                PlayerRule::SpellsGain { gives, .. } => self.modifications(gives),
+                PlayerRule::MayPlay(m) => {
+                    m.cost.iter().chain(&m.plus).for_each(|c| self.costs(c));
+                    self.modifications(&m.gives);
+                }
+                _ => {}
             }
         }
     }
