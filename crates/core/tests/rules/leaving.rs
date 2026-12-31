@@ -106,6 +106,7 @@ fn odd_cards() -> Vec<(&'static str, Json)> {
         ),
         ("to_bottom", effects(json!([{"scry": 2}]))),
         ("to_graveyard", effects(json!([{"surveil": 2}]))),
+        ("choose_to_manifest", effects(json!(["manifest_dread"]))),
         ("order_top", effects(json!([{"scry": 2}]))),
         ("may", effects(json!([{"may": {"do": [{"draw": {}}]}}]))),
         ("choose_mana", effects(json!([{"add_mana": {"mana": ["{R}", "{G}"]}}]))),
