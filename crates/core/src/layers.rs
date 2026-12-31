@@ -83,9 +83,14 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::Color(_) | Filter::Colorless => about::COLORS,
         Filter::Keyword(_) => about::KEYWORDS,
         Filter::Controller(_) => about::CONTROL,
-        Filter::PowerAtLeast(_) | Filter::PowerAtMost(_) | Filter::ToughnessAtMost(_) => about::POWER | about::TYPES,
+        Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
+            about::POWER | about::TYPES | value_reads(v)
+        }
+        Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => value_reads(v),
         Filter::All(v) | Filter::AnyOf(v) => v.iter().fold(0, |r, f| r | filter_reads(f)),
-        Filter::Not(f) => filter_reads(f),
+        Filter::Not(f) | Filter::HasAttached(f) => filter_reads(f),
+        // It looks at what was true then, seen by whoever controls the source now.
+        Filter::ThisTurn(_) => about::CONTROL,
         Filter::Any
         | Filter::This
         | Filter::Other
@@ -95,10 +100,9 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Attacking
         | Filter::Blocking
         | Filter::Owner(_)
-        | Filter::ManaValueAtLeast(_)
-        | Filter::ManaValueAtMost(_)
         | Filter::Named(_)
-        | Filter::HasCounter(_) => 0,
+        | Filter::HasCounter(_)
+        | Filter::HasCounters => 0,
     }
 }
 
@@ -125,7 +129,19 @@ fn sel_reads(s: &Sel) -> u8 {
 fn value_reads(v: &Value) -> u8 {
     match v {
         Value::Count(f) => filter_reads(f),
-        Value::CountSel(s) | Value::ManaValueOf(s) | Value::LifeOf(s) | Value::HandSizeOf(s) => sel_reads(s),
+        Value::CountSel(s) | Value::ManaValueOf(s) | Value::LifeOf(s) | Value::HandSizeOf(s) | Value::PoisonOf(s) => {
+            sel_reads(s)
+        }
+        Value::Devotion(_) | Value::Happened(_) | Value::TotalOf(_) => about::CONTROL,
+        Value::Kinds { of, what } | Value::Greatest { of, what } => {
+            let read = match what {
+                Quality::CardType | Quality::BasicLandType => about::TYPES,
+                Quality::Color => about::COLORS,
+                Quality::Power | Quality::Toughness => about::POWER,
+                Quality::Name | Quality::ManaValue => 0,
+            };
+            read | sel_reads(of)
+        }
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),
         Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),
@@ -143,11 +159,16 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::AtLeast(a, b) => value_reads(a) | value_reads(b),
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::YourTurn => about::CONTROL,
+        Condition::TurnOf(s) => sel_reads(s),
+        Condition::AnyPlayer(s, c) => sel_reads(s) | condition_reads(c),
         Condition::Not(c) => condition_reads(c),
         Condition::All(v) | Condition::AnyOf(v) => v.iter().fold(0, |r, c| r | condition_reads(c)),
-        Condition::Kicked | Condition::Paid(_) | Condition::CastAs(_) | Condition::WasCast | Condition::CastFrom(_) => {
-            0
-        }
+        Condition::During(_)
+        | Condition::Kicked
+        | Condition::Paid(_)
+        | Condition::CastAs(_)
+        | Condition::WasCast
+        | Condition::CastFrom(_) => 0,
     }
 }
 
@@ -271,6 +292,14 @@ pub(crate) fn is_defining(s: &Static) -> bool {
         )
     };
     s.affects == Filter::This && s.condition.is_none() && s.gives.iter().all(defines)
+}
+
+/// Whether a card defines its own power or toughness.
+pub(crate) fn defines_power(card: &CardDef) -> bool {
+    card.abilities.iter().any(|a| match &**a {
+        Ability::Static(s) => is_defining(s) && s.gives.iter().any(|m| matches!(m, Modification::DefinePt(..))),
+        _ => false,
+    })
 }
 
 impl Game {

@@ -49,7 +49,7 @@ impl Game {
     pub(crate) fn settle_payment(&mut self, player: PlayerId, p: Paying, by: Option<EffectCtx>) {
         if let Some(item) = p.save {
             if by.is_none() {
-                self.counter(item);
+                self.counter(item, None);
             }
             return;
         }

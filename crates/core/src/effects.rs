@@ -170,7 +170,15 @@ impl Look<'_> {
                 let players = self.players(who, ctx);
                 g.objects
                     .values()
-                    .filter(|o| o.zone == *zone && players.contains(&o.owner) && self.matches(o.id, filter, ctx.pov()))
+                    .filter(|o| {
+                        let whose = match zone {
+                            Zone::Battlefield => self.controller(o.id),
+                            _ => Some(o.owner),
+                        };
+                        o.zone == *zone
+                            && whose.is_some_and(|p| players.contains(&p))
+                            && self.matches(o.id, filter, ctx.pov())
+                    })
                     .map(|o| Target::Object(o.id))
                     .collect()
             }
@@ -241,12 +249,22 @@ impl Look<'_> {
                 .into_iter()
                 .map(|p| self.g.player(p).hand.len() as i32)
                 .sum(),
+            Value::PoisonOf(s) => self
+                .players(s, ctx)
+                .into_iter()
+                .map(|p| self.g.player(p).poison as i32)
+                .sum(),
+            Value::Devotion(colors) => self.devotion(colors, ctx.controller),
+            Value::Kinds { of, what } => self.kinds(of, *what, ctx),
+            Value::Greatest { of, what } => self.greatest(of, *what, ctx),
             Value::CountersOn { on, kind } => self
                 .objects(on, ctx)
                 .into_iter()
                 .filter_map(|o| self.object(o))
                 .map(|o| o.counters.get(kind).copied().unwrap_or(0) as i32)
                 .sum(),
+            Value::Happened(t) => self.happened(t, ctx.pov()).count() as i32,
+            Value::TotalOf(t) => self.happened(t, ctx.pov()).map(|a| a.amount as i32).sum(),
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::ColorsSpent => ctx.cast.spent.0[..5].iter().filter(|n| **n > 0).count() as i32,
@@ -276,10 +294,19 @@ impl Look<'_> {
             Condition::WasCast => ctx.cast.from.is_some(),
             Condition::CastFrom(zone) => ctx.cast.from == Some(*zone),
             Condition::YourTurn => self.g.active == ctx.controller,
+            Condition::TurnOf(s) => self.select(s, ctx).contains(&Target::Player(self.g.active)),
+            Condition::During(steps) => steps.contains(&self.g.step),
             Condition::Matches(s, f) => {
                 let o = self.objects(s, ctx);
                 !o.is_empty() && o.into_iter().all(|o| self.matches(o, f, ctx.pov()))
             }
+            Condition::AnyPlayer(who, c) => self.players(who, ctx).into_iter().any(|p| {
+                let ctx = EffectCtx {
+                    that_player: Some(p),
+                    ..ctx.clone()
+                };
+                self.condition(c, &ctx)
+            }),
             Condition::Not(c) => !self.condition(c, ctx),
             Condition::All(v) => v.iter().all(|c| self.condition(c, ctx)),
             Condition::AnyOf(v) => v.iter().any(|c| self.condition(c, ctx)),
@@ -510,7 +537,12 @@ impl Game {
             }
             Effect::Counter(s) => {
                 for id in self.look().objects(&s, &ctx) {
-                    self.counter(id);
+                    self.counter(id, None);
+                }
+            }
+            Effect::CounterInto { what, zone } => {
+                for id in self.look().objects(&what, &ctx) {
+                    self.counter(id, Some(zone));
                 }
             }
             Effect::CounterUnlessPays { what, cost } => {
@@ -601,11 +633,7 @@ impl Game {
             }
             Effect::WhenYouDo(_) if !ctx.did => {}
             Effect::WhenYouDo(body) => {
-                let ability = Arc::new(Ability::Triggered(Triggered {
-                    when: Trigger::WhenYouDo,
-                    condition: None,
-                    body,
-                }));
+                let ability = Arc::new(Ability::Triggered(Triggered::new(Trigger::WhenYouDo, body)));
                 self.waiting.push(Waiting {
                     controller: ctx.controller,
                     ability,
@@ -643,11 +671,7 @@ impl Game {
                     effects,
                     ..Body::default()
                 };
-                let ability = Arc::new(Ability::Triggered(Triggered {
-                    when,
-                    condition: None,
-                    body,
-                }));
+                let ability = Arc::new(Ability::Triggered(Triggered::new(when, body)));
                 self.delayed.push(Waiting {
                     controller: ctx.controller,
                     ability,
@@ -899,6 +923,7 @@ impl Game {
         self.dirty = true;
         self.refresh();
         let now = self.cache.clone();
+        self.begin_batch();
         for (id, p) in &made {
             self.events.push(Event::TokenCreated {
                 token: *id,
@@ -914,6 +939,7 @@ impl Game {
                 to: Zone::Battlefield,
             };
             self.collect_triggers(&entered, &now, false);
+            self.collect_entered_counters(*id, &now);
         }
         self.set_last(made.iter().map(|(id, _)| Target::Object(*id)).collect());
         if attacking {
@@ -1049,14 +1075,16 @@ impl Game {
     }
 
     pub(crate) fn sacrifice(&mut self, player: PlayerId, ids: Vec<ObjectId>) {
+        self.begin_batch();
         for id in &ids {
-            self.events.push(Event::Sacrificed { player, object: *id });
+            self.emit(Event::Sacrificed { player, object: *id });
         }
         self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
     }
 
     pub(crate) fn discard(&mut self, player: PlayerId, ids: Vec<ObjectId>) -> Vec<Target> {
         let new = self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
+        self.begin_batch();
         for id in new.iter().flatten() {
             self.emit(Event::Discarded { player, card: *id });
         }
@@ -1127,7 +1155,7 @@ impl Game {
         self.events.push(Event::Attached { object: what, to });
     }
 
-    pub(crate) fn counter(&mut self, id: ObjectId) {
+    pub(crate) fn counter(&mut self, id: ObjectId, into: Option<Zone>) {
         let Some(at) = self.stack.iter().position(|i| i.id == id) else {
             return;
         };
@@ -1145,7 +1173,7 @@ impl Game {
         let item = self.off_stack(id).unwrap();
         self.events.push(Event::Countered { item: id });
         if item.is_spell() {
-            self.leave_stack(id);
+            self.move_objects(vec![Move::new(id, into.unwrap_or(Zone::Graveyard))]);
         }
     }
 
@@ -1261,6 +1289,10 @@ impl Game {
                         PickThen::OrderTop,
                     )));
                 }
+                self.emit(Event::Scried {
+                    player: p.player,
+                    surveil: graveyard,
+                });
             }
             PickThen::OrderTop => {
                 let lib = &mut self.players[p.player.0 as usize].library;

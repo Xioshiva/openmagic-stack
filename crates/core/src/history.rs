@@ -1,0 +1,211 @@
+//! What has happened this turn. Conditions, values and filters ask about it
+//! with the same patterns that triggered abilities use.
+
+use crate::card::*;
+use crate::chars::*;
+use crate::event::Event;
+use crate::game::*;
+use crate::triggers::About;
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// An event of this turn, with the objects in it as they were at that moment.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Past {
+    event: Event,
+    chars: CharMap,
+    looking_back: bool,
+}
+
+impl Event {
+    /// The objects that a pattern may ask about. Nothing for events that no
+    /// card looks back at.
+    fn worth_remembering(&self) -> Option<Vec<ObjectId>> {
+        Some(match self {
+            Event::Moved { old, new, .. } => [Some(*old), *new].into_iter().flatten().collect(),
+            Event::Attacked { attacker, defender } => {
+                [Some(*attacker), defender.object()].into_iter().flatten().collect()
+            }
+            Event::AttackersDeclared { attackers, .. } => attackers.clone(),
+            Event::Damage { source, to, .. } => [Some(*source), to.object()].into_iter().flatten().collect(),
+            Event::Drew { card, .. } | Event::Discarded { card, .. } | Event::Cycled { card, .. } => vec![*card],
+            Event::LandPlayed { land, .. } => vec![*land],
+            Event::SpellCast { spell, targets, .. } => {
+                let objects = targets.iter().filter_map(|t| t.object());
+                objects.chain([*spell]).collect()
+            }
+            Event::Sacrificed { object, .. } => vec![*object],
+            Event::Blocked { blocker, attacker, .. } => vec![*blocker, *attacker],
+            Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
+            Event::CountersAdded { object, .. } => vec![*object],
+            Event::BecameTarget { target, item, .. } => target.object().into_iter().chain([*item]).collect(),
+            Event::AbilityActivated { targets, .. } | Event::AbilityTriggered { targets, .. } if targets.is_empty() => {
+                return None
+            }
+            Event::AbilityActivated { targets, .. } | Event::AbilityTriggered { targets, .. } => {
+                targets.iter().filter_map(|t| t.object()).collect()
+            }
+            Event::LifeGained { .. } | Event::LifeLost { .. } | Event::Scried { .. } => vec![],
+            _ => return None,
+        })
+    }
+}
+
+impl Game {
+    /// `map` holds the characteristics that count for this event.
+    pub(crate) fn remember(&mut self, event: &Event, map: &CharMap, looking_back: bool) {
+        let Some(ids) = event.worth_remembering() else { return };
+        let look = Look::new(self, map);
+        let as_it_is = |id: ObjectId| {
+            let (mut chars, who) = (look.shared_chars(id)?, look.controller(id)?);
+            if chars.controller != who {
+                Arc::make_mut(&mut chars).controller = who;
+            }
+            Some((id, chars))
+        };
+        let chars = ids.into_iter().filter_map(as_it_is).collect();
+        self.this_turn.push(Arc::new(Past {
+            event: event.clone(),
+            chars,
+            looking_back,
+        }));
+        // Static abilities can depend on it.
+        self.dirty |= self.looks_back;
+    }
+}
+
+/// An ability with the player it triggers for, if each player counts.
+type Key = (ObjectId, usize, Option<Option<PlayerId>>);
+
+/// Things that happen at the same time, for "whenever one or more".
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Batch {
+    /// The clock when it began.
+    start: u64,
+    /// Abilities that triggered already, and where they are in `waiting`.
+    pub seen: Vec<(Key, usize)>,
+}
+
+impl Batch {
+    pub fn waiting(&self, key: Key) -> Option<usize> {
+        self.seen.iter().find(|(k, _)| *k == key).map(|(_, at)| *at)
+    }
+}
+
+impl Game {
+    /// What is emitted from now on happens at the same time.
+    pub(crate) fn begin_batch(&mut self) {
+        self.batch = Batch {
+            start: self.tick(),
+            seen: vec![],
+        };
+    }
+
+    /// Counters that a permanent entered with count as put on it (rule 122.6).
+    pub(crate) fn collect_entered_counters(&mut self, id: ObjectId, now: &CharMap) {
+        let counters = self.objects[&id].counters.clone();
+        for (kind, count) in counters {
+            let object = id;
+            self.collect_triggers(&Event::CountersAdded { object, kind, count }, now, false);
+        }
+    }
+
+    /// Spells and cards in graveyards whose abilities may trigger there. Cards
+    /// that arrive with this very event do not see it when it looks back.
+    pub(crate) fn outside_the_battlefield(
+        &self,
+        looking_back: bool,
+    ) -> impl Iterator<Item = (ObjectId, Zone, PlayerId, &Vec<Arc<Ability>>)> {
+        let buried = self.players.iter().flat_map(|p| p.graveyard.iter().copied());
+        let buried = buried.filter(move |id| !looking_back || self.objects[id].timestamp <= self.batch.start);
+        let buried = buried.map(|id| (id, Zone::Graveyard, self.objects[&id].owner));
+        let cast = self.stack.iter().filter(|i| i.is_spell());
+        buried
+            .chain(cast.map(|i| (i.id, Zone::Stack, i.controller)))
+            .map(|(id, zone, you)| (id, zone, you, &self.db.base(self.objects[&id].face()).abilities))
+    }
+}
+
+impl Object {
+    /// Whether an ability was used as often as it can be (rule 602.5b).
+    pub(crate) fn used_up(&self, a: &Activated, index: usize) -> bool {
+        let today = self.used_this_turn.iter().filter(|i| **i == index).count() as u32;
+        let most = if a.once_per_turn { Some(1) } else { a.times_per_turn };
+        most.is_some_and(|n| today >= n) || (a.only_once && self.used_up.contains(&index))
+    }
+}
+
+impl Look<'_> {
+    /// How many such events there were this turn, for the same player or about
+    /// the same object. The current one is among them.
+    pub(crate) fn how_many_so_far(&self, t: &Trigger, now: &About, pov: Pov) -> usize {
+        let same = |a: &About| match t {
+            Trigger::BecomesTarget { .. }
+            | Trigger::Moves { .. }
+            | Trigger::Enters(_)
+            | Trigger::Dies(_)
+            | Trigger::Leaves(_) => true,
+            _ if now.player.is_some() && !about_an_object(t) => a.player == now.player,
+            _ => a.that == now.that,
+        };
+        self.happened(t, pov).filter(same).count()
+    }
+
+    /// Everything this turn that would have set off this trigger.
+    pub(crate) fn happened<'a>(&'a self, t: &'a Trigger, pov: Pov<'a>) -> impl Iterator<Item = About> + 'a {
+        self.g.this_turn.iter().filter_map(move |p| {
+            let then = Look::new(self.g, &p.chars);
+            then.triggers(t, &p.event, pov, p.looking_back)
+        })
+    }
+}
+
+impl Game {
+    /// The card that was discarded, if this was a cycling ability.
+    pub(crate) fn cycling(&self, id: ObjectId, index: usize) -> Option<ObjectId> {
+        match &**self.look().chars(id)?.abilities.get(index)? {
+            Ability::Activated(a) if a.cycling => self.lki.get(&id)?.became,
+            _ => None,
+        }
+    }
+
+    /// "Activate only if ..." (rule 602.5b).
+    pub(crate) fn may_activate(&self, a: &Activated, id: ObjectId, p: PlayerId) -> bool {
+        let pov = Pov::new(p, id);
+        a.condition
+            .as_ref()
+            .is_none_or(|c| self.look().simple_condition(c, pov))
+    }
+}
+
+/// Whether any part of a card asks what happened this turn.
+pub(crate) fn looks_back(card: &CardDef) -> bool {
+    let text = format!("{card:?}");
+    ["Happened(", "TotalOf(", "ThisTurn("].iter().any(|w| text.contains(w))
+}
+
+/// Whether a card has triggers that work outside the battlefield.
+pub(crate) fn works_outside(card: &CardDef) -> bool {
+    let outside = |a: &Arc<Ability>| matches!(&**a, Ability::Triggered(t) if t.from != Zone::Battlefield);
+    card.abilities.iter().any(outside)
+}
+
+fn about_an_object(t: &Trigger) -> bool {
+    !matches!(
+        t,
+        Trigger::CastsSpell { .. }
+            | Trigger::CommitsCrime(_)
+            | Trigger::Scries(_)
+            | Trigger::Surveils(_)
+            | Trigger::GainsLife(_)
+            | Trigger::LosesLife(_)
+            | Trigger::Draws(_)
+            | Trigger::Discards(_)
+            | Trigger::DiscardsOne { .. }
+            | Trigger::Cycles { .. }
+            | Trigger::PlaysLand { .. }
+            | Trigger::Sacrifices { .. }
+            | Trigger::AttackWith { .. }
+    )
+}

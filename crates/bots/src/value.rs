@@ -121,13 +121,20 @@ impl<'a> Eval<'a> {
             Filter::Blocking => self.view.combat.iter().any(|a| a.blockers.contains(&c.id)),
             Filter::Controller(w) => self.who(*w, c.now.controller),
             Filter::Owner(w) => self.who(*w, c.owner),
-            Filter::PowerAtLeast(n) => c.now.power.is_some_and(|p| p >= *n),
-            Filter::PowerAtMost(n) => c.now.power.is_some_and(|p| p <= *n),
-            Filter::ToughnessAtMost(n) => c.now.toughness.is_some_and(|p| p <= *n),
-            Filter::ManaValueAtLeast(n) => c.now.mana_value >= *n,
-            Filter::ManaValueAtMost(n) => c.now.mana_value <= *n,
+            Filter::PowerAtLeast(n) => c.now.power.is_some_and(|p| p >= self.number(n)),
+            Filter::PowerAtMost(n) => c.now.power.is_some_and(|p| p <= self.number(n)),
+            Filter::ToughnessAtMost(n) => c.now.toughness.is_some_and(|p| p <= self.number(n)),
+            Filter::ManaValueAtLeast(n) => c.now.mana_value as i32 >= self.number(n),
+            Filter::ManaValueAtMost(n) => c.now.mana_value as i32 <= self.number(n),
             Filter::Named(n) => c.now.name == *n,
             Filter::HasCounter(k) => c.counters.get(k).is_some_and(|n| *n > 0),
+            Filter::HasCounters => c.counters.values().any(|n| *n > 0),
+            Filter::HasAttached(f) => {
+                let on = |a: &&CardView| a.attached_to == Some(c.id);
+                self.view.battlefield.iter().filter(on).any(|a| self.matches(a, f))
+            }
+            // The view does not tell what happened earlier; assume the card is good.
+            Filter::ThisTurn(_) => true,
             Filter::All(v) => v.iter().all(|f| self.matches(c, f)),
             Filter::AnyOf(v) => v.iter().any(|f| self.matches(c, f)),
             Filter::Not(f) => !self.matches(c, f),
@@ -209,8 +216,8 @@ impl<'a> Eval<'a> {
             Filter::Supertype(t) => d.supertypes.contains(t),
             Filter::Subtype(s) => d.subtypes.contains(s),
             Filter::Controller(w) | Filter::Owner(w) => self.who(*w, i.controller),
-            Filter::ManaValueAtLeast(n) => mana_value(d) >= *n,
-            Filter::ManaValueAtMost(n) => mana_value(d) <= *n,
+            Filter::ManaValueAtLeast(n) => mana_value(d) as i32 >= self.number(n),
+            Filter::ManaValueAtMost(n) => mana_value(d) as i32 <= self.number(n),
             Filter::Color(c) => colors(d).contains(c),
             Filter::Colorless => colors(d).is_empty(),
             Filter::All(v) => v.iter().all(|f| self.spell_matches(i, d, f)),
@@ -463,7 +470,22 @@ impl<'a> Eval<'a> {
             Value::ManaValueOf(s) => sum(s, &|c| c.now.mana_value as i32),
             Value::LifeOf(s) => of(s, &|p| p.life),
             Value::HandSizeOf(s) => of(s, &|p| p.hand_size as i32),
+            Value::PoisonOf(s) => of(s, &|p| p.poison as i32),
+            Value::Greatest { of, what } => {
+                let number = |c: &&CardView| match what {
+                    Quality::Power => c.now.pow(),
+                    Quality::Toughness => c.now.tough(),
+                    _ => c.now.mana_value as i32,
+                };
+                self.cards(of).iter().map(number).max().unwrap_or(0)
+            }
+            Value::Devotion(_) => (self.view.battlefield.iter())
+                .filter(|c| c.now.controller == self.you && !c.now.is(CardType::Land))
+                .count() as i32,
+            // Close enough: some of them are alike.
+            Value::Kinds { of, .. } => self.cards(of).len().min(3) as i32,
             Value::CountersOn { on, kind } => sum(on, &|c| c.counters.get(kind).copied().unwrap_or(0) as i32),
+            Value::Happened(_) | Value::TotalOf(_) => 1,
             Value::TimesPaid(name) => self.cast.times_paid(name) as i32,
             Value::ManaSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.mana_value as i32),
@@ -492,10 +514,14 @@ impl<'a> Eval<'a> {
             Condition::WasCast => self.cast.from.is_some(),
             Condition::CastFrom(zone) => self.cast.from == Some(*zone),
             Condition::YourTurn => self.view.active == self.you,
+            Condition::TurnOf(s) => self.select(s).contains(&Target::Player(self.view.active)),
+            Condition::During(steps) => steps.contains(&self.view.step),
             Condition::Matches(s, f) => {
                 let c = self.cards(s);
                 !c.is_empty() && c.iter().all(|c| self.matches(c, f))
             }
+            // Which of the players it would be true for is not worked out.
+            Condition::AnyPlayer(..) => true,
             Condition::Not(c) => !self.condition(c),
             Condition::All(v) => v.iter().all(|c| self.condition(c)),
             Condition::AnyOf(v) => v.iter().any(|c| self.condition(c)),
@@ -608,7 +634,7 @@ impl<'a> Eval<'a> {
                 self.players(who).into_iter().map(|p| self.life(p, -n)).sum()
             }
             Effect::AddMana { .. } | Effect::RemoveCounters { .. } => 0.0,
-            Effect::Counter(s) => self.counter(s, 1.0),
+            Effect::Counter(s) | Effect::CounterInto { what: s, .. } => self.counter(s, 1.0),
             Effect::CounterUnlessPays { what, .. } => self.counter(what, 0.5),
             Effect::CreateToken {
                 token, count: n, who, ..

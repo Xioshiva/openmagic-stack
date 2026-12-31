@@ -101,13 +101,14 @@ impl Characteristics {
 pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
     let your_creature = Filter::All(vec![Filter::Type(CardType::Creature), Filter::Controller(Who::You)]);
     let a = match k {
-        Keyword::Prowess => Ability::Triggered(Triggered {
-            when: Trigger::CastsSpell {
+        Keyword::Prowess => Ability::Triggered(Triggered::new(
+            Trigger::CastsSpell {
                 who: Who::You,
                 what: Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+                targets: None,
+                copies: false,
             },
-            condition: None,
-            body: Body {
+            Body {
                 effects: vec![Effect::Modify {
                     what: Sel::This,
                     gives: vec![Modification::AddPt(Value::N(1), Value::N(1))],
@@ -115,21 +116,20 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 }],
                 ..Default::default()
             },
-        }),
-        Keyword::Ward(cost) => Ability::Triggered(Triggered {
-            when: Trigger::BecomesTarget {
+        )),
+        Keyword::Ward(cost) => Ability::Triggered(Triggered::new(
+            Trigger::BecomesTarget {
                 what: Filter::This,
                 by: Who::Opponent,
             },
-            condition: None,
-            body: Body {
+            Body {
                 effects: vec![Effect::CounterUnlessPays {
                     what: Sel::That,
                     cost: cost.clone(),
                 }],
                 ..Default::default()
             },
-        }),
+        )),
         Keyword::Equip(cost) => Ability::Activated(Activated {
             cost: cost.0.clone(),
             body: Body {
@@ -141,8 +141,7 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 ..Default::default()
             },
             sorcery_speed: true,
-            once_per_turn: false,
-            from: Zone::Battlefield,
+            ..Default::default()
         }),
         Keyword::Cycling(cost) => Ability::Activated(Activated {
             cost: cost.0.iter().cloned().chain([Cost::DiscardThis]).collect(),
@@ -153,9 +152,9 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 }],
                 ..Default::default()
             },
-            sorcery_speed: false,
-            once_per_turn: false,
             from: Zone::Hand,
+            cycling: true,
+            ..Default::default()
         }),
         _ => return None,
     };
@@ -177,9 +176,7 @@ pub(crate) fn basic_land_ability(c: Color) -> Arc<Ability> {
                         }],
                         ..Default::default()
                     },
-                    sorcery_speed: false,
-                    once_per_turn: false,
-                    from: Zone::Battlefield,
+                    ..Default::default()
                 }))
             })
             .collect()
@@ -315,19 +312,32 @@ impl<'a> Look<'a> {
                 .is_some_and(|x| x.attackers.iter().any(|a| a.blockers.contains(&id))),
             Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
             Filter::Owner(w) => w.is(o.owner, pov.you),
-            // Something that is not a creature has no power, whatever is
+            // A permanent that is not a creature has no power, whatever is
             // printed on it (rule 208.3).
-            Filter::PowerAtLeast(n) => c.is_creature() && c.power.is_some_and(|p| p >= *n),
-            Filter::PowerAtMost(n) => c.is_creature() && c.power.is_some_and(|p| p <= *n),
-            Filter::ToughnessAtMost(n) => c.is_creature() && c.toughness.is_some_and(|p| p <= *n),
-            Filter::ManaValueAtLeast(n) => self.mana_value(id) >= *n,
-            Filter::ManaValueAtMost(n) => self.mana_value(id) <= *n,
+            Filter::PowerAtLeast(n) => self.power(o, c).is_some_and(|p| p >= self.simple_value(n, pov)),
+            Filter::PowerAtMost(n) => self.power(o, c).is_some_and(|p| p <= self.simple_value(n, pov)),
+            Filter::ToughnessAtMost(n) => self.toughness(o, c).is_some_and(|p| p <= self.simple_value(n, pov)),
+            Filter::ManaValueAtLeast(n) => self.mana_value(id) as i32 >= self.simple_value(n, pov),
+            Filter::ManaValueAtMost(n) => self.mana_value(id) as i32 <= self.simple_value(n, pov),
             Filter::Named(n) => c.name.split(" // ").any(|name| name == n),
             Filter::HasCounter(k) => o.counters.get(k).is_some_and(|n| *n > 0),
+            Filter::HasCounters => o.counters.values().any(|n| *n > 0),
+            Filter::HasAttached(f) => self.g.battlefield.iter().any(|a| {
+                let on = |o: &Object| o.attached_to == Some(id);
+                self.g.objects.get(a).is_some_and(on) && self.matches(*a, f, pov)
+            }),
+            Filter::ThisTurn(t) => self.happened(t, pov).any(|a| a.that == Some(id)),
             Filter::All(v) => v.iter().all(|f| self.matches(id, f, pov)),
             Filter::AnyOf(v) => v.iter().any(|f| self.matches(id, f, pov)),
             Filter::Not(f) => !self.matches(id, f, pov),
         }
+    }
+
+    fn power(&self, o: &Object, c: &Characteristics) -> Option<i32> {
+        c.power.filter(|_| c.is_creature() || o.zone != Zone::Battlefield)
+    }
+    fn toughness(&self, o: &Object, c: &Characteristics) -> Option<i32> {
+        c.toughness.filter(|_| c.is_creature() || o.zone != Zone::Battlefield)
     }
 
     /// Mana value; on the stack, X counts as its chosen value (rule 202.3e).
