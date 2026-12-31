@@ -649,14 +649,14 @@ impl Game {
                 self.agenda.push(task);
             }
             Effect::Counter(s) => {
-                for id in self.look().objects(&s, &ctx) {
-                    self.counter(id, None);
-                }
+                let spells = self.look().objects(&s, &ctx);
+                let new = spells.into_iter().flat_map(|id| self.counter(id, None)).collect();
+                self.set_last(new);
             }
             Effect::CounterInto { what, zone } => {
-                for id in self.look().objects(&what, &ctx) {
-                    self.counter(id, Some(zone));
-                }
+                let spells = self.look().objects(&what, &ctx);
+                let new = spells.into_iter().flat_map(|id| self.counter(id, Some(zone))).collect();
+                self.set_last(new);
             }
             Effect::CounterUnlessPays { what, cost } => {
                 for item in self.look().objects(&what, &ctx) {
@@ -1371,9 +1371,10 @@ impl Game {
         self.events.push(Event::Attached { object: what, to });
     }
 
-    pub(crate) fn counter(&mut self, id: ObjectId, into: Option<Zone>) {
+    /// Returns the card where it is now.
+    pub(crate) fn counter(&mut self, id: ObjectId, into: Option<Zone>) -> Vec<Target> {
         let Some(at) = self.stack.iter().position(|i| i.id == id) else {
-            return;
+            return vec![];
         };
         let item = &self.stack[at];
         if item.is_spell() {
@@ -1384,14 +1385,15 @@ impl Game {
                     |a| matches!(&**a, Ability::Static(s) if s.affects == Filter::This && s.gives.contains(&rule)),
                 ) || item.ctx.cast.gained.iter().any(|g| g.0.contains(&rule));
             if safe || self.spell_is_safe(id, item.controller) {
-                return;
+                return vec![];
             }
         }
         let item = self.off_stack(id).unwrap();
         self.events.push(Event::Countered { item: id });
-        if item.is_spell() {
-            self.move_objects(vec![Move::new(id, into.unwrap_or(Zone::Graveyard))]);
+        if !item.is_spell() {
+            return vec![];
         }
+        objs(self.move_objects(vec![Move::new(id, into.unwrap_or(Zone::Graveyard))]))
     }
 
     pub(crate) fn may(
@@ -1443,6 +1445,7 @@ impl Game {
         };
         let source = self.look().chars(ctx.source);
         let snow = source.is_some_and(|c| c.supertypes.contains(&Supertype::Snow));
+        let rule = self.look().settled_mana(&rule, ctx.pov());
         self.add_mana(ctx.controller, ctx.source, mana.times(times), snow, rule);
     }
 

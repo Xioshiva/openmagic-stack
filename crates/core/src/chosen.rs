@@ -264,6 +264,27 @@ impl Look<'_> {
         }
     }
 
+    /// The same for what mana can be spent on, which is asked from the point
+    /// of view of the spell or ability that it is spent on.
+    pub(crate) fn settled_mana(&self, rule: &Option<Arc<ManaRule>>, pov: Pov) -> Option<Arc<ManaRule>> {
+        let r = rule.as_ref()?;
+        if !r.only.as_ref().is_some_and(depends) && !chooses(&r.to) {
+            return Some(r.clone());
+        }
+        Some(Arc::new(ManaRule {
+            only: r.only.as_ref().map(|on| self.settled_purpose(on, pov)),
+            to: self.settled_filter(&r.to, pov),
+            ..(**r).clone()
+        }))
+    }
+    fn settled_purpose(&self, on: &SpendOn, pov: Pov) -> SpendOn {
+        match on {
+            SpendOn::Spell(f) => SpendOn::Spell(self.settled_filter(f, pov)),
+            SpendOn::Ability(f) => SpendOn::Ability(self.settled_filter(f, pov)),
+            SpendOn::AnyOf(all) => SpendOn::AnyOf(all.iter().map(|on| self.settled_purpose(on, pov)).collect()),
+        }
+    }
+
     /// The same for a modification, which can become several. Others read it
     /// from their own point of view, so it has to say what was chosen.
     pub(crate) fn settled_choice<'m>(&self, m: &'m Modification, pov: Pov) -> Vec<Cow<'m, Modification>> {
@@ -298,6 +319,13 @@ impl Look<'_> {
             BlockedOnlyBy(f) if chooses(f) => vec![Cow::Owned(BlockedOnlyBy(self.settled_filter(f, pov)))],
             _ => vec![Cow::Borrowed(m)],
         }
+    }
+}
+
+fn depends(on: &SpendOn) -> bool {
+    match on {
+        SpendOn::Spell(f) | SpendOn::Ability(f) => chooses(f),
+        SpendOn::AnyOf(all) => all.iter().any(depends),
     }
 }
 

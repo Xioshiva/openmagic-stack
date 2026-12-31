@@ -97,6 +97,8 @@ def noun(f, one=False):
             post.append(f"with {say(k[:-9])} {NOW.val(v)} or more")
         elif k.endswith("at_most"):
             post.append(f"with {say(k[:-8])} {NOW.val(v)} or less")
+        elif k == "chosen":
+            post.append({"player": "that the chosen player controls", "number": "with the chosen mana value"}.get(v, f"with the chosen {say(v)}"))
         else:
             post.append(f"{say(k)} {v}")
     add(f)
@@ -147,7 +149,7 @@ class Say:
         if isinstance(s, str):
             return {"this": "this", "that": "that object", "that_player": "that player", "last": "it", "host": "the attached permanent",
                     "you": "you", "each_opponent": "each opponent", "each_player": "each player", "paid": "what was given up",
-                    "damaged": "what was dealt damage this way"}[s]
+                    "damaged": "what was dealt damage this way", "chosen_player": "the chosen player"}[s]
         k, v = only(s)
         if k == "target":
             return self.target(v) if v < len(self.targets) else "that target"
@@ -168,7 +170,7 @@ class Say:
         if isinstance(v, int):
             return str(v)
         if isinstance(v, str):
-            return {"x": "X", "that_much": "that much", "mana_spent": "the mana spent on it",
+            return {"x": "X", "that_much": "that much", "chosen_number": "the chosen number", "mana_spent": "the mana spent on it",
                     "colors_spent": "the number of colours of mana spent on it"}[v]
         k, w = only(v)
         if k == "count":
@@ -217,6 +219,8 @@ class Say:
             return f"it was cast from {ZONE[v]}"
         if k == "turn_of":
             return f"it is the turn of {self.sel(v)}"
+        if k == "chose":
+            return f"{v} was chosen"
         if k == "during":
             return "it is " + join([say(x) for x in v], "or")
         if k == "any_player":
@@ -261,6 +265,9 @@ class Say:
                 out.append(f"can only be blocked by {noun(v)}")
             elif k == "set_colors":
                 out.append("is " + (join([COLOR[c] for c in v]) or "colourless"))
+            elif k == "chosen":
+                how, _, topic = v.partition("_")
+                out.append(f"is {'also ' if how == 'add' else ''}the chosen {say(topic)}")
             elif k == "set_name":
                 out.append(f"is named {v}")
             elif k == "mark":
@@ -278,6 +285,15 @@ class Say:
             else:
                 out.append(f"{say(k)} {v}")
         return join(out)
+
+    def until(self, u):
+        """How long something lasts."""
+        if isinstance(u, dict):
+            k, v = only(u)
+            if k == "while":
+                return f" for as long as {self.cond(v)}"
+            return f" for as long as {'this' if k == 'while_this' else 'it'} is {noun(v)}"
+        return {"forever": "", "your_next_turn": " until your next turn", "end_of_your_next_turn": " until the end of your next turn"}.get(u, " this turn")
 
     def effect(self, e):
         if isinstance(e, str):
@@ -319,7 +335,10 @@ class Say:
             return f"{who}{k[:4]} {val(v['amount'])} life"
         if k == "add_mana":
             t = f", {val(v['times'])} times" if "times" in v else ""
-            return "add " + ("one mana of any colour" if len(v["mana"]) == 5 else join(v["mana"], "or")) + t
+            each = [mana_of(v["of"])] if "of" in v else []
+            mana = v.get("mana", [])
+            each = ["one mana of any colour"] if len(mana) == 5 and not each else mana + each
+            return "add " + join(each if len(each) < 12 else [f"mana in one of {len(each)} combinations"], "or") + t + mana_rule(v.get("rule", {}))
         if k == "counter_unless_pays":
             return f"counter {s(v['what'])} unless its controller pays {cost(v['cost'])}"
         if k == "counter_into":
@@ -364,15 +383,23 @@ class Say:
             t += f" for {cost(v['cost'])}" if "cost" in v else " without paying its mana cost" if v.get("free") else ""
             t += " at sorcery speed" if v.get("at_sorcery_speed") else ""
             t += ", which is exiled instead of going to the graveyard" if v.get("exile_after") else ""
-            return t + until.get(v.get("until"), " this turn") + (", not before the next turn" if v.get("later") else "")
+            t += f", with mana of any {v['any_mana']}" if "any_mana" in v else ""
+            long = v.get("until")
+            t += self.until(long) if isinstance(long, dict) else until.get(long, " this turn")
+            return t + (", not before the next turn" if v.get("later") else "")
         if k == "later":
             t = re.sub(r"^at (each|your) ", r"at \1 next ", when(v["when"])).replace("at each next", "at the next")
             return f"{t}, {self.all(v['do'])}"
         if k in ("put_counters", "remove_counters"):
             return f"{'put' if k[0] == 'p' else 'remove'} {n} {v['kind']} counters {'on' if k[0] == 'p' else 'from'} {s(v.get('on', v.get('from')))}"
         if k == "modify":
-            until = {"forever": "", "your_next_turn": " until your next turn"}.get(v.get("until"), " this turn")
-            return f"{s(v['what'])} {self.mods(v['gives'])}{until}"
+            return f"{s(v['what'])} {self.mods(v['gives'])}{self.until(v.get('until'))}"
+        if k == "choose":
+            t = f"{'' if v.get('who', 'you') == 'you' else s(v['who']) + ' '}choose {offer(v['what'])}"
+            return t + (f", {n} different ones" if v.get("count", 1) != 1 else "") + (" at random" if v.get("random") else "")
+        if k == "enter":
+            t = "this enters" + (" tapped" if v.get("tapped") else "") + "".join(f" with {val(m)} {kind} counters" for kind, m in v.get("counters", []))
+            return f"put this into {ZONE[v['instead']]} instead" if "instead" in v else t
         if k == "sacrifice":
             return f"{who}sacrifice {n} {noun(v['what'])}"
         if k == "sacrifice_objects":
@@ -406,6 +433,44 @@ class Say:
         out = ", then ".join(self.effect(e) for e in es)
         NOW = before
         return out
+
+
+def offer(w):
+    """What can be chosen."""
+    if isinstance(w, str):
+        return "a " + say(w)
+    k, v = only(w)
+    if k == "player":
+        return f"a player out of {PLAIN.sel(v)}"
+    if k == "number":
+        return f"a number from {PLAIN.val(v[0])} to {PLAIN.val(v[1])}"
+    if k == "name":
+        return f"the name of a {noun(v)} card".replace("anything card", "card")
+    return join([COLOR.get(x, x) for x in v], "or")
+
+
+def mana_of(of):
+    if isinstance(of, str):
+        return {"chosen": "one mana of a chosen colour", "commander": "one mana of a colour of your commander"}[of]
+    k, v = only(of)
+    if k == "colors_of":
+        return f"one mana of a colour that {PLAIN.sel(v)} has"
+    return f"one mana of a {'type' if 'type' in k else 'colour'} that a {noun(v)} could make"
+
+
+def spend_on(on):
+    k, v = only(on)
+    if k == "any_of":
+        return join([spend_on(x) for x in v], "or")
+    return f"cast {noun(v)} spells".replace("anything spells", "spells") if k == "spell" else f"activate abilities of {noun(v)}"
+
+
+def mana_rule(r):
+    t = f", only to {spend_on(r['only'])}" if "only" in r else ""
+    if "gives" in r:
+        until = " this turn" if r.get("until") else ""
+        t += f"; a {noun(r['to']) + ' ' if 'to' in r else ''}spell that it is spent on {PLAIN.mods(r['gives'])}{until}"
+    return t + ("; it stays until the end of the turn" if r.get("keeps") else "")
 
 
 PLAIN = Say([])
@@ -542,6 +607,10 @@ def ability(a):
             v = {"of": v}
         t = f"may enter as a copy of a {noun(v['of'])}" + (f" card in a {v['from']}" if "from" in v else "")
         return t + (f", except it {none.mods(v['except'])}" if v.get("except") else "")
+    if k == "as_enters":
+        return f"before it enters, {none.all(v)}"
+    if k == "any_mana":
+        return f"you may spend mana as though it were mana of any {v['any']}" + (f" to {spend_on(v['on'])}" if "on" in v else "")
     if k == "as_turned_face_up":
         return f"as it is turned face up, {none.all(v)}"
     if k == "change_cost":
@@ -618,6 +687,7 @@ def face(d):
         t = w["name"] + (f" {cost(w['cost'])}" if "cost" in w else "")
         t += f" from {ZONE[w['from']]}" if "from" in w else ""
         t += f" if {PLAIN.cond(w['if'])}" if "if" in w else ""
+        t += ", then " + body({"effects": w["then"]}) if "then" in w else ""
         out.append(t + (f": {body(w['spell'])}" if "spell" in w else ""))
     if d.get("spell"):
         out.append(body(d["spell"]))

@@ -104,6 +104,7 @@
 {"id":"Eldrazi Spawn 0/1 C","name":"Eldrazi Spawn","types":["creature"],"subtypes":["Eldrazi","Spawn"],"colors":[],"power":0,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Eldrazi Spawn 0/1 C #1","name":"Eldrazi Spawn","types":["creature"],"subtypes":["Eldrazi","Spawn"],"colors":[],"power":0,"toughness":1,"abilities":[{"activated":{"cost":["sacrifice_this"],"do":{"effects":[{"add_mana":{"mana":["{C}"]}}]}}}],"token":true,"text":"Sacrifice this: add {C}."}
 {"id":"Elemental 1/1 R","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Elemental 1/1 R #1","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["R"],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"becomes_tapped":"this"},"do":{"effects":[{"damage":{"amount":1,"to":{"target":0}}}],"targets":[{"what":{"player":"any"}}]}}}],"token":true,"text":"When this becomes tapped: 1 damage to target player."}
 {"id":"Elemental 1/1 R haste","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["R"],"power":1,"toughness":1,"keywords":["haste"],"token":true,"text":"Haste."}
 {"id":"Elemental 1/1 UR","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["U","R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Elemental 2/1 R trample haste","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["R"],"power":2,"toughness":1,"keywords":["trample","haste"],"token":true,"text":"Trample, haste."}
@@ -237,6 +238,7 @@
 {"id":"Mercenary 1/1 R #1","name":"Mercenary","types":["creature"],"subtypes":["Mercenary"],"colors":["R"],"power":1,"toughness":1,"abilities":[{"activated":{"cost":["tap"],"sorcery_speed":true,"do":{"effects":[{"modify":{"what":{"target":0},"gives":[{"add_pt":[1,0]}]}}],"targets":[{"what":{"permanent":{"all":[{"type":"creature"},{"controller":"you"}]}}}]}}}],"token":true,"text":"Tap: target creature you control gets +1/+0 this turn (sorcery timing)."}
 {"id":"Merfolk 1/1 U","name":"Merfolk","types":["creature"],"subtypes":["Merfolk"],"colors":["U"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Merfolk 1/1 U hexproof","name":"Merfolk","types":["creature"],"subtypes":["Merfolk"],"colors":["U"],"power":1,"toughness":1,"keywords":["hexproof"],"token":true,"text":"Hexproof."}
+{"id":"Merfolk 1/1 WU","name":"Merfolk","types":["creature"],"subtypes":["Merfolk"],"colors":["W","U"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Merfolk Wizard 1/1 U","name":"Merfolk Wizard","types":["creature"],"subtypes":["Merfolk","Wizard"],"colors":["U"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Metallic Sliver 1/1 C artifact creature Sliver","name":"Metallic Sliver","types":["artifact","creature"],"subtypes":["Sliver"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Minor Demon 1/1 BR Demon","name":"Minor Demon","types":["creature"],"subtypes":["Demon"],"colors":["B","R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}

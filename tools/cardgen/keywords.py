@@ -285,23 +285,20 @@ def x_evoke(self, m, d):
 NEXT_END = {"step_begins": {"step": "end", "whose": "any"}}
 
 
-def hasty(d, name, last):
-    """Haste, and something happens at the next end step."""
-    by = {"cast_as": name}
-    ability(d, {"static": {"affects": "this", "gives": [{"add_keyword": "haste"}], "if": by}},
-            trigger({"enters": "this"}, [{"later": {"when": NEXT_END, "do": [last]}}], cond=by))
+def hasty(d, name, cost, last):
+    """Haste, and the spell sees to it that something happens at the next end step."""
+    way(d, name, cost, then=[{"later": {"when": NEXT_END, "do": [last]}}])
+    ability(d, {"static": {"affects": "this", "gives": [{"add_keyword": "haste"}], "if": {"cast_as": name}}})
 
 
 @expanded(r"dash" + COST)
 def x_dash(self, m, d):
-    way(d, "dash", cost_of(m))
-    hasty(d, "dash", {"return_to_hand": "this"})
+    hasty(d, "dash", cost_of(m), {"return_to_hand": "this"})
 
 
 @expanded(r"blitz" + COST)
 def x_blitz(self, m, d):
-    way(d, "blitz", cost_of(m))
-    hasty(d, "blitz", {"sacrifice_objects": "this"})
+    hasty(d, "blitz", cost_of(m), {"sacrifice_objects": "this"})
     ability(d, trigger({"dies": "this"}, [{"draw": {}}], cond={"cast_as": "blitz"}))
 
 

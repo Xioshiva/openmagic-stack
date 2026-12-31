@@ -37,5 +37,8 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `statics.py` | abilities that work all the time |
 | `instead.py` | "exile it instead", "doesn't untap", counters |
 | `itself.py` | how the card is cast and how it enters |
+| `mana.py` | what mana can be spent on, and mana of a colour that depends on something |
+| `chosen.py` | "choose a creature type", "the chosen color", "for as long as ..." |
+| `casting.py` | "you may play that card this turn" |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |

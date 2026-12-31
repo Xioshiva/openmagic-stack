@@ -2,6 +2,7 @@
 import re
 
 from phrases import MANA, check_mana, fail
+import words
 from words import COLORS, KEYWORDS, SUBTYPES, Unsupported, type_filter, word_filter
 
 ORDINARY_TOKENS = {
@@ -157,6 +158,8 @@ def keyword(k):
         f = "any" if m[1] == "everything" else word_filter(m[1]) or type_filter(m[1])
         if f and m[1] != "everything":
             return {"protection": f}
+    if k == "protection from the chosen color":
+        return {"protection": words.chosen("color")}
     m = re.fullmatch(r"(ward|equip|cycling) (" + MANA + ")", k)
     if m:
         return {m[1]: check_mana(m[2].upper())}

@@ -11,11 +11,14 @@ import re
 import sys
 
 import actions  # noqa: F401 (adds its rules)
+import casting  # noqa: F401
+import chosen
 import costs
 import effects as fx
 import instead  # noqa: F401
 import itself
 import keywords
+import mana  # noqa: F401
 import statics
 import triggers
 import words
@@ -204,7 +207,7 @@ class Converter:
             ab.append(self.limited(m[1], t[m.end():]))
             return
         t = ABILITY_WORD.sub("", t)
-        if self.special(t, d, kind):
+        if chosen.anchors(self, t, d, kind) or self.special(t, d, kind):
             return
         # Triggered abilities.
         if re.match(r"(when|whenever|at) ", t, re.I) and not t.startswith("At any time"):
@@ -436,6 +439,7 @@ class Converter:
 
     def face(self, card, layout="normal", side=0):
         words.SELF = self.name = card["name"]
+        words.TOPICS = chosen.topics(" ".join(clean(card)))
         cost = card.get("mana_cost") or ""
         self.x_cost = "{X}" in cost
         self.layout, self.side = layout, side

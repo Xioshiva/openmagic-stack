@@ -150,8 +150,9 @@ pub(crate) fn harm(more: &[Effect]) -> u32 {
 impl Look<'_> {
     /// The amounts that an effect lets its controller choose from.
     pub(crate) fn mana_options(&self, mana: &[ManaCost], of: Option<&ManaOf>, ctx: &EffectCtx) -> Vec<ManaPool> {
+        let listed = mana.iter().map(|m| m.as_mana());
         let Some(of) = of else {
-            return mana.iter().map(|m| m.as_mana()).collect();
+            return listed.collect();
         };
         let kinds: BTreeSet<ManaType> = match of {
             ManaOf::Chosen => self.chosen_colors(ctx.pov()).into_iter().map(ManaType::from).collect(),
@@ -167,7 +168,13 @@ impl Look<'_> {
             ManaOf::Lands(f) => self.lands_could_produce(f, ctx, false, &mut vec![]),
             ManaOf::LandsAnyType(f) => self.lands_could_produce(f, ctx, true, &mut vec![]),
         };
-        kinds.into_iter().map(ManaPool::one).collect()
+        let mut options: Vec<ManaPool> = listed.collect();
+        for one in kinds.into_iter().map(ManaPool::one) {
+            if !options.contains(&one) {
+                options.push(one);
+            }
+        }
+        options
     }
 
     /// Rule 106.7. A land that asks others only counts them once.
@@ -358,7 +365,7 @@ impl Game {
                 out.push(Usable {
                     object: id,
                     ability,
-                    rule: s.rule.clone(),
+                    rule: look.settled_mana(s.rule, ctx.pov()),
                     snow: c.supertypes.contains(&Supertype::Snow),
                     taps: s.taps,
                     goes: s.goes,
@@ -542,6 +549,7 @@ impl Game {
         let Ability::Activated(a) = &*ability else { return None };
         let s = simple_mana(a)?;
         let snow = chars.supertypes.contains(&Supertype::Snow);
+        let rule = self.look().settled_mana(s.rule, EffectCtx::new(object, p).pov());
         if a.cost == [Cost::Tap] {
             self.tap(object);
         } else {
@@ -553,7 +561,7 @@ impl Game {
             self.objects.get_mut(&object)?.note_use(used);
             self.pay_costs(&mut EffectCtx::new(object, p), &a.cost, &chosen);
         }
-        self.add_mana(p, object, mana, snow, s.rule.clone());
+        self.add_mana(p, object, mana, snow, rule);
         if s.more.is_empty() {
             return None;
         }

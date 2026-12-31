@@ -461,6 +461,71 @@ fn mana_of_some_color() {
     assert_eq!(taps(&t, "Reflection"), "{W}{U}{B}{R}{G}");
 }
 
+/// "{T}: Add {B} or one mana of the chosen color."
+#[test]
+fn a_color_or_the_chosen_one() {
+    let gate = json!({"name": "Gate", "types": ["land"], "abilities": [
+        as_enters(json!([{"choose": {"what": "color"}}])),
+        {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{B}"], "of": "chosen"}}]}}}
+    ]});
+    for (color, expected) in [(Color::G, vec!["{B}", "{G}"]), (Color::B, vec!["{B}"])] {
+        let mut t = game(vec![gate.clone()]).hand(A, &["Gate"]).start();
+        let id = t.game.view(A).hand[0].id;
+        t.submit(Choice::PlayLand(id));
+        t.submit(Choice::Color(color));
+        let all = t.options().iter().filter_map(|c| match c {
+            Choice::TapForMana { mana, .. } => Some(mana.to_string()),
+            _ => None,
+        });
+        assert_eq!(all.collect::<Vec<_>>(), expected);
+    }
+}
+
+/// "Spend this mana only to cast a creature spell of the chosen type": what
+/// the source chose counts, not what the spell did.
+#[test]
+fn mana_for_the_chosen_type() {
+    let goblin = json!({"any_of": [{"spell": {"all": [{"type": "creature"}, {"chosen": "creature_type"}]}}]});
+    let cavern = json!({"name": "Cavern", "types": ["land"], "abilities": [
+        as_enters(json!([{"choose": {"what": "creature_type"}}])),
+        {"activated": {"cost": ["tap"], "do": {"effects": [
+            {"add_mana": {"mana": ["{C}"], "rule": {"only": goblin, "gives": [{"rule": "cant_be_countered"}]}}}
+        ]}}}
+    ]});
+    let one = |name: &str, kind: &str| with(creature(name, 1, 1), json!({"cost": "{1}", "subtypes": [kind]}));
+    let counter = instant(
+        "Counter",
+        &[json!({"spell": "any"})],
+        json!([{"counter": {"target": 0}}]),
+    );
+    for tapped_before in [false, true] {
+        let mut t = game(vec![
+            cavern.clone(),
+            one("Goblin", "Goblin"),
+            one("Elf", "Elf"),
+            counter.clone(),
+        ])
+        .hand(A, &["Cavern", "Goblin", "Elf", "Counter"])
+        .start();
+        let id = t.game.view(A).hand.iter().find(|c| c.now.name == "Cavern").unwrap().id;
+        t.submit(Choice::PlayLand(id));
+        let goblin = |c: &&Choice| matches!(c, Choice::Word(w) if w == "Goblin");
+        let choice = t.options().iter().find(goblin).unwrap().clone();
+        t.submit(choice);
+        if tapped_before {
+            let tap = |c: &&Choice| matches!(c, Choice::TapForMana { .. });
+            let choice = t.options().iter().find(tap).unwrap().clone();
+            t.submit(choice);
+        }
+        assert!(t.castable("Goblin") && !t.castable("Elf"));
+        t.cast(A, "Goblin", &[]);
+        let spell = t.game.stack()[0].id;
+        t.cast(A, "Counter", &[Target::Object(spell)]);
+        t.resolve_all();
+        assert!(t.lives("Goblin"));
+    }
+}
+
 /// "Choose two colours at random" asks nobody.
 #[test]
 fn chosen_at_random() {

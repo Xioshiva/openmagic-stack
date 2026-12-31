@@ -376,3 +376,103 @@ fn abilities_that_cannot_be_activated() {
         assert_eq!(options.iter().any(mana), elves);
     }
 }
+
+/// Plays a land from my hand.
+fn play_land(t: &mut Table, name: &str, answers: &[A]) {
+    let id = *t.g.player(ME).hand.iter().find(|id| t.g.name(**id) == name).unwrap();
+    t.answers.extend(answers.iter().cloned());
+    t.g.submit(&Choice::PlayLand(id)).unwrap();
+    t.resolve();
+}
+/// What tapping my permanent could make now.
+fn makes(t: &Table, name: &str) -> String {
+    let id = t.find(ME, name);
+    let options = t.g.decision().unwrap().options.iter().filter_map(|c| match c {
+        Choice::TapForMana { object, mana, .. } if *object == id => Some(mana.to_string()),
+        _ => None,
+    });
+    options.collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn lands_that_ask_as_they_enter() {
+    for (answer, life, tapped) in [(Yes, 18, false), (No, 20, true)] {
+        let mut t = table(&["Sacred Foundry"], &[], &[]);
+        play_land(&mut t, "Sacred Foundry", &[answer]);
+        assert_eq!((t.life().0, t.tapped(ME, "Sacred Foundry")), (life, tapped));
+    }
+
+    // "Add {W} or one mana of the chosen color."
+    let mut t = table(&["Thriving Heath"], &[], &[]);
+    play_land(&mut t, "Thriving Heath", &[Say("red")]);
+    let turn = t.g.turn();
+    while t.g.turn() < turn + 2 {
+        t.until(Step::End);
+        t.until(Step::Upkeep);
+    }
+    assert_eq!(makes(&t, "Thriving Heath"), "{W} {R}");
+}
+
+/// Mana that changes the spell that it is spent on.
+#[test]
+fn mana_with_a_purpose() {
+    for (creature, lives) in [("Goblin Piker", 1), (BEAR, 0)] {
+        let mut t = table(&["Cavern of Souls", creature, "Counterspell"], &[], &[]);
+        play_land(&mut t, "Cavern of Souls", &[Say("Goblin")]);
+        assert_eq!(makes(&t, "Cavern of Souls"), "{C} {W} {U} {B} {R} {G}");
+        let id = t.find(ME, "Cavern of Souls");
+        let red = |c: &&Choice| matches!(c, Choice::TapForMana { object, mana, .. } if *object == id && mana.to_string() == "{R}");
+        let tap = t.g.decision().unwrap().options.iter().find(red).unwrap().clone();
+        t.g.submit(&tap).unwrap();
+        t.start(creature, &[]);
+        t.cast("Counterspell", &[Mine(creature)]);
+        assert_eq!(t.count(ME, creature), lives);
+    }
+}
+
+#[test]
+fn a_word_that_stands_for_an_ability() {
+    // Khans: "At the beginning of combat on your turn, put two +1/+1 counters
+    // on target creature you control." Dragons is about other players' turns.
+    let mut t = table(&["Citadel Siege"], &[BEAR], &["Serra Angel"]);
+    t.cast("Citadel Siege", &[Say("Khans")]);
+    t.advance(Step::BeginCombat, &[Mine(BEAR)]);
+    assert_eq!(t.size(ME, BEAR), (4, 4));
+
+    let mut t = table(&["Citadel Siege"], &[BEAR], &["Serra Angel"]);
+    t.cast("Citadel Siege", &[Say("Dragons")]);
+    t.until(Step::End);
+    assert_eq!(t.size(ME, BEAR), (2, 2));
+    t.advance(Step::BeginCombat, &[Theirs("Serra Angel")]);
+    assert!(t.tapped(FOE, "Serra Angel"));
+}
+
+#[test]
+fn for_as_long_as() {
+    // "Gain control of target creature for as long as ~ remains on the battlefield."
+    let mut t = table(&["Sower of Temptation", "Murder"], &[], &["Serra Angel"]);
+    t.cast("Sower of Temptation", &[Theirs("Serra Angel")]);
+    assert_eq!(t.count(ME, "Serra Angel"), 1);
+    t.cast("Murder", &[Mine("Sower of Temptation")]);
+    assert_eq!(t.count(FOE, "Serra Angel"), 1);
+}
+
+#[test]
+fn a_color_of_your_choice() {
+    let mut t = table(&["Gods Willing", "Lightning Bolt"], &["Serra Angel"], &[]);
+    t.cast("Gods Willing", &[Mine("Serra Angel"), Say("red"), Done]);
+    t.start("Lightning Bolt", &[Player(FOE)]);
+    t.resolve();
+    assert_eq!(t.life(), (20, 17));
+}
+
+#[test]
+fn playing_exiled_cards() {
+    // The card stays exiled for its owner once it was countered.
+    let mut t = table(&[BEAR, "Spelljack"], &[], &[]);
+    t.start(BEAR, &[]);
+    t.cast("Spelljack", &[Mine(BEAR)]);
+    assert!(exiled(&t, BEAR));
+    t.cast(BEAR, &[]);
+    assert_eq!(t.count(ME, BEAR), 1);
+}

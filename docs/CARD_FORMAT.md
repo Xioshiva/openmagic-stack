@@ -119,7 +119,8 @@ SELECTOR, "cost": COST}}` does the same for a spell or ability.
 ## Mana
 
 `{"add_mana": {"mana": ["{G}", "{U}"], "times": 1, "rule": RULE}}` adds one of the listed amounts, `times` times
-over. "Two mana in any combination" is the list of all combinations. Instead of `mana`, `of` finds out the colours:
+over. "Two mana in any combination" is the list of all combinations. Instead of `mana` or besides it, `of` finds out
+the colours:
 `"chosen"`, `"commander"`, `{"colors_of": SELECTOR}`, `{"lands": FILTER}` (colours that matching lands could make) or
 `{"lands_any_type": FILTER}`.
 
