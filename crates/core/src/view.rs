@@ -677,7 +677,9 @@ impl std::fmt::Display for Cost {
             Cost::Mill(v) => write!(f, "mill {}", n(v)),
             Cost::ExileTop(v) => write!(f, "exile the top {} of your library", n(v)),
             Cost::PayLife(v) => write!(f, "pay {} life", n(v)),
-            Cost::RemoveCounters { kind, count, .. } => write!(f, "remove {} {kind}", n(count)),
+            Cost::RemoveCounters { kind, count, .. } => {
+                write!(f, "remove {} {}", n(count), kind.as_deref().unwrap_or("counters"))
+            }
             Cost::PayCounters { kind, count } => write!(f, "pay {} {kind}", n(count)),
             Cost::AddCounters { kind, count } => write!(f, "put {} {kind} on it", n(count)),
             Cost::Loyalty(n) => write!(f, "{n:+}"),

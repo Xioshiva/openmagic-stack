@@ -171,7 +171,8 @@ class Say:
             return str(v)
         if isinstance(v, str):
             return {"x": "X", "that_much": "that much", "chosen_number": "the chosen number", "mana_spent": "the mana spent on it",
-                    "colors_spent": "the number of colours of mana spent on it"}[v]
+                    "colors_spent": "the number of colours of mana spent on it", "rolled": "the result", "highest_roll": "the highest result",
+                    "lowest_roll": "the lowest result", "counters_removed": "the number of counters taken away"}[v]
         k, w = only(v)
         if k == "count":
             return f"the number of {noun(w)}"
@@ -179,6 +180,8 @@ class Say:
             return "how many it is" if w == "last" else f"the number of {self.sel(w)}"
         if k == "counters_on":
             return f"the number of {w['kind']} counters on {self.sel(w['on'])}"
+        if k == "player_counters":
+            return f"the number of {w['kind']} counters of {self.sel(w.get('of', 'you'))}"
         if k == "plus":
             return " plus ".join(self.val(x) for x in w)
         if k == "times":
@@ -390,6 +393,33 @@ class Say:
         if k == "later":
             t = re.sub(r"^at (each|your) ", r"at \1 next ", when(v["when"])).replace("at each next", "at the next")
             return f"{t}, {self.all(v['do'])}"
+        if k == "get_counters":
+            return f"{who}get {n} {v['kind']} counters"
+        if k == "lose_counters":
+            return f"{s(v.get('who', 'you'))} loses {n if 'count' in v else 'all'} {v['kind']} counters"
+        if k == "flip_coins":
+            t = f"{who}flip " + ("coins until one is lost" if v.get("until_lose") else f"{n} coins")
+            t += f"; for each one won, {self.all(v['win'])}" if v.get("win") else ""
+            return t + (f"; for each one lost, {self.all(v['lose'])}" if v.get("lose") else "")
+        if k == "roll_dice":
+            t = f"{who}roll {n} dice with {val(v['sides'])} sides" + (f" plus {val(v['plus'])}" if v.get("plus") else "")
+            t += ", choose one result" if v.get("choose") else ""
+            for row in v.get("results", []):
+                to = f" to {row['to']}" if row.get("to", row["from"]) != row["from"] else "" if "to" in row else " or more"
+                t += f"; {row['from']}{to}: {self.all(row['do'])}"
+            return t
+        if k == "double_counters":
+            return f"double the {v.get('kind') or 'kinds of'} counters on {s(v['on'])}"
+        if k == "remove_all_counters":
+            return f"remove all {v.get('kind', '')} counters from {s(v['from'])}".replace("  ", " ")
+        if k == "move_counters":
+            return f"move {self.how_many(v, 'all')} counters from {s(v['from'])} to {s(v['to'])}"
+        if k == "put_counters_of":
+            return f"put as many counters of each kind as {s(v['of'])} has or had on {s(v['on'])}"
+        if k == "counters_divided":
+            return f"{val(self.targets[v['targets']]['divide'])} {v['kind']} counters divided among {self.target(v['targets'])}"
+        if k == "remove_counters" and ("kind" not in v or "up_to" in v):
+            return f"remove {self.how_many(v, '1')} counters from {s(v['from'])}"
         if k in ("put_counters", "remove_counters"):
             return f"{'put' if k[0] == 'p' else 'remove'} {n} {v['kind']} counters {'on' if k[0] == 'p' else 'from'} {s(v.get('on', v.get('from')))}"
         if k == "modify":
@@ -426,6 +456,11 @@ class Say:
         if k == "prevent_damage":
             return f"prevent the next {val(v['amount'])} damage to {s(v['to'])} this turn"
         return f"{say(k)}: {s(v)}"
+
+    def how_many(self, v, else_):
+        """ "up to 2 +1/+1", "any number of" """
+        n = self.val(v["count"]) if "count" in v else "any number of" if v.get("up_to") else else_
+        return ("up to " if v.get("up_to") and "count" in v else "") + n + " " + v.get("kind", "of any kind").replace("of any kind", "(of any kind)")
 
     def all(self, es):
         global NOW
@@ -526,12 +561,21 @@ def when(t):
     if k == "chapter":
         return "chapter " + join([str(x) for x in v])
     if k == "gets_counters":
-        return f"when {noun(v['what'])} gets {v.get('kind', '')} counters".replace("  ", " ")
+        who = {"you": "you put", "opponent": "an opponent puts"}.get(v.get("by"))
+        t = f"when {who} {v.get('kind', '')} counters on {noun(v['what'])}" if who else f"when {noun(v['what'])} gets {v.get('kind', '')} counters"
+        return t.replace("  ", " ") + (f" and has {v['reaches']} then" if "reaches" in v else "")
+    if k == "player_gets_counters":
+        return f"when {WHO[v.get('who', 'you')]} gets {v.get('kind', '')} counters".replace("  ", " ")
+    if k == "flips_coin":
+        return f"when {WHO[v.get('who', 'you')]} " + {None: "flips a coin", True: "wins a coin flip", False: "loses a coin flip"}[v.get("won")]
+    if k == "rolls_dice":
+        more = f" with {v['at_least']} or more" if "at_least" in v else " with the highest number" if v.get("highest") else ""
+        return f"when {WHO[v.get('who', 'you')]} rolls a die{more}"
     if k in ("sacrifices", "discards_one", "cycles", "plays_land"):
         what = noun(v.get("what", "any")).replace("anything", "land" if k == "plays_land" else "a card")
         verb = {"discards_one": "discards", "plays_land": "plays"}.get(k, k)
         return f"when {WHO[v.get('who', 'you')]} {verb} {what}"
-    if isinstance(v, str) and v in WHO and k in ("gains_life", "loses_life", "draws", "discards", "commits_crime", "scries", "surveils"):
+    if isinstance(v, str) and v in WHO and k in ("gains_life", "loses_life", "draws", "discards", "commits_crime", "scries", "surveils", "proliferates"):
         return f"when {WHO[v]} {say(k)}"
     return f"when {noun(v)} {say(k)}"
 
@@ -555,8 +599,10 @@ def part(c):
         return f"discard {n} {noun(v.get('what', 'any')).replace('anything', '')}".strip() + (" at random" if v.get("random") else "")
     if k == "exile":
         return f"exile {n} {noun(v.get('what', 'any')).replace('anything', 'cards')} from {ZONE[v.get('from', 'graveyard')]}"
+    if k == "pay_counters":
+        return f"pay {n} {v['kind']}"
     if k in ("remove_counters", "add_counters"):
-        t = f"{k[:-9]} {n} {v['kind']} counters"
+        t = f"{k[:-9]} {n} {v.get('kind', '(any kind)')} counters"
         return t + (f" from {noun(v['from'])}" if "from" in v else "")
     verb = {"tap_others": "tap", "return": "return to hand:"}.get(k, k)
     if "power" in v:

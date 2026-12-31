@@ -23,6 +23,7 @@ mod combine;
 mod commander;
 mod copies;
 mod costs;
+mod counting;
 mod damage;
 mod db;
 mod decision;

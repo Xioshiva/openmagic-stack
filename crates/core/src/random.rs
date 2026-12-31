@@ -286,7 +286,7 @@ impl Game {
                 Target::Object(id) => {
                     let Some(o) = self.objects.get(id) else { continue };
                     let kinds: Vec<String> = o.counters.keys().cloned().collect();
-                    kinds.iter().for_each(|k| self.add_counters(*id, k, 1));
+                    kinds.iter().for_each(|k| self.add_counters(*id, k, 1, p.player));
                 }
             }
         }

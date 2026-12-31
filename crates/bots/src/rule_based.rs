@@ -687,6 +687,9 @@ impl Agent for RuleBot {
                 })
             }
             DecisionKind::Divide { target, remaining } => self.divide(&e, *target, *remaining, options),
+            DecisionKind::ChooseCounters { object, moved, .. } => {
+                best(options, |c| e.pick_counters(*object, *moved, c))
+            }
             DecisionKind::Proliferate => best(options, |c| match c {
                 Choice::Target(t) => e.more_counters(*t),
                 _ => 0.0,
@@ -901,7 +904,7 @@ fn spell_timing(b: &Body, instant: bool) -> When {
     if all().any(animates) {
         return When::Early;
     }
-    if all().any(|x| matches!(x, Effect::PutCounters { .. })) {
+    if all().any(|x| matches!(x, Effect::PutCounters { .. } | Effect::CountersDivided { .. })) {
         return When::Early; // Growing helps from this turn's attack on.
     }
     match (all().any(trick), instant) {

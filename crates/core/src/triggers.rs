@@ -113,16 +113,33 @@ impl Look<'_> {
                 object(id, what).map(follow)
             }
             (
-                Trigger::GetsCounters { what, kind },
+                Trigger::GetsCounters {
+                    what,
+                    kind,
+                    by,
+                    reaches,
+                },
                 Event::CountersAdded {
                     object: o,
                     kind: k,
                     count,
+                    by: player,
                 },
-            ) if kind.as_ref().is_none_or(|kind| kind == k) => object(*o, what).map(|a| About { amount: *count, ..a }),
-            (Trigger::Chapter(numbers), Event::CountersAdded { object: o, kind, count })
-                if pov.source == Some(*o) && kind == counters::LORE =>
-            {
+            ) if kind.as_ref().is_none_or(|kind| kind == k) && by.is_none_or(|w| w.is(*player, you)) => {
+                if let Some(n) = reaches {
+                    let now = self.object(*o)?.counters.get(k).copied().unwrap_or(0);
+                    if now < *n || now >= *n + *count {
+                        return None;
+                    }
+                }
+                object(*o, what).map(|a| About { amount: *count, ..a })
+            }
+            (
+                Trigger::Chapter(numbers),
+                Event::CountersAdded {
+                    object: o, kind, count, ..
+                },
+            ) if pov.source == Some(*o) && kind == counters::LORE => {
                 let now = self.object(*o)?.counters.get(kind).copied().unwrap_or(0);
                 let reached = numbers.iter().filter(|n| **n <= now && **n + count > now);
                 let amount = reached.count() as u32;
@@ -405,9 +422,15 @@ impl Game {
                 let Some(about) = look.triggers(&t.when, ev, pov, looking_back) else {
                     continue;
                 };
-                // Each player who is attacked or dealt damage counts on their own.
-                let by_player = matches!(t.when, Trigger::DealsDamage { .. } | Trigger::AttacksPlayer { .. });
-                let group = by_player.then_some(about.player);
+                // Each player who is attacked or dealt damage counts on their
+                // own, and so does each permanent or player with new counters.
+                let group = match t.when {
+                    Trigger::DealsDamage { .. }
+                    | Trigger::AttacksPlayer { .. }
+                    | Trigger::PlayerGetsCounters { .. } => about.player.map(Target::Player),
+                    Trigger::GetsCounters { .. } => about.that.map(Target::Object),
+                    _ => None,
+                };
                 let key = (id, index, group);
                 if let (true, Some(at)) = (t.one_or_more, self.batch.waiting(key)) {
                     again.push((at, about.amount.max(1)));

@@ -76,7 +76,7 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `{"discard": {"what": FILTER, "count": 1, "random": false}}`, `"discard_hand"`, `reveal` | Other cards from the hand |
 | `{"exile": {"what": FILTER, "from": "graveyard", "count": 1}}` | Other cards of the player |
 | `{"mill": 2}`, `{"exile_top": 1}`, `{"pay_life": 2}` | |
-| `{"remove_counters": {"kind": "charge", "count": 1, "from": FILTER}}`, `add_counters` | On this permanent, or removed from any that match `from` |
+| `{"remove_counters": {"kind": "charge", "count": 1, "from": FILTER}}`, `add_counters` | On this permanent, or removed from any that match `from`. Without `kind` the player picks the counters. Afterwards `"counters_removed"` is how many there were |
 | `{"loyalty": -2}`, `"loyalty_minus_x"` | |
 | `{"one_of": [COST, COST]}` | The player chooses |
 
@@ -232,9 +232,21 @@ says how it enters:
 - `{"get_counters": {"who": "you", "kind": "energy", "count": 2}}`, `lose_counters` (all without `count`), the cost
   `{"pay_counters": {"kind": "energy", "count": 2}}`, the value `{"player_counters": {"of": "you", "kind": "experience"}}`, the
   trigger `{"player_gets_counters": {"kind": "energy"}}`, and `{"change_player_counters": {"who": "you", "plus": 1}}`
+- "You may pay any amount of {E}": a `pay` with `"count": "x"`. From then on `"x"` is how much was paid, 0 without a payment
 - `"proliferate"` and its trigger `{"proliferates": "you"}`
-- `{"move_counters": {"from": SELECTOR, "to": SELECTOR, "kind": "+1/+1", "count": 1}}` (every kind and all of them if left
-  out), `{"double_counters": {"on": SELECTOR, "kind": "+1/+1"}}`
+
+## Counters on permanents
+
+- `{"put_counters": {"on": SELECTOR, "kind": "+1/+1", "count": 1}}`, `{"double_counters": {"on": SELECTOR, "kind": "+1/+1"}}`
+- "Distribute three +1/+1 counters among ...": a target with `"divide": 3` and `{"counters_divided": {"targets": 0, "kind": "+1/+1"}}`
+- `{"remove_counters": {"from": SELECTOR, "kind": "charge", "count": 1}}`: without `kind` the player picks them, and with
+  `"up_to": true` there can be fewer. `{"remove_all_counters": {"from": SELECTOR, "kind": "charge"}}`
+- `{"move_counters": {"from": SELECTOR, "to": SELECTOR, "kind": "+1/+1", "count": 1, "up_to": false}}`: `kind` and `up_to`
+  as above, and all of them without `count`
+- `"counters_removed"` is the number that the last of these effects or the cost took away
+- `{"put_counters_of": {"of": SELECTOR, "on": SELECTOR}}`: as many of each kind as `of` has, or had when it left
+- The trigger `{"gets_counters": {"what": FILTER, "kind": "+1/+1", "by": "you", "reaches": 3}}`: `by` is who puts them,
+  `reaches` is for "when the third ... counter is put on it". `"that_much"` is how many
 
 ## Tapped, exiled, protected by counters
 

@@ -39,6 +39,10 @@ class Ctx:
         self.event = it       # what the trigger is about
         self.shuffles = False  # a search was read, but not the shuffling after it
         self.offer = None     # the text of the last "you may ..."
+        self.rolled = None    # "coins", "dice" or "one" (die): what was flipped or rolled
+        self.flips = 0        # how many coins
+        self.energy = False   # {E} was part of a cost
+        self.counters = False  # counters were removed as a cost
 
     def save(self):
         """What reading some words may change, to try again another way."""
@@ -84,6 +88,18 @@ def check_mana(s):
 
 # ---- Numbers ----
 
+# More words for numbers: functions of the text and the context, or None.
+NUMBERS = []
+
+
+def extra(t, c):
+    for f in NUMBERS:
+        r = f(t, c)
+        if r is not None:
+            return r
+    return None
+
+
 THIS_TURN = r"(?: this turn)"
 EVERY_COLOR = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
 KINDS = {"card types": "card_type", "colors": "color", "basic land types": "basic_land_type", "names": "name",
@@ -111,6 +127,9 @@ def value(t, c):
         return "x"
     if t in ("that much", "that many", "that amount", "that damage") and c.amount:
         return "that_much"
+    r = extra(t, c)
+    if r is not None:
+        return r
     if t.startswith("twice "):
         return {"times": [2, value(t[6:], c)]}
     m = re.fullmatch(r"(.+) plus (one|two|three|\d+)", t) or None
@@ -174,6 +193,9 @@ def group(t, c):
 def count(t, c):
     """What stands after "the number of" or "for each"."""
     t = t.strip().lower()
+    r = extra(t, c)
+    if r is not None:
+        return r
     if t in ("card in your hand", "cards in your hand"):
         return {"hand_size_of": "you"}
     if t in ("cards in that player's hand", "card in that player's hand", "cards in their hand", "card in their hand") and c.they:
@@ -272,6 +294,8 @@ def known(t, c):
     if t in ("the sacrificed creature", "the sacrificed permanent", "the sacrificed artifact") and c.last == "sacrificed" \
             or t == "the discarded card" and c.last == "discarded" or t == "the exiled card" and c.last == "exiled" and c.gone == "paid":
         return c.gone
+    if re.fullmatch(r"the chosen \w+", t) and len(c.targets) == 1:
+        return {"target": 0}
     if t in ("it", "them", "they", "itself") or MENTIONED.fullmatch(t):
         if c.last == "sacrificed" and c.paid and t in ("that card", "that creature", "that permanent", "it") and not isinstance(c.it, dict):
             fail("unclear", t)

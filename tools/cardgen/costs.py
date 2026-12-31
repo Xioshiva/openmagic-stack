@@ -48,7 +48,7 @@ part(r"-X")(lambda m, c: "loyalty_minus_x")
 part(r"[+-]?\d+")(lambda m, c: {"loyalty": int(m[0])})
 
 
-@part(r"(?:pay )?(" + MANA + ")")
+@part(r"(?:pay )?((?:\{(?!E\})[^{}]+\})+)")
 def p_mana(m, c):
     return {"mana": check_mana(m[1].upper())}
 
@@ -121,9 +121,11 @@ def p_tap(m, c):
     return {"tap_others": counted({"what": noun(m[3], m[1] + (m[2] or ""), c=c)}, how_many(m[1], c))}
 
 
-@part(r"remove (" + N + r"|X) " + KIND + r" counters? from (~|(?:among )?(?:an? |another )?(.+? you control))")
+@part(r"remove (" + N + r"|X)(?: (?!counter)" + KIND + r")? counters? from (~|(?:among )?(?:an? |another )?(.+? you control))")
 def p_counters(m, c):
-    e = {"kind": counter_kind(m[2], m[0]), "count": how_many(m[1], c)}
+    e = {"kind": counter_kind(m[2], m[0])} if m[2] else {}
+    e["count"] = how_many(m[1], c)
+    c.counters = True
     if m[3] != "~":
         if m[1].lower() not in ("a", "an", "one") and "among" not in m[3]:
             # Two counters from one creature, not one from each of two.

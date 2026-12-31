@@ -12,8 +12,10 @@ import sys
 
 import actions  # noqa: F401 (adds its rules)
 import casting  # noqa: F401
+import chance
 import chosen
 import costs
+import counters  # noqa: F401
 import effects as fx
 import instead  # noqa: F401
 import itself
@@ -82,6 +84,10 @@ class Converter:
     def do(self, text, c):
         """An effect text as the engine's body."""
         head, _, modes = text.partition("\n")
+        if chance.ROW.match(modes):
+            e = fx.body(head, c, self.quoted)
+            chance.table(e, modes.split("\n"), c, self.quoted)
+            return {"effects": e, **({"targets": c.targets} if c.targets else {})}
         if modes:
             return self.modes(head, modes.split("\n"), c)
         e = fx.body(text, c, self.quoted)
@@ -491,7 +497,7 @@ class Converter:
         # Modes belong to the line before them.
         lines = []
         for x in clean(card):
-            if re.match(r"[\u2022+] ", x) and lines:
+            if (re.match(r"[\u2022+] ", x) or chance.ROW.match(x)) and lines:
                 lines[-1] += "\n" + x
             else:
                 lines.append(x)
