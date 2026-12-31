@@ -33,7 +33,7 @@ it, so 35,000 cards load in about a tenth of a second.
 | `name`, `cost`, `types`, `supertypes`, `subtypes` | `cost` like `{X}{2}{U}{W/B}`, also `{2/W}`, `{C/W}`, `{W/P}`, `{W/U/P}` and `{S}`; leave it out for lands and tokens |
 | `power`, `toughness`, `loyalty` | |
 | `colors` | Only when different from the cost, as for tokens: `["W"]` |
-| `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"cycling": COST}`, `{"morph": COST}`, `megamorph`, `disguise`, `foretell`, `plot`, `"convoke"`, `"improvise"`, `"delve"`, `{"crew": 3}`, `{"saddle": 2}` ... |
+| `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"cycling": COST}`, `{"morph": COST}`, `megamorph`, `disguise`, `foretell`, `plot`, `"convoke"`, `"improvise"`, `"delve"`, `{"crew": 3}`, `{"saddle": 2}`, and everything in [KEYWORDS.md](KEYWORDS.md), such as `"storm"` and `{"echo": "{1}{R}"}`. See [Keywords](#keywords) |
 | `spell` | What an instant or sorcery does: a *body* |
 | `additional_costs` | A list of costs that always have to be paid |
 | `optional_costs`, `kicker` | See [Optional costs](#optional-costs) |
@@ -43,6 +43,31 @@ it, so 35,000 cards load in about a tenth of a second.
 | `abilities` | See below |
 | `token` | `true` for tokens; effects name them in `create_token` |
 | `text` | A description in your own words |
+
+## Keywords
+
+Most keywords are only short for something that the format can say anyway: abilities, optional costs or other ways to
+cast. They are written down in [`crates/core/src/keywords.json`](../crates/core/src/keywords.json), and
+[KEYWORDS.md](KEYWORDS.md) lists them. To add one, write an entry like this and run `card-list`:
+
+```json
+{
+  "name": "bushido",
+  "takes": ["number"],
+  "text": "Whenever this blocks or becomes blocked, it gets so much power and toughness until end of turn.",
+  "is": {
+    "abilities": [
+      {"triggered": {"when": {"blocks": "this"}, "do": {"effects": [
+        {"modify": {"what": "this", "gives": [{"add_pt": ["$number", "$number"]}]}}
+      ]}}}
+    ]
+  }
+}
+```
+
+`takes` names what stands behind the keyword on a card: `number`, `cost` and `filter`. In `is` they are `"$number"`,
+`"$cost"` and `"$filter"`. `is` has `abilities`, `optional_costs` and `ways`, and each instance of a keyword works on its own.
+Others can ask for a keyword by its name, whatever stands behind it: `{"has_keyword": "bushido"}`.
 
 ## Bodies
 
@@ -97,7 +122,8 @@ selector `"paid"`: `{"power_of": "paid"}`.
 | Field | Meaning |
 |---|---|
 | `cost` | Instead of the mana cost. Without it, the mana cost stays |
-| `from` | Where the card is: `"graveyard"`, `"exile"`. Without it, wherever the card can be cast normally |
+| `plus` | Paid on top of that, such as a discarded land for retrace |
+| `from` | Where the card is: `"graveyard"`, `"exile"`, or `"hand"` for only there. Without it, wherever the card can be cast normally |
 | `if` | Only then |
 | `spell` | A body that replaces the usual one, as for overload |
 | `flash` | At any time an instant could be cast |
@@ -375,6 +401,12 @@ More fields of a triggered ability:
 | `nth` | Only for the n-th such event of the turn, by the same player or about the same object: "your second spell each turn" |
 | `once_per_turn` | "This ability triggers only once each turn" |
 | `from` | Where the card is: `"graveyard"`, or `"stack"` for "when you cast this spell" |
+| `amount` | A value that is counted as it triggers and is `"that_much"` as it resolves, as storm needs it |
+
+Marks and names tell abilities about each other. `{"becomes": {"what": FILTER, "word": "monstrous"}}` triggers when
+something gets that mark. `{"does": {"what": FILTER, "word": "exploits"}}` triggers when the effect
+`{"does": {"word": "exploits"}}` says so. `{"loses_counters": {"what": FILTER, "kind": "time", "last": true}}` is for
+"when the last is removed".
 
 ### What happened this turn
 
@@ -390,22 +422,25 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
 
 - **Filters** test one object: `"any"`, `"this"`, `"other"`, `"host"`, `{"type": "creature"}`,
   `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
+  `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
+  `{"blocked_by": SELECTOR}`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ...),
   `"has_counters"`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
   combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
   `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`,
   `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`, `{"top_cards": {"count": 2}}`.
-  On the battlefield, `cards_in` are the permanents that `who` controls.
+  On the battlefield, `cards_in` are the permanents that `who` controls. `{"except": [SELECTOR, SELECTOR]}` takes some
+  away, `"attacked_players"` are those that were attacked this combat, and `{"defending": SELECTOR}` those that these attack.
 - **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"times": [2, "x"]}`,
   `{"greatest": {"of": SELECTOR, "what": "power"}}`, `{"kinds": {"of": SELECTOR, "what": "card_type"}}` (how many different
   ones: `color`, `name`, `basic_land_type`, `power`, `mana_value`), `{"devotion": ["B"]}`,
-  `"mana_spent"`, `"colors_spent"`, `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
+  `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
 - **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`,
   `{"cast_from": "graveyard"}`, `{"turn_of": SELECTOR}`, `{"during": ["upkeep"]}`,
   `{"any_player": ["each_opponent", CONDITION]}` (true for one of them, who is `"that_player"` in it), combined with `all`, `any_of` and `not`.
 - **Modifications**: `{"add_pt": [1, 1]}`, `{"set_pt": [0, 1]}`, `{"add_keyword": "flying"}`,
-  `"lose_all_abilities"`, `"gain_control"`, `{"rule": "cant_block"}`, `{"block_more": 1}`, `{"blocked_only_by": FILTER}` ...
+  `"lose_all_abilities"`, `"gain_control"`, `{"rule": "cant_block"}`, `{"block_more": 1}`, `{"blocked_only_by": FILTER}`, `{"blocks_only": FILTER}` ...
   Types: `{"add_type": "artifact"}`, `{"remove_type": "creature"}`, `{"set_types": ["land"]}`, `{"add_subtype": "Zombie"}`,
   `{"set_creature_types": ["Frog"]}`, `"every_creature_type"`, `{"add_supertype": "legendary"}`, `remove_supertype`.
   `{"set_land_types": ["Mountain"]}` also takes the other abilities away (rule 305.7); "in addition to its other
@@ -426,7 +461,17 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`
   happens once and remembers this effect's targets and `"last"`.
 
-- **Playing cards**: `{"cast": {"what": SELECTOR, "free": true}}` offers cards right now;
+- **One after the other**: `{"for_each": {"of": SELECTOR, "do": [EFFECTS]}}`. In the effects, `"that"` or `"that_player"` is
+  the one whose turn it is.
+- **Digging**: `{"dig_until": {"until": FILTER, "exile": true}}` turns cards over until enough match. Then `"last"` is
+  what was found, `"dug"` are all the cards and `"rest"` the others. `{"put_on_library": {"what": "dug",
+  "bottom": true, "random": true}}` puts them back, without `random` in the order that their owner likes, and
+  `{"put_into_graveyard": SELECTOR}` puts cards into the graveyard.
+- **Entering while attacking**: `attacking` in `put_onto_battlefield`, `create_token`, `create_copy` and `enter` is `true` (whom you
+  like), `{"player": SELECTOR}`, `{"near": SELECTOR}` (that player or a planeswalker of theirs), or `{"like": SELECTOR}`
+  (whatever that creature attacks or attacked).
+- **Playing cards**: `{"cast": {"what": SELECTOR, "free": true, "count": 1}}` offers cards right now, and `spell` in it limits
+  what the spell may be;
   `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `cost`
   (instead of the mana cost), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands), `any_mana` (`"color"` or `"type"`).
 - **Copies on the stack**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true}}`,

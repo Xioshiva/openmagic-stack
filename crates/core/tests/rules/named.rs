@@ -38,7 +38,7 @@ fn asks(t: &Table, kind: &str) {
 
 fn counters(t: &Table, name: &str, kind: &str) -> u32 {
     let of = &t.object(name).counters;
-    of.iter().filter(|(k, _)| k.to_string() == kind).map(|(_, n)| *n).sum()
+    of.iter().filter(|(k, _)| *k == kind).map(|(_, n)| *n).sum()
 }
 
 // ---- When a spell is cast ----
@@ -571,7 +571,11 @@ fn riot_from_something_else() {
             "affects": {"type": "creature"}, "gives": [{"add_keyword": "riot"}, {"add_keyword": {"bloodthirst": 2}}]
         }}]}),
     );
-    let ping = instant("Ping", &[json!({"player": "any"})], json!([{"damage": {"to": {"target": 0}, "amount": 1}}]));
+    let ping = instant(
+        "Ping",
+        &[json!({"player": "any"})],
+        json!([{"damage": {"to": {"target": 0}, "amount": 1}}]),
+    );
     let mut t = game(vec![lord, creature("Bear", 2, 2), ping])
         .field(A, &["Lord"])
         .hand(A, &["Bear", "Ping"])
@@ -1164,8 +1168,7 @@ fn changeling_and_devoid() {
 /// Every keyword in the list is one that a card can have, and has a text.
 #[test]
 fn all_of_them_have_a_text() {
-    for name in keyword_names() {
-        let text = keyword_text(name).unwrap();
-        assert!(text.ends_with('.') && text.len() > 20, "{name}: {text}");
+    for k in keyword_table() {
+        assert!(k.text.ends_with('.') && k.text.len() > 20, "{}: {}", k.name, k.text);
     }
 }

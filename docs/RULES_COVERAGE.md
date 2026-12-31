@@ -60,7 +60,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule
 - Keywords: deathtouch, defender, double strike, equip, first strike, flash, flashback, flying, haste, hexproof,
   indestructible, infect, kicker, lifelink, menace, protection, prowess, reach, shroud, toxic, trample, vigilance, ward,
-  wither, cycling. Written as costs or ways to cast: buyback, entwine, escape, evoke, multikicker, overload, spree and similar ones
+  wither, cycling, crew, saddle, convoke, delve, improvise, morph, disguise, foretell, plot, and
+  [all of these](KEYWORDS.md) from storm to station. Written as costs or ways to cast: multikicker, overload, spree and similar ones
 
 ## Works in a simplified way
 

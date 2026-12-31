@@ -1,6 +1,6 @@
 //! The document that lists every implemented card.
 
-use rules_core::{CardDb, CardDef, CardType, Color};
+use rules_core::{keyword_table, CardDb, CardDef, CardType, Color, Takes};
 use std::fmt::Write;
 
 fn cell(s: &str) -> String {
@@ -85,6 +85,33 @@ pub fn card_list(db: &CardDb) -> String {
                 cell(&c.text)
             );
         }
+    }
+    out
+}
+
+/// Markdown about the keywords that the engine has as data.
+pub fn keyword_list() -> String {
+    let mut out = String::from("# Keywords that are data\n\n");
+    out += "Generated from `crates/core/src/keywords.json` by `cargo run -p rules-cards --bin card-list`. Do not edit it by\n";
+    out += "hand. A card has them in `keywords`, and `add_keyword` gives them to others. See\n";
+    out += "[CARD_FORMAT.md](CARD_FORMAT.md#keywords) for how to add one.\n\n";
+    out += "| Keyword | What it does |\n|---|---|\n";
+    for k in keyword_table() {
+        let part = |t: &Takes| match t {
+            Takes::Number => ("number", "N"),
+            Takes::Cost => ("cost", "COST"),
+            Takes::Filter => ("filter", "FILTER"),
+        };
+        let all: Vec<_> = k.takes.iter().map(part).collect();
+        let shown = match &all[..] {
+            [] => format!("\"{}\"", k.name),
+            [(_, one)] => format!("{{\"{}\": {one}}}", k.name),
+            _ => {
+                let parts: Vec<String> = all.iter().map(|(n, v)| format!("\"{n}\": {v}")).collect();
+                format!("{{\"{}\": {{{}}}}}", k.name, parts.join(", "))
+            }
+        };
+        let _ = writeln!(out, "| `{shown}` | {} |", k.text);
     }
     out
 }

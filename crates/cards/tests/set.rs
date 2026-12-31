@@ -20,6 +20,15 @@ fn card_list_is_up_to_date() {
     );
 }
 
+#[test]
+fn keyword_list_is_up_to_date() {
+    let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/KEYWORDS.md")).unwrap();
+    assert!(
+        file == rules_cards::keyword_list(),
+        "run `cargo run -p rules-cards --bin card-list`"
+    );
+}
+
 /// A Commander deck needs about 62 different cards besides lands. Every colour
 /// pair also needs somebody to lead it.
 #[test]

@@ -1,0 +1,103 @@
+# Keywords that are data
+
+Generated from `crates/core/src/keywords.json` by `cargo run -p rules-cards --bin card-list`. Do not edit it by
+hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
+[CARD_FORMAT.md](CARD_FORMAT.md#keywords) for how to add one.
+
+| Keyword | What it does |
+|---|---|
+| `{"affinity": FILTER}` | This spell costs {1} less for each of these that you control. |
+| `{"afflict": N}` | Whenever this becomes blocked, the defending player loses so much life. |
+| `{"amplify": N}` | As this enters, reveal any number of cards from your hand that share a creature type with it. It gets so many +1/+1 counters for each. |
+| `{"annihilator": N}` | Whenever this attacks, the defending player sacrifices so many permanents. |
+| `"bargain"` | As you cast this spell, you may sacrifice an artifact, an enchantment or a token. |
+| `"battle_cry"` | Whenever this attacks, each other attacker gets +1/+0 until end of turn. |
+| `{"beam_me_up": COST}` | You may cast this card as an instant or sorcery from your graveyard for this cost if you also return a creature of yours to its owner's hand. Then it is exiled. |
+| `{"blitz": COST}` | You may cast this for its blitz cost. Then it has haste, is sacrificed at the next end step, and you draw a card when it dies. |
+| `{"bloodthirst": N}` | If an opponent was dealt damage this turn, this enters with so many +1/+1 counters. |
+| `{"bushido": N}` | Whenever this blocks or becomes blocked, it gets so much power and toughness until end of turn. |
+| `{"buyback": COST}` | You may pay this on top of the other costs. If you do, the card goes back to your hand as the spell resolves. |
+| `"cascade"` | When you cast this spell, exile cards from the top of your library until a nonland card with a lower mana value turns up. You may cast it for free. The other cards go to the bottom in a random order. |
+| `{"casualty": N}` | As you cast this spell, you may sacrifice a creature with this much power. If you do, copy the spell when you cast it. |
+| `{"champion": FILTER}` | When this enters, sacrifice it unless you exile another one of these that you control. That card comes back when this leaves. |
+| `"changeling"` | This has every creature type, in every zone. |
+| `{"commander_ninjutsu": COST}` | Like ninjutsu, also from the command zone. |
+| `"conspire"` | As you cast this spell, you may tap two untapped creatures of yours that share a colour with it. If you do, copy the spell when you cast it. |
+| `{"cumulative_upkeep": COST}` | At your upkeep, put an age counter on this. Then sacrifice it unless you pay this cost for each age counter on it. |
+| `{"dash": COST}` | You may cast this for its dash cost. Then it has haste and goes back to its owner's hand at the next end step. |
+| `"decayed"` | This can't block. When it attacks, it is sacrificed at end of combat. |
+| `"demonstrate"` | When you cast this spell, you may copy it. If you do, an opponent of your choice copies it too. |
+| `"dethrone"` | Whenever this attacks a player who has the most life, put a +1/+1 counter on it. |
+| `"devoid"` | This has no colour, in every zone. |
+| `{"devour": {"number": N, "filter": FILTER}}` | As this enters, you may sacrifice any number of these. It gets so many +1/+1 counters for each. |
+| `{"disturb": COST}` | You may cast this card from your graveyard turned over for this cost. |
+| `{"echo": COST}` | At your upkeep, if this came under your control since your last upkeep began, sacrifice it unless you pay this. |
+| `{"embalm": COST}` | Exile this card from your graveyard: create a token copy of it that is a white Zombie without a mana cost. Only as a sorcery. |
+| `{"entwine": COST}` | You may pay this on top of the other costs to choose all modes instead of one. |
+| `{"escape": COST}` | You may cast this card from your graveyard for this cost. |
+| `{"eternalize": COST}` | Exile this card from your graveyard: create a token copy of it that is a 4/4 black Zombie without a mana cost. Only as a sorcery. |
+| `{"evoke": COST}` | You may cast this for its evoke cost. Then it is sacrificed when it enters. |
+| `"evolve"` | Whenever a creature with more power or toughness enters under your control, put a +1/+1 counter on this. |
+| `"exalted"` | Whenever a creature you control attacks alone, it gets +1/+1 until end of turn. |
+| `"exploit"` | When this enters, you may sacrifice a creature. |
+| `"extort"` | Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain as much. |
+| `{"fading": N}` | This enters with so many fade counters. At your upkeep, remove one. If you can't, sacrifice it. |
+| `"fear"` | Only artifact creatures and black creatures can block this. |
+| `"flanking"` | Whenever a creature without flanking blocks this, that creature gets -1/-1 until end of turn. |
+| `{"fortify": COST}` | Attach this to a land you control. Only as a sorcery. |
+| `{"freerunning": COST}` | You may cast this for its freerunning cost if an Assassin or a commander of yours dealt combat damage to a player this turn. |
+| `{"frenzy": N}` | Whenever this attacks and isn't blocked, it gets so much power until end of turn. |
+| `{"graft": N}` | This enters with so many +1/+1 counters. Whenever another creature enters, you may move one of them onto it. |
+| `"gravestorm"` | When you cast this spell, copy it for each permanent that was put into a graveyard this turn. You may choose new targets for the copies. |
+| `"horsemanship"` | Only creatures with horsemanship can block this. |
+| `{"impending": {"number": N, "cost": COST}}` | You may cast this for its impending cost. Then it enters with this many time counters, loses one at each of your end steps, and is not a creature until all are gone. |
+| `"increment"` | Whenever you cast a spell with more mana than this creature has power or toughness, put a +1/+1 counter on this. |
+| `"ingest"` | Whenever this deals combat damage to a player, that player exiles the top card of their library. |
+| `"intimidate"` | Only artifact creatures and creatures that share a colour with this can block it. |
+| `"jump_start"` | You may cast this card from your graveyard if you also discard a card. Then it is exiled. |
+| `{"landwalk": FILTER}` | This can't be blocked while the defending player controls such a land. |
+| `{"level_up": COST}` | Put a level counter on this. Only as a sorcery. |
+| `"living_metal"` | During your turn, this is also a creature. |
+| `{"mayhem": COST}` | You may cast this card from your graveyard for this cost if you discarded it this turn. |
+| `"melee"` | Whenever this attacks, it gets +1/+1 until end of turn for each opponent that you attacked this combat. |
+| `"mentor"` | Whenever this attacks, put a +1/+1 counter on target attacker with less power. |
+| `{"modular": N}` | This enters with so many +1/+1 counters. When it dies, you may put as many on target artifact creature as it had. |
+| `{"more_than_meets_the_eye": COST}` | You may cast this turned over for this cost. |
+| `"myriad"` | Whenever this attacks, you may create a token copy for each other opponent that attacks them. The tokens are exiled at end of combat. |
+| `{"ninjutsu": COST}` | Pay this and return an unblocked attacker to its owner's hand: put this card from your hand onto the battlefield tapped and attacking. |
+| `{"offspring": COST}` | You may pay this on top of the other costs. If you do, a 1/1 token copy comes along when the creature enters. |
+| `{"outlast": COST}` | Tap this: put a +1/+1 counter on it. Only as a sorcery. |
+| `{"partner_with": FILTER}` | When this enters, target player may put a card with that name from their library into their hand. Both can be commanders of one deck. |
+| `"persist"` | When this dies without a -1/-1 counter, it comes back with one. |
+| `{"poisonous": N}` | Whenever this deals combat damage to a player, that player gets so many poison counters. |
+| `{"prowl": COST}` | You may cast this for its prowl cost if a creature of yours that shares a creature type with it dealt combat damage to a player this turn. |
+| `{"rampage": N}` | Whenever this becomes blocked, it gets so much power and toughness until end of turn for each blocker after the first. |
+| `"ravenous"` | This enters with X +1/+1 counters. If X is 5 or more, draw a card when it enters. |
+| `{"recover": COST}` | When a creature goes to your graveyard from the battlefield, you may pay this to return this card from your graveyard to your hand. Otherwise it is exiled. |
+| `{"reinforce": {"number": N, "cost": COST}}` | Discard this card: put this many +1/+1 counters on a creature. |
+| `{"renown": N}` | When this deals combat damage to a player for the first time, put so many +1/+1 counters on it. Then it is renowned. |
+| `{"replicate": COST}` | You may pay this any number of times as you cast the spell. For each time, copy it when you cast it. |
+| `"retrace"` | You may cast this card from your graveyard if you also discard a land card. |
+| `"riot"` | This enters with a +1/+1 counter or with haste, as you choose. |
+| `{"scavenge": COST}` | Exile this card from your graveyard: put as many +1/+1 counters on a creature as it has power. Only as a sorcery. |
+| `"shadow"` | This can block and be blocked only by creatures with shadow. |
+| `"skulk"` | Creatures with more power can't block this. |
+| `{"sneak": COST}` | During your declare blockers step, you may cast this for its sneak cost if you also return an unblocked attacker to its owner's hand. A permanent enters tapped and attacking. |
+| `{"soulshift": N}` | When this dies, you may return a Spirit card with this mana value or less from your graveyard to your hand. |
+| `{"spectacle": COST}` | You may cast this for its spectacle cost if an opponent lost life this turn. |
+| `{"squad": COST}` | You may pay this any number of times on top of the other costs. For each time, a token copy comes along when the creature enters. |
+| `"station"` | Tap another untapped creature of yours: put as many charge counters on this as it has power. Only as a sorcery. |
+| `"storm"` | When you cast this spell, copy it for each spell that was cast before it this turn. You may choose new targets for the copies. |
+| `"sunburst"` | This enters with a +1/+1 counter for each colour of mana that was spent on it, or with charge counters if it is not a creature. |
+| `{"surge": COST}` | You may cast this for its surge cost if you or a teammate cast another spell this turn. |
+| `"training"` | Whenever this attacks together with a creature that has more power, put a +1/+1 counter on it. |
+| `{"transfigure": COST}` | Sacrifice this: search your library for a creature card with the same mana value and put it onto the battlefield. Only as a sorcery. |
+| `{"transmute": COST}` | Discard this card: search your library for a card with the same mana value and put it into your hand. Only as a sorcery. |
+| `{"tribute": N}` | As this enters, an opponent of your choice may put this many +1/+1 counters on it. |
+| `"undaunted"` | This spell costs {1} less for each opponent. |
+| `"undying"` | When this dies without a +1/+1 counter, it comes back with one. |
+| `{"unearth": COST}` | Put this card from your graveyard onto the battlefield. It has haste, and it is exiled at the next end step or if it would leave. Only as a sorcery. |
+| `"unleash"` | You may have this enter with a +1/+1 counter. It can't block while it has one. |
+| `{"vanishing": N}` | This enters with so many time counters. At your upkeep, remove one. When the last is removed, sacrifice it. |
+| `{"warp": COST}` | You may cast this for its warp cost. Then it is exiled at the next end step, and its owner may cast it from there on a later turn. |
+| `{"web_slinging": COST}` | You may cast this for its web-slinging cost if you also return a tapped creature of yours to its owner's hand. |

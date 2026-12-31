@@ -322,10 +322,7 @@ impl Game {
             let p = PlayerId(i as u8);
             let enough = |g: &Game| g.controlled_by(p).count() >= 10;
             let ascends = |g: &Game| g.controlled_by(p).any(|id| g.cache[&id].has(&Keyword::Ascend));
-            if !self.player(p).lost
-                && !self.player(p).has_title(Title::CitysBlessing)
-                && enough(self)
-                && ascends(self)
+            if !self.player(p).lost && !self.player(p).has_title(Title::CitysBlessing) && enough(self) && ascends(self)
             {
                 self.gain_title(p, Title::CitysBlessing);
             }

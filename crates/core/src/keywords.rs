@@ -44,9 +44,10 @@ struct Entry {
     is: Json,
 }
 
+/// What a keyword comes with, as in "Bushido 2" and "Echo {1}{R}".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Takes {
+pub enum Takes {
     Number,
     Cost,
     Filter,
@@ -60,14 +61,23 @@ fn table() -> &'static BTreeMap<String, Entry> {
     })
 }
 
-/// The names of all keywords that are written down as data, in order.
-pub fn keyword_names() -> impl Iterator<Item = &'static str> {
-    table().keys().map(|k| &**k)
+/// Explains a keyword that is written down as data.
+#[derive(Clone, Copy, Debug)]
+pub struct KeywordInfo {
+    pub name: &'static str,
+    /// What it has to come with: "number", "cost" and "filter".
+    pub takes: &'static [Takes],
+    /// What it does, in a sentence or two.
+    pub text: &'static str,
 }
 
-/// What a keyword in this list does, in a sentence or two.
-pub fn keyword_text(name: &str) -> Option<&'static str> {
-    table().get(name).map(|e| &*e.text)
+/// All keywords that are written down as data, by name.
+pub fn keyword_table() -> impl Iterator<Item = KeywordInfo> {
+    table().values().map(|e| KeywordInfo {
+        name: &e.name,
+        takes: &e.takes,
+        text: &e.text,
+    })
 }
 
 fn fill(json: &Json, with: &BTreeMap<&str, Json>) -> Json {

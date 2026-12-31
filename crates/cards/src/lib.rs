@@ -9,9 +9,9 @@ use std::ops::Range;
 use std::sync::Arc;
 
 mod list;
-pub use list::card_list;
 #[cfg(feature = "magic")]
 pub use list::name_list;
+pub use list::{card_list, keyword_list};
 
 /// Somewhere card definitions come from.
 pub trait CardSource {
