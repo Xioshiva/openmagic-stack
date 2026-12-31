@@ -179,13 +179,19 @@ div.pile-zone b { text-align: center; }
 .symbol[data-color=B] { color: #fff; }
 
 /* Side panel */
-aside { border-left: 2px solid #1b1c20; background: var(--panel); padding: 10px 12px; display: grid; grid-template-rows: auto minmax(60px, 1fr) auto; gap: 8px; min-height: 0; font-size: .9rem; }
+aside { position: relative; border-left: 2px solid #1b1c20; background: var(--panel); padding: 10px 12px; display: grid; grid-template-rows: auto minmax(60px, 1fr) auto; gap: 8px; min-height: 0; font-size: .9rem; }
 .preview { overflow: auto; min-height: 218px; max-height: 66vh; display: grid; gap: 6px; align-content: start; }
+/* The back of a card lies next to the panel, but only while the mouse is on the card. */
+.other-side { display: none; position: absolute; z-index: 4; right: calc(100% + 10px); top: 10px; width: min(33.7vh, 266px); padding: 4px 4px 0; border-radius: 12px; background: #000c; text-align: center; pointer-events: none; }
+.other-side img { display: block; width: 100%; aspect-ratio: 488 / 680; border-radius: 4.6%; }
+.table:has([data-id]:hover, .card:focus-visible) .other-side { display: block; }
+.turned { rotate: 180deg; }
 .preview ul { margin: 0; padding-left: 18px; font-size: .82rem; color: var(--soft); }
 .big ul { color: inherit; }
 .big.pic { padding: 0; border: 0; background: none; min-height: 0; align-items: center; }
 .big.pic img { width: min(100%, 33.7vh, 266px); height: auto; aspect-ratio: 488 / 680; }
 .big { border-radius: 10px; padding: 10px 12px; min-height: 210px; display: flex; flex-direction: column; gap: 5px; }
+.face { border-top: 1px solid #0004; padding-top: 6px; display: grid; gap: 4px; }
 .big .title { display: flex; justify-content: space-between; gap: 8px; }
 .big .type { font-size: .8rem; color: #4b4b46; }
 .big .stats { margin-top: auto; align-self: flex-end; font-size: 1.25rem; }
@@ -239,6 +245,7 @@ aside { border-left: 2px solid #1b1c20; background: var(--panel); padding: 10px 
   .prompt { order: 2; position: sticky; z-index: 1; bottom: var(--hand-h); }
   .hand { order: 3; position: sticky; z-index: 1; bottom: 0; overflow-x: auto; justify-content: safe center; }
   aside { border-left: 0; grid-template-rows: auto; }
+  .other-side { display: block; position: static; justify-self: center; background: none; }
   .log { max-height: 220px; }
   .windows { inset: 46px 8px auto; }
 }

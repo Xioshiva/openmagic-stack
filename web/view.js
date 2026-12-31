@@ -79,6 +79,8 @@ function objectOf(option) {
     case 'target': return v.object
   }
 }
+/** Whether this uses a card in another way than the usual one, so nobody should do it by accident. */
+const unusual = option => ['cast_as', 'play_land_as'].includes(choiceOf(option)[0])
 const playerOf = option => (choiceOf(option)[0] === 'target' ? option.choice.target.player : undefined)
 
 /** Cards have one picture per name. Tokens can share names, so they go by `id` if they have one. */
@@ -162,7 +164,7 @@ export class View {
   }
 
   pick(options, element, ask = false) {
-    if (options.length === 1 && !ask) return this.table.choose(options[0])
+    if (options.length === 1 && !ask && !unusual(options[0])) return this.table.choose(options[0])
     this.closeMenu()
     const box = element.getBoundingClientRect()
     this.menu = h('div.menu', { role: 'menu' }, options.map(o =>
@@ -184,6 +186,12 @@ export class View {
     const [choice, value] = choiceOf(option)
     const { view } = this.state
     const [kind, info] = kindOf(this.state.decision)
+    if (choice === 'cast' || choice === 'cast_as') {
+      const { object = value, way = 0, name = this.nameOf(value), by } = value.object === undefined ? {} : value
+      const price = view.casting.find(c => c.object === object && c.way === way)?.price
+      return `Cast ${name}${by ? ` with ${by}` : ''}${price ? `: ${price}` : ''}`
+    }
+    if (kind === 'choose_cost') return title(info.costs[value] ?? option.text)
     if (choice === 'mode') return view.announcing?.body.modes[value]?.text || option.text
     if (choice === 'pass') {
       const top = view.stack.at(-1)
@@ -219,10 +227,10 @@ export class View {
         return `${view.active === view.viewer ? 'Your move.' : `${names[view.active]}'s turn.`} ${hint}`
       }
       case 'choose_mode': return `Choose a mode${forSpell}.`
-      case 'pay_extra': return `Pay ${info.cost} for ${info.name}${forSpell}?`
+      case 'pay_extra': return `Also pay ${info.cost} (${info.name})${forSpell}?`
       case 'choose_cost': return `Which cost do you pay${forSpell}?`
       case 'pay_with': return `Choose what to use${forSpell}: ${info.cost}.`
-      case 'may_pay': return `Pay for ${name(info.source)}: ${info.cost}?`
+      case 'may_pay': return `Pay for ${name(info.source)}: ${info.cost}? ${this.find(info.source)?.text ?? ''}`
       case 'choose_x': return `Choose X${forSpell}.`
       case 'choose_target': return `Choose a target${forSpell || ` for ${name(info.source)}`}.`
       case 'divide': return `How much goes to ${this.targetName(info.target)}? ${info.remaining} left.`
@@ -283,12 +291,28 @@ export class View {
   picture(card) {
     const own = this.definition(card.card)
     // A copy of another card has that card's name and picture.
-    return this.looks.pictures.get(own?.name === card.now.name ? pictureKey(own) : card.now.name)
+    if (own?.name !== card.now.name) return this.looks.pictures.get(card.now.name)
+    const picture = this.looks.pictures.get(pictureKey(own))
+    const turned = own !== this.front(card) && this.front(card).layout === 'flip'
+    return picture && turned ? { ...picture, turned } : picture
+  }
+
+  front(card) {
+    return this.definition(card.card & 0xfffffff)
+  }
+
+  /** The definitions of the other faces. A copy of another card shows none. */
+  otherFaces(card) {
+    const own = this.definition(card.card)
+    const front = this.front(card)
+    if (!front?.faces || own.name !== card.now.name) return []
+    // Of a card with two halves, the whole card has nothing but a name.
+    return [front, ...front.faces].filter(f => f !== own && f.types?.length)
   }
 
   /** A whole card as a picture. If it does not load, the card is drawn as text. */
   image(picture) {
-    return h('img', {
+    return h(`img${picture.turned ? '.turned' : ''}`, {
       // Without `decoding`, pictures can flicker, because every change draws the page anew.
       src: picture.url, alt: '', draggable: false, decoding: 'sync',
       onerror: () => {
@@ -407,8 +431,11 @@ export class View {
       'data-id': `p${seat}`, ...(options && { onclick: () => this.pick(options, avatar) }),
     }, icon('person'), h('span.name', {}, names[seat]), h('strong.life', { title: 'Life' }, p.life))
     const exile = view.exile.filter(c => c.owner === seat)
+    // Some cards let a player see the top of a library. Cards to choose from come in a window.
+    const [kind] = this.state.decision ? kindOf(this.state.decision) : []
+    const shown = view.looking_at.filter(c => c.zone === 'library' && c.owner === seat && (kind === 'priority' || !this.byObject.has(c.id)))
     const piles = [
-      this.pile('Library', p.library_size, null),
+      this.pile('Library', p.library_size, shown.slice(0, 1), seat),
       h('div.hand-size', { title: `${p.hand_size} cards in hand` }, icon('hand'), p.hand_size),
       this.pile('Graveyard', p.graveyard.length, p.graveyard, seat),
       this.pile('Exile', exile.length, exile, seat),
@@ -419,22 +446,25 @@ export class View {
     return info
   }
 
-  /** A pile, lying on its side like in Cockatrice. Without `cards` it is face down. */
+  /** A pile, lying on its side like in Cockatrice. Of a library, `cards` has only the top card, if somebody shows it. */
   pile(label, count, cards, seat) {
-    const top = cards?.at(-1)
+    const closed = label === 'Library'
+    const top = cards.at(-1)
     const picture = top && this.picture(top)
-    const usable = cards?.some(c => this.byObject.has(c.id))
+    const usable = cards.some(c => this.byObject.has(c.id))
     const [kind] = this.state.decision ? kindOf(this.state.decision) : []
     // In other decisions such cards are shown in a window of their own.
-    if (kind === 'priority') for (const c of cards ?? []) this.drawn.add(c.id)
+    if (kind === 'priority') for (const c of cards) this.drawn.add(c.id)
     const face = !count ? null : picture ? this.image(picture) : top ? h(`span.plain.${colorClass(top)}`, {}, top.now.name) : h('span.back')
     const inside = [h('span.lying', {}, face), h('b', {}, count), h('small', {}, label)]
-    if (!cards) return h('div.pile-zone', { title: `${label}: ${count} cards` }, inside)
+    const onmouseenter = () => top && this.showPreview(top.id)
+    if (closed && !usable) return h('div.pile-zone', { title: `${label}: ${count} cards`, onmouseenter }, inside)
+    const single = closed || (label === 'Command' && count === 1)
     const el = h(`button.pile-zone${usable ? '.can-act' : ''}`, {
-      title: `Look at ${label.toLowerCase()}`, disabled: !count, 'data-id': label === 'Command' && count === 1 ? top.id : '',
-      onmouseenter: () => top && this.showPreview(top.id),
+      title: closed ? 'Use the top card' : `Look at ${label.toLowerCase()}`, disabled: !count, 'data-id': single ? top.id : '',
+      onmouseenter,
       onclick: () => {
-        if (label === 'Command' && count === 1 && usable) return this.pick(this.byObject.get(top.id), el)
+        if (single && usable) return this.pick(this.byObject.get(top.id), el)
         this.open = { seat, label }
         this.draw(this.table)
       },
@@ -565,6 +595,7 @@ export class View {
       this.preview.replaceChildren(...[
         picture ? h('div.big.pic', {}, this.image(picture)) : null,
         item ? h('p', {}, h('strong', {}, item.name), ` ${this.aims(item)}`) : null,
+        item && this.manner(item) ? h('p.small', {}, this.manner(item)) : null,
         item && (item.text ?? source?.text) && !picture ? h('p.small', {}, symbols(item.text ?? source.text)) : null,
         picture || item ? null : h('p.hint', {}, 'Point at a card to read it here.'),
       ].filter(Boolean))
@@ -584,8 +615,11 @@ export class View {
     ].filter(Boolean)
     const list = facts.length ? h('ul', {}, facts.map(f => h('li', {}, symbols(f)))) : null
     const picture = this.picture(card)
+    const others = this.otherFaces(card)
     if (picture) {
+      const other = others.map(f => this.looks.pictures.get(pictureKey(f))).find(p => p && p.url !== picture.url)
       this.preview.replaceChildren(h('div.big.pic', {}, this.image(picture)),
+        other ? h('div.other-side', {}, this.image(other), h('small', {}, 'Other side')) : '',
         this.changed(card) ? h('p', {}, `Now ${stats(card)}`) : '', list ?? '')
       return
     }
@@ -594,7 +628,11 @@ export class View {
       h('div.type', {}, typeLine(card)),
       h('p', {}, symbols(card.text)),
       list,
-      h('b.stats', {}, stats(card))))
+      h('b.stats', {}, stats(card)),
+      others.map(f => h('div.face', {},
+        h('div.title', {}, h('strong', {}, f.name), h('span.cost', {}, symbols(f.cost))),
+        h('div.type', {}, [...f.types, ...f.subtypes ?? []].map(title).join(' '), f.power === undefined ? '' : `, ${f.power}/${f.toughness}`),
+        h('p', {}, symbols(f.text))))))
   }
 
   /** The picture of a spell, or of the permanent an ability comes from. */
@@ -634,6 +672,13 @@ export class View {
     return item.targets.length ? `→ ${item.targets.map(t => this.targetName(t)).join(', ')}` : ''
   }
 
+  /** How a spell was cast: "cast with flashback, kicker paid". */
+  manner({ card, cast }) {
+    if ((card ?? null) === null || !cast) return ''
+    const paid = cast.paid.filter(([, n]) => n).map(([name, n]) => `${name} paid${n > 1 ? ` ${n} times` : ''}`)
+    return title([cast.way && `cast with ${cast.way}`, ...paid].filter(Boolean).join(', '))
+  }
+
   /** This player's spells and abilities on the stack. The numbers tell the order. */
   stack(seat) {
     const all = this.stackItems()
@@ -644,7 +689,7 @@ export class View {
       const picture = this.stackPicture(s)
       const ability = s.triggered || (s.kind && s.kind !== 'spell')
       const el = h(`${options ? 'button' : 'div'}.item${options ? '.can-act' : ''}${picture ? '.pic' : ''}`, {
-        'data-id': s.id, title: `${s.name} ${this.aims(s)}`,
+        'data-id': s.id, title: [`${s.name} ${this.aims(s)}`, this.manner(s)].filter(Boolean).join('. '),
         onmouseenter: () => this.showPreview(s.id), ...(options && { onclick: () => this.pick(options, el) }),
       },
       picture ? [h('span.under', {}, s.name), this.image(picture)] : h('span', {}, s.name),
