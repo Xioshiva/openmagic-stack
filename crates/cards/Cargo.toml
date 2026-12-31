@@ -10,3 +10,7 @@ license.workspace = true
 rules-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[features]
+# The definitions of real Magic cards in data/magic.
+magic = []

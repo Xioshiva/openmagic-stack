@@ -25,6 +25,7 @@ Options
   --json              print the selfplay report as JSON
 
 NAME   red-green, white-black-blue, or a text file with lines such as `4 Ember Bolt`.
+       Cards can be from the starter set or real ones, see docs/MAGIC_CARDS.md.
        Commander decks: commander-fliers, commander-life, commander-rot, commander-spells.
        A line `Commander` with `1 NAME` below it makes it a Commander game.
 BOT    rules, random, or cmd:PROGRAM for your own bot in any language (docs/BOTS.md)
@@ -133,7 +134,7 @@ fn find_deck(name: &str) -> Result<Deck, String> {
 }
 
 fn one_game(o: &Options, person: bool) -> Result<(), String> {
-    let db = rules_cards::starter_db();
+    let db = rules_cards::full_db();
     let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let fresh = clock.map_or(0, |t| t.subsec_nanos() as u64);
     let seed = o.seed.unwrap_or(fresh);

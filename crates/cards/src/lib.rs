@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 mod list;
 pub use list::card_list;
+#[cfg(feature = "magic")]
+pub use list::name_list;
 
 /// Somewhere card definitions come from.
 pub trait CardSource {
@@ -110,5 +112,40 @@ pub fn build_db(sources: &[&dyn CardSource]) -> Result<CardDb, String> {
 pub fn starter_db() -> Arc<CardDb> {
     let db = build_db(&[&StarterSet]).expect("the starter set is valid");
     db.check().expect("the starter set is complete");
+    Arc::new(db)
+}
+
+/// Real Magic cards, as far as the engine can play them, with their tokens.
+/// Complete by itself: it has its own basic lands. `docs/MAGIC_CARDS.md` lists them.
+#[cfg(feature = "magic")]
+pub fn magic_cards() -> Vec<CardPack> {
+    vec![
+        CardPack::new(include_str!("../data/magic/tokens.jsonl")),
+        CardPack::new(include_str!("../data/magic/cards.jsonl")),
+    ]
+}
+
+/// How many cards the pack was made from, supported or not.
+#[cfg(feature = "magic")]
+pub fn magic_total() -> usize {
+    include_str!("../data/magic/total.txt")
+        .trim()
+        .parse()
+        .expect("a number")
+}
+
+/// The real cards and the starter set together. Where both have a card, as
+/// with basic lands, there is only one of it.
+#[cfg(feature = "magic")]
+pub fn full_db() -> Arc<CardDb> {
+    let mut db = CardDb::new();
+    for pack in magic_cards() {
+        pack.add_to(&mut db).expect("the Magic pack is valid");
+    }
+    for def in StarterSet.load().expect("the starter set is valid") {
+        if db.find(def.id.as_ref().unwrap_or(&def.name)).is_none() {
+            db.add(def).expect("the starter set is valid");
+        }
+    }
     Arc::new(db)
 }

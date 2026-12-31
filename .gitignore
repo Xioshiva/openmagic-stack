@@ -1,2 +1,3 @@
 /target
 /crates/wasm/pkg
+__pycache__/
