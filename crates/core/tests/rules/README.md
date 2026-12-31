@@ -98,6 +98,12 @@ Some files mix two or more rules on purpose:
 - `rare_more.rs`: umbra armor, firebending, waterbend, expend and "if you do" with indestructible, shields, taxes, X
   and lost abilities
 - `at_once.rs`: "whenever one or more": what happens at the same time, and what happens one after the other
+- `bands_more.rs`: banding, attackers that become blocked by an effect, creatures that enter blocking
+- `endings_more.rs`: ending the turn or the combat phase, detain, provoke, and effects that last until somebody pays
+- `on_players.rs`: Auras on players with copies, thieves, phasing, protection, changed targets and players who leave
+- `levels_more.rs`: Classes, level up, Spacecraft and Cases with copies, counters, lost abilities and other sizes
+- `once_each.rs`: modes that were not chosen yet, abilities that wait for something to be true, one more step
+- `happenings.rs`: what a spell or ability causes, attaching, damage at once, the first card of a draw step
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

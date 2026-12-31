@@ -207,7 +207,7 @@ fn settled(g: &Game) {
         let pairs = counters("+1/+1") > 0 && counters("-1/-1") > 0;
         assert!(!pairs, "{} has +1/+1 and -1/-1 counters", c.name);
         assert!(
-            !c.is_a("Aura") || o.attached_to.is_some(),
+            !c.is_a("Aura") || o.attached_to.is_some() || o.on_player.is_some(),
             "{} enchants nothing",
             c.name
         );
