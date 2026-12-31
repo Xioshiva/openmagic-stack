@@ -130,16 +130,17 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Commander
         | Filter::CastAs(_)
         | Filter::Paid(_) => 0,
-        Filter::Shares { what, with } => quality_reads(*what) | sel_reads(with),
+        Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
         Filter::RingBearer => about::CONTROL,
     }
 }
 
 fn quality_reads(q: Quality) -> u8 {
     match q {
-        Quality::CardType | Quality::CreatureType | Quality::BasicLandType => about::TYPES,
+        Quality::CardType | Quality::PermanentType | Quality::CreatureType | Quality::BasicLandType => about::TYPES,
         Quality::Color => about::COLORS,
         Quality::Power | Quality::Toughness => about::POWER,
+        Quality::Controller => about::CONTROL,
         Quality::Name | Quality::ManaValue | Quality::Life => 0,
     }
 }
@@ -170,6 +171,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::These(_)
         | Sel::Rest
         | Sel::Dug
+        | Sel::Searched
         | Sel::AttackedPlayers
         | Sel::EachPlayer => 0,
     }
@@ -184,7 +186,9 @@ fn value_reads(v: &Value) -> u8 {
         Value::Devotion(_) | Value::Happened(_) | Value::TotalOf(_) | Value::ObjectsOf(_) | Value::PlayersOf(_) => {
             about::CONTROL
         }
-        Value::Kinds { of, what } | Value::Greatest { of, what } => quality_reads(*what) | sel_reads(of),
+        Value::Kinds { of, what } | Value::Alike { of, what } | Value::Greatest { of, what } => {
+            quality_reads(*what) | sel_reads(of)
+        }
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),
         Value::ManaSpentOn(s) => sel_reads(s),
@@ -755,10 +759,11 @@ impl Work<'_> {
             .flat_map(|g| Look::new(self.g, m).settled_choice(g, pov))
             .collect();
         for g in subtypes_last(gives.iter().map(|g| &**g)) {
-            // Values are read before anything changes, so all objects see the same number.
+            // Values are read before anything changes.
             let look = Look::new(self.g, m);
-            let pt = numbers(g).map(|v| v.map(|v| look.simple_value(v, pov)));
-            for id in objects {
+            let each = |id: ObjectId| numbers(g).map(|v| v.map(|v| look.value_for(v, pov, id)));
+            let pts: Vec<_> = objects.iter().map(|id| each(*id)).collect();
+            for (id, pt) in objects.iter().zip(pts) {
                 let Some(c) = m.get_mut(id) else { continue };
                 let c = Arc::make_mut(c);
                 c.modify(g, pov.you, pt);

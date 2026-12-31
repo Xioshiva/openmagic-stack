@@ -4,7 +4,7 @@ import re
 import costs
 from becomes import described
 from conditions import condition
-from effects import PL, joined, one, rule
+from effects import PL, joined, one, only_if, rule, shuffling
 from phrases import MANA, N, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
 from tokens import token
 from words import COLORS, Unsupported, all_of, any_of, exact_noun, number
@@ -253,10 +253,9 @@ def a_search(m, c, p):
 
 @rule(r"shuffle(?: your library)?")
 def a_shuffle(m, c, p):
-    if not c.shuffles:
+    if c.shuffles is not True:
         fail("effect", m[0])
-    c.shuffles = False
-    return ["nothing"]
+    return shuffling(c)
 
 
 # ---- Spells ----
@@ -304,10 +303,4 @@ def a_if(m, c, p):
     """ "You lose 4 life unless you attacked this turn." """
     if re.search(r"\bpays?\b|\bable$", m[3]):
         fail("effect", m[0])
-    cond = condition(m[3], c)
-    keep = c.branch
-    then = joined(m[1], c, p)
-    c.branch = keep
-    if '"target"' in str(cond).replace("'", '"') and False:
-        fail("unclear", m[0])
-    return [{"if": {"is": {"not": cond} if m[2].lower() == "unless" else cond, "then": then}}]
+    return only_if(m[1], m[3], c, p, m[2].lower() == "unless")

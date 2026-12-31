@@ -43,6 +43,8 @@ TOKEN_ONLY = ("Army Balloon Camarid Caribou Deserter Germ Graveborn Orb Pentavit
 SUBTYPES = {}
 # The card being converted, for "named ~".
 SELF = None
+# The names of all cards, by how they look in small letters.
+NAMES = {}
 # What it chooses, like "color" and "creature_type".
 TOPICS = set()
 
@@ -53,6 +55,7 @@ PLANESWALKERS = set()
 def learn_subtypes(cards):
     for c in cards:
         for f in c.get("card_faces") or [c]:
+            NAMES[f["name"].lower()] = f["name"]
             line = f.get("type_line", "")
             if "\u2014" not in line or "Plane " in line:
                 continue
@@ -264,6 +267,7 @@ SUFFIXES = [
     (r"other than ~", lambda m, c: "other"),
     (r"other than that giver", lambda m, c: {"not": "giver"}),
     (r"named ~", lambda m, c: {"named": SELF}),
+    (r"on the battlefield", lambda m, c: "any"),
     # What happened this turn.
     (r"(?:that was |that were )?dealt damage by ~ this turn", lambda m, c: this_turn({"deals_damage": {"source": "this", "to": "creature"}})),
     (r"(?:that was |that were |that's been |that have been )?dealt damage this turn", lambda m, c: this_turn({"is_dealt_damage": "any"})),
@@ -437,12 +441,17 @@ def noun_phrase(text, zone="battlefield", c=None):
     changed = True
     while changed and rest:
         changed = False
+        if rest.startswith("named ") and not rest.startswith("named ~"):
+            got, rest = named(rest[6:])
+            out.append(got)
+            changed = True
+            continue
         for rx, f in SUFFIXES:
             m = rx.match(rest)
             if m:
                 got = f(m, c)
                 if len(nouns) > 1 and m[0].startswith(("with", "that ", "that's", "other")) and "control" not in m[0] \
-                        and not re.search("mana value|counter|this turn", m[0]):
+                        and not re.search("mana value|counter|this turn|same|shares?|n't share", m[0]):
                     # "artifact or creature with flying": only creatures have flying.
                     if "keyword" not in str(got):
                         raise Unsupported("noun: " + text)
@@ -452,7 +461,23 @@ def noun_phrase(text, zone="battlefield", c=None):
                 rest = rest[m.end():].strip()
                 changed = True
                 break
+    if "other" in pre:
+        # "Another permanent that shares a type with it" is another one than "it".
+        for f in out:
+            s = f.get("shares") if isinstance(f, dict) else None
+            if s and s["with"] != "this" and (isinstance(s["with"], str) or "target" in s["with"]):
+                out.remove("other")
+                s["another"] = True
+                break
     return all_of(out), rest
+
+
+def named(rest):
+    """The longest name of a card that the text begins with."""
+    for i in [len(rest), *(m.start() for m in reversed(list(re.finditer(r"[ ,.]", rest))))]:
+        if rest[:i] in NAMES:
+            return {"named": NAMES[rest[:i]]}, rest[i:].strip()
+    raise Unsupported("noun: named " + rest)
 
 
 def exact_noun(text, zone="battlefield", c=None):

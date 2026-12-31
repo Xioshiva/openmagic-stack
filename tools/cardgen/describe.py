@@ -105,6 +105,8 @@ def noun(f, one=False):
             post.append(f"that {NOW.sel(v)} controls")
         elif k == "owned_by":
             post.append(f"that {NOW.sel(v)} owns")
+        elif k == "shares":
+            post.append(f"that shares a {say(v['what'])} with {'another of ' if v.get('another') else ''}{NOW.sel(v['with'])}")
         elif k == "named":
             post.append(f"named {v}")
         elif k == "this_turn":
@@ -163,6 +165,8 @@ class Say:
         if (lo, hi) != (1, 1):
             a, b = self.val(lo), self.val(hi)
             n = ("any number of " if a == "0" and b == "99" else f"up to {b} " if a == "0" else f"{b} " if a == b else f"{a} to {b} ") + n
+        for k, x in t.get("limit", {}).items():
+            n += self.limit(k, x)
         return " ".join(n.split())
 
     def sel(self, s):
@@ -171,7 +175,7 @@ class Say:
                     "giver": "the giver of this ability",
                     "you": "you", "each_opponent": "each opponent", "each_player": "each player", "paid": "what was given up",
                     "damaged": "what was dealt damage this way", "chosen_player": "the chosen player", "picked": "what was chosen",
-                    "rest": "the rest", "dug": "all of these cards", "attacked_players": "each player you attacked"}[s]
+                    "rest": "the rest", "dug": "all of these cards", "attacked_players": "each player you attacked", "searched": "each player who searched"}[s]
         k, v = only(s)
         if k == "target":
             return self.target(v) if v < len(self.targets) else "that target"
@@ -195,6 +199,12 @@ class Say:
             return f"the top {'card' if n == '1' else n + ' cards'} of {self.whose(v.get('who', 'you'))} library"
         return say(s)
 
+    def limit(self, k, x):
+        """What a set of things has to be like together."""
+        if k == "total":
+            return f" with total {say(x['of'])} {self.val(x['at_most'])} or less"
+        return f" with different {say(x)}s" if k == "different" else f" that share a {say(x)}"
+
     def whose(self, s):
         """ "your", "target player's" """
         who = self.sel(s)
@@ -214,9 +224,10 @@ class Say:
             source = {"last": "of these", "rest": "of the rest"}.get(str(v["from"])) or "from " + self.sel(v["from"])
         n = self.val(v.get("count", 1))
         n = "any number" if v.get("any_number") else "every" if v.get("all") else "up to " + n if v.get("up_to") else n
-        t = f"{who}choose {n} {what}{source}".rstrip() + (" at random" if v.get("random") else "")
+        verb = "choose" if not v.get("search") else "look for" if v.get("library_optional") else "find"
+        t = f"{who}{verb} {n} {what}{source}".rstrip() + (" at random" if v.get("random") else "")
         for k, x in v.get("limit", {}).items():
-            t += f" with total {say(x['of'])} {self.val(x['at_most'])} or less" if k == "total" else f" with different {say(x)}s"
+            t += self.limit(k, x)
         return t + (" and reveal it" if v.get("reveal") else "")
 
     def val(self, v):
@@ -251,6 +262,8 @@ class Say:
             return "your devotion to " + join([COLOR[c] for c in w])
         if k == "kinds":
             return f"the number of different {say(w['what'])}s among {self.sel(w['of'])}"
+        if k == "alike":
+            return f"the most of {self.sel(w['of'])} that share a {say(w['what'])}"
         if k == "greatest":
             return f"the greatest {say(w['what'])} among {self.sel(w['of'])}"
         if k == "tally":
@@ -411,7 +424,9 @@ class Say:
         if k == "return_to_hand":
             return f"return {s(v)} to its owner's hand"
         if k == "put_on_library":
-            return f"put {s(v['what'])} on the {'bottom' if v.get('bottom') else 'top'} of its library" + (" in a random order" if v.get("random") else "")
+            at = f"under the top {v['under']} cards" if v.get("under") else "on the bottom" if v.get("bottom") else "on the top"
+            t = f"put {s(v['what'])} {at} of its library" + (" in a random order" if v.get("random") else "")
+            return "shuffle the rest and " + t if v.get("shuffled") else t
         if k == "pick":
             return self.pick(v)
         if k == "dig_until":
@@ -424,7 +439,7 @@ class Say:
         if k == "discard_cards":
             return f"discard {s(v)}"
         if k == "shuffle":
-            return f"shuffle {self.whose(v)} library"
+            return "shuffle every library that was searched" if v == "searched" else f"shuffle {self.whose(v)} library"
         if k == "put_into_graveyard":
             return f"put {s(v)} into its owner's graveyard"
         if k == "shuffle_into_library":
@@ -433,7 +448,8 @@ class Say:
             return f"put {s(v['what'])} onto the battlefield" + "".join(
                 t for x, t in (("tapped", " tapped"), ("attacking", " attacking"), ("transformed", " with its back up"),
                                ("yours", " under your control")) if v.get(x)) + (
-                " with " + join([f"{val(n)} {kind} counters" for kind, n in v["counters"]], "and") if v.get("counters") else "")
+                " with " + join([f"{val(n)} {kind} counters" for kind, n in v["counters"]], "and") if v.get("counters") else "") + (
+                f" attached to {s(v['attached_to'])}" if v.get("attached_to") else "")
         if k == "exile_until_leaves":
             return f"exile {s(v)} until this leaves the battlefield"
         if k == "rules_for":
@@ -570,7 +586,9 @@ class Say:
             return f"sacrifice {s(v)}"
         if k == "search":
             to = {"battlefield": "onto the battlefield", "hand": "into your hand", "graveyard": "into your graveyard", "library": "on top of it"}[v["to"]]
-            return f"search your library for {n} {noun(v['what'])} card, put it {to}{' tapped' if v.get('tapped') else ''}, shuffle"
+            if who:
+                to = to.replace("your", "their")
+            return f"{who}search {'their' if who else 'your'} library for {n} {re.sub(r'(permanent|object) ', 'card ', noun(v['what'])) if 'that shares' in noun(v['what']) else noun(v['what']) + ' card'}, put it {to}{' tapped' if v.get('tapped') else ''}, shuffle"
         if k in ("scry", "surveil"):
             return f"{k} {val(v)}"
         if k == "fight":
@@ -582,7 +600,7 @@ class Say:
         if k == "may" and "otherwise" in v and [*v["otherwise"][0]] == ["put_on_library"] == [*v["do"][0]]:
             return f"{who}put {s(v['do'][0]['put_on_library']['what'])} on the top or bottom of its library".replace("has to", "chooses to")
         if k == "may":
-            t = f"{who.replace('has to', 'may') or 'you may '}{self.all(v['do'])}"
+            t = f"{who.replace('has to', 'may') or 'you may '}{re.sub('^that player (has to )?', '', self.all(v['do'])) if who else self.all(v['do'])}"
             return t + (f", otherwise {self.all(v['otherwise'])}" if v.get("otherwise") else "")
         if k == "if":
             t = f"if {self.cond(v['is'])}: {self.all(v['then'])}"
@@ -731,7 +749,7 @@ def when(t):
         what = noun(v.get("what", "any")).replace("anything", "land" if k == "plays_land" else "a card")
         verb = {"discards_one": "discards", "plays_land": "plays"}.get(k, k)
         return f"when {WHO[v.get('who', 'you')]} {verb} {what}"
-    if isinstance(v, str) and v in WHO and k in ("gains_life", "loses_life", "draws", "discards", "commits_crime", "scries", "surveils", "proliferates"):
+    if isinstance(v, str) and v in WHO and k in ("gains_life", "loses_life", "draws", "discards", "commits_crime", "scries", "surveils", "searches_library", "proliferates"):
         return f"when {WHO[v]} {say(k)}"
     return f"when {noun(v)} {say(k)}"
 
@@ -783,6 +801,8 @@ def player_rule(r):
         return f"protection from {noun(v)}"
     if k in ("max_hand_size", "change_hand_size"):
         return f"maximum hand size {'' if k[0] == 'm' else 'changed by '}{PLAIN.val(v)}"
+    if k == "searches_top":
+        return f"search only the top {PLAIN.val(v)} cards of a library"
     if k == "extra_lands":
         return f"may play {v} more land{'s' * (v != 1)} each turn"
     if k == "cant_cast":

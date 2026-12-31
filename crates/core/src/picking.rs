@@ -22,6 +22,12 @@ pub(crate) struct Selecting {
     max: u32,
     limit: Option<PickLimit>,
     reveal: bool,
+    /// The libraries that are searched.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    search: Vec<PlayerId>,
+    /// Whether the player still has to say if they are.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    ask: bool,
 }
 
 /// Two piles, of which one is chosen.
@@ -104,8 +110,19 @@ impl Game {
         for p in self.look().players(&how.who, ctx).into_iter().rev() {
             let ctx = ctx.about(&how.who, p);
             let look = self.look();
-            let all: Vec<ObjectId> = look.objects(&how.from, &ctx);
-            let all: Vec<ObjectId> = all.into_iter().filter(|id| self.objects.contains_key(id)).collect();
+            let mut all: Vec<ObjectId> = look.objects(&how.from, &ctx);
+            all.retain(|id| self.objects.contains_key(id));
+            let mut search = vec![];
+            if how.search {
+                let mut seen = vec![];
+                for whose in look.libraries(&how.from, &ctx) {
+                    if let Some(cards) = self.searchable(p, whose) {
+                        search.push(whose);
+                        seen.extend(cards);
+                    }
+                }
+                all.retain(|id| self.objects[id].zone != Zone::Library || seen.contains(id));
+            }
             let open: Vec<ObjectId> = all
                 .iter()
                 .copied()
@@ -116,6 +133,8 @@ impl Game {
                 h if h.all => (u32::MAX, u32::MAX),
                 h if h.any_number => (0, u32::MAX),
                 h if h.up_to => (0, n),
+                // Nobody has to find a card with a quality (rule 701.23b).
+                h if h.search && (h.what != Filter::Any || h.limit.is_some()) => (0, n),
                 _ => (n, n),
             };
             let mut s = Selecting {
@@ -128,6 +147,8 @@ impl Game {
                 max,
                 limit: how.limit.clone(),
                 reveal: how.reveal,
+                ask: how.library_optional && !search.is_empty(),
+                search,
             };
             if how.random {
                 self.rng.shuffle(&mut s.open);
@@ -141,27 +162,31 @@ impl Game {
     /// What can still be picked within the limit.
     fn pickable(&self, s: &Selecting) -> Vec<ObjectId> {
         let look = self.look();
-        let of = |ids: Vec<ObjectId>| EffectCtx {
-            last: targets(&ids),
-            ..s.ctx.clone()
-        };
         let mut open = s.open.clone();
-        open.retain(|id| match &s.limit {
-            None => true,
-            Some(PickLimit::Total { of: what, at_most }) => {
-                let all = s.picked.iter().chain([id]);
-                let total: i32 = all.map(|id| look.greatest(&Sel::Last, *what, &of(vec![*id]))).sum();
-                total <= look.value(at_most, &s.ctx)
-            }
-            Some(PickLimit::Different(what)) => {
-                let mut others = s.picked.iter();
-                others.all(|o| look.kinds(&Sel::Last, *what, &of(vec![*o, *id])) > 1)
-            }
+        open.retain(|id| {
+            let all = || Vec::from_iter(s.picked.iter().chain([id]).copied());
+            s.limit.as_ref().is_none_or(|l| look.within(l, &all(), &s.ctx))
         });
         open
     }
 
-    pub(crate) fn select_some(&mut self, mut s: Selecting, answer: Option<Choice>) {
+    pub(crate) fn select_some(&mut self, mut s: Selecting, mut answer: Option<Choice>) {
+        if s.ask {
+            let Some(yes) = answer.take() else {
+                let kind = DecisionKind::SearchToo { source: s.ctx.source };
+                return self.ask(s.player, kind, vec![Choice::Yes, Choice::No], Task::Select(s));
+            };
+            s.ask = false;
+            if yes != Choice::Yes {
+                s.search.clear();
+                let elsewhere = |id: &ObjectId| self.objects.get(id).is_some_and(|o| o.zone != Zone::Library);
+                s.all.retain(elsewhere);
+                s.open.retain(elsewhere);
+            }
+        }
+        for whose in std::mem::take(&mut s.search) {
+            self.search(s.player, whose);
+        }
         let first = answer.is_none();
         let mut done = false;
         match answer {

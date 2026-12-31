@@ -73,6 +73,11 @@ pub enum Event {
     Shuffled {
         player: PlayerId,
     },
+    /// `whose` is the player whose library it is.
+    Searched {
+        player: PlayerId,
+        whose: PlayerId,
+    },
     SpellCast {
         player: PlayerId,
         spell: ObjectId,

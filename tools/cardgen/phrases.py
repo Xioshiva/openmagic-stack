@@ -67,6 +67,7 @@ class Ctx:
         self.pool = None      # the cards that were looked at or revealed, see picking.py
         self.inside = None    # the effects of the latest "if ..., ..." about a group
         self.either = None    # what "it" and the like meant before the latest "if ..., ..."
+        self.earlier = None   # what everything meant before the latest sentence
         self.picks = None     # what has to be chosen before the instruction that is being read
 
     def save(self):
@@ -120,6 +121,8 @@ NUMBERS = []
 # Objects that are chosen without a target: functions of the text and the
 # context, or None.
 CHOSEN = []
+# Groups that begin with a target: "target creature and all other ...".
+GROUPS = []
 
 
 def extra(t, c):
@@ -363,7 +366,7 @@ def known(t, c):
         # A card in a hand or library is no creature, so it is what was mentioned before that.
         old = [i for i, x in enumerate(c.targets) if "permanent" in str(x["what"])]
         return {"target": old[0]} if len(old) == 1 and c.event != "that" else fail("unclear", t)
-    if c.it == "last" and "each_" in str(c.pool and c.pool["who"]) and c.last is c.pool["mark"] and t in ("it", "that card", "the card"):
+    if c.it == "last" and not (c.pool or {}).get("search") and "each_" in str(c.pool and c.pool["who"]) and c.last is c.pool["mark"] and t in ("it", "that card", "the card"):
         fail("unclear", t)
     if t in ("the sacrificed creature", "the sacrificed permanent", "the sacrificed artifact") and c.last == "sacrificed" \
             or t == "the discarded card" and c.last == "discarded" or t == "the exiled card" and c.last == "exiled" and c.gone == "paid":
@@ -452,11 +455,24 @@ def kinds(what, c):
 
 def target_phrase(t, c):
     """Everything with the word "target". Returns a selector or None."""
+    from alike import limited
     low = t.lower().strip()
+    if "target" not in low:
+        return None
+    t, limit = limited(low)
+    s = aim(t, c)
+    if limit and s is not None:
+        if "target" not in s or not isinstance(s, dict) or c.targets[s["target"]].get("max", 1) == 1:
+            fail("target", low)
+        c.targets[s["target"]]["limit"] = limit
+    return s
+
+
+def aim(low, c):
     if low == "any target":
         return c.target("any_target")
     if low == "any other target":
-        return c.target("any_target", another=True) if c.targets else fail("target", t)
+        return c.target("any_target", another=True) if c.targets else fail("target", low)
     m = re.fullmatch(r"(?:each of )?(?:(up to )?(" + N + r"|x) (other )?|(another |other )?)target (.+)", low)
     m2 = re.fullmatch(r"(?:each of )?(any number of|one or two|one, two, or three) (other )?target (.+)", low)
     if not m and not m2:
@@ -467,7 +483,7 @@ def target_phrase(t, c):
     else:
         n = value(m[2], c) if m[2] else 1
         if isinstance(n, dict) and '"last"' in json.dumps(n):
-            fail("X targets", t)
+            fail("X targets", low)
         lo, hi, other, what = (0 if m[1] else n), n, bool(m[3] or m[4]), m[5]
     if what in ("creature, player, or planeswalker", "creatures, players, and/or planeswalkers", "targets"):
         return c.target("any_target", lo, hi)
@@ -477,43 +493,45 @@ def target_phrase(t, c):
         if c.targets:
             another = True
         elif c.spell:
-            fail("target", t)
+            fail("target", low)
         else:
             extra = ["other"]
     ks = kinds(what, c)
     if ks:
         if extra:
-            fail("target", t)
+            fail("target", low)
         if "player" in ks[0]:
             c.they = None
         return c.target(ks[0] if len(ks) == 1 else {"any_of": ks}, lo, hi, another)
-    m = re.fullmatch(r"(.+?) (?:from|in|of) (your|a|an opponent's|your opponents'|target player's|that player's|defending player's|"
+    m = re.fullmatch(r"(.+?) (?:from|in|of) (your|their|a|an opponent's|your opponents'|target player's|that player's|defending player's|"
                      r"target opponent's|graveyards?) ?(?:graveyards?)?", what)
     if m and ("card" in m[1]) and "graveyard" in what:
         side = {"your": [{"owner": "you"}], "a": [], "an opponent's": [{"owner": "opponent"}], "graveyards": [],
                 "your opponents'": [{"owner": "opponent"}]}.get(m[2])
-        if m[2] in ("that player's", "defending player's") and c.they:
+        if m[2] in ("that player's", "defending player's", "their") and c.they:
             side = [{"owned_by": c.they}]
+        if m[2].startswith("target"):
+            side = [{"owned_by": player(m[2][:-2], c)}]
         if side is None or m[1].startswith("card named"):
-            fail("target", t)
+            fail("target", low)
         f = all_of([exact_noun(m[1], "graveyard", c=c)] + side + extra)
         return c.target({"card_in": {"zone": "graveyard", "filter": f}}, lo, hi, another)
     if "graveyard" in what or "exile" in what:
-        fail("target", t)
+        fail("target", low)
     m = re.fullmatch(r"(.*?)spells?( .+)?", what)
     if m:
         if re.search(r"\babilit", what) or "that target" in (m[2] or ""):
-            fail("target", t)
+            fail("target", low)
         return c.target({"spell": all_of([exact_noun(what, "stack", c=c)] + extra)}, lo, hi, another)
     if what in ("player", "players", "opponent", "opponents"):
         s = c.target({"player": "any" if what.startswith("player") else "opponent"}, lo, hi, another)
         c.they = s
         return s
     if re.search(r"\bability|player(?! controls)", what):
-        fail("target", t)
+        fail("target", low)
     f = exact_noun(what, c=c)
     if "card" in re.findall(r"[a-z]+", what):
-        fail("target", t)
+        fail("target", low)
     return c.target({"permanent": all_of([f] + extra)}, lo, hi, another)
 
 
@@ -542,6 +560,10 @@ def each(t, c):
 def objects(t, c):
     """Targets, groups or things mentioned before. Becomes the new "it"."""
     low = t.lower().strip()
+    for f in GROUPS:
+        s = f(low, c)
+        if s is not None:
+            return s
     s = target_phrase(low, c)
     if s is None:
         m = re.fullmatch(r"(?:each|all) (.+)", low)

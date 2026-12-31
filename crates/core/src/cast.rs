@@ -13,6 +13,7 @@ use crate::mana::{AnyMana, ManaCost, ManaPool};
 use crate::pay::Paying;
 use crate::payment::{simple_mana, Bill, Paid, Purpose, Spent};
 use crate::pricing::{Aims, Priced};
+use crate::targets::{number, TargetSet};
 use crate::types::*;
 use crate::view::Announcement;
 use crate::ways::CastWay;
@@ -235,8 +236,7 @@ impl Look<'_> {
 
     pub(crate) fn targets_possible(&self, specs: &[TargetSpec], ctx: &EffectCtx) -> bool {
         let specs = self.settled(specs, ctx);
-        let lists: Vec<Vec<Target>> = specs.iter().map(|s| self.legal_targets(&s.what, ctx)).collect();
-        fits(&specs, &lists, (0, 0), &mut vec![vec![]; specs.len()])
+        TargetSet::new(*self, ctx, &specs).possible()
     }
 
     pub fn legal_targets(&self, kind: &TargetKind, ctx: &EffectCtx) -> Vec<Target> {
@@ -950,10 +950,6 @@ impl Game {
         let mut entries = 0;
         for part in 0..c.parts.len() {
             let specs = c.parts[part].specs.clone();
-            let lists: Vec<Vec<Target>> = specs
-                .iter()
-                .map(|s| self.look().legal_targets(&s.what, &c.ctx))
-                .collect();
             for (i, s) in specs.iter().enumerate() {
                 let index = entries;
                 entries += 1;
@@ -974,20 +970,15 @@ impl Game {
                 };
                 let mut options: Vec<Choice> = vec![];
                 if !finished && n < max {
-                    let open = lists[i].iter().filter(|t| {
-                        let mut trial = chosen.clone();
-                        if trial[i].contains(t) || (s.another && trial[..i].iter().flatten().any(|x| x == *t)) {
-                            return false;
-                        }
-                        trial[i].push(**t);
-                        let affordable = || {
+                    let mut open = TargetSet::new(self.look(), &c.ctx, &specs).open(i, chosen);
+                    if matters {
+                        open.retain(|t| {
                             let mut with = c.clone();
-                            with.parts[part].targets[i].push(**t);
+                            with.parts[part].targets[i].push(*t);
                             self.can_go_on(&with, c.ctx.x)
-                        };
-                        fits(&specs, &lists, (i, 0), &mut trial) && (!matters || affordable())
-                    });
-                    options.extend(open.map(|t| Choice::Target(*t)));
+                        });
+                    }
+                    options.extend(open.into_iter().map(Choice::Target));
                 }
                 if !options.is_empty() {
                     let affordable = || {
@@ -1193,8 +1184,17 @@ impl Game {
             .is_some_and(|c| !self.look().condition(c, &item.ctx));
         let had = item.targets().count();
         for part in &mut item.parts {
+            let look = self.look();
+            let ctx = EffectCtx {
+                targets: part.targets.clone(),
+                ..item.ctx.clone()
+            };
             for (spec, list) in part.specs.iter().zip(&mut part.targets) {
-                list.retain(|t| self.look().is_legal_target(&spec.what, *t, &item.ctx));
+                list.retain(|t| look.is_legal_target(&spec.what, *t, &ctx));
+                let objects = || Vec::from_iter(list.iter().filter_map(|t| t.object()));
+                if spec.limit.as_ref().is_some_and(|l| !look.within(l, &objects(), &ctx)) {
+                    list.clear();
+                }
             }
         }
         stopped |= had > 0 && item.targets().count() == 0;
@@ -1276,45 +1276,4 @@ impl Game {
     pub(crate) fn leave_stack(&mut self, id: ObjectId) {
         self.move_objects(vec![Move::new(id, Zone::Graveyard)]);
     }
-}
-
-/// A number in the targets of something on its way to the stack.
-fn number(v: &Value) -> u32 {
-    match v {
-        Value::N(n) => (*n).max(0) as u32,
-        _ => 1,
-    }
-}
-
-/// Whether slots `from..` can still reach their minimum with different targets
-/// where that is needed. The order inside a slot does not matter, so slot
-/// `from` only looks at its list from `next` on.
-fn fits(
-    specs: &[TargetSpec],
-    lists: &[Vec<Target>],
-    (from, next): (usize, usize),
-    chosen: &mut Vec<Vec<Target>>,
-) -> bool {
-    let missing = |i: usize| (number(&specs[i].min) as usize).saturating_sub(chosen[i].len());
-    let Some(i) = (from..specs.len()).find(|&i| missing(i) > 0) else {
-        return true;
-    };
-    let need = missing(i);
-    let taken =
-        |t: &Target| chosen[i].contains(t) || (specs[i].another && chosen[..i].iter().flatten().any(|x| x == t));
-    let skip = if i == from { next } else { 0 };
-    let free: Vec<usize> = (skip..lists[i].len()).filter(|k| !taken(&lists[i][*k])).collect();
-    if free.len() < need {
-        return false;
-    }
-    if !specs[i + 1..].iter().any(|s| s.another) {
-        // Nothing after it cares which ones it takes.
-        return fits(specs, lists, (i + 1, 0), chosen);
-    }
-    free[..=free.len() - need].iter().any(|k| {
-        chosen[i].push(lists[i][*k]);
-        let ok = fits(specs, lists, (i, k + 1), chosen);
-        chosen[i].pop();
-        ok
-    })
 }

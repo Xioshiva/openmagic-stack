@@ -470,9 +470,9 @@ impl<'a> Look<'a> {
             Filter::Commander => o.commander.is_some(),
             Filter::CastAs(way) => self.cast_info(o).way == *way,
             Filter::Paid(name) => self.cast_info(o).times_paid(name) > 0,
-            Filter::Shares { what, with } => {
+            Filter::Shares { what, with, another } => {
                 let mut with = self.simple_objects(with, pov).into_iter();
-                with.any(|other| self.share(*what, id, other))
+                with.any(|other| self.alike(&[id, other], *what) == 2 && !(*another && other == id))
             }
             Filter::HasAttached(f) => self.g.battlefield.iter().any(|a| {
                 let on = |o: &Object| o.attached_to == Some(id);
@@ -489,36 +489,6 @@ impl<'a> Look<'a> {
     fn cast_info(&self, o: &'a Object) -> &'a CastInfo {
         let item = self.g.stack.iter().find(|i| i.is_spell() && i.id == o.id);
         item.map_or(&o.cast, |i| &i.ctx.cast)
-    }
-
-    /// Whether two objects have something of this kind in common.
-    fn share(&self, what: Quality, a: ObjectId, b: ObjectId) -> bool {
-        let (Some(x), Some(y)) = (self.chars(a), self.chars(b)) else {
-            return false;
-        };
-        let creature = |s: &&String| subtype_of(s) == CardType::Creature;
-        let basic = |s: &&String| BASIC_LAND_TYPES.iter().any(|(t, _)| t == *s);
-        match what {
-            Quality::CardType => !x.types.is_disjoint(&y.types),
-            Quality::Color => !x.colors.is_disjoint(&y.colors),
-            Quality::CreatureType => {
-                let of = |c: &Characteristics, d: &Characteristics| {
-                    let mut own = c.subtypes.iter().filter(creature);
-                    own.any(|s| d.is_a(s))
-                };
-                x.every_creature_type && y.every_creature_type || of(x, y) || of(y, x)
-            }
-            Quality::BasicLandType => x.subtypes.iter().filter(basic).any(|s| y.subtypes.contains(s)),
-            Quality::Name => {
-                // Both halves of a split card count (rule 201.2).
-                let mut names = x.name.split(" // ").filter(|n| !n.is_empty());
-                names.any(|n| y.name.split(" // ").any(|m| m == n))
-            }
-            Quality::Power => x.power.is_some() && x.power == y.power,
-            Quality::Toughness => x.toughness.is_some() && x.toughness == y.toughness,
-            Quality::ManaValue => self.mana_value(a) == self.mana_value(b),
-            Quality::Life => false,
-        }
     }
 
     fn power(&self, o: &Object, c: &Characteristics) -> Option<i32> {

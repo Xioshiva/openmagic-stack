@@ -326,6 +326,11 @@ def s_rules(m, c, p):
     return rules_for(read(m[0], c))
 
 
+@static(r"if an opponent would search a library, that player searches the top (" + N + r") cards of that library instead")
+def s_searches_top(m, c, p):
+    return [{"rules_for": {"who": "each_opponent", "rules": [{"searches_top": value(m[1], c)}]}}]
+
+
 @static(r"you and (.+? you control) have (hexproof|shroud|protection from .+)")
 def s_you_and(m, c, p):
     f = exact_noun(m[1].lower(), c=c)

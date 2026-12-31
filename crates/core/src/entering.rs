@@ -123,6 +123,38 @@ impl Game {
         });
     }
 
+    /// The same for Auras and Equipment that enter attached to something.
+    pub(crate) fn put_attached(
+        &mut self,
+        ids: Vec<ObjectId>,
+        who: Option<PlayerId>,
+        host: Option<ObjectId>,
+        tapped: bool,
+    ) {
+        let arrival = |id: ObjectId| {
+            let o = &self.objects[&id];
+            let (card, controller) = (o.card.on_side(0), who.unwrap_or(o.owner));
+            let def = self.db.card(card);
+            let holds = |h: ObjectId| self.cache[&h].is_creature() && !self.protected(h, id);
+            let aura = def.enchant.is_some();
+            let attach = host.filter(|h| match aura {
+                true => self.can_enchant_as(id, card, controller, *h),
+                false => def.subtypes.iter().any(|s| s == "Equipment") && holds(*h),
+            });
+            // An Aura that can't enchant it stays where it is (rule 303.4g).
+            (def.is_permanent() && (attach.is_some() || !aura)).then(|| Arrival {
+                tapped,
+                attach,
+                ..Arrival::new(id, controller)
+            })
+        };
+        let all = ids.into_iter().filter_map(arrival).collect();
+        self.enter(Entering {
+            all,
+            then: Then::Nothing,
+        });
+    }
+
     /// Asks what has to be asked, and then puts them onto the battlefield.
     pub(crate) fn enter(&mut self, mut e: Entering) {
         e.all.retain(|a| self.objects.contains_key(&a.object));

@@ -441,6 +441,11 @@ def e_player(m):
     return event({name: WHO[m[1]]}, a)
 
 
+@rule(P + r" searches their library")
+def e_searches(m):
+    return event({"searches_library": WHO[m[1]]}, {"it": None, "they": "that_player"})
+
+
 @rule(r"you scry or surveil")
 def e_scry_or_surveil(m):
     return [event({k: "you"}, {"it": None}) for k in ("scries", "surveils")]
