@@ -3,13 +3,11 @@ import copy
 import json
 import re
 
-from words import KEYWORDS, Unsupported, all_of, exact_noun, number
+from words import KEYWORDS, KIND, Unsupported, all_of, counter_kind, exact_noun, number
 
 N = r"(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fifteen|twenty|\d+)"
 KW = "|".join(sorted(KEYWORDS, key=len, reverse=True))
 PT = r"([+-](?:\d+|x))/([+-](?:\d+|x))"
-# Counters that come with rules of their own, which the engine does not have.
-RULE_COUNTERS = set("stun shield finality loyalty defense lore level time rad".split()) | set(KEYWORDS)
 MANA = r"(?:\{[^{}]+\})+"
 
 class Ctx:
@@ -40,6 +38,14 @@ class Ctx:
         self.event = it       # what the trigger is about
         self.shuffles = False  # a search was read, but not the shuffling after it
         self.offer = None     # the text of the last "you may ..."
+
+    def save(self):
+        """What reading some words may change, to try again another way."""
+        return list(self.targets), self.it, self.they, self.moved, self.last, self.group, self.pair
+
+    def load(self, saved):
+        self.targets[:] = saved[0]
+        self.it, self.they, self.moved, self.last, self.group, self.pair = saved[1:]
 
     def fresh(self):
         """For an ability with its own targets that comes from this one."""
@@ -193,9 +199,9 @@ def count(t, c):
     m = re.fullmatch(r"mana spent to cast (?:~|it|this spell)", t)
     if m and c.it in (None, "this"):
         return "mana_spent"
-    m = re.fullmatch(r"(\+1/\+1|-1/-1|[a-z]+) counters? on (~|it|that creature|enchanted creature|equipped creature)", t)
+    m = re.fullmatch(KIND + r" counters? on (~|it|that creature|enchanted creature|equipped creature)", t)
     if m:
-        return {"counters_on": {"on": known(m[2], c), "kind": m[1]}}
+        return {"counters_on": {"on": known(m[2], c), "kind": counter_kind(m[1], t)}}
     m = re.fullmatch(r"(card type|color|basic land type|mana value|name)s? among (.+)", t) or re.fullmatch(
         r"different (power|mana value|name|color)s? among (.+)", t)
     if m:
@@ -280,6 +286,12 @@ def known(t, c):
             fail("unclear", t)
         if c.aims and c.it == "that" and t != "that spell":
             fail("unclear", t)
+        w = re.fullmatch(r"(?:that|those) (land|creature|artifact|enchantment|planeswalker)s?", t)
+        if w and isinstance(c.it, dict) and "target" in c.it:
+            # "Whenever a land enters, tap target creature. If that land is an Island, ..."
+            types = re.findall(r'"type": "(\w+)"', json.dumps(c.targets[c.it["target"]]))
+            if types and w[1] not in types:
+                return "that" if c.event == "that" else fail("unclear", t)
         return c.it
     fail("object", t)
 
@@ -413,6 +425,8 @@ def objects(t, c):
             s = {"each": exact_noun(m[1], c=c)}
         else:
             s = known(low, c)
+            if c.pair and low.startswith("that "):
+                c.pair = None  # Now it is clear what "it" means.
             if s in ("this", "host") and s != c.it:
                 c.it, c.moved = s, None
             return "last" if c.moved is not None and s == c.moved else s
@@ -424,6 +438,8 @@ def objects(t, c):
 def recipient(t, c):
     """Who is dealt damage."""
     low = t.lower().strip()
+    if low == "them" and c.they:
+        return [c.they]
     if re.search(r"target", low) and low not in ("target player", "target opponent"):
         s = target_phrase(low, c)
         if s is not None:

@@ -134,6 +134,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::That
         | Sel::ThatPlayer
         | Sel::Last
+        | Sel::Damaged
         | Sel::Paid
         | Sel::Host
         | Sel::ChosenPlayer

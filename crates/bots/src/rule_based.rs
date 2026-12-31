@@ -634,6 +634,7 @@ impl Agent for RuleBot {
                 }
                 _ => 0.0,
             }),
+            DecisionKind::LeaveTapped => first(Choice::Done),
             DecisionKind::ToBottom | DecisionKind::ToGraveyard => best(options, |c| match c {
                 Choice::Object(o) => 1.8 - wanted(o),
                 _ => 0.0,

@@ -6,7 +6,7 @@ import costs
 from becomes import described
 from conditions import condition
 from effects import PL, joined, one, rule
-from phrases import MANA, N, RULE_COUNTERS, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
+from phrases import MANA, N, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
 from tokens import token
 from words import COLORS, Unsupported, all_of, any_of, exact_noun, number
 
@@ -62,7 +62,8 @@ def a_monstrosity(m, c, p):
 @rule(r"suspect (it|~|that creature|target .+?|up to one target .+)")
 def a_suspect(m, c, p):
     s = objects(m[1], c)
-    return [modify(s, [{"mark": "suspected"}, {"add_keyword": "menace"}, {"rule": "cant_block"}], FOREVER)]
+    return [modify(s, [{"mark": "suspected"}, {"add_keyword": "menace"},
+                       {"add_ability": {"static": {"affects": "this", "gives": [{"rule": "cant_block"}]}}}], FOREVER)]
 
 
 @rule(r"manifest dread")

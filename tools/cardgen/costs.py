@@ -2,8 +2,8 @@
 import json
 import re
 
-from phrases import MANA, N, Ctx, check_mana, value
-from words import Unsupported, all_of, exact_noun, number
+from phrases import KIND, MANA, N, Ctx, check_mana, value
+from words import Unsupported, all_of, counter_kind, exact_noun, number
 
 PARTS = []
 
@@ -121,11 +121,9 @@ def p_tap(m, c):
     return {"tap_others": counted({"what": noun(m[3], m[1] + (m[2] or ""), c=c)}, how_many(m[1], c))}
 
 
-@part(r"remove (" + N + r"|X) (\S+) counters? from (~|(?:among )?(?:an? |another )?(.+? you control))")
+@part(r"remove (" + N + r"|X) " + KIND + r" counters? from (~|(?:among )?(?:an? |another )?(.+? you control))")
 def p_counters(m, c):
-    e = {"kind": m[2].lower(), "count": how_many(m[1], c)}
-    if m[2].lower() in ("of",):
-        raise Unsupported("cost: " + m[0])
+    e = {"kind": counter_kind(m[2], m[0]), "count": how_many(m[1], c)}
     if m[3] != "~":
         if m[1].lower() not in ("a", "an", "one") and "among" not in m[3]:
             # Two counters from one creature, not one from each of two.
@@ -134,9 +132,9 @@ def p_counters(m, c):
     return {"remove_counters": e}
 
 
-@part(r"put (" + N + r"|X) (\S+) counters? on ~")
+@part(r"put (" + N + r"|X) " + KIND + r" counters? on ~")
 def p_add(m, c):
-    return {"add_counters": counted({"kind": m[2].lower()}, how_many(m[1], c))}
+    return {"add_counters": counted({"kind": counter_kind(m[2], m[0])}, how_many(m[1], c))}
 
 
 def one(t, c):

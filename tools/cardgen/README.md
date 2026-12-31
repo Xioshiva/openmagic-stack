@@ -35,6 +35,7 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `becomes.py`, `tokens.py` | "a 3/3 blue Frog creature with flying", tokens |
 | `keywords.py` | keyword abilities and keywords that are costs |
 | `statics.py` | abilities that work all the time |
+| `instead.py` | "exile it instead", "doesn't untap", counters |
 | `itself.py` | how the card is cast and how it enters |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |

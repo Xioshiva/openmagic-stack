@@ -28,7 +28,7 @@ use crate::rng::Rng;
 use crate::triggers::Waiting;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 /// Numbers that differ between formats. The rules themselves do not change.
@@ -117,6 +117,9 @@ pub struct Object {
     pub(crate) deathtouched: bool,
     /// Regeneration shields.
     pub(crate) regeneration: u32,
+    /// It doesn't untap during its controller's next untap step.
+    #[serde(default)]
+    pub(crate) stays_tapped: bool,
     pub counters: BTreeMap<String, u32>,
     /// When counters of each kind were last put on it.
     pub(crate) counter_times: BTreeMap<String, u64>,
@@ -290,6 +293,9 @@ pub(crate) struct Permission {
     /// Lands cannot be played.
     pub only_cast: bool,
     pub any_mana: AnyMana,
+    /// Exiled instead of going to the graveyard from the stack.
+    #[serde(default)]
+    pub exile_after: bool,
     pub until: Duration,
     pub source: ObjectId,
     /// The turn it began.
@@ -1050,14 +1056,23 @@ impl Game {
         self.emit(Event::StepBegan { step: s });
         match s {
             Step::Untap => {
-                let ids: Vec<ObjectId> = self
-                    .controlled_by(p)
-                    .filter(|id| self.objects[id].tapped && !self.cache[id].restricted(Restriction::DoesntUntap))
-                    .collect();
-                for id in ids {
-                    self.untap(id);
-                }
                 self.agenda.push(Task::EndStep);
+                let ids = self.permanents_to_untap(p);
+                let may_stay = |id: &ObjectId| self.cache[id].restricted(Restriction::MayStayTapped);
+                let choice: Vec<ObjectId> = ids.iter().copied().filter(may_stay).collect();
+                if choice.is_empty() {
+                    ids.into_iter().for_each(|id| self.untap(id));
+                    return;
+                }
+                let n = choice.len() as u32;
+                self.agenda.push(Task::Pick(Pick::new(
+                    p,
+                    DecisionKind::LeaveTapped,
+                    choice,
+                    0,
+                    n,
+                    PickThen::UntapRest { ids },
+                )));
                 return;
             }
             Step::Draw => self.draw(p, 1),
@@ -1382,6 +1397,9 @@ impl Game {
                 self.remove_from_combat(id);
             }
         }
+        if self.dirty {
+            self.refresh();
+        }
     }
 
     pub(crate) fn controlled_by(&self, p: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
@@ -1432,6 +1450,7 @@ impl Game {
                 damage: 0,
                 deathtouched: false,
                 regeneration: 0,
+                stays_tapped: false,
                 counters: BTreeMap::new(),
                 counter_times: BTreeMap::new(),
                 attached_to: None,
@@ -1486,13 +1505,18 @@ impl Game {
         let mut entered: Vec<ObjectId> = vec![];
         let mut moved: Vec<Event> = vec![];
         let mut plan = moves;
+        let mut to_shuffle: BTreeSet<PlayerId> = BTreeSet::new();
         for m in &mut plan {
-            if m.to == Zone::Graveyard && before.contains_key(&m.id) && self.exiled_instead(m.id) {
+            if before.contains_key(&m.id) && self.exiled_instead(m.id, m.to) {
                 m.to = Zone::Exile;
             }
             let gone = m.to != Zone::Battlefield && self.objects.get(&m.id).is_some_and(|o| o.cast.exile_after);
             if gone && self.objects[&m.id].zone == Zone::Stack {
                 m.to = Zone::Exile; // Flashback and the like (rule 702.34a).
+            }
+            if m.to == Zone::Graveyard {
+                m.to = self.instead_of_graveyard(m.id);
+                to_shuffle.extend((m.to == Zone::Library).then(|| self.objects[&m.id].owner));
             }
             if matches!(m.to, Zone::Hand | Zone::Library) && self.diverted.contains(&(m.id, true)) {
                 m.to = Zone::Command;
@@ -1593,6 +1617,7 @@ impl Game {
             }
             self.events.push(ev);
         }
+        to_shuffle.into_iter().for_each(|p| self.shuffle(p));
         out
     }
 
@@ -1675,7 +1700,18 @@ impl Game {
         floating.chain(standing.flatten())
     }
 
-    fn exiled_instead(&self, id: ObjectId) -> bool {
+    /// Whether a permanent that would go to this zone is exiled instead.
+    fn exiled_instead(&self, id: ObjectId, to: Zone) -> bool {
+        let rule = |r| self.cache[&id].restricted(r);
+        if to != Zone::Battlefield && rule(Restriction::ExiledInsteadOfLeaving) {
+            return true;
+        }
+        if to != Zone::Graveyard {
+            return false;
+        }
+        if self.has_counter(id, counters::FINALITY) || rule(Restriction::ExiledInsteadOfDying) {
+            return true;
+        }
         let look = self.look();
         look.chars(id).is_some_and(|c| c.is_creature())
             && self.cache.iter().any(|(src, c)| {
@@ -1684,6 +1720,68 @@ impl Game {
                     _ => false,
                 })
             })
+    }
+
+    /// Where something goes that would be put into a graveyard from anywhere.
+    fn instead_of_graveyard(&self, id: ObjectId) -> Zone {
+        let Some(o) = self.objects.get(&id) else {
+            return Zone::Graveyard;
+        };
+        if o.zone == Zone::Stack && o.cast.exile_if_buried {
+            return Zone::Exile;
+        }
+        let look = self.look();
+        let to = |a: &Arc<Ability>, own: bool, pov: Pov| match &**a {
+            Ability::InsteadOfGraveyard { what, to }
+                if own == (*what == Filter::This) && look.matches(id, what, pov) =>
+            {
+                Some(*to)
+            }
+            _ => None,
+        };
+        // Its own ability works in every zone (rule 113.6).
+        let own = look
+            .chars(id)
+            .and_then(|c| c.abilities.iter().find_map(|a| to(a, true, Pov::new(o.owner, id))));
+        let others = || {
+            let all = self.cache.iter();
+            all.flat_map(|(src, c)| c.abilities.iter().map(move |a| (a, Pov::new(c.controller, *src))))
+                .find_map(|(a, pov)| to(a, false, pov))
+        };
+        own.or_else(others).unwrap_or(Zone::Graveyard)
+    }
+
+    /// The permanents that untap in the untap step of `p`.
+    fn permanents_to_untap(&mut self, p: PlayerId) -> Vec<ObjectId> {
+        let mut out = vec![];
+        for id in self.controlled_by(p).collect::<Vec<_>>() {
+            let held = std::mem::take(&mut self.objects.get_mut(&id).unwrap().stays_tapped);
+            if self.objects[&id].tapped && !held && !self.cache[&id].restricted(Restriction::DoesntUntap) {
+                out.push(id);
+            }
+        }
+        let look = self.look();
+        for (src, c) in self.cache.iter().filter(|(_, c)| c.controller != p) {
+            for a in &c.abilities {
+                if let Ability::UntapsEachTurn(f) = &**a {
+                    let pov = Pov::new(c.controller, *src);
+                    let more = self
+                        .battlefield
+                        .iter()
+                        .filter(|id| self.objects[id].tapped && look.matches(**id, f, pov));
+                    out.extend(more);
+                }
+            }
+        }
+        let mut seen = BTreeSet::new();
+        out.retain(|id| seen.insert(*id));
+        out
+    }
+
+    pub(crate) fn has_counter(&self, id: ObjectId, kind: &str) -> bool {
+        self.objects
+            .get(&id)
+            .is_some_and(|o| o.counters.get(kind).is_some_and(|n| *n > 0))
     }
 
     /// Puts counters on something as an effect, which others can change (rule 614).
@@ -1781,6 +1879,10 @@ impl Game {
     }
 
     pub(crate) fn untap(&mut self, id: ObjectId) {
+        if self.has_counter(id, counters::STUN) && self.objects[&id].tapped {
+            self.remove_counters(id, counters::STUN, 1);
+            return;
+        }
         if let Some(o) = self
             .objects
             .get_mut(&id)

@@ -491,6 +491,8 @@ pub enum Sel {
     ThatPlayer,
     /// What the previous effect created, moved or chose.
     Last,
+    /// What the latest damage of this spell or ability was dealt to.
+    Damaged,
     /// What was sacrificed, discarded, exiled... to pay the costs.
     Paid,
     /// What the source is attached to.
@@ -718,6 +720,9 @@ pub enum Cost {
 fn graveyard() -> Zone {
     Zone::Graveyard
 }
+fn exile_zone() -> Zone {
+    Zone::Exile
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -744,6 +749,16 @@ pub enum Ability {
     AsTurnedFaceUp(Vec<Effect>),
     /// Matching permanents that would die are exiled instead.
     ExileInsteadOfDying(Filter),
+    /// Matching cards and tokens go to exile, or are shuffled into the library,
+    /// whenever they would be put into a graveyard from anywhere. "this" also
+    /// works while the card is not on the battlefield.
+    InsteadOfGraveyard {
+        what: Filter,
+        #[serde(default = "exile_zone")]
+        to: Zone,
+    },
+    /// Matching permanents also untap during each other player's untap step.
+    UntapsEachTurn(Filter),
     /// Damage from matching sources to matching recipients is multiplied, then
     /// increased (a replacement effect, rule 614).
     ChangeDamage {
@@ -1316,6 +1331,16 @@ pub enum Restriction {
     DoesntUntap,
     CantBeCountered,
     CantBeRegenerated,
+    /// You may choose not to untap it during your untap step.
+    MayStayTapped,
+    /// Its activated abilities can't be activated.
+    CantActivate,
+    /// The same without its mana abilities.
+    CantActivateButMana,
+    /// If it would die, it is exiled instead.
+    ExiledInsteadOfDying,
+    /// If it would leave the battlefield, it is exiled instead.
+    ExiledInsteadOfLeaving,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -1424,11 +1449,16 @@ pub enum Effect {
         /// With its back face up. Only double-faced cards can do that.
         #[serde(default)]
         transformed: bool,
+        /// More counters than it has by itself.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        counters: Vec<(String, Value)>,
     },
     /// Turns double-faced permanents over, or flips a flip card.
     Transform(Sel),
     Tap(Sel),
     Untap(Sel),
+    /// It doesn't untap during its controller's next untap step.
+    StaysTapped(Sel),
     Draw {
         #[serde(default = "sel_you")]
         who: Sel,
@@ -1602,7 +1632,12 @@ pub enum Effect {
         /// Mana can be spent on it as though it were something else.
         #[serde(default, skip_serializing_if = "is_no")]
         any_mana: AnyMana,
+        /// If the spell would be put into a graveyard, it is exiled instead.
+        #[serde(default, skip_serializing_if = "is_false")]
+        exile_after: bool,
     },
+    /// If this spell would be put into a graveyard, it is exiled instead.
+    ExileAfter(Sel),
     /// "When you do, ...": an ability with its own targets that goes on the
     /// stack afterwards (rule 603.12). It remembers `last`.
     WhenYouDo(Body),

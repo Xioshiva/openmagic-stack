@@ -6,7 +6,7 @@ import re
 
 from conditions import condition
 from phrases import HOST, N, Ctx, fail
-from words import Unsupported, all_of, any_of, exact_noun, number
+from words import KIND, Unsupported, all_of, any_of, counter_kind, exact_noun, number
 
 RULES = []
 
@@ -462,12 +462,12 @@ def e_unburied(m):
     return event({"moves": {"what": f, "from": "graveyard"}}, {"it": None})
 
 
-@rule(r"(one or more|an?) (?:(\+1/\+1|-1/-1|[a-z]+) )?counters? (?:is|are) put on (.+)")
+@rule(r"(one or more|an?) (?:" + KIND + r" )?counters? (?:is|are) put on (.+)")
 def e_counters(m):
     f = subject(m[3])
     w = {"what": f}
     if m[2]:
-        w["kind"] = m[2]
+        w["kind"] = counter_kind(m[2], m[0])
     if not m[1].startswith("one"):
         fail("trigger", m[0])  # Once for each counter.
     return event({"gets_counters": w}, about(f, amount=True), one_or_more=True)

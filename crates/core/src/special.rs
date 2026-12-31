@@ -57,6 +57,7 @@ fn cast_later(by: &str, cost: Option<Costs>, at_sorcery_speed: bool) -> Effect {
         at_sorcery_speed,
         only_cast: true,
         any_mana: AnyMana::No,
+        exile_after: false,
     }
 }
 

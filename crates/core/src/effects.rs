@@ -41,6 +41,9 @@ pub struct EffectCtx {
     pub ability: Option<Arc<Ability>>,
     /// Result of the previous effect.
     pub last: Vec<Target>,
+    /// What the latest damage was dealt to.
+    #[serde(default)]
+    pub damaged: Vec<Target>,
     /// Whether the previous effect did anything, for "when you do".
     pub did: bool,
     /// The trigger is about a zone change, so it finds the card in its new
@@ -73,6 +76,7 @@ impl EffectCtx {
             amount: 0,
             ability: None,
             last: vec![],
+            damaged: vec![],
             did: true,
             follow: false,
             made: None,
@@ -117,6 +121,10 @@ pub(crate) enum PickThen {
     /// Legend rule: the others leave together with everything else that
     /// state-based actions take away.
     KeepLegend,
+    /// Untap step: the others of these untap.
+    UntapRest {
+        ids: Vec<ObjectId>,
+    },
     /// Manifest dread: the cards looked at. The pick stays, the rest goes to
     /// the graveyard.
     ManifestDread {
@@ -179,6 +187,7 @@ impl Look<'_> {
             Sel::That => obj(ctx.that),
             Sel::ThatPlayer => ctx.that_player.map(Target::Player).into_iter().collect(),
             Sel::Last => ctx.last.clone(),
+            Sel::Damaged => ctx.damaged.clone(),
             Sel::Paid => ctx.paid.iter().map(|o| Target::Object(*o)).collect(),
             Sel::Host => obj(self.object(ctx.source).and_then(|o| o.attached_to)),
             Sel::Each(f) => self
@@ -417,6 +426,13 @@ impl Game {
         }
     }
 
+    /// Tells the rest of the resolving effects what was dealt damage.
+    pub(crate) fn set_damaged(&mut self, damaged: Vec<Target>) {
+        if let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() {
+            ctx.damaged = damaged;
+        }
+    }
+
     /// Runs these effects next, before the rest of the same list.
     fn insert_effects(&mut self, effects: Vec<Effect>) {
         if let Some(Task::Effects { queue, .. }) = self.agenda.last_mut() {
@@ -501,6 +517,7 @@ impl Game {
                 yours,
                 attacking,
                 transformed,
+                counters,
             } => {
                 let mut ids = self.live(&what, &ctx);
                 if transformed {
@@ -509,7 +526,8 @@ impl Game {
                 }
                 let who = yours.then_some(ctx.controller);
                 let then = if attacking { Then::Attack } else { Then::Nothing };
-                self.put_onto_battlefield(ids, who, tapped, transformed.into(), then);
+                let counters = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
+                self.put_onto_battlefield(ids, who, tapped, counters, transformed.into(), then);
             }
             Effect::Transform(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
@@ -522,6 +540,18 @@ impl Game {
             }
             Effect::Tap(s) => self.on_battlefield(&s, &ctx).into_iter().for_each(|o| self.tap(o)),
             Effect::Untap(s) => self.on_battlefield(&s, &ctx).into_iter().for_each(|o| self.untap(o)),
+            Effect::StaysTapped(s) => {
+                for id in self.on_battlefield(&s, &ctx) {
+                    self.objects.get_mut(&id).unwrap().stays_tapped = true;
+                }
+            }
+            Effect::ExileAfter(s) => {
+                for id in self.look().objects(&s, &ctx) {
+                    if let Some(o) = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Stack) {
+                        o.cast.exile_if_buried = true;
+                    }
+                }
+            }
             Effect::Draw { who, count } => {
                 let n = num(self, &count);
                 for p in self.look().players(&who, &ctx) {
@@ -700,6 +730,7 @@ impl Game {
                 at_sorcery_speed,
                 only_cast,
                 any_mana,
+                exile_after,
             } => {
                 for object in self.live(&what, &ctx) {
                     for player in self.look().players(&who, &ctx) {
@@ -716,6 +747,7 @@ impl Game {
                             any_mana,
                             until: until.clone(),
                             source: ctx.source,
+                            exile_after,
                             since: self.turn,
                         });
                     }
@@ -1112,6 +1144,10 @@ impl Game {
             .filter(|id| self.cache.get(id).is_some_and(|c| !c.has(&Keyword::Indestructible)))
             .collect();
         let ids = self.regenerate(ids);
+        let (shielded, ids): (Vec<_>, Vec<_>) = ids.into_iter().partition(|id| self.has_counter(*id, counters::SHIELD));
+        for id in shielded {
+            self.remove_counters(id, counters::SHIELD, 1);
+        }
         for id in &ids {
             self.events.push(Event::Destroyed { object: *id });
         }
@@ -1396,7 +1432,7 @@ impl Game {
                 match to {
                     Zone::Battlefield => {
                         self.agenda.push(Task::Shuffle(p.player));
-                        self.put_onto_battlefield(picked, Some(p.player), tapped, 0, Then::Nothing);
+                        self.put_onto_battlefield(picked, Some(p.player), tapped, vec![], 0, Then::Nothing);
                         return;
                     }
                     Zone::Library => {
@@ -1410,6 +1446,10 @@ impl Game {
                     _ => self.move_and_remember(picked, |id| Move::new(id, to)),
                 }
                 self.shuffle(p.player);
+            }
+            PickThen::UntapRest { ids } => {
+                let rest = ids.into_iter().filter(|id| !picked.contains(id));
+                rest.for_each(|id| self.untap(id));
             }
             PickThen::KeepLegend => {
                 self.kept.extend(picked);

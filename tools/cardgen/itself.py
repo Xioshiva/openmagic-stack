@@ -9,7 +9,7 @@ import keywords
 import words
 from becomes import described
 from conditions import condition
-from phrases import N, RULE_COUNTERS, count, fail, times, value
+from phrases import KIND, N, count, counter_kind, fail, times, value
 from words import Unsupported, all_of, exact_noun, number
 
 RULES = []
@@ -67,16 +67,11 @@ def i_tapped_if(conv, m, d, c):
     enters(d, {"not": cond} if m[1] and m[1].lower() == "unless" else cond, tapped=True)
 
 
-KIND = r"([+-]\d/[+-]\d|[a-z]+)"
-
-
 @rule(r"(?:if (?P<if1>[^,]+), )?(?:~|it) enters(?: the battlefield)? (?P<tap>tapped )?(?:and )?with (?P<n>an? additional|" + N + r"|x|twice x|a number of|an additional|" + N +
-      r" additional) " + KIND + r" counters? on it(?: (?P<how>for each|equal to) (?P<v>.+?))?(?: (?P<w>if|unless) (?P<if2>.+?))?(?:, where X is (?P<x>.+?))?"
+      r" additional) " + KIND + r" counters? on (?:it|him|her)(?: (?P<how>for each|equal to) (?P<v>.+?))?(?: (?P<w>if|unless) (?P<if2>.+?))?(?:, where X is (?P<x>.+?))?"
       r"(?: and with (?P<kw>[a-z, ]+))?")
 def i_counters(conv, m, d, c):
-    kind = m[4].lower()
-    if kind in RULE_COUNTERS or kind in ("additional",):
-        fail(kind + " counter", m[0])
+    kind = counter_kind(m[4], m[0])
     if m["x"]:
         c.x = value(m["x"], c)
     if m["how"] and m["how"].lower() == "equal to":

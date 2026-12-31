@@ -483,3 +483,25 @@ fn a_card_without_a_mana_cost() {
     t.resolve_all();
     assert!(t.lives("Relic"));
 }
+
+/// Rule 601.2c: many targets are found, or not found, without trying every
+/// order in which they could be chosen.
+#[test]
+fn many_targets_at_once() {
+    let volley = |another: u32| {
+        with(
+            instant("Volley", &[], json!([{"destroy": {"target": 1}}])),
+            json!({"spell": {
+                "targets": [{"what": a_creature(), "min": 20, "max": 20},
+                            {"what": a_creature(), "another": true, "min": another, "max": 1}],
+                "effects": [{"destroy": {"target": 1}}]}}),
+        )
+    };
+    for (bears, another, possible) in [(20, 0, true), (20, 1, false), (21, 1, true), (19, 0, false)] {
+        let t = game(vec![volley(another), creature("Bear", 2, 2)])
+            .field(B, &vec!["Bear"; bears])
+            .hand(A, &["Volley"])
+            .start();
+        assert_eq!(t.castable("Volley"), possible, "{bears} creatures");
+    }
+}

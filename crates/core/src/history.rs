@@ -215,6 +215,10 @@ impl Game {
 
     /// "Activate only if ..." (rule 602.5b).
     pub(crate) fn may_activate(&self, a: &Activated, id: ObjectId, p: PlayerId) -> bool {
+        let stopped = |r| self.cache.get(&id).is_some_and(|c| c.restricted(r));
+        if stopped(Restriction::CantActivate) || stopped(Restriction::CantActivateButMana) && !a.is_mana_ability() {
+            return false;
+        }
         let pov = Pov::new(p, id);
         a.condition
             .as_ref()

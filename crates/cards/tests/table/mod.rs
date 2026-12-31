@@ -268,6 +268,19 @@ impl Table {
         self.resolve();
     }
 
+    /// Activates an ability of a card in my graveyard and resolves it.
+    pub fn activate_in_graveyard(&mut self, name: &str, answers: &[A]) {
+        self.answers.extend(answers.iter().cloned());
+        let options = self.g.decision().unwrap().options.clone();
+        let there = |id: ObjectId| self.g.player(ME).graveyard.contains(&id) && self.g.name(id) == name;
+        let c = options
+            .iter()
+            .find(|c| matches!(c, Choice::Activate { object, .. } if there(*object)))
+            .unwrap_or_else(|| panic!("cannot activate {name} in the graveyard"));
+        self.g.submit(c).unwrap();
+        self.resolve();
+    }
+
     /// Attacks player 2 with these creatures and resolves attack triggers.
     pub fn attack(&mut self, names: &[&str]) {
         self.attack_with(names, &[]);

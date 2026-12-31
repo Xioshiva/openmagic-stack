@@ -211,6 +211,13 @@ pub mod counters {
     /// On players. Energy, experience and others need no name here.
     pub const POISON: &str = "poison";
     pub const RAD: &str = "rad";
+    /// It loses one of these instead of untapping (rule 122.1d).
+    pub const STUN: &str = "stun";
+    /// It loses one of these instead of being destroyed by an effect or dealt
+    /// damage (rule 122.1c).
+    pub const SHIELD: &str = "shield";
+    /// It is exiled instead of going to the graveyard (rule 122.1h).
+    pub const FINALITY: &str = "finality";
 }
 
 impl fmt::Display for PlayerId {

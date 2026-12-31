@@ -82,6 +82,19 @@ ENCHANTED = {"has_attached": {"subtype": "Aura"}}
 MODIFIED = {"any_of": ["has_counters", EQUIPPED, {"has_attached": {"all": [{"subtype": "Aura"}, {"controller": "you"}]}}]}
 
 
+# The only kinds of counters with two words.
+KIND = r"([+-]\d/[+-]\d|first strike|double strike|[a-z]+)"
+# Counters that come with rules which the engine does not have, and words that are not a kind.
+NOT_COUNTERS = set("decayed hone defense rad poison energy experience ticket defender flash prowess shroud wither infect additional of or the one".split())
+
+
+def counter_kind(t, whole):
+    t = t.lower()
+    if t in NOT_COUNTERS:
+        raise Unsupported(f"{t} counter: {whole}")
+    return t.replace(" ", "_")
+
+
 def this_turn(trigger):
     return {"this_turn": trigger}
 
@@ -168,12 +181,12 @@ SUFFIXES = [
     (r"with (lesser|greater) (power|mana value)", relative),
     (r"with (the greatest|the highest) (power|toughness|mana value) among ([^.]+)", greatest),
     (r"with (power|mana value) (x|\d+)", lambda m, c: {"all": [compare(STAT[m[1]], w, num(m[2])) for w in ("or less", "or greater")]}),
-    (r"with an? (\+1/\+1|-1/-1|[a-z]+) counter on (?:it|them)", lambda m, c: {"has_counter": m[1]}),
-    (r"with (\+1/\+1|-1/-1|[a-z]+) counters? on (?:it|them)", lambda m, c: {"has_counter": m[1]}),
+    (r"with an? " + KIND + r" counter on (?:it|them)", lambda m, c: {"has_counter": counter_kind(m[1], m[0])}),
+    (r"with " + KIND + r" counters? on (?:it|them)", lambda m, c: {"has_counter": counter_kind(m[1], m[0])}),
     (r"with (?:a counter|counters|one or more counters) on (?:it|them)", lambda m, c: "has_counters"),
     (r"with no counters on (?:it|them)", lambda m, c: {"not": "has_counters"}),
-    (r"with(?:out| no) an? (\+1/\+1|-1/-1|[a-z]+) counter on (?:it|them)", lambda m, c: {"not": {"has_counter": m[1]}}),
-    (r"with no (\+1/\+1|-1/-1|[a-z]+) counters? on (?:it|them)", lambda m, c: {"not": {"has_counter": m[1]}}),
+    (r"with(?:out| no) an? " + KIND + r" counter on (?:it|them)", lambda m, c: {"not": {"has_counter": counter_kind(m[1], m[0])}}),
+    (r"with no " + KIND + r" counters? on (?:it|them)", lambda m, c: {"not": {"has_counter": counter_kind(m[1], m[0])}}),
     (r"with (%s) (?:or|and/or) (%s)" % (KW, KW), lambda m, c: any_of([{"keyword": KEYWORDS[w]} for w in m.groups()])),
     (r"with (%s)" % KW, lambda m, c: {"keyword": KEYWORDS[m[1]]}),
     (r"without (%s)" % KW, lambda m, c: {"not": {"keyword": KEYWORDS[m[1]]}}),
