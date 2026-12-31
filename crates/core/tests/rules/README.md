@@ -123,6 +123,11 @@ Some files mix two or more rules on purpose:
 - `odd_costs_more.rs`: beholding, processing, unattaching and other rare costs with commanders, copies, stun counters and
   face-down creatures, and spells that ask when they were cast
 - `outside_more.rs`: cards from outside the game with several faces, copied wishes, replaced draws and exile
+- `tolls_more.rs`: costs to attack and to block with creatures that must, several tolls and creatures that pay for themselves
+- `attractions_more.rs`: Attractions with thieves, blinking, phasing, dice and players who leave
+- `x_targets.rs`: X that the targets need with other costs, helpers, free spells and copies
+- `staples_more.rs`: extra turns, excess damage, milling, proliferating and copying more with older rules
+- `worked_out.rs`: when a number is worked out and from where, and choices that are impossible
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in
