@@ -122,11 +122,13 @@
 {"id":"Dinosaur Soldier 2/2 W","colors":["W"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Dinosaur","Soldier"],"name":"Dinosaur Soldier","token":true,"text":"No abilities."}
 {"id":"Djinn 5/5 C artifact creature flying","colors":[],"power":5,"toughness":5,"types":["artifact","creature"],"subtypes":["Djinn"],"keywords":["flying"],"name":"Djinn","token":true,"text":"Flying."}
 {"id":"Djinn Monk 2/2 U flying","colors":["U"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Djinn","Monk"],"keywords":["flying"],"name":"Djinn Monk","token":true,"text":"Flying."}
+{"id":"Dog 1/1 G","colors":["G"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Dog"],"name":"Dog","token":true,"text":"No abilities."}
 {"id":"Dog 1/1 W","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Dog"],"name":"Dog","token":true,"text":"No abilities."}
 {"id":"Doombot 3/3 C artifact creature Robot Villain","colors":[],"power":3,"toughness":3,"types":["artifact","creature"],"subtypes":["Robot","Villain"],"name":"Doombot","token":true,"text":"No abilities."}
 {"id":"Dragon 1/1 RG flying devour-{'number': 2, 'filter': {'type': 'creature'}}","colors":["R","G"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Dragon"],"keywords":["flying",{"devour":{"number":2,"filter":{"type":"creature"}}}],"name":"Dragon","token":true,"text":"Flying, devour 2 of creature."}
 {"id":"Dragon 2/2 R flying #1","colors":["R"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Dragon"],"keywords":["flying"],"abilities":[{"activated":{"cost":[{"mana":"{R}"}],"do":{"effects":[{"modify":{"what":"this","gives":[{"add_pt":[1,0]}]}}]}}}],"name":"Dragon","token":true,"text":"Flying. {R}: this gets +1/+0 this turn."}
 {"id":"Dragon 4/4 R flying","colors":["R"],"power":4,"toughness":4,"types":["creature"],"subtypes":["Dragon"],"keywords":["flying"],"name":"Dragon","token":true,"text":"Flying."}
+{"id":"Dragon 4/4 R flying firebending-4","colors":["R"],"power":4,"toughness":4,"types":["creature"],"subtypes":["Dragon"],"keywords":["flying",{"firebending":4}],"name":"Dragon","token":true,"text":"Flying, firebending 4."}
 {"id":"Dragon 5/5 R flying","colors":["R"],"power":5,"toughness":5,"types":["creature"],"subtypes":["Dragon"],"keywords":["flying"],"name":"Dragon","token":true,"text":"Flying."}
 {"id":"Dragon 6/6 BR flying menace #1","colors":["B","R"],"power":6,"toughness":6,"types":["creature"],"subtypes":["Dragon"],"keywords":["flying","menace"],"abilities":[{"triggered":{"when":{"deals_damage":{"source":"this","to":"player","combat_only":true}},"do":{"effects":[{"modify":{"what":{"target":0},"gives":["gain_control"],"until":"forever"}}],"targets":[{"what":{"permanent":{"all":[{"type":"artifact"},{"controlled_by":"that_player"}]}}}]}}}],"name":"Dragon","token":true,"text":"Flying, menace. When this deals combat damage to a player: target artifact that player controls is controlled by you."}
 {"id":"Dragon 6/6 R flying","colors":["R"],"power":6,"toughness":6,"types":["creature"],"subtypes":["Dragon"],"keywords":["flying"],"name":"Dragon","token":true,"text":"Flying."}
@@ -258,6 +260,7 @@
 {"id":"Homunculus 0/1 U artifact creature","colors":["U"],"power":0,"toughness":1,"types":["artifact","creature"],"subtypes":["Homunculus"],"name":"Homunculus","token":true,"text":"No abilities."}
 {"id":"Homunculus 2/2 U","colors":["U"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Homunculus"],"name":"Homunculus","token":true,"text":"No abilities."}
 {"id":"Horror 0/0 B","colors":["B"],"power":0,"toughness":0,"types":["creature"],"subtypes":["Horror"],"name":"Horror","token":true,"text":"No abilities."}
+{"id":"Horror 1/1 UB flying","colors":["U","B"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Horror"],"keywords":["flying"],"name":"Horror","token":true,"text":"Flying."}
 {"id":"Horror 2/2 B","colors":["B"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Horror"],"name":"Horror","token":true,"text":"No abilities."}
 {"id":"Horror 2/2 B enchantment creature","colors":["B"],"power":2,"toughness":2,"types":["enchantment","creature"],"subtypes":["Horror"],"name":"Horror","token":true,"text":"No abilities."}
 {"id":"Horror 4/4 B","colors":["B"],"power":4,"toughness":4,"types":["creature"],"subtypes":["Horror"],"name":"Horror","token":true,"text":"No abilities."}
@@ -494,6 +497,7 @@
 {"id":"Soldier 1/1 W enchantment creature","colors":["W"],"power":1,"toughness":1,"types":["enchantment","creature"],"subtypes":["Soldier"],"name":"Soldier","token":true,"text":"No abilities."}
 {"id":"Soldier 1/1 W lifelink","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Soldier"],"keywords":["lifelink"],"name":"Soldier","token":true,"text":"Lifelink."}
 {"id":"Soldier 2/2 R","colors":["R"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Soldier"],"name":"Soldier","token":true,"text":"No abilities."}
+{"id":"Soldier 2/2 R firebending-1","colors":["R"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Soldier"],"keywords":[{"firebending":1}],"name":"Soldier","token":true,"text":"Firebending 1."}
 {"id":"Soldier 2/2 W","colors":["W"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Soldier"],"name":"Soldier","token":true,"text":"No abilities."}
 {"id":"Soldier 2/2 W vigilance","colors":["W"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Soldier"],"keywords":["vigilance"],"name":"Soldier","token":true,"text":"Vigilance."}
 {"id":"Soldier Ally 1/1 W","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Soldier","Ally"],"name":"Soldier Ally","token":true,"text":"No abilities."}

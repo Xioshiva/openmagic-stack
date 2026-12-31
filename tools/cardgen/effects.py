@@ -1185,7 +1185,7 @@ def asked(t, c):
 def unless(t, c, p):
     """ "Sacrifice this unless you pay {2}." """
     t = re.sub(r"^then,? ", "", t, flags=re.I)
-    m = re.fullmatch(r"(.+) unless " + ASKED + r" (pays?|sacrifices?|discards?|exiles?|returns?|taps?|removes?|puts?|mills?|reveals?) (.+)", t, re.I)
+    m = re.fullmatch(r"(.+) unless " + ASKED + r" (pays?|sacrifices?|discards?|exiles?|returns?|taps?|removes?|puts?|mills?|reveals?|waterbends?) (.+)", t, re.I)
     if not m or '"' in m[0] or re.match(r"for each |at the beginning of ", t, re.I):
         return None  # What is paid later is asked later.
     spell = re.fullmatch(r"counter (.+)", m[1], re.I)
@@ -1332,6 +1332,8 @@ def after_choice(t, c, p, before):
         return None
     if not before or not isinstance(before[-1], dict):
         fail("if you do", t)
+    if "look_at" in before[-1] and c.glance == len(before) - 1:
+        before[-1] = {"may": {"do": [before[-1]]}}
     name, e = next(iter(before[-1].items()))
     no = "n't" in m[3] or "not" in m[3]
     yours = "who" not in e if name in ("pay", "may") else True
@@ -1397,6 +1399,8 @@ def after_choice(t, c, p, before):
             did.append(reflexive(m[4], c, p))
             return []
         try:
+            if did in ([{"sacrifice_objects": "this"}], [{"sacrifice_objects": "giver"}]) and c.offer and not c.targets and "who" not in e:
+                fail("if you do", t)  # As a cost, it is not even asked when it is gone.
             did.extend(checked(did, sentence(m[4], c, p, [])))
         except Unsupported:
             # What you may do is a cost here: it has to be done completely.
@@ -1742,8 +1746,21 @@ def checked(did, then):
         return [{"if": {"is": {"at_least": [{"count_sel": "moved"}, 1]}, "then": then}}]
     if name == "pick" and not e[name].get("who") or name in ("put_onto_battlefield", "discard_cards", "exchange_control", "give_control"):
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": then}}]
-    if name in ("draw", "mill", "create_token", "create_copy", "gain_life", "lose_life", "scry", "surveil", "modify", "put_counters", "damage"):
+    if name in ("draw", "mill", "create_token", "create_copy", "gain_life", "lose_life", "scry", "surveil", "modify", "put_counters", "damage", "look_at", "reveal"):
         return then
+    if name in ("sacrifice_objects", "put_into_graveyard", "put_on_library", "tap", "untap", "attach", "transform"):
+        return [{"if": {"is": "done", "then": then}}]
+    if name == "remove_counters" and not e[name].get("up_to"):
+        return [{"if": {"is": {"at_least": ["counters_removed", e[name].get("count", 1)]}, "then": then}}]
+    if name == "if" and not e[name].get("else"):
+        # "Then if you have three or more, you may discard a card. If you do, ..."
+        inside = e[name]["then"]
+        inside += checked(inside[-1:], then)
+        return []
+    if name == "may" and "who" not in e[name] and not e[name].get("otherwise"):
+        inside = e[name]["do"]
+        inside += checked(inside[-1:], then)
+        return []
     fail("if you do", str(did))
 
 

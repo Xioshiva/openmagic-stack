@@ -2,6 +2,8 @@
 the description also shows what the converter really understood."""
 import re
 
+import words
+
 COLOR = {"W": "white", "U": "blue", "B": "black", "R": "red", "G": "green"}
 
 
@@ -39,6 +41,10 @@ def keyword(k):
         return v["subtype"] + "walk" if set(v) == {"subtype"} else f"{noun(v)}walk"
     if name == "devour":
         return f"devour {v['number']} of {noun(v['filter'])}"
+    if name == "splice":
+        return f"splice onto {spells(v['filter'], '')} for {cost(v['cost'])}"
+    if any(e["name"] == name and e.get("takes") == ["number"] for e in words.NAMED.values()) and not isinstance(v, int):
+        return f"{say(name)} X, where X is {PLAIN.val(v)}"
     if isinstance(v, dict) and set(v) == {"number", "cost"}:
         return f"{say(name)} {v['number']} for {cost(v['cost'])}"
     return f"{say(name)} {v if isinstance(v, int) else cost(v)}"
@@ -358,7 +364,7 @@ class Say:
 
     def cond(self, c):
         if isinstance(c, str):
-            return {"kicked": "it was kicked", "your_turn": "it is your turn", "was_cast": "it was cast"}[c]
+            return {"kicked": "it was kicked", "your_turn": "it is your turn", "was_cast": "it was cast", "done": "that happened"}[c]
         k, v = only(c)
         if k == "at_least" and v in ([{"count_sel": "last"}, 1], [{"count_sel": "picked"}, 1], [{"count_sel": "moved"}, 1]):
             return "that happened"
@@ -994,6 +1000,8 @@ def part(c):
     n = PLAIN.val(v.get("count", 1)) if isinstance(v, dict) else ""
     if k == "mana":
         return v
+    if k == "waterbend":
+        return f"waterbend {v}"
     if k == "its_mana":
         less = f" less {v['less']}" if v.get("less") else ""
         return "as much generic mana as its mana value" + less if v.get("as_generic") else "its mana cost" + less

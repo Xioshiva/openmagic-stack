@@ -25,6 +25,7 @@ mod merging;
 mod permissions;
 mod permissions_more;
 mod phasing;
+mod rare;
 mod real;
 mod results;
 mod rooms;

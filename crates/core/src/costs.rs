@@ -3,7 +3,6 @@
 use crate::card::*;
 use crate::chars::{Characteristics, Look};
 use crate::effects::EffectCtx;
-use crate::event::Event;
 use crate::game::*;
 use crate::mana::ManaCost;
 use crate::payment::{simple_mana, Bill, Reserved};
@@ -427,7 +426,7 @@ impl Game {
         order.sort_by_key(|(_, c)| match c {
             Cost::Tap | Cost::Untap | Cost::TapOthers { .. } => 0,
             Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => 1,
-            Cost::Named(_) | Cost::NonzeroX | Cost::LessForIt(_) | Cost::ItsMana { .. } => 3,
+            Cost::Named(_) | Cost::Waterbend(_) | Cost::NonzeroX | Cost::LessForIt(_) | Cost::ItsMana { .. } => 3,
             _ => 2,
         });
         for (i, cost) in order {
@@ -529,12 +528,8 @@ impl Game {
                     }
                 }
                 Cost::ExertThis => self.exert(source, p),
-                Cost::Named(word) => self.emit(Event::PlayerDid {
-                    player: p,
-                    word: word.clone(),
-                    object: None,
-                    amount: 0,
-                }),
+                Cost::Named(word) => self.player_did(p, word, 0),
+                Cost::Waterbend(_) => self.player_did(p, "waterbends", 0),
                 Cost::Loyalty(n) => {
                     if *n > 0 {
                         let n = self.counters_to_add(source, counters::LOYALTY, *n as u32, p, true);

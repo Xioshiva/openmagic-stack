@@ -267,7 +267,7 @@ def e_thing(m):
     return event({"does": {"what": f, "word": THING[m[2]]}}, triggers.about(f))
 
 
-DEED = {"discover": "discovers", "amass": "amasses", "blight": "blights", "earthbend": "earthbends", "airbend": "airbends",
+DEED = {"discover": "discovers", "amass": "amasses", "blight": "blights", "earthbend": "earthbends", "airbend": "airbends", "waterbend": "waterbends", "firebend": "firebends",
         "manifest dread": "manifests dread", "forage": "forages", "collect evidence": "collects evidence", "win a clash": "wins a clash", "clash": "clashes"}
 
 

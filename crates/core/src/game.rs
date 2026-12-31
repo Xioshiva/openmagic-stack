@@ -102,6 +102,9 @@ pub struct Player {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outside: Vec<ObjectId>,
     pub lands_played: u32,
+    /// Mana that they spent on spells this turn.
+    #[serde(default)]
+    pub(crate) expended: u32,
     pub mulligans: u32,
     pub lost: bool,
     pub(crate) drew_from_empty: bool,
@@ -780,6 +783,7 @@ impl Game {
                 command: vec![],
                 outside,
                 lands_played: 0,
+                expended: 0,
                 draws: Draws::default(),
                 mulligans: 0,
                 lost: false,
@@ -1335,6 +1339,7 @@ impl Game {
         self.players[p.0 as usize].turns += 1;
         for pl in &mut self.players {
             pl.lands_played = 0;
+            pl.expended = 0;
             pl.draws = Draws::default();
         }
         let cache = self.cache.clone();

@@ -875,6 +875,7 @@ impl<'a> Eval<'a> {
         match c {
             Condition::AtLeast(a, b) => self.number(a) >= self.number(b),
             Condition::Kicked => self.cast.kicked(),
+            Condition::Done => true,
             Condition::Paid(name) => self.cast.times_paid(name) > 0,
             Condition::CastAs(name) => self.cast.way == *name,
             Condition::WasCast => self.cast.from.is_some(),
@@ -1325,6 +1326,7 @@ impl<'a> Eval<'a> {
                 };
                 self.damage(b, a.now.pow().max(0)) + self.damage(a, b.now.pow().max(0))
             }
+            Effect::Encode { .. } => 1.0,
             Effect::Attach { what, to } => {
                 let (what, to) = (self.cards(what), self.cards(to));
                 let (Some(a), Some(host)) = (what.first(), to.first()) else {
@@ -1521,7 +1523,7 @@ impl<'a> Eval<'a> {
         let count = |v: &Value| self.number(v).max(0) as f32;
         let one = |c: &Cost| match c {
             Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } | Cost::RevealThis => 0.0,
-            Cost::Named(_) | Cost::NonzeroX | Cost::LessForIt(_) | Cost::ItsMana { .. } => 0.0,
+            Cost::Named(_) | Cost::Waterbend(_) | Cost::NonzeroX | Cost::LessForIt(_) | Cost::ItsMana { .. } => 0.0,
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => match self.source {
                 Some(c) if c.zone == Zone::Battlefield => -self.permanent(c),
                 _ => 0.0,

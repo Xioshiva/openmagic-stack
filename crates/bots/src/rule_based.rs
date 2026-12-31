@@ -791,6 +791,8 @@ impl Agent for RuleBot {
             }
             // From a hand it costs no more than before.
             DecisionKind::CommandZone { to, .. } => first(if *to == Zone::Hand { Choice::No } else { Choice::Yes }),
+            // It was worth a card before, and does not cost the card.
+            DecisionKind::Splice { .. } => 0,
             DecisionKind::MayCast { free, .. } => {
                 let mana = if *free { 0 } else { available_mana(view) };
                 let plans = (0..options.len()).filter_map(|i| self.candidate(&e, i, &options[i], mana));

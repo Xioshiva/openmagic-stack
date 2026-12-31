@@ -61,6 +61,7 @@ class Ctx:
         self.shuffles = False  # a search was read, but not the shuffling after it
         self.prior = None     # the effects so far, where the last sentence began, and what everything meant before it
         self.made = None      # the latest "create ...": "two of those tokens"
+        self.glance = None    # where the effect of "you may look at" stands
         self.offer = None     # the text of the last "you may ..."
         self.offered = None   # and what everything meant before it
         self.rolled = None    # "coins", "dice" or "one" (die): what was flipped or rolled

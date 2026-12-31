@@ -158,7 +158,7 @@ def one(t, c):
     raise Unsupported("cost: " + t)
 
 
-VERB = r"(?=\{|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|mill|blight|exert|collect|forage)"
+VERB = r"(?=\{|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|mill|blight|exert|collect|forage|waterbend)"
 
 
 def parse(t, c=None):

@@ -295,6 +295,7 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::During(_)
         | Condition::Time(_)
         | Condition::Kicked
+        | Condition::Done
         | Condition::Paid(_)
         | Condition::CastAs(_)
         | Condition::WasCast

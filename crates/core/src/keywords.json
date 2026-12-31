@@ -179,6 +179,22 @@
     "text": "A legendary Background can be a second commander besides this."
   },
   {
+    "name": "cipher",
+    "text": "As this resolves, you may exile it encoded on a creature you control. Whenever that creature deals combat damage to a player, its controller may cast a copy of the card for free.",
+    "is": {
+      "abilities": [
+        {"as_resolves": [{"if": {"is": {"not": {"matches": ["this", "token"]}}, "then": [
+          {"pick": {"from": {"each": {"all": [{"type": "creature"}, {"controller": "you"}]}}, "up_to": true}},
+          {"if": {"is": {"at_least": [{"count_sel": "picked"}, 1]}, "then": [{"exile": "this"}, {"encode": {"what": "last", "on": "picked"}}]}}
+        ]}}]},
+        {"in": {"zone": "exile", "ability": {"static": {"affects": "host", "gives": [{"add_ability": {"triggered": {
+          "when": {"deals_damage": {"source": "this", "to": "player", "combat_only": true}},
+          "do": {"effects": [{"copy_cards": {"what": "giver"}}, {"cast": {"what": "last"}}]}
+        }}}]}}}}
+      ]
+    }
+  },
+  {
     "name": "commander_ninjutsu",
     "takes": ["cost"],
     "text": "Like ninjutsu, also from the command zone.",
@@ -466,6 +482,19 @@
     "is": {
       "abilities": [
         {"static": {"affects": "this", "gives": [{"blocked_only_by": {"any_of": [{"type": "artifact"}, {"color": "B"}]}}]}}
+      ]
+    }
+  },
+  {
+    "name": "firebending",
+    "takes": ["number"],
+    "text": "Whenever this attacks, add so much {R}, which stays until end of combat.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [
+          {"add_mana": {"mana": ["{R}"], "times": "$number", "rule": {"in_combat": true}}},
+          {"does": {"who": "you", "word": "firebends"}}
+        ]}}}
       ]
     }
   },
@@ -1052,6 +1081,12 @@
     }
   },
   {
+    "name": "splice",
+    "takes": ["cost", "filter"],
+    "text": "As you cast a matching spell, you may show this card in your hand and pay its splice cost as well. The spell then also does what this card says.",
+    "is": {}
+  },
+  {
     "name": "split_second",
     "text": "As long as this is on the stack, nobody can cast spells or activate abilities, except for mana."
   },
@@ -1172,6 +1207,10 @@
         {"as_enters": [{"choose": {"what": {"player": "each_opponent"}}}, {"may": {"who": "chosen_player", "do": [{"enter": {"counters": [["+1/+1", "$number"]]}}, {"modify": {"what": "this", "gives": [{"mark": "tribute"}], "until": "forever"}}]}}]}
       ]
     }
+  },
+  {
+    "name": "umbra_armor",
+    "text": "If the enchanted permanent would be destroyed, all damage is removed from it and this Aura is destroyed instead."
   },
   {
     "name": "undaunted",

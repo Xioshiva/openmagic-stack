@@ -26,6 +26,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"changeling"` | This has every creature type, in every zone. |
 | `"character_select"` | Two cards with this can be the commanders of one deck. |
 | `"choose_a_background"` | A legendary Background can be a second commander besides this. |
+| `"cipher"` | As this resolves, you may exile it encoded on a creature you control. Whenever that creature deals combat damage to a player, its controller may cast a copy of the card for free. |
 | `{"commander_ninjutsu": COST}` | Like ninjutsu, also from the command zone. |
 | `"conspire"` | As you cast this spell, you may tap two untapped creatures of yours that share a colour with it. If you do, copy the spell when you cast it. |
 | `{"cumulative_upkeep": COST}` | At your upkeep, put an age counter on this. Then sacrifice it unless you pay this cost for each age counter on it. |
@@ -55,6 +56,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"fading": N}` | This enters with so many fade counters. At your upkeep, remove one. If you can't, sacrifice it. |
 | `"father_and_son"` | Two cards with this can be the commanders of one deck. |
 | `"fear"` | Only artifact creatures and black creatures can block this. |
+| `{"firebending": N}` | Whenever this attacks, add so much {R}, which stays until end of combat. |
 | `"flanking"` | Whenever a creature without flanking blocks this, that creature gets -1/-1 until end of turn. |
 | `{"flashback": COST}` | You may cast this card from your graveyard for its flashback cost. Then exile it. |
 | `{"foretell": COST}` | During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost. |
@@ -113,6 +115,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"sneak": COST}` | During your declare blockers step, you may cast this for its sneak cost if you also return an unblocked attacker to its owner's hand. A permanent enters tapped and attacking. |
 | `{"soulshift": N}` | When this dies, you may return a Spirit card with this mana value or less from your graveyard to your hand. |
 | `{"spectacle": COST}` | You may cast this for its spectacle cost if an opponent lost life this turn. |
+| `{"splice": {"cost": COST, "filter": FILTER}}` | As you cast a matching spell, you may show this card in your hand and pay its splice cost as well. The spell then also does what this card says. |
 | `"split_second"` | As long as this is on the stack, nobody can cast spells or activate abilities, except for mana. |
 | `{"squad": COST}` | You may pay this any number of times on top of the other costs. For each time, a token copy comes along when the creature enters. |
 | `"station"` | Tap another untapped creature of yours: put as many charge counters on this as it has power. Only as a sorcery. |
@@ -125,6 +128,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"transfigure": COST}` | Sacrifice this: search your library for a creature card with the same mana value and put it onto the battlefield. Only as a sorcery. |
 | `{"transmute": COST}` | Discard this card: search your library for a card with the same mana value and put it into your hand. Only as a sorcery. |
 | `{"tribute": N}` | As this enters, an opponent of your choice may put this many +1/+1 counters on it. |
+| `"umbra_armor"` | If the enchanted permanent would be destroyed, all damage is removed from it and this Aura is destroyed instead. |
 | `"undaunted"` | This spell costs {1} less for each opponent. |
 | `"undying"` | When this dies without a +1/+1 counter, it comes back with one. |
 | `{"unearth": COST}` | Put this card from your graveyard onto the battlefield. It has haste, and it is exiled at the next end step or if it would leave. Only as a sorcery. |

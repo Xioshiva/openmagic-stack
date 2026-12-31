@@ -765,6 +765,7 @@ impl std::fmt::Display for Cost {
             Cost::AddCounters { kind, count, .. } => write!(f, "put {} {kind} on a permanent", n(count)),
             Cost::ExertThis => write!(f, "exert it"),
             Cost::Named(word) => write!(f, "{word}"),
+            Cost::Waterbend(m) => write!(f, "waterbend {m}"),
             Cost::NonzeroX => write!(f, "X is not 0"),
             Cost::LessForIt(Value::ManaValueOf(_)) => write!(f, "its mana value less to pay"),
             Cost::LessForIt(Value::PowerOf(_)) => write!(f, "its power less to pay"),
