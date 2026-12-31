@@ -196,6 +196,16 @@ impl Game {
     }
 }
 
+/// What happens to each target.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum Change {
+    No,
+    /// The player may choose another one.
+    May,
+    /// They have to if there is another one, of these if there is a list.
+    Must(Option<Vec<Target>>),
+}
+
 /// Goes through the targets of something on the stack.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Retarget {
@@ -205,22 +215,21 @@ pub(crate) struct Retarget {
     part: usize,
     slot: usize,
     n: usize,
-    /// Whether the player may change the targets.
-    choose: bool,
+    change: Change,
     /// What became a target of it.
     told: Vec<Target>,
     is_copy: bool,
 }
 
 impl Retarget {
-    pub fn new(item: ObjectId, player: PlayerId, choose: bool, is_copy: bool) -> Self {
+    pub fn new(item: ObjectId, player: PlayerId, change: Change, is_copy: bool) -> Self {
         Retarget {
             item,
             player,
             part: 0,
             slot: 0,
             n: 0,
-            choose,
+            change,
             told: vec![],
             is_copy,
         }
@@ -230,21 +239,33 @@ impl Retarget {
 impl Game {
     /// Puts a copy on top of the stack. It has the same choices as the original
     /// and is controlled by `player`. It is not cast. The original may have
-    /// left the stack already (rule 608.2h).
-    pub(crate) fn copy_on_stack(&mut self, of: ObjectId, player: PlayerId) -> Option<ObjectId> {
+    /// left the stack already (rule 608.2h). Of a permanent spell it becomes a
+    /// token once it resolves (rule 608.3f).
+    pub(crate) fn copy_on_stack(
+        &mut self,
+        of: ObjectId,
+        player: PlayerId,
+        except: &[Modification],
+    ) -> Option<ObjectId> {
         let mut copy = self.stack.iter().chain(&self.past).find(|i| i.id == of)?.clone();
         let id = if copy.is_spell() {
             let old = self.look().object(of)?.clone();
+            let copies = match except {
+                [] => old.copies,
+                _ => self.copy_of(of, except.to_vec(), true),
+            };
             let id = self.new_object(old.card.on_side(old.side), player, Zone::Stack);
             let o = self.objects.get_mut(&id).unwrap();
             o.token = true;
-            o.copies = old.copies;
+            o.copies = copies;
             o.face_down = old.face_down;
             // No mana was spent on a copy (rule 707.10).
             let unpaid = |c: &mut CastInfo| {
                 (c.spent, c.snow_spent, c.treasure_spent, c.creature_spent) = Default::default();
                 c.gained.clear();
-                // It was not cast, so nothing was true "as you cast this spell".
+                // It was not cast: from nowhere, and nothing was true "as you cast
+                // this spell".
+                c.from = None;
                 c.as_cast.clear();
             };
             o.cast = old.cast;
@@ -267,6 +288,17 @@ impl Game {
         Some(id)
     }
 
+    /// Everything that it targets is `t` now.
+    pub(crate) fn aim_all_at(&mut self, item: ObjectId, t: Target) {
+        let Some(i) = self.stack.iter_mut().find(|i| i.id == item) else {
+            return;
+        };
+        for part in &mut i.parts {
+            part.targets.iter_mut().flatten().for_each(|x| *x = t);
+            part.divided.iter_mut().flatten().for_each(|x| x.0 = t);
+        }
+    }
+
     pub(crate) fn new_targets(&mut self, mut t: Retarget, mut answer: Option<Choice>) {
         while let Some(at) = self.stack.iter().position(|i| i.id == t.item) {
             let item = &self.stack[at];
@@ -281,23 +313,30 @@ impl Game {
             };
             let new = match answer.take() {
                 Some(Choice::Target(new)) => new,
-                _ if !t.choose => old,
+                _ if t.change == Change::No => old,
                 _ => {
                     // As if it had not been chosen yet.
                     let mut chosen = part.targets.clone();
                     chosen[t.slot].remove(t.n);
                     let look = self.look();
                     let all = TargetSet::new(look, &item.ctx, &part.specs);
-                    let mut options = vec![Choice::Target(old)];
-                    let new = all.legal(t.slot, &chosen).into_owned().into_iter();
-                    let new = new.filter(|x| *x != old && all.goes(t.slot, *x, &chosen));
-                    options.extend(new.map(Choice::Target));
+                    let mut new = all.legal(t.slot, &chosen).into_owned();
+                    new.retain(|x| *x != old && all.goes(t.slot, *x, &chosen));
+                    if let Change::Must(Some(only)) = &t.change {
+                        new.retain(|x| only.contains(x));
+                    }
+                    let keep = t.change == Change::May || new.is_empty();
+                    let mut options = Vec::from_iter(keep.then_some(Choice::Target(old)));
+                    options.extend(new.into_iter().map(Choice::Target));
                     if options.len() > 1 {
                         let kind = DecisionKind::NewTarget { item: t.item, old };
                         self.ask(t.player, kind, options, Task::NewTargets(t));
                         return;
                     }
-                    old
+                    match options[..] {
+                        [Choice::Target(only)] => only,
+                        _ => old,
+                    }
                 }
             };
             if (new != old || t.is_copy) && !t.told.contains(&new) {

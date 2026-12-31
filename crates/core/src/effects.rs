@@ -5,7 +5,7 @@ use crate::card::*;
 use crate::cast::{CastInfo, Offer};
 use crate::chars::*;
 use crate::chosen::Chosen;
-use crate::copies::{Copied, Retarget};
+use crate::copies::{Change, Copied, Retarget};
 use crate::damage::DamageSpec;
 use crate::decision::*;
 use crate::drawing::Applied;
@@ -236,6 +236,8 @@ pub(crate) enum PickThen {
     EnterAsCopy {
         object: ObjectId,
         except: Vec<Modification>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        with: Vec<EntersWith>,
     },
 }
 
@@ -337,6 +339,7 @@ impl Look<'_> {
                         };
                         o.zone == *zone
                             && (*zone != Zone::Outside || g.may_come_in(o))
+                            && !o.copy_of_a_card()
                             && whose.is_some_and(|p| players.contains(&p))
                             && self.matches(o.id, filter, ctx.pov())
                     })
@@ -398,6 +401,13 @@ impl Look<'_> {
                 let of = self.objects(s, ctx);
                 let of = all.filter(|a| of.contains(&a.id));
                 of.map(|a| Target::Player(a.defending)).collect()
+            }
+            Sel::TargetsOf(s) => {
+                let items = self.objects(s, ctx).into_iter().filter_map(|id| self.on_stack(id));
+                let mut all: Vec<Target> = items.flat_map(StackItem::targets).collect();
+                all.sort();
+                all.dedup();
+                all
             }
             Sel::ChosenPlayer => self.chosen_players(ctx.pov()).into_iter().map(Target::Player).collect(),
             Sel::OwnerOf(s) => self
@@ -1104,27 +1114,64 @@ impl Game {
                 let orders = self.token_order(&e, &ctx);
                 self.create_tokens(orders.unwrap_or_default());
             }
+            Effect::CopyCards { what, count } => {
+                let ids = self.live(&what, &ctx);
+                let n = num(self, &count);
+                let made = self.copy_cards(&ids, n, ctx.controller);
+                self.set_last(made.into_iter().map(Target::Object).collect());
+            }
+            Effect::Prepare(s) => self.live(&s, &ctx).into_iter().for_each(|id| self.prepare(id)),
+            Effect::Unprepare(s) => self.live(&s, &ctx).into_iter().for_each(|id| self.unprepare(id)),
             Effect::CopySpell {
                 who,
                 what,
                 count,
                 new_targets,
+                except,
+                aimed_at,
             } => {
                 let n = num(self, &count);
+                let except = self.settled(except, &ctx);
                 let mut made = vec![];
                 for p in self.look().players(&who, &ctx) {
                     for id in self.look().objects(&what, &ctx) {
-                        let copies = (0..n).filter_map(|_| self.copy_on_stack(id, p));
-                        made.extend(copies.map(|id| (id, p)));
+                        let Some(aims) = &aimed_at else {
+                            let copies = (0..n).filter_map(|_| self.copy_on_stack(id, p, &except));
+                            made.extend(copies.map(|id| (id, p)));
+                            continue;
+                        };
+                        let look = self.look();
+                        let Some(item) = look.on_stack(id) else { continue };
+                        let mut aims = look.select(aims, &ctx);
+                        aims.retain(|t| look.could_aim_at(item, *t));
+                        for t in aims {
+                            if let Some(copy) = self.copy_on_stack(id, p, &except) {
+                                self.aim_all_at(copy, t);
+                                made.push((copy, p));
+                            }
+                        }
                     }
                 }
                 self.set_last(made.iter().map(|(id, _)| Target::Object(*id)).collect());
-                let ask = |(id, p)| Task::NewTargets(Retarget::new(id, p, new_targets, true));
+                let change = if new_targets { Change::May } else { Change::No };
+                let ask = |(id, p)| Task::NewTargets(Retarget::new(id, p, change.clone(), true));
                 self.agenda.extend(made.into_iter().map(ask));
             }
             Effect::NewTargets(s) => {
-                let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, true, false));
+                let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, Change::May, false));
                 let items = self.look().objects(&s, &ctx);
+                self.agenda.extend(items.into_iter().map(ask));
+            }
+            Effect::ChangeTargets { of, to, only } => {
+                let look = self.look();
+                let items = look.objects(&of, &ctx);
+                let mut new = to.as_ref().map(|to| look.select(to, &ctx));
+                if let Some(kind) = only {
+                    let mut all = new.unwrap_or_else(|| look.everything());
+                    all.retain(|t| look.is_kind(&kind, *t, ctx.pov()));
+                    new = Some(all);
+                }
+                let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, Change::Must(new.clone()), false));
                 self.agenda.extend(items.into_iter().map(ask));
             }
             Effect::Cast {
@@ -2182,7 +2229,13 @@ impl Game {
         let item = self.off_stack(id).unwrap();
         self.events.push(Event::Countered { item: id });
         if !item.is_spell() {
-            return vec![];
+            // "If a permanent's ability is countered this way, destroy it."
+            return self
+                .battlefield
+                .contains(&item.source)
+                .then_some(Target::Object(item.source))
+                .into_iter()
+                .collect();
         }
         objs(self.move_objects(vec![Move::new(id, into.unwrap_or(Zone::Graveyard))]))
     }
@@ -2438,9 +2491,11 @@ impl Game {
                 self.agenda.push(Task::OneByOne(all));
                 self.agenda.push(Task::Effects { ctx, queue });
             }
-            PickThen::EnterAsCopy { object, except } => {
-                let copies = picked.first().and_then(|id| self.copy_of(*id, except, false));
+            PickThen::EnterAsCopy { object, except, with } => {
+                let Some(id) = picked.first().copied() else { return };
+                let copies = self.copy_of(id, except, false);
                 if let Some(a) = self.arrival(object) {
+                    a.with = (copies.is_some() && !with.is_empty()).then_some((with, id));
                     a.copies = copies;
                 }
             }

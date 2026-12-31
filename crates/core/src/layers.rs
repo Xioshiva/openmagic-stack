@@ -4,6 +4,7 @@
 use crate::card::*;
 use crate::chars::*;
 use crate::game::{Game, Object};
+use crate::prepared::PREPARED;
 use crate::subtypes::subtype_of;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -131,13 +132,27 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Marked(_)
         | Filter::Commander
         | Filter::OnBattlefield
+        | Filter::SingleTarget
+        | Filter::ActivatedAbility
+        | Filter::TriggeredAbility
         | Filter::CastAs(_)
         | Filter::CastFrom(_)
         | Filter::MayBeCast(_)
         | Filter::Paid(_) => 0,
         Filter::FirstEachTurn(_) => about::CONTROL,
+        Filter::TargetsOnly(kind) | Filter::Targets(kind) => kind_reads(kind),
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
         Filter::RingBearer => about::CONTROL,
+    }
+}
+
+fn kind_reads(k: &TargetKind) -> u8 {
+    match k {
+        TargetKind::AnyTarget => about::TYPES,
+        TargetKind::Player(_) => 0,
+        TargetKind::Permanent(f) | TargetKind::Spell(f) | TargetKind::Ability(f) => filter_reads(f),
+        TargetKind::CardIn { filter, .. } => filter_reads(filter),
+        TargetKind::AnyOf(all) => all.iter().fold(0, |n, k| n | kind_reads(k)),
     }
 }
 
@@ -158,7 +173,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::TopCards { who, count } => sel_reads(who) | value_reads(count),
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
-        Sel::OwnerOf(s) | Sel::Defending(s) => sel_reads(s),
+        Sel::OwnerOf(s) | Sel::Defending(s) | Sel::TargetsOf(s) => sel_reads(s),
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
         Sel::Together(all) => all.iter().fold(0, |r, s| r | sel_reads(s)),
         Sel::PlayersWho(s, c) => sel_reads(s) | condition_reads(c),
@@ -413,6 +428,9 @@ impl Game {
             let mut c = self.db.base_of(o).clone();
             if c.controller != o.controller {
                 Arc::make_mut(&mut c).controller = o.controller;
+            }
+            if o.prepared.is_some() {
+                Arc::make_mut(&mut c).marks.insert(PREPARED.into());
             }
             m.insert(id, c);
         }

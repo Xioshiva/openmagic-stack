@@ -337,6 +337,7 @@ fn about_an_object(t: &Trigger) -> bool {
     !matches!(
         t,
         Trigger::CastsSpell { .. }
+            | Trigger::CopiesSpell { .. }
             | Trigger::CommitsCrime(_)
             | Trigger::Does { who: Some(_), .. }
             | Trigger::Scries(_)

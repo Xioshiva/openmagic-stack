@@ -127,6 +127,8 @@ pub enum Layout {
     Aftermath,
     /// A permanent with an Adventure as its face (rule 715).
     Adventure,
+    /// A permanent with a spell of which copies can be cast (rule 723).
+    Prepare,
     /// Like an Adventure, but it is shuffled into the library (rule 720).
     Omen,
     /// The face replaces the card once it is flipped (rule 710).
@@ -579,6 +581,17 @@ pub enum Filter {
     Goaded,
     /// Somebody's commander.
     Commander,
+    /// A spell or ability with a single target: one that has two is not, even if
+    /// both are the same creature.
+    SingleTarget,
+    /// Everything that a spell or ability targets is the same one, and is like
+    /// this: "that targets only a single creature you control".
+    TargetsOnly(Box<TargetKind>),
+    /// The same for one that targets at least one of these.
+    Targets(Box<TargetKind>),
+    /// Of the abilities on the stack, only these.
+    ActivatedAbility,
+    TriggeredAbility,
     /// A spell that was cast in this way, or the permanent it became.
     CastAs(String),
     /// The same for an optional cost that was paid: `{"paid": "kicker"}`.
@@ -742,6 +755,8 @@ pub enum Sel {
     AttackedPlayers,
     /// The defending player for each of these attackers.
     Defending(Box<Sel>),
+    /// What these spells or abilities on the stack target.
+    TargetsOf(Box<Sel>),
     /// What a selection became when an effect began.
     These(Vec<Target>),
 }
@@ -1096,7 +1111,7 @@ fn exile_zone() -> Zone {
     Zone::Exile
 }
 
-/// How a permanent enters: tapped, or with counters on it.
+/// How a permanent enters: tapped, prepared, or with counters on it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EntersWith {
@@ -1104,6 +1119,8 @@ pub struct EntersWith {
     pub tapped: bool,
     #[serde(default)]
     pub counters: Vec<(String, Value)>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub prepared: bool,
     #[serde(default, rename = "if")]
     pub condition: Option<Condition>,
 }
@@ -1537,6 +1554,10 @@ pub struct CopyWhat {
     pub from: Zone,
     /// "Except it has haste", and so on.
     pub except: Vec<Modification>,
+    /// How it enters then, on top of what the original says. Copies of this
+    /// don't get it. `that` is the original.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<EntersWith>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1546,6 +1567,8 @@ struct CopyFields {
     from: Zone,
     #[serde(default)]
     except: Vec<Modification>,
+    #[serde(default)]
+    with: Vec<EntersWith>,
 }
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -1556,11 +1579,12 @@ enum CopyForm {
 impl From<CopyForm> for CopyWhat {
     fn from(c: CopyForm) -> Self {
         match c {
-            CopyForm::Full(CopyFields { of, from, except }) => CopyWhat { of, from, except },
+            CopyForm::Full(CopyFields { of, from, except, with }) => CopyWhat { of, from, except, with },
             CopyForm::Of(of) => CopyWhat {
                 of,
                 from: Zone::Battlefield,
                 except: vec![],
+                with: vec![],
             },
         }
     }
@@ -1986,6 +2010,13 @@ pub enum Trigger {
         /// "Whenever you cast or copy".
         #[serde(default, skip_serializing_if = "is_false")]
         copies: bool,
+    },
+    /// Copies a spell; `casts_spell` with `copies` is for "cast or copy".
+    CopiesSpell {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        what: Filter,
     },
     /// Targets an opponent, something an opponent controls or a card in an
     /// opponent's graveyard (rule 701.65).
@@ -2533,7 +2564,8 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instead: Option<Zone>,
     },
-    /// Counters spells or abilities on the stack.
+    /// Counters spells or abilities on the stack. `last` is where the spells
+    /// went, and the permanents whose abilities they were.
     Counter(Sel),
     /// Counters a spell and puts it into this zone instead of the graveyard;
     /// a library means on top.
@@ -2606,6 +2638,16 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seen_by: Option<Sel>,
     },
+    /// Copies cards outside the battlefield, for you to cast (rule 707.12).
+    /// `last` are the copies. Those that are not cast now are gone.
+    CopyCards {
+        what: Sel,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    /// These permanents become prepared, if they have a spell for it (rule 723.3a).
+    Prepare(Sel),
+    Unprepare(Sel),
     /// Copies a spell or ability on the stack (rule 707.10).
     CopySpell {
         /// Who gets the copies and chooses their new targets.
@@ -2617,6 +2659,24 @@ pub enum Effect {
         /// You may choose new targets for the copies.
         #[serde(default = "yes")]
         new_targets: bool,
+        /// "Except the copy isn't legendary."
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        except: Vec<Modification>,
+        /// One copy for each of these that the spell could target, which is
+        /// then the only target of that copy.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        aimed_at: Option<Sel>,
+    },
+    /// Changes the targets of something on the stack, each to another legal one
+    /// if there is any (rule 115.7a). You choose it.
+    ChangeTargets {
+        of: Sel,
+        /// Only to one of these.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<Sel>,
+        /// "The new target must be a creature."
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        only: Option<TargetKind>,
     },
     /// You may choose new targets for a spell or ability (rule 115.7d).
     NewTargets(Sel),

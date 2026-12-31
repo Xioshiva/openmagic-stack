@@ -506,7 +506,7 @@ def c_picked(m, c):
 # ---- Permanents and cards that are chosen without a target ----
 
 CHOSEN = re.compile(r"(?:(?P<upto>up to )?(?P<n>" + N + r"|x) |(?P<other>another) |(?P<any>any number of ))(?P<what>.+?)(?P<random> at random)?")
-FROM = re.compile(r"(.*?\bcards?)( .+?)?(?: at random)? (?:from|in) (your|their|that player's|target player's|target opponent's) (hand|graveyard)(?: (?:or|and/or|or their|or your) (hand|graveyard))?( .+)?")
+FROM = re.compile(r"(.*?\bcards?)( (?!at random\b).+?)?(?: at random)? (?:from|in) (your|their|that player's|target player's|target opponent's) (hand|graveyard)(?: (?:or|and/or|or their|or your) (hand|graveyard))?( .+)?")
 
 
 def chosen(t, c):
@@ -514,6 +514,9 @@ def chosen(t, c):
     m = CHOSEN.fullmatch(t)
     if not m or c.picks is None or "target" in t:
         return None
+    kept = KEPT.fullmatch(t)
+    if kept:
+        return chosen_kept(kept, c)
     if c.picks:
         fail("two choices", t)
     what = m["what"]
@@ -528,7 +531,8 @@ def chosen(t, c):
         if m["other"]:
             fail("choice", t)
     else:
-        if not re.search(r"\b(you control|you own|they control|opponents? controls?|that player controls|you don't control)\b", what) or "card" in what:
+        yours = re.search(r"\b(you control|you own|they control|opponents? controls?|that player controls|you don't control)\b", what)
+        if not (yours or m["random"]) or "card" in what or "player" in what or not yours and "opponent" in what:
             return None
         f = exact_noun(("another " if m["other"] else "") + what, c=c)
         source, f, limit = {"each": f}, "any", None
@@ -542,6 +546,28 @@ def chosen(t, c):
 
 
 phrases.CHOSEN.append(chosen)
+
+
+KEPT = re.compile(r"(an?|(?:up to )?(?:" + N + r")) (.*?cards?)( at random)? (?:that (?:was|were) )?exiled with (~|it)( at random)?")
+
+
+def chosen_kept(m, c):
+    """ "A card exiled with ~": the player may choose one of several."""
+    if m[4] == "it" and c.it not in (None, "this"):
+        fail("unclear", m[0])
+    from players import in_exile
+    up_to = m[1].startswith("up to ")
+    e = pick(in_exile(m[2], c), "any", count=value(m[1].replace("up to ", ""), c), up_to=up_to, random=bool(m[3] or m[5]))
+    c.picks.append(e)
+    c.counted, c.moved, c.it = up_to, None, "picked"
+    return "picked"
+
+
+@fx.rule(r"choose (a player|an opponent) at random")
+def p_random_player(m, c, p):
+    c.they = "chosen_player"
+    who = "each_player" if "player" in m[1].lower() else "each_opponent"
+    return [{"choose": {"what": {"player": who}, "random": True}}]
 
 
 @fx.rule(r"choose (.+)")

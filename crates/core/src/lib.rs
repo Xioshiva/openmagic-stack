@@ -46,6 +46,7 @@ mod pay;
 mod payment;
 mod picking;
 mod players;
+mod prepared;
 mod pricing;
 mod question;
 mod random;

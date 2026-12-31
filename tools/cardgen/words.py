@@ -306,6 +306,8 @@ def word_filter(w):
         return w
     if w == "untapped":
         return {"not": "tapped"}
+    if w == "prepared":
+        return {"cast_as": "prepared"}  # Only said about spells.
     if w == "blocked" or w == "unblocked":
         return None
     if w in ("equipped", "enchanted", "modified"):

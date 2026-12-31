@@ -506,6 +506,11 @@ impl<'a> Look<'a> {
             }
             Filter::MayBeCast(by) => self.g.permissions.iter().any(|x| x.object == id && x.by == *by),
             Filter::FirstEachTurn(f) => self.first_each_turn(id, f),
+            Filter::SingleTarget
+            | Filter::TargetsOnly(_)
+            | Filter::Targets(_)
+            | Filter::ActivatedAbility
+            | Filter::TriggeredAbility => self.on_stack(id).is_some_and(|i| self.is_like(i, f, pov)),
             Filter::CastAs(way) => self.cast_info(o).way == *way,
             Filter::Paid(name) => self.cast_info(o).times_paid(name) > 0,
             Filter::Shares { what, with, another } => {

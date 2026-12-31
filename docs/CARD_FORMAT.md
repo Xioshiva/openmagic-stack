@@ -84,8 +84,8 @@ Others can ask for a keyword by its name, whatever stands behind it: `{"has_keyw
 
 A target is `{"what": KIND, "min": 1, "max": 1, "another": false}`, where `min` and `max` are
 values, such as `"x"`. `KIND` is `"any_target"`, `{"permanent": FILTER}`, `{"player": "opponent"}`,
-`{"spell": FILTER}`, `{"ability": FILTER}` (an ability on the stack, by its source),
-`{"card_in": {"zone": "graveyard", "filter": FILTER}}`, or several of them: `{"any_of": [KIND, KIND]}`.
+`{"spell": FILTER}`, `{"ability": FILTER}` (an ability on the stack; the filter is about its source, except for who controls it, what it
+targets and `"activated_ability"` or `"triggered_ability"`), `{"card_in": {"zone": "graveyard", "filter": FILTER}}`, or several of them: `{"any_of": [KIND, KIND]}`.
 Effects refer to targets by position: `{"target": 0}`.
 
 To divide damage while casting, add `"divide": 3` to the target and use the effect
@@ -196,6 +196,7 @@ The card is the front. `faces` holds the others, each a definition with a name o
 | `adventure`, `omen` | The other part is in `faces` |
 | `prototype` | The smaller version is in `faces`, with all characteristics |
 | `flip` | The face replaces the card for good through `{"transform": SELECTOR}` |
+| `prepare` | The spell of a preparation card is in `faces`; see [Copies](#copies) |
 
 A deck or a search uses the name of the front. In the messages of the engine, a card number with
 `2^28` added stands for the first of the other faces, twice that for the second (`CardId::side`).
@@ -210,10 +211,12 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
   `blocks_one` and `blocked_by`, which happen for each creature.
   See [Triggers](#triggers) for the rest.
 - `{"static": {"affects": FILTER, "gives": [MODIFICATION], "if": CONDITION}}`
-- `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`: how this enters. "Creatures your opponents control
+- `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`: how this enters; `"prepared": true` is another field. "Creatures your opponents control
   enter tapped" is a modification with the same name, `{"static": {"affects": FILTER, "gives": [{"enters_with": ...}]}}`
 - `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent. In full:
-  `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION]}}`
+  `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION], "with": [{"tapped": true}]}}`.
+  `with` is how it enters then, written as in `enters_with`, on top of what the original says; copies of it don't get that.
+  In it, `"this"` is what enters and `"that"` is the original
 - `{"as_turned_face_up": [EFFECTS]}`: see [Face-down cards](#face-down-cards)
 - `{"change_damage": {"from": FILTER, "to": "opponent", "times": 2, "plus": 0}}`
 - `{"exile_instead_of_dying": FILTER}`: matching permanents that would die are exiled
@@ -510,6 +513,18 @@ without `until` it stays that way. `except` is a list of modifications that late
 `[{"set_name": "Husk"}, {"set_pt": [4, 4]}, {"add_keyword": "haste"}, "no_mana_cost"]`. `"this_ability"` in it is
 the ability that says so.
 
+**Spells and abilities**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true, "except": [...]}}` puts
+copies on the stack, and `last` are the copies then. With `"aimed_at": SELECTOR` there is one copy for each of
+these that the spell could target, and that is its only target. `{"new_targets": SELECTOR}` lets you choose new targets,
+and `{"change_targets": {"of": SELECTOR, "to": SELECTOR, "only": KIND}}` changes them if possible: to these, or to
+something of this kind. A copy of a permanent spell becomes a token.
+
+**Cards**: `{"copy_cards": {"what": SELECTOR, "count": 1}}` makes copies next to the cards, which can be cast while
+something resolves (`cast`, with `last`) and are gone afterwards.
+
+**Preparation cards**: `{"prepare": SELECTOR}` and `{"unprepare": SELECTOR}`. While a permanent is prepared, its controller
+may cast a copy of the spell in `faces` in the way `"prepared"`. The filter `{"marked": "prepared"}` asks for it.
+
 ## Face-down cards
 
 The keywords `morph`, `megamorph` and `disguise` do everything by themselves: casting the card face down for {3}
@@ -552,7 +567,7 @@ completed is offered, and both are checked again on resolution.
 ## Triggers
 
 What a triggered ability waits for: `{"enters": FILTER}`, `dies`, `leaves`, `attacks`, `becomes_tapped`,
-`{"casts_spell": {"who": "you", "what": FILTER, "targets": FILTER}}`, `{"deals_damage": {"source": FILTER, "to": "player"}}`,
+`{"casts_spell": {"who": "you", "what": FILTER, "targets": FILTER}}`, `{"copies_spell": {"who": "you", "what": FILTER}}`, `{"deals_damage": {"source": FILTER, "to": "player"}}`,
 `{"gains_life": "you"}`, `{"sacrifices": {"what": FILTER}}`, `{"attack_with": {"what": FILTER, "at_least": 2}}`,
 `{"moves": {"what": FILTER, "from": "graveyard"}}`, `{"cycles": {"what": "this"}}`, `{"searches_library": "opponent"}`,
 `{"activates": {"who": "you", "of": FILTER, "called": "exhaust", "targets": FILTER, "not_mana": true}}` (where every
@@ -649,11 +664,12 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
   `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `{"may_be_cast": "foretell"}` (a foretold card), `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
   `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ..., and with `"another": true` it is one of them itself),
+  for spells and abilities on the stack `"single_target"`, `{"targets": KIND}` (at least one), `{"targets_only": KIND}` (nothing else), `"activated_ability"` and `"triggered_ability"`,
   `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"in_zone": "graveyard"}`, `{"owner": "you"}`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
   combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
-  `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`,
+  `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`, `{"targets_of": SELECTOR}` (what a spell targets),
   `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`, `{"top_cards": {"count": 2}}`.
   On the battlefield, `cards_in` are the permanents that `who` controls. `{"except": [SELECTOR, SELECTOR]}` takes some
   away, `"attacked_players"` are those that were attacked this combat, and `{"defending": SELECTOR}` those that these attack.
@@ -716,8 +732,8 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `"rest"` then;
   `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `cost`
   (instead of the mana cost), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands), `any_mana` (`"color"` or `"type"`).
-- **Copies on the stack**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true}}`,
-  `{"new_targets": {"target": 0}}`.
+- **Copies on the stack**: see [Copies](#copies). `counter` works for abilities too, and `last` is the permanent
+  whose ability it was.
 - **"When you do"**: `{"when_you_do": BODY}` puts an ability with its own targets on the stack afterwards.
   Its targets are numbered from 0 again. Usually it stands at the end of a `may`.
 

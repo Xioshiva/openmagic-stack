@@ -77,10 +77,14 @@ def things(t, c):
         return known(m[1], c)
     if t.endswith("this way"):
         return thisway.those(t, c)
+    if re.fullmatch(r"(?:\w+ )?token you control(?: of the chosen type)? that entered this turn", t):
+        return {"each": exact_noun(t, c=c)}
     if re.search(r"\bthis turn\b|\bcounters?\b|\bflips?\b|\bvotes?\b|\bcolors?\b|\btypes?\b(?! \w+ cards?)|^\d|^time|\bresult", t):
         return None
     if re.search(r" (?:in|from) .*graveyards?$", t):
         return group(t, c)
+    if re.fullmatch(r"(?:\w+ )?(?:creature|artifact|permanent|enchantment|land|token)s? target (?:player|opponent) controls", t):
+        return {"each": exact_noun(t, c=c)}
     if re.search(r"\b(?:cards?|spells?|abilit\w+|players?|opponents?(?! controls?))\b", t):
         return None
     return {"each": exact_noun(t, c=c)}

@@ -187,6 +187,9 @@ pub struct Object {
     /// The source of the effect or cost that exiled it (rule 607.2a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exiled_by: Option<ObjectId>,
+    /// The copy of its spell in exile, for a prepared permanent (rule 723.3c).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepared: Option<ObjectId>,
     /// What an emblem says.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
@@ -527,6 +530,7 @@ pub(crate) struct Move {
     pub chosen: Option<Arc<Chosen>>,
     /// Counters it enters with, on top of what its abilities say.
     pub counters: Vec<(String, u32)>,
+    pub with: Option<(Vec<EntersWith>, ObjectId)>,
     /// What exiles it.
     pub by: Option<ObjectId>,
 }
@@ -547,6 +551,7 @@ impl Move {
             seen_by: vec![],
             chosen: None,
             counters: vec![],
+            with: None,
             by: None,
         }
     }
@@ -783,7 +788,7 @@ impl Game {
                     g.zone_list(zone, p).unwrap().push(id);
                     if zone == Zone::Battlefield {
                         g.objects.get_mut(&id).unwrap().sick = false;
-                        g.enters_with(id, &[], &[]);
+                        g.enters_with(id, &[], &[], None);
                     }
                 }
             }
@@ -1778,13 +1783,14 @@ impl Game {
                 cast: CastInfo::default(),
                 commander: None,
                 exiled_by: None,
+                prepared: None,
                 note: String::new(),
             },
         );
         id
     }
 
-    fn zone_list(&mut self, zone: Zone, owner: PlayerId) -> Option<&mut Vec<ObjectId>> {
+    pub(crate) fn zone_list(&mut self, zone: Zone, owner: PlayerId) -> Option<&mut Vec<ObjectId>> {
         let p = &mut self.players[owner.0 as usize];
         match zone {
             Zone::Library => Some(&mut p.library),
@@ -1860,7 +1866,8 @@ impl Game {
             }
             let from = old.zone;
             let token = old.token;
-            let new = if token && m.to != Zone::Battlefield {
+            // A copy of a card can be cast.
+            let new = if token && !matches!(m.to, Zone::Battlefield | Zone::Stack) {
                 None
             } else {
                 Some(self.new_object(old.card, old.owner, m.to))
@@ -1901,7 +1908,7 @@ impl Game {
                     o.tapped = m.tapped;
                     o.attached_to = m.attach;
                     o.chosen = m.chosen;
-                    self.enters_with(id, &entered, &m.counters);
+                    self.enters_with(id, &entered, &m.counters, m.with.as_ref());
                     entered.push(id);
                     // What was exiled as it was cast or as it entered (rule 607.2).
                     for e in self.exile.clone() {
@@ -1961,18 +1968,24 @@ impl Game {
 
     /// Counters, tapped status and loyalty a permanent enters with. The
     /// `others` that enter together with it are not there yet (rule 614.12).
-    pub(crate) fn enters_with(&mut self, id: ObjectId, others: &[ObjectId], more: &[(String, u32)]) {
+    pub(crate) fn enters_with(
+        &mut self,
+        id: ObjectId,
+        others: &[ObjectId],
+        more: &[(String, u32)],
+        with: Option<&(Vec<EntersWith>, ObjectId)>,
+    ) {
         if others.is_empty() {
-            return self.enters_alone_with(id, more);
+            return self.enters_alone_with(id, more, with);
         }
         let all = std::mem::take(&mut self.battlefield);
         self.battlefield = all.iter().copied().filter(|i| !others.contains(i)).collect();
-        self.enters_alone_with(id, more);
+        self.enters_alone_with(id, more, with);
         self.battlefield = all;
         self.dirty = true;
     }
 
-    fn enters_alone_with(&mut self, id: ObjectId, more: &[(String, u32)]) {
+    fn enters_alone_with(&mut self, id: ObjectId, more: &[(String, u32)], with: Option<&(Vec<EntersWith>, ObjectId)>) {
         let o = &self.objects[&id];
         let bound = self.db.base_of(o).has(&Keyword::Daybound);
         if bound && self.time == Some(DayTime::Night) && o.zone == Zone::Battlefield {
@@ -1988,6 +2001,7 @@ impl Game {
         let ctx = EffectCtx {
             x: o.cast.x,
             cast: o.cast.clone(),
+            that: with.map(|(_, original)| *original),
             ..EffectCtx::new(id, o.controller)
         };
         // What already changes it counts, for example because it is a Mountain
@@ -2009,10 +2023,12 @@ impl Game {
             Ability::EntersWith(how) => Some(how),
             _ => None,
         });
-        for how in own.chain(&base.enters) {
+        let copied = with.iter().flat_map(|(how, _)| how);
+        for how in own.chain(&base.enters).chain(copied) {
             let EntersWith {
                 tapped,
                 counters,
+                prepared,
                 condition,
             } = how;
             let look = self.look();
@@ -2025,6 +2041,9 @@ impl Game {
                 .collect();
             if *tapped {
                 self.objects.get_mut(&id).unwrap().tapped = true;
+            }
+            if *prepared {
+                self.prepare(id);
             }
             for (k, n) in list {
                 self.add_counters(id, &k, n, you);

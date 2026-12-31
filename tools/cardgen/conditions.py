@@ -559,7 +559,7 @@ def quality(p, c):
     if p in ("tapped", "untapped", "attacking", "blocking", "legendary", "colorless", "multicolored", "monocolored", "equipped", "enchanted",
              "modified", "historic", "nonbasic", "a token", "goaded", "snow") or p in COLORS:
         return word_filter(p.replace("a token", "token"))
-    if p in ("saddled", "monstrous", "renowned", "suspected"):
+    if p in ("saddled", "monstrous", "renowned", "suspected", "prepared"):
         return {"marked": p}
     if p in ("face down", "face up"):
         return "face_down" if "down" in p else none("face_down")

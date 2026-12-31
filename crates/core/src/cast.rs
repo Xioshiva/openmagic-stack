@@ -12,6 +12,7 @@ use crate::game::*;
 use crate::mana::{AnyMana, ManaCost, ManaPool};
 use crate::pay::Paying;
 use crate::payment::{simple_mana, Bill, Paid, Purpose, Reserved, Spent};
+use crate::prepared::PREPARED;
 use crate::pricing::{Aims, Priced};
 use crate::targets::{number, TargetSet};
 use crate::types::*;
@@ -316,9 +317,12 @@ impl Look<'_> {
             (TargetKind::Ability(f), Target::Object(o)) => g
                 .stack
                 .iter()
-                .any(|i| i.id == o && i.id != ctx.item && !i.is_spell() && self.matches(i.source, f, ctx.pov())),
+                .any(|i| i.id == o && i.id != ctx.item && !i.is_spell() && self.is_like(i, f, ctx.pov())),
             (TargetKind::CardIn { zone, filter }, Target::Object(o)) => {
-                g.objects.get(&o).is_some_and(|x| x.zone == *zone) && self.matches(o, filter, ctx.pov())
+                g.objects
+                    .get(&o)
+                    .is_some_and(|x| x.zone == *zone && !x.copy_of_a_card())
+                    && self.matches(o, filter, ctx.pov())
             }
             (TargetKind::AnyOf(kinds), t) => kinds.iter().any(|k| self.is_legal_target(k, t, ctx)),
             _ => false,
@@ -1152,6 +1156,9 @@ impl Game {
                     self.dirty = true;
                 }
                 self.keep_what_it_got(&c.ctx);
+                if c.ctx.cast.way == PREPARED {
+                    self.no_longer_prepared(c.ctx.source);
+                }
                 (c.ctx.source, StackKind::Spell)
             }
             CastKind::Ability { index } => {

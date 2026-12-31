@@ -36,6 +36,9 @@ pub(crate) struct Arrival {
     pub chosen: Option<Arc<Chosen>>,
     /// On top of what its abilities say.
     pub counters: Vec<(String, u32)>,
+    /// The same for a copy, see [`CopyWhat::with`], and what it copies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with: Option<(Vec<EntersWith>, ObjectId)>,
     pub gives: Vec<(Vec<Modification>, Duration)>,
     /// It enters attacking one of these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -58,6 +61,7 @@ impl Arrival {
             copies: None,
             chosen: None,
             counters: vec![],
+            with: None,
             gives: vec![],
             attacks: vec![],
             instead: None,
@@ -257,6 +261,7 @@ impl Game {
         let then = PickThen::EnterAsCopy {
             object,
             except: self.settled(copy.except.clone(), &ctx),
+            with: copy.with.clone(),
         };
         let kind = DecisionKind::ChooseCopy { object };
         vec![Task::Pick(Pick::new(a.controller, kind, from.collect(), 0, 1, then))]
@@ -329,6 +334,7 @@ impl Game {
                         copies: a.copies.clone(),
                         chosen: a.chosen.clone(),
                         counters: a.counters.clone(),
+                        with: a.with.clone(),
                         ..Move::new(a.object, Zone::Battlefield)
                     },
                 });
@@ -479,7 +485,7 @@ impl Game {
                 o.copies = a.copies.clone();
             }
             self.battlefield.push(a.object);
-            self.enters_with(a.object, &made, &a.counters);
+            self.enters_with(a.object, &made, &a.counters, a.with.as_ref());
             made.push(a.object);
         }
         self.dirty = true;

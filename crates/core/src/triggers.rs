@@ -430,7 +430,12 @@ impl Look<'_> {
                     copies: true,
                 },
                 Event::StackCopied { player, item, .. },
-            ) if who.is(*player, you) && self.matches(*item, what, pov) => about(Some(*item), Some(*player), 0),
+            )
+            | (Trigger::CopiesSpell { who, what }, Event::StackCopied { player, item, .. })
+                if who.is(*player, you) && self.is_spell(*item) && self.matches(*item, what, pov) =>
+            {
+                about(Some(*item), Some(*player), 0)
+            }
             (
                 Trigger::CastsSpell { who, what, targets, .. },
                 Event::SpellCast {

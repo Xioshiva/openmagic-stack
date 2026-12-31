@@ -225,6 +225,11 @@ impl<'a> Eval<'a> {
             Filter::Is(s) => self.select(s).contains(&Target::Object(c.id)),
             Filter::OnBattlefield => c.zone == Zone::Battlefield,
             Filter::SummoningSick => c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste),
+            Filter::SingleTarget
+            | Filter::TargetsOnly(_)
+            | Filter::Targets(_)
+            | Filter::ActivatedAbility
+            | Filter::TriggeredAbility => false,
             Filter::CastAs(_) | Filter::Paid(_) | Filter::CastFrom(_) | Filter::MayBeCast(_) => false,
             Filter::FirstEachTurn(f) => self.matches(c, f),
             Filter::Shares { what, with, .. } => self.cards(with).into_iter().any(|o| match what {
@@ -595,6 +600,11 @@ impl<'a> Eval<'a> {
                 all.sort();
                 all.dedup();
                 all
+            }
+            Sel::TargetsOf(s) => {
+                let of = self.select(s);
+                let items = self.view.stack.iter().filter(|i| of.contains(&Target::Object(i.id)));
+                items.flat_map(|i| i.targets.iter().copied()).collect()
             }
             Sel::Defending(s) => {
                 let of = self.select(s);
@@ -1261,11 +1271,14 @@ impl<'a> Eval<'a> {
                 Sel::TopCards { count: n, .. } => count(n) * if *free { 1.5 * CARD } else { 0.8 * CARD },
                 _ => 1.5,
             },
+            Effect::CopyCards { .. } => 0.0,
+            Effect::Prepare(_) => 2.0,
+            Effect::Unprepare(_) => 0.5,
             Effect::CopySpell { who, count: n, .. } => {
                 let each = self.players(who).into_iter().map(|p| self.sign(p));
                 2.5 * count(n) * each.sum::<f32>()
             }
-            Effect::NewTargets(_) => 0.5,
+            Effect::NewTargets(_) | Effect::ChangeTargets { .. } => 0.5,
             Effect::ExileAfter(_) => 0.0,
             // Its targets are not known yet, so nothing can be worked out.
             Effect::WhenYouDo(_) => 1.5,

@@ -11,6 +11,7 @@ use crate::game::*;
 use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
 use crate::payment::{Bill, Purpose};
+use crate::prepared::PREPARED;
 use crate::pricing::Priced;
 use crate::types::*;
 use crate::view::CastOption;
@@ -115,8 +116,11 @@ fn spell_body(def: &CardDef) -> Body {
 
 impl Game {
     /// The faces that can be cast or played when the card is in `zone`.
-    fn playable_sides(&self, card: CardId, zone: Zone) -> Vec<u8> {
-        match self.db.card(card.front()).layout {
+    fn playable_sides(&self, o: &Object) -> Vec<u8> {
+        let zone = o.zone;
+        match self.db.card(o.card.front()).layout {
+            // Only a copy is ever the spell (rule 723.3).
+            Layout::Prepare => vec![o.side],
             Layout::Normal | Layout::Transform | Layout::Flip => vec![0],
             Layout::Modal | Layout::Adventure | Layout::Omen | Layout::Prototype => vec![0, 1],
             Layout::Split => vec![1, 2],
@@ -130,7 +134,7 @@ impl Game {
     /// a bestowed card is. Each one is looked at by itself (rules 702.103d, 712.8c).
     fn spell_sides(&self, id: ObjectId) -> Vec<u8> {
         let o = &self.objects[&id];
-        let mut out = self.playable_sides(o.card, o.zone);
+        let mut out = self.playable_sides(o);
         for side in out.clone() {
             let ways = &self.db.card(o.card.on_side(side)).ways;
             let here = ways.iter().filter(|w| works_from(w, o.zone) && w.side > 0);
@@ -171,6 +175,10 @@ impl Game {
                 Zone::Hand if o.owner == p => out.push(Allowed::default()),
                 Zone::Command if o.owner == p && o.commander.is_some() => out.push(Allowed {
                     tax: self.commander_tax(id),
+                    ..Allowed::default()
+                }),
+                Zone::Exile if self.prepared_spells(p).any(|x| x == id) => out.push(Allowed {
+                    name: PREPARED.into(),
                     ..Allowed::default()
                 }),
                 Zone::Graveyard | Zone::Library | Zone::Exile => {
@@ -350,6 +358,8 @@ impl Game {
             o.owner == p || (o.exiled_by.is_some() && !self.may_play_from(p, **id).is_empty())
         };
         out.extend(self.exile.iter().filter(own));
+        let prepared = self.prepared_spells(p).filter(|id| self.objects[id].owner != p);
+        out.extend(prepared);
         out.extend(pl.library.last().filter(|id| !self.may_play_from(p, **id).is_empty()));
         if self.may_play(p).any(|(rule, ..)| rule.anyones) {
             for q in self.players.iter().filter(|q| q.id != p) {
@@ -429,7 +439,7 @@ impl Game {
             }
         };
         for a in allowed.iter().filter(|a| a.face_down != Some(true)) {
-            let mut sides = self.playable_sides(card, o.zone);
+            let mut sides = self.playable_sides(o);
             // One that only a way of the card leads to can't be cast otherwise.
             let only = a.side.filter(|s| !sides.contains(s));
             sides.retain(|s| only.is_some() || a.side.is_none_or(|x| x == *s));
@@ -464,7 +474,7 @@ impl Game {
         }
         if o.owner == p && o.zone != Zone::Hand {
             let faces = 0..=self.db.card(card).faces.len() as u8;
-            let castable = self.playable_sides(card, o.zone);
+            let castable = self.playable_sides(o);
             for side in faces {
                 let face = self.db.card(card.on_side(side));
                 let given = match castable.contains(&side) {
@@ -757,7 +767,7 @@ impl Game {
     /// The choices to play a card as a land. Without `allowed` with any face.
     pub(crate) fn as_land(&self, id: ObjectId, allowed: &[Allowed]) -> Vec<Choice> {
         let o = &self.objects[&id];
-        let mut sides = self.playable_sides(o.card, o.zone);
+        let mut sides = self.playable_sides(o);
         let lands = |a: &Allowed| !a.only_cast && a.face_down != Some(true);
         let fits = |s: &u8| allowed.iter().any(|a| lands(a) && a.side.is_none_or(|x| x == *s));
         sides.retain(|s| allowed.is_empty() || fits(s));

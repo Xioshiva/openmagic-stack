@@ -3,8 +3,9 @@
 //! controls".
 
 use crate::card::*;
-use crate::chars::Look;
+use crate::chars::{Look, Pov};
 use crate::effects::EffectCtx;
+use crate::game::{StackItem, StackKind};
 use crate::types::*;
 use std::borrow::Cow;
 
@@ -124,6 +125,88 @@ impl TargetSpec {
     }
 }
 
+impl Look<'_> {
+    /// A spell or ability that is or was on the stack.
+    pub(crate) fn on_stack(&self, id: ObjectId) -> Option<&StackItem> {
+        self.g.stack.iter().chain(&self.g.past).find(|i| i.id == id)
+    }
+
+    pub(crate) fn is_spell(&self, id: ObjectId) -> bool {
+        self.on_stack(id).is_some_and(StackItem::is_spell)
+    }
+
+    /// Whether a filter describes a spell or ability. What is not about the
+    /// ability itself is about its source: "an ability from an artifact source".
+    pub(crate) fn is_like(&self, i: &StackItem, f: &Filter, pov: Pov) -> bool {
+        match f {
+            Filter::All(v) => v.iter().all(|f| self.is_like(i, f, pov)),
+            Filter::AnyOf(v) => v.iter().any(|f| self.is_like(i, f, pov)),
+            Filter::Not(f) => !self.is_like(i, f, pov),
+            Filter::ActivatedAbility => i.kind == StackKind::Activated,
+            Filter::TriggeredAbility => i.kind == StackKind::Triggered,
+            Filter::Controller(w) if !i.is_spell() => w.is(i.controller, pov.you),
+            Filter::SingleTarget => i.targets().count() == 1,
+            Filter::Targets(kind) => i.targets().any(|t| self.is_kind(kind, t, pov)),
+            Filter::TargetsOnly(kind) => {
+                let mut all = i.targets();
+                let first = all.next();
+                first.is_some_and(|t| all.all(|x| x == t) && self.is_kind(kind, t, pov))
+            }
+            _ => self.matches(i.source, f, pov),
+        }
+    }
+
+    pub(crate) fn everything(&self) -> Vec<Target> {
+        let players = self.g.players.iter().map(|p| Target::Player(p.id));
+        players
+            .chain(self.g.objects.keys().copied().map(Target::Object))
+            .collect()
+    }
+
+    /// What kind of thing it is, whether or not it can be targeted.
+    pub(crate) fn is_kind(&self, kind: &TargetKind, t: Target, pov: Pov) -> bool {
+        match (kind, t) {
+            (TargetKind::AnyTarget, Target::Player(_)) => true,
+            (TargetKind::AnyTarget, Target::Object(o)) => self
+                .chars(o)
+                .is_some_and(|c| c.is_creature() || c.is(CardType::Planeswalker) || c.is(CardType::Battle)),
+            (TargetKind::Player(w), Target::Player(p)) => w.is(p, pov.you),
+            (TargetKind::Permanent(f), Target::Object(o)) => {
+                self.object(o).is_some_and(|x| x.zone == Zone::Battlefield) && self.matches(o, f, pov)
+            }
+            (TargetKind::Spell(f), Target::Object(o)) => self.is_spell(o) && self.matches(o, f, pov),
+            (TargetKind::Ability(f), Target::Object(o)) => self
+                .on_stack(o)
+                .is_some_and(|i| !i.is_spell() && self.is_like(i, f, pov)),
+            (TargetKind::CardIn { zone, filter }, Target::Object(o)) => {
+                self.object(o).is_some_and(|x| x.zone == *zone) && self.matches(o, filter, pov)
+            }
+            (TargetKind::AnyOf(all), t) => all.iter().any(|k| self.is_kind(k, t, pov)),
+            _ => false,
+        }
+    }
+
+    /// Whether everything that it targets could be this one instead.
+    pub(crate) fn could_aim_at(&self, i: &StackItem, t: Target) -> bool {
+        i.targets().next().is_some()
+            && i.parts.iter().all(|part| {
+                let aimed: Vec<Vec<Target>> = part.targets.iter().map(|slot| vec![t; slot.len()]).collect();
+                let ctx = EffectCtx {
+                    targets: aimed.clone(),
+                    ..i.ctx.clone()
+                };
+                let others = |spec: &TargetSpec| spec.another && aimed.iter().map(Vec::len).sum::<usize>() > 1;
+                part.specs.iter().zip(&aimed).all(|(spec, slot)| {
+                    slot.is_empty()
+                        || slot.len() == 1 && !others(spec) && self.is_legal_target(&spec.what, t, &ctx) && {
+                            let limit = spec.limit.as_ref();
+                            limit.is_none_or(|l| self.within(l, &Vec::from_iter(t.object()), &ctx))
+                        }
+                })
+            })
+    }
+}
+
 /// Whether a selector like this is part of it.
 impl Filter {
     pub(crate) fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
@@ -150,7 +233,7 @@ impl Sel {
                 Sel::CardsIn { who, filter, .. } => who.about(like) || filter.about(like),
                 Sel::Among { those, what } => those.about(like) || what.about(like),
                 Sel::TopCards { who, count } => who.about(like) || count.about(like),
-                Sel::ControllerOf(s) | Sel::OwnerOf(s) | Sel::Defending(s) => s.about(like),
+                Sel::ControllerOf(s) | Sel::OwnerOf(s) | Sel::Defending(s) | Sel::TargetsOf(s) => s.about(like),
                 Sel::Except(a, b) => a.about(like) || b.about(like),
                 Sel::Together(all) => all.iter().any(|s| s.about(like)),
                 Sel::PlayersWho(s, _) => s.about(like),

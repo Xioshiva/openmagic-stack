@@ -16,7 +16,7 @@ impl Game {
         self.refresh();
         self.keep_statuses();
         self.refresh();
-        let homeless = self.exile_what_nobody_controls();
+        let homeless = self.exile_what_nobody_controls() | self.drop_copies();
         let mut losers = vec![];
         let slain: Vec<bool> = self
             .players

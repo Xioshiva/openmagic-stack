@@ -447,6 +447,15 @@ def r_create(m, c, p):
     who = player(m[1], c) if m[1] else "you"
     t = m[2]
     attacking = tapped = False
+    # "A token that's a copy of it, except it has haste."
+    other = re.fullmatch(r"([^\"]+? tokens? (?:that(?:'s a copy| are copies) of|copies of) [^\"]+?), except (.+)", t, re.I)
+    if other:
+        t = other[1]
+    front = re.fullmatch(r"(.+? )tapped and attacking (tokens? that(?:'s a copy| are copies) of .+)", t, re.I)
+    if front:
+        t = front[1] + front[2] + " that's tapped and attacking"
+    t = re.sub(r" and that(?='s tapped and| are tapped and)", " that", t)
+    t = re.sub(r"(?<= ~)(?= tapped and attacking that player$)", " that's", t)
     end = re.search(r" that(?:'s| are) tapped and attacking(?: that (?:player|opponent)( or a planeswalker they control)?)?$", t, re.I)
     if end:
         t, attacking, tapped = t[:end.start()], True, True
@@ -465,8 +474,15 @@ def r_create(m, c, p):
         pass
     copy = re.fullmatch(r"tokens? that(?:'s a copy| are copies) of (.+)", q[3], re.I)
     if copy:
-        e = {"of": objects(copy[1], c)}
+        from actions import original
+        e = {"of": original(copy[1], c)}
         name = "create_copy"
+        if other:
+            import itself
+            from actions import Reader
+            it, moved = c.it, c.moved
+            e["except"] = itself.except_(other[2], c, Reader(p))
+            c.it, c.moved = it, moved
     else:
         e = {"token": token(re.sub(r"^x/x ", "0/0 ", q[3], flags=re.I), c, p)}
         if q[3].lower().startswith("x/x "):
@@ -665,7 +681,7 @@ def r_until_first(m, c, p):
 def r_next_turn(m, c, p):
     out = one(m[1] + " until end of turn", c, p)
     for e in out:
-        if not set(e) <= {"modify", "rules_for"}:
+        if not set(e) <= {"modify", "rules_for", "become_copy"}:
             fail("until your next turn", m[0])
         next(iter(e.values()))["until"] = "your_next_turn"
     return out
@@ -825,19 +841,6 @@ def r_win(m, c, p):
 @rule(r"" + PL + r" loses? the game")
 def r_lose(m, c, p):
     return [{"lose_game": player(m[1], c)}]
-
-
-@rule(r"copy (target .+? spell.*?|that spell|it|~)(?: for each (.+))?")
-def r_copy(m, c, p):
-    s = objects(m[1], c)
-    if "target" in m[1] and not re.fullmatch(r"target (?:instant|sorcery|instant or sorcery) spell.*", m[1], re.I):
-        fail("copy of a permanent spell", m[0])
-    if "target" not in m[1] and not c.instants:
-        fail("copy of a permanent spell", m[0])
-    e = {"what": s, "new_targets": False}
-    if m[2]:
-        e["count"] = count(m[2], c)
-    return [{"copy_spell": e}]
 
 
 def aimed_at_object(s, c):
@@ -1476,12 +1479,6 @@ def one_sentence(t, c, p, before):
                 home.insert(i, {"modify": {"what": mention(home[i]["destroy"], c), "gives": [{"rule": "cant_be_regenerated"}]}})
                 return []
         fail("effect", t)
-    if re.fullmatch(r"you may choose new targets for (?:the copy|the copies|that copy|those copies)", t, re.I):
-        for e in walk(before[-1:]):
-            if "copy_spell" in e:
-                e["copy_spell"].pop("new_targets", None)
-                return []
-        fail("new targets", t)
     t = re.sub(r"^then,? ", "", t, flags=re.I)
     out = unless(t, c, p)
     if out is not None:

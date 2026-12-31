@@ -15,6 +15,7 @@ import alike  # noqa: F401
 import casting  # noqa: F401
 import chance
 import chosen
+import copying  # noqa: F401
 import costs
 import counters  # noqa: F401
 import effects as fx
@@ -565,7 +566,7 @@ class Converter:
             return self.face(card)
         if layout == "prototype":
             return self.prototype(card)
-        if layout not in ("transform", "modal_dfc", "split", "adventure", "flip"):
+        if layout not in ("transform", "modal_dfc", "split", "adventure", "flip", "prepare"):
             raise Unsupported("layout: " + layout)
         problems, faces = [], []
         for i, f in enumerate(card["card_faces"]):

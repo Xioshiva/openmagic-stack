@@ -24,7 +24,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Casting for free or from exile, casting while something else resolves (107.3b, 118.6a, 608.2g), and rules that let
   players cast from the graveyard, the top of the library or exile, or for another cost (118.9, 601.3)
 - Things given up that make a spell cheaper: emerge (702.119) and harmonize (702.180)
-- Copies of spells and abilities on the stack, new targets (707.10, 115.7)
+- Copies of spells and abilities on the stack, new targets (707.10, 115.7), copies of permanent spells (608.3f), copies for
+  everything that a spell could target (707.10d, e) and changed targets
+- Copies of cards that are cast (707.12), and preparation cards (723)
 - Triggered abilities, APNAP order, intervening "if", looking back in time, delayed triggers,
   "whenever ... this turn", "when you do" (603), "one or more" (603.2c), only once each turn, "do this only once each turn" (603.2h), abilities that trigger on the stack or
   in a graveyard (603.6e)

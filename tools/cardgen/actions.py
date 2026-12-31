@@ -126,12 +126,48 @@ def a_becomes(m, c, p):
     return [modify(s, gives, until)]
 
 
-@rule(r"(?P<who>~|it|that creature|target [^\"]+?|up to one (?:other )?target [^\"]+?|each [^\"]+?)(?: each)? becomes? a copy of (?P<of>[^\",]+?)" + DUR
+COPIED = r"(?P<who>~|it|that creature|target [^\"]+?|up to one (?:other )?target [^\"]+?|each [^\"]+?|(?:other )?[a-z]+s you control(?: other than ~)?)"
+
+
+def original(t, c):
+    """What is copied. "That creature" is one as it was on the battlefield, "that card" one as it is now."""
+    low = re.sub(r"^the exiled (?=creature|permanent)", "that ", t.lower())
+    if c.event == "that" and c.moved == "that" and re.fullmatch(r"that (?:creature|permanent|artifact|land|enchantment)", low):
+        return "that"
+    if c.moved is not None and c.moved == c.it and re.fullmatch(r"it|that (?:creature|permanent|artifact|land|enchantment)", low):
+        if isinstance(c.it, dict) and "target" in c.it and "permanent" in c.targets[c.it["target"]]["what"]:
+            return c.it
+        if low != "it":
+            fail("unclear", t)
+    if low == "that creature" and c.last == "exiled" and c.gone == "paid":
+        return "paid"
+    return objects(low, c)
+
+
+@rule(r"(?:have )?" + COPIED + r"(?: each)? becomes? (?:a copy|copies) of (?P<of>(?:(?!, except)[^\"])+?)" + DUR
       + r"(?:, except (?P<except>.+))?")
 def a_copy(m, c, p):
     from itself import except_
-    s = objects(m["who"], c)
-    o = objects(m["of"], c)
+    who, of = m["who"], re.sub(r"^a second target", "another target", m["of"].lower())
+    if "target" in who.lower():
+        s, o = objects(who, c), None
+        o = objects(of, c)
+    else:
+        same = c.it, c.moved
+        if who == "~" and of.endswith(" exiled with it"):
+            c.it, c.moved = "this", None
+        o = original(of, c)
+        q = re.fullmatch(r"(?:each )?other (.+)", who, re.I)
+        if q:
+            # Other than the one that they become a copy of.
+            s = {"except": [{"each": exact_noun(re.sub(r"s you control$", " you control", q[1]) if not who.lower().startswith("each") else q[1], c=c)}, o]}
+        elif re.match(r"~$|each ", who, re.I):
+            s = objects(who, c)
+        elif who.lower() in ("it", "that creature"):
+            c.it, c.moved = same
+            s = objects(who, c)
+        else:
+            s = {"each": exact_noun(who, c=c)}
     if s == o:
         fail("unclear", m[0])
     c.it, c.moved = s, None
@@ -257,15 +293,14 @@ def a_new_targets(m, c, p):
     return [{"new_targets": objects(m[1], c)}]
 
 
-@rule(r"copy (target (?:activated or triggered ability|triggered ability|instant or sorcery spell, activated ability, or triggered ability).*?|that (?:spell or )?ability)")
+@rule(r"copy (target (?:activated or triggered ability|triggered ability|instant spell, sorcery spell, activated ability, or triggered ability).*?|that (?:spell or )?ability)(?: (twice|x times))?")
 def a_copy_ability(m, c, p):
-    if m[1].lower() == "target triggered ability":
-        fail("target", m[0])
+    again = {} if not m[2] else {"count": 2 if m[2].lower() == "twice" else value("x", c)}
     if m[1].lower().startswith("that"):
         if not c.about_spell or c.it != "that":
             fail("unclear", m[0])
-        return [{"copy_spell": {"what": "that", "new_targets": False}}]
-    return [{"copy_spell": {"what": objects(m[1], c), "new_targets": False}}]
+        return [{"copy_spell": {"what": "that", "new_targets": False, **again}}]
+    return [{"copy_spell": {"what": objects(m[1], c), "new_targets": False, **again}}]
 
 
 # ---- Both of two players ----

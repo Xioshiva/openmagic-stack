@@ -100,30 +100,76 @@ def i_counters(conv, m, d, c):
 def i_copy(conv, m, d, c):
     where = m[3].lower() if m[3] else None
     f = exact_noun(m[2], "graveyard" if where else "battlefield", c=c)
-    if m[1]:
-        fail("copy", m[0])
     e = {"of": f}
+    extra = [{"tapped": True}] if m[1] else []
     if where:
         e["from"] = "graveyard"
         if where == "your":
             e["of"] = all_of([f, {"owner": "you"}])
     if m[4]:
-        e["except"] = except_(m[4], c, conv)
+        rest, more = with_more(m[4], c, conv)
+        extra += more
+        if rest:
+            e["except"] = except_(rest, c, conv)
+    if extra:
+        e["with"] = extra
     add(d, {"enters_as_copy": f if set(e) == {"of"} else e})
+
+
+def with_more(t, c, conv):
+    """ "It isn't legendary and it enters with a +1/+1 counter on it if it's a creature": what others don't copy."""
+    out = []
+
+    def one(m):
+        n = value(re.sub(r" ?additional$", "", m["n"].lower()) or "a", c)
+        if c.has_x and not conv.x_cost:
+            fail("X without a cost", t)
+        e = {"counters": [[counter_kind(m["kind"], t), n]]}
+        low = (m["if"] or "").lower()
+        q = re.fullmatch(r"it's an? (\w+)", low)
+        if q:
+            e["if"] = {"matches": ["this", words.type_filter(q[1])]}
+        elif low == "you control that creature":
+            e["if"] = {"matches": ["that", {"controller": "you"}]}
+        elif low:
+            fail("copy", t)
+        out.append(e)
+        return ""
+    t = re.sub(r"(?:^|,? and |, )it enters with (?P<n>an additional|x additional|an?|" + N + r"(?: additional)?) " + KIND.replace("(", "(?P<kind>", 1)
+               + r" counters? on it(?: if (?P<if>it's an? \w+|you control that creature))?(?=$|,)", one, t, flags=re.I)
+    return re.sub(r"^,? ?(?:and )?", "", t), out
 
 
 def except_(t, c, conv):
     """ "it's a Zombie in addition to its other types and it has haste" """
     import effects as fx
+    if re.search(r"\"[^\"]*\bthe exiled \w+[^\"]*\"", t):
+        fail("unclear", t)  # The token did not exile it.
     out = []
+    words_ = re.split(r"(\"[^\"]*\")", t)
+    for i in range(0, len(words_), 2):
+        # Outside of quotes, everything is about "it".
+        w = re.sub(r"\b(?:he|she)(?='s| | isn't)", "it", words_[i], flags=re.I)
+        w = re.sub(r"\b(?:his|her) (?=name|other)", "its ", w, flags=re.I)
+        w = re.sub(r"(^|, and |,? and |, )~ (?=has |is )", r"\1it ", w)
+        w = re.sub(r"\bthose creatures aren't\b", "they aren't", w)
+        words_[i] = re.sub(r"(?<=\d)(,? and) has ", r"\1 it has ", w)
+    t = "".join(words_)
     for part in re.split(r",? and (?=its? |it's|they're|they have|the token)|, (?=it|the)", t):
         part = part.strip()
         if re.fullmatch(r"(?:it has|they have) this ability", part, re.I):
             out.append("this_ability")
             continue
+        q = re.fullmatch(r"it has (?:(this ability,? and )(.+)|(.+?),? and this ability)", part, re.I)
+        if q:
+            out.append("this_ability")
+            part = "it has " + (q[2] or q[3])
         m = re.fullmatch(r"(?:it isn't|the token isn't|they aren't|the tokens aren't|it's not) legendary", part, re.I)
         if m:
             out.append({"remove_supertype": "legendary"})
+            continue
+        if re.fullmatch(r"it's legendary in addition to its other types", part, re.I):
+            out.append({"add_supertype": "legendary"})
             continue
         m = re.fullmatch(r"(?:it's|they're|it is|the token is|the token's) (?:also )?((?:an? )?\S+/\S+)", part, re.I)
         if m:
@@ -143,7 +189,8 @@ def except_(t, c, conv):
             continue
         m = re.fullmatch(r"its name is (.+)", part, re.I)
         if m:
-            out.append({"set_name": words.SELF if m[1] == "~" else m[1]})
+            # "Mishra's Warform"
+            out.append({"set_name": words.SELF if m[1] == "~" else m[1].replace("~", words.SELF.split(",")[0])})
             continue
         fail("copy", t)
     return out

@@ -395,6 +395,11 @@ def known(t, c):
         if len(c.targets) == 1 and "player" not in str(c.targets[0]["what"]):
             return {"target": 0}
         fail("unclear", t)
+    if c.aims == "only" and c.event == "that" and re.fullmatch(r"that (?:creature|permanent|artifact|land|planeswalker)(?: or \w+)?", t) \
+            and not (isinstance(c.it, dict) and "target" in c.it) and c.last is None:
+        return {"targets_of": "that"}
+    if t in ("the token", "the tokens", "that token", "those tokens") and c.last != "tokens" and c.it == "last":
+        fail("unclear", t)
     if t in ("it", "them", "they", "itself") or MENTIONED.fullmatch(t):
         if c.last == "sacrificed" and c.paid and t in ("that card", "that creature", "that permanent", "it") and not isinstance(c.it, dict):
             fail("unclear", t)
@@ -425,6 +430,9 @@ def player(t, c):
     simple = {"you": "you", "each opponent": "each_opponent", "each player": "each_player", "your opponents": "each_opponent",
               "each other player": "each_opponent", "target player": "any", "target opponent": "opponent",
               "players": "each_player"}
+    if t == "each other player" and c.they == "that_player" and c.about_spell:
+        c.they, c.group = None, True
+        return {"except": ["each_player", "that_player"]}  # "Whenever a player casts a spell, each other player ..."
     if t in simple:
         s = simple[t]
         if t.startswith("target"):
@@ -536,6 +544,12 @@ def aim(low, c):
         if "player" in ks[0]:
             c.they = None
         return c.target(ks[0] if len(ks) == 1 else {"any_of": ks}, lo, hi, another)
+    what = re.sub(r"^(.+? cards?) (from|in) (your|a|an opponent's) graveyard (with mana value [^.]+)$", r"\1 \4 \2 \3 graveyard", what)
+    m = re.fullmatch(r"(.+? cards?) exiled with (?:~|(it))", what)
+    if m:
+        if m[2] and c.it not in (None, "this"):
+            fail("unclear", low)
+        return c.target({"card_in": {"zone": "exile", "filter": all_of([exact_noun(m[1], "graveyard", c=c), "exiled_with_this"])}}, lo, hi, another)
     m = re.fullmatch(r"(.+?) (?:from|in|of) (your|their|a|an opponent's|your opponents'|target player's|that player's|defending player's|"
                      r"target opponent's|graveyards?) ?(?:graveyards?)?", what)
     if m and ("card" in m[1]) and "graveyard" in what:
@@ -601,7 +615,8 @@ def objects(t, c):
     if s is None:
         m = re.fullmatch(r"(?:each|all) (.+)", low)
         if m:
-            if re.search(r"\b(cards?|spells?|players?|opponents?(?! controls?\b)|tokens? created)\b", m[1]):
+            whose = re.fullmatch(r"(.+?) target (?:player|opponent) (?:controls|owns)", m[1])
+            if re.search(r"\b(cards?|spells?|players?|opponents?(?! controls?\b)|tokens? created)\b", whose[1] if whose else m[1]):
                 fail("group", t)
             s = each(m[1], c)
         else:
@@ -612,7 +627,7 @@ def objects(t, c):
             s = known(low, c)
             if c.pair and low.startswith("that "):
                 c.pair = None  # Now it is clear what "it" means.
-            if s in ("this", "host") and s != c.it:
+            if (s in ("this", "host") or isinstance(s, dict) and "targets_of" in s) and s != c.it:
                 c.it, c.moved = s, None
             return "last" if c.moved is not None and s == c.moved else s
     c.moved = None

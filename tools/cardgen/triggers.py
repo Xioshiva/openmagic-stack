@@ -359,7 +359,7 @@ def e_cast(m):
         fail("trigger", m[0])
     if m[4]:
         more["nth"] = ORDINALS[m[4]]
-    q = re.fullmatch(r"(.+?) that targets (?:an? (?=.)|(?=another )|one or more )?(.+)", what)
+    q = re.fullmatch(r"(.+?) that targets (?!only )(?:an? (?=.)|(?=another )|one or more )?(.+)", what)
     if q:
         what = q[1]
         if re.search(r"\bonly\b|player|opponent$|you$", q[2]):
@@ -381,11 +381,22 @@ def e_cast(m):
         w["targets"] = targets
     if m[2]:
         w["copies"] = True
-    pure = f in ({"type": "instant"}, {"type": "sorcery"}, {"any_of": [{"type": "instant"}, {"type": "sorcery"}]})
+    pure = f in ({"cast_as": "prepared"}, {"type": "instant"}, {"type": "sorcery"}, {"any_of": [{"type": "instant"}, {"type": "sorcery"}]})
     a = {"it": "that", "they": "that_player" if who != "you" else None, "instants": pure, "about_spell": True}
     if targets:
         a["aims"] = True
+    if "targets_only" in str(f):
+        a["aims"] = "only"  # "That creature" is what it targets.
     return event({"casts_spell": w}, a, **more)
+
+
+@rule(P + r" cop(?:y|ies) an? (.*?spell)")
+def e_copies_spell(m):
+    f = exact_noun(m[2], "stack")
+    w = {} if WHO[m[1]] == "you" else {"who": WHO[m[1]]}
+    if f != "any":
+        w["what"] = f
+    return event({"copies_spell": w}, {"it": "that", "they": "that_player" if w.get("who") else None, "about_spell": True})
 
 
 NAMED = "exhaust|loyalty|boast|power-up|ninjutsu|equip|crew|saddle|outlast|cycling|unearth|embalm|eternalize"
