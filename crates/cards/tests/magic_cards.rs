@@ -161,3 +161,35 @@ fn a_starter_card_and_a_real_one_share_basic_lands() {
     assert!(db.find("Timber Bear").is_some() && db.find(BEAR).is_some());
     assert_eq!(db.names().filter(|(_, n)| *n == "Forest").count(), 1);
 }
+
+#[test]
+fn undying_works_once() {
+    let mut t = table(&["Murder", "Murder"], &["Young Wolf"], &[]);
+    t.cast("Murder", &[Mine("Young Wolf")]);
+    t.resolve();
+    assert_eq!(t.size(ME, "Young Wolf"), (2, 2));
+    t.cast("Murder", &[Mine("Young Wolf")]);
+    t.resolve();
+    assert_eq!((t.count(ME, "Young Wolf"), t.in_graveyard(ME, "Young Wolf")), (0, true));
+}
+
+#[test]
+fn artifacts_and_lands_can_go_to_the_graveyard_too() {
+    let mut t = table(&["Shatter"], &["Molder Beast", "Shambling Suit"], &["Howling Mine"]);
+    // Shambling Suit counts itself.
+    assert_eq!(t.size(ME, "Shambling Suit"), (1, 3));
+    t.cast("Shatter", &[Theirs("Howling Mine")]);
+    t.resolve();
+    assert_eq!(t.size(ME, "Molder Beast"), (7, 3));
+}
+
+#[test]
+fn blocking_triggers_know_the_other_creature() {
+    let mut t = table(&[], &["Kolaghan Aspirant"], &[BEAR, "Serra Angel"]);
+    t.attack(&["Kolaghan Aspirant"]);
+    t.block("Serra Angel", "Kolaghan Aspirant");
+    t.until(Step::PostcombatMain);
+    let angel = t.find(FOE, "Serra Angel");
+    // 1 from the trigger and 2 in combat.
+    assert_eq!(t.g.object(angel).unwrap().damage, 3);
+}

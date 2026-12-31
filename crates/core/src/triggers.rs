@@ -62,12 +62,7 @@ impl Look<'_> {
                     to: Zone::Graveyard,
                     ..
                 },
-            ) if looking_back => {
-                let creature = self.chars(*old).is_some_and(|c| c.is_creature());
-                object(*old, f)
-                    .filter(|_| creature || matches!(f, Filter::This))
-                    .map(|a| About { follow: true, ..a })
-            }
+            ) if looking_back => object(*old, f).map(|a| About { follow: true, ..a }),
             (
                 Trigger::Leaves(f),
                 Event::Moved {

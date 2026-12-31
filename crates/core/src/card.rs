@@ -441,6 +441,7 @@ pub struct Triggered {
 #[serde(rename_all = "snake_case")]
 pub enum Trigger {
     Enters(Filter),
+    /// Put into a graveyard from the battlefield, creature or not (rule 700.4).
     Dies(Filter),
     /// Leaves the battlefield for any zone.
     Leaves(Filter),
