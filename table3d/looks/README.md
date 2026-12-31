@@ -12,8 +12,11 @@ called `.gdignore` into it, so that the Godot editor does not import the same fi
   "name": "My den",
   "credit": "Who made it",
   "room": ["room.glb", "more.glb"],
-  "cloth": "cloth.png",
+  "velvet": "#0a2d30",
+  "thread": "#e2a955",
+  "sky": "#1c3d66",
   "wood": "wood.png",
+  "varnish": "#8a5a4a",
   "card_back": "back.png",
   "sounds": {"hit": "thump.ogg", "fire": "fireplace.ogg"},
   "dust": "#ffd9a8",
@@ -43,8 +46,11 @@ In `environment`, `white` says how bright something must be to look white: a low
 `glow`. Those named in `flames` move like fire. The program also uses the sheen of cloth and fur and the varnish
 (`KHR_materials_sheen`, `KHR_materials_clearcoat`) as far as Godot can, and cuts out hair cleanly.
 
-The **table** is built by the program: `cloth` and `wood` are its materials, and the bronze goes with both. The things
-at its corners are scripts, see `corner_piece.gd`.
+The **table** is built by the program. `velvet` is the colour of its cloth, `thread` that of what is sewn on it and of
+the ring in the middle, and `sky` that of the night sky in there. `wood` is a picture for the frame, and `varnish` a colour
+that darkens it. A `cloth` is a picture of the whole cloth instead: then nothing is sewn on it, and its middle is yours.
+Everybody's place is velvet in the `color` of their character, and so is the stone in the frame before them. The things
+at the corners are scripts, see `corner_piece.gd`.
 
 **Sounds**: the program makes its own, and a file (`.ogg`, `.mp3` or `.wav`) can take the place of each:
 `slide`, `place`, `tap`, `shuffle`, `cast`, `hit`, `big_hit`, `heal`, `destroy`, `dice`, `click`, `turn`, `win`, `lose` and
@@ -65,7 +71,10 @@ on the floor under them and they look along +Z. What a model has of this is used
 If a belly or a robe goes through the table, `"back": 0.05` moves a character that many metres away from it, and
 `"tucked": {"robe_f1_L": 50}` always turns a bone by so many degrees, so that what hangs from it goes back.
 
-`temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans.
+`temper` makes them different: `pace` is how quickly one moves, `lively` how much, and `tilt` how far the head leans. `eyes`,
+from 0 to 1, is how far the eyes turn before the head follows, and `snap` how quickly the head does: an owl has a low
+`eyes` and a high `snap`. If the face has the shapes `lookLeft` and `lookUp` and round eyes, the program turns each
+pupil around the middle of its eye, so that both look at the same point.
 
 Git ignores folders in here, so your models are not published by accident. To
 share a look, publish it on its own, or add it with `git add --force` if its license allows that.
