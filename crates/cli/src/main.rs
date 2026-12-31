@@ -141,14 +141,18 @@ fn one_game(o: &Options, person: bool) -> Result<(), String> {
     println!("Seed {seed}");
     let mut decks = vec![find_deck(&o.deck)?];
     decks.resize(o.players, find_deck(&o.against)?);
-    let commanders: Vec<_> = decks.iter().map(|d| d.commanders.clone()).collect();
-    let config = if commanders.iter().any(|c| !c.is_empty()) {
+    let config = if decks.iter().any(|d| !d.commanders.is_empty()) {
         GameConfig::commander()
     } else {
         GameConfig::default()
     };
-    let cards: Vec<_> = decks.into_iter().map(|d| d.main).collect();
-    let mut game = Game::with_commanders(db.clone(), config, &cards, &commanders, seed)?;
+    let seat = |d: Deck| SeatCards {
+        deck: d.main,
+        commanders: d.commanders,
+        sideboard: d.sideboard,
+    };
+    let seats: Vec<_> = decks.into_iter().map(seat).collect();
+    let mut game = Game::with_seats(db.clone(), config, &seats, seed)?;
     let first = if person {
         Seat::Person(Default::default())
     } else {

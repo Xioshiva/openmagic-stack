@@ -19,6 +19,17 @@ pub(crate) struct Waiting {
     pub ctx: EffectCtx,
 }
 
+/// A trigger that an effect has set up (rule 603.7).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Delayed {
+    pub waiting: Waiting,
+    /// How long it waits, from this turn on.
+    pub until: Duration,
+    pub since: u32,
+    /// It can happen more than once.
+    pub every: bool,
+}
+
 impl Waiting {
     pub fn is_chapter(&self) -> bool {
         matches!(&*self.ability, Ability::Triggered(t) if !t.when.chapters().is_empty())
@@ -73,6 +84,7 @@ impl Look<'_> {
             })
         };
         match (t, ev) {
+            (Trigger::AnyOf(l), _) => l.iter().find_map(|t| self.triggers(t, ev, pov, looking_back)),
             (
                 Trigger::Enters(f),
                 Event::Moved {
@@ -99,10 +111,12 @@ impl Look<'_> {
                     to: b,
                     ..
                 },
-            ) if looking_back && from.is_none_or(|z| z == *a) && to.is_none_or(|z| z == *b) => {
-                // Something put into a graveyard is judged as the card there.
+            ) if looking_back && from.is_none_or(|z| z == *a) && to.allow(*b) => {
+                // What leaves the battlefield is judged as it was there, but
+                // what is put somewhere "from anywhere" as the card it is now
+                // (rule 603.6c).
                 let id = match b {
-                    Zone::Graveyard | Zone::Exile => new.unwrap_or(*old),
+                    Zone::Graveyard | Zone::Exile if *from != Some(Zone::Battlefield) => new.unwrap_or(*old),
                     _ => *old,
                 };
                 let follow = |a| About {
@@ -285,10 +299,31 @@ impl Look<'_> {
                 ..a
             }),
             (Trigger::Becomes { what, word }, Event::Marked { object: o, word: w })
-            | (Trigger::Does { what, word }, Event::Did { object: o, word: w })
+            | (Trigger::Does { who: None, what, word }, Event::Did { object: o, word: w })
                 if word == w =>
             {
                 object(*o, what)
+            }
+            (
+                Trigger::Does {
+                    who: Some(who),
+                    what,
+                    word,
+                },
+                Event::PlayerDid {
+                    player,
+                    word: w,
+                    object: o,
+                    amount,
+                },
+            ) if word == w && who.is(*player, you) => {
+                let fits = |f: &Filter| o.is_some_and(|o| self.matches(o, f, pov));
+                (*what == Filter::Any || fits(what)).then_some(About {
+                    that: *o,
+                    player: Some(*player),
+                    amount: *amount,
+                    follow: false,
+                })
             }
             (
                 Trigger::LosesCounters { what, kind, last },
@@ -545,16 +580,26 @@ impl Game {
                 found.extend((0..times).map(|_| waiting.clone()));
             }
         }
-        // Delayed triggers happen once and keep what they knew (rule 603.7).
-        let fires = |w: &Waiting| {
-            let Ability::Triggered(t) = &*w.ability else {
-                return false;
+        // Delayed triggers keep what they knew (rule 603.7).
+        let fires = |d: &Delayed| {
+            let Ability::Triggered(t) = &*d.waiting.ability else {
+                return None;
             };
-            look.triggers(&t.when, ev, w.ctx.pov(), looking_back).is_some()
+            let mut now = d.waiting.clone();
+            let about = look.triggers(&t.when, ev, now.ctx.pov(), looking_back)?;
+            if about.that.is_some() {
+                now.ctx.that = about.that;
+                now.ctx.that_player = about.player;
+                now.ctx.amount = about.amount as i32;
+                now.ctx.follow = about.follow;
+            }
+            let true_now = t.condition.as_ref().is_none_or(|c| look.condition(c, &now.ctx));
+            true_now.then_some(now)
         };
-        let (now, later): (Vec<Waiting>, Vec<Waiting>) = self.delayed.iter().cloned().partition(fires);
-        found.extend(now);
-        self.delayed = later;
+        let now: Vec<Option<Waiting>> = self.delayed.iter().map(fires).collect();
+        let mut all = now.iter();
+        self.delayed.retain(|d| all.next().unwrap().is_none() || d.every);
+        found.extend(now.into_iter().flatten());
         self.waiting.extend(found);
         self.batch.seen.extend(first);
         for (at, more) in again {

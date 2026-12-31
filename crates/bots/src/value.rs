@@ -209,6 +209,9 @@ impl<'a> Eval<'a> {
             Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
             Filter::FaceDown => c.face_down.is_some(),
             Filter::Commander => c.commander,
+            Filter::Is(s) => self.select(s).contains(&Target::Object(c.id)),
+            Filter::OnBattlefield => c.zone == Zone::Battlefield,
+            Filter::SummoningSick => c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste),
             Filter::CastAs(_) | Filter::Paid(_) => false,
             Filter::Shares { what, with } => self.cards(with).into_iter().any(|o| match what {
                 Quality::Color => !c.now.colors.is_disjoint(&o.now.colors),
@@ -662,13 +665,16 @@ impl<'a> Eval<'a> {
             Value::LifeOf(s) => of(s, &|p| p.life),
             Value::HandSizeOf(s) => of(s, &|p| p.hand_size as i32),
             Value::PoisonOf(s) => of(s, &|p| p.poison as i32),
-            Value::Greatest { of, what } => {
+            Value::Greatest { of, what } | Value::Least { of, what } => {
                 let number = |c: &&CardView| match what {
                     Quality::Power => c.now.pow(),
                     Quality::Toughness => c.now.tough(),
                     _ => c.now.mana_value as i32,
                 };
-                self.cards(of).iter().map(number).max().unwrap_or(0)
+                let cards = self.cards(of);
+                let all = cards.iter().map(number);
+                let least = matches!(v, Value::Least { .. });
+                if least { all.min() } else { all.max() }.unwrap_or(0)
             }
             Value::Devotion(_) => (self.view.battlefield.iter())
                 .filter(|c| c.now.controller == self.you && !c.now.is(CardType::Land))
@@ -936,9 +942,20 @@ impl<'a> Eval<'a> {
             Effect::Counter(s) | Effect::CounterInto { what: s, .. } => self.counter(s, 1.0),
             Effect::CounterUnlessPays { what, .. } => self.counter(what, 0.5),
             Effect::CreateToken {
-                token, count: n, who, ..
+                token,
+                count: n,
+                who,
+                except,
+                ..
             } => {
-                let each = self.db.find(token).map_or(0.0, |t| self.card(self.db.card(t)));
+                let each = self.db.find(token).map_or(0.0, |t| {
+                    let mut token = CardDef::clone(self.db.card(t));
+                    // An X/X token.
+                    if let [Modification::SetPt(Some(p), Some(t))] = &except[..] {
+                        (token.power, token.toughness) = (Some(self.number(p)), Some(self.number(t)));
+                    }
+                    self.card(&token)
+                });
                 let all = self.players(who).into_iter().map(|p| self.sign(p));
                 all.sum::<f32>() * each * count(n)
             }
@@ -949,6 +966,9 @@ impl<'a> Eval<'a> {
             }
             Effect::Later { effects, .. } => 0.7 * self.effects(effects),
             Effect::Does { .. } => 0.0,
+            Effect::Action(a) => self.effects(a.effects()),
+            Effect::Repeat { times, effects } => count(times) * self.effects(effects),
+            Effect::Again => 0.0,
             Effect::ForEach { of, effects } => self.select(of).len() as f32 * self.effects(effects),
             Effect::PutCounters { on, kind, count: n } => {
                 let each = counter_worth(kind);
@@ -1225,7 +1245,7 @@ impl<'a> Eval<'a> {
     pub fn extra_costs(&self, costs: &[Cost]) -> f32 {
         let count = |v: &Value| self.number(v).max(0) as f32;
         let one = |c: &Cost| match c {
-            Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } | Cost::RevealThis => 0.0,
+            Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } | Cost::RevealThis | Cost::Named(_) => 0.0,
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => match self.source {
                 Some(c) if c.zone == Zone::Battlefield => -self.permanent(c),
                 _ => 0.0,
@@ -1239,6 +1259,9 @@ impl<'a> Eval<'a> {
             Cost::DiscardThis => -CARD,
             Cost::Discard { count: n, .. } => -1.6 * count(n),
             Cost::DiscardHand => -1.6 * self.view.players[self.you.0 as usize].hand_size as f32,
+            Cost::Exile {
+                mana_value: Some(_), ..
+            } => -0.4,
             Cost::Exile { from, count: n, .. } => match from {
                 Zone::Hand => -CARD * count(n),
                 _ => -0.1 * count(n),
@@ -1250,6 +1273,7 @@ impl<'a> Eval<'a> {
             Cost::PayLife(n) => self.life(self.you, -self.number(n)),
             Cost::RemoveCounters { count: n, .. } => -0.5 * count(n),
             Cost::AddCounters { count: n, .. } => -0.5 * count(n),
+            Cost::ExertThis => -1.0,
             Cost::PayCounters { kind, count: n } => -player_counter_worth(kind).abs() * count(n),
             Cost::Loyalty(n) => 0.4 * *n as f32,
             Cost::LoyaltyMinusX => -0.4 * self.x as f32,

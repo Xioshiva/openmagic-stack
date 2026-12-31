@@ -468,6 +468,9 @@ impl<'a> Look<'a> {
                 of == Some(Some(id))
             }
             Filter::Commander => o.commander.is_some(),
+            Filter::Is(s) => self.simple_objects(s, pov).contains(&id),
+            Filter::OnBattlefield => o.zone == Zone::Battlefield && self.g.objects.contains_key(&id),
+            Filter::SummoningSick => o.sick && c.is_creature() && !c.has(&Keyword::Haste),
             Filter::CastAs(way) => self.cast_info(o).way == *way,
             Filter::Paid(name) => self.cast_info(o).times_paid(name) > 0,
             Filter::Shares { what, with } => {

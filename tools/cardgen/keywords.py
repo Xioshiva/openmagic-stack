@@ -293,7 +293,3 @@ def x_craft(self, m, d):
     ability(d, {"activated": {"cost": [{"mana": check_mana(m[2].upper())}, "exile_this", other], "sorcery_speed": True,
                               "do": {"effects": [{"put_onto_battlefield": {"what": "this", "transformed": True}}]}}})
 
-
-@expanded(r"learn")
-def x_learn(self, m, d):
-    raise Unsupported("keyword: learn")

@@ -242,6 +242,16 @@ pub enum Event {
         object: ObjectId,
         word: String,
     },
+    /// The same for what players do, such as "discovers".
+    PlayerDid {
+        player: PlayerId,
+        word: String,
+        /// What they did it to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        object: Option<ObjectId>,
+        #[serde(default, skip_serializing_if = "crate::cast::is_zero")]
+        amount: u32,
+    },
     /// It has a new mark, such as "saddled".
     Marked {
         object: ObjectId,

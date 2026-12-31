@@ -1,6 +1,6 @@
 //! The document that lists every implemented card.
 
-use rules_core::{keyword_table, CardDb, CardDef, CardType, Color, Takes};
+use rules_core::{action_table, keyword_table, CardDb, CardDef, CardType, Color, Takes};
 use std::fmt::Write;
 
 fn cell(s: &str) -> String {
@@ -112,6 +112,24 @@ pub fn keyword_list() -> String {
             }
         };
         let _ = writeln!(out, "| `{shown}` | {} |", k.text);
+    }
+    out += "\n# Keyword actions that are data\n\n";
+    out += "Generated from `crates/core/src/actions.json`. They are effects. What an action comes with stands in brackets,\n";
+    out += "with what it is if a card does not say it. An action that takes only one thing gets it directly:\n";
+    out += "`{\"bolster\": 2}`.\n\n";
+    out += "| Action | What it does |\n|---|---|\n";
+    for a in action_table() {
+        let part = |(name, usual): (&String, &serde_json::Value)| match usual.is_null() {
+            true => format!("`{name}`"),
+            false => format!("`{name}`: `{usual}`"),
+        };
+        let takes: Vec<String> = a.takes.iter().map(part).collect();
+        let takes = if takes.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", takes.join(", "))
+        };
+        let _ = writeln!(out, "| `{}`{takes} | {} |", a.name, a.text);
     }
     out
 }

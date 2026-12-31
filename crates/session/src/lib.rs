@@ -83,9 +83,13 @@ impl Session {
         if let Some(s) = setup.seats.iter().find(|s| size(&s.deck) > MAX_DECK) {
             return Err(format!("the deck of {} has more than {MAX_DECK} cards", s.name));
         }
-        let decks: Vec<_> = setup.seats.iter().map(|s| s.deck.main.clone()).collect();
-        let commanders: Vec<_> = setup.seats.iter().map(|s| s.deck.commanders.clone()).collect();
-        let mut game = Game::with_commanders(db, setup.config.clone(), &decks, &commanders, setup.seed)?;
+        let seat = |s: &Seat| SeatCards {
+            deck: s.deck.main.clone(),
+            commanders: s.deck.commanders.clone(),
+            sideboard: s.deck.sideboard.clone(),
+        };
+        let seats: Vec<_> = setup.seats.iter().map(seat).collect();
+        let mut game = Game::with_seats(db, setup.config.clone(), &seats, setup.seed)?;
         let events = game.take_events();
         let mut s = Session {
             game,

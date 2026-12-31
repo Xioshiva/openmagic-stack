@@ -100,7 +100,9 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Blocks(s)
         | Filter::BlockedBy(s)
         | Filter::AttackingPlayer(s)
-        | Filter::AttackingNear(s) => sel_reads(s),
+        | Filter::AttackingNear(s)
+        | Filter::Is(s) => sel_reads(s),
+        Filter::SummoningSick => about::TYPES | about::KEYWORDS,
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
             about::POWER | about::TYPES | value_reads(v)
         }
@@ -128,6 +130,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Goaded
         | Filter::Marked(_)
         | Filter::Commander
+        | Filter::OnBattlefield
         | Filter::CastAs(_)
         | Filter::Paid(_) => 0,
         Filter::Shares { what, with } => quality_reads(*what) | sel_reads(with),
@@ -184,7 +187,9 @@ fn value_reads(v: &Value) -> u8 {
         Value::Devotion(_) | Value::Happened(_) | Value::TotalOf(_) | Value::ObjectsOf(_) | Value::PlayersOf(_) => {
             about::CONTROL
         }
-        Value::Kinds { of, what } | Value::Greatest { of, what } => quality_reads(*what) | sel_reads(of),
+        Value::Kinds { of, what } | Value::Greatest { of, what } | Value::Least { of, what } => {
+            quality_reads(*what) | sel_reads(of)
+        }
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),
         Value::ManaSpentOn(s) => sel_reads(s),

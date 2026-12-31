@@ -30,7 +30,7 @@ use crate::players::Ruled;
 use crate::random::{Proliferating, Rolled};
 use crate::rng::Rng;
 use crate::titles::{is_ordinary, Status, Venturing};
-use crate::triggers::Waiting;
+use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -92,6 +92,9 @@ pub struct Player {
     pub graveyard: Vec<ObjectId>,
     /// Emblems, and commanders that are not in the game right now.
     pub command: Vec<ObjectId>,
+    /// The sideboard.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outside: Vec<ObjectId>,
     pub lands_played: u32,
     pub mulligans: u32,
     pub lost: bool,
@@ -373,7 +376,7 @@ pub struct Game {
     /// the command zone instead (rule 903.9b).
     pub(crate) diverted: Vec<(ObjectId, bool)>,
     pub(crate) waiting: Vec<Waiting>,
-    pub(crate) delayed: Vec<Waiting>,
+    pub(crate) delayed: Vec<Delayed>,
     pub(crate) combat: Option<Combat>,
     pub(crate) active: PlayerId,
     /// Whose regular turn came last; extra turns do not change the order.
@@ -442,6 +445,17 @@ fn yes() -> bool {
     true
 }
 
+/// What a player brings to a game, by card name.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SeatCards {
+    pub deck: Vec<(String, u32)>,
+    /// They are not part of the deck. Use them with [`GameConfig::commander`].
+    pub commanders: Vec<String>,
+    /// Cards outside the game, which a few cards can fetch.
+    pub sideboard: Vec<(String, u32)>,
+}
+
 /// One player's side of a position for [`Game::from_position`], by card name.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -454,6 +468,8 @@ pub struct SeatSetup {
     pub library: Vec<String>,
     /// Commanders, in the command zone.
     pub commanders: Vec<String>,
+    /// Cards outside the game.
+    pub sideboard: Vec<String>,
 }
 
 /// How long the engine may run without anybody choosing something before it
@@ -525,12 +541,28 @@ impl Game {
         commanders: &[Vec<String>],
         seed: u64,
     ) -> Result<Game, String> {
-        if decks.len() < 2 || decks.len() > 8 {
+        let seat = |(i, deck): (usize, &Vec<(String, u32)>)| SeatCards {
+            deck: deck.clone(),
+            commanders: commanders.get(i).cloned().unwrap_or_default(),
+            sideboard: vec![],
+        };
+        let seats: Vec<SeatCards> = decks.iter().enumerate().map(seat).collect();
+        Self::with_seats(db, config, &seats, seed)
+    }
+
+    /// Starts a game with everything that players bring along.
+    pub fn with_seats(db: Arc<CardDb>, config: GameConfig, seats: &[SeatCards], seed: u64) -> Result<Game, String> {
+        if seats.len() < 2 || seats.len() > 8 {
             return Err("a game needs 2 to 8 players".into());
         }
         let mut used = vec![];
-        for name in decks.iter().flatten().map(|c| &c.0).chain(commanders.iter().flatten()) {
-            used.push(db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?);
+        let names = |s: &SeatCards| -> Vec<String> {
+            let cards = s.deck.iter().map(|c| &c.0);
+            let all = cards.chain(&s.commanders).chain(s.sideboard.iter().map(|c| &c.0));
+            all.cloned().collect()
+        };
+        for name in seats.iter().flat_map(names) {
+            used.push(db.find(&name).ok_or_else(|| format!("unknown card {name:?}"))?);
         }
         let used = db.with_tokens(&used)?;
         let mut g = Game {
@@ -593,16 +625,22 @@ impl Game {
             dirty: true,
             config,
         };
-        for (i, deck) in decks.iter().enumerate() {
+        for (i, seat) in seats.iter().enumerate() {
             let id = PlayerId(i as u8);
             let mut library = vec![];
-            for (name, count) in deck {
-                let card = g.db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?;
-                if g.db.card(card).token || g.db.card(card).is(CardType::Dungeon) {
-                    return Err(format!("{name} is a token or a dungeon and cannot be in a deck"));
-                }
-                for _ in 0..*count {
-                    library.push(g.new_object(card, id, Zone::Library));
+            let mut outside = vec![];
+            for (list, cards, zone) in [
+                (&mut library, &seat.deck, Zone::Library),
+                (&mut outside, &seat.sideboard, Zone::Outside),
+            ] {
+                for (name, count) in cards {
+                    let card = g.db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?;
+                    if g.db.card(card).token || g.db.card(card).is(CardType::Dungeon) {
+                        return Err(format!("{name} is a token or a dungeon and cannot be in a deck"));
+                    }
+                    for _ in 0..*count {
+                        list.push(g.new_object(card, id, zone));
+                    }
                 }
             }
             g.players.push(Player {
@@ -615,6 +653,7 @@ impl Game {
                 hand: vec![],
                 graveyard: vec![],
                 command: vec![],
+                outside,
                 lands_played: 0,
                 mulligans: 0,
                 lost: false,
@@ -624,14 +663,14 @@ impl Game {
                 skip_turns: 0,
                 status: Status::default(),
             });
-            for name in commanders.get(i).into_iter().flatten() {
-                g.add_commander(id, name, decks.len())?;
+            for name in &seat.commanders {
+                g.add_commander(id, name, seats.len())?;
             }
         }
         let first = match g.config.first_player {
-            Some(p) if (p.0 as usize) < decks.len() => p,
+            Some(p) if (p.0 as usize) < seats.len() => p,
             Some(_) => return Err("the first player does not exist".into()),
-            None => PlayerId(g.rng.below(decks.len()) as u8),
+            None => PlayerId(g.rng.below(seats.len()) as u8),
         };
         g.active = first;
         g.regular = first;
@@ -658,8 +697,17 @@ impl Game {
             first_player: Some(PlayerId(0)),
             ..config
         };
-        let zones =
-            |s: &SeatSetup| [&s.hand, &s.battlefield, &s.graveyard, &s.library, &s.commanders].map(|z| z.clone());
+        let zones = |s: &SeatSetup| {
+            let all = [
+                &s.hand,
+                &s.battlefield,
+                &s.graveyard,
+                &s.library,
+                &s.commanders,
+                &s.sideboard,
+            ];
+            all.map(|z| z.clone())
+        };
         let mut used = vec![];
         for name in seats.iter().flat_map(zones).flatten() {
             used.push(db.find(&name).ok_or_else(|| format!("unknown card {name:?}"))?);
@@ -684,6 +732,7 @@ impl Game {
                 (Zone::Hand, &seat.hand),
                 (Zone::Graveyard, &seat.graveyard),
                 (Zone::Battlefield, &seat.battlefield),
+                (Zone::Outside, &seat.sideboard),
             ] {
                 for name in names {
                     let card = g.db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?;
@@ -1038,6 +1087,7 @@ impl Game {
                 };
                 self.floating.retain(|f| !over(&f.until, f.controller, f.since));
                 self.permissions.retain(|x| !over(&x.until, x.player, x.since));
+                self.delayed.retain(|d| !over(&d.until, d.waiting.controller, d.since));
                 self.shields.clear();
                 self.prevent_combat_damage = false;
                 self.dirty = true;
@@ -1120,11 +1170,8 @@ impl Game {
         let any = Pov::new(self.active, ObjectId(0));
         self.cast_last_turn = self.spells_cast(self.active, &Filter::Any, any);
         let delayed = std::mem::take(&mut self.delayed);
-        self.lki.retain(|id, _| {
-            delayed
-                .iter()
-                .any(|d| d.ctx.source == *id || d.ctx.last.contains(&Target::Object(*id)))
-        });
+        self.lki
+            .retain(|id, _| delayed.iter().any(|d| d.waiting.ctx.knows_of(*id)));
         self.delayed = delayed;
         self.floating.retain(|f| {
             f.matching.is_some() || !f.rules.is_empty() || f.objects.iter().any(|o| self.objects.contains_key(o))
@@ -1153,6 +1200,8 @@ impl Game {
         let objects = &self.objects;
         self.permissions
             .retain(|x| objects.contains_key(&x.object) && !(x.until == Duration::YourNextTurn && x.player == p));
+        self.delayed
+            .retain(|d| !(d.until == Duration::YourNextTurn && d.waiting.controller == p));
         self.events.push(Event::TurnBegan {
             player: p,
             turn: self.turn,
@@ -1255,6 +1304,7 @@ impl Game {
             // Rule 511.3.
             self.floating.retain(|f| f.until != Duration::EndOfCombat);
             self.permissions.retain(|x| x.until != Duration::EndOfCombat);
+            self.delayed.retain(|d| d.until != Duration::EndOfCombat);
             self.dirty = true;
         }
         self.agenda.push(Task::BeginStep(next));
@@ -1658,6 +1708,7 @@ impl Game {
             Zone::Battlefield => Some(&mut self.battlefield),
             Zone::Exile => Some(&mut self.exile),
             Zone::Command => Some(&mut p.command),
+            Zone::Outside => Some(&mut p.outside),
             // Spells are listed in `stack` as items, by the casting code.
             Zone::Stack => None,
         }
@@ -1769,7 +1820,7 @@ impl Game {
                     o.side = m.side;
                 }
             }
-            let hidden = |z: Zone| matches!(z, Zone::Library | Zone::Hand);
+            let hidden = |z: Zone| matches!(z, Zone::Library | Zone::Hand | Zone::Outside);
             // A face-down card is shown when it leaves (rule 708.9).
             let secret = hidden(from) || old.face_down == Some(FaceDown::Exiled);
             let shown = match new.map(|id| &self.objects[&id]) {

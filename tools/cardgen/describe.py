@@ -107,6 +107,8 @@ def noun(f, one=False):
             post.append(f"that {NOW.sel(v)} owns")
         elif k == "named":
             post.append(f"named {v}")
+        elif k == "is":
+            main.append({"last": "that permanent", "picked": "the chosen permanent"}.get(str(v)) or NOW.sel(v))
         elif k == "this_turn":
             post.append(f"about which \"{when(v)}\" was true this turn")
         elif k.endswith("at_least"):
@@ -129,7 +131,7 @@ OBJECT = {"destroy", "exile", "tap", "untap", "regenerate", "counter", "return_t
 
 
 # Effects that hold other effects.
-NESTED = {"may", "if", "pay", "later", "when_you_do", "flip_coins", "roll_dice", "for_each"}
+NESTED = {"repeat", "may", "if", "pay", "later", "when_you_do", "flip_coins", "roll_dice", "for_each"}
 
 
 class Say:
@@ -251,6 +253,8 @@ class Say:
             return "your devotion to " + join([COLOR[c] for c in w])
         if k == "kinds":
             return f"the number of different {say(w['what'])}s among {self.sel(w['of'])}"
+        if k == "least":
+            return f"the least {say(w['what'])} among {self.sel(w['of'])}"
         if k == "greatest":
             return f"the greatest {say(w['what'])} among {self.sel(w['of'])}"
         if k == "tally":
@@ -396,11 +400,18 @@ class Say:
     def effect(self, e):
         if isinstance(e, str):
             return {"win_game": "you win the game", "prevent_all_combat_damage": "prevent all combat damage this turn",
-                    "manifest_dread": "manifest dread"}.get(e) or say(e)
+                    "manifest_dread": "manifest dread", "again": "do all of this again"}.get(e) or say(e)
         k, v = only(e)
         s, val = self.sel, self.val
+        if k == "action":
+            return self.action(v)
         who = s(v["who"]) + " has to " if isinstance(v, dict) and v.get("who", "you") != "you" else ""
         n = val(v.get("count", 1)) if isinstance(v, dict) and "gives" not in v and k not in OBJECT else ""
+        if k == "repeat":
+            t = "" if v.get("times", 1) == 1 else f" {val(v['times'])} times"
+            return f"do this{t}: {self.all(v['do'])}"
+        if k == "does":
+            return "count this" if v["word"] == "resolves" else f"this counts as \"{v['word']}\""
         if k == "damage":
             frm = f" from {s(v['from'])}" if "from" in v else ""
             return f"{val(v['amount'])} damage{frm} to {s(v['to'])}"
@@ -517,8 +528,18 @@ class Say:
             t += self.until(long) if isinstance(long, dict) else until.get(long, " this turn")
             return t + (", not before the next turn" if v.get("later") else "")
         if k == "later":
-            t = re.sub(r"^at (each|your) ", r"at \1 next ", when(v["when"])).replace("at each next", "at the next")
-            return f"{t}, {self.all(v['do'])}"
+            global NOW
+            before, NOW = NOW, self
+            t = when(v["when"])
+            NOW = before
+            if v.get("every"):
+                t = re.sub(r"^when\b", "whenever", t)
+            else:
+                t = re.sub(r"^at (each|your) ", r"at \1 next ", t).replace("at each next", "at the next")
+            t += self.until(v["until"]) if "until" in v else ""
+            t += f", if {self.cond(v['if'])}" if "if" in v else ""
+            does = body({"effects": v["do"], "targets": v["targets"]}) if "targets" in v else self.all(v["do"])
+            return f"{t}, {does}"
         if k == "get_counters":
             return f"{who}get {n} {v['kind']} counters"
         if k == "lose_counters":
@@ -592,6 +613,28 @@ class Say:
         if k == "prevent_damage":
             return f"prevent the next {val(v['amount'])} damage to {s(v['to'])} this turn"
         return f"{say(k)}: {s(v)}"
+
+    def action(self, a):
+        """A keyword action: "clash with an opponent"."""
+        if isinstance(a, str):
+            return say(a)
+        k, v = only(a)
+        if k in ("explore", "exert", "harness", "airbend", "clash"):
+            v = {"what": v}
+        elif not isinstance(v, dict) or "number" not in v and k != "connive":
+            v = {"number": v} if k != "recruit" else {}
+        n = self.val(v["number"]) if "number" in v else ""
+        who = self.sel(v["what"]) if "what" in v else ""
+        if k == "clash":
+            return f"clash with {who}"
+        if k == "blight":
+            who = "" if v.get("who", "you") == "you" else self.sel(v["who"]) + ": "
+            return f"{who}blight {n}"
+        if k in ("earthbend", "airbend"):
+            return f"{k} {n}{' on ' if n else ''}{who}"
+        if k == "amass":
+            return f"amass {v['word']} {n}"
+        return f"{who or 'this'} {k}s {n}".strip() if k in ("explore", "connive", "endure", "exert") else f"{say(k)} {n}".strip()
 
     def how_many(self, v, else_):
         """ "up to 2 +1/+1", "any number of" """
@@ -679,6 +722,8 @@ def when(t):
     if isinstance(t, str):
         return say(t)
     k, v = only(t)
+    if k == "any_of":
+        return " or ".join(when(e) for e in v)
     if k == "step_begins":
         w = {"you": "your", "opponent": "each opponent's"}.get(v.get("whose", "you"), "each")
         return f"at {w} {say(v['step'])}"
@@ -708,7 +753,12 @@ def when(t):
         return f"when {noun(v)} is " + ("turned face up" if k[0] == "t" else "not blocked")
     if k == "moves":
         t = f" from {ZONE[v['from']]}" if "from" in v else ""
-        return f"when {noun(v['what'])} is put" + t + (f" into {ZONE[v['to']]}" if "to" in v else " anywhere else")
+        to = v["to"] if isinstance(v.get("to"), list) else [v["to"]] if "to" in v else []
+        return f"when {noun(v['what'])} is put" + t + (f" into {join([ZONE[z] for z in to], 'or')}" if to else " anywhere else")
+    if k in ("does", "becomes"):
+        what = "" if v.get("what", "any") == "any" and "who" in v else noun(v.get("what", "any"))
+        who = f"{WHO[v['who']]} {v['word']}" if "who" in v else ""
+        return f"when {who} {what if 'who' in v else what + ' ' + ('becomes ' if k == 'becomes' else '') + v['word']}".replace("  ", " ").strip()
     if k == "chapter":
         return "chapter " + join([str(x) for x in v])
     if k == "gets_counters":
@@ -753,13 +803,17 @@ def part(c):
         return "either " + " or ".join(cost(x) for x in v)
     if k == "discard":
         return f"discard {n} {noun(v.get('what', 'any')).replace('anything', '')}".strip() + (" at random" if v.get("random") else "")
+    if k == "named":
+        return ""
+    if k == "exile" and "mana_value" in v:
+        return f"exile cards with total mana value {PLAIN.val(v['mana_value'])} or more from {ZONE[v.get('from', 'graveyard')]}"
     if k == "exile":
         return f"exile {n} {noun(v.get('what', 'any')).replace('anything', 'cards')} from {ZONE[v.get('from', 'graveyard')]}"
     if k == "pay_counters":
         return f"pay {n} {v['kind']}"
     if k in ("remove_counters", "add_counters"):
         t = f"{k[:-9]} {n} {v.get('kind', '(any kind)')} counters"
-        return t + (f" from {noun(v['from'])}" if "from" in v else "")
+        return t + (f" from {noun(v['from'])}" if "from" in v else f" on {noun(v['on'])}" if "on" in v else "")
     verb = {"tap_others": "tap", "return": "return to hand:"}.get(k, k)
     if "power" in v:
         n = f"any number (total power {PLAIN.val(v['power'])}) of"
@@ -856,7 +910,7 @@ def player_rules(v):
 
 
 def costs(cs):
-    return ", ".join(part(c) for c in cs)
+    return ", ".join(p for p in map(part, cs) if p)
 
 
 def cost(c):
@@ -906,6 +960,8 @@ def ability(a):
         return t + (f", except it {none.mods(v['except'])}" if v.get("except") else "")
     if k == "as_enters":
         return f"before it enters, {none.all(v)}"
+    if k == "as_attacks":
+        return f"as it attacks, {none.all(v)}"
     if k == "any_mana":
         return f"you may spend mana as though it were mana of any {v['any']}" + (f" to {spend_on(v['on'])}" if "on" in v else "")
     if k == "as_turned_face_up":

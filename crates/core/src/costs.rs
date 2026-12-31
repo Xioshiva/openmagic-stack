@@ -3,6 +3,7 @@
 use crate::card::*;
 use crate::chars::Characteristics;
 use crate::effects::EffectCtx;
+use crate::event::Event;
 use crate::game::*;
 use crate::mana::ManaCost;
 use crate::payment::{simple_mana, Bill, Reserved};
@@ -24,8 +25,10 @@ pub(crate) enum Use {
 pub(crate) struct Candidates {
     pub objects: Vec<ObjectId>,
     pub count: u32,
-    /// Creatures with this total power instead of a number of them.
+    /// Creatures with this total power instead of a number of them, or cards
+    /// with this total mana value.
     pub power: Option<i32>,
+    pub by_mana_value: bool,
     pub how: Use,
     /// What a creature has more than its power for this cost.
     pub extra: fn(&Characteristics) -> i32,
@@ -101,6 +104,7 @@ impl Game {
                 objects,
                 count: n(count),
                 power: None,
+                by_mana_value: false,
                 how,
                 extra: nothing,
             })
@@ -125,7 +129,12 @@ impl Game {
                 random: false,
             } => found(hand(what), count, Use::Gone),
             Cost::Reveal { what, count } => found(hand(what), count, Use::Kept),
-            Cost::Exile { what, from, count } => {
+            Cost::Exile {
+                what,
+                from,
+                count,
+                mana_value,
+            } => {
                 let cards = match from {
                     Zone::Hand => hand(what),
                     Zone::Battlefield => mine(what),
@@ -137,8 +146,14 @@ impl Game {
                             .collect()
                     }
                 };
-                found(cards, count, Use::Gone)
+                let power = mana_value.as_ref().map(|v| look.value(v, ctx));
+                found(cards, count, Use::Gone).map(|c| Candidates {
+                    power,
+                    by_mana_value: true,
+                    ..c
+                })
             }
+            Cost::AddCounters { on: Some(what), .. } => found(mine(what), &Value::N(1), Use::Kept),
             Cost::RemoveCounters {
                 kind,
                 count,
@@ -153,8 +168,11 @@ impl Game {
         }
     }
 
-    /// The power that a creature has for a cost.
+    /// The power or the mana value that something has for a cost.
     fn counts_as(&self, id: ObjectId, cands: &Candidates) -> i32 {
+        if cands.by_mana_value {
+            return self.look().mana_value(id) as i32;
+        }
         let c = &self.cache[&id];
         c.pow() + (cands.extra)(c)
     }
@@ -194,10 +212,8 @@ impl Game {
         for (i, c) in costs.iter().enumerate() {
             if let Some(mut cands) = self.cost_candidates(ctx, c, costs) {
                 let have = chosen.get(i).map_or(&[][..], |v| v);
-                let extra = cands.extra;
-                let pow = |id: &ObjectId| self.cache[id].pow() + extra(&self.cache[id]);
                 let missing = match cands.power {
-                    Some(goal) => goal - have.iter().map(pow).sum::<i32>(),
+                    Some(goal) => goal - have.iter().map(|id| self.counts_as(*id, &cands)).sum::<i32>(),
                     None => cands.count as i32 - have.len() as i32,
                 };
                 if cands.how == Use::Kept {
@@ -209,8 +225,10 @@ impl Game {
                 // Prefer giving up things that are not needed for mana.
                 match cands.power {
                     Some(_) => {
-                        cands.objects.retain(|id| pow(id) > 0);
-                        cands.objects.sort_by_key(|id| (self.worth_as_mana(*id) > 0, -pow(id)));
+                        let mut objects = std::mem::take(&mut cands.objects);
+                        objects.retain(|id| self.counts_as(*id, &cands) > 0);
+                        objects.sort_by_key(|id| (self.worth_as_mana(*id) > 0, -self.counts_as(*id, &cands)));
+                        cands.objects = objects;
                     }
                     None => cands.objects.sort_by_key(|id| self.worth_as_mana(*id)),
                 }
@@ -265,7 +283,7 @@ impl Game {
         let alike = |a: ObjectId, b: ObjectId| {
             let same = |p: &ToPick| {
                 p.from.objects.contains(&a) == p.from.objects.contains(&b)
-                    && (p.from.power.is_none() || self.cache[&a].pow() == self.cache[&b].pow())
+                    && (p.from.power.is_none() || self.counts_as(a, &p.from) == self.counts_as(b, &p.from))
             };
             picks.iter().all(same) && combiner.alike(a, b)
         };
@@ -303,7 +321,7 @@ impl Game {
                 continue;
             }
             tried.push(*id);
-            let worth = pick.from.power.map_or(1, |_| self.cache[id].pow());
+            let worth = pick.from.power.map_or(1, |_| self.counts_as(*id, &pick.from));
             let used = if tapped { &mut r.busy } else { &mut r.leaving };
             used.push(*id);
             let found = self.try_picks(picks, alike, tries, (at, i + 1, missing - worth), r, works);
@@ -338,7 +356,7 @@ impl Game {
                 }
                 Cost::TapOthers { .. } => r.busy.extend(picked),
                 Cost::PayLife(v) => r.life += self.look().value(v, ctx).max(0),
-                Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => {}
+                Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } | Cost::AddCounters { .. } => {}
                 _ => r.leaving.extend(picked),
             }
         }
@@ -370,6 +388,7 @@ impl Game {
         order.sort_by_key(|(_, c)| match c {
             Cost::Tap | Cost::Untap | Cost::TapOthers { .. } => 0,
             Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => 1,
+            Cost::Named(_) => 3,
             _ => 2,
         });
         for (i, cost) in order {
@@ -461,7 +480,18 @@ impl Game {
                     self.remove_counters(source, kind, n);
                 }
                 Cost::PayCounters { kind, count } => self.take_counters(p, kind, n(self, count)),
-                Cost::AddCounters { kind, count } => self.add_counters(source, kind, n(self, count), p),
+                Cost::AddCounters { kind, count, on } => {
+                    let n = n(self, count);
+                    let on = if on.is_some() { picked } else { vec![source] };
+                    on.into_iter().for_each(|id| self.add_counters(id, kind, n, p));
+                }
+                Cost::ExertThis => self.exert(source),
+                Cost::Named(word) => self.emit(Event::PlayerDid {
+                    player: p,
+                    word: word.clone(),
+                    object: None,
+                    amount: 0,
+                }),
                 Cost::Loyalty(n) => {
                     if *n > 0 {
                         self.put_counters(source, counters::LOYALTY, *n as u32, p);

@@ -24,7 +24,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Casting for free or from exile, casting while something else resolves (107.3b, 118.6a, 608.2g)
 - Copies of spells and abilities on the stack, new targets (707.10, 115.7)
 - Triggered abilities, APNAP order, intervening "if", looking back in time, delayed triggers,
-  "when you do" (603), "one or more" (603.2c), only once each turn (603.2h), abilities that trigger on the stack or
+  "whenever ... this turn", "when you do" (603), "one or more" (603.2c), only once each turn, "do this only once each turn" (603.2h), abilities that trigger on the stack or
   in a graveyard (603.6e)
 - What happened this turn, with objects as they were then: "if a creature died this turn", "your second spell each turn"
 - Limits on activating abilities (602.5b), devotion (700.5), crimes (701.65), cycling triggers (702.29c)
@@ -50,6 +50,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - The monarch (726), the initiative (727), venturing into dungeons (309, 701.49), the Ring (701.54), rad counters (729),
   the city's blessing (702.131), day and night (702.145, 732) and speed (702.179)
 - Extra phases (500.8), skipped steps, phases and turns (614.10), setting and exchanging life totals (119.5, 701.12)
+- Keyword actions as data (701): amass, airbend, blight, bolster, clash, connive, discover, earthbend, endure, exert,
+  explore, learn, populate, recruit and [others](KEYWORDS.md)
+- Cards from outside the game (108.5, 400.11): a sideboard for each player
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)
 - Face-down spells and permanents (708): morph, megamorph, disguise, manifest, cloak, manifest dread, and cards exiled

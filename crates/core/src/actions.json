@@ -1,0 +1,247 @@
+[
+  {
+    "name": "airbend",
+    "takes": {"what": null},
+    "text": "Exile it. As long as it stays exiled, its owner may cast it for {2} instead of its mana cost.",
+    "is": [
+      {"exile": "$what"},
+      {"for_each": {"of": "last", "do": [
+        {"may_play": {"what": "that", "who": {"owner_of": "that"}, "cost": "{2}", "by": "airbend", "until": "forever", "only_cast": true}}
+      ]}},
+      {"does": {"who": "you", "word": "airbends"}}
+    ]
+  },
+  {
+    "name": "amass",
+    "takes": {"number": null, "word": null, "token": null},
+    "text": "If you control no Army, create this 0/0 Army token. Then choose an Army you control. It gets so many +1/+1 counters, and this creature type if it does not have it.",
+    "is": [
+      {"if": {
+        "is": {"at_least": [0, {"count": {"all": [{"type": "creature"}, {"subtype": "Army"}, {"controller": "you"}]}}]},
+        "then": [{"create_token": {"token": "$token"}}]
+      }},
+      {"pick": {"from": {"each": {"all": [{"type": "creature"}, {"subtype": "Army"}, {"controller": "you"}]}}}},
+      {"put_counters": {"on": "picked", "kind": "+1/+1", "count": "$number"}},
+      {"if": {
+        "is": {"not": {"matches": ["picked", {"subtype": "$word"}]}},
+        "then": [{"modify": {"what": "picked", "gives": [{"add_subtype": "$word"}], "until": "forever"}}]
+      }},
+      {"does": {"who": "you", "what": "picked", "word": "amasses"}}
+    ]
+  },
+  {
+    "name": "blight",
+    "takes": {"number": null, "who": "you"},
+    "text": "Put so many -1/-1 counters on a creature you control. With `who`, these players do that with theirs.",
+    "is": [
+      {"for_each": {"of": "$who", "do": [
+        {"pick": {"who": "that_player", "from": {"each": {"all": [{"type": "creature"}, {"controlled_by": "that_player"}]}}}},
+        {"put_counters": {"on": "picked", "kind": "-1/-1", "count": "$number"}},
+        {"does": {"who": "that_player", "what": "picked", "word": "blights"}}
+      ]}}
+    ]
+  },
+  {
+    "name": "bolster",
+    "takes": {"number": null},
+    "text": "Choose a creature with the least toughness among those you control. It gets so many +1/+1 counters.",
+    "is": [
+      {"pick": {"from": {"each": {"all": [{"type": "creature"}, {"controller": "you"}, {"toughness_at_most":
+        {"least": {"of": {"each": {"all": [{"type": "creature"}, {"controller": "you"}]}}, "what": "toughness"}}}]}}}},
+      {"put_counters": {"on": "picked", "kind": "+1/+1", "count": "$number"}}
+    ]
+  },
+  {
+    "name": "clash",
+    "takes": {"who": null},
+    "text": "You and that opponent each reveal the top card of your library and may put it on the bottom. You win if yours has the higher mana value: then `{\"chose\": \"won the clash\"}` is true for the rest of the effect.",
+    "is": [
+      {"reveal": {"top_cards": {"who": {"together": ["you", "$who"]}}}},
+      {"if": {
+        "is": {"all": [
+          {"matches": [{"among": {"those": "picked", "what": {"owner": "you"}}}, "any"]},
+          {"any_of": [
+            {"at_least": [1, {"count_sel": "picked"}]},
+            {"at_least": [
+              {"mana_value_of": {"among": {"those": "picked", "what": {"owner": "you"}}}},
+              {"plus": [{"mana_value_of": {"among": {"those": "picked", "what": {"owner": "opponent"}}}}, 1]}
+            ]}
+          ]}
+        ]},
+        "then": [
+          {"choose": {"what": {"word": ["won the clash"]}}},
+          {"does": {"who": "you", "word": "wins a clash"}},
+          {"does": {"who": "you", "word": "clashes", "amount": 1}},
+          {"does": {"who": "$who", "word": "clashes"}}
+        ],
+        "else": [
+          {"choose": {"what": {"word": ["lost the clash"]}}},
+          {"does": {"who": "you", "word": "clashes"}},
+          {"if": {
+            "is": {"all": [
+              {"matches": [{"among": {"those": "picked", "what": {"owner": "opponent"}}}, "any"]},
+              {"any_of": [
+                {"at_least": [1, {"count_sel": "picked"}]},
+                {"at_least": [
+                  {"mana_value_of": {"among": {"those": "picked", "what": {"owner": "opponent"}}}},
+                  {"plus": [{"mana_value_of": {"among": {"those": "picked", "what": {"owner": "you"}}}}, 1]}
+                ]}
+              ]}
+            ]},
+            "then": [
+              {"does": {"who": "$who", "word": "wins a clash"}},
+              {"does": {"who": "$who", "word": "clashes", "amount": 1}}
+            ],
+            "else": [{"does": {"who": "$who", "word": "clashes"}}]
+          }}
+        ]
+      }},
+      {"for_each": {"of": {"together": ["you", "$who"]}, "do": [
+        {"may": {"who": "that_player", "do": [
+          {"put_on_library": {"what": {"among": {"those": "picked", "what": {"owned_by": "that_player"}}}, "bottom": true}}
+        ]}}
+      ]}}
+    ]
+  },
+  {
+    "name": "connive",
+    "takes": {"what": "this", "number": 1},
+    "text": "Its controller draws so many cards, then discards as many. It gets a +1/+1 counter for each nonland card that was discarded.",
+    "is": [
+      {"for_each": {"of": "$what", "do": [
+        {"draw": {"who": {"controller_of": "that"}, "count": "$number"}},
+        {"discard": {"who": {"controller_of": "that"}, "count": "$number"}},
+        {"put_counters": {"on": "that", "kind": "+1/+1", "count": {"count_sel": {"among": {"those": "last", "what": {"not": {"type": "land"}}}}}}},
+        {"does": {"what": "that", "word": "connives"}}
+      ]}}
+    ]
+  },
+  {
+    "name": "discover",
+    "takes": {"number": null},
+    "text": "Exile cards from the top of your library until a nonland card with at most this mana value turns up. Cast it for free or put it into your hand. The others go to the bottom in a random order.",
+    "is": [
+      {"dig_until": {"until": {"all": [{"not": {"type": "land"}}, {"mana_value_at_most": "$number"}]}, "exile": true}},
+      {"cast": {"what": "last", "spell": {"mana_value_at_most": "$number"}}},
+      {"return_to_hand": {"except": ["dug", "rest"]}},
+      {"put_on_library": {"what": "rest", "bottom": true, "random": true}},
+      {"does": {"who": "you", "word": "discovers", "amount": "$number"}}
+    ]
+  },
+  {
+    "name": "earthbend",
+    "takes": {"what": null, "number": null},
+    "text": "This land of yours also becomes a 0/0 creature with haste and gets so many +1/+1 counters. When it dies or is exiled, it comes back tapped under your control.",
+    "is": [
+      {"for_each": {"of": "$what", "do": [
+        {"modify": {"what": "that", "gives": [{"add_type": "creature"}, {"set_pt": [0, 0]}, {"add_keyword": "haste"}], "until": "forever"}},
+        {"put_counters": {"on": "that", "kind": "+1/+1", "count": "$number"}},
+        {"later": {
+          "when": {"moves": {"what": {"is": "that"}, "from": "battlefield", "to": ["graveyard", "exile"]}},
+          "do": [{"put_onto_battlefield": {"what": "that", "tapped": true, "yours": true}}]
+        }}
+      ]}},
+      {"does": {"who": "you", "what": "$what", "word": "earthbends"}}
+    ]
+  },
+  {
+    "name": "empower_jace",
+    "takes": {"number": null, "token": null},
+    "text": "If you control no Jace planeswalker token, create this one. Then a Jace planeswalker token of yours gets so many loyalty counters.",
+    "is": [
+      {"if": {
+        "is": {"at_least": [0, {"count": {"all": ["token", {"type": "planeswalker"}, {"subtype": "Jace"}, {"controller": "you"}]}}]},
+        "then": [{"create_token": {"token": "$token"}}]
+      }},
+      {"pick": {"from": {"each": {"all": ["token", {"type": "planeswalker"}, {"subtype": "Jace"}, {"controller": "you"}]}}}},
+      {"put_counters": {"on": "picked", "kind": "loyalty", "count": "$number"}}
+    ]
+  },
+  {
+    "name": "endure",
+    "takes": {"what": "this", "number": null, "token": null},
+    "text": "Its controller puts so many +1/+1 counters on it, or creates this token with that size instead.",
+    "is": [
+      {"if": {"is": {"at_least": ["$number", 1]}, "then": [
+        {"may": {
+          "who": {"controller_of": "$what"},
+          "do": [{"put_counters": {"on": "$what", "kind": "+1/+1", "count": "$number"}}],
+          "otherwise": [
+            {"create_token": {"token": "$token", "who": {"controller_of": "$what"}, "except": [{"set_pt": ["$number", "$number"]}]}}
+          ]
+        }}
+      ]}}
+    ]
+  },
+  {
+    "name": "exert",
+    "takes": {"what": "this"},
+    "text": "It does not untap in its controller's next untap step.",
+    "is": [
+      {"stays_tapped": "$what"},
+      {"does": {"what": "$what", "word": "is exerted"}}
+    ]
+  },
+  {
+    "name": "explore",
+    "takes": {"what": "this"},
+    "text": "Its controller reveals the top card of their library. A land goes to their hand. Otherwise, this gets a +1/+1 counter, and the card can go to the graveyard.",
+    "is": [
+      {"for_each": {"of": "$what", "do": [
+        {"reveal": {"top_cards": {"who": {"controller_of": "that"}}}},
+        {"if": {
+          "is": {"matches": ["last", {"type": "land"}]},
+          "then": [{"return_to_hand": "last"}, {"does": {"what": "that", "word": "explores a land card"}}],
+          "else": [
+            {"put_counters": {"on": "that", "kind": "+1/+1"}},
+            {"if": {"is": {"matches": ["last", "any"]}, "then": [
+              {"does": {"what": "that", "word": "explores a nonland card"}},
+              {"may": {"who": {"controller_of": "that"}, "do": [{"put_into_graveyard": "last"}]}}
+            ]}}
+          ]
+        }},
+        {"does": {"what": "that", "word": "explores"}}
+      ]}}
+    ]
+  },
+  {
+    "name": "harness",
+    "takes": {"what": "this"},
+    "text": "It becomes harnessed.",
+    "is": [
+      {"modify": {"what": "$what", "gives": [{"mark": "harnessed"}], "until": "forever"}}
+    ]
+  },
+  {
+    "name": "learn",
+    "text": "You may discard a card and draw one. If you did not, you may put a Lesson of yours from outside the game into your hand.",
+    "is": [
+      {"pay": {
+        "cost": [{"discard": {}}],
+        "then": [{"draw": {}}],
+        "else": [
+          {"pick": {"from": {"cards_in": {"zone": "outside", "who": "you", "filter": {"subtype": "Lesson"}}}, "up_to": true, "reveal": true}},
+          {"return_to_hand": "picked"}
+        ]
+      }}
+    ]
+  },
+  {
+    "name": "populate",
+    "text": "Create a copy of a creature token that you control.",
+    "is": [
+      {"pick": {"from": {"each": {"all": ["token", {"type": "creature"}, {"controller": "you"}]}}}},
+      {"create_copy": {"of": "picked"}}
+    ]
+  },
+  {
+    "name": "recruit",
+    "takes": {"token": null},
+    "text": "Draw a card, then discard a card. If that was no land, create this token.",
+    "is": [
+      {"draw": {}},
+      {"discard": {}},
+      {"if": {"is": {"matches": ["last", {"not": {"type": "land"}}]}, "then": [{"create_token": {"token": "$token"}}]}}
+    ]
+  }
+]

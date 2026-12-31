@@ -1,6 +1,7 @@
 //! The card definition model. Everything here is plain data that can be
 //! written as JSON; see `docs/CARD_FORMAT.md`.
 
+use crate::actions::NamedAction;
 use crate::copies::Copied;
 use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
@@ -22,6 +23,12 @@ fn is_you(s: &Sel) -> bool {
 }
 fn sel_this() -> Sel {
     Sel::This
+}
+fn is_this(s: &Sel) -> bool {
+    *s == Sel::This
+}
+fn is_forever(d: &Duration) -> bool {
+    *d == Duration::Forever
 }
 fn forever() -> Duration {
     Duration::Forever
@@ -556,6 +563,12 @@ pub enum Filter {
     ExiledWithThis,
     /// The Ring-bearer of whoever controls it (rule 701.54e).
     RingBearer,
+    /// It is one of these: "when that creature dies".
+    Is(Box<Sel>),
+    /// It is a permanent now, and did not only look like this when it left.
+    OnBattlefield,
+    /// A creature that cannot attack or use {T} yet (rule 302.6).
+    SummoningSick,
     Goaded,
     /// Somebody's commander.
     Commander,
@@ -722,6 +735,11 @@ pub enum Value {
         of: Sel,
         what: Quality,
     },
+    /// The lowest number, or 0 if nothing matches.
+    Least {
+        of: Sel,
+        what: Quality,
+    },
     CountersOn {
         on: Sel,
         kind: String,
@@ -875,6 +893,10 @@ pub enum Cost {
         from: Zone,
         #[serde(default = "value_one")]
         count: Value,
+        /// Any number of cards with this total mana value instead of `count`
+        /// (rule 701.59a).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mana_value: Option<Value>,
     },
     /// Return permanents to their owners' hands.
     Return {
@@ -905,11 +927,19 @@ pub enum Cost {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Filter>,
     },
+    /// On this permanent, or on one that matches `on`.
     AddCounters {
         kind: String,
         #[serde(default = "value_one")]
         count: Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<Filter>,
     },
+    /// This doesn't untap during your next untap step (rule 701.43).
+    ExertThis,
+    /// Not a cost itself: paying the others has a name, such as "forages",
+    /// that can trigger abilities. See [`Trigger::Does`].
+    Named(String),
     /// Counters of the player, such as energy.
     PayCounters {
         kind: String,
@@ -948,6 +978,9 @@ pub enum Ability {
     /// These effects happen before it enters: "as this enters, choose a colour".
     /// See [`Effect::Enter`].
     AsEnters(Vec<Effect>),
+    /// These effects happen as this is declared as an attacker, before anything
+    /// triggers (rule 508.1g): "you may exert this as it attacks".
+    AsAttacks(Vec<Effect>),
     /// You may have this enter as a copy of a matching permanent (rule 707.5).
     EntersAsCopy(CopyWhat),
     /// These effects happen as it is turned face up, before anything triggers
@@ -1505,6 +1538,9 @@ fn is_any(f: &Filter) -> bool {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Trigger {
+    /// Whichever of these happens, for one ability with several events that
+    /// "triggers only once each turn".
+    AnyOf(Vec<Trigger>),
     Enters(Filter),
     /// Put into a graveyard from the battlefield, creature or not (rule 700.4).
     Dies(Filter),
@@ -1516,8 +1552,9 @@ pub enum Trigger {
         what: Filter,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Zone>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        to: Option<Zone>,
+        /// Into this zone, or one of these.
+        #[serde(default, skip_serializing_if = "Zones::is_empty")]
+        to: Zones,
     },
     /// Counters are put on a matching permanent. `amount` is how many.
     GetsCounters {
@@ -1547,6 +1584,11 @@ pub enum Trigger {
     },
     /// See [`Effect::Does`].
     Does {
+        /// Only what players did, and only these players.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        who: Option<Who>,
+        /// What did it, or what a player did it to.
+        #[serde(default = "any_filter")]
         what: Filter,
         word: String,
     },
@@ -2209,6 +2251,10 @@ pub enum Effect {
         attacking: Attacking,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         counters: Vec<(String, Value)>,
+        /// What is different from the definition, such as the size of an X/X
+        /// token. Part of what others can copy.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        except: Vec<Modification>,
     },
     /// Creates tokens that are copies of a permanent (rule 707).
     CreateCopy {
@@ -2334,11 +2380,24 @@ pub enum Effect {
         count: Value,
     },
     /// Sets up a delayed trigger that happens once (rule 603.7). It remembers
-    /// the targets and `last` of this effect.
+    /// the targets and `last` of this effect. If it is about an object, that is
+    /// `that` in it.
     Later {
         when: Trigger,
         #[serde(rename = "do")]
         effects: Vec<Effect>,
+        /// It only waits for so long: "when that creature dies this turn".
+        #[serde(default = "forever", skip_serializing_if = "is_forever")]
+        until: Duration,
+        /// Each time, and not only once: "whenever you attack this turn".
+        #[serde(default, skip_serializing_if = "is_false")]
+        every: bool,
+        /// "If" right after the event.
+        #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+        /// It has targets of its own, which are chosen when it triggers.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        targets: Vec<TargetSpec>,
     },
     /// Each of these players flips coins. `win` and `lose` happen for each flip.
     FlipCoins {
@@ -2501,10 +2560,18 @@ pub enum Effect {
     /// Tells others that these permanents did something that has a name, such
     /// as "evolves" or "exploits". See [`Trigger::Does`].
     Does {
-        #[serde(default = "sel_this")]
+        #[serde(default = "sel_this", skip_serializing_if = "is_this")]
         what: Sel,
+        /// These players did it, and `what` is what they did it to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        who: Option<Sel>,
         word: String,
+        /// How much of it: "that much" for what triggers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        amount: Option<Value>,
     },
+    /// A keyword action, such as "bolster 2" (rule 701). See `actions.json`.
+    Action(Box<NamedAction>),
     /// A player chooses among some cards or permanents without targeting them.
     Pick(PickSome),
     /// Of the two piles that are `last` and `rest`, one becomes `last` and the
@@ -2526,6 +2593,16 @@ pub enum Effect {
         #[serde(rename = "do")]
         effects: Vec<Effect>,
     },
+    /// The effects happen so many times, one time after the other.
+    Repeat {
+        #[serde(default = "value_one")]
+        times: Value,
+        #[serde(rename = "do")]
+        effects: Vec<Effect>,
+    },
+    /// "Repeat this process": everything in the innermost `repeat` happens
+    /// once more.
+    Again,
     /// The next time it would be destroyed this turn, it is not (rule 701.19).
     Regenerate(Sel),
     LoseGame(Sel),
@@ -2707,7 +2784,7 @@ impl CardDef {
             a => a.body(),
         });
         let entering = self.abilities.iter().filter_map(|a| match &**a {
-            Ability::AsEnters(effects) | Ability::AsTurnedFaceUp(effects) => Some(Body {
+            Ability::AsEnters(effects) | Ability::AsTurnedFaceUp(effects) | Ability::AsAttacks(effects) => Some(Body {
                 effects: effects.clone(),
                 ..Body::default()
             }),
@@ -2799,7 +2876,21 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
                     check_inner(&mut r.effects)?;
                 }
             }
-            Effect::Later { effects, .. } | Effect::ForEach { effects, .. } => check_inner(effects)?,
+            Effect::Later { effects, targets, .. } => {
+                let own = Body {
+                    targets: std::mem::take(targets),
+                    effects: std::mem::take(effects),
+                    ..Body::default()
+                };
+                if own.targets.is_empty() {
+                    // It uses those of this effect.
+                    *effects = own.effects;
+                    check_inner(effects)?;
+                } else {
+                    own.validate()?;
+                }
+            }
+            Effect::ForEach { effects, .. } | Effect::Repeat { effects, .. } => check_inner(effects)?,
             Effect::Emblem { abilities, .. } => {
                 for a in std::mem::take(abilities) {
                     a.body().map_or(Ok(()), Body::validate)?;
@@ -2808,6 +2899,7 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
             // A granted ability has its own targets too.
             Effect::Modify { gives, .. }
             | Effect::BecomeCopy { except: gives, .. }
+            | Effect::CreateToken { except: gives, .. }
             | Effect::CreateCopy { except: gives, .. } => {
                 for g in gives.iter() {
                     let Modification::AddAbility(a) = g else { continue };

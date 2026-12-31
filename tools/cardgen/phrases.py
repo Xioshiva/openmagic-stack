@@ -31,7 +31,9 @@ class Ctx:
     """What earlier words of the same ability have introduced."""
 
     def __init__(self, tokens, it=None, they=None, spell=False, amount=False, instants=False, about_spell=False, pair=None,
-                 aims=False, aimed=False):
+                 aims=False, aimed=False, event_word=None):
+        self.event_word = event_word  # "clashes" and the like, if that is what happened
+        self.clashed = None   # the condition that somebody won the clash
         self.pair = pair      # the other creature of "~ blocks a creature"; "it" is not clear then
         self.targets = []
         self.tokens = tokens
@@ -197,7 +199,7 @@ def value(t, c):
     m = re.fullmatch(r"(?:the )?(power|toughness|mana value) of (.+)", t)
     if m:
         return {m[1].replace(" ", "_") + "_of": known(m[2], c)}
-    m = re.fullmatch(r"(~|it|that creature|that card|that spell|that permanent|the sacrificed (?:creature|permanent|artifact)|"
+    m = re.fullmatch(r"(~|it|that creature|that card|that spell|that permanent|the amassed army|the sacrificed (?:creature|permanent|artifact)|"
                      r"the discarded card|the exiled card|enchanted creature|equipped creature)(?:'s|s) (power|toughness|mana value)", t)
     if m:
         return {m[2].replace(" ", "_") + "_of": known(m[1], c)}
@@ -368,6 +370,8 @@ def known(t, c):
     if t in ("the sacrificed creature", "the sacrificed permanent", "the sacrificed artifact") and c.last == "sacrificed" \
             or t == "the discarded card" and c.last == "discarded" or t == "the exiled card" and c.last == "exiled" and c.gone == "paid":
         return c.gone
+    if t in ("the amassed army", "the army you amassed"):
+        return "picked" if c.last == "amassed" else fail("unclear", t)
     if re.fullmatch(r"the chosen \w+", t):
         if c.last == "chosen" and c.it in ("last", "picked"):
             return c.it

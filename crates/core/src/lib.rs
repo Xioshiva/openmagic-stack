@@ -13,6 +13,7 @@
 //! }
 //! ```
 
+mod actions;
 mod builtin;
 mod card;
 mod cast;
@@ -58,6 +59,7 @@ mod types;
 mod view;
 mod ways;
 
+pub use actions::{action_table, ActionInfo, NamedAction};
 pub use card::*;
 pub use cast::CastInfo;
 pub use chars::{Characteristics, FloatingEffect, Pov};
@@ -71,7 +73,7 @@ pub use decision::*;
 pub use effects::{EffectCtx, Shield};
 pub use event::*;
 pub use face_down::FaceDown;
-pub use game::{Game, GameConfig, Object, Part, Player, SeatSetup, StackItem, StackKind};
+pub use game::{Game, GameConfig, Object, Part, Player, SeatCards, SeatSetup, StackItem, StackKind};
 pub use keywords::{keyword_table, KeywordInfo, NamedKeyword, Takes};
 pub use mana::*;
 pub use rng::Rng;

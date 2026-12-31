@@ -122,7 +122,7 @@ impl Game {
     /// The name of an object, unless it is in a hidden zone where `viewer`
     /// can't see it.
     fn name_for(&self, viewer: PlayerId, id: ObjectId) -> String {
-        let hidden = |zone| matches!(zone, Zone::Library | Zone::Hand);
+        let hidden = |zone| matches!(zone, Zone::Library | Zone::Hand | Zone::Outside);
         let secret = self.objects.get(&id).is_some_and(|o| hidden(o.zone));
         if secret && !self.is_arriving(id) && self.view(viewer).card(id).is_none() {
             return "a card".into();

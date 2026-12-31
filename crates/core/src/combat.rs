@@ -204,9 +204,36 @@ impl Game {
             }
         }
         self.agenda.push(Task::AttackersDeclared);
+        for a in attackers.iter().rev() {
+            self.as_it_attacks(a.id);
+        }
         let cost = self.attack_cost(attackers.iter().map(|a| a.defender));
         if !cost.is_free() {
             self.agenda.push(Task::PayToAttack(cost));
+        }
+    }
+
+    /// What a creature does while it is declared as an attacker (rule 508.1g).
+    fn as_it_attacks(&mut self, id: ObjectId) {
+        let c = self.cache[&id].clone();
+        for (i, a) in c.abilities.iter().enumerate().rev() {
+            let Ability::AsAttacks(effects) = &**a else { continue };
+            let ctx = EffectCtx {
+                giver: c.giver(i),
+                ability: Some(a.clone()),
+                ..EffectCtx::new(id, c.controller)
+            };
+            let queue = effects.clone().into();
+            self.agenda.push(Task::Effects { ctx, queue });
+        }
+    }
+
+    /// Rule 701.43a.
+    pub(crate) fn exert(&mut self, id: ObjectId) {
+        if let Some(o) = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Battlefield) {
+            o.stays_tapped = true;
+            let word = "is exerted".into();
+            self.emit(Event::Did { object: id, word });
         }
     }
 

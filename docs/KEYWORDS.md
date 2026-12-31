@@ -38,6 +38,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"doctors_companion"` | A Time Lord Doctor without other creature types can be a second commander besides this. |
 | `{"echo": COST}` | At your upkeep, if this came under your control since your last upkeep began, sacrifice it unless you pay this. |
 | `{"embalm": COST}` | Exile this card from your graveyard: create a token copy of it that is a white Zombie without a mana cost. Only as a sorcery. |
+| `"enlist"` | As this attacks, you may tap a creature of yours that does not attack and could. If you do, this gets its power until end of turn. |
 | `{"entwine": COST}` | You may pay this on top of the other costs to choose all modes instead of one. |
 | `{"escape": COST}` | You may cast this card from your graveyard for this cost. |
 | `{"eternalize": COST}` | Exile this card from your graveyard: create a token copy of it that is a 4/4 black Zombie without a mana cost. Only as a sorcery. |
@@ -111,3 +112,28 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"vanishing": N}` | This enters with so many time counters. At your upkeep, remove one. When the last is removed, sacrifice it. |
 | `{"warp": COST}` | You may cast this for its warp cost. Then it is exiled at the next end step, and its owner may cast it from there on a later turn. |
 | `{"web_slinging": COST}` | You may cast this for its web-slinging cost if you also return a tapped creature of yours to its owner's hand. |
+
+# Keyword actions that are data
+
+Generated from `crates/core/src/actions.json`. They are effects. What an action comes with stands in brackets,
+with what it is if a card does not say it. An action that takes only one thing gets it directly:
+`{"bolster": 2}`.
+
+| Action | What it does |
+|---|---|
+| `airbend` (`what`) | Exile it. As long as it stays exiled, its owner may cast it for {2} instead of its mana cost. |
+| `amass` (`number`, `token`, `word`) | If you control no Army, create this 0/0 Army token. Then choose an Army you control. It gets so many +1/+1 counters, and this creature type if it does not have it. |
+| `blight` (`number`, `who`: `"you"`) | Put so many -1/-1 counters on a creature you control. With `who`, these players do that with theirs. |
+| `bolster` (`number`) | Choose a creature with the least toughness among those you control. It gets so many +1/+1 counters. |
+| `clash` (`who`) | You and that opponent each reveal the top card of your library and may put it on the bottom. You win if yours has the higher mana value: then `{"chose": "won the clash"}` is true for the rest of the effect. |
+| `connive` (`number`: `1`, `what`: `"this"`) | Its controller draws so many cards, then discards as many. It gets a +1/+1 counter for each nonland card that was discarded. |
+| `discover` (`number`) | Exile cards from the top of your library until a nonland card with at most this mana value turns up. Cast it for free or put it into your hand. The others go to the bottom in a random order. |
+| `earthbend` (`number`, `what`) | This land of yours also becomes a 0/0 creature with haste and gets so many +1/+1 counters. When it dies or is exiled, it comes back tapped under your control. |
+| `empower_jace` (`number`, `token`) | If you control no Jace planeswalker token, create this one. Then a Jace planeswalker token of yours gets so many loyalty counters. |
+| `endure` (`number`, `token`, `what`: `"this"`) | Its controller puts so many +1/+1 counters on it, or creates this token with that size instead. |
+| `exert` (`what`: `"this"`) | It does not untap in its controller's next untap step. |
+| `explore` (`what`: `"this"`) | Its controller reveals the top card of their library. A land goes to their hand. Otherwise, this gets a +1/+1 counter, and the card can go to the graveyard. |
+| `harness` (`what`: `"this"`) | It becomes harnessed. |
+| `learn` | You may discard a card and draw one. If you did not, you may put a Lesson of yours from outside the game into your hand. |
+| `populate` | Create a copy of a creature token that you control. |
+| `recruit` (`token`) | Draw a card, then discard a card. If that was no land, create this token. |

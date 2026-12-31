@@ -400,7 +400,10 @@ def r_create(m, c, p):
         e = {"of": objects(copy[1], c)}
         name = "create_copy"
     else:
-        e = {"token": token(q[3], c, p)}
+        e = {"token": token(re.sub(r"^x/x ", "0/0 ", q[3], flags=re.I), c, p)}
+        if q[3].lower().startswith("x/x "):
+            size = value("x", c)
+            e["except"] = [{"set_pt": [size, size]}]
         name = "create_token"
     if v != 1:
         e["count"] = v
@@ -662,8 +665,12 @@ def r_scry(m, c, p):
 
 @rule(r"(.+?) fights? (.+)")
 def r_fight(m, c, p):
+    # "That creature" cannot be the one that fights it.
+    other = {"target": 0} if m[2].lower() == "that creature" and len(c.targets) == 1 and "target" in m[1].lower() else None
     a = objects(m[1], c)
-    b = objects(m[2], c)
+    b = other or objects(m[2], c)
+    if a == b:
+        fail("fight", m[0])
     c.it = None
     return [{"fight": [a, b]}]
 
@@ -836,7 +843,8 @@ def joined(t, c, p):
             left = one(a, c, p)
             if not re.match(r"(?:~|it|you|that|they|each|target|its|draw|gain|lose|put|create|destroy|exile|return|tap|untap|scry|"
                             r"surveil|goad|discard|mill|sacrifice|search|shuffle|counter|reveal|look|choose|separate|up to|copy|attach|investigate|regenerate|deal|prevent|those|defending|"
-                            r"enchanted|equipped|add|remove|all|creatures|other|gain|get|proliferate|double|move|flip|roll|distribute|after|there|skip)", b, re.I):
+                            r"enchanted|equipped|add|remove|all|creatures|other|gain|get|proliferate|double|move|flip|roll|distribute|after|there|skip|"
+                            r"amass|populate|clash|bolster|discover|earthbend|airbend|blight|learn|recruit|empower|incubate|manifest|repeat|venture|support)", b, re.I):
                 raise Unsupported("joint: " + t)
             subject = None
             if re.match(r"(?:draws?|gains?|loses?|discards?|mills?|creates?|sacrifices?|reveals?|exiles?|puts?|shuffles?|returns?|chooses?|"
@@ -1044,7 +1052,7 @@ def may(t, c, p):
         if q:
             verb = re.sub(r"^(\w+)", lambda x: {"have": "has"}.get(x[1], x[1] if x[1].endswith("s") else x[1] + "s"), q[2])
             return [{"may": {"do": joined(q[1] + " " + verb, c, p)}}]
-        if not re.match(r"pay\b|reveal\b", what, re.I):
+        if not re.match(r"pay\b|reveal\b|forage\b|collect evidence\b|blight\b", what, re.I):
             c.offer, c.offered = what, c.save()
             do = joined(what, c, p)
             for f in OPTIONAL:

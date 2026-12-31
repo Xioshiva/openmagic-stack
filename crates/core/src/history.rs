@@ -43,6 +43,7 @@ impl Event {
             | Event::CountersRemoved { object, .. }
             | Event::Did { object, .. }
             | Event::Marked { object, .. } => vec![*object],
+            Event::PlayerDid { object, .. } => object.iter().copied().collect(),
             Event::BecameTarget { target, item, .. } => target.object().into_iter().chain([*item]).collect(),
             Event::AbilityActivated { targets, .. } | Event::AbilityTriggered { targets, .. } if targets.is_empty() => {
                 return None
@@ -293,10 +294,14 @@ pub(crate) fn reaches_out(card: &CardDef) -> bool {
 }
 
 fn about_an_object(t: &Trigger) -> bool {
+    if let Trigger::AnyOf(l) = t {
+        return l.iter().all(about_an_object);
+    }
     !matches!(
         t,
         Trigger::CastsSpell { .. }
             | Trigger::CommitsCrime(_)
+            | Trigger::Does { who: Some(_), .. }
             | Trigger::Scries(_)
             | Trigger::Surveils(_)
             | Trigger::PlayerGetsCounters { .. }

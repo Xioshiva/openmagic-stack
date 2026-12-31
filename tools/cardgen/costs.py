@@ -148,7 +148,7 @@ def one(t, c):
     raise Unsupported("cost: " + t)
 
 
-VERB = r"(?=\{|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|mill)"
+VERB = r"(?=\{|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|mill|blight|exert|collect|forage)"
 
 
 def parse(t, c=None):
@@ -163,7 +163,8 @@ def parse(t, c=None):
         if len(either) > 1:
             out.append({"one_of": [short(parse(x, c)) for x in either]})
         else:
-            out.append(one(p.strip(), c))
+            e = one(p.strip(), c)
+            out += e if isinstance(e, list) else [e]
     return out
 
 

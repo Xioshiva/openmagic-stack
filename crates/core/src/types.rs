@@ -118,6 +118,36 @@ pub enum Zone {
     Stack,
     Exile,
     Command,
+    /// The sideboard, which is outside the game (rule 400.11).
+    Outside,
+}
+
+/// One zone or several, which are a list in JSON. Any zone if there are none.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Zones(pub Vec<Zone>);
+
+impl Zones {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub(crate) fn allow(&self, z: Zone) -> bool {
+        self.0.is_empty() || self.0.contains(&z)
+    }
+}
+
+impl<'de> Deserialize<'de> for Zones {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Form {
+            One(Zone),
+            Several(Vec<Zone>),
+        }
+        Ok(Zones(match Form::deserialize(d)? {
+            Form::One(z) => vec![z],
+            Form::Several(all) => all,
+        }))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]

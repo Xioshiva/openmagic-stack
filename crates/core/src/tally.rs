@@ -42,6 +42,10 @@ impl Look<'_> {
         self.numbers(of, what, ctx).into_iter().max().unwrap_or(0)
     }
 
+    pub(crate) fn least(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> i32 {
+        self.numbers(of, what, ctx).into_iter().min().unwrap_or(0)
+    }
+
     pub(crate) fn kinds(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> i32 {
         if matches!(
             what,

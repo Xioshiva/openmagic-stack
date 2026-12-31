@@ -89,7 +89,9 @@ impl Symbols {
             }
             Ability::AttackCost { cost, .. } => self.mana(cost),
             Ability::EntersAsCopy(c) => self.modifications(&c.except),
-            Ability::AsTurnedFaceUp(effects) | Ability::AsEnters(effects) => self.effects(effects),
+            Ability::AsTurnedFaceUp(effects) | Ability::AsEnters(effects) | Ability::AsAttacks(effects) => {
+                self.effects(effects)
+            }
             Ability::In { ability, .. } => self.ability(ability),
             _ => {}
         }
@@ -126,10 +128,14 @@ impl Symbols {
                 Effect::CounterUnlessPays { cost, .. } => self.costs(cost),
                 Effect::Modify { gives, .. }
                 | Effect::BecomeCopy { except: gives, .. }
+                | Effect::CreateToken { except: gives, .. }
                 | Effect::CreateCopy { except: gives, .. } => self.modifications(gives),
                 Effect::MayPlay { cost: Some(c), .. } => self.costs(c),
+                Effect::Action(a) => self.effects(a.effects()),
                 Effect::WhenYouDo(b) => self.body(b),
-                Effect::Later { effects, .. } | Effect::ForEach { effects, .. } => self.effects(effects),
+                Effect::Later { effects, .. } | Effect::ForEach { effects, .. } | Effect::Repeat { effects, .. } => {
+                    self.effects(effects)
+                }
                 Effect::Emblem { abilities, .. } => abilities.iter().for_each(|a| self.ability(a)),
                 Effect::Pay {
                     cost, then, otherwise, ..

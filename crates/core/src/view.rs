@@ -160,6 +160,9 @@ pub struct PlayerView {
     pub time: Option<DayTime>,
     pub players: Vec<PlayerSummary>,
     pub hand: Vec<CardView>,
+    /// The viewer's cards outside the game.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sideboard: Vec<CardView>,
     pub battlefield: Vec<CardView>,
     pub exile: Vec<CardView>,
     pub stack: Vec<StackView>,
@@ -212,6 +215,7 @@ impl PlayerView {
             .chain(&self.hand)
             .chain(&self.looking_at)
             .chain(&self.exile)
+            .chain(&self.sideboard)
             .chain(others)
             .find(|c| c.id == id)
     }
@@ -273,7 +277,6 @@ impl Game {
         .collect()
     }
 
-    /// The game as `viewer` sees it.
     /// Top cards of libraries that `viewer` may look at all the time (rule 401.5).
     fn shown_top_cards(&self, viewer: PlayerId) -> Vec<ObjectId> {
         let mut out = vec![];
@@ -286,6 +289,7 @@ impl Game {
         out
     }
 
+    /// The game as `viewer` sees it.
     pub fn view(&self, viewer: PlayerId) -> PlayerView {
         let cards = |ids: &[ObjectId]| ids.iter().map(|i| self.card_view(*i, viewer)).collect::<Vec<_>>();
         let decision = self.pending.clone().filter(|d| d.player == viewer);
@@ -350,6 +354,7 @@ impl Game {
                 })
                 .collect(),
             hand: cards(&self.player(viewer).hand),
+            sideboard: cards(&self.player(viewer).outside),
             battlefield: cards(&self.battlefield),
             exile: cards(&self.exile),
             stack: self
@@ -596,6 +601,7 @@ impl Game {
             Event::BecameCopy { card, .. } => format!("It becomes a copy of {}", self.card_name(*card)),
             Event::Transformed { object, .. } => format!("It turns into {}", self.name(*object)),
             Event::Did { object, word } => format!("{} {word}", self.name(*object)),
+            Event::PlayerDid { player, word, .. } => format!("{player} {word}"),
             Event::Marked { object, word } => format!("{} becomes {word}", self.name(*object)),
             Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
@@ -653,7 +659,8 @@ impl Game {
 
 impl std::fmt::Display for Costs {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let parts: Vec<String> = self.0.iter().map(|c| c.to_string()).collect();
+        let real = self.0.iter().filter(|c| !matches!(c, Cost::Named(_)));
+        let parts: Vec<String> = real.map(|c| c.to_string()).collect();
         write!(f, "{}", parts.join(", "))
     }
 }
@@ -680,6 +687,13 @@ impl std::fmt::Display for Cost {
             Cost::DiscardHand => write!(f, "discard your hand"),
             Cost::RevealThis => write!(f, "reveal it"),
             Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
+            Cost::Exile {
+                mana_value: Some(v),
+                from,
+                ..
+            } => {
+                write!(f, "exile cards with total mana value {} from {from:?}", n(v))
+            }
             Cost::Exile { count, from, .. } => write!(f, "exile {} from {from:?}", n(count)),
             Cost::Return { count, .. } => write!(f, "return {} to hand", n(count)),
             Cost::TapOthers { power: Some(p), .. } => write!(f, "tap creatures with total power {}", n(p)),
@@ -691,7 +705,10 @@ impl std::fmt::Display for Cost {
                 write!(f, "remove {} {}", n(count), kind.as_deref().unwrap_or("counters"))
             }
             Cost::PayCounters { kind, count } => write!(f, "pay {} {kind}", n(count)),
-            Cost::AddCounters { kind, count } => write!(f, "put {} {kind} on it", n(count)),
+            Cost::AddCounters { kind, count, on: None } => write!(f, "put {} {kind} on it", n(count)),
+            Cost::AddCounters { kind, count, .. } => write!(f, "put {} {kind} on a permanent", n(count)),
+            Cost::ExertThis => write!(f, "exert it"),
+            Cost::Named(word) => write!(f, "{word}"),
             Cost::Loyalty(n) => write!(f, "{n:+}"),
             Cost::LoyaltyMinusX => write!(f, "-X"),
             Cost::OneOf(all) => {

@@ -461,6 +461,18 @@ and turning it up. Effects: `{"manifest": {"what": SELECTOR, "cloak": false}}` f
 A Saga has the subtype and one trigger for each chapter: `{"triggered": {"when": {"chapter": [1, 2]}, "do": BODY}}`.
 Its lore counters and its end come by themselves.
 
+### Keyword actions
+
+"Populate", "bolster 2" or "this connives" are data as well, in
+[`crates/core/src/actions.json`](../crates/core/src/actions.json). A card says `{"action": "populate"}`,
+`{"action": {"bolster": 2}}` or `{"action": {"connive": {"what": {"target": 0}, "number": 2}}}`, and [KEYWORDS.md](KEYWORDS.md)
+lists them. An entry has `name`, `takes`, `text` and `do`, which is a list of effects:
+
+- `takes` names what it needs: `number`, `what` (an object), `who` (a player) or others, with what counts if a card does not
+  say it, or `null` if it has to. With only one, a card gives it directly.
+- `number`, `what` and `who` are settled before the first effect happens.
+- `{"does": {"word": "explores"}}` in it makes `{"does": {"what": FILTER, "word": "explores"}}` trigger.
+
 ## Triggers
 
 What a triggered ability waits for: `{"enters": FILTER}`, `dies`, `leaves`, `attacks`, `becomes_tapped`,
@@ -483,8 +495,8 @@ More fields of a triggered ability:
 | `amount` | A value that is counted as it triggers and is `"that_much"` as it resolves, as storm needs it |
 
 Marks and names tell abilities about each other. `{"becomes": {"what": FILTER, "word": "monstrous"}}` triggers when
-something gets that mark. `{"does": {"what": FILTER, "word": "exploits"}}` triggers when the effect
-`{"does": {"word": "exploits"}}` says so. `{"loses_counters": {"what": FILTER, "kind": "time", "last": true}}` is for
+something gets that mark. `{"any_of": [TRIGGER, TRIGGER]}` is one ability with several events. `{"does": {"what": FILTER, "word": "exploits"}}` triggers when the effect
+`{"does": {"word": "exploits"}}` says so. With `who`, it is about what a player does: `{"does": {"who": "you", "word": "wins a clash"}}`. `{"loses_counters": {"what": FILTER, "kind": "time", "last": true}}` is for
 "when the last is removed".
 
 ### What happened this turn
@@ -505,7 +517,7 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
   `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
   `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ...),
-  `"has_counters"`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
+  `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
   combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
@@ -545,7 +557,11 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`
-  happens once and remembers this effect's targets and `"last"`.
+  happens once and remembers this effect's targets and `"last"`. With `"until": "end_of_turn"` it waits only so long, and with
+  `"every": true` too it triggers each time: "whenever you cast a spell this turn". `if` and `targets` work as in other
+  triggered abilities, and the trigger can ask for `{"is": {"target": 0}}`: "when that creature dies this turn".
+- **Again**: `{"repeat": {"times": 3, "do": [EFFECTS]}}`. In the effects, `"again"` does it all one more time: "if you
+  win, repeat this process".
 
 - **One after the other**: `{"for_each": {"of": SELECTOR, "do": [EFFECTS]}}`. In the effects, `"that"` or `"that_player"` is
   the one whose turn it is.

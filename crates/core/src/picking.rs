@@ -44,7 +44,7 @@ impl Game {
         !self.shown.contains(&(p, id))
             && self.objects.get(&id).is_some_and(|o| match o.zone {
                 Zone::Library => true,
-                Zone::Hand => o.owner != p,
+                Zone::Hand | Zone::Outside => o.owner != p,
                 _ => o.face_down.is_some() && !self.knows(p, id),
             })
     }
@@ -88,7 +88,7 @@ impl Game {
         }
         for id in ids {
             let Some(o) = self.objects.get(id) else { continue };
-            if matches!(o.zone, Zone::Library | Zone::Hand) || o.face_down.is_some() {
+            if matches!(o.zone, Zone::Library | Zone::Hand | Zone::Outside) || o.face_down.is_some() {
                 self.reveal(o.owner, *id);
             }
         }

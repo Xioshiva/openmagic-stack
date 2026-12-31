@@ -14,7 +14,7 @@ use crate::game::*;
 use crate::mana::ManaPool;
 use crate::pay::Paying;
 use crate::titles::Venturing;
-use crate::triggers::Waiting;
+use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -74,6 +74,9 @@ pub struct EffectCtx {
     /// What was chosen while it resolves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Arc<Chosen>>,
+    /// What "repeat this process" does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<Arc<Vec<Effect>>>,
 }
 
 impl EffectCtx {
@@ -103,6 +106,7 @@ impl EffectCtx {
             rolled: vec![],
             removed: 0,
             chosen: None,
+            again: None,
         }
     }
     /// For what one of the players that `who` names does. Unless that is "you",
@@ -113,6 +117,18 @@ impl EffectCtx {
             ctx.that_player = Some(player);
         }
         ctx
+    }
+    /// Whether an object is known to it that it may ask about later.
+    pub(crate) fn knows_of(&self, id: ObjectId) -> bool {
+        let is = |t: &Target| *t == Target::Object(id);
+        self.source == id
+            || self.that == Some(id)
+            || self
+                .last
+                .iter()
+                .chain(&self.picked)
+                .chain(self.targets.iter().flatten())
+                .any(is)
     }
     pub(crate) fn pov(&self) -> Pov<'_> {
         Pov {
@@ -350,6 +366,7 @@ impl Look<'_> {
             Value::Devotion(colors) => self.devotion(colors, ctx.controller),
             Value::Kinds { of, what } => self.kinds(of, *what, ctx),
             Value::Greatest { of, what } => self.greatest(of, *what, ctx),
+            Value::Least { of, what } => self.least(of, *what, ctx),
             Value::CountersOn { on, kind } => self
                 .objects(on, ctx)
                 .into_iter()
@@ -862,10 +879,11 @@ impl Game {
                 tapped,
                 attacking,
                 counters,
+                except,
             } => {
                 let n = num(self, &count);
                 let Some(card) = self.db.find(&token) else { return };
-                let card = Copied::new(card, vec![]);
+                let card = Copied::new(card, self.settled(except, &ctx));
                 let attacks = self.what_it_attacks(&attacking, &ctx);
                 let counters: Vec<_> = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
                 self.create_tokens(&card, n, self.look().players(&who, &ctx), tapped, &counters, attacks);
@@ -1086,17 +1104,33 @@ impl Game {
                     ..Move::new(id, Zone::Exile)
                 });
             }
-            Effect::Later { when, effects } => {
+            Effect::Later {
+                when,
+                effects,
+                until,
+                every,
+                condition,
+                targets,
+            } => {
                 let body = Body {
                     effects,
+                    targets,
                     ..Body::default()
                 };
-                let ability = Arc::new(Ability::from(Triggered::new(when, body)));
+                let trigger = Triggered {
+                    condition,
+                    ..Triggered::new(when, body)
+                };
                 let made = Some(self.new_id());
-                self.delayed.push(Waiting {
-                    controller: ctx.controller,
-                    ability,
-                    ctx: EffectCtx { made, ..ctx },
+                self.delayed.push(Delayed {
+                    waiting: Waiting {
+                        controller: ctx.controller,
+                        ability: Arc::new(Ability::from(trigger)),
+                        ctx: EffectCtx { made, ..ctx },
+                    },
+                    until,
+                    since: self.turn,
+                    every,
                 });
             }
             Effect::PutCounters { on, kind, count } => {
@@ -1299,11 +1333,35 @@ impl Game {
                 let yes = self.look().condition(&condition, &ctx);
                 self.insert_effects(if yes { then } else { otherwise });
             }
-            Effect::Does { what, word } => {
+            Effect::Does {
+                what, who: None, word, ..
+            } => {
                 for object in self.on_battlefield(&what, &ctx) {
                     let word = word.clone();
                     self.emit(Event::Did { object, word });
                 }
+            }
+            Effect::Does {
+                what,
+                who: Some(who),
+                word,
+                amount,
+            } => {
+                let amount = amount.map_or(0, |v| num(self, &v));
+                let object = self.look().objects(&what, &ctx).first().copied();
+                for player in self.look().players(&who, &ctx) {
+                    self.emit(Event::PlayerDid {
+                        player,
+                        word: word.clone(),
+                        object,
+                        amount,
+                    });
+                }
+            }
+            Effect::Action(a) => {
+                let look = self.look();
+                let a = a.settled(|v| look.value(v, &ctx), |s| look.select(s, &ctx));
+                self.insert_effects(a.effects().to_vec());
             }
             Effect::ForEach { of, effects } => {
                 for t in self.look().select(&of, &ctx).into_iter().rev() {
@@ -1315,6 +1373,18 @@ impl Game {
                     let queue = effects.clone().into();
                     self.agenda.push(Task::Effects { ctx, queue });
                 }
+            }
+            Effect::Repeat { times, effects } => {
+                let again = Some(Arc::new(effects.clone()));
+                let ctx = EffectCtx { again, ..ctx.clone() };
+                let queue = std::collections::VecDeque::from(effects);
+                let one = Task::Effects { ctx, queue };
+                let times = num(self, &times) as usize;
+                self.agenda.extend(std::iter::repeat_n(one, times));
+            }
+            Effect::Again => {
+                let all = ctx.again.as_ref().map(|a| a.to_vec());
+                self.insert_effects(all.unwrap_or_default());
             }
             Effect::PreventDamage { to, amount } => {
                 let amount = num(self, &amount);

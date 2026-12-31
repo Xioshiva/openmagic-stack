@@ -4,6 +4,7 @@
 //! Comprehensive Rules of November 6, 2026. The ids in the comments (T1, B4,
 //! ...) number the scenarios.
 
+mod actions;
 mod arrivals;
 mod bans;
 mod becoming;

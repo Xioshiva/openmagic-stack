@@ -40,6 +40,21 @@
     }
   },
   {
+    "name": "enlist",
+    "text": "As this attacks, you may tap a creature of yours that does not attack and could. If you do, this gets its power until end of turn.",
+    "is": {
+      "abilities": [
+        {"as_attacks": [{"pay": {
+          "cost": [{"tap_others": {"what": {"all": [{"type": "creature"}, {"not": "attacking"}, {"not": "summoning_sick"}]}}}],
+          "then": [
+            {"when_you_do": {"effects": [{"modify": {"what": "this", "gives": [{"add_pt": [{"power_of": "paid"}, 0]}]}}]}},
+            {"does": {"word": "enlists"}}
+          ]
+        }}]}
+      ]
+    }
+  },
+  {
     "name": "any_number_in_deck",
     "text": "A deck can have any number of these."
   },

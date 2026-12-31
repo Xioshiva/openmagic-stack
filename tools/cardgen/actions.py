@@ -101,23 +101,6 @@ def a_investigate(m, c, p):
     return [{"create_token": {"token": token("Clue token", c, p), "count": n}}]
 
 
-@rule(r"(~|it|target .+?|that creature) connives(?: (\d+|x))?")
-def a_connive(m, c, p):
-    s = objects(m[1], c)
-    n = value(m[2] or "one", c)
-    if n != 1:
-        # A counter for each nonland card would have to count what was discarded.
-        fail("connive", m[0])
-    if s == "last" or s == "that":
-        fail("unclear", m[0])
-    who = {"controller_of": s} if "target" in str(s) and "you" not in str(c.targets) else "you"
-    if who != "you":
-        fail("connive", m[0])
-    c.moved = None
-    return [{"draw": {}}, {"discard": {}},
-            {"if": {"is": {"matches": ["last", {"not": {"type": "land"}}]}, "then": [counters(s)]}}]
-
-
 # ---- What something becomes ----
 
 DUR = r"(?: (?P<until>until end of turn|until your next turn|until the end of your next turn))?"

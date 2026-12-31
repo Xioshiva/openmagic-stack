@@ -131,3 +131,67 @@ fn skullclamp() {
     assert!(t.in_graveyard(A, "Memnite"));
     assert_eq!(t.hand_size(A), 2);
 }
+
+/// Rules 603.7, 701.14: "that creature" is the one that the sentence before
+/// was about, and its death is seen after the spell is gone.
+#[test]
+fn fight_with_the_first_target() {
+    let mut t = duel((&["Grizzly Bears"], &["Time to Feed"]), (&["Memnite"], &[]));
+    t.cast(A, "Time to Feed", &[t.target("Memnite"), t.target("Grizzly Bears")]);
+    t.resolve_all();
+    assert!(t.in_graveyard(B, "Memnite") && t.lives("Grizzly Bears"));
+    assert_eq!(t.life(A), 23);
+}
+
+/// How often an ability has resolved counts for each permanent (rule 603.12).
+#[test]
+fn the_second_time_it_resolves() {
+    let mut t = duel(
+        (
+            &["Tannuk, Memorial Ensign", "Azusa, Lost but Seeking"],
+            &["Wastes", "Wastes", "Wastes"],
+        ),
+        (&[], &[]),
+    );
+    for (life, hand) in [(19, 2), (18, 2), (17, 1)] {
+        let land = |c: &&Choice| matches!(c, Choice::PlayLand(_));
+        let c = t.options().iter().find(land).unwrap().clone();
+        t.submit(c);
+        t.resolve_all();
+        assert_eq!((t.life(B), t.hand_size(A)), (life, hand));
+    }
+}
+
+/// Rule 603.2h: it triggers until its controller has done it, and what waits
+/// on the stack by then does nothing.
+#[test]
+fn only_once_each_turn() {
+    let mut t = duel(
+        (&["Nykthos Paragon", "Soul Warden"], &["Raise the Alarm", "Memnite"]),
+        (&[], &[]),
+    );
+    t.cast(A, "Memnite", &[]);
+    t.until(|t| t.asked() == "may");
+    t.no();
+    t.resolve_all();
+    assert_eq!(counters(&t, "Memnite", "+1/+1"), 0);
+    t.cast(A, "Raise the Alarm", &[]);
+    t.until(|t| t.asked() == "may");
+    t.yes();
+    t.resolve_all();
+    assert_eq!(counters(&t, "Memnite", "+1/+1"), 1);
+}
+
+/// Rule 702.154a: a creature that does not attack is tapped for its power.
+#[test]
+fn enlist() {
+    let mut t = duel((&["Coalition Skyknight", "Hill Giant", "Memnite"], &[]), (&[], &[]));
+    t.go_to_attackers();
+    t.attack(&["Coalition Skyknight", "Memnite"]);
+    t.yes();
+    assert_eq!(t.options(), [Choice::Object(t.on_field("Hill Giant"))]);
+    t.submit(t.options()[0].clone());
+    t.resolve_all();
+    assert!(t.object("Hill Giant").tapped);
+    assert_eq!(t.pt("Coalition Skyknight"), (5, 2));
+}

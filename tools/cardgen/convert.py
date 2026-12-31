@@ -23,12 +23,14 @@ import itself
 import keywords
 import mana  # noqa: F401
 import digging  # noqa: F401 (after picking)
+import doing  # noqa: F401
 import players
 import prices
 import statics
 import titles
 import triggers
 import words
+from conditions import at_least
 from words import (COLORS, KEYWORDS, SUBTYPES, SUPER, TYPES, Unsupported, all_of, any_of, exact_noun, learn_subtypes,
                    noun_phrase, number)
 
@@ -64,7 +66,20 @@ def clean(card):
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
     t = t.replace("\u2212", "-").replace("\u2019", "'")
+    if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
+        t = nameless(t)
+    # What it costs is a sentence of its own.
+    t = re.sub(r"^(As an additional cost to cast ~, [^.\n]+\.) (?=~ costs [^\n]*(?<!this way)\.$)", r"\1\n", t, flags=re.M)
     return [x.strip() for x in t.split("\n") if x.strip()]
+
+
+def nameless(t):
+    """Legendary creatures are he or she in their own text."""
+    t = re.sub(r"\b(?:[Hh]is|[Hh]er) (power|toughness|mana value)\b", r"~'s \1", t)
+    t = re.sub(r"\b(?:his|her)(?= (?:owner|name|controller|other|additional|loyalty|base|sneak|kicker)\b)", "its", t)
+    t = re.sub(r"\b(?:he|she)'s\b", "it's", t)
+    t = re.sub(r"(with (?:an?|X|two|three|\w+ additional|an? [^.\n]*?|X [^.\n]*?|two [^.\n]*?|three [^.\n]*?) counters? on) (?:him|her)\b", r"\1 it", t)
+    return re.sub(r"\b(?:he|she|him|her|He|She)\b", "~", t)
 
 
 def mana_cost(s):
@@ -74,9 +89,13 @@ def mana_cost(s):
 ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 
 
+DONE = "does it this turn"
+
+
 class Converter:
     def __init__(self):
         self.tokens = fx.Tokens()
+        self.marks = 0
         self.x_cost = False  # whether the card is cast for {X}
         self.x_cycling = False  # whether it is cycled for {X}
         self.printed = None  # power and toughness of the card, if they have a star
@@ -257,7 +276,7 @@ class Converter:
             return
         # Activated abilities.
         m = re.match(r"((?:[^\":]|\{[^}]+\})+): (.+)", t, re.S)
-        if m and (re.match(r"\{|[+-]?[\dX]+$|sacrifice|discard|pay|remove|exile|tap|return|put|reveal", m[1], re.I)):
+        if m and (re.match(r"\{|[+-]?[\dX]+$|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|blight|exert|collect evidence|forage", m[1], re.I)):
             ab.append(self.activated(m[1], m[2]))
             return
         ab += self.static(t)
@@ -318,6 +337,12 @@ class Converter:
         q = re.search(r"\.? this ability triggers only once each turn\.$", rest, re.I)
         if q:
             rest, more = rest[:q.start()] + ".", {"once_per_turn": True}
+        q = re.search(r"\.? do this only once each turn\.$", rest, re.I)
+        if q:
+            # Doing it leaves a mark, and with that mark it does not trigger (rule 603.2h).
+            self.marks += 1
+            mark = f"{DONE} {self.marks}" if self.marks > 1 else DONE
+            rest, more = rest[:q.start()] + ".", {"if": {"not": at_least({"happened": {"does": {"what": "this", "word": mark}}}, 1)}}
         if re.search(r"this ability triggers|do this only once", rest, re.I):
             raise Unsupported("trigger limit: " + t)
         # The event ends at some comma; take the shortest that is understood.
@@ -329,10 +354,24 @@ class Converter:
             except Unsupported as e:
                 why = why or e
                 continue
-            if more and len(events) > 1:
-                raise Unsupported("trigger limit: " + t)
-            return [self.trigger({**fields, **more}, about, text, t) for fields, about in events]
+            if "once_per_turn" in more and len(events) > 1:
+                if any(set(fields) != {"when"} or about != events[0][1] for fields, about in events):
+                    raise Unsupported("trigger limit: " + t)
+                events = [({"when": {"any_of": [fields["when"] for fields, _ in events]}}, events[0][1])]
+            out = [self.trigger({**fields, **more}, about, text, t) for fields, about in events]
+            if "if" in more:
+                for a in out:
+                    self.once(a["triggered"]["do"].get("effects", []), mark, t)
+            return out
         raise why or Unsupported("trigger: " + t)
+
+    def once(self, effects, mark, whole):
+        for e in effects:
+            for name, inside in (("may", "do"), ("pay", "then")):
+                if isinstance(e, dict) and name in e:
+                    e[name].setdefault(inside, []).insert(0, {"does": {"word": mark}})
+                    return
+        raise Unsupported("trigger limit: " + whole)
 
     def trigger(self, a, about, text, whole):
         c = self.ctx(**about)
@@ -352,12 +391,13 @@ class Converter:
             err = None
             for n in range(1, len(parts)):
                 try:
-                    a["if"] = fx.condition(", ".join(parts[:n]), c)
+                    a["if"] = all_of(([a["if"]] if "if" in a else []) + [fx.condition(", ".join(parts[:n]), c)])
                     text = ", ".join(parts[n:])
+                    err = None
                     break
                 except Unsupported as e:
                     err = err or e
-            if "if" not in a:
+            else:
                 raise err or Unsupported("trigger: " + whole)
         a["do"] = self.do(text, c)
         known = (self.x_cost and a["when"] in ({"enters": "this"}, {"casts_spell": {"what": "this"}})
@@ -501,6 +541,7 @@ class Converter:
         words.TOPICS = chosen.topics(" ".join(clean(card)))
         cost = card.get("mana_cost") or ""
         self.x_cost = "{X}" in cost
+        self.marks = 0
         self.x_cycling = bool(re.search(r"Cycling \S*\{X\}", card["oracle_text"]))
         self.layout, self.side = layout, side
         # What keywords leave for later, when the rest is known.

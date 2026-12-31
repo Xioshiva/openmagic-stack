@@ -80,7 +80,7 @@ impl Game {
         self.stack
             .retain(|i| i.controller != p && !(i.is_spell() && owned.contains(&i.id)));
         self.waiting.retain(|w| w.controller != p);
-        self.delayed.retain(|w| w.controller != p);
+        self.delayed.retain(|d| d.waiting.controller != p);
         self.permissions.retain(|x| x.player != p);
         // Effects that give them control end first. What is left was put onto
         // the battlefield under their control.
@@ -105,6 +105,7 @@ impl Game {
         pl.hand.clear();
         pl.graveyard.clear();
         pl.command.clear();
+        pl.outside.clear();
         self.dirty = true;
         self.refresh();
         self.move_objects(stray.into_iter().map(|id| Move::new(id, Zone::Exile)).collect());
