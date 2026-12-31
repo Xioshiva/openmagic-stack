@@ -29,7 +29,10 @@ impl Event {
             }
             Event::AttackersDeclared { attackers, .. } => attackers.clone(),
             Event::Damage { source, to, .. } => [Some(*source), to.object()].into_iter().flatten().collect(),
-            Event::Drew { card, .. } | Event::Discarded { card, .. } | Event::Cycled { card, .. } => vec![*card],
+            Event::Drew { card, .. }
+            | Event::Discarded { card, .. }
+            | Event::Cycled { card, .. }
+            | Event::Milled { card, .. } => vec![*card],
             Event::LandPlayed { land, .. } => vec![*land],
             Event::RingTempted { bearer, .. } => bearer.iter().copied().collect(),
             Event::SpellCast { spell, targets, .. } => {
@@ -145,6 +148,13 @@ impl Game {
                 now,
                 false,
             );
+        }
+    }
+
+    /// What entered attached to something has become attached to it.
+    pub(crate) fn collect_entered_attached(&mut self, object: ObjectId, now: &CharMap) {
+        if let Some(to) = self.objects.get(&object).and_then(|o| o.attached_to) {
+            self.collect_triggers(&Event::Attached { object, to }, now, false);
         }
     }
 
@@ -364,8 +374,10 @@ pub(crate) fn reaches_out(card: &CardDef) -> bool {
 }
 
 fn about_an_object(t: &Trigger) -> bool {
-    if let Trigger::AnyOf(l) = t {
-        return l.iter().all(about_an_object);
+    match t {
+        Trigger::AnyOf(l) => return l.iter().all(about_an_object),
+        Trigger::Caused { event, .. } => return about_an_object(event),
+        _ => {}
     }
     !matches!(
         t,
@@ -388,6 +400,10 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::GainsLife(_)
             | Trigger::LosesLife(_)
             | Trigger::Draws(_)
+            | Trigger::DrawsCard { .. }
+            | Trigger::Shuffles(_)
+            | Trigger::LosesGame(_)
+            | Trigger::Mills { .. }
             | Trigger::Discards(_)
             | Trigger::DiscardsOne { .. }
             | Trigger::Cycles { .. }

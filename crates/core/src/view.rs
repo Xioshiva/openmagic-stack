@@ -36,6 +36,9 @@ pub struct CardView {
     pub damage: u32,
     pub counters: BTreeMap<String, u32>,
     pub attached_to: Option<ObjectId>,
+    /// The player that this Aura is attached to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_player: Option<PlayerId>,
     pub text: String,
     /// Whether this card is somebody's commander.
     pub commander: bool,
@@ -285,6 +288,7 @@ impl Game {
             damage: o.damage,
             counters: o.counters.clone(),
             attached_to: o.attached_to,
+            on_player: o.on_player,
             text,
             commander: o.commander.is_some() && self.knows(viewer, id),
             face_down: o.face_down,
@@ -320,6 +324,11 @@ impl Game {
             let shows = |a: &Arc<Ability>| matches!(&**a, Ability::SeeTopCard { everyone } if *everyone || c.controller == viewer);
             if c.abilities.iter().any(shows) {
                 out.extend(self.player(c.controller).library.last());
+            }
+        }
+        for r in &self.rules {
+            if matches!(r.rule, PlayerRule::SeesTopCard { everyone } if everyone || r.player == viewer) {
+                out.extend(self.player(r.player).library.last());
             }
         }
         out

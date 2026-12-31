@@ -52,12 +52,15 @@ impl Game {
 
     pub(crate) fn lose(&mut self, losers: &[(PlayerId, LossReason)]) {
         self.passes -= losers.iter().filter(|(p, _)| self.has_passed(*p)).count();
+        // What triggers on it looks at the game with them in it.
         for (p, reason) in losers {
-            self.players[p.0 as usize].lost = true;
-            self.events.push(Event::PlayerLost {
+            self.emit(Event::PlayerLost {
                 player: *p,
                 reason: *reason,
             });
+        }
+        for (p, _) in losers {
+            self.players[p.0 as usize].lost = true;
         }
         // Some abilities look at the opponents that are left.
         self.dirty = true;

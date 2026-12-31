@@ -31,6 +31,7 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | CantPreventDamage(_)
         | CantPreventCombatDamage(_)
         | MayLookAt(_)
+        | SeesTopCard { .. }
         | NoMaxHandSize => 0.3,
         _ => 1.0,
     }
@@ -232,6 +233,15 @@ impl<'a> Eval<'a> {
             Filter::PowerAtLeast(n) => c.now.power.is_some_and(|p| p >= self.number(n)),
             Filter::PowerAtMost(n) => c.now.power.is_some_and(|p| p <= self.number(n)),
             Filter::ToughnessAtMost(n) => c.now.toughness.is_some_and(|p| p <= self.number(n)),
+            Filter::MoreToughnessThanPower => c.now.toughness > c.now.power,
+            Filter::MoreThanBasePower => c.now.power > c.now.base_power,
+            Filter::BasePower(n) => c.now.base_power == Some(*n),
+            Filter::BaseToughness(n) => c.now.base_toughness == Some(*n),
+            Filter::Odd(of) => self.is_odd(c, *of),
+            Filter::OddAsChosen(of) => match self.source.and_then(|s| s.chosen.as_ref()) {
+                Some(w) if w.words.iter().any(|w| w == "even") => !self.is_odd(c, *of),
+                _ => self.is_odd(c, *of),
+            },
             Filter::ManaValueAtLeast(n) => c.now.mana_value as i32 >= self.number(n),
             Filter::ManaValueAtMost(n) => c.now.mana_value as i32 <= self.number(n),
             Filter::Named(n) => c.now.name == *n,
@@ -344,6 +354,15 @@ impl<'a> Eval<'a> {
         }
     }
 
+    fn is_odd(&self, c: &CardView, of: Quality) -> bool {
+        let n = match of {
+            Quality::Power => c.now.power,
+            Quality::Toughness => c.now.toughness,
+            _ => Some(c.now.mana_value as i32),
+        };
+        n.is_some_and(|n| n % 2 != 0)
+    }
+
     /// Whether `object` has protection from `from`.
     pub fn protected(&self, object: &'a CardView, from: &CardView) -> bool {
         let mut e = self.with_source(Some(object));
@@ -449,9 +468,14 @@ impl<'a> Eval<'a> {
         let n = &c.now;
         let own = n.abilities.len().saturating_sub(keyword_abilities(&n.keywords));
         if n.is_creature() {
-            let mut v = creature(n.pow(), n.tough(), &n.keywords, own);
+            let power = if n.restricted(Restriction::DamageByToughness) {
+                n.tough()
+            } else {
+                n.pow()
+            };
+            let mut v = creature(power, n.tough(), &n.keywords, own);
             if n.restricted(Restriction::CantAttack) {
-                v -= 0.6 * n.pow().max(0) as f32;
+                v -= 0.6 * power.max(0) as f32;
             }
             if n.restricted(Restriction::CantBlock) {
                 v -= 0.5;
@@ -532,6 +556,8 @@ impl<'a> Eval<'a> {
                 Modification::Combat(_) => -0.5,
                 Modification::Rule(Restriction::DoesntUntap) => -2.0,
                 Modification::Rule(Restriction::CantBeBlocked) => 1.5,
+                Modification::Rule(Restriction::NoCombatDamage) => -2.0,
+                Modification::CantBeTargetOf(_) => 0.6,
                 _ => 0.0,
             })
             .sum()
@@ -683,6 +709,13 @@ impl<'a> Eval<'a> {
                 };
                 all.filter_map(|a| whose(a.defender)).collect()
             }
+            Sel::AttackedBy(s) => {
+                let of = self.select(s);
+                let all = self.view.combat.iter();
+                all.filter(|a| of.contains(&Target::Object(a.attacker)))
+                    .map(|a| a.defender)
+                    .collect()
+            }
             Sel::Except(all, but) => {
                 let but = self.select(but);
                 let mut all = self.select(all);
@@ -698,6 +731,10 @@ impl<'a> Eval<'a> {
                 Some(c) => players(c.players.clone()),
                 None => players(self.opponents().take(1).map(|p| p.id).collect()),
             },
+            Sel::EnchantedPlayer => {
+                let on = self.source.and_then(|c| c.on_player);
+                on.map(Target::Player).into_iter().collect()
+            }
             Sel::Host => self
                 .source
                 .and_then(|c| c.attached_to)
@@ -731,7 +768,11 @@ impl<'a> Eval<'a> {
             Sel::You => players(vec![self.you]),
             Sel::EachOpponent => players(self.opponents().map(|p| p.id).collect()),
             Sel::EachPlayer => players(self.view.players.iter().filter(|p| !p.lost).map(|p| p.id).collect()),
-            Sel::ControllerOf(s) => players(self.cards(s).iter().map(|c| c.now.controller).collect()),
+            Sel::ControllerOf(s) => {
+                let mut all = self.cards(s).iter().map(|c| c.now.controller).collect::<Vec<_>>();
+                all.extend(self.select(s).into_iter().filter_map(|t| t.player()));
+                players(all)
+            }
             Sel::OwnerOf(s) => players(self.cards(s).iter().map(|c| c.owner).collect()),
         }
     }
@@ -787,6 +828,8 @@ impl<'a> Eval<'a> {
             }
             Value::PowerOf(s) => sum(s, &|c| c.now.pow()),
             Value::ToughnessOf(s) => sum(s, &|c| c.now.tough()),
+            Value::BasePowerOf(s) => sum(s, &|c| c.now.base_power.unwrap_or(0)),
+            Value::BaseToughnessOf(s) => sum(s, &|c| c.now.base_toughness.unwrap_or(0)),
             Value::TimesMutated(s) => sum(s, &|c| c.under.len() as i32),
             Value::ManaValueOf(s) => sum(s, &|c| c.now.mana_value as i32),
             Value::LifeOf(s) => of(s, &|p| p.life),
@@ -882,6 +925,10 @@ impl<'a> Eval<'a> {
             Condition::YourTurn => self.view.active == self.you,
             Condition::TurnOf(s) => self.select(s).contains(&Target::Player(self.view.active)),
             Condition::During(steps) => steps.contains(&self.view.step),
+            Condition::AreAmong(some, all) => {
+                let (some, all) = (self.select(some), self.select(all));
+                !some.is_empty() && some.iter().all(|t| all.contains(t))
+            }
             Condition::Matches(s, f) => {
                 let c = self.cards(s);
                 !c.is_empty() && c.iter().all(|c| self.matches(c, f))
@@ -1431,6 +1478,8 @@ impl<'a> Eval<'a> {
                 let life = |p: PlayerId| self.view.players[p.0 as usize].life;
                 self.life(a, life(b) - life(a)) + self.life(b, life(a) - life(b))
             }
+            // An upkeep is worth something only with cards that care about it.
+            Effect::ExtraSteps { .. } => 0.2,
             Effect::ExtraPhases(phases) => {
                 let mine = self.view.battlefield.iter().filter(|c| c.now.controller == self.you);
                 let power: i32 = mine

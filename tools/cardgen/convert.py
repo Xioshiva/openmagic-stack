@@ -23,6 +23,7 @@ import copying  # noqa: F401
 import trading  # noqa: F401
 import costs
 import counters  # noqa: F401
+import curses
 import damage  # noqa: F401
 import effects as fx
 import fighting  # noqa: F401
@@ -33,9 +34,11 @@ import instead  # noqa: F401
 import itself
 import keywords
 import later
+import levels
 import making
 import mana  # noqa: F401
 import often  # noqa: F401
+import pairs  # noqa: F401
 import digging  # noqa: F401 (after picking)
 import doing  # noqa: F401
 import searching  # noqa: F401
@@ -50,6 +53,8 @@ import taps  # noqa: F401
 import thisway  # noqa: F401
 import thisturn  # noqa: F401
 import foreach  # noqa: F401
+import friends
+import spread  # noqa: F401
 import permissions  # noqa: F401 (after statics)
 import hidden  # noqa: F401
 import howcast  # noqa: F401
@@ -61,6 +66,7 @@ import merging
 import either  # noqa: F401 the last one
 import titles
 import triggers
+import events  # noqa: F401 (after triggers)
 import windows
 import words
 import chain  # noqa: F401 (last, for what no other rule reads)
@@ -71,8 +77,8 @@ from words import (COLORS, KEYWORDS, SUBTYPES, SUPER, TYPES, Unsupported, all_of
 MANA = fx.MANA
 ABILITY_WORD = re.compile(r"^(?:(?:~'s )?[A-Z][A-Za-z'!,-]*(?: (?:[a-zA-Z'!-]+|\d+)){0,4}) \u2014 (?=[A-Z~{])")
 # Words before a dash that change the rules, unlike ability words.
-RULE_WORD = re.compile(r"^(Boast|Exhaust|Forecast|Power-up|Max speed|Companion|To solve|Solved|Harness|Station|[IVX, ]+) \u2014 ")
-NAMED = ("artifact|aura|battle|card|class|creature|enchantment|equipment|land|permanent|planeswalker|room|saga|siege|spacecraft|"
+RULE_WORD = re.compile(r"^(Boast|Exhaust|Forecast|Power-up|Max speed|Companion|To solve|Solved|Harness|Station|\u221e|[IVX, ]+) \u2014 ")
+NAMED = ("artifact|aura|battle|card|case|class|creature|enchantment|equipment|land|permanent|planeswalker|room|saga|siege|spacecraft|"
          "spell|token|vehicle")
 
 
@@ -83,6 +89,7 @@ def clean(card):
     """Card text with "~" for the card itself and without reminder text."""
     t = card["oracle_text"]
     t = making.named(re.sub(r" ?\([^()]*\)", "", t))
+    t = re.sub(r'," and ', '", and ', t)  # The comma belongs to what is around the ability.
     names = [card["name"]]
     if "Legendary" in card["type_line"]:
         short = re.split(r", | the | of | from ", card["name"])[0]
@@ -109,6 +116,7 @@ def clean(card):
         elif n == card["name"]:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
+    t = friends.tidy(curses.tidy(t))
     t = given.with_costs(t.replace("\u2212", "-").replace("\u2019", "'"))
     if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
         t = nameless(t)
@@ -174,9 +182,13 @@ class Converter:
         self.marks = 0
         self.notes = []  # conditions that the spell remembers
         self.x_cost = False  # whether the card is cast for {X}
-        self.x_cycling = False  # whether it is cycled for {X}
+        # Whether it is cycled, kicked or turned face up for {X}, or has "monstrosity X".
+        self.x_cycling = self.x_kicker = self.x_monstrosity = self.x_morph = False
         self.linked = None  # see `linked`
         self.printed = None  # power and toughness of the card, if they have a star
+
+    def links(self, x, lines):
+        self.linked = linked(x, lines)
 
     # ---- One line of a permanent, or a quoted ability ----
 
@@ -219,8 +231,12 @@ class Converter:
         if m[1]:
             out = self.do(m[1], c)
         price = m[2].lower() in ("spree", "tiered")
+        worth = re.fullmatch(r"choose up to (\w+) \{P\} worth of modes\. you may choose the same mode more than once", m[2].rstrip(". "), re.I)
         entries = []
         for x in lines:
+            points = re.match(r"((?:\{P\})+) (?=\u2014 )", x) if worth else None
+            if worth:
+                x = "\u2022" + x[points.end() + 1:] if points else fx.fail("modes", x)
             q = re.fullmatch(r"(?:\+|\u2022 [^\u2014]+ \u2014) (" + MANA + r") \u2014 (.+)", x) if price else re.fullmatch(r"\u2022 (?:[A-Z][^\u2014.\"]{1,60} \u2014 )?(?=(.))(.+)", x)
             if not q:
                 raise Unsupported("modes: " + x)
@@ -231,12 +247,16 @@ class Converter:
                 mode["targets"] = n.targets
             if price:
                 mode["cost"] = mana_cost(q[1])
+            if points and len(points[1]) > 3:
+                mode["worth"] = len(points[1]) // 3
             c.has_x |= n.has_x
             entries.append(mode)
         out["modes"] = entries
         n = len(entries)
         if price:
             choose, least = (n, 1) if m[2].lower() == "spree" else (1, 1)
+        elif worth:
+            choose, least, out["repeat"] = words.number(worth[1]), 0, True
         else:
             choose, least = self.how_many(m[2], n, c, out)
         if choose != 1:
@@ -251,6 +271,9 @@ class Converter:
         m = re.fullmatch(r"(.+?)\. you may choose the same mode more than once", low)
         if m:
             low, out["repeat"] = m[1], True
+        m = re.fullmatch(r"(choose one) that hasn't been chosen( this turn)?", low)
+        if m:
+            low, out["unchosen"] = m[1], "this_turn" if m[2] else "ever"
         m = re.fullmatch(r"choose one\. if (.+?)(?: as you cast ~)?, (you may )?choose (both|two|any number|one or more) instead", low)
         if m:
             cond = fx.condition(m[1], c)
@@ -286,6 +309,9 @@ class Converter:
             return True
         m = re.fullmatch(r"enchant (.+)", low)
         if m:
+            if m[1] in ("player", "opponent"):
+                d["enchant_player"] = "any" if m[1] == "player" else "opponent"
+                return True
             if re.search(r"player|opponent$|graveyard|without|card", m[1]):
                 raise Unsupported("enchant: " + t)
             d["enchant"] = exact_noun(m[1])
@@ -328,24 +354,9 @@ class Converter:
             ab.append({"triggered": {"when": {"chapter": [ROMAN.index(x) for x in m[1].split(", ")]}, "do": b}})
             return
         m = RULE_WORD.match(t)
-        if m and m[1] == "Max speed":
+        if m and m[1] in levels.WORDS:
             # It has the ability only as long as the speed is 4 (rule 702.178a).
-            alone = {"keywords": [], "abilities": []}
-            self.line(t[m.end():], alone, kind)
-            if alone["keywords"]:
-                alone["abilities"].append({"static": {"affects": "this", "gives": [{"add_keyword": k} for k in alone["keywords"]]}})
-            if not alone["abilities"] or set(alone) != {"keywords", "abilities"}:
-                raise Unsupported("keyword: Max speed")
-            for a in alone["abilities"]:
-                name, e = next(iter(a.items()))
-                if name == "activated":
-                    e = {**e, "if": both(titles.MAX_SPEED, e.get("if"))}
-                    ab.append({name: {**{x: v for x, v in e.items() if x != "do"}, "do": e["do"]}})
-                elif name == "triggered":
-                    e = {"when": e["when"], "while": both(titles.MAX_SPEED, e.get("while")), **{x: v for x, v in e.items() if x not in ("when", "while")}}
-                    ab.append({name: e})
-                else:
-                    ab.append(self.only_if(a, titles.MAX_SPEED, t))
+            levels.gated(self, t[m.end():], levels.WORDS[m[1]], d, kind)
             return
         if m:
             ab.append(self.limited(m[1], t[m.end():]))
@@ -366,7 +377,31 @@ class Converter:
         if m and (re.match(r"\{|[+-]?[\dX]+$|sacrifice|discard|pay|remove|exile|tap|return|put|reveal|blight|exert|collect evidence|forage", m[1], re.I)):
             ab.append(self.activated(m[1], m[2]))
             return
-        ab += self.static(t)
+        try:
+            ab += self.static(t)
+        except Unsupported as e:
+            ab += self.several_statics(t, e)
+
+    def several_statics(self, t, why):
+        """ "Enchanted creature gets +1/+1 and has flying. It's a Dragon in addition to its other types." """
+        parts = [x.rstrip(".") for x in fx.sentences(t)]
+        who = re.match(r"~|(?:enchanted|equipped) \w+", t, re.I)
+        if len(parts) < 2 or any(re.match(r"(?:when|whenever|at) ", x, re.I) for x in parts):
+            raise why
+        out = []
+        try:
+            for x in parts:
+                x = re.sub(r"^It(?:'s| is) ", who[0] + " is ", re.sub(r"^It (?=(?:has|gets|can't|loses) )", who[0] + " ", x)) if who else x
+                if who and who[0] != "~":
+                    # "As long as it's legendary, it gets ...": what it is attached to.
+                    x = re.sub(r"\"[^\"]*\"|\bit(?:('s)|(?= (?:is|gets|has)\b))",
+                               lambda q: q[0] if q[0][0] == '"' else who[0].lower() + (" is" if q[1] else ""), x)
+                if re.search(r"\b(?:it|its)\b", re.sub(r'"[^"]*"', "", x), re.I) and not (who and re.match(re.escape(who[0]), x, re.I)):
+                    raise why
+                out += self.static(x)
+        except Unsupported:
+            raise why from None
+        return out
 
     def limited(self, word, t):
         """Activated abilities with a limit in their name."""
@@ -483,6 +518,7 @@ class Converter:
         if buried:
             a["from"], c.buried = "graveyard", True
             text = (f"if {buried[1]}, " if buried[1] else "") + text[buried.end():]
+            c.it = "this"  # "... you may return it to your hand"
         elif re.search(r"~ from your graveyard", text, re.I) and "this" not in dict(a["when"] if isinstance(a["when"], dict) else {}).values() and "from" not in a:
             a["from"] = "graveyard"
         m = re.match(r"if it isn't a mana ability, ", text, re.I)
@@ -507,7 +543,10 @@ class Converter:
             c.compared = a["if"]
         a["do"] = self.do(text, c)
         known = (self.x_cost and a["when"] in ({"enters": "this"}, {"casts_spell": {"what": "this"}})
-                 or self.x_cycling and a["when"] == {"cycles": {"what": "this"}})
+                 or self.x_cycling and a["when"] == {"cycles": {"what": "this"}}
+                 or self.x_kicker and a["when"] == {"enters": "this"} and "kicked" in str(a.get("if"))
+                 or self.x_morph and a["when"] == {"turned_face_up": "this"}
+                 or self.x_monstrosity and a["when"] == {"becomes": {"what": "this", "word": "monstrous"}})
         if c.has_x and not known:
             raise Unsupported("X in a trigger: " + whole)
         order = ("when", "while", "one_or_more", "players_too", "each_counter", "nth", "once_per_turn", "from", "if", "do")
@@ -543,6 +582,7 @@ class Converter:
                 c.it = "this" if about and about[1] else "host" if about else "that"
                 cond, t = self.while_(m[2], c), m[1]
                 c.it = "this"
+        t = re.sub(r"^it's (?=an? )", "it is ", t)
         low = t.lower()
         c.defines = bool(re.match("~'s (power|toughness)", low))
         m = re.fullmatch(r"~'s power and toughness are each equal to (.+)", low)
@@ -582,7 +622,7 @@ class Converter:
             if c.has_x:
                 raise Unsupported("X in a static ability: " + whole)
             return [self.only_if(a, cond, whole) for a in out]
-        m = re.fullmatch(r"(.+?) ((?:gets?|has|have|can't|attacks?|doesn't|don't|can block|loses?|must be blocked|blocks?|can attack|can only|saddles|crews?"
+        m = re.fullmatch(r"(.+?) ((?:gets?|has|have|can't|attacks?|doesn't|don't|can block|loses?|must be blocked|blocks?|can attack|can only|saddles|crews?|assigns?"
                          r"|(?:is|are) (?=goaded)) .+)", t, re.I) or re.fullmatch(r"(.+?) ((?:is|are) goaded)", t, re.I)
         if not m:
             raise Unsupported("line: " + whole)
@@ -594,7 +634,7 @@ class Converter:
                 raise Unsupported("unclear: " + whole)
         elif who in ("enchanted creature", "equipped creature", "enchanted permanent", "enchanted land", "enchanted artifact"):
             f = "host"
-        elif re.match(r"(you|players?|each player|your|opponents?|spells?|cards?|enchanted|equipped|a |an |the |that)\b", who):
+        elif re.match(r"(?!(?:enchanted|equipped) \w+s you control$)(you|players?|each player|your|opponents?|spells?|cards?|enchanted|equipped|a |an |the |that)\b", who):
             raise Unsupported("line: " + whole)
         else:
             f = exact_noun(re.sub(r"^(each|all) ", "", who))
@@ -614,6 +654,7 @@ class Converter:
         """A static ability that works only sometimes."""
         if cond is None:
             return a
+        a = statics.as_rule(a)
         name, e = next(iter(a.items()))
         if name not in ("static", "change_cost", "rules_for", "triggers_again", "change_tokens", "change_counters", "change_player_counters",
                         "change_life_gain", "change_life_loss", "change_damage"):
@@ -635,7 +676,7 @@ class Converter:
     def card(self, card):
         """A whole card with all of its faces."""
         layout = card["layout"]
-        if layout in ("normal", "mutate", "meld", "saga"):
+        if layout in ("normal", "mutate", "meld", "saga", "class", "case", "leveler"):
             return self.face(card)
         if layout == "prototype":
             return self.prototype(card)
@@ -676,10 +717,11 @@ class Converter:
         cost = card.get("mana_cost") or ""
         self.x_cost = "{X}" in cost
         self.marks, self.notes = 0, []
-        self.x_cycling = bool(re.search(r"Cycling \S*\{X\}", card["oracle_text"]))
+        self.x_cycling, self.x_kicker, self.x_monstrosity, self.x_morph = (
+            bool(re.search(x, card["oracle_text"])) for x in (r"Cycling \S*\{X\}", r"Kicker \S*\{X\}", r"Monstrosity X\b", r"(?:Morph|Megamorph|Disguise) \S*\{X\}"))
         self.layout, self.side = layout, side
         # What keywords leave for later, when the rest is known.
-        self.other_texts, self.awaken, self.backup = [], None, None
+        self.other_texts, self.awaken, self.backup, self.escalate = [], None, None, None
         self.other_places = []
         left, _, right = card["type_line"].partition(" \u2014 ")
         types, supers = [], []
@@ -703,15 +745,14 @@ class Converter:
             if not str(card.get("defense", "")).isdigit():
                 raise Unsupported("defense: X")
             d["defense"] = int(card["defense"])
-        if {"Class", "Case"} & set(d.get("subtypes", [])):
-            raise Unsupported("subtype: " + right)
         if card.get("color_indicator"):
             d["colors"] = card["color_indicator"]
         elif not cost and "land" not in types and layout != "flip":
             d["colors"] = card.get("colors", [])
-        if "creature" in types or "power" in card:
-            if "creature" not in types and "Vehicle" not in d.get("subtypes", []):
-                raise Unsupported("subtype: Spacecraft")
+        # A Spacecraft has them only once it is a creature.
+        if "creature" in types or "power" in card and "Spacecraft" not in d.get("subtypes", []):
+            if "creature" not in types and not {"Vehicle", "Spacecraft"} & set(d.get("subtypes", [])):
+                raise Unsupported("subtype: " + right)
             star = "*" in card["power"] + card["toughness"]
             self.printed = (card["power"], card["toughness"]) if star else None
             if star and not re.search(r"'s power and toughness are each equal to|'s (?:power|toughness) is equal to", card["oracle_text"]):
@@ -730,7 +771,10 @@ class Converter:
         # Modes belong to the line before them.
         lines = []
         for x in clean(card):
-            if (re.match(r"[\u2022+] ", x) or chance.ROW.match(x)) and lines:
+            if x == "Aftermath" and layout == "split" and side == 1:
+                continue  # The layout says it.
+            row = chance.ROW.match(x) and "Station" not in lines
+            if (re.match(r"[\u2022+] |(?:\{P\})+ \u2014 ", x) or row) and lines:
                 lines[-1] += "\n" + x
             else:
                 lines.append(x)
@@ -738,8 +782,8 @@ class Converter:
         if "instant" in types or "sorcery" in types:
             self.spell(lines, d, problems)
         else:
-            for x in lines:
-                self.linked = linked(x, lines)
+            for x in levels.read(self, lines, card, d, types[0], problems):
+                self.links(x, lines)
                 try:
                     self.line(x, d, types[0])
                 except Unsupported as e:
@@ -749,7 +793,7 @@ class Converter:
         self.finish(d)
         if self.notes:
             d["as_cast"] = self.notes
-        if ("Aura" in d.get("subtypes", [])) != ("enchant" in d):
+        if ("Aura" in d.get("subtypes", [])) != ("enchant" in d or "enchant_player" in d):
             raise Unsupported("enchant: missing")
         for k in ("keywords", "abilities"):
             if not d[k]:
@@ -826,6 +870,10 @@ class Converter:
             if "modes" not in b or b.get("choose", 1) != 1:
                 raise Unsupported("keyword: entwine")
             b["choose"] = {"if": {"is": {"paid": "entwine"}, "then": len(b["modes"]), "else": 1}}
+        if self.escalate:
+            if "modes" not in d["spell"]:
+                raise Unsupported("keyword: escalate")
+            d["spell"]["escalate"] = self.escalate
         if self.awaken:
             n, cost = self.awaken
             b = json.loads(json.dumps(spell_effects()))

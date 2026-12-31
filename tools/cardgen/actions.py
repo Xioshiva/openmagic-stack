@@ -58,7 +58,12 @@ def a_monstrosity(m, c, p):
     return [{"if": {"is": {"not": {"matches": ["this", {"marked": "monstrous"}]}}, "then": then}}]
 
 
-@rule(r"suspect (it|~|that creature|target .+?|up to one target .+)")
+@rule(r"(.+?) (?:is|are|becomes?) no longer suspected")
+def a_not_suspected(m, c, p):
+    return [{"unmark": {"what": objects({"it's": "it", "they're": "they"}.get(m[1].lower(), m[1]), c), "word": "suspected"}}]
+
+
+@rule(r"suspect (it|~|that creature|enchanted creature|target .+?|up to one (?:other )?target .+)")
 def a_suspect(m, c, p):
     s = objects(m[1], c)
     return [modify(s, [{"mark": "suspected"}, {"add_keyword": "menace"},

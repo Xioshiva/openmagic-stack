@@ -59,6 +59,7 @@ mod rng;
 mod sba;
 mod searching;
 mod special;
+mod states;
 mod subtypes;
 mod tally;
 mod tapped;

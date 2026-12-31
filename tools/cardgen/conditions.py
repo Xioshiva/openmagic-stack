@@ -92,7 +92,7 @@ def quantity(q):
     return ">=" if w[2] == "more" else "<=", number(w[0])
 
 
-PLAYER = r"(?P<who>you|target opponent|target player|your team|an opponent|any opponent|a player|any player|no opponent|no player|each opponent|each player|that player|they|defending player|that opponent|the active player)"
+PLAYER = r"(?P<who>you|target opponent|target player|your team|an opponent|any opponent|a player|any player|no opponent|no player|each opponent|each player|that player|they|defending player|that opponent|the active player|enchanted player)"
 
 
 def players(who, c, f):
@@ -108,6 +108,8 @@ def players(who, c, f):
         return none({"any_player": [group, f("that_player")]})
     if who.split()[0] == "each":
         return none({"any_player": [group, none(f("that_player"))]})
+    if who == "enchanted player":
+        return f(player(who, c))
     if c.they is None or who == "the active player":
         fail("player", who)
     return f(c.they)
@@ -513,7 +515,8 @@ def c_foretold(m, c):
 @rule(r"(?:it|~) escaped")
 def c_escaped(m, c):
     itself(c, m[0])
-    return {"cast_as": "escape"}
+    # A copy of an escaped spell was not cast (rule 702.138b).
+    return {"all": [{"cast_as": "escape"}, "was_cast"]}
 
 
 @rule(r"you cast (?:it|~|this spell)|(?:it|~) was cast")
@@ -728,6 +731,8 @@ def sizes(m, s, c, op, v):
 @rule(r"(?:its|(?P<it>" + THING[7:-1] + r")'s) " + SIZE + r" (?:is|was) (less than(?: or equal to)?|greater than(?: or equal to)?|equal to(?: or (?:less|greater) than)?) (?P<v>.+)")
 def c_size(m, c):
     s = known(m["it"] or "it", c)
+    if m["it"]:
+        c.it = s  # "... is greater than its power, it ..."
     op, n = THAN[m[4]]
     v = value(m["v"], c)
     return sizes(m, s, c, op, lambda w: plus(v, n) if n else v)
@@ -754,9 +759,9 @@ def c_lacks(m, c):
     return none({"matches": [about(m, c), with_keyword(m[3])]})
 
 
-@rule(THING + r" (?:has|had) exactly (" + N + ") " + KIND + r" counters? on it")
+@rule(THING + r" (?:has|had) (?:exactly (" + N + ")|(" + N + ") or fewer) " + KIND + r" counters? on it")
 def c_exactly(m, c):
-    return compare({"counters_on": {"on": about(m, c), "kind": counter_kind(m[3], m[0])}}, "==", number(m[2]))
+    return compare({"counters_on": {"on": about(m, c), "kind": counter_kind(m[4], m[0])}}, "==" if m[2] else "<=", number(m[2] or m[3]))
 
 
 @rule(r"that player is you")

@@ -381,6 +381,10 @@ impl Look<'_> {
             Sel::Giver => obj(ctx.giver),
             Sel::Aimed => obj(ctx.aimed),
             Sel::Host => obj(self.object(ctx.source).and_then(|o| o.attached_to)),
+            Sel::EnchantedPlayer => {
+                let on = self.object(ctx.source).and_then(|o| o.on_player);
+                on.map(Target::Player).into_iter().collect()
+            }
             Sel::Each(f) => self
                 .map
                 .keys()
@@ -425,7 +429,11 @@ impl Look<'_> {
             Sel::ControllerOf(s) => self
                 .select(s, ctx)
                 .into_iter()
-                .filter_map(|t| self.controller(t.object()?))
+                .filter_map(|t| match t {
+                    // "That player or that planeswalker's controller".
+                    Target::Player(p) => Some(p),
+                    Target::Object(id) => self.controller(id),
+                })
                 .map(Target::Player)
                 .collect(),
             Sel::Among { those, what } => {
@@ -463,6 +471,11 @@ impl Look<'_> {
                 let of = self.objects(s, ctx);
                 let of = all.filter(|a| of.contains(&a.id));
                 of.map(|a| Target::Player(a.defending)).collect()
+            }
+            Sel::AttackedBy(s) => {
+                let of = self.objects(s, ctx);
+                let all = g.combat.iter().flat_map(|c| &c.attackers);
+                all.filter(|a| of.contains(&a.id)).map(|a| a.defender).collect()
             }
             Sel::TargetsOf(s) => {
                 let items = self.objects(s, ctx).into_iter().filter_map(|id| self.on_stack(id));
@@ -515,6 +528,8 @@ impl Look<'_> {
             Value::ExcessOn(s) => amount_to(&ctx.excess, self.select(s, ctx)),
             Value::PowerOf(s) => sum_chars(s, &|c| c.pow()),
             Value::ToughnessOf(s) => sum_chars(s, &|c| c.tough()),
+            Value::BasePowerOf(s) => sum_chars(s, &|c| c.base_power.unwrap_or(0)),
+            Value::BaseToughnessOf(s) => sum_chars(s, &|c| c.base_toughness.unwrap_or(0)),
             Value::ManaValueOf(s) => self
                 .objects(s, ctx)
                 .into_iter()
@@ -650,6 +665,10 @@ impl Look<'_> {
             Condition::YourTurn => self.g.active == ctx.controller,
             Condition::TurnOf(s) => self.select(s, ctx).contains(&Target::Player(self.g.active)),
             Condition::During(steps) => steps.contains(&self.g.step),
+            Condition::AreAmong(some, all) => {
+                let (some, all) = (self.select(some, ctx), self.select(all, ctx));
+                !some.is_empty() && some.iter().all(|t| all.contains(t))
+            }
             Condition::Matches(s, f) => {
                 let o = self.objects(s, ctx);
                 !o.is_empty() && o.into_iter().all(|o| self.matches(o, f, ctx.pov()))
@@ -817,6 +836,15 @@ impl Game {
         }
     }
 
+    /// The same for what moved after the rest.
+    fn add_moved(&mut self, mut ids: Vec<ObjectId>) {
+        ids.retain(|id| !self.objects.contains_key(id));
+        let mut tasks = self.agenda.iter_mut().rev();
+        if let Some(Task::Effects { ctx, .. }) = tasks.find(|t| matches!(t, Task::Effects { .. })) {
+            ctx.moved.extend(ids);
+        }
+    }
+
     /// More of the same result, from another player.
     pub(crate) fn add_last(&mut self, more: Vec<Target>) {
         if let Some(Task::Effects { ctx, .. }) =
@@ -980,8 +1008,10 @@ impl Game {
                 random,
                 shuffled,
                 under,
+                ordered,
             } => {
                 let ids = self.live(&what, &ctx);
+                let under = num(self, &under);
                 if shuffled {
                     self.shuffle_without(&ids);
                 }
@@ -992,7 +1022,7 @@ impl Game {
                     });
                     return;
                 }
-                self.put_on_library(ids, bottom, random, ctx.controller);
+                self.put_on_library(ids, bottom, random, ordered, ctx.controller);
             }
             Effect::DigUntil {
                 who,
@@ -1042,16 +1072,18 @@ impl Game {
                 let how = Arrival {
                     tapped,
                     gives: gives.into_iter().collect(),
+                    counters: counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect(),
+                    side: transformed.into(),
                     ..Arrival::new(ctx.source, ctx.controller)
                 };
                 if let Some(to) = attached_to {
-                    let host = self.on_battlefield(&to, &ctx).first().copied();
+                    let host = self.on_battlefield(&to, &ctx).first().copied().map(Target::Object);
+                    let player = || self.look().players(&to, &ctx).first().copied().map(Target::Player);
+                    let host = host.or_else(player);
                     return self.put_attached(ids, who, host, &how);
                 }
                 let how = Arrival {
                     attacks: self.what_it_attacks(&attacking, &ctx),
-                    counters: counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect(),
-                    side: transformed.into(),
                     ..how
                 };
                 self.put_onto_battlefield(ids, who, &how);
@@ -1137,7 +1169,8 @@ impl Game {
                 for (p, n) in self.amounts(&who, &count, &ctx) {
                     cards.extend(self.player(p).library.iter().rev().take(n as usize).copied());
                 }
-                self.move_and_remember(cards, |id| Move::new(id, Zone::Graveyard));
+                let new = self.move_and_remember(cards, |id| Move::new(id, Zone::Graveyard));
+                self.tell_milled(&new);
             }
             Effect::GainLife { who, amount } => {
                 self.for_players(self.amounts(&who, &amount, &ctx), |g, p, n| g.gain_life(p, n));
@@ -1149,8 +1182,9 @@ impl Game {
                 who,
                 what,
                 count,
+                or_more,
                 random,
-            } => self.choose_something(&who, what, count, random, &ctx),
+            } => self.choose_something(&who, what, (count, or_more), random, &ctx),
             Effect::Enter {
                 tapped,
                 counters,
@@ -1671,6 +1705,17 @@ impl Game {
                     }
                 }
             }
+            Effect::Unmark { what, word } => {
+                let objects = self.live(&what, &ctx);
+                self.floating.retain_mut(|e| {
+                    if !e.gives.contains(&Modification::Mark(word.clone())) {
+                        return true;
+                    }
+                    e.objects.retain(|id| !objects.contains(id));
+                    !e.objects.is_empty()
+                });
+                self.dirty = true;
+            }
             Effect::MultiplyPt {
                 what,
                 power,
@@ -1789,12 +1834,20 @@ impl Game {
                 };
                 let specs = vec![hit(a, b), hit(b, a)];
                 self.deal_damage(specs);
+                self.begin_batch();
+                for object in [a, b] {
+                    let word = "fights".into();
+                    self.emit(Event::Did { object, word });
+                }
             }
             Effect::Attach { what, to } => {
                 let (a, b) = (self.on_battlefield(&what, &ctx), self.on_battlefield(&to, &ctx));
+                let player = self.look().players(&to, &ctx).first().copied();
                 for a in a {
-                    if let Some(&b) = b.first() {
-                        self.attach(a, b);
+                    match (b.first(), player) {
+                        (Some(&b), _) => self.attach(a, b),
+                        (None, Some(p)) => self.attach_to_player(a, p),
+                        _ => {}
                     }
                 }
             }
@@ -1982,7 +2035,20 @@ impl Game {
                     Phase::Combat => Step::BeginCombat,
                     Phase::Main => Step::PostcombatMain,
                 };
-                self.extra_phases.extend(phases.iter().rev().map(first));
+                let phases = phases.iter().rev();
+                self.extra_phases.extend(phases.map(|p| (first(p), false)));
+            }
+            Effect::ExtraSteps {
+                step,
+                count,
+                after_phase,
+            } => {
+                let n = num(self, &count) as usize;
+                match after_phase {
+                    // A phase with only this step (rule 500.8).
+                    true => self.extra_phases.extend(std::iter::repeat_n((step, true), n)),
+                    false => self.extra_steps.extend(std::iter::repeat_n(step, n)),
+                }
             }
             Effect::RulesFor { until, .. } if !self.begins(&until, &ctx) => {}
             Effect::RulesFor { who, rules, until } => {
@@ -2081,6 +2147,7 @@ impl Game {
             | Modification::BlockMore(_)
             | Modification::BlockedOnlyBy(_)
             | Modification::BlocksOnly(_)
+            | Modification::CantBeTargetOf(_)
             | Modification::EntersWith(_) => true,
             Modification::Combat(rule) => *rule != CombatRule::Goaded,
             _ => false,
@@ -2129,6 +2196,14 @@ impl Game {
         new
     }
 
+    /// All of these cards were milled at the same time.
+    pub(crate) fn tell_milled(&mut self, cards: &[Option<ObjectId>]) {
+        for card in cards.iter().flatten().copied() {
+            let player = self.objects[&card].owner;
+            self.emit(Event::Milled { player, card });
+        }
+    }
+
     /// The rest of the effect can still find the cards that were chosen for it
     /// (rule 400.7j). What was a permanent or a spell is remembered as it was.
     fn follow_the_chosen(&mut self, old: &[ObjectId], new: &[Option<ObjectId>]) {
@@ -2150,7 +2225,7 @@ impl Game {
 
     /// Two or more cards go into a library in the order that their owner likes
     /// (rule 401.4), or whoever puts them back where they were.
-    fn put_on_library(&mut self, mut ids: Vec<ObjectId>, bottom: bool, random: bool, you: PlayerId) {
+    fn put_on_library(&mut self, mut ids: Vec<ObjectId>, bottom: bool, random: bool, ordered: bool, you: PlayerId) {
         if random {
             self.rng.shuffle(&mut ids);
         }
@@ -2172,12 +2247,20 @@ impl Game {
             return;
         }
         self.set_last(vec![]);
+        self.set_moved(vec![]);
         for p in self.apnap().into_iter().rev().filter(|p| owners.contains(p)) {
             let mine: Vec<ObjectId> = ids.iter().copied().filter(|id| self.objects[id].owner == p).collect();
             let n = mine.len() as u32;
             let then = PickThen::IntoLibrary { bottom };
             let back = self.objects[&mine[0]].zone == Zone::Library;
-            let pick = Pick::new(if back { you } else { p }, DecisionKind::OrderTop, mine, 0, n, then);
+            let pick = Pick::new(
+                if back || ordered { you } else { p },
+                DecisionKind::OrderTop,
+                mine,
+                0,
+                n,
+                then,
+            );
             self.agenda.push(Task::Pick(pick));
         }
     }
@@ -2236,7 +2319,7 @@ impl Game {
             self.remove_counters(id, counters::SHIELD, 1);
         }
         for id in &ids {
-            self.events.push(Event::Destroyed { object: *id });
+            self.emit(Event::Destroyed { object: *id });
         }
         objs(self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect()))
     }
@@ -2361,6 +2444,13 @@ impl Game {
             && !look.repels(to, aura)
     }
 
+    /// Whether an Aura with the values of this card could be attached to a player.
+    pub(crate) fn can_enchant_player(&self, aura: ObjectId, card: CardId, controller: PlayerId, p: PlayerId) -> bool {
+        let who = self.db.card(card).enchant_player;
+        let fits = who.is_some_and(|w| w.is(p, controller)) && !self.player(p).lost;
+        fits && !self.look().player_protected(p, aura)
+    }
+
     /// Whether `object` has protection from `source`.
     pub(crate) fn protected(&self, object: ObjectId, source: ObjectId) -> bool {
         self.look().protected(object, source)
@@ -2434,7 +2524,7 @@ impl Game {
     }
 
     fn attach(&mut self, what: ObjectId, to: ObjectId) {
-        let legal = if self.db.card(self.objects[&what].face()).enchant.is_some() {
+        let legal = if self.db.card(self.objects[&what].face()).is_aura() {
             self.can_enchant(what, self.cache[&what].controller, to)
         } else {
             self.can_hold(to, what)
@@ -2444,10 +2534,45 @@ impl Game {
         }
         let timestamp = self.tick();
         let o = self.objects.get_mut(&what).unwrap();
-        o.attached_to = Some(to);
+        let before = o.attached_to.replace(to);
         o.timestamp = timestamp;
         self.dirty = true;
-        self.events.push(Event::Attached { object: what, to });
+        if let Some(from) = before {
+            self.emit(Event::Unattached { object: what, from });
+        }
+        self.emit(Event::Attached { object: what, to });
+    }
+
+    fn attach_to_player(&mut self, aura: ObjectId, p: PlayerId) {
+        let (card, controller) = (self.objects[&aura].face(), self.cache[&aura].controller);
+        let there = self.objects[&aura].on_player == Some(p);
+        if there || !self.can_enchant_player(aura, card, controller, p) {
+            return;
+        }
+        let timestamp = self.tick();
+        let o = self.objects.get_mut(&aura).unwrap();
+        o.on_player = Some(p);
+        o.timestamp = timestamp;
+        self.dirty = true;
+    }
+
+    /// It stays on the battlefield, attached to nothing (rule 701.3d).
+    pub(crate) fn unattach(&mut self, object: ObjectId) {
+        let Some(o) = self.objects.get_mut(&object) else { return };
+        self.dirty |= o.on_player.take().is_some();
+        if let Some(from) = o.attached_to.take() {
+            self.dirty = true;
+            self.emit(Event::Unattached { object, from });
+        }
+    }
+
+    /// The spell or ability that says what happens now, if it is not a cost or
+    /// a rule of the game.
+    pub(crate) fn cause(&self) -> Option<&EffectCtx> {
+        match self.agenda.last() {
+            Some(Task::Effects { ctx, .. }) => Some(ctx),
+            _ => None,
+        }
     }
 
     /// Whether an Equipment or a Fortification can be attached to this.
@@ -2456,7 +2581,13 @@ impl Game {
             true => CardType::Land, // Rule 301.6.
             false => CardType::Creature,
         };
-        self.cache.get(&host).is_some_and(|h| h.is(kind)) && !self.look().repels(host, what)
+        // "Equipped permanent is a creature": it is one as soon as this is attached.
+        let turns = |a: &Arc<Ability>| match &**a {
+            Ability::Static(s) => s.affects == Filter::Host && s.gives.contains(&Modification::AddType(kind)),
+            _ => false,
+        };
+        let fits = |h: &Arc<Characteristics>| h.is(kind) || self.cache[&what].abilities.iter().any(turns);
+        self.cache.get(&host).is_some_and(fits) && !self.look().repels(host, what)
     }
 
     /// Returns the card where it is now.
@@ -2477,8 +2608,8 @@ impl Game {
                 return vec![];
             }
         }
+        self.emit(Event::Countered { item: id });
         let item = self.off_stack(id).unwrap();
-        self.events.push(Event::Countered { item: id });
         if !item.is_spell() {
             // "If a permanent's ability is countered this way, destroy it."
             return self
@@ -2715,12 +2846,13 @@ impl Game {
                 if bottom {
                     order.reverse(); // Each one goes below the one before.
                 }
-                let into = order.into_iter().map(|id| Move {
+                let into = order.iter().map(|id| Move {
                     bottom,
-                    ..Move::new(id, Zone::Library)
+                    ..Move::new(*id, Zone::Library)
                 });
                 let new = objs(self.move_objects(into.collect()));
                 self.add_last(new);
+                self.add_moved(order);
             }
             PickThen::Found { to, tapped } => {
                 match to {
@@ -2739,6 +2871,7 @@ impl Game {
                         self.players[at].library.retain(|c| !picked.contains(c));
                         self.shuffle(p.player);
                         self.players[at].library.extend(picked);
+                        self.dirty = true;
                         return;
                     }
                     _ => {
@@ -2785,7 +2918,7 @@ impl Game {
             }
             PickThen::AttachTo { aura } => {
                 if let Some(a) = self.arrival(aura) {
-                    a.attach = picked.first().copied();
+                    a.attach = picked.first().copied().map(Target::Object);
                 }
             }
             PickThen::ManifestDread { cards } => {

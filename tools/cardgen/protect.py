@@ -48,6 +48,8 @@ def quality(t, c=None):
     m = re.fullmatch(r"(instant|sorcery) spells", t)
     if m:
         return {"type": m[1]}
+    if t == "each mana value of the chosen quality":
+        return words.odd_or_even("mana value")
     m = re.fullmatch(r"mana value (\d+) or (greater|less)", t)
     if m:
         return {"mana_value_at_least" if m[2] == "greater" else "mana_value_at_most": int(m[1])}
@@ -65,5 +67,7 @@ def quality(t, c=None):
 def of_whom(m, c):
     import effects as fx
     if m[1]:
+        if "exiled" not in m[1] and c.it == "that" and c.beyond:
+            return c.beyond
         return "exiled_card" if "exiled" in m[1] else fx.objects(m[1][:-2], c)
     return fx.objects(re.sub(r"^(?=permanents|creatures|artifacts|lands)", "each ", m[2] or m[3]), c)

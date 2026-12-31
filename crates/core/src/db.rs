@@ -172,6 +172,7 @@ fn join_halves(card: &mut CardDef, halves: &mut [CardDef]) {
                 targets: b.targets.clone(),
                 effects: b.effects.clone(),
                 cost: None,
+                worth: 1,
             })
         })
         .collect();

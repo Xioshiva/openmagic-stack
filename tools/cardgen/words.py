@@ -194,8 +194,9 @@ def relative(m, c):
 
 def greatest(m, c):
     stat = STAT[m[2]]
-    v = {"greatest": {"of": {"each": exact_noun(m[3], c=c)}, "what": stat}}
-    return compare(stat, "or greater", v)
+    most = m[1].lower() in ("the greatest", "the highest")
+    v = {"greatest" if most else "least": {"of": {"each": exact_noun(m[3], c=c)}, "what": stat}}
+    return compare(stat, "or greater" if most else "or less", v)
 
 
 def players_things(m, c):
@@ -248,6 +249,10 @@ def chosen(topic):
     return {"chosen": topic} if topic in TOPICS else unsupported("the chosen " + topic)
 
 
+def odd_or_even(stat):
+    return {"odd_as_chosen": stat.replace(" ", "_")} if "word" in TOPICS else unsupported("the chosen quality")
+
+
 # Whether the card is an instant or a sorcery.
 INSTANT = False
 
@@ -267,6 +272,9 @@ SUFFIXES = [
     (r"(?:that aren't|that isn't|that's not) (?:of )?(?:the chosen|that) (color|type|creature type)", lambda m, c: {"not": the_chosen(m[1])}),
     (r"with (?:the chosen|that) name", lambda m, c: chosen("name")),
     (r"the chosen player controls", lambda m, c: chosen("player")),
+    (r"with (mana value|power|toughness) of (?:the chosen|that) quality", lambda m, c: odd_or_even(m[1])),
+    (r"without (mana value|power|toughness) of (?:the chosen|that) quality", lambda m, c: {"not": odd_or_even(m[1])}),
+    (r"enchanted player (?:controls|casts)", lambda m, c: {"controlled_by": "enchanted_player"}),
     (r"you control but don't own", lambda m, c: {"all": [{"controller": "you"}, {"not": {"owner": "you"}}]}),
     (r"you own but don't control", lambda m, c: {"all": [{"owner": "you"}, {"not": {"controller": "you"}}]}),
     (r"you both own and control", lambda m, c: {"all": [{"owner": "you"}, {"controller": "you"}]}),
@@ -277,14 +285,19 @@ SUFFIXES = [
     (r"(?:an opponent controls|your opponents control|opponents control|controlled by your opponents)", lambda m, c: {"controller": "opponent"}),
     (r"(?:that's |that are )?attacking (you|one of your opponents|your opponents|an opponent|that player)( or (?:a )?planeswalkers? (?:you|they) controls?)?", attacks),
     (r"(that player|defending player|they|that opponent|target player|target opponent) controls?", players_things),
-    (r"with (?:base )?(power|toughness|mana value) (x|\d+) (or less|or greater)", lambda m, c: compare(STAT[m[1]], m[3], num(m[2]))),
+    (r"(?:each )?with toughness greater than (?:its|their) power", lambda m, c: "more_toughness_than_power"),
+    (r"(?:each )?with power greater than (?:its|their) base power", lambda m, c: "more_than_base_power"),
+    (r"with base power and toughness (\d+)/(\d+)", lambda m, c: {"all": [{"base_power": int(m[1])}, {"base_toughness": int(m[2])}]}),
+    (r"with base power (\d+)", lambda m, c: {"base_power": int(m[1])}),
+    (r"with base power or toughness (\d+)", lambda m, c: {"any_of": [{"base_power": int(m[1])}, {"base_toughness": int(m[1])}]}),
+    (r"with (power|toughness|mana value) (x|\d+) (or less|or greater)", lambda m, c: compare(STAT[m[1]], m[3], num(m[2]))),
     (r"with power or toughness (\d+) or less", lambda m, c: {"any_of": [{"power_at_most": int(m[1])}, {"toughness_at_most": int(m[1])}]}),
     (r"with power or toughness (\d+) or greater",
      lambda m, c: {"any_of": [{"power_at_least": int(m[1])}, compare("toughness", "or greater", int(m[1]))]}),
     (r"with (power|toughness|mana value) (less than or equal to|greater than or equal to|less than|greater than) ([^.]+)", compare_value),
     (r"with (power|mana value) equal to ([^.]+)", compare_same),
     (r"with (equal or )?(lesser|greater) (power|toughness|mana value)", relative),
-    (r"with (the greatest|the highest) (power|toughness|mana value) among ([^.]+)", greatest),
+    (r"with (the greatest|the highest|the least|the lowest) (power|toughness|mana value) among ([^.]+)", greatest),
     (r"with (power|mana value) (x|\d+)", lambda m, c: {"all": [compare(STAT[m[1]], w, num(m[2])) for w in ("or less", "or greater")]}),
     (r"with (?:a counter|counters|one or more counters) on (?:it|them)", lambda m, c: "has_counters"),
     (r"with no counters on (?:it|them)", lambda m, c: {"not": "has_counters"}),
@@ -362,6 +375,8 @@ def word_filter(w):
         return {"cast_as": "prepared"}  # Only said about spells.
     if w == "blocked" or w == "unblocked":
         return None
+    if w in ("suspected", "renowned", "monstrous", "saddled"):
+        return {"marked": w}
     if w in ("equipped", "enchanted", "modified"):
         return {"equipped": EQUIPPED, "enchanted": ENCHANTED, "modified": MODIFIED}[w]
     if w == "multicolored":
@@ -396,7 +411,7 @@ def commander_of(rest):
 
 
 # "Artifacts and enchantments" is a group of both kinds. "Artifact and creature" could be anything else.
-WHOSE = (r"(?:you (?:control|own|cast|don't control)|(?:an opponent|they|that player|target player|target opponent|defending player) (?:controls?|casts?)"
+WHOSE = (r"(?:you (?:control|own|cast|don't control)|(?:an opponent|they|that player|target player|target opponent|defending player|enchanted player) (?:controls?|casts?)"
          r"|(?:your|those) opponents (?:control|cast)|attached to [a-z~ ]+?|with mana value (?:\w+|\d+) or (?:less|greater))")
 AND = re.compile(r"(?:s|folk) and (?!other)(?:[a-z-]+ )?[a-z-]+s(?=$| " + WHOSE + r"$)|[a-z] and [a-z]+ (?:cards?|spells?)\b")
 

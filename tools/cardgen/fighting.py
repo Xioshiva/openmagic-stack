@@ -31,6 +31,7 @@ SIMPLE = {
     "can block any number of creatures": [{"block_more": 99}],
     "can attack as though it didn't have defender": [{"rule": "ignores_defender"}],
     "can attack as though they didn't have defender": [{"rule": "ignores_defender"}],
+    "assigns no combat damage": [{"rule": "no_combat_damage"}],
     "is goaded": [combat("goaded")], "are goaded": [combat("goaded")],
     "can't attack you": [combat("cant_attack", {"player": "you"})],
     "can't attack you or planeswalkers you control": [combat("cant_attack", {"near": "you"})],
@@ -62,6 +63,16 @@ def limits(t, c):
     if able and able[1] in SIMPLE and not able[1].startswith("can"):
         return SIMPLE[able[1]]
     low = re.sub(r" each combat$", "", t)
+    m = re.fullmatch(r"assigns? combat damage equal to (?:its|their) toughness rather than (?:its|their) power", low)
+    if m:
+        return [{"rule": "damage_by_toughness"}]
+    m = re.fullmatch(r"(saddles mounts and )?crews vehicles using its toughness rather than its power", low)
+    if m:
+        return [{"rule": "crews_by_toughness"}] + ([{"rule": "saddles_by_toughness"}] if m[1] else [])
+    m = re.fullmatch(r"can't be the targets? of (.+)", low)
+    if m:
+        import aiming
+        return aiming.bans(m[1], c)
     if low in SIMPLE and (low.startswith(("can", "is ", "are "))):
         return SIMPLE[low]
     if able:
@@ -131,7 +142,7 @@ def s_cannot_block_this(m, c, p):
     return [{"static": {"affects": f, "gives": [combat("cant_block", "this")]}}]
 
 
-@static(r"([^\"]+?) (can't (?:attack|block|be blocked|attack or block)|attacks each combat if able) (if|unless) ([^\"]+)")
+@static(r"([^\"]+?) (can't (?:attack|block|be blocked|attack or block|be the target of spells)|attacks each combat if able) (if|unless) ([^\"]+)")
 def s_limit_if(m, c, p):
     if re.search(r"defending player|attacking player|\bpays?\b|attacks?\b|attacking|blocks?\b|\btap\b", m[4]):
         fail("line", m[0])

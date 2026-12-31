@@ -195,7 +195,6 @@ fn reenact_the_crime() {
 /// Uro is sacrificed unless it escaped, and a copy of the spell was not cast at all
 /// (ruling: "if you didn't cast it").
 #[test]
-#[ignore = "card: \"cast with escape\" is true for the copy, too"]
 fn double_major_and_uro() {
     let dead = [
         "Uro, Titan of Nature's Wrath",

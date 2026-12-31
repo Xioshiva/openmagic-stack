@@ -35,6 +35,13 @@ def what(t):
         return {"colors": [c for w, c in COLORS.items() if w != m[1]]}, "color", 1
     if t == "a creature type":
         return "creature_type", "creature_type", 1
+    m = re.fullmatch(r"a creature type other than (\w+)", t)
+    if m and m[1] in words.SUBTYPES:
+        return {"creature_type_but": [words.SUBTYPES[m[1]]]}, "creature_type", 1
+    if t == "odd or even":
+        return {"word": ["odd", "even"]}, "word", 1
+    if t == "a permanent type":
+        return {"card_type": sorted(set(TYPES) - {"instant", "sorcery", "kindred"})}, "card_type", 1
     if t == "a basic land type":
         return "basic_land_type", "land_type", 1
     if t == "a land type":
@@ -60,7 +67,7 @@ def what(t):
 def topics(text):
     """What the text of a card chooses."""
     out = set()
-    for m in re.finditer(r"\bchoose ([a-z ,]+?)(?=[.,]| and |$)|\b(?:becomes?|from) the ([a-z ]+?) of (?:your|its controller's) choice", text.lower()):
+    for m in re.finditer(r"\bchoose ([a-z ,]+?)(?=[.,]| and |$)|\b(?:becomes?|from|of) the ([a-z ]+?)(?: or colors)? of (?:your|its controller's) choice", text.lower()):
         if m[2]:
             out.add(TOPIC.get(m[2]))
             continue
@@ -183,6 +190,13 @@ ITS_OTHER = r"( in addition to (?:its|their) other (?:colors|types|creature type
 @fx.rule(r"(.+?) becomes? the (color|creature type|basic land type) of your choice" + ITS_OTHER + r"( until end of turn)?")
 def r_becomes_choice(m, c, p):
     kind = m[2].lower()
+    if "spell" in m[1].lower() and kind == "color" and not m[3]:
+        # "Target spell or permanent becomes the color of your choice."
+        e = fx.sentence(f"{m[1]} becomes red{m[4] or ''}", c, p, [])
+        old = json.dumps({"set_colors": ["R"]})
+        if json.dumps(e).count(old) != 1:
+            fail("becomes", m[0])
+        return choices("a color") + json.loads(json.dumps(e).replace(old, json.dumps({"chosen": "set_color"})))
     s = fx.on_battlefield(fx.objects(m[1], c), c, m[0])
     e = {"what": s, "gives": chosen_mods(kind, m[3])}
     if not m[4]:
@@ -190,7 +204,14 @@ def r_becomes_choice(m, c, p):
     return choices("a " + kind) + [{"modify": e}]
 
 
-@fx.rule(r"(.+?) becomes? the chosen (color|type|creature type)" + ITS_OTHER + r"( until end of turn)?")
+@fx.rule(r"(.+?) becomes? the color or colors of your choice( until end of turn)?")
+def r_becomes_colors(m, c, p):
+    out = r_becomes_choice(re.fullmatch(r"(.+?) becomes? the (color) of your choice()( until end of turn)?", m[0].replace("color or colors", "color"), re.I), c, p)
+    out[0]["choose"]["or_more"] = True
+    return out
+
+
+@fx.rule(r"(.+?) becomes? (?:the chosen|that) (color|type|creature type)" + ITS_OTHER + r"( until end of turn)?")
 def r_becomes_chosen(m, c, p):
     s = fx.on_battlefield(fx.objects(m[1], c), c, m[0])
     e = {"what": s, "gives": chosen_mods(m[2].lower(), m[3])}
@@ -206,7 +227,7 @@ def s_is_chosen(m, c, p):
     return [{"static": {"affects": f, "gives": chosen_mods(m[2].lower(), m[3])}}]
 
 
-OF_CHOICE = re.compile(r"\bfrom the (color|card type) of (your|its controller's) choice\b", re.I)
+OF_CHOICE = re.compile(r"\b(?:from|(?P<of>of)) the (color|card type) of (your|its controller's) choice\b", re.I)
 OR_CHOICE = re.compile(r"\bprotection from (artifacts|colorless) or from the color of your choice\b", re.I)
 
 
@@ -221,15 +242,30 @@ def sentence(t, c, p, before):
         return [{"may": {"do": json.loads(json.dumps(e).replace(old, new)), "otherwise": choices("a color") + e}}]
     m = OF_CHOICE.search(t)
     if m and len(OF_CHOICE.findall(t)) == 1:
-        kind = m[1].lower()
-        e = fx.sentence(OF_CHOICE.sub(f"from the chosen {kind}", t), c, p, [])
+        kind = m[2].lower()
+        e = fx.sentence(OF_CHOICE.sub(f"{'of' if m['of'] else 'from'} the chosen {kind}", t), c, p, [])
         choose = choices("a " + kind)
-        if m[2].lower() != "your":
+        if m[3].lower() != "your":
             if len(e) != 1 or set(e[0]) != {"modify"}:
                 fail("choice", t)
             choose[0]["choose"]["who"] = {"controller_of": e[0]["modify"]["what"]}
         return choose + e
     return lasting(t, c, p)
+
+
+@fx.rule(r"choose any target")
+def r_any_target(m, c, p):
+    c.target("any_target")
+    return []
+
+
+@fx.rule(r"you choose (an? (?:non\w+ )?card) from that player's (graveyard) or (hand) and exile it")
+def r_either_zone(m, c, p):
+    who = c.they or fail("player", m[0])
+    zones = {"together": [{"cards_in": {"zone": z, "who": who}} for z in (m[2].lower(), m[3].lower())]}
+    c.moved, c.it, c.last = None, "last", "moved"
+    f = exact_noun(re.sub(r"^an? ", "", m[1].lower()), "hand")
+    return [{"pick": {"from": zones, **({} if f == "any" else {"what": f})}}, {"exile": "last"}]
 
 
 # ---- For as long as ----

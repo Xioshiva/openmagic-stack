@@ -38,6 +38,15 @@ fn nothing(_: &Characteristics) -> i32 {
     0
 }
 
+/// How much more its toughness is, if a rule says to use that.
+fn swapped(c: &Characteristics, rule: Restriction) -> i32 {
+    if c.restricted(rule) {
+        c.tough() - c.pow()
+    } else {
+        0
+    }
+}
+
 /// A cost that objects still have to be picked for.
 struct ToPick {
     from: Candidates,
@@ -130,8 +139,12 @@ impl Game {
                 c.retain(|id| !self.objects[id].tapped && !(all.contains(&Cost::Tap) && *id == source));
                 let power = power.as_ref().map(|v| look.value(v, ctx));
                 let extra = match self.cache.get(&source) {
-                    Some(c) if c.is_a("Vehicle") => |c: &Characteristics| c.crew_power,
-                    Some(c) if c.is_a("Mount") => |c: &Characteristics| c.saddle_power,
+                    Some(c) if c.is_a("Vehicle") => {
+                        |c: &Characteristics| c.crew_power + swapped(c, Restriction::CrewsByToughness)
+                    }
+                    Some(c) if c.is_a("Mount") => {
+                        |c: &Characteristics| c.saddle_power + swapped(c, Restriction::SaddlesByToughness)
+                    }
                     _ => nothing,
                 };
                 found(c, count, Use::Tapped).map(|c| Candidates { power, extra, ..c })
@@ -497,7 +510,10 @@ impl Game {
                         by: Some(source),
                         ..Move::new(id, to)
                     };
-                    self.move_objects(top.into_iter().map(away).collect());
+                    let new = self.move_objects(top.into_iter().map(away).collect());
+                    if to == Zone::Graveyard {
+                        self.tell_milled(&new);
+                    }
                 }
                 Cost::PayLife(v) => {
                     self.lose_life(p, n(self, v));

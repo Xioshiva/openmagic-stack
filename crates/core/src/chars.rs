@@ -29,6 +29,11 @@ pub struct Characteristics {
     pub every_creature_type: bool,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    /// Before anything was added to it or switched (rule 208.4b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_power: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_toughness: Option<i32>,
     pub keywords: Vec<Keyword>,
     pub abilities: Vec<Arc<Ability>>,
     /// Which of the `abilities` something else gave it.
@@ -58,6 +63,9 @@ pub struct Characteristics {
     /// Words such as "saddled" and "monstrous".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marks: BTreeSet<String>,
+    /// What can't target it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub untargetable: Vec<Ban>,
     /// Keywords that nothing can give it.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) cant_have: BTreeSet<String>,
@@ -67,6 +75,14 @@ pub struct Characteristics {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CombatDuty {
     pub rule: CombatRule,
+    pub you: PlayerId,
+    pub source: ObjectId,
+}
+
+/// What can't target a permanent, and what says so.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ban {
+    pub rule: Untargetable,
     pub you: PlayerId,
     pub source: ObjectId,
 }
@@ -99,8 +115,11 @@ impl Characteristics {
             subtypes: def.subtypes.iter().cloned().collect(),
             every_creature_type: false,
             cant_have: BTreeSet::new(),
+            untargetable: vec![],
             power: def.power,
             toughness: def.toughness,
+            base_power: def.power,
+            base_toughness: def.toughness,
             keywords: def.keywords.clone(),
             abilities: def.abilities.clone(),
             given: vec![],
@@ -173,6 +192,16 @@ impl Characteristics {
     }
     pub fn tough(&self) -> i32 {
         self.toughness.unwrap_or(0)
+    }
+    /// The combat damage that it assigns (rule 510.1a).
+    pub fn combat_damage(&self) -> i32 {
+        if self.restricted(Restriction::NoCombatDamage) {
+            0
+        } else if self.restricted(Restriction::DamageByToughness) {
+            self.tough()
+        } else {
+            self.pow()
+        }
     }
 }
 
@@ -249,11 +278,19 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                     power: Some(Value::N(*n as i32)),
                 }],
                 body: Body {
-                    effects: vec![Effect::Modify {
-                        what: Sel::This,
-                        gives,
-                        until: Duration::EndOfTurn,
-                    }],
+                    effects: vec![
+                        Effect::Modify {
+                            what: Sel::This,
+                            gives,
+                            until: Duration::EndOfTurn,
+                        },
+                        Effect::Does {
+                            what: Sel::This,
+                            who: None,
+                            word: if crew { "crewed" } else { "saddled" }.into(),
+                            amount: None,
+                        },
+                    ],
                     ..Default::default()
                 },
                 sorcery_speed: !crew,
@@ -501,6 +538,18 @@ impl<'a> Look<'a> {
             Filter::PowerAtLeast(n) => self.power(o, c).is_some_and(|p| p >= self.simple_value(n, pov)),
             Filter::PowerAtMost(n) => self.power(o, c).is_some_and(|p| p <= self.simple_value(n, pov)),
             Filter::ToughnessAtMost(n) => self.toughness(o, c).is_some_and(|p| p <= self.simple_value(n, pov)),
+            // Something without a power has none that could be greater.
+            Filter::MoreToughnessThanPower => self.power(o, c).is_some() && self.toughness(o, c) > self.power(o, c),
+            Filter::MoreThanBasePower => c.base_power.is_some() && self.power(o, c) > c.base_power,
+            Filter::BasePower(n) => self.power(o, c).is_some() && c.base_power == Some(*n),
+            Filter::BaseToughness(n) => self.toughness(o, c).is_some() && c.base_toughness == Some(*n),
+            Filter::Odd(of) => match of {
+                Quality::Power => self.power(o, c),
+                Quality::Toughness => self.toughness(o, c),
+                _ => Some(self.mana_value(id) as i32),
+            }
+            .is_some_and(|n| n % 2 != 0),
+            Filter::OddAsChosen(_) => self.matches(id, &self.settled_filter(f, pov), pov),
             Filter::ManaValueAtLeast(n) => self.mana_value(id) as i32 >= self.simple_value(n, pov),
             Filter::ManaValueAtMost(n) => self.mana_value(id) as i32 <= self.simple_value(n, pov),
             Filter::Named(n) => c.name.split(" // ").any(|name| name == n),
@@ -560,6 +609,7 @@ impl<'a> Look<'a> {
             Filter::AttachedTo(s) => {
                 let to = o.attached_to;
                 to.is_some_and(|to| self.simple_objects(s, pov).contains(&to))
+                    || o.on_player.is_some_and(|p| self.simple_players(s, pov).contains(&p))
             }
             Filter::Keeps(_) => true,
             Filter::OutsideIdentity => self.outside_identity(pov.you).iter().any(|x| c.colors.contains(x)),

@@ -86,7 +86,11 @@ class Ctx:
         self.compared = None  # the latest condition: "the difference"
         self.words = None     # and its text
         self.linked = None    # "other" if only another ability of the card exiles something: "the exiled card"
+        self.reflex = None    # what "when you do, ..." is about, and that ability
+        self.beyond = None    # what "that creature" is in what each of a group gets
         self.buried = False   # "if ~ is in your graveyard, ..."
+        self.either_player = False  # "that player or that planeswalker's controller" is about a target
+        self.both = None      # two targets that the text tells apart, see pairs.py
 
     def save(self):
         """What reading some words may change, to try again another way."""
@@ -216,6 +220,9 @@ def value(t, c):
     m = re.fullmatch(r"your devotion to (\w+)(?: and (?:to )?(\w+))?", t)
     if m and all(w in EVERY_COLOR for w in m.groups() if w):
         return {"devotion": [EVERY_COLOR[w] for w in m.groups() if w]}
+    m = re.fullmatch(r"(~|it|that creature|enchanted creature|equipped creature)(?:'s|s) base (power|toughness)", t)
+    if m:
+        return {"base_" + m[2] + "_of": known(m[1], c)}
     m = re.fullmatch(r"(?:the )?(power|toughness|mana value) of (.+)", t)
     if m:
         return {m[1].replace(" ", "_") + "_of": known(m[2], c)}
@@ -467,6 +474,10 @@ def player(t, c):
     if t == "each other player" and c.they == "that_player" and c.about_spell:
         c.they, c.group = None, True
         return {"except": ["each_player", "that_player"]}  # "Whenever a player casts a spell, each other player ..."
+    if t == "each other opponent" and c.they and not c.group:
+        # "Whenever ~ deals combat damage to an opponent, it deals that much damage to each other opponent."
+        s, c.they, c.group = {"except": ["each_opponent", c.they]}, None, True
+        return s
     if t in simple:
         s = simple[t]
         if t.startswith("target"):
@@ -475,6 +486,12 @@ def player(t, c):
             c.they = s if t.startswith("target") else None
             c.group = not t.startswith("target")
         return s
+    if t == "enchanted player":
+        c.they, c.group = "enchanted_player", False
+        return "enchanted_player"
+    if t == "that attacking player":
+        c.they = {"players_who": ["each_player", {"turn_of": "whom"}]}  # Only the active player attacks.
+        return c.they
     if t == "the chosen player":
         words.chosen("player")
         return "chosen_player"
@@ -545,7 +562,16 @@ def target_phrase(t, c):
     if "target" not in low:
         return None
     t, limit = limited(low)
+    single = None
+    if "from a single graveyard" in t and not limit:
+        t, limit = t.replace("from a single graveyard", "from a graveyard"), {"same": "owner"}
+    elif not limit:
+        # "Up to three target cards from an opponent's graveyard" are all from the same one.
+        single = re.search(r"\b(?:from|in) (?:a|an opponent's|a player's) graveyard\b", t)
+        t = t.replace("from a player's graveyard", "from a graveyard")
     s = aim(t, c)
+    if single and isinstance(s, dict) and "target" in s and c.targets[s["target"]].get("max", 1) != 1:
+        limit = {"same": "owner"}
     if limit and s is not None:
         if "target" not in s or not isinstance(s, dict) or c.targets[s["target"]].get("max", 1) == 1:
             fail("target", low)
@@ -593,9 +619,10 @@ def aim(low, c):
             fail("target", low)
         if extra:
             ks = [{"permanent": all_of(["other", k["permanent"]])} if "permanent" in k else k for k in ks]
+        s = c.target(ks[0] if len(ks) == 1 else {"any_of": ks}, lo, hi, another)
         if "player" in ks[0]:
-            c.they = None
-        return c.target(ks[0] if len(ks) == 1 else {"any_of": ks}, lo, hi, another)
+            c.they = {"controller_of": s} if c.either_player and hi == 1 and "planeswalker" in str(ks) else None
+        return s
     what = re.sub(r"^(.+? cards?) (from|in) (your|a|an opponent's) graveyard (with mana value [^.]+)$", r"\1 \4 \2 \3 graveyard", what)
     m = re.fullmatch(r"(.+? cards?) exiled with (?:~|(it))", what)
     if m:
@@ -609,6 +636,8 @@ def aim(low, c):
                 "your opponents'": [{"owner": "opponent"}]}.get(m[2])
         if m[2] in ("that player's", "defending player's", "their") and c.they:
             side = [{"owned_by": c.they}]
+        elif m[2] == "defending player's":
+            side = [{"owned_by": player("defending player", c)}]
         if m[2].startswith("target"):
             side = [{"owned_by": player(m[2][:-2], c)}]
         if side is None or m[1].startswith("card named"):
@@ -681,7 +710,7 @@ def objects(t, c):
             s = known(low, c)
             if c.pair and low.startswith("that "):
                 c.pair = None  # Now it is clear what "it" means.
-            if (s in ("this", "host") or isinstance(s, dict) and "targets_of" in s) and s != c.it:
+            if (s in ("this", "host", "giver") or isinstance(s, dict) and "targets_of" in s) and s != c.it:
                 c.it, c.moved = s, None
             return "last" if c.moved is not None and s == c.moved else s
     c.moved = None
@@ -694,21 +723,42 @@ def recipient(t, c):
     low = t.lower().strip()
     if low == "them" and c.they:
         return [c.they]
-    m = re.fullmatch(r"(any (?:other )?target|(?:up to one (?:other )?|another )?target [a-z -]+?) and (" + N + r"|x) damage to (.+)", low)
+    if low == "that player or planeswalker" and c.either_player and c.they:
+        return [c.they["controller_of"]]
+    m = re.fullmatch(r"(any (?:other )?target|(?:up to one (?:other )?|another )?target [a-z' -]+?|that player or planeswalker) and (" + N + r"|x) damage to (.+)", low)
     if m:
         first = recipient(m[1], c)
         c.second = value(m[2], c)
         return first + [("second", x) for x in recipient(m[3], c)]
-    if re.search(r"target", low) and low not in ("target player", "target opponent"):
+    m = re.fullmatch(r"(target (?:player|opponent) or planeswalker) and (each .+)", low)
+    if m:
+        return recipient(m[1], c) + recipient(m[2], c)
+    if re.search(r"target", low) and low not in ("target player", "target opponent") and not re.match(r"target (player|opponent) and each .+ controls?$", low):
         s = target_phrase(low, c)
         if s is not None:
             c.it = s
             if "player" in low or "opponent" in low:
                 c.it = None
             return [s]
+    m = re.fullmatch(r"the player or planeswalker (~|it|that creature|equipped creature)(?:'s| is) attacking", low)
+    if m:
+        it, c.they = known(m[1], c), None
+        return [{"attacked_by": it}]
     m = re.fullmatch(r"each creature and each (player|opponent)", low)
     if m:
         return [{"each": {"type": "creature"}}, "each_" + m[1]]
+    m = re.fullmatch(r"(each (?:opponent|player)|target (?:opponent|player)) and each (.+) (?:they|that player) controls?", low)
+    if m:
+        # What someone else than all of them controls.
+        whom = player(m[1], c)
+        what = m[2].replace(" and ", " or ")
+        if m[1].startswith("target"):
+            of = {"controlled_by": whom}
+        elif m[1].endswith("opponent"):
+            of = {"controller": "opponent"}
+        else:
+            of = "any"
+        return [whom, {"each": all_of([x for x in (exact_noun(what, c=c), of) if x != "any"])}]
     m = re.fullmatch(r"(each .+?) and (each .+|you|~)", low)
     if m and "they protect" not in low:
         return recipient(m[1], c) + recipient(m[2], c)
