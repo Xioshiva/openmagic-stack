@@ -1894,9 +1894,6 @@ pub enum PlayerRule {
     CantActivate {
         #[serde(default = "any_filter")]
         what: Filter,
-        /// Only abilities with this name, such as "loyalty".
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        called: Option<String>,
         #[serde(default, skip_serializing_if = "is_false")]
         mana: bool,
         #[serde(default, skip_serializing_if = "is_false")]

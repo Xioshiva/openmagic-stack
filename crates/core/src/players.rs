@@ -527,7 +527,6 @@ impl Look<'_> {
                 except_called,
             } => PlayerRule::CantActivate {
                 what: f(what),
-                called: called.clone(),
                 mana: *mana,
                 cards: *cards,
                 called: called.clone(),
