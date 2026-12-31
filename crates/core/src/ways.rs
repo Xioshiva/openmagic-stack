@@ -251,13 +251,19 @@ impl Game {
                 continue;
             };
             let look = self.as_side(id, w.side);
+            let mana = self.adjusted_cost(look, &EffectCtx::new(id, d.player), w.mana.clone());
+            let mut price = w.costs.clone();
+            if price.is_empty() || mana != ManaCost::default() {
+                price.insert(0, Cost::Mana(mana.clone()));
+            }
             out.push(CastOption {
                 object: id,
                 way: i,
                 side: w.side,
                 by: w.name.clone(),
-                mana: self.adjusted_cost(look, &EffectCtx::new(id, d.player), w.mana.clone()),
+                mana,
                 costs: Costs(w.costs.clone()),
+                price: Costs(price).to_string(),
                 body: w.body.clone(),
             });
         }

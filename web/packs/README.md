@@ -20,5 +20,8 @@ Definitions are a JSON list or a text with one card per line, see
 needs its own basic lands and tokens. The real cards that work are listed in
 [docs/MAGIC_CARDS.md](../../docs/MAGIC_CARDS.md).
 
+Cards with several faces need nothing special: the pictures of the other faces are found by
+the names in `faces`. A deck can name such a card as `Front // Back`, too.
+
 Do not put card art, logos or official card text into this repository. Pictures
 are looked up by name while playing, see `pictures.js`.

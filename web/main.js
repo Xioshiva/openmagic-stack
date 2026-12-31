@@ -66,11 +66,19 @@ function startScreen() {
       if (!/^\d+$/.test(seed)) throw new Error('The seed must be a whole number.')
       engine.useCards(await pack.load())
       const format = data.get('format')
+      // Lists from other programs name both faces of a card, or only the first half.
+      const cards = JSON.parse(engine.cardNames())
+      const first = name => name.split(' // ')[0]
+      const names = new Map([...cards.map(n => [first(n), n]), ...cards.map(n => [n, n])])
+      const known = name => names.get(name) ?? names.get(first(name)) ?? name
       const deck = (key, owner) => {
-        const parsed = engine.parseDeck(data.get(`${key}-list`))
+        const list = JSON.parse(engine.parseDeck(data.get(`${key}-list`)))
+        for (const part of ['main', 'sideboard']) list[part] = (list[part] ?? []).map(([name, n]) => [known(name), n])
+        list.commanders = (list.commanders ?? []).map(known)
+        const parsed = JSON.stringify(list)
         const problems = JSON.parse(engine.checkDeck(format, parsed))
         if (problems.length) throw new Error(`${owner}: ${problems.map(p => p.message).join('; ')}`)
-        return JSON.parse(parsed)
+        return list
       }
       const mine = deck('mine', 'Your deck')
       const theirs = deck('theirs', "The bot's deck")
@@ -111,7 +119,9 @@ async function findLooks(pack, decks) {
   const { printings = {} } = pack.pictures
   const inDecks = new Set(decks.flatMap(d => [...d.main, ...d.sideboard ?? []].map(([name]) => name).concat(d.commanders ?? [])))
   try {
-    looks.pictures = await findPictures([...inDecks].map(name => ({ key: pictureKey({ name }), name, set: printings[name] })))
+    looks.pictures = await findPictures([...inDecks].map(name => ({
+      key: pictureKey({ name }), name, set: printings[name], faces: read(name).faces?.map(f => f.name),
+    })))
   } catch (e) {
     console.warn('No card pictures:', e)
     return { ...looks, failed: true }
