@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/cards", "crates/bots", "crates/cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+rules-core = { path = "crates/core" }
+rules-cards = { path = "crates/cards" }
+rules-bots = { path = "crates/bots" }
+
+[profile.dev]
+opt-level = 1

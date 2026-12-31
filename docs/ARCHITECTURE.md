@@ -1,0 +1,61 @@
+# Architecture
+
+| Crate | Job | Depends on |
+|---|---|---|
+| `crates/core` (`rules-core`) | The rules, and nothing else | serde |
+| `crates/cards` (`rules-cards`) | Card data: the `CardSource` trait, a JSON loader, the starter set | core |
+| `crates/bots` (`rules-bots`) | The `Agent` trait and example players | core |
+| `crates/cli` (`rules-cli`) | Command line program | all of the above |
+
+## What you can replace
+
+| Part | How |
+|---|---|
+| Graphics, sound | Draw `PlayerView`; animate and play sounds from the `Event` list |
+| Players (people, bots, remote) | Answer `Decision`s, for example through the `Agent` trait |
+| Networking | Send views and events out, receive option numbers |
+| Card data | Implement `CardSource`, or fill a `CardDb` yourself |
+| Unusual cards | `CardDb::register_script` |
+
+## Inside the core
+
+**Agenda.** The engine is a loop over a stack of tasks (`Task` in `game.rs`):
+begin a step, give priority, continue casting, run effects. When a task needs a
+choice it puts itself back on the agenda, stores a `Decision` and the loop stops.
+`Game::choose` hands it the answer. There are no callbacks and nothing lives on the Rust
+call stack, so a game can be cloned or saved at any decision.
+
+**One option at a time.** Declaring attackers, choosing targets, paying mana and
+scrying are all series of "pick one entry" decisions. The engine only lists options
+that can still lead to a legal result, so no path gets stuck and any answer is legal.
+
+**Identity.** Every zone change makes a new `ObjectId` (rule 400.7). What an
+object was when it left is kept as last known information until the next turn.
+
+**Characteristics.** Printed values never change. `chars.rs` computes the current
+ones through the layers (rule 613) whenever something changed. Read them with
+`Game::characteristics`.
+
+**One road to priority.** `Game::settle` performs state-based actions and stacks
+triggers until nothing is left (rule 117.5). Every grant of priority uses it.
+
+**Zone changes** go through `Game::move_objects`, which moves a batch at once,
+applies replacements and collects triggers, looking back in time for leaving
+objects (rule 603.10). Damage goes through `Game::deal_damage` the same way.
+
+| File | Contents |
+|---|---|
+| `card.rs` | The card definition model |
+| `game.rs` | State, agenda, turn, priority, zone changes |
+| `cast.rs` | Casting, activating, targets, costs, resolving |
+| `effects.rs` | Selectors, values and effects |
+| `chars.rs` | Characteristics and layers |
+| `combat.rs`, `damage.rs` | Combat and damage |
+| `triggers.rs`, `sba.rs` | Triggered abilities, state-based actions |
+| `mana.rs` | Costs, pools and the payment solver |
+| `decision.rs`, `event.rs`, `view.rs` | What the outside sees |
+
+## Saves and replays
+
+`Game` serialises with serde. After loading, call `Game::attach_db`; it refuses
+different card data. A replay is the arguments of `Game::new` plus `Game::history()`.

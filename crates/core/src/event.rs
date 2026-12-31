@@ -1,0 +1,172 @@
+//! What happened. Interfaces, sound and logs follow the game through these.
+
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    GameStarted {
+        first: PlayerId,
+    },
+    Mulligan {
+        player: PlayerId,
+    },
+    HandKept {
+        player: PlayerId,
+    },
+    TurnBegan {
+        player: PlayerId,
+        turn: u32,
+    },
+    StepBegan {
+        step: Step,
+    },
+    /// `card` is empty when the move is between hidden zones. `new` is empty
+    /// when a token left the battlefield.
+    Moved {
+        old: ObjectId,
+        new: Option<ObjectId>,
+        card: Option<CardId>,
+        owner: PlayerId,
+        from: Zone,
+        to: Zone,
+    },
+    TokenCreated {
+        token: ObjectId,
+        card: CardId,
+        controller: PlayerId,
+    },
+    Drew {
+        player: PlayerId,
+        card: ObjectId,
+    },
+    Discarded {
+        player: PlayerId,
+        card: ObjectId,
+    },
+    Sacrificed {
+        player: PlayerId,
+        object: ObjectId,
+    },
+    Destroyed {
+        object: ObjectId,
+    },
+    Shuffled {
+        player: PlayerId,
+    },
+    SpellCast {
+        player: PlayerId,
+        spell: ObjectId,
+        card: CardId,
+        targets: Vec<Target>,
+    },
+    /// Casting or activating was taken back; reread the view.
+    ActionTakenBack {
+        player: PlayerId,
+    },
+    AbilityActivated {
+        player: PlayerId,
+        source: ObjectId,
+        item: ObjectId,
+        targets: Vec<Target>,
+    },
+    AbilityTriggered {
+        player: PlayerId,
+        source: ObjectId,
+        item: ObjectId,
+        targets: Vec<Target>,
+    },
+    BecameTarget {
+        target: Target,
+        item: ObjectId,
+        by: PlayerId,
+    },
+    Resolved {
+        item: ObjectId,
+    },
+    /// All targets became illegal, or an intervening "if" stopped being true.
+    DidNotResolve {
+        item: ObjectId,
+    },
+    Countered {
+        item: ObjectId,
+    },
+    ManaAdded {
+        player: PlayerId,
+        source: ObjectId,
+        mana: crate::mana::ManaPool,
+    },
+    Tapped {
+        object: ObjectId,
+    },
+    Untapped {
+        object: ObjectId,
+    },
+    Damage {
+        source: ObjectId,
+        to: Target,
+        amount: u32,
+        combat: bool,
+    },
+    DamagePrevented {
+        to: Target,
+        amount: u32,
+    },
+    LifeGained {
+        player: PlayerId,
+        amount: u32,
+    },
+    LifeLost {
+        player: PlayerId,
+        amount: u32,
+    },
+    CountersAdded {
+        object: ObjectId,
+        kind: String,
+        count: u32,
+    },
+    CountersRemoved {
+        object: ObjectId,
+        kind: String,
+        count: u32,
+    },
+    Attached {
+        object: ObjectId,
+        to: ObjectId,
+    },
+    Attacked {
+        attacker: ObjectId,
+        defender: Target,
+    },
+    Blocked {
+        blocker: ObjectId,
+        attacker: ObjectId,
+    },
+    BecameBlocked {
+        attacker: ObjectId,
+    },
+    PlayerLost {
+        player: PlayerId,
+        reason: LossReason,
+    },
+    GameOver {
+        result: GameResult,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LossReason {
+    Life,
+    EmptyLibrary,
+    Poison,
+    Conceded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameResult {
+    Won(PlayerId),
+    Draw,
+}

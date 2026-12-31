@@ -1,0 +1,78 @@
+# Card format
+
+A set is a JSON file in `crates/cards/data/` with a list of cards. New files are
+picked up without code changes. The exact model is `crates/core/src/card.rs`;
+names there are written in `snake_case` here. Unknown fields are errors.
+
+```json
+{
+  "name": "Grave Chorus",
+  "cost": "{2}{B}",
+  "types": ["creature"],
+  "subtypes": ["Spirit"],
+  "power": 1, "toughness": 3,
+  "abilities": [
+    {"triggered": {
+      "when": {"dies": {"all": ["other", {"type": "creature"}]}},
+      "do": {"effects": [{"lose_life": {"who": "each_opponent", "amount": 1}}]}
+    }}
+  ],
+  "text": "Each opponent loses 1 life whenever another creature dies."
+}
+```
+
+## Fields
+
+| Field | Meaning |
+|---|---|
+| `name`, `cost`, `types`, `supertypes`, `subtypes` | `cost` like `{X}{2}{U}{W/B}`; leave it out for lands and tokens |
+| `power`, `toughness`, `loyalty` | |
+| `colors` | Only when different from the cost, as for tokens: `["W"]` |
+| `keywords` | `"flying"`, `{"ward": "{2}"}`, `{"equip": "{1}"}`, `{"protection": {"color": "R"}}`, `{"cycling": "{2}"}` ... |
+| `spell` | What an instant or sorcery does: a *body* |
+| `additional_costs`, `kicker`, `flashback` | |
+| `enchant` | For Auras: a filter |
+| `abilities` | See below |
+| `token` | `true` for tokens; effects name them in `create_token` |
+| `text` | A description in your own words |
+
+## Bodies
+
+`{"targets": [...], "effects": [...]}`, or
+`{"modes": [{"text", "targets", "effects"}, ...], "choose": 1}`.
+
+A target is `{"what": KIND, "min": 1, "max": 1, "another": false}`. `KIND` is
+`"any_target"`, `{"permanent": FILTER}`, `{"player": "opponent"}`, `{"spell": FILTER}`
+or `{"card_in": {"zone": "graveyard", "filter": FILTER}}`. Effects refer to
+targets by position: `{"target": 0}`.
+
+## Abilities
+
+- `{"activated": {"cost": ["tap", {"mana": "{1}"}], "do": BODY, "sorcery_speed": false, "once_per_turn": false}}`.
+  Loyalty abilities use the cost `{"loyalty": -2}`.
+- `{"triggered": {"when": TRIGGER, "if": CONDITION, "do": BODY}}`
+- `{"static": {"affects": FILTER, "gives": [MODIFICATION], "if": CONDITION}}`
+- `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`
+- `{"exile_instead_of_dying": FILTER}`, `{"change_cost": {"spells": FILTER, "by": -1}}`
+
+## Building blocks
+
+- **Filters** test one object: `"any"`, `"this"`, `"other"`, `"host"`, `{"type": "creature"}`,
+  `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": 4}`,
+  combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
+- **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
+  is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
+  `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`,
+  `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`.
+- **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"times": [2, "x"]}` ...
+- **Modifications**: `{"add_pt": [1, 1]}`, `{"set_pt": [0, 1]}`, `{"add_keyword": "flying"}`,
+  `"lose_all_abilities"`, `"gain_control"`, `{"rule": "cant_block"}` ...
+- **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
+  `scry`, `may`, `if` and more; see `enum Effect`.
+
+`"host"` is the permanent that an Aura or Equipment is attached to.
+
+## Scripts
+
+If the format cannot express a card, use `{"script": "name"}` as an effect and register a
+Rust function with `CardDb::register_script`. It reads the game and returns ordinary effects.

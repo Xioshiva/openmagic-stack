@@ -1,0 +1,13 @@
+[package]
+name = "rules-core"
+description = "Rules engine: turns, priority, stack, combat, layers. No I/O, no UI, no AI."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

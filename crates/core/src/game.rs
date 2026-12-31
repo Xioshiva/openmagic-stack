@@ -1,0 +1,1328 @@
+//! The state of a game, the turn structure and priority.
+//!
+//! The engine is a loop over an agenda of tasks. It runs until a player has to
+//! choose something, then stops with a [`Decision`]. Nothing calls back into
+//! the program that uses it, and the whole state can be cloned or saved at
+//! any decision.
+
+use crate::card::*;
+use crate::cast::Casting;
+use crate::chars::*;
+use crate::combat::{Combat, DamageTask};
+use crate::db::CardDb;
+use crate::decision::*;
+use crate::effects::{EffectCtx, Pick, PickThen, Shield};
+use crate::event::*;
+use crate::mana::ManaPool;
+use crate::rng::Rng;
+use crate::triggers::Waiting;
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
+
+/// Numbers that differ between formats. The rules themselves do not change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GameConfig {
+    pub starting_life: i32,
+    pub starting_hand: u32,
+    pub max_hand_size: u32,
+    pub poison_to_lose: u32,
+    /// The first mulligan costs no card (rule 103.5c).
+    pub free_mulligan: bool,
+    /// Who starts. Random if empty.
+    pub first_player: Option<PlayerId>,
+}
+
+impl Default for GameConfig {
+    fn default() -> Self {
+        GameConfig {
+            starting_life: 20,
+            starting_hand: 7,
+            max_hand_size: 7,
+            poison_to_lose: 10,
+            free_mulligan: false,
+            first_player: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Player {
+    pub id: PlayerId,
+    pub life: i32,
+    pub poison: u32,
+    pub mana: ManaPool,
+    /// The last entry is the top card.
+    pub library: Vec<ObjectId>,
+    pub hand: Vec<ObjectId>,
+    pub graveyard: Vec<ObjectId>,
+    pub lands_played: u32,
+    pub mulligans: u32,
+    pub lost: bool,
+    pub(crate) drew_from_empty: bool,
+}
+
+/// A card or token in some zone. Printed values are in the card database and
+/// current ones in [`Game::characteristics`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Object {
+    pub id: ObjectId,
+    pub card: CardId,
+    pub owner: PlayerId,
+    /// Controller before control-changing effects.
+    pub(crate) controller: PlayerId,
+    pub zone: Zone,
+    pub timestamp: u64,
+    pub tapped: bool,
+    pub damage: u32,
+    pub(crate) deathtouched: bool,
+    pub counters: BTreeMap<String, u32>,
+    pub attached_to: Option<ObjectId>,
+    /// Not controlled continuously since its controller's turn began (rule 302.6).
+    pub sick: bool,
+    pub(crate) loyalty_used: bool,
+    pub(crate) used_this_turn: Vec<usize>,
+    pub x: u32,
+    pub kicked: bool,
+}
+
+/// Last known information about an object that has moved on (rule 608.2h).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Lki {
+    pub object: Object,
+    pub chars: Characteristics,
+    /// The object it became.
+    pub became: Option<ObjectId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StackKind {
+    Spell,
+    /// Cast with flashback: exiled when it leaves the stack.
+    FlashbackSpell,
+    Activated,
+    Triggered,
+}
+
+/// The chosen part of a spell or ability: one per mode.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub specs: Vec<TargetSpec>,
+    pub effects: Vec<Effect>,
+    pub targets: Vec<Vec<Target>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StackItem {
+    /// For spells, also the id of the card on the stack.
+    pub id: ObjectId,
+    pub controller: PlayerId,
+    pub source: ObjectId,
+    pub kind: StackKind,
+    pub(crate) condition: Option<Condition>,
+    pub parts: Vec<Part>,
+    pub(crate) ctx: EffectCtx,
+}
+
+impl StackItem {
+    pub fn is_spell(&self) -> bool {
+        matches!(self.kind, StackKind::Spell | StackKind::FlashbackSpell)
+    }
+    pub fn targets(&self) -> impl Iterator<Item = Target> + '_ {
+        self.parts.iter().flat_map(|p| p.targets.iter().flatten().copied())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum Task {
+    Mulligans {
+        waiting: Vec<PlayerId>,
+        again: Vec<PlayerId>,
+    },
+    BeginTurn(PlayerId),
+    BeginStep(Step),
+    EndStep,
+    Priority,
+    Resolve,
+    /// Puts a resolved instant or sorcery where it goes.
+    FinishSpell(ObjectId),
+    Cast(Box<Casting>),
+    Effects {
+        ctx: EffectCtx,
+        queue: VecDeque<Effect>,
+    },
+    May {
+        ctx: EffectCtx,
+        yes: Vec<Effect>,
+        no: Vec<Effect>,
+    },
+    PayOrCounter {
+        player: PlayerId,
+        item: ObjectId,
+        cost: crate::mana::ManaCost,
+        agreed: bool,
+    },
+    ChooseMana {
+        ctx: EffectCtx,
+        options: Vec<ManaPool>,
+        times: u32,
+    },
+    Pick(Pick),
+    Attackers,
+    Blockers(Vec<PlayerId>),
+    Damage(DamageTask),
+    WearOff,
+    CleanupCheck,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Game {
+    #[serde(skip)]
+    pub(crate) db: Arc<CardDb>,
+    db_fingerprint: u64,
+    pub(crate) config: GameConfig,
+    pub(crate) rng: Rng,
+    pub(crate) players: Vec<Player>,
+    pub(crate) objects: BTreeMap<ObjectId, Object>,
+    pub(crate) lki: BTreeMap<ObjectId, Lki>,
+    pub(crate) battlefield: Vec<ObjectId>,
+    pub(crate) exile: Vec<ObjectId>,
+    /// The last entry is the top.
+    pub(crate) stack: Vec<StackItem>,
+    pub(crate) floating: Vec<FloatingEffect>,
+    pub(crate) shields: Vec<Shield>,
+    pub(crate) prevent_combat_damage: bool,
+    pub(crate) waiting: Vec<Waiting>,
+    pub(crate) combat: Option<Combat>,
+    pub(crate) active: PlayerId,
+    /// Whose regular turn came last; extra turns do not change the order.
+    regular: PlayerId,
+    pub(crate) extra_turns: Vec<PlayerId>,
+    pub(crate) turn: u32,
+    pub(crate) step: Step,
+    pub(crate) priority: PlayerId,
+    passes: usize,
+    next_id: u32,
+    clock: u64,
+    pub(crate) agenda: Vec<Task>,
+    pub(crate) pending: Option<Decision>,
+    result: Option<GameResult>,
+    pub(crate) events: Vec<Event>,
+    history: Vec<u32>,
+    pub(crate) snapshot: Option<Box<Game>>,
+    #[serde(skip)]
+    pub(crate) cache: Arc<CharMap>,
+    #[serde(skip, default = "yes")]
+    pub(crate) dirty: bool,
+}
+fn yes() -> bool {
+    true
+}
+
+/// How long the engine may run without anybody choosing something before it
+/// declares the endless loop a draw (rule 104.4b).
+const LOOP_LIMIT: u32 = 100_000;
+
+pub(crate) struct Move {
+    pub id: ObjectId,
+    pub to: Zone,
+    pub bottom: bool,
+    pub controller: Option<PlayerId>,
+    pub tapped: bool,
+    pub attach: Option<ObjectId>,
+}
+
+impl Move {
+    pub fn new(id: ObjectId, to: Zone) -> Self {
+        Move {
+            id,
+            to,
+            bottom: false,
+            controller: None,
+            tapped: false,
+            attach: None,
+        }
+    }
+}
+
+pub(crate) enum Settled {
+    /// Nothing had to be done.
+    Clean,
+    /// State-based actions happened; nothing is waiting now.
+    Acted,
+    /// Tasks were added to the agenda, ending with the one passed in.
+    Busy,
+}
+
+impl Game {
+    /// Starts a game. Each deck is a list of card names and counts. The same
+    /// arguments and the same choices always give the same game.
+    pub fn new(db: Arc<CardDb>, config: GameConfig, decks: &[Vec<(String, u32)>], seed: u64) -> Result<Game, String> {
+        if decks.len() < 2 || decks.len() > 8 {
+            return Err("a game needs 2 to 8 players".into());
+        }
+        db.check()?;
+        let mut g = Game {
+            db_fingerprint: db.fingerprint(),
+            db,
+            rng: Rng::new(seed),
+            players: vec![],
+            objects: BTreeMap::new(),
+            lki: BTreeMap::new(),
+            battlefield: vec![],
+            exile: vec![],
+            stack: vec![],
+            floating: vec![],
+            shields: vec![],
+            prevent_combat_damage: false,
+            waiting: vec![],
+            combat: None,
+            active: PlayerId(0),
+            regular: PlayerId(0),
+            extra_turns: vec![],
+            turn: 0,
+            step: Step::Untap,
+            priority: PlayerId(0),
+            passes: 0,
+            next_id: 1,
+            clock: 1,
+            agenda: vec![],
+            pending: None,
+            result: None,
+            events: vec![],
+            history: vec![],
+            snapshot: None,
+            cache: Default::default(),
+            dirty: true,
+            config,
+        };
+        for (i, deck) in decks.iter().enumerate() {
+            let id = PlayerId(i as u8);
+            let mut library = vec![];
+            for (name, count) in deck {
+                let card = g.db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?;
+                if g.db.card(card).token {
+                    return Err(format!("{name} is a token and cannot be in a deck"));
+                }
+                for _ in 0..*count {
+                    library.push(g.new_object(card, id, Zone::Library));
+                }
+            }
+            g.players.push(Player {
+                id,
+                life: g.config.starting_life,
+                poison: 0,
+                mana: ManaPool::default(),
+                library,
+                hand: vec![],
+                graveyard: vec![],
+                lands_played: 0,
+                mulligans: 0,
+                lost: false,
+                drew_from_empty: false,
+            });
+        }
+        let first = match g.config.first_player {
+            Some(p) if (p.0 as usize) < decks.len() => p,
+            Some(_) => return Err("the first player does not exist".into()),
+            None => PlayerId(g.rng.below(decks.len()) as u8),
+        };
+        g.active = first;
+        g.regular = first;
+        g.events.push(Event::GameStarted { first });
+        for p in g.apnap() {
+            g.shuffle(p);
+            g.draw(p, g.config.starting_hand);
+        }
+        g.agenda.push(Task::BeginTurn(first));
+        g.agenda.push(Task::Mulligans {
+            waiting: g.apnap(),
+            again: vec![],
+        });
+        g.advance(None);
+        Ok(g)
+    }
+
+    // ---- What users of the engine call ----
+
+    /// What has to be decided now. Empty when the game is over.
+    pub fn decision(&self) -> Option<&Decision> {
+        self.pending.as_ref()
+    }
+
+    pub fn result(&self) -> Option<GameResult> {
+        self.result
+    }
+
+    /// Picks option `index` of the current decision and runs the game to the
+    /// next one. Returns everything that happened.
+    pub fn choose(&mut self, index: usize) -> Result<Vec<Event>, String> {
+        let d = self.pending.as_ref().ok_or("the game is over")?;
+        let choice = d
+            .options
+            .get(index)
+            .cloned()
+            .ok_or_else(|| format!("option {index} does not exist, there are {}", d.options.len()))?;
+        if matches!(choice, Choice::Cast(_) | Choice::Activate { .. }) {
+            self.snapshot = None;
+            self.snapshot = Some(Box::new(self.clone()));
+        }
+        self.pending = None;
+        self.history.push(index as u32);
+        self.advance(Some(choice));
+        Ok(self.take_events())
+    }
+
+    /// Like [`Game::choose`], naming the option itself.
+    pub fn submit(&mut self, choice: &Choice) -> Result<Vec<Event>, String> {
+        let d = self.pending.as_ref().ok_or("the game is over")?;
+        let i = d
+            .options
+            .iter()
+            .position(|c| c == choice)
+            .ok_or("that is not a legal option now")?;
+        self.choose(i)
+    }
+
+    /// Whether [`Game::take_back`] works now.
+    pub fn can_take_back(&self) -> bool {
+        self.snapshot.is_some()
+    }
+
+    /// Undoes a spell or ability that is still being announced or paid for
+    /// (rule 734.1).
+    pub fn take_back(&mut self) -> Result<Vec<Event>, String> {
+        let snap = self.snapshot.take().ok_or("nothing is being cast or activated")?;
+        *self = *snap;
+        let player = self.priority;
+        Ok(vec![Event::ActionTakenBack { player }])
+    }
+
+    /// The player leaves the game (rule 104.3a). Works at any time.
+    pub fn concede(&mut self, player: PlayerId) -> Result<Vec<Event>, String> {
+        if self.result.is_some() || self.players.get(player.0 as usize).is_none_or(|p| p.lost) {
+            return Err("that player is not in the game".into());
+        }
+        if self.living().len() > 2 {
+            // The rest of the table would have to go on from the middle of a decision.
+            return Err("conceding with more than two players is not supported yet".into());
+        }
+        self.pending = None;
+        self.snapshot = None;
+        self.lose(&[(player, LossReason::Conceded)]);
+        Ok(self.take_events())
+    }
+
+    /// Events since the last call. [`Game::choose`] already returns them; this
+    /// is for the ones from [`Game::new`].
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// Every option index chosen so far. Together with the arguments of
+    /// [`Game::new`] this is a complete replay. Conceding is not part of it.
+    pub fn history(&self) -> &[u32] {
+        &self.history
+    }
+
+    /// Reconnects a loaded game to its card data.
+    pub fn attach_db(&mut self, db: Arc<CardDb>) -> Result<(), String> {
+        if db.fingerprint() != self.db_fingerprint {
+            return Err("this game was saved with different card data".into());
+        }
+        if let Some(s) = &mut self.snapshot {
+            s.db = db.clone();
+            s.dirty = true;
+            s.refresh();
+        }
+        self.db = db;
+        self.dirty = true;
+        self.refresh();
+        Ok(())
+    }
+
+    /// A copy in which everything `viewer` cannot see is shuffled among the
+    /// places it could be. Search bots can play it out without cheating.
+    pub fn guess_hidden(&self, viewer: PlayerId, seed: u64) -> Game {
+        let mut g = self.clone();
+        let mut rng = Rng::new(seed);
+        for p in 0..g.players.len() {
+            let pl = &g.players[p];
+            let mut ids = pl.library.clone();
+            if pl.id != viewer {
+                ids.extend(&pl.hand);
+            }
+            if let Some(d) = g.pending.as_ref().filter(|d| d.player == viewer) {
+                // Cards the viewer is looking at right now stay as they are.
+                ids.retain(|id| !d.options.contains(&Choice::Object(*id)));
+            }
+            let mut cards: Vec<CardId> = ids.iter().map(|i| g.objects[i].card).collect();
+            rng.shuffle(&mut cards);
+            for (i, c) in ids.iter().zip(cards) {
+                g.objects.get_mut(i).unwrap().card = c;
+            }
+        }
+        g.rng = Rng::new(rng.next_u64());
+        g.snapshot = None;
+        g
+    }
+
+    pub fn db(&self) -> &Arc<CardDb> {
+        &self.db
+    }
+    pub fn players(&self) -> &[Player] {
+        &self.players
+    }
+    pub fn player(&self, p: PlayerId) -> &Player {
+        &self.players[p.0 as usize]
+    }
+    pub fn object(&self, id: ObjectId) -> Option<&Object> {
+        self.objects.get(&id)
+    }
+    pub fn battlefield(&self) -> &[ObjectId] {
+        &self.battlefield
+    }
+    pub fn exile(&self) -> &[ObjectId] {
+        &self.exile
+    }
+    pub fn stack(&self) -> &[StackItem] {
+        &self.stack
+    }
+    pub fn active_player(&self) -> PlayerId {
+        self.active
+    }
+    pub fn turn(&self) -> u32 {
+        self.turn
+    }
+    pub fn step(&self) -> Step {
+        self.step
+    }
+    pub fn combat(&self) -> Option<&Combat> {
+        self.combat.as_ref()
+    }
+    /// Current characteristics, or the last known ones if the object is gone.
+    pub fn characteristics(&self, id: ObjectId) -> Option<&Characteristics> {
+        self.look().chars(id)
+    }
+    pub fn controller(&self, id: ObjectId) -> Option<PlayerId> {
+        self.look().controller(id)
+    }
+
+    // ---- Main loop ----
+
+    fn advance(&mut self, mut answer: Option<Choice>) {
+        let mut rounds = 0;
+        while self.pending.is_none() && self.result.is_none() {
+            rounds += 1;
+            if rounds > LOOP_LIMIT {
+                self.finish(GameResult::Draw);
+                break;
+            }
+            self.dirty = true;
+            self.refresh();
+            let task = self.agenda.pop().expect("the agenda always ends with the turn");
+            self.run(task, answer.take());
+        }
+        self.dirty = true;
+        self.refresh();
+    }
+
+    pub(crate) fn ask(&mut self, player: PlayerId, kind: DecisionKind, options: Vec<Choice>, then: Task) {
+        debug_assert!(!options.is_empty(), "no options for {kind:?}");
+        self.pending = Some(Decision { player, kind, options });
+        self.agenda.push(then);
+    }
+
+    fn run(&mut self, task: Task, answer: Option<Choice>) {
+        match task {
+            Task::Mulligans { waiting, again } => self.mulligans(waiting, again, answer),
+            Task::BeginTurn(p) => self.begin_turn(p),
+            Task::BeginStep(s) => self.begin_step(s),
+            Task::EndStep => self.end_step(),
+            Task::Priority => self.priority_task(answer),
+            Task::Resolve => self.resolve_top(),
+            Task::FinishSpell(id) => self.finish_spell(id),
+            Task::Cast(c) => self.continue_cast(*c, answer),
+            Task::Effects { ctx, mut queue } => {
+                if let Some(e) = queue.pop_front() {
+                    self.agenda.push(Task::Effects {
+                        ctx: ctx.clone(),
+                        queue,
+                    });
+                    self.run_effect(e, ctx);
+                }
+            }
+            Task::May { ctx, yes, no } => self.may(ctx, yes, no, answer),
+            Task::PayOrCounter {
+                player,
+                item,
+                cost,
+                agreed,
+            } => self.pay_or_counter(player, item, cost, agreed, answer),
+            Task::ChooseMana { ctx, options, times } => self.choose_mana(ctx, options, times, answer),
+            Task::Pick(p) => self.pick(p, answer),
+            Task::Attackers => self.declare_attackers(answer),
+            Task::Blockers(p) => self.declare_blockers(p, answer),
+            Task::Damage(d) => self.combat_damage(d, answer),
+            Task::WearOff => {
+                // Rule 514.2.
+                for o in self.objects.values_mut() {
+                    o.damage = 0;
+                    o.deathtouched = false;
+                }
+                self.floating.retain(|f| f.until != Duration::EndOfTurn);
+                self.shields.clear();
+                self.prevent_combat_damage = false;
+                self.dirty = true;
+            }
+            Task::CleanupCheck => match self.settle(Task::Priority) {
+                Settled::Clean => {
+                    let next = self.next_turn_player();
+                    self.empty_pools();
+                    self.agenda.push(Task::BeginTurn(next));
+                }
+                // Rule 514.3a: players get priority, then cleanup repeats.
+                Settled::Acted => self.agenda.push(Task::Priority),
+                Settled::Busy => {}
+            },
+        }
+    }
+
+    // ---- Turn structure ----
+
+    fn mulligans(&mut self, mut waiting: Vec<PlayerId>, mut again: Vec<PlayerId>, answer: Option<Choice>) {
+        match answer {
+            Some(Choice::Keep) => {
+                let p = waiting.remove(0);
+                self.events.push(Event::HandKept { player: p });
+                let mut n = self.player(p).mulligans;
+                if self.config.free_mulligan {
+                    n = n.saturating_sub(1);
+                }
+                self.agenda.push(Task::Mulligans { waiting, again });
+                if n > 0 {
+                    let from = self.player(p).hand.clone();
+                    self.agenda.push(Task::Pick(Pick::new(
+                        p,
+                        DecisionKind::ToBottom,
+                        from,
+                        n,
+                        n,
+                        PickThen::HandToBottom,
+                    )));
+                }
+                return;
+            }
+            Some(_) => again.push(waiting.remove(0)),
+            None => {}
+        }
+        if let Some(&p) = waiting.first() {
+            let taken = self.player(p).mulligans;
+            let mut options = vec![Choice::Keep];
+            if taken < self.config.starting_hand {
+                options.push(Choice::Mulligan);
+            }
+            self.ask(
+                p,
+                DecisionKind::Mulligan { taken },
+                options,
+                Task::Mulligans { waiting, again },
+            );
+        } else if !again.is_empty() {
+            for &p in &again {
+                self.events.push(Event::Mulligan { player: p });
+                let hand = self.player(p).hand.clone();
+                self.move_objects(hand.into_iter().map(|c| Move::new(c, Zone::Library)).collect());
+                self.shuffle(p);
+                self.draw(p, self.config.starting_hand);
+                self.players[p.0 as usize].mulligans += 1;
+            }
+            self.agenda.push(Task::Mulligans {
+                waiting: again,
+                again: vec![],
+            });
+        }
+    }
+
+    fn begin_turn(&mut self, p: PlayerId) {
+        self.lki.clear();
+        self.floating
+            .retain(|f| f.objects.iter().any(|o| self.objects.contains_key(o)));
+        self.active = p;
+        self.turn += 1;
+        for pl in &mut self.players {
+            pl.lands_played = 0;
+        }
+        let cache = self.cache.clone();
+        for (id, o) in self.objects.iter_mut().filter(|(_, o)| o.zone == Zone::Battlefield) {
+            if cache.get(id).is_some_and(|c| c.controller == p) {
+                o.sick = false;
+            }
+            o.loyalty_used = false;
+            o.used_this_turn.clear();
+        }
+        self.floating
+            .retain(|f| !(f.until == Duration::YourNextTurn && f.controller == p));
+        self.events.push(Event::TurnBegan {
+            player: p,
+            turn: self.turn,
+        });
+        self.agenda.push(Task::BeginStep(Step::Untap));
+    }
+
+    fn begin_step(&mut self, s: Step) {
+        let p = self.active;
+        // The starting player of a two-player game skips the first draw step.
+        if s == Step::Draw && self.turn == 1 && self.players.len() == 2 {
+            self.agenda.push(Task::BeginStep(Step::PrecombatMain));
+            return;
+        }
+        self.step = s;
+        self.passes = 0;
+        self.priority = p;
+        if s == Step::BeginCombat {
+            self.combat = Some(Combat::default());
+        }
+        self.emit(Event::StepBegan { step: s });
+        match s {
+            Step::Untap => {
+                let ids: Vec<ObjectId> = self
+                    .controlled_by(p)
+                    .filter(|id| self.objects[id].tapped && !self.cache[id].restricted(Restriction::DoesntUntap))
+                    .collect();
+                for id in ids {
+                    self.untap(id);
+                }
+                self.agenda.push(Task::EndStep);
+                return;
+            }
+            Step::Draw => self.draw(p, 1),
+            Step::Cleanup => {
+                self.agenda.push(Task::CleanupCheck);
+                self.agenda.push(Task::WearOff);
+                let hand = self.player(p).hand.clone();
+                let over = (hand.len() as u32).saturating_sub(self.config.max_hand_size);
+                if over > 0 && !self.player(p).lost {
+                    self.agenda.push(Task::Pick(Pick::new(
+                        p,
+                        DecisionKind::Discard,
+                        hand,
+                        over,
+                        over,
+                        PickThen::Discard,
+                    )));
+                }
+                return;
+            }
+            _ => {}
+        }
+        self.agenda.push(Task::Priority);
+        match s {
+            Step::DeclareAttackers => self.agenda.push(Task::Attackers),
+            Step::DeclareBlockers => {
+                let order = self.apnap().into_iter().filter(|q| *q != p).collect();
+                self.agenda.push(Task::Blockers(order));
+            }
+            Step::FirstStrikeDamage | Step::CombatDamage => self.start_combat_damage(s == Step::FirstStrikeDamage),
+            _ => {}
+        }
+    }
+
+    fn end_step(&mut self) {
+        self.empty_pools();
+        let attacked = self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty());
+        let next = match self.step {
+            Step::Untap => Step::Upkeep,
+            Step::Upkeep => Step::Draw,
+            Step::Draw => Step::PrecombatMain,
+            Step::PrecombatMain => Step::BeginCombat,
+            Step::BeginCombat => Step::DeclareAttackers,
+            Step::DeclareAttackers if attacked => Step::DeclareBlockers,
+            Step::DeclareBlockers if self.has_first_strikers() => Step::FirstStrikeDamage,
+            Step::DeclareBlockers | Step::FirstStrikeDamage => Step::CombatDamage,
+            Step::DeclareAttackers | Step::CombatDamage => Step::EndCombat,
+            Step::EndCombat => Step::PostcombatMain,
+            Step::PostcombatMain => Step::End,
+            // After priority in a cleanup step comes another cleanup step.
+            Step::End | Step::Cleanup => Step::Cleanup,
+        };
+        if self.step == Step::EndCombat {
+            self.combat = None;
+        }
+        self.agenda.push(Task::BeginStep(next));
+    }
+
+    fn empty_pools(&mut self) {
+        for p in &mut self.players {
+            p.mana = ManaPool::default();
+        }
+    }
+
+    fn next_turn_player(&mut self) -> PlayerId {
+        while let Some(p) = self.extra_turns.pop() {
+            if !self.player(p).lost {
+                return p;
+            }
+        }
+        self.regular = self.next_player(self.regular);
+        self.regular
+    }
+
+    /// Next player in turn order who is still in the game.
+    pub(crate) fn next_player(&self, p: PlayerId) -> PlayerId {
+        let n = self.players.len();
+        (1..=n)
+            .map(|i| PlayerId(((p.0 as usize + i) % n) as u8))
+            .find(|q| !self.player(*q).lost)
+            .unwrap_or(p)
+    }
+
+    pub(crate) fn living(&self) -> Vec<PlayerId> {
+        self.players.iter().filter(|p| !p.lost).map(|p| p.id).collect()
+    }
+
+    /// Living players, active player first, then turn order (rule 101.4).
+    pub(crate) fn apnap(&self) -> Vec<PlayerId> {
+        let n = self.players.len();
+        (0..n)
+            .map(|i| PlayerId(((self.active.0 as usize + i) % n) as u8))
+            .filter(|p| !self.player(*p).lost)
+            .collect()
+    }
+
+    // ---- Priority ----
+
+    /// State-based actions and waiting triggers, repeated until nothing is
+    /// left (rule 117.5). Every grant of priority goes through here.
+    fn settle(&mut self, again: Task) -> Settled {
+        let mut acted = false;
+        loop {
+            let picks = match self.state_based_actions() {
+                None => break,
+                Some(p) => p,
+            };
+            acted = true;
+            if self.result.is_some() {
+                return Settled::Busy;
+            }
+            self.dirty = true;
+            self.refresh();
+            if !picks.is_empty() {
+                self.agenda.push(again);
+                self.agenda.extend(picks.into_iter().map(Task::Pick));
+                return Settled::Busy;
+            }
+        }
+        if !self.waiting.is_empty() {
+            self.agenda.push(again);
+            self.place_trigger(None);
+            return Settled::Busy;
+        }
+        if acted {
+            Settled::Acted
+        } else {
+            Settled::Clean
+        }
+    }
+
+    fn priority_task(&mut self, answer: Option<Choice>) {
+        let Some(choice) = answer else {
+            if let Settled::Busy = self.settle(Task::Priority) {
+                return;
+            }
+            if self.player(self.priority).lost {
+                self.priority = self.next_player(self.priority);
+            }
+            let options = self.priority_options(self.priority);
+            self.ask(self.priority, DecisionKind::Priority, options, Task::Priority);
+            return;
+        };
+        if let Choice::Trigger { index, .. } = choice {
+            self.agenda.push(Task::Priority);
+            self.place_trigger(Some(index));
+            return;
+        }
+        let p = self.priority;
+        if choice == Choice::Pass {
+            self.passes += 1;
+            if self.passes < self.living().len() {
+                self.priority = self.next_player(p);
+                self.agenda.push(Task::Priority);
+            } else if self.stack.is_empty() {
+                self.agenda.push(Task::EndStep);
+            } else {
+                self.passes = 0;
+                self.priority = self.active;
+                self.agenda.push(Task::Priority);
+                self.agenda.push(Task::Resolve);
+            }
+            return;
+        }
+        self.passes = 0;
+        self.agenda.push(Task::Priority);
+        match choice {
+            Choice::PlayLand(id) => {
+                self.players[p.0 as usize].lands_played += 1;
+                self.move_objects(vec![Move {
+                    controller: Some(p),
+                    ..Move::new(id, Zone::Battlefield)
+                }]);
+            }
+            Choice::TapForMana { object, ability, mana } => self.use_mana_ability(p, object, ability, mana),
+            Choice::Cast(id) => self.begin_cast(p, id),
+            Choice::Activate { object, ability } => self.begin_activate(p, object, ability),
+            other => unreachable!("{other:?} is never offered with priority"),
+        }
+    }
+
+    fn priority_options(&self, p: PlayerId) -> Vec<Choice> {
+        let mut out = vec![Choice::Pass];
+        let sorcery = self.sorcery_timing(p);
+        let pl = self.player(p);
+        for &id in &pl.hand {
+            let def = self.db.card(self.objects[&id].card);
+            if def.is(CardType::Land) {
+                if sorcery && pl.lands_played == 0 {
+                    out.push(Choice::PlayLand(id));
+                }
+            } else if self.can_cast(p, id) {
+                out.push(Choice::Cast(id));
+            }
+        }
+        for &id in &pl.graveyard {
+            if self.db.card(self.objects[&id].card).flashback.is_some() && self.can_cast(p, id) {
+                out.push(Choice::Cast(id));
+            }
+        }
+        for id in self
+            .controlled_by(p)
+            .chain(pl.hand.iter().copied())
+            .chain(pl.graveyard.iter().copied())
+        {
+            for ability in self.activatable(p, id) {
+                out.push(Choice::Activate { object: id, ability });
+            }
+        }
+        out.extend(self.mana_choices(p, &[], &[]));
+        out
+    }
+
+    pub(crate) fn sorcery_timing(&self, p: PlayerId) -> bool {
+        p == self.active && self.step.is_main() && self.stack.is_empty()
+    }
+
+    // ---- State changes that everything else is built from ----
+
+    pub(crate) fn look(&self) -> Look<'_> {
+        Look {
+            g: self,
+            map: &self.cache,
+        }
+    }
+
+    /// Brings characteristics up to date if anything changed.
+    pub(crate) fn refresh(&mut self) {
+        if !self.dirty {
+            return;
+        }
+        let new = self.compute_characteristics();
+        let old = std::mem::replace(&mut self.cache, Arc::new(new));
+        self.dirty = false;
+        // A change of control makes a creature summoning sick and removes it from combat.
+        let changed: Vec<ObjectId> = self
+            .cache
+            .iter()
+            .filter(|(id, c)| old.get(id).is_some_and(|o| o.controller != c.controller))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in changed {
+            self.objects.get_mut(&id).unwrap().sick = true;
+            self.remove_from_combat(id);
+        }
+        if self.combat.is_some() {
+            let gone: Vec<ObjectId> = self
+                .cache
+                .iter()
+                .filter(|(id, c)| !c.is_creature() && old.get(id).is_some_and(|o| o.is_creature()))
+                .map(|(id, _)| *id)
+                .collect();
+            for id in gone {
+                self.remove_from_combat(id);
+            }
+        }
+    }
+
+    pub(crate) fn controlled_by(&self, p: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(move |id| self.cache.get(id).is_some_and(|c| c.controller == p))
+    }
+
+    pub(crate) fn tick(&mut self) -> u64 {
+        self.clock += 1;
+        self.clock
+    }
+
+    pub(crate) fn new_id(&mut self) -> ObjectId {
+        self.next_id += 1;
+        ObjectId(self.next_id)
+    }
+
+    pub(crate) fn new_object(&mut self, card: CardId, owner: PlayerId, zone: Zone) -> ObjectId {
+        let id = self.new_id();
+        let timestamp = self.tick();
+        self.objects.insert(
+            id,
+            Object {
+                id,
+                card,
+                owner,
+                controller: owner,
+                zone,
+                timestamp,
+                tapped: false,
+                damage: 0,
+                deathtouched: false,
+                counters: BTreeMap::new(),
+                attached_to: None,
+                sick: true,
+                loyalty_used: false,
+                used_this_turn: vec![],
+                x: 0,
+                kicked: false,
+            },
+        );
+        id
+    }
+
+    fn zone_list(&mut self, zone: Zone, owner: PlayerId) -> Option<&mut Vec<ObjectId>> {
+        let p = &mut self.players[owner.0 as usize];
+        match zone {
+            Zone::Library => Some(&mut p.library),
+            Zone::Hand => Some(&mut p.hand),
+            Zone::Graveyard => Some(&mut p.graveyard),
+            Zone::Battlefield => Some(&mut self.battlefield),
+            Zone::Exile => Some(&mut self.exile),
+            // Spells are listed in `stack` as items, by the casting code.
+            Zone::Stack | Zone::Command => None,
+        }
+    }
+
+    /// Moves objects between zones at the same time. Returns the new ids; a
+    /// token that leaves the battlefield has none.
+    pub(crate) fn move_objects(&mut self, moves: Vec<Move>) -> Vec<Option<ObjectId>> {
+        self.dirty = true;
+        self.refresh();
+        let before = self.cache.clone();
+        let mut out = vec![];
+        let mut moved: Vec<Event> = vec![];
+        let mut plan = moves;
+        for m in &mut plan {
+            if m.to == Zone::Graveyard && before.contains_key(&m.id) && self.exiled_instead(m.id) {
+                m.to = Zone::Exile;
+            }
+        }
+        for m in plan {
+            let Some(old) = self.objects.get(&m.id).cloned() else {
+                out.push(None);
+                continue;
+            };
+            let mut chars = self.look().chars(m.id).unwrap().clone();
+            chars.controller = self.look().controller(m.id).unwrap();
+            self.objects.remove(&m.id);
+            if let Some(list) = self.zone_list(old.zone, old.owner) {
+                list.retain(|i| *i != m.id);
+            }
+            if old.zone == Zone::Battlefield {
+                self.remove_from_combat(m.id);
+            }
+            let from = old.zone;
+            let token = self.db.card(old.card).token;
+            let new = if token && m.to != Zone::Battlefield {
+                None
+            } else {
+                Some(self.new_object(old.card, old.owner, m.to))
+            };
+            if let Some(id) = new {
+                let list = self.zone_list(m.to, old.owner);
+                if let Some(list) = list {
+                    if m.bottom {
+                        list.insert(0, id);
+                    } else {
+                        list.push(id);
+                    }
+                }
+                let o = self.objects.get_mut(&id).unwrap();
+                if m.to == Zone::Battlefield {
+                    if from == Zone::Stack {
+                        o.x = old.x;
+                        o.kicked = old.kicked;
+                    }
+                    o.controller = m.controller.unwrap_or(old.owner);
+                    o.tapped = m.tapped;
+                    o.attached_to = m.attach;
+                    self.enters_with(id);
+                } else if m.to == Zone::Stack {
+                    o.controller = m.controller.unwrap_or(old.owner);
+                }
+            }
+            let hidden = |z: Zone| matches!(z, Zone::Library | Zone::Hand);
+            moved.push(Event::Moved {
+                old: m.id,
+                new,
+                card: (!(hidden(from) && hidden(m.to))).then_some(old.card),
+                owner: old.owner,
+                from,
+                to: m.to,
+            });
+            self.lki.insert(
+                m.id,
+                Lki {
+                    object: old,
+                    chars,
+                    became: new,
+                },
+            );
+            out.push(new);
+        }
+        self.dirty = true;
+        self.refresh();
+        for ev in moved {
+            // Leaving looks back in time, entering looks at the result (rule 603.10).
+            if matches!(
+                ev,
+                Event::Moved {
+                    from: Zone::Battlefield,
+                    ..
+                }
+            ) {
+                self.collect_triggers(&ev, &before, true);
+            }
+            if matches!(
+                ev,
+                Event::Moved {
+                    to: Zone::Battlefield,
+                    ..
+                }
+            ) {
+                let now = self.cache.clone();
+                self.collect_triggers(&ev, &now, false);
+            }
+            self.events.push(ev);
+        }
+        out
+    }
+
+    /// Counters, tapped status and loyalty a permanent enters with.
+    pub(crate) fn enters_with(&mut self, id: ObjectId) {
+        let o = &self.objects[&id];
+        let def = self.db.card(o.card).clone();
+        let ctx = EffectCtx {
+            x: o.x,
+            kicked: o.kicked,
+            ..EffectCtx::new(id, o.controller)
+        };
+        if let Some(n) = def.loyalty {
+            self.add_counters(id, counters::LOYALTY, n);
+        }
+        for a in &def.abilities {
+            let Ability::EntersWith {
+                tapped,
+                counters,
+                condition,
+            } = &**a
+            else {
+                continue;
+            };
+            let look = self.look();
+            if condition.as_ref().is_some_and(|c| !look.condition(c, &ctx)) {
+                continue;
+            }
+            let list: Vec<(String, u32)> = counters
+                .iter()
+                .map(|(k, v)| (k.clone(), look.value(v, &ctx).max(0) as u32))
+                .collect();
+            if *tapped {
+                self.objects.get_mut(&id).unwrap().tapped = true;
+            }
+            for (k, n) in list {
+                self.add_counters(id, &k, n);
+            }
+        }
+    }
+
+    fn exiled_instead(&self, id: ObjectId) -> bool {
+        let look = self.look();
+        look.chars(id).is_some_and(|c| c.is_creature())
+            && self.cache.iter().any(|(src, c)| {
+                c.abilities.iter().any(|a| match &**a {
+                    Ability::ExileInsteadOfDying(f) => look.matches(
+                        id,
+                        f,
+                        Pov {
+                            you: c.controller,
+                            source: Some(*src),
+                        },
+                    ),
+                    _ => false,
+                })
+            })
+    }
+
+    pub(crate) fn add_counters(&mut self, id: ObjectId, kind: &str, count: u32) {
+        if count == 0 {
+            return;
+        }
+        if let Some(o) = self.objects.get_mut(&id) {
+            *o.counters.entry(kind.into()).or_insert(0) += count;
+            self.dirty = true;
+            self.events.push(Event::CountersAdded {
+                object: id,
+                kind: kind.into(),
+                count,
+            });
+        }
+    }
+
+    pub(crate) fn remove_counters(&mut self, id: ObjectId, kind: &str, count: u32) {
+        let Some(o) = self.objects.get_mut(&id) else { return };
+        let have = o.counters.get(kind).copied().unwrap_or(0);
+        let n = have.min(count);
+        if n == 0 {
+            return;
+        }
+        if have == n {
+            o.counters.remove(kind);
+        } else {
+            o.counters.insert(kind.into(), have - n);
+        }
+        self.dirty = true;
+        self.events.push(Event::CountersRemoved {
+            object: id,
+            kind: kind.into(),
+            count: n,
+        });
+    }
+
+    pub(crate) fn tap(&mut self, id: ObjectId) {
+        if let Some(o) = self
+            .objects
+            .get_mut(&id)
+            .filter(|o| !o.tapped && o.zone == Zone::Battlefield)
+        {
+            o.tapped = true;
+            self.dirty = true;
+            self.events.push(Event::Tapped { object: id });
+        }
+    }
+
+    pub(crate) fn untap(&mut self, id: ObjectId) {
+        if let Some(o) = self
+            .objects
+            .get_mut(&id)
+            .filter(|o| o.tapped && o.zone == Zone::Battlefield)
+        {
+            o.tapped = false;
+            self.dirty = true;
+            self.events.push(Event::Untapped { object: id });
+        }
+    }
+
+    pub(crate) fn shuffle(&mut self, p: PlayerId) {
+        let mut lib = std::mem::take(&mut self.players[p.0 as usize].library);
+        self.rng.shuffle(&mut lib);
+        self.players[p.0 as usize].library = lib;
+        self.events.push(Event::Shuffled { player: p });
+    }
+
+    /// Draws one card at a time (rule 121.2).
+    pub(crate) fn draw(&mut self, p: PlayerId, n: u32) {
+        for _ in 0..n {
+            let Some(&top) = self.player(p).library.last() else {
+                self.players[p.0 as usize].drew_from_empty = true;
+                return;
+            };
+            if let Some(card) = self.move_objects(vec![Move::new(top, Zone::Hand)])[0] {
+                self.emit(Event::Drew { player: p, card });
+            }
+        }
+    }
+
+    pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) {
+        if n > 0 && !self.player(p).lost {
+            self.players[p.0 as usize].life += n as i32;
+            self.dirty = true;
+            self.emit(Event::LifeGained { player: p, amount: n });
+        }
+    }
+
+    pub(crate) fn lose_life(&mut self, p: PlayerId, n: u32) {
+        if n > 0 && !self.player(p).lost {
+            self.players[p.0 as usize].life -= n as i32;
+            self.dirty = true;
+            self.emit(Event::LifeLost { player: p, amount: n });
+        }
+    }
+
+    /// Records an event and collects the abilities it triggers.
+    pub(crate) fn emit(&mut self, ev: Event) {
+        self.refresh();
+        let now = self.cache.clone();
+        self.collect_triggers(&ev, &now, false);
+        self.events.push(ev);
+    }
+
+    // ---- Ending ----
+
+    pub(crate) fn lose(&mut self, losers: &[(PlayerId, LossReason)]) {
+        for (p, reason) in losers {
+            self.players[p.0 as usize].lost = true;
+            self.events.push(Event::PlayerLost {
+                player: *p,
+                reason: *reason,
+            });
+        }
+        match self.living()[..] {
+            [] => self.finish(GameResult::Draw),
+            [w] => self.finish(GameResult::Won(w)),
+            _ => {
+                // Rule 800.4a: everything they own leaves with them.
+                for (p, _) in losers {
+                    let owned: Vec<ObjectId> = self.objects.values().filter(|o| o.owner == *p).map(|o| o.id).collect();
+                    self.stack
+                        .retain(|i| i.controller != *p && !(i.is_spell() && owned.contains(&i.id)));
+                    self.waiting.retain(|w| w.controller != *p);
+                    self.floating
+                        .retain(|f| !(f.controller == *p && f.gives.contains(&Modification::GainControl)));
+                    for id in owned {
+                        self.remove_from_combat(id);
+                        self.objects.remove(&id);
+                        self.battlefield.retain(|i| *i != id);
+                        self.exile.retain(|i| *i != id);
+                    }
+                    if let Some(c) = &mut self.combat {
+                        c.attackers.retain(|a| a.defender != Target::Player(*p));
+                    }
+                    let pl = &mut self.players[p.0 as usize];
+                    pl.library.clear();
+                    pl.hand.clear();
+                    pl.graveyard.clear();
+                }
+                self.dirty = true;
+                self.refresh();
+            }
+        }
+    }
+
+    fn finish(&mut self, result: GameResult) {
+        self.result = Some(result);
+        self.pending = None;
+        self.snapshot = None;
+        self.agenda.clear();
+        self.events.push(Event::GameOver { result });
+    }
+}

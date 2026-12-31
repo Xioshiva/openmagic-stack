@@ -1,0 +1,56 @@
+# OpenMagic Stack
+
+An open source rules engine for Magic-style card games, written in Rust.
+
+The engine handles the rules: turns, priority, the stack, mana, combat,
+triggers, layers. Everything else is yours to replace: graphics, sound, computer
+players, networking, card data, deck formats and storage.
+
+> Unofficial fan project, not affiliated with Wizards of the Coast. See [NOTICE.md](NOTICE.md).
+
+**Status:** early. Bots can play full two-player games with a small set of
+original cards. [docs/RULES_COVERAGE.md](docs/RULES_COVERAGE.md) says what works and what does not.
+
+## Try it
+
+```sh
+cargo run -p rules-cli          # watch two bots play one game
+cargo run -p rules-cli -- 200   # play 200 games and count the results
+cargo test
+```
+
+## Use it in your project
+
+```rust
+let db = rules_cards::starter_db();
+let deck = vec![("Forest".to_string(), 24), ("Timber Bear".to_string(), 36)];
+let mut game = Game::new(db, GameConfig::default(), &[deck.clone(), deck], 42)?;
+
+while let Some(decision) = game.decision().cloned() {
+    let view = game.view(decision.player);          // only what that player may see
+    for (i, option) in decision.options.iter().enumerate() {
+        println!("{i}: {}", game.describe(option));
+    }
+    let events = game.choose(0)?;                   // pick an option by its number
+}
+```
+
+That loop is the whole interface. The engine stops whenever a player has to
+choose, and lists **every legal option**. A person, a bot, a language model or a
+network player all answer the same way: with the number of an option.
+
+- The same seed and the same choices always give the same game.
+- The core has no I/O, threads or clock, and compiles to WebAssembly.
+- Views, decisions and events serialise to JSON.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md): how the parts fit and how to replace them
+- [Card format](docs/CARD_FORMAT.md): how to write cards as JSON
+- [Card list](docs/CARDS.md): every implemented card
+- [Rules coverage](docs/RULES_COVERAGE.md)
+- [Contributing](CONTRIBUTING.md)
+
+## License
+
+[GPL-3.0-or-later](LICENSE), with the [notice](NOTICE.md) about Wizards' content.

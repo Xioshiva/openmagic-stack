@@ -1,0 +1,45 @@
+//! OpenMagic Stack: a rules engine for two or more players.
+//!
+//! The engine only knows the rules. It does no input or output, uses no clock
+//! and no threads, and never calls back into your program. It stops whenever a
+//! player has to choose and lists every legal option:
+//!
+//! ```text
+//! let mut game = Game::new(db, GameConfig::default(), &decks, seed)?;
+//! while let Some(decision) = game.decision() {
+//!     let view = game.view(decision.player);     // what that player may see
+//!     let index = pick(&view, decision);         // a person, a bot, a network...
+//!     let events = game.choose(index)?;          // what happened, in order
+//! }
+//! ```
+
+mod card;
+mod cast;
+mod chars;
+mod combat;
+mod damage;
+mod db;
+mod decision;
+mod effects;
+mod event;
+mod game;
+mod mana;
+mod rng;
+mod sba;
+mod triggers;
+mod types;
+mod view;
+
+pub use card::*;
+pub use chars::{Characteristics, FloatingEffect, Pov};
+pub use combat::{Attacker, Combat};
+pub use damage::DamageSpec;
+pub use db::{CardDb, Script};
+pub use decision::*;
+pub use effects::{EffectCtx, Shield};
+pub use event::*;
+pub use game::{Game, GameConfig, Object, Part, Player, StackItem, StackKind};
+pub use mana::*;
+pub use rng::Rng;
+pub use types::*;
+pub use view::*;

@@ -1,0 +1,701 @@
+//! The card definition model. Everything here is plain data that can be
+//! written as JSON; see `docs/CARD_FORMAT.md`.
+
+use crate::mana::ManaCost;
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+fn one() -> u32 {
+    1
+}
+fn yes_you() -> Who {
+    Who::You
+}
+fn sel_you() -> Sel {
+    Sel::You
+}
+fn value_one() -> Value {
+    Value::N(1)
+}
+
+/// The printed definition of a card or token.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CardDef {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<ManaCost>,
+    pub types: Vec<CardType>,
+    pub supertypes: Vec<Supertype>,
+    pub subtypes: Vec<String>,
+    /// Only needed when the colours differ from the mana cost, as for tokens.
+    pub colors: Option<Vec<Color>>,
+    pub power: Option<i32>,
+    pub toughness: Option<i32>,
+    pub loyalty: Option<u32>,
+    pub keywords: Vec<Keyword>,
+    /// What an instant or sorcery does when it resolves.
+    pub spell: Option<Body>,
+    /// Extra costs that must be paid to cast the spell.
+    pub additional_costs: Vec<Cost>,
+    pub kicker: Option<ManaCost>,
+    pub flashback: Option<ManaCost>,
+    /// For Auras: what they can enchant.
+    pub enchant: Option<Filter>,
+    pub abilities: Vec<Arc<Ability>>,
+    /// Tokens can be created by effects but never put in a deck.
+    pub token: bool,
+    /// A short description in the author's own words.
+    pub text: String,
+}
+
+/// Targets, modes and instructions of a spell or ability.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Body {
+    pub targets: Vec<TargetSpec>,
+    pub effects: Vec<Effect>,
+    /// If not empty, the controller chooses `choose` of these instead.
+    pub modes: Vec<Mode>,
+    #[serde(default = "one")]
+    pub choose: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mode {
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub targets: Vec<TargetSpec>,
+    pub effects: Vec<Effect>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TargetSpec {
+    pub what: TargetKind,
+    #[serde(default = "one")]
+    pub min: u32,
+    #[serde(default = "one")]
+    pub max: u32,
+    /// "Another target": must differ from everything targeted earlier.
+    #[serde(default)]
+    pub another: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetKind {
+    /// Creature, player or planeswalker.
+    AnyTarget,
+    Permanent(Filter),
+    Player(Who),
+    Spell(Filter),
+    CardIn {
+        zone: Zone,
+        filter: Filter,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Who {
+    You,
+    Opponent,
+    Any,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Keyword {
+    Deathtouch,
+    Defender,
+    DoubleStrike,
+    FirstStrike,
+    Flash,
+    Flying,
+    Haste,
+    Hexproof,
+    Indestructible,
+    Lifelink,
+    Menace,
+    Prowess,
+    Reach,
+    Shroud,
+    Trample,
+    Vigilance,
+    /// Protection from anything that matches the filter.
+    Protection(Box<Filter>),
+    Ward(ManaCost),
+    Equip(ManaCost),
+    Cycling(ManaCost),
+}
+
+/// A condition on one object, read from the point of view of the source.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Filter {
+    Any,
+    /// The source itself.
+    This,
+    /// Anything except the source.
+    Other,
+    /// The object the source is attached to.
+    Host,
+    Type(CardType),
+    Supertype(Supertype),
+    Subtype(String),
+    Color(Color),
+    Colorless,
+    Keyword(Keyword),
+    Token,
+    Tapped,
+    Attacking,
+    Blocking,
+    Controller(Who),
+    Owner(Who),
+    PowerAtLeast(i32),
+    PowerAtMost(i32),
+    ToughnessAtMost(i32),
+    ManaValueAtLeast(u32),
+    ManaValueAtMost(u32),
+    Named(String),
+    HasCounter(String),
+    All(Vec<Filter>),
+    AnyOf(Vec<Filter>),
+    Not(Box<Filter>),
+}
+
+/// Selects objects or players while an effect runs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sel {
+    This,
+    /// The targets chosen for the n-th entry of `targets`, from 0.
+    Target(usize),
+    /// The object that caused the trigger.
+    That,
+    /// The player involved in the trigger.
+    ThatPlayer,
+    /// What the previous effect created, moved or chose.
+    Last,
+    /// What the source is attached to.
+    Host,
+    /// Every matching permanent.
+    Each(Filter),
+    /// Every matching card in a zone of the chosen players.
+    CardsIn {
+        zone: Zone,
+        who: Box<Sel>,
+        filter: Filter,
+    },
+    You,
+    EachOpponent,
+    EachPlayer,
+    ControllerOf(Box<Sel>),
+    OwnerOf(Box<Sel>),
+}
+
+/// A number. Plain JSON numbers work, as do the computed forms.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Value {
+    X,
+    /// The amount in the trigger, such as damage dealt or life gained.
+    ThatMuch,
+    /// Permanents that match.
+    Count(Filter),
+    CountSel(Sel),
+    PowerOf(Sel),
+    ToughnessOf(Sel),
+    ManaValueOf(Sel),
+    LifeOf(Sel),
+    HandSizeOf(Sel),
+    CountersOn {
+        on: Sel,
+        kind: String,
+    },
+    Plus(Vec<Value>),
+    Times(Vec<Value>),
+    #[serde(untagged)]
+    N(i32),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Condition {
+    AtLeast(Value, Value),
+    Kicked,
+    YourTurn,
+    /// Every selected object matches, and there is at least one.
+    Matches(Sel, Filter),
+    Not(Box<Condition>),
+    All(Vec<Condition>),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cost {
+    Mana(ManaCost),
+    Tap,
+    SacrificeThis,
+    DiscardThis,
+    ExileThis,
+    Sacrifice {
+        what: Filter,
+        #[serde(default = "one")]
+        count: u32,
+    },
+    Discard {
+        #[serde(default = "one")]
+        count: u32,
+    },
+    PayLife(u32),
+    RemoveCounters {
+        kind: String,
+        count: u32,
+    },
+    /// Loyalty ability cost, such as 1 or -3.
+    Loyalty(i32),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ability {
+    Activated(Activated),
+    Triggered(Triggered),
+    Static(Static),
+    /// This permanent enters tapped, or with counters on it.
+    EntersWith {
+        #[serde(default)]
+        tapped: bool,
+        #[serde(default)]
+        counters: Vec<(String, Value)>,
+        #[serde(default, rename = "if")]
+        condition: Option<Condition>,
+    },
+    /// Matching permanents that would die are exiled instead.
+    ExileInsteadOfDying(Filter),
+    /// Matching spells you cast cost this much more generic mana (or less, if negative).
+    ChangeCost {
+        spells: Filter,
+        by: i32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Activated {
+    pub cost: Vec<Cost>,
+    #[serde(rename = "do")]
+    pub body: Body,
+    #[serde(default)]
+    pub sorcery_speed: bool,
+    #[serde(default)]
+    pub once_per_turn: bool,
+    /// Where the card must be to use the ability.
+    #[serde(default = "battlefield")]
+    pub from: Zone,
+}
+fn battlefield() -> Zone {
+    Zone::Battlefield
+}
+
+impl Activated {
+    /// Rule 605.1a: no target, could add mana, not a loyalty ability, and
+    /// moves no card to or from a library.
+    pub fn is_mana_ability(&self) -> bool {
+        use Effect::*;
+        let library = self.body.effects.iter().any(|e| {
+            matches!(
+                e,
+                Draw { .. }
+                    | Mill { .. }
+                    | Search { .. }
+                    | Scry(_)
+                    | Surveil(_)
+                    | PutOnLibrary { .. }
+                    | ShuffleIntoLibrary(_)
+            )
+        });
+        !library
+            && self.body.targets.is_empty()
+            && self.body.modes.is_empty()
+            && self.body.effects.iter().any(|e| matches!(e, Effect::AddMana { .. }))
+            && !self.is_loyalty()
+    }
+    pub fn is_loyalty(&self) -> bool {
+        self.cost.iter().any(|c| matches!(c, Cost::Loyalty(_)))
+    }
+    pub fn mana_cost(&self) -> ManaCost {
+        self.cost.iter().fold(ManaCost::default(), |a, c| match c {
+            Cost::Mana(m) => a.plus(m),
+            _ => a,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Triggered {
+    pub when: Trigger,
+    /// Intervening "if": checked when it triggers and again on resolution.
+    #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    #[serde(rename = "do")]
+    pub body: Body,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Trigger {
+    Enters(Filter),
+    Dies(Filter),
+    /// Leaves the battlefield for any zone.
+    Leaves(Filter),
+    Attacks(Filter),
+    Blocks(Filter),
+    BecomesBlocked(Filter),
+    DealsDamage {
+        source: Filter,
+        to: DamageTo,
+        #[serde(default)]
+        combat_only: bool,
+    },
+    IsDealtDamage(Filter),
+    StepBegins {
+        step: Step,
+        #[serde(default = "yes_you")]
+        whose: Who,
+    },
+    CastsSpell {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        what: Filter,
+    },
+    GainsLife(Who),
+    LosesLife(Who),
+    Draws(Who),
+    Discards(Who),
+    /// A matching permanent becomes the target of a spell or ability `by` someone.
+    BecomesTarget {
+        what: Filter,
+        by: Who,
+    },
+}
+fn any_filter() -> Filter {
+    Filter::Any
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DamageTo {
+    Player,
+    Opponent,
+    Creature,
+    Anything,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Static {
+    pub affects: Filter,
+    pub gives: Vec<Modification>,
+    #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+}
+
+/// A change to an object's characteristics. Each kind applies in the layer
+/// that rule 613.1 gives it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Modification {
+    /// Layer 2: the effect's controller gains control.
+    GainControl,
+    /// Layer 4.
+    AddType(CardType),
+    AddSubtype(String),
+    /// Layer 5.
+    AddColor(Color),
+    SetColors(Vec<Color>),
+    /// Layer 6.
+    AddKeyword(Keyword),
+    RemoveKeyword(Keyword),
+    AddAbility(Arc<Ability>),
+    LoseAllAbilities,
+    /// Layer 7a: characteristic-defining power and toughness.
+    DefinePt(Value, Value),
+    /// Layer 7b.
+    SetPt(Value, Value),
+    /// Layer 7c.
+    AddPt(Value, Value),
+    /// Layer 7d.
+    SwitchPt,
+    /// After the layers: rules restrictions and requirements.
+    Rule(Restriction),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Restriction {
+    CantAttack,
+    CantBlock,
+    CantBeBlocked,
+    MustAttack,
+    DoesntUntap,
+    CantBeCountered,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Duration {
+    #[default]
+    EndOfTurn,
+    YourNextTurn,
+    Forever,
+}
+
+/// One instruction of a spell or ability.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effect {
+    Damage {
+        amount: Value,
+        to: Sel,
+        /// What deals the damage, if not the source.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Sel>,
+    },
+    Destroy(Sel),
+    Exile(Sel),
+    ReturnToHand(Sel),
+    PutOnLibrary {
+        what: Sel,
+        #[serde(default)]
+        bottom: bool,
+    },
+    ShuffleIntoLibrary(Sel),
+    PutOntoBattlefield {
+        what: Sel,
+        #[serde(default)]
+        tapped: bool,
+        /// Under your control instead of its owner's.
+        #[serde(default)]
+        yours: bool,
+    },
+    Tap(Sel),
+    Untap(Sel),
+    Draw {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    Discard {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        #[serde(default = "value_one")]
+        count: Value,
+        #[serde(default)]
+        random: bool,
+    },
+    Mill {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        count: Value,
+    },
+    GainLife {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        amount: Value,
+    },
+    LoseLife {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        amount: Value,
+    },
+    /// Adds one of the listed amounts, `times` times over.
+    AddMana {
+        mana: Vec<ManaCost>,
+        #[serde(default = "value_one")]
+        times: Value,
+    },
+    /// Counters spells or abilities on the stack.
+    Counter(Sel),
+    CounterUnlessPays {
+        what: Sel,
+        cost: ManaCost,
+    },
+    CreateToken {
+        token: String,
+        #[serde(default = "value_one")]
+        count: Value,
+        #[serde(default = "sel_you")]
+        who: Sel,
+    },
+    PutCounters {
+        on: Sel,
+        kind: String,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    RemoveCounters {
+        from: Sel,
+        kind: String,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    Modify {
+        what: Sel,
+        gives: Vec<Modification>,
+        #[serde(default)]
+        until: Duration,
+    },
+    /// Each selected player sacrifices permanents of their choice.
+    Sacrifice {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        what: Filter,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    SacrificeObjects(Sel),
+    /// Search your library, then shuffle.
+    Search {
+        what: Filter,
+        to: Zone,
+        #[serde(default = "value_one")]
+        count: Value,
+        #[serde(default)]
+        tapped: bool,
+    },
+    Scry(Value),
+    Surveil(Value),
+    Fight(Sel, Sel),
+    Attach {
+        what: Sel,
+        to: Sel,
+    },
+    /// "You may".
+    May {
+        #[serde(rename = "do")]
+        effects: Vec<Effect>,
+        #[serde(default)]
+        otherwise: Vec<Effect>,
+    },
+    If {
+        #[serde(rename = "is")]
+        condition: Condition,
+        then: Vec<Effect>,
+        #[serde(default, rename = "else")]
+        otherwise: Vec<Effect>,
+    },
+    /// Prevents the next damage this turn.
+    PreventDamage {
+        to: Sel,
+        amount: Value,
+    },
+    PreventAllCombatDamage,
+    ExtraTurn(Sel),
+    /// Runs a script registered with [`crate::CardDb::register_script`].
+    Script(String),
+}
+
+impl CardDef {
+    pub fn is(&self, t: CardType) -> bool {
+        self.types.contains(&t)
+    }
+    pub fn is_permanent(&self) -> bool {
+        !self.is(CardType::Instant) && !self.is(CardType::Sorcery)
+    }
+
+    /// Checks mistakes that the JSON shape alone does not catch.
+    pub fn validate(&self) -> Result<(), String> {
+        let bad = |m: String| Err(format!("{}: {m}", self.name));
+        if self.name.is_empty() {
+            return Err("a card has no name".into());
+        }
+        if self.types.is_empty() {
+            return bad("has no card type".into());
+        }
+        if self.is(CardType::Creature) && (self.power.is_none() || self.toughness.is_none()) {
+            return bad("is a creature without power and toughness".into());
+        }
+        if self.is(CardType::Planeswalker) && self.loyalty.is_none() {
+            return bad("is a planeswalker without loyalty".into());
+        }
+        if self.is_permanent() && self.spell.is_some() {
+            return bad("is a permanent, so it cannot have a `spell` part".into());
+        }
+        if !self.is_permanent() && self.spell.is_none() {
+            return bad("is an instant or sorcery without a `spell` part".into());
+        }
+        if self.subtypes.iter().any(|s| s == "Aura") != self.enchant.is_some() {
+            return bad("`enchant` and the Aura subtype must be used together".into());
+        }
+        if self.cost.is_none() && !self.token && !self.is(CardType::Land) {
+            return bad("has no mana cost".into());
+        }
+        let abilities = self.abilities.iter().filter_map(|a| match &**a {
+            Ability::Activated(a) => Some(&a.body),
+            Ability::Triggered(t) => Some(&t.body),
+            _ => None,
+        });
+        for body in self.spell.iter().chain(abilities) {
+            body.validate().or_else(bad)?;
+        }
+        Ok(())
+    }
+}
+
+impl Body {
+    /// Targets and effects per choosable part. A body without modes is one part.
+    pub fn part(&self, mode: Option<usize>) -> (&[TargetSpec], &[Effect]) {
+        match mode {
+            Some(m) => (&self.modes[m].targets, &self.modes[m].effects),
+            None => (&self.targets, &self.effects),
+        }
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if !self.modes.is_empty() && (!self.effects.is_empty() || !self.targets.is_empty()) {
+            return Err("put targets and effects inside the modes, not next to them".into());
+        }
+        if !self.modes.is_empty() && (self.choose == 0 || self.choose as usize > self.modes.len()) {
+            return Err("`choose` does not fit the number of modes".into());
+        }
+        let parts: Vec<Option<usize>> = if self.modes.is_empty() {
+            vec![None]
+        } else {
+            (0..self.modes.len()).map(Some).collect()
+        };
+        for p in parts {
+            let (targets, effects) = self.part(p);
+            if targets.iter().any(|t| t.min > t.max || t.max == 0) {
+                return Err("a target has `min` above `max`".into());
+            }
+            // Every `target` index must exist. Looking at the serialised debug
+            // form keeps this independent of how deeply effects nest.
+            let text = format!("{effects:?}");
+            for piece in text.split("Target(").skip(1) {
+                let n: usize = piece.split(')').next().unwrap_or("").parse().unwrap_or(0);
+                if n >= targets.len() {
+                    return Err(format!("uses target {n}, but only {} are defined", targets.len()));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The five basic land types and the mana they give (rule 305.6).
+pub const BASIC_LAND_TYPES: [(&str, Color); 5] = [
+    ("Plains", Color::W),
+    ("Island", Color::U),
+    ("Swamp", Color::B),
+    ("Mountain", Color::R),
+    ("Forest", Color::G),
+];

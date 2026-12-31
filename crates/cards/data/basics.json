@@ -1,0 +1,7 @@
+[
+  {"name": "Plains", "types": ["land"], "supertypes": ["basic"], "subtypes": ["Plains"], "text": "Tap for white mana."},
+  {"name": "Island", "types": ["land"], "supertypes": ["basic"], "subtypes": ["Island"], "text": "Tap for blue mana."},
+  {"name": "Swamp", "types": ["land"], "supertypes": ["basic"], "subtypes": ["Swamp"], "text": "Tap for black mana."},
+  {"name": "Mountain", "types": ["land"], "supertypes": ["basic"], "subtypes": ["Mountain"], "text": "Tap for red mana."},
+  {"name": "Forest", "types": ["land"], "supertypes": ["basic"], "subtypes": ["Forest"], "text": "Tap for green mana."}
+]

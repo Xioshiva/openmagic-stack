@@ -1,0 +1,118 @@
+//! Every choice in the game has the same shape: one player picks one entry
+//! from a list of legal options. Bigger choices, such as declaring attackers,
+//! are a series of these that ends with [`Choice::Done`].
+
+use crate::mana::ManaPool;
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Decision {
+    pub player: PlayerId,
+    pub kind: DecisionKind,
+    /// Never empty, and every entry is legal.
+    pub options: Vec<Choice>,
+}
+
+/// Why the player is being asked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionKind {
+    Mulligan {
+        taken: u32,
+    },
+    /// Act, or pass priority.
+    Priority,
+    ChooseMode,
+    PayKicker,
+    ChooseX,
+    ChooseTarget {
+        source: ObjectId,
+        index: usize,
+    },
+    /// Pay a mana cost. [`Choice::AutoPay`] is always there.
+    PayMana {
+        cost: String,
+    },
+    DeclareAttackers,
+    DeclareBlockers,
+    /// Combat damage from `attacker` to `to`.
+    AssignDamage {
+        attacker: ObjectId,
+        to: Target,
+        remaining: u32,
+    },
+    /// Which waiting trigger goes on the stack next.
+    OrderTriggers,
+    Discard,
+    Sacrifice,
+    /// Found cards in the library.
+    Search,
+    /// Scry: pick cards to put on the bottom.
+    ToBottom,
+    /// Surveil: pick cards to put into the graveyard.
+    ToGraveyard,
+    /// Pick the card that goes on top next to last; the last pick ends up on top.
+    OrderTop,
+    /// Legend rule: pick the one to keep.
+    KeepLegend,
+    /// What an Aura that was not cast attaches to.
+    AttachTo {
+        aura: ObjectId,
+    },
+    /// "You may".
+    May {
+        source: ObjectId,
+    },
+    /// Pay so that something is not countered.
+    PayToSave {
+        item: ObjectId,
+        cost: String,
+    },
+    ChooseMana,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Choice {
+    Keep,
+    Mulligan,
+    Pass,
+    PlayLand(ObjectId),
+    Cast(ObjectId),
+    Activate {
+        object: ObjectId,
+        ability: usize,
+    },
+    /// Use a mana ability right away.
+    TapForMana {
+        object: ObjectId,
+        ability: usize,
+        mana: ManaPool,
+    },
+    /// Let the engine tap sources for the rest of the cost.
+    AutoPay,
+    Attack {
+        attacker: ObjectId,
+        defender: Target,
+    },
+    Block {
+        blocker: ObjectId,
+        attacker: ObjectId,
+    },
+    Target(Target),
+    /// A card or permanent.
+    Object(ObjectId),
+    Mode(usize),
+    Number(u32),
+    Mana(ManaPool),
+    /// A waiting trigger, by its source and position in the waiting list.
+    Trigger {
+        source: ObjectId,
+        index: usize,
+    },
+    Yes,
+    No,
+    /// Finish a series of choices.
+    Done,
+}
