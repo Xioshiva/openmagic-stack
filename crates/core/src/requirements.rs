@@ -457,7 +457,7 @@ mod tests {
             left: 1 + [0, 0, 1, 5][d.below(4)],
             must: [0, 0, 1][d.below(3)],
             can: (0..lines)
-                .map(|_| Some([0, 0, 0, 1, 2][d.below(5)]).filter(|_| !d.chance(4)))
+                .map(|_| (!d.chance(4)).then_some([0, 0, 0, 1, 2][d.below(5)]))
                 .collect(),
             now: vec![false; lines],
             company: match d.chance(5) {

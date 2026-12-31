@@ -229,7 +229,7 @@ impl Game {
             let then = self.best_attack(&declared, &rest);
             then.is_some() && then >= best
         };
-        let done = Some(Choice::Done).filter(|_| self.best_attack(&declared, &[]) >= best);
+        let done = (self.best_attack(&declared, &[]) >= best).then_some(Choice::Done);
         done.into_iter().chain(each.filter(reaches).map(attack)).collect()
     }
 

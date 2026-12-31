@@ -52,7 +52,9 @@ fn layer_of(m: &Modification) -> Layer {
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
-        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_) | SaddlePower(_) => Layer::Rules,
+        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_) | SaddlePower(_) => {
+            Layer::Rules
+        }
         Mark(_) => Layer::Marks,
     }
 }
