@@ -60,3 +60,4 @@ mod turn;
 mod types;
 mod vehicles;
 mod ways;
+mod wordings;

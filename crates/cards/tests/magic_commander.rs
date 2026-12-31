@@ -95,7 +95,6 @@ impl Pool {
             graveyard,
             library: rest,
             commanders: vec![commander.name.clone()],
-            ..SeatSetup::default()
         }
     }
 
