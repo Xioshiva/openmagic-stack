@@ -185,3 +185,27 @@ fn a_commander_starts_in_the_command_zone() {
         assert!(p.command[0].commander && p.commanders[0].object == Some(p.command[0].id));
     }
 }
+
+/// Rules 604.3, 903.4: colours from an ability that defines them count for the
+/// colour identity. Words such as "in any combination of colours" do not, for
+/// they are no mana symbols.
+#[test]
+#[ignore = "engine: leaves out defined colours and counts combinations"]
+fn colour_identity_comes_from_symbols_and_defined_colours() {
+    let identity = |fields: Json| {
+        let def: CardDef = serde_json::from_value(card("Card", fields)).unwrap();
+        def.color_identity().len()
+    };
+    let all = json!(["W", "U", "B", "R", "G"]);
+    let defines = json!({"static": {"affects": "this", "gives": [{"set_colors": all}]}});
+    let courier = json!({"types": ["artifact", "creature"], "power": 3, "toughness": 3, "abilities": [defines]});
+    assert_eq!(identity(courier), 5);
+    let colors = ["{W}", "{U}", "{B}", "{R}", "{G}"];
+    let pairs: Vec<String> = (0..5)
+        .flat_map(|i| (i..5).map(move |j| format!("{}{}", colors[i], colors[j])))
+        .collect();
+    for mana in [json!(colors), json!(pairs)] {
+        let spell = json!({"types": ["instant"], "spell": {"effects": [{"add_mana": {"mana": mana}}]}});
+        assert_eq!(identity(spell), 0);
+    }
+}
