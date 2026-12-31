@@ -1,0 +1,157 @@
+// Runs one game through the engine's JSON messages (docs/SESSION.md).
+// Nothing here knows about the page, so another interface can reuse it.
+
+/** "priority" or {"pay_mana": {...}} both become [name, details]. */
+export function kindOf(decision) {
+  const k = decision.kind
+  return typeof k === 'string' ? [k, {}] : Object.entries(k)[0]
+}
+
+/** The same for a choice: "pass" or {"cast": 12}. */
+export function choiceOf(option) {
+  const c = option.choice
+  return typeof c === 'string' ? [c, null] : Object.entries(c)[0]
+}
+
+const find = (options, name) => options.find(o => o.choice === name)
+
+/**
+ * The option to take without asking the player, or undefined to ask.
+ * The rules offer a decision at every step; most of them are not interesting.
+ *
+ * settings.stops: "useful" | "possible" | "always"
+ * settings.autoPay: let the engine pay mana costs
+ * skipTurn: number of the turn the player wants to skip the rest of
+ */
+export function autoChoice(state, settings, skipTurn) {
+  const { decision, view, seat } = state
+  const { options } = decision
+  const [kind] = kindOf(decision)
+  const skipping = skipTurn === view.turn
+
+  if (kind === 'pay_mana') return settings.autoPay ? find(options, 'auto_pay') : undefined
+  if (kind === 'declare_attackers' && skipping) return find(options, 'done')
+  if (kind !== 'priority') {
+    return options.length === 1 && options[0].choice === 'done' ? options[0] : undefined
+  }
+
+  const pass = find(options, 'pass')
+  const canAct = options.some(o => !['pass', 'tap_for_mana'].includes(choiceOf(o)[0]))
+  const top = view.stack.at(-1)
+  const theirs = top && top.controller !== seat
+  if (skipping) return theirs && canAct ? undefined : pass
+  if (settings.stops === 'always') return undefined
+  if (!canAct) return pass
+  if (settings.stops === 'possible') return undefined
+
+  if (top) return theirs ? undefined : pass
+  const useful = view.active === seat
+    ? ['precombat_main', 'declare_blockers', 'postcombat_main']
+    : ['declare_attackers', 'declare_blockers', 'end']
+  return useful.includes(view.step) ? undefined : pass
+}
+
+const wait = ms => new Promise(done => setTimeout(done, ms))
+
+export class Table {
+  /**
+   * engine: the module from crates/wasm/build.sh, already initialised.
+   * setup: {format, seed, seats}, as in docs/SESSION.md. We look from seat 0.
+   * settings: see autoChoice, and `delay`, the pause after each visible event.
+   * onChange: called with this table after every change.
+   */
+  constructor(engine, setup, settings, onChange) {
+    this.game = new engine.GameSession(JSON.stringify(setup))
+    this.bots = setup.seats.map(s => Boolean(s.bot))
+    this.settings = settings
+    this.onChange = onChange
+    this.log = []
+    this.seen = 0
+    this.error = null
+    this.skipTurn = null
+    this.running = false
+    this.closed = false
+    this.ask({ type: 'look' })
+  }
+
+  /** True when the player has to decide now. */
+  get myTurnToChoose() {
+    return !this.running && !this.bots[0] && Boolean(this.state.decision)
+  }
+
+  /** Sends a request. Returns whether something worth showing happened. */
+  ask(request) {
+    const answer = JSON.parse(this.game.handle(0, JSON.stringify({ ...request, seen: this.seen })))
+    if (answer.type === 'error') {
+      this.error = answer.message
+      return false
+    }
+    this.error = null
+    this.state = answer
+    this.seen = answer.seen
+    const lines = answer.events.filter(e => e.text).map(e => this.withNames(e.text))
+    this.log.push(...lines)
+    return lines.length > 0
+  }
+
+  withNames(text) {
+    return text.replace(/Player (\d+)/g, (all, n) => this.state.names[n - 1] ?? all).replace(/ #\d+/g, '')
+  }
+
+  choose(option) {
+    if (!this.myTurnToChoose) return
+    if (kindOf(this.state.decision)[0] === 'priority' && option.choice !== 'pass') this.skipTurn = null
+    this.ask({ type: 'choose', revision: this.state.revision, option: option.index })
+    return this.run()
+  }
+
+  takeBack() {
+    if (!this.myTurnToChoose) return
+    this.ask({ type: 'take_back', revision: this.state.revision })
+    return this.run()
+  }
+
+  skipRestOfTurn() {
+    if (!this.myTurnToChoose) return
+    this.skipTurn = this.state.view.turn
+    return this.run()
+  }
+
+  concede() {
+    this.ask({ type: 'concede' })
+    return this.run()
+  }
+
+  close() {
+    this.closed = true
+  }
+
+  /** Goes on until the player has to decide or the game is over. */
+  async run() {
+    if (this.running) return this.onChange(this)
+    this.running = true
+    try {
+      while (!this.closed) {
+        const seat = this.game.waitingFor()
+        if (seat === undefined) break
+        let visible
+        if (this.bots[seat]) {
+          this.game.runBots(1)
+          visible = this.ask({ type: 'look' })
+        } else {
+          const option = autoChoice(this.state, this.settings, this.skipTurn)
+          if (!option) break
+          visible = this.ask({ type: 'choose', revision: this.state.revision, option: option.index })
+          if (this.error) break
+        }
+        if (visible && this.settings.delay) {
+          this.onChange(this)
+          await wait(this.settings.delay)
+        }
+      }
+    } finally {
+      this.running = false
+    }
+    if (!this.closed) this.onChange(this)
+  }
+}

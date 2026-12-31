@@ -20,6 +20,8 @@ cargo run --release -p rules-cli -- selfplay   # let bots play many games, with 
 cargo test
 ```
 
+In the browser, with cards you can click: see the [example interface](web/README.md).
+
 ## Use it in your project
 
 ```rust
