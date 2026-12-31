@@ -292,3 +292,59 @@ fn remembers_who_was_damaged() {
     t.resolve_all();
     assert_eq!(t.pt("Hunter"), (2, 5));
 }
+
+/// Rule 400.7: "for each creature that attacked this turn" counts a creature
+/// once that attacked twice, but one that left and came back is a new one.
+/// "Each opponent you attacked" counts players.
+#[test]
+fn how_many_attacked() {
+    let blink = instant(
+        "Blink",
+        &[a_creature()],
+        json!([{"exile": {"target": 0}}, {"put_onto_battlefield": {"what": "last"}}]),
+    );
+    let again = instant(
+        "Again",
+        &[],
+        json!([{"untap": {"each": {"type": "creature"}}}, {"extra_phases": ["combat", "main"]}]),
+    );
+    let count = |name: &str, what: Json| instant(name, &[], json!([{ "gain_life": {"amount": what} }]));
+    let attacks = json!({"attacks": {"type": "creature"}});
+    let mut t = game(vec![
+        keywords(creature("Runner", 2, 2), &["haste"]),
+        creature("Bear", 2, 2),
+        blink,
+        again,
+        count("Objects", json!({ "objects_of": attacks })),
+        count("Players", json!({ "players_of": attacks })),
+        count("Times", json!({ "happened": attacks })),
+    ])
+    .players(3)
+    .field(A, &["Runner", "Bear"])
+    .hand(
+        A,
+        &["Again", "Again", "Blink", "Objects", "Objects", "Players", "Times"],
+    )
+    .start();
+    let mut life = t.life(A);
+    let mut gains = |t: &mut Table, name: &str| {
+        t.cast_and_resolve(A, name, &[]);
+        let gained = t.life(A) - life;
+        life = t.life(A);
+        gained
+    };
+    t.attack(&["Runner", "Bear"]);
+    t.to(Step::PostcombatMain);
+    t.cast_and_resolve(A, "Again", &[]);
+    t.attack(&["Runner"]);
+    t.to(Step::PostcombatMain);
+    assert_eq!(gains(&mut t, "Objects"), 2);
+    let runner = t.target("Runner");
+    t.cast_and_resolve(A, "Blink", &[runner]);
+    t.cast_and_resolve(A, "Again", &[]);
+    t.attack_what(Target::Player(C), &["Runner"]);
+    t.to(Step::PostcombatMain);
+    assert_eq!(gains(&mut t, "Objects"), 3);
+    assert_eq!(gains(&mut t, "Times"), 4);
+    assert_eq!(gains(&mut t, "Players"), 2);
+}

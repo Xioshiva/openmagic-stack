@@ -38,6 +38,9 @@ Some files mix two or more rules on purpose:
   lost abilities, several instances, planeswalkers and creatures that are gone
 - `bans.rs`: rules for players, emblems, cards held in exile and extra phases
 - `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
+- `prices_more.rs`: changed costs with hybrid mana, X, extra costs, free spells, convoke, morph, foretell, modes and
+  copies, and mana abilities that change the board
+- `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

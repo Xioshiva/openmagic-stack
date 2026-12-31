@@ -208,3 +208,25 @@ fn colour_identity_comes_from_symbols_and_defined_colours() {
         assert_eq!(identity(spell), 0);
     }
 }
+
+/// "Creatures you control get +1/+1 for each time you've cast your commander
+/// from the command zone this game": as soon as it was cast (rule 601.2i).
+#[test]
+#[ignore = "engine: counting how often the commander was cast is not noticed as a change"]
+fn a_bonus_for_each_time_it_was_cast() {
+    let badge = card(
+        "Badge",
+        json!({"types": ["enchantment"], "abilities": [{"static": {
+            "affects": {"all": [{"type": "creature"}, {"controller": "you"}]},
+            "gives": [{"add_pt": [{"tally": {"of": "commander_casts"}}, 0]}]}}]}),
+    );
+    let mut t = game(vec![badge, legend("Boss", 2, 2), creature("Bear", 2, 2)])
+        .commanders(A, &["Boss"])
+        .field(A, &["Badge", "Bear"])
+        .start();
+    assert_eq!(t.pt("Bear"), (2, 2));
+    cast_commander(&mut t, "Boss");
+    assert_eq!(t.pt("Bear"), (3, 2));
+    t.resolve_all();
+    assert_eq!((t.pt("Bear"), t.pt("Boss")), ((3, 2), (3, 2)));
+}

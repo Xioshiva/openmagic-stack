@@ -602,3 +602,35 @@ fn leaving_while_choosing() {
     assert_eq!(t.player_to_act(), B);
     t.go_to_turn(3, Step::Upkeep);
 }
+
+/// "As long as this card is in your graveyard, each creature you control enters
+/// with an additional +1/+1 counter" (rule 113.6b), and then it returns itself.
+#[test]
+#[ignore = "engine: the game panics, for the card in the graveyard is already gone"]
+fn a_card_that_helps_from_the_graveyard_returns() {
+    let ghost = with(
+        creature("Ghost", 5, 5),
+        json!({"abilities": [{"in": {"zone": "graveyard", "ability": {"static": {
+            "affects": {"all": [{"type": "creature"}, {"controller": "you"}]},
+            "gives": [{"add_ability": {"enters_with": {"counters": [["+1/+1", 1]]}}}]}}}}]}),
+    );
+    let rise = instant(
+        "Rise",
+        &[json!({"card_in": {"zone": "graveyard", "filter": {"type": "creature"}}})],
+        json!([{"put_onto_battlefield": {"what": {"target": 0}}}]),
+    );
+    let kill = instant("Kill", &[a_creature()], json!([{"destroy": {"target": 0}}]));
+    let mut t = game(vec![ghost, rise, kill, creature("Bear", 2, 2)])
+        .field(A, &["Ghost"])
+        .hand(A, &["Kill", "Bear", "Rise", "Bear"])
+        .start();
+    let it = t.target("Ghost");
+    t.cast_and_resolve(A, "Kill", &[it]);
+    t.cast_and_resolve(A, "Bear", &[]);
+    assert_eq!(t.pt("Bear"), (3, 3));
+    let grave = &t.game.player(A).graveyard;
+    let it = grave.iter().find(|id| t.game.name(**id) == "Ghost").unwrap();
+    let it = Target::Object(*it);
+    t.cast_and_resolve(A, "Rise", &[it]);
+    assert!(t.lives("Ghost"));
+}
