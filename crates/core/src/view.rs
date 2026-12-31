@@ -146,6 +146,8 @@ pub struct CastOption {
     pub mana: ManaCost,
     /// What else has to be paid.
     pub costs: Costs,
+    /// Both together as text, such as "{2}{R}, pay 3 life".
+    pub price: String,
     pub body: Body,
 }
 
