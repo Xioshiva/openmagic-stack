@@ -59,7 +59,7 @@ fn undying() {
 /// Rules 603.6a, 614.12, 702.93a: it returns with the counter, so other
 /// abilities see a 2/2 enter.
 #[test]
-#[ignore = "engine: the counter comes a moment later"]
+#[ignore = "card: the counter comes a moment later"]
 fn undying_brings_the_counter_along() {
     let mut t = duel((&["Young Wolf", "Cloudfin Raptor"], &["Shock", "Memnite"]), (&[], &[]));
     t.cast_and_resolve(A, "Memnite", &[]);

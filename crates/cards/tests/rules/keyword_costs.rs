@@ -120,7 +120,7 @@ fn buyback() {
 /// Rules 603.7, 702.109a: the spell itself makes sure that the creature goes
 /// back to the hand, so it does so without any abilities.
 #[test]
-#[ignore = "engine: returns by a trigger that can be lost"]
+#[ignore = "card: returns by a trigger that can be lost"]
 fn dash() {
     let mut t = duel((&[], &["Mardu Scout"]), (&[], &["Dress Down"]));
     t.cast_by(A, "Mardu Scout", "dash");
@@ -145,7 +145,7 @@ fn dash() {
 /// Rules 603.7, 702.152a: it is sacrificed without any abilities too, but it
 /// draws no card then.
 #[test]
-#[ignore = "engine: is sacrificed by a trigger that can be lost"]
+#[ignore = "card: is sacrificed by a trigger that can be lost"]
 fn blitz() {
     for hushed in [false, true] {
         let mut t = duel(
@@ -706,7 +706,6 @@ fn hone_counters() {
 
 /// Rule 122.1d: a stun counter is removed instead of untapping.
 #[test]
-#[ignore = "engine: the counter does nothing"]
 fn stun_counters() {
     let mut t = duel((&["Jessica Jones, Private Eye"], &[]), (&[], &[]));
     t.activate(A, "Jessica Jones, Private Eye", &[]);
