@@ -70,6 +70,12 @@ impl<'a> Look<'a> {
         })
     }
 
+    /// Whether this player can't target it, whatever with.
+    pub(crate) fn cant_target(&self, p: PlayerId, id: ObjectId) -> bool {
+        self.rules_of(p)
+            .any(|r| matches!(&r.rule, PlayerRule::CantTarget(f) if self.matches(id, f, r.pov())))
+    }
+
     fn player_hexproof_from(&self, p: PlayerId, source: ObjectId) -> bool {
         self.rules_of(p).any(|r| match &r.rule {
             PlayerRule::HexproofFrom(f) => self.matches(source, f, r.pov()),
@@ -421,6 +427,7 @@ impl Look<'_> {
             },
             PlayerRule::NoLegendRule(x) => PlayerRule::NoLegendRule(f(x)),
             PlayerRule::ExiledInsteadOfGraveyard(x) => PlayerRule::ExiledInsteadOfGraveyard(f(x)),
+            PlayerRule::CantTarget(x) => PlayerRule::CantTarget(f(x)),
             PlayerRule::CantPreventDamage(x) => PlayerRule::CantPreventDamage(f(x)),
             PlayerRule::CantPreventCombatDamage(x) => PlayerRule::CantPreventCombatDamage(f(x)),
             PlayerRule::MayLookAt(x) => PlayerRule::MayLookAt(f(x)),

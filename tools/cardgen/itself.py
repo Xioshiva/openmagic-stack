@@ -25,6 +25,14 @@ def rule(pattern):
     return deco
 
 
+@rule(r"as long as ~ isn't on the battlefield, it's (.+)")
+def i_elsewhere(conv, m, d, c):
+    """It works in all of these zones and nowhere else (rule 113.6b)."""
+    gives = described(m[1], c, conv.quoted)
+    for zone in ("hand", "library", "graveyard", "exile", "stack", "command"):
+        d["abilities"].append({"in": {"zone": zone, "ability": {"static": {"in": [zone], "affects": "this", "gives": gives}}}})
+
+
 def read(conv, t, d):
     """Whether a rule understood the line."""
     why = None

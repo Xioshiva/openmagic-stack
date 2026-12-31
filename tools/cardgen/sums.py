@@ -57,6 +57,10 @@ def arithmetic(t, c):
     if m:
         v = value(m[2], c)
         return {"times": [TIMES[m[1]], v]}
+    m = re.fullmatch(r"the difference between (its|~'s|that creature's) power and toughness", t)
+    if m:
+        s = known({"its": "it"}.get(m[1], m[1][:-2]), c)
+        return apart({"power_of": s}, {"toughness_of": s})
     m = re.fullmatch(r"the difference between (.+)", t)
     if m:
         return tried(m[1], c, " and ", apart)
@@ -144,7 +148,7 @@ def that_many(c):
     return None
 
 
-HANDS = r"(?P<who>target player|target opponent|its controller|that creature's controller|the chosen player|defending player|that opponent|the player)"
+HANDS = r"(?P<who>target player|target opponent|its controller|that creature's controller|the chosen player|enchanted player|defending player|that opponent|the player)"
 
 
 @phrases.NUMBERS.append

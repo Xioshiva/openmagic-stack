@@ -13,7 +13,7 @@ from phrases import all_of, any_of, fail, objects, value
 from tokens import granted, split_list
 from words import COLORS, SUBTYPES, SUPER, TYPES, Unsupported, exact_noun, kind_of
 
-VERBS = r"(?:gets?|has|have|gains?|is|are|becomes?|loses?|can't|doesn't|don't|attacks?|blocks?|must)"
+VERBS = r"(?:gets?|has|have|gains?|is|are|isn't|aren't|becomes?|loses?|can't|doesn't|don't|attacks?|blocks?|must|assigns?|can attack as though)"
 SPLIT = re.compile(r"(?:,? and |, )(?:it |they )?(?=" + VERBS + r" )", re.I)
 NEXT = r"(?=$|,? and |, )"
 BASE = [
@@ -51,6 +51,11 @@ def read(t, c, p, keeps=False):
         verb = verb.lower()
         if verb in ("has", "have", "gain", "gains"):
             out += having(rest, c, p, q)
+        elif verb in ("isn't", "aren't"):
+            kind = re.fullmatch(r"(?:an? )?(\w+?)s?", rest.lower())
+            if not kind or kind[1] not in TYPES:
+                fail("modification", x)
+            out.append({"remove_type": kind[1]})
         elif verb in ("is", "are", "become", "becomes"):
             out += being(rest, c, p, q, keeps and not replaces, replaces)
         elif verb in ("lose", "loses"):
@@ -96,6 +101,8 @@ def having(t, c, p, q):
             fail("modification", t)
         t = more
     words_ = []
+    if t.lower() == "no abilities":
+        return ["lose_all_abilities"]
     for x in split_list(t):
         low = x.lower()
         if low in ("all creature types", "every creature type"):
@@ -211,17 +218,19 @@ def subject(t, c, whole):
 
 
 LASTS = {"until end of turn": None, "this turn": None, "until your next turn": "your_next_turn", "until the end of your next turn": "end_of_your_next_turn"}
-CHAIN = r"(?:(?:gets?|has|have|gains?|is|are|becomes?|loses?) .+)"
+CHAIN = r"(?:(?:gets?|has|have|gains?|is|are|isn't|becomes?|loses?|assigns?) .+)"
 
 
-@fx.rule(r"(?P<who>[^\"]+?) (?P<what>" + CHAIN + r"?)(?: (?P<until>" + "|".join(LASTS) + r"))?")
+@fx.rule(r"(?P<who>[^\"]+?) (?P<what>" + CHAIN[:-1] + r"?))(?: (?P<until>" + "|".join(LASTS) + r"))?")
 def r_chain(m, c, p):
     what, until = m["what"], m["until"]
     plain = re.sub(r'"[^"]*"', "", what)
-    if re.search(r"\b(?:until|this turn|for as long as|cop(?:y|ies) of|chosen|your choice|the same|instead|life|control|counters?|mana)\b", plain, re.I):
+    if re.search(r"\b(?:until|this turn|for as long as|cop(?:y|ies) of|chosen|your choice|the same|instead|life|(?<!you )control|counters?|mana(?! value))\b", plain, re.I):
         fail("modification", m[0])
-    if re.match(r"(?:is|are|has|have) (?!base)", what, re.I) and not until and not re.search(r" (?:becomes?|gains?|loses?) ", what, re.I):
+    stays = "in addition to" in plain and re.match(r"(?:it|they|that \w+|those \w+)$", m["who"], re.I)
+    if re.match(r"(?:is|are|has|have) (?!base)", what, re.I) and not stays and not until and not re.search(r" (?:becomes?|gains?|loses?) ", what, re.I):
         fail("modification", m[0])  # It says how things are, not what happens.
+    c.beyond = c.it
     s = subject(m["who"], c, m[0])
     each = isinstance(s, dict) and bool({"each", "except", "together"} & set(s))
     if not until and (each or s == "this" and not re.match(r"becomes?|loses?", what, re.I) or re.match(r"gets? \S+$", what, re.I)):
@@ -232,7 +241,7 @@ def r_chain(m, c, p):
     try:
         g = read(what, c, p)
     finally:
-        c.it = keep
+        c.it, c.beyond = keep, None
     e = {"what": s, "gives": fx.others(g, s)}
     until = LASTS[until.lower()] if until else "forever"
     return [{"modify": e if until is None else {**e, "until": until}}]
@@ -281,7 +290,7 @@ def line(t, c, p):
 def static(m, c, p):
     who, what = m["who"].lower(), m["what"]
     plain = re.sub(r'"[^"]*"', "", what)
-    if re.search(r"\b(?:until|this turn|as long as|unless|cop(?:y|ies) of|chosen|your choice|instead|life|control|during|if)\b", plain, re.I):
+    if re.search(r"\b(?:until|this turn|as long as|unless|cop(?:y|ies) of|chosen|your choice|instead|life|(?<!you )control|during|if)\b", plain, re.I):
         fail("line", m[0])
     if re.match(r"(?:is|are) (?:attacking|blocking|tapped|untapped|enchanted|equipped|also attacking|exiled)\b", what, re.I):
         fail("line", m[0])
@@ -310,3 +319,12 @@ def group(t, c):
         if not m:
             raise
         return any_of([exact_noun(x + m[3], c=c) for x in (m[1], m[2])])
+
+
+@fx.SENTENCES.append
+def two_times(t, c, p, before):
+    """ "Target creature can't block this turn and becomes a Coward ... until end of turn." """
+    m = re.fullmatch(r"([^\"]+?) (can't [a-z ]+? this turn) and ((?:becomes?|gets?|gains?|loses?) [^\"]+ until end of turn)", t, re.I)
+    if not m:
+        return None
+    return fx.sentence(f"{m[1]} {m[2]}", c, p, []) + fx.sentence("It " + re.sub(r"^(become|get|gain|lose)(?= )", r"\1s", m[3]), c, p, [])

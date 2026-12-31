@@ -41,7 +41,25 @@ def events(word, text):
         for sep, p in zip(parts[1::2], parts[2::2]):
             out += events("at" if " at" in sep else "whenever", p)
         return out
-    return plain(low) if word != "at" else steps(low)
+    if word == "at":
+        return steps(low)
+    try:
+        return plain(low)
+    except Unsupported:
+        if word != "when" and not low.startswith("there are ") or not STATE.match(low):
+            raise
+        return state(low)
+
+
+# Something that is so, and not something that happens (rule 603.8).
+STATE = re.compile(r"(?:you|an opponent|a player) (?:don't control |doesn't control |(?:controls?|ha(?:ve|s)) (?!cast|drawn|gained|lost))|~'s (?:power|toughness) is |there (?:are|is) |no .+ (?:are|is) on the battlefield$"
+                   r"|(?:~|enchanted \w+|equipped \w+) (?:has|isn't|is (?!put|dealt|turned|exiled|returned|sacrificed|destroyed|tapped|untapped|milled|discarded|countered))")
+
+
+def state(low):
+    c = Ctx(None, it="this")
+    cond = condition(low, c)
+    return [({"when": {"state": cond}}, {"it": c.it, "they": c.they})]
 
 
 LIMITS = [
@@ -111,7 +129,19 @@ def step(name, whose="you", **more):
     return event({"step_begins": w}, dict(AT), **more)
 
 
+MORE_STEPS = []
+
+
+def steps_rule(f):
+    MORE_STEPS.append(f)
+    return f
+
+
 def steps(low):
+    for f in MORE_STEPS:
+        got = f(low)
+        if got:
+            return got
     if low in ("end of combat", "the end of combat"):
         return [step("end_combat", "any")]
     if low == "end of combat on your turn":

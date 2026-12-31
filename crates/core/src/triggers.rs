@@ -88,7 +88,21 @@ impl Look<'_> {
                 ..About::default()
             })
         };
+        let much =
+            |n: u32, least: Option<u32>, most: Option<u32>| least.is_none_or(|m| n >= m) && most.is_none_or(|m| n <= m);
         match (t, ev) {
+            (Trigger::Caused { by, of, event }, _) if self.past.is_none() => {
+                let cause = self.g.cause()?;
+                let fits = by.is(cause.controller, you) && (*of == Filter::Any || self.matches(cause.source, of, pov));
+                let about = self.triggers(event, ev, pov, looking_back).filter(|_| fits)?;
+                Some(match by {
+                    Who::Any => about,
+                    _ => About {
+                        player: Some(cause.controller),
+                        ..about
+                    },
+                })
+            }
             (Trigger::AnyOf(l), _) => l.iter().find_map(|t| self.triggers(t, ev, pov, looking_back)),
             (
                 Trigger::Enters(f),
@@ -111,16 +125,6 @@ impl Look<'_> {
             (
                 Trigger::Moves { what, from, to },
                 Event::Moved {
-                    new, from: a, to: b, ..
-                },
-            ) if to.0 == [Zone::Battlefield] => {
-                // Entering looks at the result (rule 603.6a).
-                let fits = !looking_back && *b == Zone::Battlefield && from.is_none_or(|z| z == *a);
-                object((*new).filter(|_| fits)?, what)
-            }
-            (
-                Trigger::Moves { what, from, to },
-                Event::Moved {
                     old,
                     new,
                     from: a,
@@ -128,20 +132,22 @@ impl Look<'_> {
                     part,
                     ..
                 },
-            ) if looking_back && from.is_none_or(|z| z == *a) && to.allow(*b) => {
+            ) if looking_back != (*b == Zone::Battlefield) && from.allow(*a) && to.allow(*b) => {
                 // One permanent leaves, but each of its cards is put there.
-                if *part && (*from == Some(Zone::Battlefield) || !matches!(b, Zone::Graveyard | Zone::Exile)) {
+                if *part && (from.0 == [Zone::Battlefield] || !matches!(b, Zone::Graveyard | Zone::Exile)) {
                     return None;
                 }
                 // What leaves the battlefield is judged as it was there, but
                 // what is put somewhere "from anywhere" as the card it is now
                 // (rule 603.6c).
                 let id = match b {
-                    Zone::Graveyard | Zone::Exile if *from != Some(Zone::Battlefield) => new.unwrap_or(*old),
+                    Zone::Battlefield => (*new)?, // Rule 603.6a.
+                    Zone::Graveyard | Zone::Exile if from.0 != [Zone::Battlefield] => new.unwrap_or(*old),
+                    Zone::Hand if to.0 == [Zone::Hand] && from.0 != [Zone::Battlefield] => new.unwrap_or(*old),
                     _ => *old,
                 };
                 let follow = |a| About {
-                    follow: true,
+                    follow: *b != Zone::Battlefield,
                     amount: 1,
                     ..a
                 };
@@ -309,6 +315,42 @@ impl Look<'_> {
                     ..a
                 })
             }
+            (Trigger::Countered(f), Event::Countered { item }) if self.is_like(self.on_stack(*item)?, f, pov) => {
+                about(Some(*item), self.controller(*item), 0)
+            }
+            (Trigger::Destroyed(f), Event::Destroyed { object: o }) => {
+                object(*o, f).map(|a| About { follow: true, ..a })
+            }
+            (Trigger::Mills { who, what }, Event::Milled { player, card })
+                if who.is(*player, you) && self.matches(*card, what, pov) =>
+            {
+                about(Some(*card), Some(*player), 1)
+            }
+            (Trigger::BecomesAttached { what, to }, Event::Attached { object: o, to: host }) => {
+                object(*host, to).filter(|_| self.matches(*o, what, pov))
+            }
+            (Trigger::BecomesUnattached { what, from }, Event::Unattached { object: o, from: host }) => {
+                let fits = self.matches(*o, what, pov) && (*from == Filter::Any || self.matches(*host, from, pov));
+                fits.then(|| about(Some(*host), None, 0)).flatten()
+            }
+            (Trigger::Shuffles(w), Event::Shuffled { player })
+            | (Trigger::LosesGame(w), Event::PlayerLost { player, .. })
+                if w.is(*player, you) =>
+            {
+                about(None, Some(*player), 0)
+            }
+            (
+                Trigger::DrawsCard {
+                    who,
+                    first_of_draw_step,
+                },
+                Event::Drew { player, card },
+            ) if self.past.is_none()
+                && who.is(*player, you)
+                && self.g.drew_first_of_draw_step(*player) == *first_of_draw_step =>
+            {
+                about(Some(*card), Some(*player), 1)
+            }
             (
                 Trigger::Blocks(f),
                 Event::Blocked {
@@ -333,11 +375,19 @@ impl Look<'_> {
                     what,
                     at_least,
                     this,
+                    exactly,
+                    total_power,
                 },
                 Event::AttackersDeclared { player, attackers },
             ) if who.is(*player, you) && (!this || pov.source.is_some_and(|s| attackers.contains(&s))) => {
-                let n = attackers.iter().filter(|a| self.matches(**a, what, pov)).count() as u32;
-                (n > 0 && n >= *at_least).then(|| About {
+                let fits: Vec<_> = attackers.iter().filter(|a| self.matches(**a, what, pov)).collect();
+                let n = fits.len() as u32;
+                let power = || {
+                    let each = fits.iter().filter_map(|a| self.chars(**a));
+                    each.map(|c| c.pow()).sum::<i32>()
+                };
+                let enough = n >= *at_least && !(*exactly && n > *at_least);
+                (n > 0 && enough && total_power.is_none_or(|p| power() >= p)).then(|| About {
                     player: Some(*player),
                     amount: n,
                     ..About::default()
@@ -456,6 +506,8 @@ impl Look<'_> {
                     to,
                     combat_only,
                     noncombat_only,
+                    at_least,
+                    at_most,
                 },
                 Event::Damage {
                     source: s,
@@ -466,7 +518,11 @@ impl Look<'_> {
                 },
             ) => {
                 let right_kind = if *combat { !noncombat_only } else { !combat_only };
-                if right_kind && self.hits(*to, *hit, you) && self.matches(*s, source, pov) {
+                if right_kind
+                    && much(*amount, *at_least, *at_most)
+                    && self.hits(*to, *hit, you)
+                    && self.matches(*s, source, pov)
+                {
                     // "That" is the damaged object if there is one.
                     let that = hit.object().or(Some(*s));
                     return about(that, hit.player(), *amount);
@@ -481,6 +537,27 @@ impl Look<'_> {
                     ..
                 },
             ) => object(*o, f).map(|a| About { amount: *amount, ..a }),
+            (
+                Trigger::IsDealt {
+                    what,
+                    by,
+                    combat_only,
+                    noncombat_only,
+                    at_least,
+                },
+                Event::Damage {
+                    source,
+                    to: Target::Object(o),
+                    amount,
+                    combat,
+                    ..
+                },
+            ) if (if *combat { !noncombat_only } else { !combat_only })
+                && much(*amount, *at_least, None)
+                && (*by == Filter::Any || self.matches(*source, by, pov)) =>
+            {
+                object(*o, what).map(|a| About { amount: *amount, ..a })
+            }
             (
                 Trigger::IsDealtExcess { what, noncombat_only },
                 Event::Damage {
@@ -583,10 +660,19 @@ impl Look<'_> {
             }
             (Trigger::DiscardsOne { who, what }, Event::Discarded { player, card })
             | (Trigger::Cycles { who, what }, Event::Cycled { player, card })
-            | (Trigger::PlaysLand { who, what }, Event::LandPlayed { player, land: card })
                 if who.is(*player, you) && self.matches(*card, what, pov) =>
             {
                 about(Some(*card), Some(*player), 1)
+            }
+            (
+                Trigger::PlaysLand { who, what, from },
+                Event::LandPlayed {
+                    player,
+                    land,
+                    from: zone,
+                },
+            ) if from.allow(*zone) && who.is(*player, you) && self.matches(*land, what, pov) => {
+                about(Some(*land), Some(*player), 1)
             }
             (Trigger::BecomesTarget { what, by, of, player }, Event::BecameTarget { target, item, by: p }) => {
                 let fits = match target {
@@ -682,6 +768,9 @@ impl Game {
                     _ if t.players_too => about.that.map(Target::Object),
                     Trigger::DealsDamage { .. }
                     | Trigger::AttacksPlayer { .. }
+                    | Trigger::DiscardsOne { .. }
+                    | Trigger::Sacrifices { .. }
+                    | Trigger::Mills { .. }
                     | Trigger::PlayerGetsCounters { .. } => about.player.map(Target::Player),
                     Trigger::GetsCounters { .. } => about.that.map(Target::Object),
                     _ => None,
@@ -705,7 +794,11 @@ impl Game {
                     follow: about.follow,
                     ability: Some(a.clone()),
                     giver: chars.giver(index),
-                    x: o.map_or(0, |o| o.cast.x),
+                    x: match t.when {
+                        // The X of "monstrosity X" (rule 701.37c).
+                        Trigger::Becomes { what: Filter::This, .. } => self.cause().map_or(0, |c| c.x),
+                        _ => o.map_or(0, |o| o.cast.x),
+                    },
                     cast: o.map(|o| o.cast.clone()).unwrap_or_default(),
                     paid: o.map(|o| o.cast.with.clone()).unwrap_or_default(),
                     ..EffectCtx::new(id, you)

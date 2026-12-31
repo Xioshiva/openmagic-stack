@@ -94,6 +94,11 @@ impl Game {
         self.step == Step::Draw && self.active == p && self.player(p).draws.step == 0
     }
 
+    /// Whether the card that this player has just drawn was that one.
+    pub(crate) fn drew_first_of_draw_step(&self, p: PlayerId) -> bool {
+        self.step == Step::Draw && self.active == p && self.player(p).draws.step == 1
+    }
+
     /// What can happen instead of the next draw.
     fn instead_of_draw(&self, d: &Drawing) -> Vec<Ruled> {
         let p = d.player;

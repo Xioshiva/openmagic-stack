@@ -41,7 +41,7 @@ it, so 35,000 cards load in about a tenth of a second.
 | `cast_if` | A condition: "Cast this spell only during combat". It counts for every way to cast it |
 | `as_cast` | Conditions that the spell remembers from the moment it was cast. See [Other times](#other-times) |
 | `layout`, `faces` | See [Cards with several faces](#cards-with-several-faces) |
-| `enchant` | For Auras: a filter |
+| `enchant`, `enchant_player` | For Auras: a filter, or `"any"` or `"opponent"` for Auras that enchant players. See [Auras on players](#auras-on-players) |
 | `abilities` | See below |
 | `token` | `true` for tokens; effects name them in `create_token` |
 | `melds`, `mana_value` | See [Cards that meld](#cards-that-meld) |
@@ -81,7 +81,9 @@ Others can ask for a keyword by its name, whatever stands behind it: `{"has_keyw
 
 - `choose` is how many modes to pick, and any value: `{"if": {"is": "kicked", "then": 2, "else": 1}}`.
   `at_least` is the fewest, so "one or both" is `"choose": 2, "at_least": 1`. `"repeat": true` allows
-  the same mode again. A mode can have a `cost` of its own.
+  the same mode again. A mode can have a `cost` of its own, and `"escalate": COST` is paid for each mode after the first.
+  "Up to five {P} worth of modes" is `"choose": 5` with `"worth": 2` in the modes that take more than one.
+- "Choose one that hasn't been chosen" is `"unchosen": "ever"`, or `"this_turn"`, next to `modes`.
 - A body can have both: `targets` and `effects` outside the modes come first.
 
 A target is `{"what": KIND, "min": 1, "max": 1, "another": false}`, where `min` and `max` are
@@ -375,13 +377,18 @@ Targets are chosen before a cost is paid, so the engine only offers those for wh
 | `what` | Asked for later with |
 |---|---|
 | `"color"`, `{"colors": ["W", "U"]}` | `{"chosen": "color"}` |
-| `"creature_type"`, `{"creature_types": ["Elf", "Orc"]}` | `{"chosen": "creature_type"}` |
-| `"basic_land_type"` | `{"chosen": "land_type"}` |
+| `"creature_type"`, `{"creature_types": ["Elf", "Orc"]}`, `{"creature_type_but": ["Wall"]}` | `{"chosen": "creature_type"}` |
+| `"basic_land_type"`, `"land_type"` | `{"chosen": "land_type"}` |
 | `{"card_type": ["artifact", "land"]}` | `{"chosen": "card_type"}` |
 | `{"name": FILTER}`: a card with such types | `{"chosen": "name"}` |
 | `{"player": SELECTOR}` | `{"chosen": "player"}` (controlled by that player), the selector `"chosen_player"` |
 | `{"number": [VALUE, VALUE]}` | `{"chosen": "number"}` (mana value), the value `"chosen_number"` |
 | `{"word": ["Dawn", "Dusk"]}` | the condition `{"chose": "Dawn"}` |
+| `{"word": ["odd", "even"]}` | the filter `{"odd_as_chosen": "mana_value"}` |
+
+`"or_more": true` lets the player choose `count` of them or more: "the color or colors of your choice". "For each player,
+choose friend or foe" is `{"choose": {"what": {"player": "each_player"}, "count": 0, "or_more": true}}`: those are the
+friends, and `{"players_who": ["each_player", {"are_among": ["whom", "chosen_player"]}]}` asks for them.
 
 `{"chosen": ...}` is a filter. As a modification it is `{"chosen": "add_color"}`, `set_color`, `add_creature_type`,
 `set_creature_type`, `add_land_type` or `set_land_type`. The rest of the spell or ability knows the choice, and if it
@@ -519,6 +526,7 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `{"skip_step": "untap"}` | `"begin_combat"` stands for the whole combat phase |
 | `{"keeps_mana": ["G"]}` | Unspent mana of these types stays |
 | `{"change_cost": {...}}` | See [What costs more or less](#what-costs-more-or-less) |
+| `{"sees_top_card": {"everyone": false}}`, `{"cant_target": FILTER}` | They may look at the top card of their library at any time, or everyone may; what they can't target |
 | `{"may_play": {...}}` | Cards from unusual places, or for another cost, see below |
 | `{"exiled_instead_of_graveyard": FILTER}` | "If a card would be put into your graveyard from anywhere, exile it instead": what matches, such as `{"not": "token"}` |
 | `{"no_legend_rule": FILTER}`, `{"cant_prevent_damage": FILTER}`, `{"cant_prevent_combat_damage": FILTER}` | The others are about damage from matching sources, whoever it is dealt to |
@@ -660,6 +668,27 @@ card that they can't see, whatever `may_play` says. `turn_face_up` works for car
 `{"hideaway": 4}` is a keyword. The ability that plays the card later says so itself:
 `{"cast": {"what": {"cards_in": {"zone": "exile", "who": "each_player", "filter": "exiled_with_this"}}, "play": true}}`.
 
+## Auras on players
+
+`"enchant_player": "any"` stands where other Auras have `enchant`. `"enchanted_player"` is the selector for that player:
+"creatures enchanted player controls" are `{"controlled_by": "enchanted_player"}`, and "whenever enchanted player casts a
+spell" is `{"casts_spell": {"who": "any"}}` with `"while": {"are_among": ["that_player", "enchanted_player"]}`.
+`{"attach": {"what": "this", "to": SELECTOR}}` and `attached_to` in `put_onto_battlefield` take players too.
+
+## Levels
+
+A Class, a creature with level up, a Spacecraft and a Case have no part of their own. Their abilities ask for a mark or for
+counters, as in `{"static": {"affects": "this", "gives": [...], "if": {"matches": ["this", {"marked": "level 2"}]}}}`:
+
+- Class: an activated ability gives the mark `level 2` for ever, and only one with `level 2` can get `level 3`. "When this
+  becomes level 3" is `{"becomes": {"what": "this", "word": "level 3"}}`
+- Level up: the keyword `{"level_up": COST}`, and level counters
+- Spacecraft and Planets: the keyword `"station"`, and charge counters
+- Case: at the end step it gets the mark `solved`, if its condition is true
+- "∞" abilities: the mark `harnessed`, from the keyword action `harness`
+
+`{"unmark": {"what": SELECTOR, "word": "suspected"}}` takes a mark away, with everything that came with it.
+
 ## Sagas
 
 A Saga has the subtype and one trigger for each chapter: `{"triggered": {"when": {"chapter": [1, 2]}, "do": BODY}}`.
@@ -699,6 +728,21 @@ adds players. `"that"` is the spell or ability, `"that_player"` who controls it,
 
 `{"moves": {"what": "this", "to": "graveyard"}}` with `"from": "graveyard"` in the ability is "when this is put into a
 graveyard from anywhere": it works there, wherever the card came from.
+
+What a spell or ability does, and not a cost, is `{"caused": {"by": "opponent", "of": FILTER, "event": TRIGGER}}`: "when a
+spell or ability an opponent controls causes you to discard this". `{"countered": FILTER}`, `{"destroyed": FILTER}`,
+`{"mills": {"who": "any", "what": FILTER}}`, `{"shuffles": "opponent"}` and `{"loses_game": "any"}` go well with it.
+
+- `{"state": CONDITION}`: "when you control no Islands" (rule 603.8). It triggers as soon as that is true, and again only
+  after it has left the stack
+- `{"becomes_attached": {"what": FILTER, "to": FILTER}}` and `{"becomes_unattached": {"what": "this"}}`: `"that"` is the
+  permanent on the other side
+- `{"is_dealt": {"what": "this", "by": FILTER, "combat_only": true, "at_least": 3}}`, and `at_least` and `at_most` in
+  `deals_damage`: so much at once
+- `{"draws_card": {"who": "opponent", "first_of_draw_step": false}}`: "except the first one they draw in each of their draw steps"
+- `{"attack_with": {"at_least": 2, "exactly": true}}`, and `"total_power": 12`
+- `{"attacks_a": {"what": "this", "permanent": {"type": "planeswalker"}}}`: "attacks a planeswalker"
+- `{"plays_land": {"from": "exile"}}`; `from` in `moves` can be a list of zones
 
 More fields of a triggered ability:
 
@@ -793,6 +837,7 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `{"may_be_cast": "foretell"}` (a foretold card), `"commander"`, `"blocked"`, `"unblocked"`, `{"blocks": SELECTOR}`,
   `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ..., and with `"another": true` it is one of them itself),
   for spells and abilities on the stack `"single_target"`, `{"targets": KIND}` (at least one), `{"targets_only": KIND}` (nothing else), `"activated_ability"` and `"triggered_ability"`,
+  `"more_toughness_than_power"`, `"more_than_base_power"`, `{"base_power": 1}`, `{"base_toughness": 1}`, `{"odd": "mana_value"}` (or `power`, `toughness`; `not` is even),
   `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"in_zone": "graveyard"}`, `{"owner": "you"}`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`, `{"attached_to": SELECTOR}`,
   `"outside_identity"` (a colour that is not in the colour identity of your commanders), combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
@@ -800,8 +845,9 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`, `{"targets_of": SELECTOR}` (what a spell targets),
   `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`, `{"top_cards": {"count": 2}}`.
   On the battlefield, `cards_in` are the permanents that `who` controls. `{"except": [SELECTOR, SELECTOR]}` takes some
-  away, `"attacked_players"` are those that were attacked this combat, and `{"defending": SELECTOR}` those that these attack.
-- **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"times": [2, "x"]}`,
+  away, `"attacked_players"` are those that were attacked this combat, and `{"defending": SELECTOR}` those that these attack. `{"attacked_by": SELECTOR}` is
+  what they attack: "the player or planeswalker it's attacking".
+- **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"base_power_of": SELECTOR}`, `{"times": [2, "x"]}`,
   `{"greatest": {"of": SELECTOR, "what": "power"}}`, `{"kinds": {"of": SELECTOR, "what": "card_type"}}` (how many different
   ones: `color`, `name`, `basic_land_type`, `permanent_type`, `controller`, `power`, `mana_value`, or kinds of `counter`s),
   `{"alike": {"of": SELECTOR, "what": "name"}}` (the most that have one in common: "three with the same name"),
@@ -814,6 +860,7 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   turned over, attached and so on. For counters taken away use the value `"counters_removed"`.
 - **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`,
   `{"cast_from": "graveyard"}`, `{"turn_of": SELECTOR}`, `{"during": ["upkeep"]}`,
+  `{"are_among": [SELECTOR, SELECTOR]}` (each of the first ones is one of the others: "that player is the chosen player"),
   `{"any_player": ["each_opponent", CONDITION]}` (true for one of them, who is `"that_player"` in it), combined with `all`, `any_of` and `not`.
 - **Modifications**: `{"add_pt": [1, 1]}`, `{"set_pt": [0, 1]}`, `{"add_keyword": "flying"}`,
   `"lose_all_abilities"`, `{"remove_keyword": "flying"}`, `{"lose_named": "ward"}` (whatever its cost), `{"cant_have": "flying"}` (nothing
@@ -834,9 +881,14 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `cant_attack` (`{"near": SELECTOR}` means their planeswalkers too), `{"attacks_only_if": CONDITION}` (the attacked player
   is `"that_player"` in it), `{"attacks_only_with": {}}` ("can't attack alone"), `"attacks_only_alone"`, `{"must_block": SELECTOR}`,
   `cant_block`, `blocks_only_if`, `blocks_only_with`, `{"must_be_blocked": FILTER}` (by one such creature), `{"lures": FILTER}` (by all of them),
-  `min_blockers` and `max_blockers`. `{"crew_power": 2}` and `{"saddle_power": 2}` count when it crews or saddles
+  `min_blockers` and `max_blockers`. `{"crew_power": 2}` and `{"saddle_power": 2}` count when it crews or saddles,
+  and the rules `crews_by_toughness` and `saddles_by_toughness` use its toughness. `damage_by_toughness` and
+  `no_combat_damage` are rules for the damage it deals
+- **What can't target it**: `{"cant_be_target_of": {"only": "spells", "from": {"color": "U"}, "by": "opponent"}}`, where every
+  part can be left out. For players it is the rule `{"cant_target": FILTER}`: what they can't target
 - **Abilities that define** power, toughness, colour or creature types work in every zone. They affect `"this"`, have no
-  condition and give only `{"define_pt": [VALUE, VALUE]}`, `{"set_colors": [...]}` or `"every_creature_type"`.
+  condition and give only `{"define_pt": [VALUE, VALUE]}`, `{"set_colors": [...]}`, `{"add_subtype": "Elf"}` or
+  `"every_creature_type"`.
   `{"define_pt": [VALUE, null]}` keeps the printed toughness; print 0 for a `*`.
 - **Marks** are words for things like "saddled", "monstrous" and "suspected": the modification
   `{"mark": "monstrous"}` gives one, usually with `"until": "forever"`, and the filter `{"marked": "monstrous"}` asks for it.
@@ -866,7 +918,8 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   objects choose which one is next, as for explore and connive.
 - **Digging**: `{"dig_until": {"until": FILTER, "exile": true}}` turns cards over until enough match. Then `"last"` is
   what was found, `"dug"` are all the cards and `"rest"` the others. `{"put_on_library": {"what": "dug",
-  "bottom": true, "random": true}}` puts them back, without `random` in the order that their owner likes, and
+  "bottom": true, "random": true}}` puts them back, without `random` in the order that their owner likes, or with
+  `"ordered": true` in the order that you like. `"under": 2` is "third from the top", for any value, and
   `{"put_into_graveyard": SELECTOR}` puts cards into the graveyard.
 - **Entering attached**: `{"put_onto_battlefield": {"what": SELECTOR, "attached_to": SELECTOR}}`. An Aura that can't
   enchant that stays where it is. For tokens it is `{"create_token": {"token": "Monster Role", "attached": SELECTOR}}`: an Aura is
@@ -886,6 +939,8 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `"rest"` then;
   `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `cost`
   (instead of the mana cost), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands), `any_mana` (`"color"` or `"type"`).
+- **Steps once more**: `{"extra_steps": {"step": "upkeep", "count": 2}}` after the current step, or with
+  `"after_phase": true` after the phase. `extra_phases` does it for phases.
 - **Copies on the stack**: see [Copies](#copies). `counter` works for abilities too, and `last` is the permanent
   whose ability it was.
 - **"When you do"**: `{"when_you_do": BODY}` puts an ability with its own targets on the stack afterwards.

@@ -220,7 +220,9 @@ def choices(t, c, may, **more):
     if not c.pool:
         fail("choice", t)
     t = t.lower().strip()
-    if c.pool["rest"]:
+    if "dug" in c.pool and re.search(r"revealed this way|the revealed cards", t):
+        source = "dug"
+    elif c.pool["rest"]:
         # After digging, the cards that were found are to be had as well.
         source = "dug" if c.pool.get("dug") and not c.pool.get("sure") else "rest"
     elif live(c):
@@ -308,7 +310,7 @@ VERB = re.compile(r"(puts?|reveals?|exiles?|chooses?|shuffles?) (.+)")
 JOINT = re.compile(r", then |,? and then |, and |, | and ")
 
 
-def part(t, c, may, verb="put", first=True, who=None):
+def part(t, c, may, verb="put", first=True, who=None, rest_too=False):
     """ "put one of them into your hand", "reveal a land card", "the rest into your graveyard" """
     m = VERB.fullmatch(t)
     if m:
@@ -352,6 +354,8 @@ def part(t, c, may, verb="put", first=True, who=None):
             fail("choice", t)
         if what.startswith("the chosen") and c.last != "chosen" or "revealed" in what and what != "the revealed card" and not live(c) and not c.pool.get("dug"):
             fail("unclear", t)
+        if c.pool and c.pool.get("dug") and c.pool["dug"] != 1 and rest_too and re.search("^those cards|^them", what):
+            return moved(d or fail("choice", t), c, "last")  # "Put those cards into your hand and the rest ..."
         if c.pool and c.pool.get("dug") and re.search("revealed|^the cards|^all of|^those cards|^them", what):
             # "Until they reveal four land cards, then puts those cards into their graveyard" is about all of them.
             if c.pool["dug"] == 1 or "revealed" in what or d and d["zone"] == "graveyard":
@@ -410,7 +414,7 @@ def moves(t, c, may=False, first=True, who=None):
         if may and not (REST.match(re.sub(r"^(put|exile) ", "", b))):
             continue
         try:
-            return part(a, c, may, first=first, who=who) + moves(b, c, False, False, who)
+            return part(a, c, may, first=first, who=who, rest_too=bool(re.match(r"(?:put |exile )?the rest\b", b))) + moves(b, c, False, False, who)
         except Unsupported as e:
             why = e if REST.match(b) else why
             c.load(saved)

@@ -223,6 +223,16 @@ def p_permission(m, c):
     return who, [{"may_play": tidy(e)}], cond
 
 
+@clause(r"you may look at the top card of your library any time")
+def p_look(m, c):
+    return "you", [{"sees_top_card": {}}], None
+
+
+@rule(r"(?P<until>until end of turn|this turn), (?P<what>you may look at the top card of your library any time,? and you may (?:play|cast) .+)")
+def r_look_and_play(m, c, p):
+    return rules_for(read(m["what"], c), until="end_of_turn")
+
+
 @rule(r"(?P<what>you may (?:play|cast) .+?) (?P<until>until end of turn|this turn)|(?P<first>until end of turn|this turn), (?P<then>you may (?:play|cast) .+)")
 def r_for_a_while(m, c, p):
     found = permission(m["what"] or m["then"], c)

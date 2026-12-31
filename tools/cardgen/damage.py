@@ -122,9 +122,13 @@ def one_target(t, c):
     if t in PLAYERS:
         s = PLAYERS[t]
         return ("all", "all", "damaged") if s == "all" else (s, None, None)
-    if t in ("that player", "defending player", "the chosen player", "target player", "target opponent"):
+    if t in ("that player", "defending player", "the chosen player", "enchanted player", "target player", "target opponent"):
         from phrases import player
         return player(t, c), None, None
+    if t in ("that permanent or player", "that player or permanent"):
+        # "Choose any target. ... ~ deals that much damage to that permanent or player."
+        i = [i for i, x in enumerate(c.targets) if x["what"] == "any_target"]
+        return {"target": i[0]} if len(i) == 1 else fail("damage", t), None, None
     if t in HOST:
         return None, "host", "host"
     if t == "~":
@@ -150,7 +154,7 @@ def target(t, c):
     players = [x for x in players if x is not None]
     permanents = [x for x in permanents if x is not None]
     it = its[0] if len(its) == 1 else None
-    if not permanents and len(players) == 1 and players[0] in KINDS:
+    if not permanents and len(players) == 1 and isinstance(players[0], str) and players[0] in KINDS:
         return KINDS[players[0]], it
     if not players and permanents == [{"type": "creature"}]:
         return "creature", it

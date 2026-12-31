@@ -35,10 +35,18 @@ pub struct Boost {
 impl Fighter {
     pub fn new(e: &Eval, c: &CardView, boost: Option<&Boost>) -> Self {
         let has = |k: Keyword| c.now.has(&k) || boost.is_some_and(|b| b.keywords.contains(&k));
+        let more = |f: fn(&Boost) -> i32| boost.map_or(0, f);
+        let damage = if c.now.restricted(Restriction::NoCombatDamage) {
+            0
+        } else if c.now.restricted(Restriction::DamageByToughness) {
+            c.now.tough() + more(|b| b.toughness)
+        } else {
+            c.now.pow() + more(|b| b.power)
+        };
         Fighter {
             id: c.id,
-            power: (c.now.pow() + boost.map_or(0, |b| b.power)).max(0),
-            left: c.now.tough() + boost.map_or(0, |b| b.toughness) - c.damage as i32,
+            power: damage.max(0),
+            left: c.now.tough() + more(|b| b.toughness) - c.damage as i32,
             double: has(Keyword::DoubleStrike),
             first: has(Keyword::FirstStrike) || has(Keyword::DoubleStrike),
             deathtouch: has(Keyword::Deathtouch),

@@ -63,6 +63,7 @@ impl Game {
             *library = rest;
             self.shuffle(p);
             self.players[p.0 as usize].library.append(&mut mine);
+            self.dirty = true;
         }
     }
 }

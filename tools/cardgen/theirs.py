@@ -33,9 +33,16 @@ def own(c, who):
         c.they = was
 
 
+PEOPLE_RULES = []
+
+
 def people(t, c):
     """The players that these words are about, or None."""
     t = t.strip().lower()
+    for f in PEOPLE_RULES:
+        s = f(t, c)
+        if s:
+            return s
     if t in PEOPLE:
         return PEOPLE[t]
     m = WHO.fullmatch(t)

@@ -63,9 +63,27 @@ def s_exile_and(m, c, p):
 
 # ---- Cards from elsewhere, and other times ----
 
-@rule(r"you may look at the top card of your library any time")
+LOOK = r"you may look at the top card of your library any time"
+
+
+@rule(LOOK)
 def s_look(m, c, p):
     return [{"see_top_card": {}}]
+
+
+@rule(LOOK + r",? and (you may (?:play|cast) .+ from the top of your library)")
+def s_look_and_play(m, c, p):
+    return [{"see_top_card": {}}] + (read(m[1], c, p) or fail("line", m[0]))
+
+
+def as_rule(a):
+    """The same as a rule for the player, which can have a condition or a time."""
+    name, e = next(iter(a.items()))
+    if name == "see_top_card":
+        return {"rules_for": {"rules": [{"sees_top_card": e}]}}
+    if name == "play_from":
+        return {"rules_for": {"rules": [{"may_play": {"from": e["zone"], **({"what": e["what"]} if e["what"] != "any" else {})}}]}}
+    return a
 
 
 @rule(r"play with the top card of your library revealed")

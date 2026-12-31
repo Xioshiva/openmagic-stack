@@ -714,7 +714,7 @@ impl Game {
     }
 
     fn power(&self, id: ObjectId) -> u32 {
-        self.cache[&id].pow().max(0) as u32
+        self.cache[&id].combat_damage().max(0) as u32
     }
 
     fn hit(&self, source: ObjectId, target: Target, amount: u32) -> DamageSpec {

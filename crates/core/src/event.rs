@@ -57,6 +57,12 @@ pub enum Event {
     LandPlayed {
         player: PlayerId,
         land: ObjectId,
+        from: Zone,
+    },
+    /// The card was put from the library into the graveyard by milling.
+    Milled {
+        player: PlayerId,
+        card: ObjectId,
     },
     Sacrificed {
         player: PlayerId,
@@ -292,6 +298,10 @@ pub enum Event {
     Attached {
         object: ObjectId,
         to: ObjectId,
+    },
+    Unattached {
+        object: ObjectId,
+        from: ObjectId,
     },
     /// After all of them were chosen, once for each combat.
     AttackersDeclared {

@@ -9,8 +9,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Casting and activating with modes, X, targets, additional, optional and alternative costs of any kind (601, 602, 118),
   taking back an unfinished action (734.1)
 - Paying while something resolves (118.12, 608.2f)
-- Transforming and modal double-faced cards (712), split cards with fuse and aftermath (709), Adventures (715),
-  Omens (720), prototypes (718), flip cards (710) and Rooms with their doors (709.5)
+- Transforming and modal double-faced cards (712), split cards with fuse and aftermath (709), Adventures (716),
+  Omens (721), prototypes (719), flip cards (710) and Rooms with their doors (709.5)
 - Mana abilities (605) with other costs and effects
 - Costs of spells and abilities that change (118.7, 601.2f): by generic or coloured mana, for targets, for equip or other
   named abilities, for how something is cast, up to a least amount, or for the next spell only
@@ -45,7 +45,12 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
 - Choosing a colour, a type, a name, a player, a number or a word, for a spell or as a permanent enters (607.2d, 608.2d,
   614.12). Permanents that enter together all choose first. Copies choose for themselves (707.6)
-- Auras put onto the battlefield without casting them (303.4f, 303.4g)
+- Auras put onto the battlefield without casting them (303.4f, 303.4g), and Auras on players (303.4, 702.5)
+- Classes (717), leveler cards (711), Spacecraft and Planets with station (722, 702.184), Cases (720), and abilities that
+  only work once something is harnessed (701.64)
+- Modes that were not chosen before, that cost more each time (702.120), or that are worth more than one (700.2i)
+- Abilities that trigger while something is true (603.8), and on what a spell or ability causes, not a cost
+- Combat damage by toughness (510.1a), base power and toughness (208.4b)
 - Effects that last "for as long as" something is true (611.2b)
 - Mana of the colours that other lands could produce (106.7) or of the commander's colour identity
 - Coins (705) and dice (706) with tables of results, changes to a roll and extra dice. Calling heads or tails is left out,
@@ -57,7 +62,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Emblems (114), and abilities that work in other zones than the battlefield (113.6)
 - The monarch (726), the initiative (727), venturing into dungeons (309, 701.49), the Ring (701.54), rad counters (729),
   the city's blessing (702.131), day and night (702.145, 732) and speed (702.179)
-- Extra phases (500.8), skipped steps, phases and turns (614.10), setting and exchanging life totals (119.5, 701.12)
+- Extra phases and steps (500.8, 500.9), skipped steps, phases and turns (614.10), setting and exchanging life totals (119.5, 701.12)
 - Keyword actions as data (701): amass, airbend, blight, bolster, clash, connive, discover, earthbend, endure, exert,
   explore, learn, populate, recruit and [others](KEYWORDS.md)
 - Cards from outside the game (108.5, 400.11): a sideboard for each player
@@ -73,7 +78,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Drawing one card at a time, what happens instead (121.6, 614.11), dredge (702.52), and what can be done with a card as
   it is drawn, such as miracle (702.94)
 - Vehicles and mounts: crew and saddle with any number of creatures (702.122, 702.171)
-- Sagas (714), also when several chapters come at once
+- Sagas (715), also when several chapters come at once
 - Phasing (702.26, 502.1), and Sagas with read ahead (702.155)
 - Battles and Sieges (310), with whoever protects them (704.5w, x) and the other side cast for free
 - Mutate and merged permanents (702.140, 731), meld cards (701.42, 713)
