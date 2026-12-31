@@ -83,6 +83,22 @@ fn goaded_creatures_attack_the_only_opponent() {
     assert_eq!(prey(&t, "Ogre"), [Target::Player(B)]);
 }
 
+/// Rule 511.3: "until end of combat" ends with the combat phase.
+#[test]
+fn until_end_of_combat() {
+    let grow = json!([{"modify": {"what": {"target": 0}, "gives": [{"add_pt": [2, 0]}], "until": "end_of_combat"}}]);
+    let mut t = game(vec![creature("Ogre", 3, 3), instant("Grow", &[a_creature()], grow)])
+        .field(A, &["Ogre"])
+        .hand(A, &["Grow"])
+        .start();
+    t.attack(&["Ogre"]);
+    t.cast_and_resolve(A, "Grow", &[t.target("Ogre")]);
+    t.to(Step::EndCombat);
+    assert_eq!((t.life(B), t.pt("Ogre")), (15, (5, 3)));
+    t.to(Step::PostcombatMain);
+    assert_eq!(t.pt("Ogre"), (3, 3));
+}
+
 /// Rule 701.15a: it ends as the next turn of whoever goaded it begins.
 #[test]
 fn goading_ends() {

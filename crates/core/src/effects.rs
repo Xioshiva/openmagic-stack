@@ -1398,9 +1398,16 @@ impl Game {
             return;
         }
         let gives = self.settled(gives, ctx);
-        let (open, fixed): (Vec<_>, Vec<_>) = gives
-            .into_iter()
-            .partition(|g| group.is_some() && matches!(g, Modification::Rule(_)));
+        // What does not change characteristics is also true for what matches later.
+        let open = |g: &Modification| match g {
+            Modification::Rule(_)
+            | Modification::BlockMore(_)
+            | Modification::BlockedOnlyBy(_)
+            | Modification::BlocksOnly(_) => true,
+            Modification::Combat(rule) => *rule != CombatRule::Goaded,
+            _ => false,
+        };
+        let (open, fixed): (Vec<_>, Vec<_>) = gives.into_iter().partition(|g| group.is_some() && open(g));
         let timestamp = self.tick();
         let effect = |objects, matching, gives| FloatingEffect {
             timestamp,

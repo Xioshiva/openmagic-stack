@@ -1648,9 +1648,10 @@ pub enum Modification {
     BlocksOnly(Filter),
     /// What it has to do in combat, and other limits.
     Combat(CombatRule),
-    /// It crews Vehicles and saddles Mounts as though its power were this much
-    /// greater.
+    /// It crews Vehicles as though its power were this much greater.
     CrewPower(i32),
+    /// The same for Mounts that it saddles.
+    SaddlePower(i32),
     /// A word that [`Filter::Marked`] finds: "saddled", "monstrous"...
     Mark(String),
 }
@@ -1731,6 +1732,8 @@ pub enum Restriction {
 pub enum Duration {
     #[default]
     EndOfTurn,
+    /// Until this combat phase ends, or the next one if there is none now.
+    EndOfCombat,
     /// Until your next turn begins.
     YourNextTurn,
     EndOfYourNextTurn,

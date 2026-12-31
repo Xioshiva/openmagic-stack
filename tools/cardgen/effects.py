@@ -462,7 +462,8 @@ def gives(t, c, p):
     if m:
         body = m[1]
         rest = None
-        q = re.search(r"(?:,? and )(can't .+|attacks? .+|gets? .+|doesn't .+|(?:its|their) activated .+)$", body, re.I)
+        q = re.search(r"(?:,? and )(can't .+|attacks? .+|gets? .+|doesn't .+|must be blocked .+|blocks? .+|can (?:attack|block|only) .+|(?:is|are) goaded"
+                      r"|(?:its|their) activated .+)$", body, re.I)
         if q and '"' not in body[q.start():]:
             rest, body = q[1], body[:q.start()]
         kws, abil = granted(body, c, p)
@@ -479,7 +480,11 @@ def gives(t, c, p):
 
 
 def restrictions(t, c):
+    import fighting
     t = t.lower().strip()
+    out = fighting.limits(t, c)
+    if out:
+        return out
     table = {
         "can't block": ["cant_block"], "can't attack": ["cant_attack"], "can't attack or block": ["cant_attack", "cant_block"],
         "can't be blocked": ["cant_be_blocked"], "attacks each combat if able": ["must_attack"],
@@ -506,6 +511,9 @@ def restrictions(t, c):
     m = re.fullmatch(r"(?:(.+?),? and )?(?:its|their) activated abilities can't be activated( unless they're mana abilities)?", t)
     if m:
         return (restrictions(m[1], c) if m[1] else []) + [{"rule": "cant_activate_but_mana" if m[2] else "cant_activate"}]
+    m = re.fullmatch(r"(.+?)(?:, and |,? and |, )(.+)", t)
+    if m and re.match(r"(?:can|attacks?|blocks?|must|doesn't|is goaded|are goaded|has|gets?)\b", m[2]) and '"' not in t:
+        return restrictions(m[1], c) + gives(m[2], c, None)
     fail("restriction", t)
 
 
@@ -527,9 +535,6 @@ def r_modify(m, c, p):
     keep, c.it = c.it, (None if each else s)
     g = gives(m[2], c, p)
     c.it = keep
-    if each and any(isinstance(x, dict) and "rule" in x for x in g) and not all(
-            isinstance(x, dict) and "rule" in x for x in g):
-        fail("modification", m[0])
     return [{"modify": {"what": s, "gives": g}}]
 
 
@@ -789,7 +794,7 @@ def joined(t, c, p):
         try:
             left = one(a, c, p)
             if not re.match(r"(?:~|it|you|that|they|each|target|its|draw|gain|lose|put|create|destroy|exile|return|tap|untap|scry|"
-                            r"surveil|discard|mill|sacrifice|search|shuffle|counter|up to|copy|attach|investigate|regenerate|deal|prevent|those|defending|"
+                            r"surveil|goad|discard|mill|sacrifice|search|shuffle|counter|up to|copy|attach|investigate|regenerate|deal|prevent|those|defending|"
                             r"enchanted|equipped|add|remove|all|creatures|other|gain|get|proliferate|double|move|flip|roll|distribute|after|there|skip)", b, re.I):
                 raise Unsupported("joint: " + t)
             subject = None

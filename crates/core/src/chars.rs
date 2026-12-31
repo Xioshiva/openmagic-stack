@@ -46,9 +46,11 @@ pub struct Characteristics {
     /// What it must do in combat, and other limits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combat: Vec<CombatDuty>,
-    /// How much greater its power counts as when it crews and saddles.
+    /// How much greater its power counts as when it crews, or saddles.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub crew_power: i32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub saddle_power: i32,
     /// Words such as "saddled" and "monstrous".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marks: BTreeSet<String>,
@@ -100,6 +102,7 @@ impl Characteristics {
             blocks_only: vec![],
             combat: vec![],
             crew_power: 0,
+            saddle_power: 0,
             marks: BTreeSet::new(),
         };
         let kws: Vec<_> = c.keywords.iter().flat_map(keyword_abilities).collect();

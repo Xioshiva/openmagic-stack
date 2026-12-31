@@ -52,7 +52,7 @@ fn layer_of(m: &Modification) -> Layer {
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
-        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_) => Layer::Rules,
+        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_) | SaddlePower(_) => Layer::Rules,
         Mark(_) => Layer::Marks,
     }
 }
@@ -879,6 +879,7 @@ impl Characteristics {
             BlockedOnlyBy(f) => self.blocked_only_by.push(f.clone()),
             BlocksOnly(f) => self.blocks_only.push(f.clone()),
             CrewPower(n) => self.crew_power += n,
+            SaddlePower(n) => self.saddle_power += n,
             Mark(word) => {
                 self.marks.insert(word.clone());
             }
