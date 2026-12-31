@@ -85,6 +85,10 @@ pub enum DecisionKind {
         piles: [Vec<ObjectId>; 2],
         then: Vec<Effect>,
     },
+    /// Search your library as well, and not only the other zones?
+    SearchToo {
+        source: ObjectId,
+    },
     /// Nothing to decide: these cards are shown to you, see
     /// [`crate::PlayerView::looking_at`].
     Look {

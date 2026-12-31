@@ -23,7 +23,7 @@ fn player_rule(r: &PlayerRule) -> f32 {
     use PlayerRule::*;
     match r {
         CantPlayLands | CantCast { .. } | CastAsSorcery(_) | CantActivate { .. } | SkipStep(_) => -1.5,
-        CantGainLife | CantWin | CantGetCounters | DrawLimit(_) | CantSearch => -0.5,
+        CantGainLife | CantWin | CantGetCounters | DrawLimit(_) | CantSearch | SearchesTop(_) => -0.5,
         CantLose | CantLoseLife | SurviveDamage | NoLossFromLife => 3.0,
         MaxHandSize(_) | ChangeHandSize(_) | CantPreventDamage(_) | NoMaxHandSize => 0.3,
         _ => 1.0,
@@ -213,14 +213,15 @@ impl<'a> Eval<'a> {
             Filter::OnBattlefield => c.zone == Zone::Battlefield,
             Filter::SummoningSick => c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste),
             Filter::CastAs(_) | Filter::Paid(_) => false,
-            Filter::Shares { what, with } => self.cards(with).into_iter().any(|o| match what {
+            Filter::Shares { what, with, .. } => self.cards(with).into_iter().any(|o| match what {
                 Quality::Color => !c.now.colors.is_disjoint(&o.now.colors),
-                Quality::CardType => !c.now.types.is_disjoint(&o.now.types),
+                Quality::CardType | Quality::PermanentType => !c.now.types.is_disjoint(&o.now.types),
                 Quality::Name => c.now.name == o.now.name,
                 Quality::Power => c.now.power == o.now.power,
                 Quality::Toughness => c.now.toughness == o.now.toughness,
                 Quality::ManaValue => c.now.mana_value == o.now.mana_value,
                 Quality::CreatureType | Quality::BasicLandType => !c.now.subtypes.is_disjoint(&o.now.subtypes),
+                Quality::Controller => c.now.controller == o.now.controller,
                 Quality::Life => false,
             }),
             Filter::Marked(word) => c.now.marks.contains(word),
@@ -564,6 +565,7 @@ impl<'a> Eval<'a> {
                 vec![]
             }
             Sel::These(all) => all.clone(),
+            Sel::Searched => vec![],
             Sel::AttackedPlayers => {
                 let mut all: Vec<Target> = self.view.combat.iter().map(|a| a.defender).collect();
                 all.retain(|t| matches!(t, Target::Player(_)));
@@ -681,6 +683,7 @@ impl<'a> Eval<'a> {
                 .count() as i32,
             // Close enough: some of them are alike.
             Value::Kinds { of, .. } => self.cards(of).len().min(3) as i32,
+            Value::Alike { of, .. } => self.cards(of).len().min(2) as i32,
             Value::CountersOn { on, kind } => sum(on, &|c| c.counters.get(kind).copied().unwrap_or(0) as i32),
             Value::Happened(_) | Value::TotalOf(_) | Value::ObjectsOf(_) | Value::PlayersOf(_) => 1,
             Value::TimesPaid(name) => self.cast.times_paid(name) as i32,

@@ -54,6 +54,7 @@ impl Event {
             Event::LifeGained { .. }
             | Event::LifeLost { .. }
             | Event::Scried { .. }
+            | Event::Searched { .. }
             | Event::PlayerGotCounters { .. }
             | Event::Proliferated { .. }
             | Event::TitleGained { .. }
@@ -304,6 +305,7 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::Does { who: Some(_), .. }
             | Trigger::Scries(_)
             | Trigger::Surveils(_)
+            | Trigger::SearchesLibrary(_)
             | Trigger::PlayerGetsCounters { .. }
             | Trigger::Proliferates(_)
             | Trigger::GainsTitle { .. }

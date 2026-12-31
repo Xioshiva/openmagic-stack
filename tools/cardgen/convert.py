@@ -11,6 +11,7 @@ import re
 import sys
 
 import actions  # noqa: F401 (adds its rules)
+import alike  # noqa: F401
 import casting  # noqa: F401
 import chance
 import chosen
@@ -24,6 +25,7 @@ import keywords
 import mana  # noqa: F401
 import digging  # noqa: F401 (after picking)
 import doing  # noqa: F401
+import searching  # noqa: F401
 import players
 import prices
 import statics
@@ -477,8 +479,9 @@ class Converter:
             if re.search(r"spell|card", who):
                 raise Unsupported("line: " + whole)
         rest = m[2]
-        c.it = f if f in ("this", "host") else None
-        g = fx.others(fx.gives(rest, c, self.quoted), f)
+        # "Each creature gets +1/+1 for each counter on it": the one that gets it.
+        c.it = f if f in ("this", "host") else "that"
+        g = fx.others(fx.gives(rest, c, self.quoted), f, static=True)
         if c.has_x:
             raise Unsupported("X in a static ability: " + whole)
         s = {"affects": f, "gives": g}

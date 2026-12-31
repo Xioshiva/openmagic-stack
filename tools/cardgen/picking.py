@@ -8,7 +8,7 @@ import effects as fx
 import phrases
 from conditions import at_least
 from effects import PL
-from phrases import N, begin, fail, known, player, value
+from phrases import N, begin, counter_kind, fail, known, player, value
 from words import Unsupported, exact_noun
 
 TOP = r"(?:the top (?:(" + N + r"|x) )?cards? of|that many cards from the top of) (your|their|its owner's|its controller's|[a-z]+ (?:player|opponent|creature)'s(?: controller's| owner's)?) library"
@@ -17,6 +17,7 @@ ORDER = r"(?: in (any|a random) order)?"
 DEST = re.compile(
     r"(?:into (?P<owner>your|their|that player's|its owner's|their owners?'s?) (?P<zone>hand|graveyard)s?"
     r"|onto the battlefield(?P<tapped> tapped)?(?P<attacking> and attacking)?(?P<yours> under your control)?(?P<tapped2> tapped)?"
+    r"(?: with (?P<counters>.+? counters?) on (?:it|them))?"
     r"|(?:back )?on (?:the )?(?P<end>top|bottom)(?: of (?P<library>your|their|that player's|its owner's|the) library)?" + ORDER.replace("(any", "(?P<order>any") +
     r"|back" + ORDER.replace("(any", "(?P<back>any") + r")$")
 REST = re.compile(r"(?:the rest|the others?|the (?:other|remaining) cards?|(?:the rest|all) of the other cards|the rest of (?:them|those cards|the (?:revealed )?cards|the cards revealed this way)|"
@@ -116,11 +117,44 @@ def p_exile_top(m, c, p):
     return [{"exile": top(who, n)}]
 
 
-@fx.rule(r"the owner of (target .+) shuffles it into their library")
+@fx.rule(r"(?:the owner of (target .+?|that .+?)|(target .+?|that \w+|enchanted \w+)'s owner|its owner) shuffles it into their library")
 def p_owner_shuffles(m, c, p):
-    s = phrases.target_phrase(m[1], c)
+    s = phrases.objects(m[1] or m[2] or "it", c)
+    if isinstance(s, dict) and c.targets[s["target"]].get("max", 1) != 1:
+        fail("shuffle", m[0])
     c.moved, c.it, c.they = None, None, {"owner_of": s}
     return [{"shuffle_into_library": s}]
+
+
+@fx.rule(r"(?:" + PL + r" )?shuffles? (.+?) into (your|their|its owner's|their owner's|their owners') librar(?:y|ies)( from your graveyard)?(, then draws? that many cards)?")
+def p_shuffle_these(m, c, p):
+    """ "Shuffle up to two target cards from your graveyard into your library" """
+    who = player(m[1] or "you", c)
+    what, own = m[2].lower(), "your" if who == "you" else "their"
+    if m[3].lower() == "your" and who != "you" or m[4] and what != "~" or "each_" in str(who) and "target" in what:
+        fail("shuffle", m[0])
+    if who != "you":
+        c.they = who
+    out = []
+    for x in re.split(r" and ", what):
+        q = re.fullmatch(r"(?:all|the) (.*?cards) from " + own + " (hand|graveyard)", x)
+        if q:
+            out.append({"cards_in": {"zone": q[2], "who": who, "filter": exact_noun(q[1], "graveyard", c=c)}})
+        elif x in (own + " graveyard", own + " hand"):
+            out.append({"cards_in": {"zone": x.split()[1], "who": who, "filter": "any"}})
+        elif x == "~" or "target" in x:
+            out.append(phrases.objects(x, c))
+        else:
+            fail("shuffle", m[0])
+    c.moved = c.it = c.last = None
+    out = [{"shuffle_into_library": out[0] if len(out) == 1 else {"together": out}}]
+    if m[5]:
+        if "each_" in str(who):
+            fail("shuffle", m[0])
+        out.append({"draw": {**({"who": who} if who != "you" else {}), "count": {"count_sel": "last"}}})
+    elif what.startswith("all "):
+        c.last = "shuffled"
+    return out
 
 
 @fx.rule(r"(?:you )?look at " + HAND)
@@ -234,8 +268,11 @@ def goes(s, m, c, many=True):
             e["attacking"] = True
         if m["yours"] and not yours:
             e["yours"] = True
-        elif not yours and c.pool:
+        elif not yours and c.pool and not c.pool.get("own"):
             fail("whose", m[0])
+        if m["counters"]:
+            q = re.fullmatch(r"(" + N + r"|x)(?: additional)? (.+?) counters?", m["counters"]) or fail("counters", m[0])
+            e["counters"] = [[counter_kind(q[2], m[0]), value(q[1], c)]]
         return {"put_onto_battlefield": e}
     e = {"what": s}
     if m["end"] == "bottom":
@@ -245,7 +282,7 @@ def goes(s, m, c, many=True):
     return {"put_on_library": e}
 
 
-VERB = re.compile(r"(puts?|reveals?|exiles?|chooses?) (.+)")
+VERB = re.compile(r"(puts?|reveals?|exiles?|chooses?|shuffles?) (.+)")
 JOINT = re.compile(r", then |,? and then |, and |, | and ")
 
 
@@ -261,6 +298,8 @@ def part(t, c, may, verb="put", first=True, who=None):
         more["who"] = who
     if verb == "choose":
         return choices(t, c, may, **more)
+    if verb == "shuffle":
+        return shuffled(t, c)
     if verb == "reveal":
         q = re.fullmatch(r"(.+?),? and put (?:it|them|that card|those cards) (.+)", t)
         if not q:
@@ -301,6 +340,20 @@ def part(t, c, may, verb="put", first=True, who=None):
     return out + ([{"exile": "last"}] if d is None else moved(d, c)) if d is not None else out + exiled(c)
 
 
+def shuffled(t, c):
+    """ "shuffle the rest into your library" """
+    m = re.fullmatch(r"(.+?)(?: of the revealed cards)? into (your|their) library", t)
+    if not m or not REST.fullmatch(m[1]) or not c.pool or not c.pool["rest"] or (m[2] == "your") != (c.pool["who"] == "you"):
+        fail("shuffle", t)
+    who, zone, rest = c.pool["who"], c.pool["zone"], c.pool
+    if "each_" in str(who):
+        fail("shuffle", t)
+    c.moved = c.it = c.last = None
+    c.pool = {**c.pool, "rest": None}
+    # Cards that were only looked at or revealed are in the library already.
+    return [{"shuffle": who} if zone == "library" else {"shuffle_into_library": "rest" if "dug" not in rest or rest.get("sure") else "dug"}]
+
+
 def exiled(c):
     c.moved, c.it, c.last = None, "last", "moved"
     return [{"exile": "last"}]
@@ -338,7 +391,7 @@ def moves(t, c, may=False, first=True, who=None):
     raise why
 
 
-@fx.rule(r"(?:(you|that player|they|an opponent|target opponent|target player|each player|each opponent) )?((?:puts?|reveals?|exiles?|chooses?) .+)")
+@fx.rule(r"(?:(you|(?:that |the )?player|they|an opponent|target opponent|target player|each player|each opponent) )?((?:puts?|reveals?|exiles?|chooses?|shuffles?) .+)")
 def p_moves(m, c, p):
     who = first = None
     low = (m[1] or "you").lower()
@@ -347,7 +400,9 @@ def p_moves(m, c, p):
     if low == "an opponent":
         who, first = an_opponent(c)
     elif low != "you":
-        who = player(m[1], c)
+        who = player("that player" if low == "the player" else m[1], c)
+        if who == c.pool["who"]:
+            c.pool = {**c.pool, "own": True}  # They put it there, so it is theirs.
     out = (first or []) + moves(m[2].lower(), c, who=who)
     if low.startswith("each"):
         # Nobody has to choose, so it is the same for all of them together.

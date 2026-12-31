@@ -7,7 +7,7 @@ use serde_json::{json, Value as Json};
 
 const LANDS: [&str; 3] = ["Bear", "Hut", "Ox"];
 
-fn cards() -> Vec<Json> {
+pub fn cards() -> Vec<Json> {
     vec![
         with(creature("Bear", 2, 2), json!({"cost": "{2}"})),
         with(creature("Ox", 3, 3), json!({"cost": "{3}"})),
@@ -25,11 +25,11 @@ fn top(n: u32) -> Json {
     json!({"top_cards": {"count": n}})
 }
 /// Casts it and lets it resolve until something is asked.
-fn begin(t: &mut Table, name: &str, targets: &[Target]) {
+pub fn begin(t: &mut Table, name: &str, targets: &[Target]) {
     t.cast(A, name, targets);
     t.resolve();
 }
-fn names(t: &Table) -> Vec<String> {
+pub fn names(t: &Table) -> Vec<String> {
     let objects = t.options().iter().filter_map(|c| match c {
         Choice::Object(id) => Some(t.game.name(*id)),
         _ => None,
@@ -38,7 +38,7 @@ fn names(t: &Table) -> Vec<String> {
     all.sort();
     all
 }
-fn choose(t: &mut Table, name: &str) {
+pub fn choose(t: &mut Table, name: &str) {
     let is = |c: &&Choice| matches!(c, Choice::Object(id) if t.game.name(*id) == name);
     let c = t.options().iter().find(is).cloned();
     t.submit(c.unwrap_or_else(|| panic!("{name} is not among {:?}", names(t))));
@@ -48,7 +48,7 @@ fn looking_at(t: &Table, p: PlayerId) -> Vec<String> {
     all.sort();
     all
 }
-fn library(t: &Table, p: PlayerId) -> Vec<String> {
+pub fn library(t: &Table, p: PlayerId) -> Vec<String> {
     t.game
         .player(p)
         .library

@@ -10,6 +10,7 @@ use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
 use crate::layers::{fixed_numbers, is_defining, subtypes_last};
+use crate::targets::TargetSet;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -274,13 +275,15 @@ impl Game {
                 Some(Choice::Target(new)) => new,
                 _ if !t.choose => old,
                 _ => {
-                    let spec = &part.specs[t.slot];
-                    let taken = |x: &Target| {
-                        slot.contains(x) || (spec.another && part.targets[..t.slot].iter().flatten().any(|y| x == y))
-                    };
+                    // As if it had not been chosen yet.
+                    let mut chosen = part.targets.clone();
+                    chosen[t.slot].remove(t.n);
+                    let look = self.look();
+                    let all = TargetSet::new(look, &item.ctx, &part.specs);
                     let mut options = vec![Choice::Target(old)];
-                    let legal = self.look().legal_targets(&spec.what, &item.ctx);
-                    options.extend(legal.into_iter().filter(|x| !taken(x)).map(Choice::Target));
+                    let new = all.legal(t.slot, &chosen).into_owned().into_iter();
+                    let new = new.filter(|x| *x != old && all.goes(t.slot, *x, &chosen));
+                    options.extend(new.map(Choice::Target));
                     if options.len() > 1 {
                         let kind = DecisionKind::NewTarget { item: t.item, old };
                         self.ask(t.player, kind, options, Task::NewTargets(t));

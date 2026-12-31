@@ -43,7 +43,11 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `counters.py` | energy and other counters on players, proliferate, moving and dividing counters |
 | `players.py` | what players can and can't do, hand sizes, life totals, emblems, extra and skipped turns and steps, "until ~ leaves the battlefield", cards exiled with ~, abilities that work in the graveyard |
 | `picking.py` | looking at and revealing cards, choosing among them and among permanents without a target, piles |
+| `searching.py` | searches that say more than "put it into your hand, then shuffle", and the shuffling after them |
+| `alike.py` | "with the same name as that card", "that share a creature type", "controlled by different players" |
 | `digging.py` | "until you reveal a land card", searches of hand, graveyard and library, "then sacrifices the rest" |
+| `fighting.py` | who has to, can and can't attack and block |
+| `prices.py` | "costs {1} less", "equip abilities cost ..." |
 | `casting.py` | "you may play that card this turn" |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |

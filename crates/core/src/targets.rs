@@ -1,0 +1,182 @@
+//! Which targets can be chosen together (rule 601.2c): "another target", "two
+//! target creatures that share a creature type", "target creature that player
+//! controls".
+
+use crate::card::*;
+use crate::chars::Look;
+use crate::effects::EffectCtx;
+use crate::types::*;
+use std::borrow::Cow;
+
+pub(crate) struct TargetSet<'a> {
+    look: Look<'a>,
+    ctx: &'a EffectCtx,
+    specs: &'a [TargetSpec],
+    /// Legal targets for each, as long as they don't depend on earlier ones.
+    lists: Vec<Vec<Target>>,
+}
+
+impl<'a> TargetSet<'a> {
+    pub fn new(look: Look<'a>, ctx: &'a EffectCtx, specs: &'a [TargetSpec]) -> Self {
+        let list = |s: &TargetSpec| match s.depends() {
+            true => vec![],
+            false => look.legal_targets(&s.what, ctx),
+        };
+        TargetSet {
+            look,
+            ctx,
+            specs,
+            lists: specs.iter().map(list).collect(),
+        }
+    }
+
+    /// The targets that can be added to entry `i` now, so that enough are left
+    /// for everything that comes after.
+    pub fn open(&self, i: usize, chosen: &[Vec<Target>]) -> Vec<Target> {
+        let mut open = self.legal(i, chosen).into_owned();
+        open.retain(|t| {
+            let mut trial = chosen.to_vec();
+            self.goes(i, *t, chosen) && {
+                trial[i].push(*t);
+                self.fits((i, 0), &mut trial)
+            }
+        });
+        open
+    }
+
+    pub fn possible(&self) -> bool {
+        self.fits((0, 0), &mut vec![vec![]; self.specs.len()])
+    }
+
+    pub fn legal(&self, i: usize, chosen: &[Vec<Target>]) -> Cow<'_, [Target]> {
+        if !self.specs[i].depends() {
+            return Cow::Borrowed(&self.lists[i]);
+        }
+        let ctx = EffectCtx {
+            targets: chosen.to_vec(),
+            ..self.ctx.clone()
+        };
+        Cow::Owned(self.look.legal_targets(&self.specs[i].what, &ctx))
+    }
+
+    /// Whether it can be chosen for entry `i` next to what was chosen already.
+    pub fn goes(&self, i: usize, t: Target, chosen: &[Vec<Target>]) -> bool {
+        let spec = &self.specs[i];
+        if chosen[i].contains(&t) || (spec.another && chosen[..i].iter().flatten().any(|x| *x == t)) {
+            return false;
+        }
+        let Some(limit) = &spec.limit else { return true };
+        let all = chosen[i].iter().chain([&t]).filter_map(|t| t.object());
+        self.look.within(limit, &Vec::from_iter(all), self.ctx)
+    }
+
+    /// Whether entries `from..` can still reach their minimum. The order inside
+    /// an entry does not matter, so `from` only looks at its list from `next` on.
+    fn fits(&self, (from, next): (usize, usize), chosen: &mut Vec<Vec<Target>>) -> bool {
+        let specs = self.specs;
+        let missing = |i: usize| (number(&specs[i].min) as usize).saturating_sub(chosen[i].len());
+        let Some(i) = (from..specs.len()).find(|&i| missing(i) > 0) else {
+            return true;
+        };
+        let need = missing(i);
+        let skip = if i == from { next } else { 0 };
+        let list = self.legal(i, chosen);
+        let free: Vec<usize> = (skip..list.len()).filter(|k| self.goes(i, list[*k], chosen)).collect();
+        if free.len() < need {
+            return false;
+        }
+        if specs[i].limit.is_none() && !specs[i + 1..].iter().any(|s| s.another || s.depends()) {
+            // Nothing cares which ones it takes.
+            return self.fits((i + 1, 0), chosen);
+        }
+        free[..=free.len() - need].iter().any(|k| {
+            chosen[i].push(list[*k]);
+            let ok = self.fits((i, k + 1), chosen);
+            chosen[i].pop();
+            ok
+        })
+    }
+}
+
+/// A number in the targets of something on its way to the stack.
+pub(crate) fn number(v: &Value) -> u32 {
+    match v {
+        Value::N(n) => (*n).max(0) as u32,
+        _ => 1,
+    }
+}
+
+impl TargetSpec {
+    /// Whether what it can be depends on targets that are chosen before it.
+    pub(crate) fn depends(&self) -> bool {
+        fn kind(k: &TargetKind) -> bool {
+            match k {
+                TargetKind::Permanent(f) | TargetKind::Spell(f) | TargetKind::Ability(f) => f.about(&aimed),
+                TargetKind::CardIn { filter, .. } => filter.about(&aimed),
+                TargetKind::AnyOf(all) => all.iter().any(kind),
+                TargetKind::AnyTarget | TargetKind::Player(_) => false,
+            }
+        }
+        fn aimed(s: &Sel) -> bool {
+            matches!(s, Sel::Target(_))
+        }
+        kind(&self.what)
+    }
+}
+
+/// Whether a selector like this is part of it.
+impl Filter {
+    pub(crate) fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
+        match self {
+            Filter::All(v) | Filter::AnyOf(v) => v.iter().any(|f| f.about(like)),
+            Filter::Not(f) | Filter::HasAttached(f) => f.about(like),
+            Filter::ControlledBy(s) | Filter::OwnedBy(s) | Filter::Blocks(s) | Filter::BlockedBy(s) => s.about(like),
+            Filter::Shares { with, .. } => with.about(like),
+            Filter::PowerAtLeast(v)
+            | Filter::PowerAtMost(v)
+            | Filter::ToughnessAtMost(v)
+            | Filter::ManaValueAtLeast(v)
+            | Filter::ManaValueAtMost(v) => v.about(like),
+            _ => false,
+        }
+    }
+}
+
+impl Sel {
+    pub(crate) fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
+        like(self)
+            || match self {
+                Sel::Each(f) => f.about(like),
+                Sel::CardsIn { who, filter, .. } => who.about(like) || filter.about(like),
+                Sel::Among { those, what } => those.about(like) || what.about(like),
+                Sel::TopCards { who, count } => who.about(like) || count.about(like),
+                Sel::ControllerOf(s) | Sel::OwnerOf(s) | Sel::Defending(s) => s.about(like),
+                Sel::Except(a, b) => a.about(like) || b.about(like),
+                Sel::Together(all) => all.iter().any(|s| s.about(like)),
+                _ => false,
+            }
+    }
+}
+
+impl Value {
+    pub(crate) fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
+        match self {
+            Value::Count(f) => f.about(like),
+            Value::CountSel(s)
+            | Value::PowerOf(s)
+            | Value::ToughnessOf(s)
+            | Value::ManaValueOf(s)
+            | Value::LifeOf(s)
+            | Value::HandSizeOf(s)
+            | Value::PoisonOf(s)
+            | Value::ManaSpentOn(s)
+            | Value::CountersOn { on: s, .. }
+            | Value::Kinds { of: s, .. }
+            | Value::Greatest { of: s, .. }
+            | Value::Alike { of: s, .. } => s.about(like),
+            Value::Plus(v) | Value::Times(v) => v.iter().any(|v| v.about(like)),
+            Value::If { then, otherwise, .. } => then.about(like) || otherwise.about(like),
+            _ => false,
+        }
+    }
+}

@@ -480,6 +480,8 @@ pub(crate) struct Move {
     pub id: ObjectId,
     pub to: Zone,
     pub bottom: bool,
+    /// How many cards of the library are above it.
+    pub under: u32,
     pub controller: Option<PlayerId>,
     pub tapped: bool,
     pub attach: Option<ObjectId>,
@@ -502,6 +504,7 @@ impl Move {
             id,
             to,
             bottom: false,
+            under: 0,
             controller: None,
             tapped: false,
             attach: None,
@@ -1778,11 +1781,12 @@ impl Game {
             if let Some(id) = new {
                 let list = self.zone_list(m.to, old.owner);
                 if let Some(list) = list {
-                    if m.bottom {
-                        list.insert(0, id);
+                    let at = if m.bottom {
+                        0
                     } else {
-                        list.push(id);
-                    }
+                        list.len().saturating_sub(m.under as usize)
+                    };
+                    list.insert(at, id);
                 }
                 let o = self.objects.get_mut(&id).unwrap();
                 o.token = token;

@@ -297,7 +297,13 @@ or move something. More fields:
 - `"who": SELECTOR`: who chooses. If they are several, each of them does, as `"that_player"`
 - `"reveal": true` shows the chosen cards to everyone, `"random": true` leaves the choice to chance
 - `"more": true`: `"last"` keeps what it was, as in "a creature card and a land card"
-- `"limit": {"total": {"of": "mana_value", "at_most": 4}}` or `{"different": "name"}`
+- `"limit": {"total": {"of": "mana_value", "at_most": 4}}`, `{"different": "name"}` or `{"same": "creature_type"}` ("that
+  share a creature type")
+- `"search": true` when `from` is a library, alone or with other zones: it counts as searching it, and nobody has to find
+  a card with a quality. The effect doesn't shuffle, so `{"shuffle": SELECTOR}` has to come later
+- `"library_optional": true` for "search your graveyard and/or library". Afterwards `"searched"` is who searched a library
+
+The effect `{"search": {"what": FILTER, "to": "hand"}}` is short for the ordinary search with its shuffling.
 
 `{"together": [SELECTOR, SELECTOR]}` is all of them: "a card from your hand or graveyard".
 
@@ -307,7 +313,9 @@ Whoever chooses from hidden cards sees all of them, also those that don't match.
 - `{"discard_cards": SELECTOR}`: their owners discard these cards
 - `{"choose_pile": {"who": "you"}}`: of the two piles `"last"` and `"rest"`, the chosen one becomes `"last"`
 - `{"shuffle": SELECTOR}`: these players shuffle their libraries
-- `{"put_into_graveyard": SELECTOR}`, `{"put_on_library": {"what": SELECTOR, "bottom": true, "random": true}}`
+- `{"put_into_graveyard": SELECTOR}`, `{"put_on_library": {"what": SELECTOR, "bottom": true, "random": true}}`. With
+  `"shuffled": true` the library is shuffled first ("then shuffle and put that card on top"), and `"under": 2` puts it
+  third from the top
 
 Examples:
 
@@ -389,6 +397,7 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"cant_gain_life"`, `"cant_lose_life"`, `"survive_damage"` | The last one: damage leaves them with 1 life or more |
 | `"no_loss_from_life"`, `"cant_lose"`, `"cant_win"` | The first one: 0 or less life is no reason to lose |
 | `"cant_get_counters"`, `{"draw_limit": 1}`, `"cant_search"` | |
+| `{"searches_top": 4}` | Searches only that many cards of a library |
 | `{"skip_step": "untap"}` | `"begin_combat"` stands for the whole combat phase |
 | `{"keeps_mana": ["G"]}` | Unspent mana of these types stays |
 | `{"change_cost": {...}}` | See [What costs more or less](#what-costs-more-or-less) |
@@ -473,12 +482,19 @@ lists them. An entry has `name`, `takes`, `text` and `do`, which is a list of ef
 - `number`, `what` and `who` are settled before the first effect happens.
 - `{"does": {"word": "explores"}}` in it makes `{"does": {"what": FILTER, "word": "explores"}}` trigger.
 
+## Targets that belong together
+
+An entry in `targets` can have a `limit` like a `pick`: `{"what": KIND, "max": 2, "limit": {"different": "controller"}}`
+for "two target creatures controlled by different players". A later entry can be about an earlier one: "target player"
+and `{"permanent": {"controlled_by": {"target": 0}}}` for "target creature that player controls". Only what can still be
+completed is offered, and both are checked again on resolution.
+
 ## Triggers
 
 What a triggered ability waits for: `{"enters": FILTER}`, `dies`, `leaves`, `attacks`, `becomes_tapped`,
 `{"casts_spell": {"who": "you", "what": FILTER, "targets": FILTER}}`, `{"deals_damage": {"source": FILTER, "to": "player"}}`,
 `{"gains_life": "you"}`, `{"sacrifices": {"what": FILTER}}`, `{"attack_with": {"what": FILTER, "at_least": 2}}`,
-`{"moves": {"what": FILTER, "from": "graveyard"}}`, `{"cycles": {"what": "this"}}`,
+`{"moves": {"what": FILTER, "from": "graveyard"}}`, `{"cycles": {"what": "this"}}`, `{"searches_library": "opponent"}`,
 `{"activates": {"who": "you", "of": FILTER, "called": "exhaust", "targets": FILTER, "not_mana": true}}` (where every
 part can be left out; `"that"` is the ability on the stack) and more; see `enum Trigger`.
 
@@ -516,7 +532,7 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
 - **Filters** test one object: `"any"`, `"this"`, `"other"`, `"host"`, `{"type": "creature"}`,
   `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
   `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
-  `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ...),
+  `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ..., and with `"another": true` it is one of them itself),
   `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
   combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
@@ -527,8 +543,11 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   away, `"attacked_players"` are those that were attacked this combat, and `{"defending": SELECTOR}` those that these attack.
 - **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"times": [2, "x"]}`,
   `{"greatest": {"of": SELECTOR, "what": "power"}}`, `{"kinds": {"of": SELECTOR, "what": "card_type"}}` (how many different
-  ones: `color`, `name`, `basic_land_type`, `power`, `mana_value`), `{"devotion": ["B"]}`,
+  ones: `color`, `name`, `basic_land_type`, `permanent_type`, `controller`, `power`, `mana_value`),
+  `{"alike": {"of": SELECTOR, "what": "name"}}` (the most that have one in common: "three with the same name"),
+  `{"devotion": ["B"]}`,
   `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
+  In a static ability, `"that"` in a value is what gets it: "+1/+1 for each other creature that shares a type with it".
 - **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`,
   `{"cast_from": "graveyard"}`, `{"turn_of": SELECTOR}`, `{"during": ["upkeep"]}`,
   `{"any_player": ["each_opponent", CONDITION]}` (true for one of them, who is `"that_player"` in it), combined with `all`, `any_of` and `not`.
@@ -569,6 +588,8 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   what was found, `"dug"` are all the cards and `"rest"` the others. `{"put_on_library": {"what": "dug",
   "bottom": true, "random": true}}` puts them back, without `random` in the order that their owner likes, and
   `{"put_into_graveyard": SELECTOR}` puts cards into the graveyard.
+- **Entering attached**: `{"put_onto_battlefield": {"what": SELECTOR, "attached_to": SELECTOR}}`. An Aura that can't
+  enchant that stays where it is.
 - **Entering while attacking**: `attacking` in `put_onto_battlefield`, `create_token`, `create_copy` and `enter` is `true` (whom you
   like), `{"player": SELECTOR}`, `{"near": SELECTOR}` (that player or a planeswalker of theirs), or `{"like": SELECTOR}`
   (whatever that creature attacks or attacked).

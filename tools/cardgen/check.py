@@ -82,7 +82,7 @@ def problems(card, d, tokens):
     for rx, marks in [
         (r"\b(another|other)\b", ('"other"', '"another": true', "each_opponent", "This", "add_", '"or_to"', '"exile": {', '"rest"', '"dug"', '"except"')), (r"opponent", ("opponent", '"who"', "defending", '"not": "your_turn"')),
         (r"until your next turn", ("your_next_turn",)), (r"nontoken", ('{"not": "token"}',)), (r"\bnonland", ('{"not": {"type": "land"}}',)),
-        (r"\btapped\b", ("tapped",)), (r"\buntap", ('"untap"', '{"not": "tapped"}', "doesnt_untap", "tap_others", '"tap"', "becomes_untapped")), (r"\bif\b", ('"if"', '"otherwise"', "exile_instead", '"rule": {', "exiled_instead", "counter_into", "exile_after",
+        (r"\btapped\b", ("tapped",)), (r"\buntap", ('"untap"', '{"not": "tapped"}', "doesnt_untap", "tap_others", '"tap"', "becomes_untapped")), (r"\bif\b", ("searched", "searches_top", '"if"', '"otherwise"', "exile_instead", '"rule": {', "exiled_instead", "counter_into", "exile_after",
                         "instead_of_graveyard", '"change_', "exile_if_buried")),
         (r"\bas long as\b", ('"if"', '"while', '"forever"')), (r"\bunless\b", ("unless", '"not"', '"pay"')), (r"\bonly\b", ("only", "sorcery_speed", "once_per_turn", '"if"', "per_turn")),
         (r"\bonce each turn", ("once_per_turn",)), (r"\bfor each\b|(?<!any )number of", ("attack_cost", "count", "_of", "times", "divide", "cards_in", "happened", "kinds", '"number', "colors_spent", "different")), (r"\battacking\b", ("attacking", "must_attack")),

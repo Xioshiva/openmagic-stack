@@ -35,7 +35,7 @@ impl<'a> Look<'a> {
         })
     }
 
-    fn rules_of(&self, p: PlayerId) -> impl Iterator<Item = &'a Ruled> + 'a {
+    pub(crate) fn rules_of(&self, p: PlayerId) -> impl Iterator<Item = &'a Ruled> + 'a {
         self.g.rules.iter().filter(move |r| r.player == p)
     }
 

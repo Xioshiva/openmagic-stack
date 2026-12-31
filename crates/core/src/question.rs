@@ -66,6 +66,7 @@ impl Game {
                 format!("Which pile do you choose for {}: {a}; or {b}?", name(source))
             }
             DecisionKind::Look { source } => format!("{} shows you these cards.", name(source)),
+            DecisionKind::SearchToo { source } => format!("Search a library as well for {}?", name(source)),
             DecisionKind::Proliferate => "Choose what gets another counter of each kind that it has.".into(),
             DecisionKind::Choose { source, topic } => {
                 let what = match topic {

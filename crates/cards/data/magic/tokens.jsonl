@@ -34,6 +34,7 @@
 {"id":"Bird 1/1 U flying","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Bird 1/1 U flying vigilance","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying","vigilance"],"token":true,"text":"Flying, vigilance."}
 {"id":"Bird 1/1 W flying","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["W"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
+{"id":"Bird 1/1 WU flying","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["W","U"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Bird 2/2 G #1","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["G"],"power":2,"toughness":2,"abilities":[{"triggered":{"when":{"enters":{"all":[{"type":"land"},{"controller":"you"}]}},"do":{"effects":[{"modify":{"what":"this","gives":[{"add_pt":[1,0]}]}}]}}}],"token":true,"text":"When land you control enters: this gets +1/+0 this turn."}
 {"id":"Bird 2/2 U enchantment creature flying","name":"Bird","types":["enchantment","creature"],"subtypes":["Bird"],"colors":["U"],"power":2,"toughness":2,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Bird 2/2 U flying","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["U"],"power":2,"toughness":2,"keywords":["flying"],"token":true,"text":"Flying."}

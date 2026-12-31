@@ -302,6 +302,9 @@ pub struct TargetSpec {
     /// "Another target": must differ from everything targeted earlier.
     #[serde(default)]
     pub another: bool,
+    /// What they must have in common, or how much they can be together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<PickLimit>,
     /// Divide this much among the targets, at least 1 each, while casting
     /// (rule 601.2d). `damage_divided` then deals it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -334,6 +337,7 @@ impl TargetSpec {
             min: Value::N(1),
             max: Value::N(1),
             another: false,
+            limit: None,
             divide: None,
         }
     }
@@ -581,6 +585,10 @@ pub enum Filter {
     Shares {
         what: Quality,
         with: Box<Sel>,
+        /// With another one of these: that it is one of them itself doesn't
+        /// count.
+        #[serde(default, skip_serializing_if = "is_false")]
+        another: bool,
     },
     /// What `that` is in an event of this turn, such as a creature that was
     /// dealt damage by the source.
@@ -698,6 +706,8 @@ pub enum Sel {
     Rest,
     /// All the cards that it turned over.
     Dug,
+    /// Players who searched a library during this spell or ability.
+    Searched,
     /// Players that were attacked with creatures this combat.
     AttackedPlayers,
     /// The defending player for each of these attackers.
@@ -727,6 +737,12 @@ pub enum Value {
     Devotion(Vec<Color>),
     /// How many different ones there are, such as card types in a graveyard.
     Kinds {
+        of: Sel,
+        what: Quality,
+    },
+    /// The most of them that have one in common: "three or more lands with the
+    /// same name".
+    Alike {
         of: Sel,
         what: Quality,
     },
@@ -803,9 +819,12 @@ pub enum Quality {
     Color,
     Name,
     BasicLandType,
+    /// A card type that a permanent can have, so neither instant nor kindred.
+    PermanentType,
     Power,
     Toughness,
     ManaValue,
+    Controller,
     /// Of players.
     Life,
 }
@@ -1154,6 +1173,8 @@ pub enum PlayerRule {
     /// No more cards than this each turn.
     DrawLimit(u32),
     CantSearch,
+    /// When they search a library, they only see this many cards from its top.
+    SearchesTop(u32),
     /// This step does not happen. `begin_combat` stands for the whole phase.
     SkipStep(Step),
     /// Unspent mana of these types stays as steps and phases end.
@@ -1716,6 +1737,8 @@ pub enum Trigger {
     CommitsCrime(Who),
     Scries(Who),
     Surveils(Who),
+    /// Searches their own library.
+    SearchesLibrary(Who),
     GainsLife(Who),
     LosesLife(Who),
     Draws(Who),
@@ -1977,6 +2000,14 @@ pub struct PickSome {
     /// What was `last` before stays in it as well.
     #[serde(default, skip_serializing_if = "is_false")]
     pub more: bool,
+    /// They search the libraries in `from` (rule 701.23). They can find fewer
+    /// cards than they are told to if it says which. Nothing is shuffled.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub search: bool,
+    /// "Library and/or graveyard": whether they search a library is up to
+    /// them. Afterwards `searched` is who did.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub library_optional: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1984,8 +2015,10 @@ pub struct PickSome {
 pub enum PickLimit {
     /// "With total mana value 4 or less."
     Total { of: Quality, at_most: Value },
-    /// "With different names."
+    /// "With different names." No two of them have the same one.
     Different(Quality),
+    /// "That share a creature type." All of them have one in common.
+    Same(Quality),
 }
 
 /// What [`Effect::RollDice`] rolls.
@@ -2121,6 +2154,12 @@ pub enum Effect {
         /// In a random order.
         #[serde(default, skip_serializing_if = "is_false")]
         random: bool,
+        /// Their owners shuffle the other cards of the library first.
+        #[serde(default, skip_serializing_if = "is_false")]
+        shuffled: bool,
+        /// Under this many cards. "Third from the top" is 2.
+        #[serde(default, skip_serializing_if = "crate::cast::is_zero")]
+        under: u32,
     },
     /// Reveals cards from the top of the library until `count` of them match,
     /// or exiles them face up instead. `last` are those that match, `rest` the
@@ -2153,6 +2192,10 @@ pub enum Effect {
         /// More counters than it has by itself.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         counters: Vec<(String, Value)>,
+        /// Auras and Equipment, attached to this. An Aura that can't enchant it
+        /// stays where it is (rule 303.4g).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attached_to: Option<Sel>,
     },
     /// Turns double-faced permanents over, or flips a flip card.
     Transform(Sel),

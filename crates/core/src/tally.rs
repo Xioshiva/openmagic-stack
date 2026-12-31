@@ -5,7 +5,7 @@ use crate::chars::*;
 use crate::effects::EffectCtx;
 use crate::subtypes::subtype_of;
 use crate::types::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl Look<'_> {
     fn numbers(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> Vec<i32> {
@@ -47,28 +47,82 @@ impl Look<'_> {
     }
 
     pub(crate) fn kinds(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> i32 {
-        if matches!(
-            what,
-            Quality::Power | Quality::Toughness | Quality::ManaValue | Quality::Life
-        ) {
+        if what == Quality::Life {
             return BTreeSet::from_iter(self.numbers(of, what, ctx)).len() as i32;
         }
-        let basic = |s: &String| BASIC_LAND_TYPES.iter().any(|(t, _)| t == s);
-        let creature = |s: &String| subtype_of(s) == CardType::Creature;
-        let mut seen = BTreeSet::new();
-        for c in self.objects(of, ctx).into_iter().filter_map(|id| self.chars(id)) {
-            match what {
-                Quality::CardType => seen.extend(c.types.iter().map(|t| format!("{t:?}"))),
-                Quality::Color => seen.extend(c.colors.iter().map(|t| format!("{t:?}"))),
-                Quality::CreatureType => seen.extend(c.subtypes.iter().filter(|s| creature(s)).cloned()),
-                Quality::BasicLandType => seen.extend(c.subtypes.iter().filter(|s| basic(s)).cloned()),
-                // Nameless objects have no name in common, and none of their own (rule 201.2b).
-                _ if c.name.is_empty() => {}
-                _ => {
-                    seen.insert(c.name.clone());
-                }
+        self.kinds_of(&self.objects(of, ctx), what)
+    }
+
+    fn kinds_of(&self, of: &[ObjectId], what: Quality) -> i32 {
+        let seen: BTreeSet<String> = match what {
+            // Nameless objects have no name in common, and none of their own (rule 201.2b).
+            Quality::Name => {
+                let names = of.iter().filter_map(|id| self.chars(*id)).map(|c| c.name.clone());
+                names.filter(|n| !n.is_empty()).collect()
             }
-        }
+            _ => of.iter().flat_map(|id| self.traits(*id, what)).collect(),
+        };
         seen.len() as i32
+    }
+
+    /// What it has of this kind: its colours, its creature types, its power...
+    fn traits(&self, id: ObjectId, what: Quality) -> BTreeSet<String> {
+        let Some(c) = self.chars(id) else {
+            return BTreeSet::new();
+        };
+        let number = |n: Option<i32>| n.iter().map(i32::to_string).collect();
+        let basic = |s: &&String| BASIC_LAND_TYPES.iter().any(|(t, _)| t == *s);
+        let creature = |s: &&String| subtype_of(s) == CardType::Creature;
+        match what {
+            Quality::CardType => c.types.iter().map(|t| format!("{t:?}")).collect(),
+            Quality::PermanentType => {
+                let other = [CardType::Instant, CardType::Sorcery, CardType::Kindred];
+                let types = c.types.iter().filter(|t| !other.contains(t));
+                types.map(|t| format!("{t:?}")).collect()
+            }
+            Quality::Color => c.colors.iter().map(|t| format!("{t:?}")).collect(),
+            Quality::CreatureType => c.subtypes.iter().filter(creature).cloned().collect(),
+            Quality::BasicLandType => c.subtypes.iter().filter(basic).cloned().collect(),
+            // Both halves of a split card count (rule 201.2).
+            Quality::Name => c
+                .name
+                .split(" // ")
+                .filter(|n| !n.is_empty())
+                .map(String::from)
+                .collect(),
+            Quality::Controller => BTreeSet::from([format!("{:?}", c.controller)]),
+            Quality::Power => number(c.power),
+            Quality::Toughness => number(c.toughness),
+            Quality::ManaValue => number(Some(self.mana_value(id) as i32)),
+            Quality::Life => BTreeSet::new(),
+        }
+    }
+
+    /// The most of them that have one in common.
+    pub(crate) fn alike(&self, of: &[ObjectId], what: Quality) -> usize {
+        let any = |id: &&ObjectId| {
+            let all = what == Quality::CreatureType;
+            all && self.chars(**id).is_some_and(|c| c.every_creature_type)
+        };
+        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+        for t in of.iter().filter(|id| !any(id)).flat_map(|id| self.traits(*id, what)) {
+            *seen.entry(t).or_default() += 1;
+        }
+        of.iter().filter(any).count() + seen.into_values().max().unwrap_or(0)
+    }
+
+    /// Whether these can be chosen together.
+    pub(crate) fn within(&self, limit: &PickLimit, all: &[ObjectId], ctx: &EffectCtx) -> bool {
+        match limit {
+            PickLimit::Total { of, at_most } => {
+                let of = |id: &ObjectId| self.numbers(&Sel::These(vec![Target::Object(*id)]), *of, ctx);
+                all.iter().flat_map(of).sum::<i32>() <= self.value(at_most, ctx)
+            }
+            PickLimit::Different(what) => {
+                let rest = |i: usize| all[i + 1..].iter().map(move |b| [all[i], *b]);
+                (0..all.len()).flat_map(rest).all(|two| self.kinds_of(&two, *what) > 1)
+            }
+            PickLimit::Same(what) => self.alike(all, *what) == all.len(),
+        }
     }
 }

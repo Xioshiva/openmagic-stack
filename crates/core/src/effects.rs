@@ -77,6 +77,9 @@ pub struct EffectCtx {
     /// What "repeat this process" does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again: Option<Arc<Vec<Effect>>>,
+    /// Who searched a library so far.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub searched: Vec<PlayerId>,
 }
 
 impl EffectCtx {
@@ -107,6 +110,7 @@ impl EffectCtx {
             removed: 0,
             chosen: None,
             again: None,
+            searched: vec![],
         }
     }
     /// For what one of the players that `who` names does. Unless that is "you",
@@ -295,11 +299,20 @@ impl Look<'_> {
                 all.retain(|t| !but.contains(t));
                 all
             }
-            Sel::Together(all) => all.iter().flat_map(|s| self.select(s, ctx)).collect(),
+            Sel::Together(all) => {
+                let mut out: Vec<Target> = vec![];
+                for t in all.iter().flat_map(|s| self.select(s, ctx)) {
+                    if !out.contains(&t) {
+                        out.push(t);
+                    }
+                }
+                out
+            }
             Sel::Picked => ctx.picked.clone(),
             Sel::These(all) => all.clone(),
             Sel::Rest => ctx.rest.clone(),
             Sel::Dug => ctx.dug.clone(),
+            Sel::Searched => ctx.searched.iter().copied().map(Target::Player).collect(),
             Sel::AttackedPlayers => {
                 let players = g.combat.iter().flat_map(|c| &c.attacked_players);
                 players.map(|p| Target::Player(*p)).collect()
@@ -365,6 +378,7 @@ impl Look<'_> {
                 .sum(),
             Value::Devotion(colors) => self.devotion(colors, ctx.controller),
             Value::Kinds { of, what } => self.kinds(of, *what, ctx),
+            Value::Alike { of, what } => self.alike(&self.objects(of, ctx), *what) as i32,
             Value::Greatest { of, what } => self.greatest(of, *what, ctx),
             Value::Least { of, what } => self.least(of, *what, ctx),
             Value::CountersOn { on, kind } => self
@@ -495,6 +509,16 @@ impl Look<'_> {
             (_, Some(ctx)) => self.value(v, ctx),
             _ => self.value(v, &self.plain_ctx(pov)),
         }
+    }
+    /// The same for one of the objects that a static ability changes, which is
+    /// `that` in it: "gets +1/+1 for each Aura attached to it".
+    pub(crate) fn value_for(&self, v: &Value, pov: Pov, id: ObjectId) -> i32 {
+        if pov.ctx.is_some() || !v.about(&|s| *s == Sel::That) {
+            return self.simple_value(v, pov);
+        }
+        let mut ctx = self.plain_ctx(pov);
+        ctx.that = Some(id);
+        self.value(v, &ctx)
     }
     pub fn simple_players(&self, s: &Sel, pov: Pov) -> Vec<PlayerId> {
         match pov.ctx {
@@ -668,8 +692,24 @@ impl Game {
                 let ids = self.live(&s, &ctx);
                 self.move_and_remember(ids, |id| Move::new(id, Zone::Graveyard));
             }
-            Effect::PutOnLibrary { what, bottom, random } => {
+            Effect::PutOnLibrary {
+                what,
+                bottom,
+                random,
+                shuffled,
+                under,
+            } => {
                 let ids = self.live(&what, &ctx);
+                if shuffled {
+                    self.shuffle_without(&ids);
+                }
+                if under > 0 {
+                    self.move_and_remember(ids, |id| Move {
+                        under,
+                        ..Move::new(id, Zone::Library)
+                    });
+                    return;
+                }
                 self.put_on_library(ids, bottom, random, ctx.controller);
             }
             Effect::DigUntil {
@@ -703,6 +743,7 @@ impl Game {
                 attacking,
                 transformed,
                 counters,
+                attached_to,
             } => {
                 let mut ids = self.live(&what, &ctx);
                 if transformed {
@@ -710,6 +751,10 @@ impl Game {
                     ids.retain(|id| self.db.card(self.objects[id].card).layout == Layout::Transform);
                 }
                 let who = yours.then_some(ctx.controller);
+                if let Some(to) = attached_to {
+                    let host = self.on_battlefield(&to, &ctx).first().copied();
+                    return self.put_attached(ids, who, host, tapped);
+                }
                 let attacks = self.what_it_attacks(&attacking, &ctx);
                 let counters = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
                 self.put_onto_battlefield(ids, who, tapped, counters, transformed.into(), attacks);
@@ -1256,13 +1301,14 @@ impl Game {
             } => {
                 let max = num(self, &count);
                 for p in self.look().players(&who, &ctx).into_iter().rev() {
-                    if self.has_rule(p, &PlayerRule::CantSearch) {
+                    let Some(library) = self.search(p, p) else {
                         self.agenda.push(Task::Shuffle(p));
                         continue;
-                    }
+                    };
                     let look = self.look();
-                    let library = self.player(p).library.iter().copied();
-                    let from = library.filter(|id| look.matches(*id, &what, ctx.pov())).collect();
+                    let from = (library.into_iter())
+                        .filter(|id| look.matches(*id, &what, ctx.pov()))
+                        .collect();
                     // Finding nothing is always allowed for cards with a quality (rule 701.23b).
                     let min = if what == Filter::Any { max } else { 0 };
                     let then = PickThen::Found { to, tapped };
@@ -1307,8 +1353,10 @@ impl Game {
             }
             Effect::Attach { what, to } => {
                 let (a, b) = (self.on_battlefield(&what, &ctx), self.on_battlefield(&to, &ctx));
-                if let (Some(&a), Some(&b)) = (a.first(), b.first()) {
-                    self.attach(a, b);
+                for a in a {
+                    if let Some(&b) = b.first() {
+                        self.attach(a, b);
+                    }
                 }
             }
             Effect::May {

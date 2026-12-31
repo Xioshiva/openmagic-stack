@@ -445,6 +445,56 @@ def c_its_stat(m, c):
     return compare({m[1].replace(" ", "_") + "_of": known("it", c)}, "<=" if m[3] == "less" else ">=", number(m[2]))
 
 
+SIZE = (r"(?P<s1>power|toughness|mana value)(?: or (?P<s2>toughness))?")
+THAN = {"less than": ("<=", -1), "greater than": (">=", 1), "less than or equal to": ("<=", 0), "greater than or equal to": (">=", 0),
+        "equal to": ("==", 0)}
+
+
+def sizes(m, s, c, op, v):
+    ws = [w.replace(" ", "_") for w in (m["s1"], m["s2"]) if w]
+    r = [compare({w + "_of": s}, op, v(w)) for w in ws]
+    return r[0] if len(r) == 1 else {"any_of": r}
+
+
+@rule(r"(?:its|(?P<it>" + THING[7:-1] + r")'s) " + SIZE + r" (?:is|was) (less than(?: or equal to)?|greater than(?: or equal to)?|equal to) (?P<v>.+)")
+def c_size(m, c):
+    s = known(m["it"] or "it", c)
+    op, n = THAN[m[4]]
+    v = value(m["v"], c)
+    return sizes(m, s, c, op, lambda w: plus(v, n) if n else v)
+
+
+@rule(THING + r" (?:has|had) (greater|less|lesser) " + SIZE + r" than (?P<v>.+)")
+def c_bigger(m, c):
+    s = about(m, c)
+    n = 1 if m[2] == "greater" else -1
+    return sizes(m, s, c, ">=" if n > 0 else "<=", lambda w: {"plus": [{w + "_of": known(m["v"], c)}, n]})
+
+
+@rule(THING + r" (?:entered|(attacked|blocked)(?: or (blocked))?) this turn")
+def c_it_did(m, c):
+    s = about(m, c)
+    if s == "this":
+        fail("condition", m[0])
+    what = [{"this_turn": {w: "any"}} for w in (["enters"] if not m[2] else [x[:-2] + "s" for x in m.groups()[1:] if x])]
+    return {"matches": [s, any_of(what)]}
+
+
+@rule(THING + r" (doesn't|didn't) have (" + KW_OR_NAME + ")")
+def c_lacks(m, c):
+    return none({"matches": [about(m, c), with_keyword(m[3])]})
+
+
+@rule(THING + r" (?:has|had) exactly (" + N + ") " + KIND + r" counters? on it")
+def c_exactly(m, c):
+    return compare({"counters_on": {"on": about(m, c), "kind": counter_kind(m[3], m[0])}}, "==", number(m[2]))
+
+
+@rule(r"that player is you")
+def c_you(m, c):
+    return none(at_least({"count_sel": {"except": [c.they or fail("player", m[0]), "you"]}}, 1))
+
+
 @rule(r"(?:you control (it|that creature|that permanent)|(it|that creature|that permanent) entered under your control)")
 def c_you_control_it(m, c):
     return {"matches": [known(m[1] or m[2], c), {"controller": "you"}]}
@@ -535,6 +585,11 @@ def c_drew(m, c):
 def c_sacrificed(m, c):
     f = exact_noun(m[2], c=c)
     return often({"sacrifices": {"what": f} if f != "any" else {}}, m["q"])
+
+
+@rule(r"an opponent searched their library this turn")
+def c_they_searched(m, c):
+    return at_least(happened({"searches_library": "opponent"}), 1)
 
 
 @rule(r"you(?:'ve| have)? (committed a crime|surveilled|scried|descended|played a land) this turn")

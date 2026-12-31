@@ -186,6 +186,11 @@ impl Look<'_> {
             {
                 about(None, Some(*player), 0)
             }
+            (Trigger::SearchesLibrary(w), Event::Searched { player, whose })
+                if player == whose && w.is(*player, you) =>
+            {
+                about(None, Some(*player), 0)
+            }
             (Trigger::PlayerGetsCounters { who, kind }, Event::PlayerGotCounters { player, kind: k, count })
                 if who.is(*player, you) && kind.as_ref().is_none_or(|kind| kind == k) =>
             {
