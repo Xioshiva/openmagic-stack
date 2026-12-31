@@ -34,3 +34,21 @@ pub fn real(names: &[&str]) -> Setup {
     }
     game(cards)
 }
+
+/// Two players with these permanents next to their lands, and these hands.
+pub fn duel(a: (&[&str], &[&str]), b: (&[&str], &[&str])) -> Table {
+    setup(a, b).start()
+}
+
+pub fn setup(a: (&[&str], &[&str]), b: (&[&str], &[&str])) -> Setup {
+    let all = [a.0, a.1, b.0, b.1].concat();
+    real(&all)
+        .field(A, &lands_and(a.0))
+        .hand(A, a.1)
+        .field(B, &lands_and(b.0))
+        .hand(B, b.1)
+}
+
+pub fn counters(t: &Table, name: &str, kind: &str) -> u32 {
+    t.object(name).counters.get(kind).copied().unwrap_or(0)
+}

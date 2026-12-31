@@ -113,7 +113,7 @@ impl Setup {
         library.splice(0..0, names.iter().map(|n| n.to_string()));
         self
     }
-    fn seat(&mut self, p: PlayerId) -> &mut SeatSetup {
+    pub fn seat(&mut self, p: PlayerId) -> &mut SeatSetup {
         &mut self.seats[p.0 as usize]
     }
     pub fn field(mut self, p: PlayerId, names: &[&str]) -> Self {

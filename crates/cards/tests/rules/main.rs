@@ -3,6 +3,9 @@
 #![cfg(feature = "magic")]
 
 mod commander;
+mod keyword_actions;
+mod keyword_costs;
+mod keywords;
 mod real;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]
