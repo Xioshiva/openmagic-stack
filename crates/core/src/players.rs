@@ -248,7 +248,9 @@ impl Game {
         })
     }
 
-    pub(crate) fn ignores_legend_rule(&self, p: PlayerId, id: ObjectId) -> bool {
+    /// Whether an effect says that the legend rule does not count for this
+    /// permanent, for this player.
+    pub fn ignores_legend_rule(&self, p: PlayerId, id: ObjectId) -> bool {
         self.any_rule(p, |r| match &r.rule {
             PlayerRule::NoLegendRule(what) => self.look().matches(id, what, r.pov()),
             _ => false,

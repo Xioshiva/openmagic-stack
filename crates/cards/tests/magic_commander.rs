@@ -195,7 +195,9 @@ fn settled(g: &Game) {
             );
             assert!(!c.is_creature(), "{} is a creature and attached", c.name);
         }
-        let legend = c.supertypes.contains(&Supertype::Legendary) && !c.name.is_empty();
+        let legend = c.supertypes.contains(&Supertype::Legendary)
+            && !c.name.is_empty()
+            && !g.ignores_legend_rule(c.controller, *id);
         assert!(
             !legend || legends.insert((c.controller, c.name.clone())),
             "two of {}",
