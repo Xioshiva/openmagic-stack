@@ -130,7 +130,8 @@ fn court_of_locthwain() {
     let before = untapped(&t, A);
     cast_for(&mut t, "Grave Titan", "{0}");
     t.resolve_all();
-    assert_eq!(untapped(&t, A), before + 3);
+    // Two Zombies. The Titan is the opponent's card.
+    assert_eq!(untapped(&t, A), before + 2);
 }
 
 /// Nothing says what has to be paid, so it can be {W}{U}{B}{R}{G}.

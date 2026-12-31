@@ -2,8 +2,8 @@
 
 use crate::card::*;
 use crate::cast::Offer;
-use crate::costs::uses_x;
 use crate::chars::*;
+use crate::costs::uses_x;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::elsewhere::{given_keywords, own_cost, Guise};
@@ -616,7 +616,12 @@ impl Game {
                 out.push(CastWay {
                     side: 0,
                     name: name.into(),
-                    mana: ManaCost::generic(3 + a.tax).plus(&a.plus.iter().map(|c| c.mana()).fold(ManaCost::default(), |x, y| x.plus(&y))),
+                    mana: ManaCost::generic(3 + a.tax).plus(
+                        &a.plus
+                            .iter()
+                            .map(|c| c.mana())
+                            .fold(ManaCost::default(), |x, y| x.plus(&y)),
+                    ),
                     costs: a.plus.iter().flat_map(|c| c.rest()).cloned().collect(),
                     body: Body::default(),
                     flash: a.flash,

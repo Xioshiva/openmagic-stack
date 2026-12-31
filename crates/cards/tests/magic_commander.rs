@@ -123,7 +123,9 @@ fn check(g: &Game, cards: usize) {
         // Copies of cards are in exile for prepared permanents (rule 723.3a), and
         // anywhere until an effect has let a player cast them (rule 707.12a).
         let copy = d.kind != DecisionKind::Priority
-            || g.battlefield().iter().any(|x| g.object(*x).unwrap().prepared == Some(id));
+            || g.battlefield()
+                .iter()
+                .any(|x| g.object(*x).unwrap().prepared == Some(id));
         let may_be = !o.token || matches!(zone, Zone::Battlefield | Zone::Stack) || copy;
         assert!(may_be, "the token {name} is in {zone:?}");
         if o.token {

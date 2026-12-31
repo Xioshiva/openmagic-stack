@@ -192,18 +192,29 @@ fn the_next_time() {
     let mut t = game(vec![enchantment("Word", word), draw("Think", 3), draw("Peek", 1)])
         .library_size(A, 20)
         .field(A, &["Word"])
-        .hand(A, &["Think", "Peek"])
+        .hand(A, &["Think", "Peek", "Peek"])
         .start();
     for _ in 0..2 {
         t.activate(A, "Word", &[Target::Player(B)]);
         t.resolve();
     }
+    // It is the same for both, so there is nothing to choose.
     t.cast(A, "Think", &[]);
     t.resolve();
-    t.whatever();
-    assert_eq!((t.life(B), t.hand_size(A)), (16, 2));
-    t.activate(A, "Word", &[Target::Player(B)]);
+    assert_eq!(t.asked(), "priority");
+    assert_eq!((t.life(B), t.hand_size(A)), (16, 3));
+    // Now it is not.
+    for p in [B, A] {
+        t.activate(A, "Word", &[Target::Player(p)]);
+        t.resolve();
+    }
+    t.cast(A, "Peek", &[]);
     t.resolve();
+    assert_eq!(t.asked(), "instead_of_draw");
+    assert_eq!(t.options().len(), 2);
+    let second = t.options()[1].clone();
+    t.submit(second);
+    assert_eq!((t.life(A), t.life(B), t.hand_size(A)), (18, 16, 2));
     t.go_to_turn(2, Step::Upkeep);
     t.cast_and_resolve(A, "Peek", &[]);
     assert_eq!((t.life(B), t.hand_size(A)), (16, 2));

@@ -153,27 +153,36 @@ impl Game {
                 PlayerRule::InsteadOfDraw(i) => i.clone(),
                 _ => unreachable!(),
             };
+            // The same ability that was activated twice is one option, but not if
+            // it has other targets.
+            let twice = |a: &Ruled, b: &Ruled| {
+                let about = |r: &Ruled| (r.source, r.pov().you, r.ctx().targets.clone());
+                a.rule == b.rule && about(a) == about(b)
+            };
+            let new = |i: &usize| !open[..*i].iter().any(|r| twice(r, &open[*i]));
+            let shown: Vec<usize> = (0..open.len()).filter(new).collect();
             // What each of them is called: the same permanent can have several.
-            let options: Vec<Choice> = (0..open.len())
-                .map(|index| {
+            let options: Vec<Choice> = shown
+                .iter()
+                .map(|&index| {
                     let source = open[index].source;
-                    match open.iter().filter(|r| r.source == source).count() {
+                    match shown.iter().filter(|i| open[**i].source == source).count() {
                         1 => Choice::Object(source),
                         _ => Choice::Replacement { source, index },
                     }
                 })
                 .collect();
             let chosen = match answer.take() {
-                Some(c) => options.iter().position(|o| *o == c),
+                Some(c) => options.iter().position(|o| *o == c).map(|i| shown[i]),
                 None if open.is_empty() => None,
                 None => {
                     let one = what(&open[0]);
                     // The order does not matter for several of the same, unless
                     // other players draw for them.
                     let alike = |r: &Ruled| what(r) == one && r.pov().you == open[0].pov().you;
-                    let same = open.len() == 1 || only_draws(&one) && open.iter().all(alike);
+                    let same = shown.len() == 1 || only_draws(&one) && open.iter().all(alike);
                     if one.optional || !same {
-                        let instead = open.iter().map(|r| what(r).effects.clone()).collect();
+                        let instead = shown.iter().map(|i| what(&open[*i]).effects.clone()).collect();
                         let mut options = options;
                         if open.iter().all(|r| what(r).optional) {
                             options.push(Choice::Done);
