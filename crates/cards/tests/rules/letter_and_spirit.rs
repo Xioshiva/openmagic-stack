@@ -595,7 +595,7 @@ fn charismatic_conqueror_and_a_dead_elf() {
 #[test]
 fn the_death_of_gwen_stacy() {
     for played in [false, true] {
-        let mut t = setup_and((&["Craw Wurm"], &["The Death of Gwen Stacy"]), (&[], &[]), &[])
+        let mut t = setup((&["Craw Wurm"], &["The Death of Gwen Stacy"]), (&[], &[]))
             .on_top(B, &["Forest"])
             .start();
         t.cast(A, "The Death of Gwen Stacy", &[]);
