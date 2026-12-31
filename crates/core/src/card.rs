@@ -482,6 +482,12 @@ pub enum Keyword {
     Ascend,
     /// Your speed is at least 1 (rule 702.179).
     StartYourEngines,
+    /// It can attack in a band, and its controller divides the damage of what
+    /// it fights with (rule 702.22).
+    Banding,
+    /// The same, but only among creatures that match: "bands with other
+    /// legendary creatures".
+    BandsWithOther(Box<Filter>),
     /// Any other keyword that is only short for something: `"exalted"`,
     /// `{"bushido": 1}`, `{"echo": "{2}{R}"}`.
     #[serde(skip)]
@@ -557,6 +563,8 @@ impl Keyword {
             Keyword::Nightbound => "nightbound",
             Keyword::Ascend => "ascend",
             Keyword::StartYourEngines => "start_your_engines",
+            Keyword::Banding => "banding",
+            Keyword::BandsWithOther(_) => "bands_with_other",
             Keyword::Named(k) => &k.name,
         }
     }
@@ -606,6 +614,8 @@ pub enum Filter {
     Blocks(Box<Sel>),
     /// One of these is blocking it.
     BlockedBy(Box<Sel>),
+    /// Attacks in a band with one of these (rule 702.22).
+    BandedWith(Box<Sel>),
     Controller(Who),
     Owner(Who),
     /// One of these players controls it: "target creature that player controls".
@@ -2557,6 +2567,12 @@ pub enum Modification {
     /// The same, and nothing can give it to it (rule 113.11).
     CantHave(String),
     AddAbility(Arc<Ability>),
+    /// "It loses this ability": the one whose effect this is.
+    LoseThisAbility,
+    /// Set by `lose_this_ability` as it resolves.
+    LoseAbility(Arc<Ability>),
+    /// "It's an Aura with enchant creature": what it can be attached to.
+    Enchants(Filter),
     /// "It has all activated abilities of all creature cards in all graveyards."
     AddAbilitiesOf {
         of: Sel,
@@ -2597,6 +2613,17 @@ pub enum Modification {
     EntersWith(Box<EntersWith>),
     /// A word that [`Filter::Marked`] finds: "saddled", "monstrous"...
     Mark(String),
+}
+
+/// What [`Effect::End`] ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ending {
+    Turn,
+    /// The combat phase, if this is one.
+    Combat,
+    /// What the source did until its controller pays.
+    PaidEffect,
 }
 
 /// What a creature must do in combat if able, or can't do (rules 508.1c,
@@ -2690,6 +2717,8 @@ pub enum Duration {
     YourNextUpkeep,
     EndOfYourNextTurn,
     Forever,
+    /// Until its controller pays this, any time they have priority (rule 116.2d).
+    UntilPaid(ManaCost),
     /// "For as long as ..." It ends for good once that is not true (rule 611.2b).
     While(Box<Condition>),
     /// As long as the source is on the battlefield and matches: "for as long as
@@ -2831,7 +2860,8 @@ pub enum ManaOf {
 }
 
 /// Whether something enters attacking, and what it attacks (rule 508.4). In JSON
-/// it is `true` or `false`, or it says who is attacked.
+/// it is `true` or `false`, or it says who is attacked. `{"blocking": …}` is for
+/// what enters blocking instead (rule 509.4).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(from = "AttackForm", into = "AttackForm")]
 pub enum Attacking {
@@ -2850,6 +2880,8 @@ pub enum AttackOf {
     Near(Sel),
     /// The same as this creature attacks, or attacked when it left.
     Like(Sel),
+    /// It does not attack: it blocks one of these attackers.
+    Blocking(Sel),
 }
 #[derive(Serialize, Deserialize)]
 #[serde(untagged)]
@@ -3438,6 +3470,8 @@ pub enum Effect {
     Scry(Value),
     Surveil(Value),
     Fight(Sel, Sel),
+    /// These attackers become blocked, by nothing.
+    BecomeBlocked(Sel),
     Attach {
         what: Sel,
         to: Sel,
@@ -3563,6 +3597,8 @@ pub enum Effect {
     },
     /// More phases after this one, in this order (rule 500.8).
     ExtraPhases(Vec<Phase>),
+    /// "End the turn" (rule 725).
+    End(Ending),
     /// What these players can and can't do for a while.
     RulesFor {
         #[serde(default = "sel_you")]

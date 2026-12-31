@@ -367,6 +367,8 @@ pub(crate) enum Task {
     AttackersDeclared,
     /// It can attack one of these.
     JoinAttack(ObjectId, Vec<Target>),
+    /// Some of the declared attackers may form bands.
+    Bands,
     Blockers(Vec<PlayerId>),
     Damage(DamageTask),
     /// Starts assigning combat damage from the beginning.
@@ -374,6 +376,9 @@ pub(crate) enum Task {
     DealDamage(DamageEvent),
     WearOff,
     CleanupCheck,
+    /// The turn or this combat phase ends as soon as everything that has to be
+    /// checked is (rule 725).
+    End(Ending),
 }
 
 /// Lets a player play a card from an unusual place.
@@ -1216,6 +1221,7 @@ impl Game {
             }
             Task::AttackersDeclared => self.attackers_declared(),
             Task::JoinAttack(id, what) => self.join_attack(id, what, answer),
+            Task::Bands => self.form_bands(answer),
             Task::Blockers(p) => self.declare_blockers(p, answer),
             Task::Damage(d) => self.combat_damage(d, answer),
             Task::AssignAgain => self.start_combat_damage(self.step == Step::FirstStrikeDamage),
@@ -1239,6 +1245,21 @@ impl Game {
                 self.shields.retain(|s| !over(&s.until, s.ctx.controller, s.since));
                 self.prevent_combat_damage = false;
                 self.dirty = true;
+            }
+            Task::End(what) => {
+                if let Settled::Busy = self.settle_state(&Task::End(what)) {
+                    return;
+                }
+                if self.combat.is_some() {
+                    self.combat_ends();
+                }
+                self.step = Step::EndCombat;
+                if what == Ending::Turn {
+                    self.extra_phases.clear();
+                    self.resume = None;
+                    self.step = Step::End;
+                }
+                self.end_step();
             }
             Task::CleanupCheck => match self.settle(Task::Priority) {
                 Settled::Clean => {
@@ -1465,15 +1486,50 @@ impl Game {
         self.empty_pools(false);
         let next = self.step_after(self.step);
         if self.step == Step::EndCombat {
-            self.combat = None;
-            // Rule 511.3.
-            self.floating.retain(|f| f.until != Duration::EndOfCombat);
-            self.permissions.retain(|x| x.until != Duration::EndOfCombat);
-            self.delayed.retain(|d| d.until != Duration::EndOfCombat);
-            self.shields.retain(|s| s.until != Duration::EndOfCombat);
-            self.dirty = true;
+            self.combat_ends();
         }
         self.agenda.push(Task::BeginStep(next));
+    }
+
+    fn combat_ends(&mut self) {
+        self.combat = None;
+        // Rule 511.3.
+        self.floating.retain(|f| f.until != Duration::EndOfCombat);
+        self.permissions.retain(|x| x.until != Duration::EndOfCombat);
+        self.delayed.retain(|d| d.until != Duration::EndOfCombat);
+        self.shields.retain(|s| s.until != Duration::EndOfCombat);
+        self.dirty = true;
+    }
+
+    /// See [`Effect::End`]. What is resolving goes on to its end first.
+    pub(crate) fn end_now(&mut self, what: Ending, ctx: &EffectCtx) {
+        match what {
+            Ending::PaidEffect => {
+                let ends = |f: &FloatingEffect| {
+                    f.source == ctx.source
+                        && f.controller == ctx.controller
+                        && matches!(f.until, Duration::UntilPaid(_))
+                };
+                self.floating.retain(|f| !ends(f));
+                self.dirty = true;
+                return;
+            }
+            Ending::Combat if self.combat.is_none() => return,
+            _ => {}
+        }
+        // Rules 725.1a, 725.1b.
+        self.waiting.clear();
+        self.begin_batch();
+        let spells: Vec<ObjectId> = self.stack.iter().filter(|i| i.is_spell()).map(|i| i.id).collect();
+        for i in std::mem::take(&mut self.stack) {
+            self.past.push(i);
+        }
+        self.move_objects(spells.into_iter().map(|id| Move::new(id, Zone::Exile)).collect());
+        let at = self.agenda.iter().rposition(|t| *t == Task::Priority);
+        match at {
+            Some(at) => self.agenda[at] = Task::End(what),
+            None => self.agenda.insert(0, Task::End(what)),
+        }
     }
 
     /// The step that follows this one, which may begin an extra phase (rule 500.8).
@@ -1565,6 +1621,20 @@ impl Game {
     /// State-based actions and waiting triggers, repeated until nothing is
     /// left (rule 117.5). Every grant of priority goes through here.
     fn settle(&mut self, again: Task) -> Settled {
+        let acted = match self.settle_state(&again) {
+            Settled::Busy => return Settled::Busy,
+            acted => acted,
+        };
+        if self.waiting.is_empty() {
+            return acted;
+        }
+        self.agenda.push(again);
+        self.place_trigger(None);
+        Settled::Busy
+    }
+
+    /// Only the state-based actions.
+    fn settle_state(&mut self, again: &Task) -> Settled {
         let mut acted = false;
         loop {
             let picks = match self.state_based_actions() {
@@ -1578,15 +1648,10 @@ impl Game {
             self.dirty = true;
             self.refresh();
             if !picks.is_empty() || !self.returning.is_empty() {
-                self.agenda.push(again);
+                self.agenda.push(again.clone());
                 self.agenda.extend(picks.into_iter().rev());
                 return Settled::Busy;
             }
-        }
-        if !self.waiting.is_empty() {
-            self.agenda.push(again);
-            self.place_trigger(None);
-            return Settled::Busy;
         }
         if acted {
             Settled::Acted

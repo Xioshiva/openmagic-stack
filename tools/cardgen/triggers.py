@@ -114,6 +114,8 @@ def step(name, whose="you", **more):
 def steps(low):
     if low in ("end of combat", "the end of combat"):
         return [step("end_combat", "any")]
+    if low == "end of combat on your turn":
+        return [step("end_combat")]
     m = re.fullmatch(r"the beginning of (your|each player's|each opponent's|each other player's|the|each|enchanted player's) "
                      r"(upkeep|draw step|end step|combat on your turn|combat|first main phase|precombat main phase|postcombat main phase|second main phase)", low)
     if m:

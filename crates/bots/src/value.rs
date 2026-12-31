@@ -76,6 +76,8 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Flash | Keyword::Equip(_) | Keyword::Cycling(_) => 0.0,
             Keyword::Morph(_) | Keyword::Megamorph(_) | Keyword::Disguise(_) => 0.2,
             Keyword::Crew(_) | Keyword::Saddle(_) => 0.0,
+            Keyword::Banding => 0.5,
+            Keyword::BandsWithOther(_) => 0.2,
             Keyword::Convoke | Keyword::Improvise | Keyword::Delve => 0.0,
             Keyword::Daybound | Keyword::Nightbound | Keyword::Ascend => 0.0,
             Keyword::StartYourEngines => 0.5,
@@ -209,6 +211,17 @@ impl<'a> Eval<'a> {
                 let by = self.select(s);
                 let mut all = self.view.combat.iter();
                 all.any(|a| a.attacker == c.id && a.blockers.iter().any(|b| by.contains(&Target::Object(*b))))
+            }
+            Filter::BandedWith(s) => {
+                let of = self.select(s);
+                let band = self
+                    .view
+                    .combat
+                    .iter()
+                    .find(|a| a.attacker == c.id)
+                    .and_then(|a| a.band);
+                let with = |a: &AttackView| a.band == band && of.contains(&Target::Object(a.attacker));
+                band.is_some() && self.view.combat.iter().any(|a| a.attacker != c.id && with(a))
             }
             Filter::Controller(w) => self.who(*w, c.now.controller),
             Filter::Owner(w) => self.who(*w, c.owner),
@@ -523,6 +536,7 @@ impl<'a> Eval<'a> {
                 Modification::AddKeyword(_) | Modification::AddAbility(_) => 0.8,
                 Modification::RemoveKeyword(_) | Modification::LoseNamed(_) | Modification::CantHave(_) => -0.8,
                 Modification::LoseAllAbilities => -1.0,
+                Modification::LoseThisAbility | Modification::LoseAbility(_) | Modification::Enchants(_) => 0.0,
                 Modification::Rule(Restriction::CantAttack) => -2.0,
                 Modification::Rule(Restriction::CantBlock | Restriction::MustAttack | Restriction::MustBlock) => -1.0,
                 Modification::Rule(Restriction::IgnoresDefender | Restriction::AsThoughUnblocked) => 1.0,
@@ -1319,6 +1333,15 @@ impl<'a> Eval<'a> {
             }
             Effect::Scry(n) => 0.4 * count(n),
             Effect::Surveil(n) => 0.5 * count(n),
+            // Good on what attacks us, unless it blocked it anyway.
+            Effect::BecomeBlocked(s) => {
+                let hit = self
+                    .cards(s)
+                    .into_iter()
+                    .filter(|c| self.view.combat.iter().any(|a| a.attacker == c.id && !a.blocked));
+                hit.map(|c| c.now.pow().max(0) as f32 * if c.now.controller == self.you { -0.6 } else { 0.6 })
+                    .sum()
+            }
             Effect::Fight(a, b) => {
                 let (a, b) = (self.cards(a), self.cards(b));
                 let (Some(a), Some(b)) = (a.first(), b.first()) else {
@@ -1416,6 +1439,12 @@ impl<'a> Eval<'a> {
             Effect::ExtraTurn(s) => self.players(s).into_iter().map(|p| 6.0 * self.sign(p)).sum(),
             Effect::SkipTurn(s) => self.players(s).into_iter().map(|p| -6.0 * self.sign(p)).sum(),
             Effect::SkipStep { who, .. } => self.players(who).into_iter().map(|p| -1.5 * self.sign(p)).sum(),
+            Effect::End(Ending::PaidEffect) => 0.0,
+            // It keeps the others from doing more, and us as well.
+            Effect::End(_) => match self.view.active == self.you {
+                true => -1.0,
+                false => 1.5,
+            },
             Effect::RulesFor { who, rules, .. } => {
                 let worth: f32 = rules.iter().map(player_rule).sum();
                 self.players(who).into_iter().map(|p| worth * self.sign(p)).sum()

@@ -710,6 +710,7 @@ def recipient(t, c):
     m = re.fullmatch(r"each creature and each (player|opponent)", low)
     if m:
         return [{"each": {"type": "creature"}}, "each_" + m[1]]
+    low = re.sub(r"^each of (?=those creatures$|them$)", "", low)
     m = re.fullmatch(r"(each .+?) and (each .+|you|~)", low)
     if m and "they protect" not in low:
         return recipient(m[1], c) + recipient(m[2], c)

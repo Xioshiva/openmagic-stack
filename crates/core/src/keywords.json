@@ -886,6 +886,18 @@
     }
   },
   {
+    "name": "provoke",
+    "text": "Whenever this attacks, you may untap a creature of the defending player and have it block this if able.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"may": {"do": [
+          {"untap": {"target": 0}},
+          {"modify": {"what": {"target": 0}, "gives": [{"combat": {"must_block": "this"}}], "until": "end_of_combat"}}
+        ]}}], "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controlled_by": "that_player"}]}}}]}}}
+      ]
+    }
+  },
+  {
     "name": "prowl",
     "takes": ["cost"],
     "text": "You may cast this for its prowl cost if a creature of yours that shares a creature type with it dealt combat damage to a player this turn.",

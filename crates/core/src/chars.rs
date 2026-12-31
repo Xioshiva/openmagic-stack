@@ -58,6 +58,9 @@ pub struct Characteristics {
     /// Words such as "saddled" and "monstrous".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marks: BTreeSet<String>,
+    /// What it can be attached to if it is an Aura.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enchant: Option<Filter>,
     /// Keywords that nothing can give it.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) cant_have: BTreeSet<String>,
@@ -99,6 +102,7 @@ impl Characteristics {
             subtypes: def.subtypes.iter().cloned().collect(),
             every_creature_type: false,
             cant_have: BTreeSet::new(),
+            enchant: def.enchant.clone(),
             power: def.power,
             toughness: def.toughness,
             keywords: def.keywords.clone(),
@@ -486,6 +490,12 @@ impl<'a> Look<'a> {
                     || by
                         .iter()
                         .any(|b| self.fought(*b, id).is_some_and(|a| a.blockers.contains(b)))
+            }
+            Filter::BandedWith(s) => {
+                let with = self.simple_objects(s, pov);
+                let band = self.attacks(id).find_map(|a| a.band);
+                let mut all = self.g.combat.iter().flat_map(|c| &c.attackers);
+                band.is_some() && all.any(|a| a.band == band && a.id != id && with.contains(&a.id))
             }
             Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
             Filter::Owner(w) => w.is(o.owner, pov.you),

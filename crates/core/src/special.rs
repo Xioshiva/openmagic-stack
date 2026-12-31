@@ -28,6 +28,8 @@ pub enum SpecialAction {
     Suspend,
     /// Pay the cost of a locked door of a Room (rule 709.5e).
     Unlock(Door),
+    /// Pay to end what this did (rule 116.2d).
+    EndEffect,
 }
 
 /// A special action that a player could take.
@@ -61,6 +63,16 @@ impl Game {
                     action: SpecialAction::TurnFaceUp,
                     cost,
                     then,
+                });
+            }
+        }
+        for f in self.floating.iter().filter(|f| f.controller == p) {
+            if let Duration::UntilPaid(mana) = &f.until {
+                out.push(Special {
+                    object: f.source,
+                    action: SpecialAction::EndEffect,
+                    cost: Costs(vec![Cost::Mana(mana.clone())]),
+                    then: vec![Effect::End(Ending::PaidEffect)],
                 });
             }
         }

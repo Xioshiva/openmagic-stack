@@ -316,6 +316,7 @@
 {"id":"Kithkin 1/1 GW","colors":["G","W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Kithkin"],"name":"Kithkin","token":true,"text":"No abilities."}
 {"id":"Kithkin Soldier 1/1 W","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Kithkin","Soldier"],"name":"Kithkin Soldier","token":true,"text":"No abilities."}
 {"id":"Klingon Warrior 2/1 R haste","colors":["R"],"power":2,"toughness":1,"types":["creature"],"subtypes":["Klingon","Warrior"],"keywords":["haste"],"name":"Klingon Warrior","token":true,"text":"Haste."}
+{"id":"Knight 1/1 W banding","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Knight"],"keywords":["banding"],"name":"Knight","token":true,"text":"Banding."}
 {"id":"Knight 2/2 B flanking protection-{'color': 'W'} haste","colors":["B"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Knight"],"keywords":["flanking",{"protection":{"color":"W"}},"haste"],"name":"Knight","token":true,"text":"Flanking, protection from white permanent, haste."}
 {"id":"Knight 2/2 W","colors":["W"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Knight"],"name":"Knight","token":true,"text":"No abilities."}
 {"id":"Knight 2/2 W first_strike","colors":["W"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Knight"],"keywords":["first_strike"],"name":"Knight","token":true,"text":"First strike."}
@@ -605,6 +606,7 @@
 {"id":"Wolf 2/2 BG #1","colors":["B","G"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Wolf"],"abilities":[{"triggered":{"when":{"dies":"this"},"do":{"effects":[{"put_counters":{"on":{"each":{"all":[{"subtype":"Garruk"},{"controller":"you"}]}},"kind":"loyalty"}}]}}}],"name":"Wolf","token":true,"text":"When this dies: put 1 loyalty counters on each Garruk you control."}
 {"id":"Wolf 2/2 G","colors":["G"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Wolf"],"name":"Wolf","token":true,"text":"No abilities."}
 {"id":"Wolf 3/2 R","colors":["R"],"power":3,"toughness":2,"types":["creature"],"subtypes":["Wolf"],"name":"Wolf","token":true,"text":"No abilities."}
+{"id":"Wolves of the Hunt 1/1 G Wolf bands_with_other-{'all': [{'type': 'creature'}, {'named': 'Wolves of the Hunt'}]}","colors":["G"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Wolf"],"name":"Wolves of the Hunt","keywords":[{"bands_with_other":{"all":[{"type":"creature"},{"named":"Wolves of the Hunt"}]}}],"token":true,"text":"Bands with other creature named Wolves of the Hunt."}
 {"id":"Worm 1/1 BG","colors":["B","G"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Worm"],"name":"Worm","token":true,"text":"No abilities."}
 {"id":"Worm 2/2 RG #1","colors":["R","G"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Worm"],"abilities":[{"static":{"affects":"this","gives":[{"rule":"cant_block"}]}}],"name":"Worm","token":true,"text":"This can't block."}
 {"id":"Wraith 3/3 B menace","colors":["B"],"power":3,"toughness":3,"types":["creature"],"subtypes":["Wraith"],"keywords":["menace"],"name":"Wraith","token":true,"text":"Menace."}

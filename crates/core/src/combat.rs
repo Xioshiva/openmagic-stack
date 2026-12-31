@@ -25,6 +25,9 @@ pub struct Attacker {
     pub blockers: Vec<ObjectId>,
     /// Stays true even if every blocker leaves (rule 509.1h).
     pub blocked: bool,
+    /// Attackers with the same number are a band (rule 702.22c).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub band: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -210,6 +213,28 @@ impl Game {
                 return;
             }
         }
+        self.form_bands(None);
+    }
+
+    /// Bands are formed as attackers are declared (rule 702.22c).
+    pub(crate) fn form_bands(&mut self, answer: Option<Choice>) {
+        let Some(c) = &mut self.combat else { return };
+        if let Some(Choice::Band { creature, with }) = &answer {
+            let new = 1 + c.attackers.iter().filter_map(|a| a.band).max().unwrap_or(0);
+            let band = |a: &Attacker| (a.id == *with).then(|| a.band.unwrap_or(new));
+            let band = c.attackers.iter().find_map(band);
+            for a in c.attackers.iter_mut().filter(|a| a.id == *creature || a.id == *with) {
+                a.band = band;
+            }
+        }
+        let attackers = c.attackers.clone();
+        if answer != Some(Choice::Done) {
+            let options = self.bands_to_form(&attackers);
+            if !options.is_empty() {
+                let options = std::iter::once(Choice::Done).chain(options).collect();
+                return self.ask(self.active, DecisionKind::FormBands, options, Task::Bands);
+            }
+        }
         for a in &attackers {
             if !self.cache[&a.id].has(&Keyword::Vigilance) {
                 self.tap(a.id);
@@ -223,6 +248,59 @@ impl Game {
         if !cost.is_free() {
             self.agenda.push(Task::PayToAttack(cost));
         }
+    }
+
+    /// Every attacker that is alone and can join another one or a band.
+    fn bands_to_form(&self, attackers: &[Attacker]) -> Vec<Choice> {
+        let mut out = vec![];
+        for (i, a) in attackers.iter().enumerate().filter(|(_, a)| a.band.is_none()) {
+            for (j, with) in attackers.iter().enumerate() {
+                // Each band and each pair is offered once.
+                let first = match with.band {
+                    None => i > j,
+                    band => attackers.iter().position(|x| x.band == band) == Some(j),
+                };
+                if !first || a.defender != with.defender {
+                    continue;
+                }
+                let mates = attackers.iter().filter(|x| x.band.is_some() && x.band == with.band);
+                let mut all: Vec<ObjectId> = mates.map(|x| x.id).collect();
+                all.extend([a.id].into_iter().chain((!all.contains(&with.id)).then_some(with.id)));
+                if self.is_a_band(&all) {
+                    out.push(Choice::Band {
+                        creature: a.id,
+                        with: with.id,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// Creatures with banding and at most one without it, or creatures that
+    /// "band with" each other.
+    fn is_a_band(&self, all: &[ObjectId]) -> bool {
+        let with = all.iter().filter(|id| self.cache[id].has(&Keyword::Banding)).count();
+        with > 0 && all.len() - with <= 1 || self.bands_with_others(all, all.len())
+    }
+
+    /// Whether one of these "bands with other" creatures of some kind, is one
+    /// itself, and at least `n` of these are.
+    fn bands_with_others(&self, all: &[ObjectId], n: usize) -> bool {
+        all.iter().any(|id| {
+            let c = &self.cache[id];
+            c.keywords.iter().any(|k| {
+                let Keyword::BandsWithOther(f) = k else { return false };
+                let is = |x: &ObjectId| self.look().matches(*x, f, Pov::new(c.controller, *id));
+                is(id) && all.iter().filter(|x| is(x)).count() >= n
+            })
+        })
+    }
+
+    /// Whether the player who controls these decides how something that fights
+    /// with them divides its damage (rules 702.22j, 702.22k).
+    fn divides_for_it(&self, these: &[ObjectId]) -> bool {
+        these.iter().any(|id| self.cache[id].has(&Keyword::Banding)) || self.bands_with_others(these, 2)
     }
 
     /// What a creature does while it is declared as an attacker (rule 508.1g).
@@ -311,6 +389,7 @@ impl Game {
     pub(crate) fn attacks_of(&self, of: &AttackOf, ctx: &EffectCtx) -> Vec<Target> {
         let mut all = self.defenders();
         match of {
+            AttackOf::Blocking(s) => return self.look().objects(s, ctx).into_iter().map(Target::Object).collect(),
             AttackOf::Player(s) => {
                 let players = self.look().players(s, ctx);
                 all.retain(|t| t.player().is_some_and(|p| players.contains(&p)));
@@ -345,9 +424,11 @@ impl Game {
                 | Step::CombatDamage
                 | Step::EndCombat
         );
-        let able = |c: &crate::chars::Characteristics| c.can_fight() && c.controller == self.active;
-        if !fighting || !self.cache.get(&id).is_some_and(|c| able(c)) {
+        let Some(c) = self.cache.get(&id).filter(|c| fighting && c.can_fight()) else {
             return;
+        };
+        if c.controller != self.active {
+            return self.enter_blocking(id, c.controller, what);
         }
         let Some(defender) = self.defenders().into_iter().find(|t| what.contains(t)) else {
             return;
@@ -357,6 +438,50 @@ impl Game {
         }
         if let Some(c) = &mut self.combat {
             c.attacked = true;
+        }
+    }
+
+    /// Something enters the battlefield blocking one of these (rule 509.4).
+    fn enter_blocking(&mut self, id: ObjectId, player: PlayerId, what: &[Target]) {
+        let blocked = |a: &&Attacker| a.defending == player && what.contains(&Target::Object(a.id));
+        let all = self
+            .combat
+            .iter()
+            .filter(|c| c.blocks_declared)
+            .flat_map(|c| &c.attackers);
+        if let Some(attacker) = all.clone().find(blocked).map(|a| a.id) {
+            self.become_blocked(&[attacker], Some(id));
+        }
+    }
+
+    /// These attackers become blocked without a declaration, by an effect or by
+    /// something that enters blocking, and so does the band of each of them
+    /// (rules 509.3c, 702.22h, 702.22i).
+    pub(crate) fn become_blocked(&mut self, these: &[ObjectId], by: Option<ObjectId>) {
+        let Some(c) = &mut self.combat else { return };
+        let bands = c.attackers.iter().filter(|a| these.contains(&a.id));
+        let bands: Vec<u32> = bands.filter_map(|a| a.band).collect();
+        let mut events = vec![];
+        for a in &mut c.attackers {
+            if !these.contains(&a.id) && !a.band.is_some_and(|b| bands.contains(&b)) {
+                continue;
+            }
+            if let Some(blocker) = by {
+                a.blockers.push(blocker);
+                events.push(Event::Blocked {
+                    blocker,
+                    attacker: a.id,
+                    first: false,
+                    entered: true,
+                });
+            }
+            if !std::mem::replace(&mut a.blocked, true) {
+                events.push(Event::BecameBlocked { attacker: a.id });
+            }
+        }
+        self.dirty = true;
+        for e in events {
+            self.emit(e);
         }
     }
 
@@ -396,6 +521,7 @@ impl Game {
                 whose,
                 blockers: vec![],
                 blocked: false,
+                band: None,
             });
         }
     }
@@ -451,8 +577,16 @@ impl Game {
         let mut events = vec![];
         if let Some(c) = &mut self.combat {
             c.blocks_declared = true;
+            let declared = c.attackers.clone();
             let mut seen = vec![];
             for a in &mut c.attackers {
+                // Who blocks one of a band blocks all of it (rule 702.22h).
+                let mates = declared.iter().filter(|x| a.band.is_some() && x.band == a.band);
+                for b in mates.flat_map(|x| &x.blockers) {
+                    if !a.blockers.contains(b) {
+                        a.blockers.push(*b);
+                    }
+                }
                 if a.blockers.is_empty() {
                     events.push(Event::NotBlocked {
                         attacker: a.id,
@@ -466,6 +600,7 @@ impl Game {
                     blocker: *b,
                     attacker: a.id,
                     first: !seen.contains(b),
+                    entered: false,
                 }));
                 seen.extend(a.blockers.iter().copied());
                 events.push(Event::BecameBlocked { attacker: a.id });
@@ -667,10 +802,13 @@ impl Game {
                 t.attackers.remove(0);
                 continue;
             }
+            // Against a band the defending player decides, among the blockers.
+            let banded = self.divides_for_it(&a.blockers);
+            let decides = if banded { a.defending } else { self.active };
             let Some(over) = s.over else {
                 // First: how much goes over the blockers.
                 let need: u32 = a.blockers.iter().map(|b| self.lethal(id, *b, &t.assigned)).sum();
-                let most = if trample && defender.is_some() {
+                let most = if trample && defender.is_some() && !banded {
                     s.remaining.saturating_sub(need)
                 } else {
                     0
@@ -722,7 +860,7 @@ impl Game {
                     let mut options = vec![Choice::Number(usual)];
                     options.extend((min..=max).filter(|n| *n != usual).map(Choice::Number));
                     t.split = Some(s);
-                    self.ask(self.active, kind, options, Task::Damage(t));
+                    self.ask(decides, kind, options, Task::Damage(t));
                     return;
                 }
             };
@@ -751,7 +889,13 @@ impl Game {
                 };
                 let mut options = vec![Choice::Number(usual)];
                 options.extend((0..=left).filter(|n| *n != usual).map(Choice::Number));
-                self.ask(self.cache[&b].controller, kind, options, Task::Damage(t));
+                let fights = self.combat.iter().flat_map(|c| &c.attackers);
+                let fights: Vec<ObjectId> = fights.filter(|x| x.blockers.contains(&b)).map(|x| x.id).collect();
+                let decides = match self.divides_for_it(&fights) {
+                    true => self.active,
+                    false => self.cache[&b].controller,
+                };
+                self.ask(decides, kind, options, Task::Damage(t));
                 return;
             };
             *left -= n;

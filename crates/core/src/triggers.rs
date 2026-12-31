@@ -315,9 +315,15 @@ impl Look<'_> {
                     blocker, first: true, ..
                 },
             ) => object(*blocker, f),
-            (Trigger::BlocksOne { who, what }, Event::Blocked { blocker, attacker, .. }) => {
-                object(*attacker, what).filter(|_| self.matches(*blocker, who, pov))
-            }
+            (
+                Trigger::BlocksOne { who, what },
+                Event::Blocked {
+                    blocker,
+                    attacker,
+                    entered: false,
+                    ..
+                },
+            ) => object(*attacker, what).filter(|_| self.matches(*blocker, who, pov)),
             (Trigger::BlockedBy { who, by }, Event::Blocked { blocker, attacker, .. }) => {
                 object(*blocker, by).filter(|_| self.matches(*attacker, who, pov))
             }

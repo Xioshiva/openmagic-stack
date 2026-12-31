@@ -31,7 +31,7 @@ def read_named():
 NAMED = read_named()
 KEYWORDS = {k: k.replace(" ", "_") for k in (
     "deathtouch,defender,double strike,first strike,flash,flying,haste,hexproof,indestructible,lifelink,menace,"
-    "prowess,reach,shroud,trample,vigilance,wither,infect,convoke,improvise,delve,ascend,daybound,nightbound").split(",")}
+    "prowess,reach,shroud,trample,vigilance,wither,infect,banding,convoke,improvise,delve,ascend,daybound,nightbound").split(",")}
 KEYWORDS["start your engines!"] = "start_your_engines"
 IRREGULAR = {"elves": "Elf", "wolves": "Wolf", "dwarves": "Dwarf", "werewolves": "Werewolf", "mercenaries": "Mercenary",
              "allies": "Ally", "faeries": "Faerie", "zombies": "Zombie", "mice": "Mouse", "harpies": "Harpy",

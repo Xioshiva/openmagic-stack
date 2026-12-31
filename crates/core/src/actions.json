@@ -119,6 +119,14 @@
     ]
   },
   {
+    "name": "detain",
+    "takes": {"what": null},
+    "text": "Until your next turn, it can't attack or block, and its activated abilities can't be activated.",
+    "is": [
+      {"modify": {"what": "$what", "gives": [{"rule": "cant_attack"}, {"rule": "cant_block"}, {"rule": "cant_activate"}], "until": "your_next_turn"}}
+    ]
+  },
+  {
     "name": "discover",
     "takes": {"number": null},
     "text": "Exile cards from the top of your library until a nonland card with at most this mana value turns up. Cast it for free or put it into your hand. The others go to the bottom in a random order.",

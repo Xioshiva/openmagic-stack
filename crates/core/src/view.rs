@@ -166,6 +166,9 @@ pub struct AttackView {
     pub defender: Target,
     pub blockers: Vec<ObjectId>,
     pub blocked: bool,
+    /// Attackers with the same number are a band.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub band: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -429,6 +432,7 @@ impl Game {
                     defender: a.defender,
                     blockers: a.blockers.clone(),
                     blocked: a.blocked,
+                    band: a.band,
                 })
                 .collect(),
             may_play: {
@@ -523,6 +527,7 @@ impl Game {
                     SpecialAction::Foretell => format!("Foretell {name} ({cost})"),
                     SpecialAction::Plot => format!("Plot {name} ({cost})"),
                     SpecialAction::Suspend => format!("Suspend {name} ({cost})"),
+                    SpecialAction::EndEffect => format!("End the effect of {name} ({cost})"),
                     SpecialAction::Unlock(door) => {
                         format!("Unlock {} #{} ({cost})", self.door_name(*object, *door), object.0)
                     }
@@ -559,6 +564,9 @@ impl Game {
             Choice::AutoPay => "Pay automatically".into(),
             Choice::Attack { attacker, defender } => {
                 format!("Attack {} with {}", self.target_name(*defender), with_id(attacker))
+            }
+            Choice::Band { creature, with } => {
+                format!("{} attacks in a band with {}", with_id(creature), with_id(with))
             }
             Choice::Block { blocker, attacker } => format!("Block {} with {}", with_id(attacker), with_id(blocker)),
             Choice::Target(Target::Player(p)) => format!("Target {p}"),

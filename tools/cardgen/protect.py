@@ -1,6 +1,6 @@
 """Protection and hexproof from something: "protection from black and from
 red", "hexproof from each color", "protection from creatures of the chosen
-type"."""
+type". And its relative "bands with other legendary creatures"."""
 import re
 
 import words
@@ -13,13 +13,26 @@ FIELD = {"protection": "protection", "hexproof": "hexproof_from"}
 def read(t, c=None):
     """The keywords that "protection from black and from red" stands for, or
     None if it is something else."""
-    m = FROM.fullmatch(t.strip().lower())
+    t = t.strip().strip('".')
+    m = re.fullmatch(r"bands with other (.+)", t, re.I)
+    if m:
+        return [{"bands_with_other": others(m[1])}]
+    m = FROM.fullmatch(t.lower())
     if not m:
         return None
     parts = re.split(r",? and from |, from |, and |, ", m[2])
     if " from " not in m[2] and len(parts) > 1 and any(p in KEYWORDS for p in parts):
         raise Unsupported("protection: " + t)
     return [{FIELD[m[1]]: quality(p, c)} for p in parts]
+
+
+def others(t):
+    """ "Legendary creatures", "creatures named Wolves of the Hunt" """
+    m = re.fullmatch(r"creatures named (.+)", t, re.I)
+    if m:
+        name = re.sub(r"\w+", lambda w: w[0] if w[0] in ("of", "the") else w[0].capitalize(), m[1])
+        return {"all": [{"type": "creature"}, {"named": name}]}
+    return exact_noun(t.lower())
 
 
 def quality(t, c=None):

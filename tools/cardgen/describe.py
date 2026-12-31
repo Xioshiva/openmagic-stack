@@ -31,6 +31,8 @@ def keyword(k):
     name, v = only(k)
     if name in ("protection", "hexproof_from"):
         return f"{name.split('_')[0]} from {noun(v)}"
+    if name == "bands_with_other":
+        return f"bands with other {noun(v)}"
     if name in ("affinity", "champion", "partner_with"):
         return f"{say(name)}{' for' * (name == 'affinity')} {noun(v)}"
     if name == "number_in_deck":
@@ -126,6 +128,8 @@ def noun(f, one=False):
             post.append(f"with a {v} counter")
         elif k in ("blocks", "blocked_by"):
             post.append(f"blocking {NOW.sel(v)}" if k == "blocks" else f"that {NOW.sel(v)} blocks")
+        elif k == "banded_with":
+            post.append(f"in a band with {NOW.sel(v)}")
         elif k == "attached_to":
             post.append(f"attached to {NOW.sel(v)}")
         elif k == "has_attached":
@@ -404,13 +408,20 @@ class Say:
             return f"for {self.sel(v[0]).replace('each', 'any')}, {self.cond(v[1])}"
         return "(" + join([self.cond(x) for x in v], "or" if k == "any_of" else "and") + ")"
 
+    def fighting(self, v):
+        """Whether something enters attacking or blocking."""
+        a = v.get("attacking")
+        if isinstance(a, dict) and "blocking" in a:
+            return f" blocking {self.sel(a['blocking'])}"
+        return " attacking" if a else ""
+
     def mods(self, gives):
         out = []
         for g in gives:
             if isinstance(g, str):
                 out.append({"lose_all_abilities": "loses all abilities", "gain_control": "is controlled by you",
                             "switch_pt": "switches power and toughness", "every_creature_type": "is every creature type",
-                            "no_mana_cost": "has no mana cost", "this_ability": "has this ability"}.get(g, say(g)))
+                            "no_mana_cost": "has no mana cost", "this_ability": "has this ability", "lose_this_ability": "loses this ability"}.get(g, say(g)))
                 continue
             k, v = only(g)
             if k == "add_pt":
@@ -433,6 +444,8 @@ class Say:
                 out.append(f"loses all {k[4:].replace('_', ' ')}")
             elif k == "set_subtypes":
                 out.append(f"is a {' '.join(v)}")
+            elif k == "enchants":
+                out.append(f"can be attached to {noun(v)}")
             elif k == "add_abilities_of":
                 out.append(f"has all {v['only'].replace('_', ' ')} abilities of {self.sel(v['of'])}")
             elif k == "add_keywords_of":
@@ -506,6 +519,8 @@ class Say:
         """How long something lasts."""
         if isinstance(u, dict):
             k, v = only(u)
+            if k == "until_paid":
+                return f" until you pay {v}, which you may do any time you have priority"
             if k == "while":
                 return f" for as long as {self.cond(v)}"
             return f" for as long as {'this' if k == 'while_this' else 'it'} is {noun(v)}"
@@ -562,7 +577,7 @@ class Say:
             return f"shuffle {s(v)} into its library"
         if k == "put_onto_battlefield":
             return f"put {s(v['what'])} onto the battlefield" + "".join(
-                t for x, t in (("tapped", " tapped"), ("attacking", " attacking"), ("transformed", " with its back up"),
+                t for x, t in (("tapped", " tapped"), ("attacking", self.fighting(v)), ("transformed", " with its back up"),
                                ("yours", " under your control")) if v.get(x)) + (
                 " with " + join([f"{val(n)} {kind} counters" for kind, n in v["counters"]], "and") if v.get("counters") else "") + (
                 f" attached to {s(v['attached_to'])}" if v.get("attached_to") else "") + (f", where it {self.mods(v['gives'])}" if v.get("gives") else "") + (
@@ -587,6 +602,8 @@ class Say:
             return f"{s(v)} skip{'s' * (v != 'you')} the next turn"
         if k == "skip_step":
             return f"{s(v['who'])} skip{'s' * (v['who'] != 'you')} the next {STEP.get(v['step'], say(v['step']) + ' step')}"
+        if k == "end":
+            return {"turn": "the turn ends", "combat": "the combat phase ends"}[v]
         if k == "extra_phases":
             return "after this phase there is a new " + join([f"{x} phase" for x in v], "and then a")
         if k == "emblem":
@@ -638,7 +655,7 @@ class Say:
             return out + (f"; if not, {self.all(v['else'])}" if v.get("else") else "")
         if k in ("create_token", "create_copy"):
             what = f"[{v['token']}] token" if k == "create_token" else f"copy token of {s(v['of'])}"
-            tail = (" tapped" if v.get("tapped") else "") + (" and attacking" if v.get("attacking") else "")
+            tail = (" tapped and" if v.get("tapped") and v.get("attacking") else " tapped" if v.get("tapped") else "") + self.fighting(v)
             tail += f", except it {self.mods(v['except'])}" if v.get("except") else ""
             tail += f" attached to {s(v['attached'])}" if v.get("attached") else ""
             tail += "".join(f" with {val(n)} {kind} counters" for kind, n in v.get("counters", []))
@@ -758,6 +775,8 @@ class Say:
             return f"{who}search {'their' if who else 'your'} library for {n} {re.sub(r'(permanent|object) ', 'card ', noun(v['what'])) if 'that shares' in noun(v['what']) else noun(v['what']) + ' card'}, put it {to}{' tapped' if v.get('tapped') else ''}, shuffle"
         if k in ("scry", "surveil"):
             return f"{k} {val(v)}"
+        if k == "become_blocked":
+            return f"{s(v)} becomes blocked"
         if k == "fight":
             return f"{s(v[0])} fights {s(v[1])}"
         if k == "attach":
@@ -791,7 +810,7 @@ class Say:
             return f"{self.sel(v)} becomes plotted"
         if k == "suspend":
             return f"{self.sel(v)} gains suspend if it does not have it"
-        if k in ("explore", "exert", "harness", "airbend", "clash"):
+        if k in ("explore", "exert", "harness", "airbend", "clash", "detain"):
             v = {"what": v}
         elif not isinstance(v, dict) or "number" not in v and k != "connive":
             v = {"number": v} if k != "recruit" else {}
@@ -802,7 +821,7 @@ class Say:
         if k == "blight":
             who = "" if v.get("who", "you") == "you" else self.sel(v["who"]) + ": "
             return f"{who}blight {n}"
-        if k in ("earthbend", "airbend"):
+        if k in ("earthbend", "airbend", "detain"):
             return f"{k} {n}{' on ' if n else ''}{who}"
         if k == "amass":
             return f"amass {v['word']} {n}"

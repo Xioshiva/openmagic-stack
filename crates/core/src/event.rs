@@ -308,6 +308,9 @@ pub enum Event {
         attacker: ObjectId,
         /// Whether it is the only or first one for this blocker.
         first: bool,
+        /// It entered blocking, so it never "blocked" (rule 509.4).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        entered: bool,
     },
     BecameBlocked {
         attacker: ObjectId,

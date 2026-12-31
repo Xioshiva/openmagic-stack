@@ -20,10 +20,12 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Resolving, illegal targets, last known information (608)
 - Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510),
   costs to attack (508.1d), goad (701.15), creatures that must or can't attack or block, with as many requirements
-  obeyed as possible (508.1c, 508.1d, 509.1b, 509.1c), creatures that enter attacking (508.4), blocking several attackers (509.1, 510.1d)
+  obeyed as possible (508.1c, 508.1d, 509.1b, 509.1c), creatures that enter attacking (508.4) or blocking (509.4), attackers that
+  become blocked by an effect (509.3c), banding and "bands with other" (702.22), blocking several attackers (509.1, 510.1d)
 - Casting for free or from exile, casting while something else resolves (107.3b, 118.6a, 608.2g), and rules that let
   players cast from the graveyard, the top of the library or exile, or for another cost (118.9, 601.3)
 - Things given up that make a spell cheaper: emerge (702.119) and harmonize (702.180)
+- Ending the turn (725.1) or the combat phase (725.2), detain (701.35), provoke (702.39), and effects that last until a player pays
 - Splice onto other spells (702.47), cipher (702.99), umbra armor (702.89), firebending, waterbending and mana that a
   player has spent this turn (expend)
 - Copies of spells and abilities on the stack, new targets (707.10, 115.7), copies of permanent spells (608.3f), copies for

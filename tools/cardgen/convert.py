@@ -15,6 +15,7 @@ import again  # noqa: F401
 import aiming  # noqa: F401
 import amounts  # noqa: F401
 import alike  # noqa: F401
+import bands  # noqa: F401
 import battles  # noqa: F401
 import casting  # noqa: F401
 import chance
@@ -116,11 +117,16 @@ def clean(card):
     t = re.sub(r"(Whenever you cast) a spell, if it's the (first|second|third) (\w+) spell you cast this turn,", r"\1 your \2 \3 spell each turn,", t)
     t = re.sub(r"\b(each (?:(?:other|legendary) )?" + KINDS + ") and (" + KINDS + r")\b(?! token)", r"\1 or \2", t)
     # Its static abilities do nothing elsewhere anyway.
+    t = re.sub(r"(becomes blocked by a |blocks a )(Wall)(,[^.\n]+?\bthat )Wall\b", r"\1\2\3creature", t)
+    t = re.sub(r"(blocks or becomes blocked by [^.,\n]+, [^.\n]+?)the other creature\b", r"\1that creature", t)
+    t = re.sub(r"(\b[Pp]ut up to X (\S+) counters on ~)\. This ability can't cause the total number of \2 counters on ~ to be greater than (\w+)\.", r"\1 but not more than \3 in total.", t)
     t = re.sub(r"^As long as ~ is on the battlefield, (it's|you may)", lambda m: "~ is" if m[1][0] == "i" else "You may", t, flags=re.M)
     t = re.sub(r"^(As long as )another player controls enchanted creature, it ([^.\n]+)\. Otherwise, ([^.\n]+)\.$",
                r"\1an opponent controls enchanted creature, enchanted creature \2.\n\1you control enchanted creature, \3.", t, flags=re.M)
     t = re.sub(r"(You may tap or untap target \w+), then you may (?=tap or untap another target)", r"\1. You may ", t)
     t = re.sub(r"(\byou may put an? [^.,]+ from among them [^.,]+), then you put the rest of those cards ", r"\1. Put the rest ", t)
+    t = re.sub(r"~ loses this ability and becomes an Aura enchantment with enchant creature\. Attach it to (target creature)\. "
+               r"You may pay (\S+) to end this effect\.", r"~ is an Aura on \1 until \2 is paid.", t)
     # What it costs is a sentence of its own.
     t = re.sub(r"^(As an additional cost to cast ~, [^.\n]+\.) (?=~ costs [^\n]*(?<!this way)\.$)", r"\1\n", t, flags=re.M)
     return [x.strip() for x in t.split("\n") if x.strip()]

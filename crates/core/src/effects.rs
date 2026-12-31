@@ -1788,6 +1788,10 @@ impl Game {
                 };
                 self.agenda.push(Task::Pick(Pick::new(p, kind, cards, 0, max, then)));
             }
+            Effect::BecomeBlocked(s) => {
+                let all = self.on_battlefield(&s, &ctx);
+                self.become_blocked(&all, None);
+            }
             Effect::Fight(a, b) => {
                 let (a, b) = (self.on_battlefield(&a, &ctx), self.on_battlefield(&b, &ctx));
                 let (Some(&a), Some(&b)) = (a.first(), b.first()) else {
@@ -2005,6 +2009,7 @@ impl Game {
                 };
                 self.extra_phases.extend(phases.iter().rev().map(first));
             }
+            Effect::End(what) => self.end_now(what, &ctx),
             Effect::RulesFor { until, .. } if !self.begins(&until, &ctx) => {}
             Effect::RulesFor { who, rules, until } => {
                 let rules: Vec<_> = rules.iter().map(|r| self.look().settled_rule(r, &ctx)).collect();
@@ -2404,16 +2409,24 @@ impl Game {
 
     /// Whether `aura` (in any zone) could be attached to `to`.
     pub(crate) fn can_enchant(&self, aura: ObjectId, controller: PlayerId, to: ObjectId) -> bool {
+        if let Some(c) = self.cache.get(&aura) {
+            return c
+                .enchant
+                .as_ref()
+                .is_some_and(|f| self.fits_on(aura, f, controller, to));
+        }
         let card = self.look().object(aura).map(|o| o.face());
         card.is_some_and(|c| self.can_enchant_as(aura, c, controller, to))
     }
 
     /// The same if the Aura had the values of this card.
     pub(crate) fn can_enchant_as(&self, aura: ObjectId, card: CardId, controller: PlayerId, to: ObjectId) -> bool {
+        let filter = self.db.card(card).enchant.as_ref();
+        filter.is_some_and(|f| self.fits_on(aura, f, controller, to))
+    }
+
+    fn fits_on(&self, aura: ObjectId, f: &Filter, controller: PlayerId, to: ObjectId) -> bool {
         let look = self.look();
-        let Some(f) = &self.db.card(card).enchant else {
-            return false;
-        };
         aura != to
             && self.cache.contains_key(&to)
             && look.matches(to, f, Pov::new(controller, aura))
@@ -2493,7 +2506,7 @@ impl Game {
     }
 
     fn attach(&mut self, what: ObjectId, to: ObjectId) {
-        let legal = if self.db.card(self.objects[&what].face()).enchant.is_some() {
+        let legal = if self.cache[&what].enchant.is_some() {
             self.can_enchant(what, self.cache[&what].controller, to)
         } else {
             self.can_hold(to, what)

@@ -845,7 +845,13 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
 - **How long** a `modify` lasts, in `until`: `"end_of_turn"` (if left out), `"your_next_turn"` and
   `"your_next_upkeep"` (until it begins), `"end_of_your_next_turn"`, `"forever"`, `{"while_this": FILTER}` ("for as long as you control this" is
   `{"while_this": {"controller": "you"}}`), `{"while_it": FILTER}` ("for as long as it has a flood counter on it") and
-  `{"while": CONDITION}`, and `"end_of_combat"`. Once it is over, it does not come back.
+  `{"while": CONDITION}`, `"end_of_combat"`, and `{"until_paid": "{W}"}`, which its controller can pay whenever they have priority
+  and nobody can respond to. Once it is over, it does not come back.
+- **An Aura for a while**: what an ability says about itself is `"lose_this_ability"` ("this loses this ability"), and
+  `{"enchants": FILTER}` gives "enchant ..." to what becomes an Aura. Together with `set_types`, `add_subtype` and an `attach` effect
+  that makes a creature enchant another one.
+- **Ending things**: the effect `{"end": "turn"}` exiles everything on the stack and goes on with the cleanup step, and
+  `{"end": "combat"}` ends the combat phase if there is one. What stands behind it still happens.
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`
@@ -871,7 +877,10 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `to` each owner gets their own back. `"last"` are those that somebody else controlled before.
 - **Entering while attacking**: `attacking` in `put_onto_battlefield`, `create_token`, `create_copy` and `enter` is `true` (whom you
   like), `{"player": SELECTOR}`, `{"near": SELECTOR}` (that player or a planeswalker of theirs), or `{"like": SELECTOR}`
-  (whatever that creature attacks or attacked).
+  (whatever that creature attacks or attacked). `{"blocking": SELECTOR}` makes it block that attacker instead, for whoever that
+  creature attacks. The effect `{"become_blocked": SELECTOR}` makes attackers blocked by nothing.
+- **Bands**: `"banding"` and `{"bands_with_other": FILTER}` are keywords. `form_bands` is asked after attackers were chosen if
+  some of them can be a band. `{"banded_with": SELECTOR}` is a filter for the others in the same band.
 - **Playing cards**: `{"cast": {"what": SELECTOR, "free": true, "count": 1}}` offers cards right now, and `spell` in it limits
   what the spell may be. With `"play": true` a land can be played, too, and with `"rest": true` the cards that nobody cast are
   `"rest"` then;

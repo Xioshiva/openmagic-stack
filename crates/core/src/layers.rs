@@ -54,6 +54,9 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         | LoseNamed(_)
         | CantHave(_)
         | AddAbility(_)
+        | LoseThisAbility
+        | LoseAbility(_)
+        | Enchants(_)
         | AddAbilitiesOf { .. }
         | AddKeywordsOf { .. }
         | LoseAllAbilities => Layer::Ability,
@@ -90,6 +93,7 @@ fn changes(m: &Modification) -> u8 {
         AddKeyword(_) | RemoveKeyword(_) | LoseNamed(_) | CantHave(_) => about::KEYWORDS | about::GIVEN,
         AddKeywordsOf { .. } => about::KEYWORDS | about::GIVEN,
         AddAbility(_) | AddAbilitiesOf { .. } => about::GIVEN,
+        LoseAbility(_) => about::ABILITIES | about::GIVEN,
         _ => match layer_of(m) {
             Layer::Control => about::CONTROL,
             Layer::Type => about::TYPES,
@@ -112,6 +116,7 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::OwnedBy(s)
         | Filter::Blocks(s)
         | Filter::BlockedBy(s)
+        | Filter::BandedWith(s)
         | Filter::AttackingPlayer(s)
         | Filter::AttackingNear(s)
         | Filter::ProtectedBy(s)
@@ -899,7 +904,7 @@ impl Characteristics {
         match m {
             _ if !self.takes(m) => {}
             // `settled_choice` has made something else of them.
-            ThisAbility | Become(_) | Chosen(_) | AddAbilitiesOf { .. } | AddKeywordsOf { .. } => {}
+            ThisAbility | LoseThisAbility | Become(_) | Chosen(_) | AddAbilitiesOf { .. } | AddKeywordsOf { .. } => {}
             // It needs to know what says so: see `take_duty`.
             Combat(_) => {}
             SetName(name) => self.name = name.clone(),
@@ -963,6 +968,14 @@ impl Characteristics {
                 }
             }
             AddAbility(a) => self.abilities.push(a.clone()),
+            LoseAbility(a) => {
+                if let Some(at) = self.abilities.iter().position(|x| x == a) {
+                    self.abilities.remove(at);
+                    self.given.retain(|(i, _)| *i != at);
+                    self.given.iter_mut().for_each(|(i, _)| *i -= usize::from(*i > at));
+                }
+            }
+            Enchants(f) => self.enchant = Some(f.clone()),
             LoseAllAbilities => {
                 self.keywords.clear();
                 self.abilities.clear();
@@ -994,7 +1007,12 @@ impl Characteristics {
 
     fn lose_keyword(&mut self, k: &Keyword) {
         // Rule 702.11g: "hexproof from" something goes as well.
-        let also = |x: &Keyword| *k == Keyword::Hexproof && matches!(x, Keyword::HexproofFrom(_));
+        // Nor does it band with others without banding (rule 702.22b).
+        let also = |x: &Keyword| match x {
+            Keyword::HexproofFrom(_) => *k == Keyword::Hexproof,
+            Keyword::BandsWithOther(_) => *k == Keyword::Banding,
+            _ => false,
+        };
         self.keywords.retain(|x| x != k && !also(x));
         for a in keyword_abilities(k) {
             for (i, _) in &mut self.given {

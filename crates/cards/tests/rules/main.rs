@@ -13,6 +13,7 @@ mod copying_more;
 mod drawing;
 mod drawing_more;
 mod elsewhere;
+mod fights;
 mod given;
 mod having;
 mod hidden;

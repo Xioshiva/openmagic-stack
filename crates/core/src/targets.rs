@@ -216,7 +216,8 @@ impl Filter {
         match self {
             Filter::All(v) | Filter::AnyOf(v) => v.iter().any(|f| f.about(like)),
             Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) => f.about(like),
-            Filter::ControlledBy(s) | Filter::OwnedBy(s) | Filter::Blocks(s) | Filter::BlockedBy(s) => s.about(like),
+            Filter::ControlledBy(s) | Filter::OwnedBy(s) => s.about(like),
+            Filter::Blocks(s) | Filter::BlockedBy(s) | Filter::BandedWith(s) => s.about(like),
             Filter::Shares { with, .. } => with.about(like),
             Filter::PowerAtLeast(v)
             | Filter::PowerAtMost(v)

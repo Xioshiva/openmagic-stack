@@ -177,6 +177,7 @@ impl RuleBot {
                     SpecialAction::Foretell => (0.8, When::AfterCombat),
                     SpecialAction::Plot => (0.5 * e.card(def), When::AfterCombat),
                     SpecialAction::Suspend => (0.6 * e.card(def), When::AfterCombat),
+                    SpecialAction::EndEffect => (-0.1, When::AfterCombat),
                     SpecialAction::Unlock(door) => {
                         let half = e.db.card(card.card.front().on_side(*door as u8 + 1));
                         (e.card(half), When::Early)

@@ -96,6 +96,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"phasing"` | Before its controller untaps, this phases out if it is there, and phases in if it is not. While it is phased out, it is treated as though it didn't exist. |
 | `{"plot": COST}` | You may pay this cost and exile this card from your hand, whenever you could cast a sorcery. Cast it for free on a later turn, as a sorcery. |
 | `{"poisonous": N}` | Whenever this deals combat damage to a player, that player gets so many poison counters. |
+| `"provoke"` | Whenever this attacks, you may untap a creature of the defending player and have it block this if able. |
 | `{"prowl": COST}` | You may cast this for its prowl cost if a creature of yours that shares a creature type with it dealt combat damage to a player this turn. |
 | `{"rampage": N}` | Whenever this becomes blocked, it gets so much power and toughness until end of turn for each blocker after the first. |
 | `"ravenous"` | This enters with X +1/+1 counters. If X is 5 or more, draw a card when it enters. |
@@ -151,6 +152,7 @@ with what it is if a card does not say it. An action that takes only one thing g
 | `bolster` (`number`) | Choose a creature with the least toughness among those you control. It gets so many +1/+1 counters. |
 | `clash` (`who`) | You and that opponent each reveal the top card of your library and may put it on the bottom. You win if yours has the higher mana value: then `{"chose": "won the clash"}` is true for the rest of the effect. |
 | `connive` (`number`: `1`, `what`: `"this"`) | Its controller draws so many cards, then discards as many. It gets a +1/+1 counter for each nonland card that was discarded. |
+| `detain` (`what`) | Until your next turn, it can't attack or block, and its activated abilities can't be activated. |
 | `discover` (`number`) | Exile cards from the top of your library until a nonland card with at most this mana value turns up. Cast it for free or put it into your hand. The others go to the bottom in a random order. |
 | `earthbend` (`number`, `what`) | This land of yours also becomes a 0/0 creature with haste and gets so many +1/+1 counters. When it dies or is exiled, it comes back tapped under your control. |
 | `empower_jace` (`number`, `token`) | If you control no Jace planeswalker token, create this one. Then a Jace planeswalker token of yours gets so many loyalty counters. |
