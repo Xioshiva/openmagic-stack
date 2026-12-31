@@ -55,6 +55,15 @@ const keyword = k => typeof k === 'string'
   ? k.replace(/_/g, ' ')
   : Object.entries(k).map(([n, v]) => (typeof v === 'string' ? `${n} ${v}` : n)).join('')
 
+/** "Chosen: green, Elf", from what the engine tells about a card. */
+function chosen(c, names) {
+  if (!c) return null
+  const { colors = [], creature_types = [], land_types = [], card_types = [], names: cards = [], players = [], words = [], number } = c
+  const all = [...colors.map(x => colorNames[x]), ...creature_types, ...land_types, ...card_types, ...cards, ...players.map(p => names[p]), ...words]
+  if (number !== undefined) all.push(number)
+  return all.length ? `Chosen: ${all.join(', ')}` : null
+}
+
 function isLandOnly(card) {
   return card.now.types.includes('land') && !card.now.types.includes('creature')
 }
@@ -78,7 +87,12 @@ function objectOf(option) {
     case 'target': return v.object
   }
 }
-const playerOf = option => (choiceOf(option)[0] === 'target' ? option.choice.target.player : undefined)
+const playerOf = option => {
+  const [kind, v] = choiceOf(option)
+  return kind === 'player' ? v : kind === 'target' ? v.player : undefined
+}
+/** From this many options on, the player searches in a list. */
+const MANY = 30
 
 /** Cards have one picture per name. Tokens can share names, so they go by `id` if they have one. */
 export const pictureKey = card => (card.token ? `token ${card.id ?? card.name}` : card.name)
@@ -253,6 +267,10 @@ export class View {
       case 'choose_x': return `Choose X${forSpell}.`
       case 'choose_target': return `Choose a target${forSpell || ` for ${name(info.source)}`}.`
       case 'divide': return `How much goes to ${this.targetName(info.target)}? ${info.remaining} left.`
+      case 'choose': {
+        const what = { color: 'a colour', creature_type: 'a creature type', land_type: 'a land type', card_type: 'a card type', name: 'a card name', player: 'a player', number: 'a number' }
+        return `Choose ${what[info.topic] ?? 'one'} for ${name(info.source)}.`
+      }
       case 'choose_copy': return `What should ${name(info.object)} copy?`
       case 'pay_mana': return `Pay ${info.cost}${forSpell}.${info.life ? ` Automatically that costs ${info.life} life.` : ''}`
       case 'declare_attackers': return 'Click your creatures to attack.'
@@ -639,6 +657,7 @@ export class View {
       card.commander ? 'Commander' : null,
       card.now.keywords.length ? `Has ${card.now.keywords.map(keyword).join(', ')}` : null,
       ...Object.entries(card.counters).map(([k, n]) => `${n} ${k} counter${n === 1 ? '' : 's'}`),
+      chosen(card.chosen, this.state.names),
       card.damage ? `${card.damage} damage this turn` : null,
       card.tapped ? 'Tapped' : null,
       card.zone === 'battlefield' && card.sick && card.now.types.includes('creature') && !card.now.keywords.includes('haste') ? "Can't attack or use {T} yet" : null,
@@ -750,7 +769,7 @@ export class View {
 
     const [kind] = kindOf(this.state.decision)
     const main = this.plain.find(o => ['pass', 'done', 'auto_pay', 'keep', 'yes'].includes(o.choice))
-    const buttons = this.plain.map(o =>
+    const buttons = this.plain.length > MANY ? [this.searchField()] : this.plain.map(o =>
       h(`button${o === main ? '.main' : ''}`, { onclick: () => table.choose(o) }, symbols(this.label(o))))
     if (table.attacks.length > 1) buttons.push(h('button.quiet', { onclick: () => table.attackWithAll() }, 'Attack with all'))
     if (kind === 'priority' && !(view.active === view.viewer && view.step === 'postcombat_main' && !view.stack.length)) {
@@ -758,6 +777,30 @@ export class View {
     }
     if (this.state.can_take_back) buttons.push(h('button.quiet', { onclick: () => table.takeBack() }, 'Take back'))
     return h('div.prompt.asking', {}, text(table.error ? `${table.error}. ${this.question()}` : this.question()), h('div.buttons', {}, buttons))
+  }
+
+  /** For long lists, such as every card name: type a part and press Enter. */
+  searchField() {
+    const all = this.plain.map(o => [this.label(o), o])
+    const list = h('datalist', { id: 'choices' })
+    const find = text => {
+      const wanted = text.trim().toLowerCase()
+      const starts = all.filter(([l]) => l.toLowerCase().startsWith(wanted))
+      return starts.length ? starts : all.filter(([l]) => l.toLowerCase().includes(wanted))
+    }
+    const show = () => list.replaceChildren(...find(input.value).slice(0, 50).map(([value]) => h('option', { value })))
+    const take = e => {
+      e.preventDefault()
+      const found = input.value.trim() ? find(input.value) : []
+      const exact = found.find(([l]) => l.toLowerCase() === input.value.trim().toLowerCase())
+      if (exact || found.length === 1) return this.table.choose((exact ?? found[0])[1])
+      input.setCustomValidity(found.length ? 'Several match. Pick one from the list.' : 'Nothing with that name.')
+      input.reportValidity()
+    }
+    const input = h('input', { type: 'search', placeholder: 'Type to search', 'aria-label': this.question(), oninput: () => { input.setCustomValidity(''); show() } })
+    input.setAttribute('list', 'choices')
+    show()
+    return h('form.search', { onsubmit: take, noValidate: true }, input, list, h('button.main', {}, 'Choose'))
   }
 
   /** Windows over the table: an opened pile, and cards to choose from that lie nowhere on it. */

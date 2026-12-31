@@ -68,5 +68,9 @@
    "text": "Tap: draw a card, then discard a card."},
   {"name": "Crashing Breakers", "cost": "{3}{U}{U}", "types": ["sorcery"],
    "spell": {"effects": [{"return_to_hand": {"each": {"type": "creature"}}}]},
-   "text": "Return all creatures to their owners' hands."}
+   "text": "Return all creatures to their owners' hands."},
+  {"name": "Teller of True Names", "cost": "{1}{U}", "types": ["creature"], "subtypes": ["Human", "Wizard"], "power": 2, "toughness": 2,
+   "abilities": [{"as_enters": [{"choose": {"what": {"name": {"not": {"type": "land"}}}}}]},
+     {"change_cost": {"spells": {"chosen": "name"}, "by": 2, "who": "any"}}],
+   "text": "As this enters, choose the name of a card that is not a land. Spells with that name cost {2} more."}
 ]

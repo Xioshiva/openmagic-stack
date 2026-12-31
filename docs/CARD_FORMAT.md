@@ -118,7 +118,9 @@ SELECTOR, "cost": COST}}` does the same for a spell or ability.
 ## Mana
 
 `{"add_mana": {"mana": ["{G}", "{U}"], "times": 1, "rule": RULE}}` adds one of the listed amounts, `times` times
-over. "Two mana in any combination" is the list of all combinations.
+over. "Two mana in any combination" is the list of all combinations. Instead of `mana`, `of` finds out the colours:
+`"chosen"`, `"commander"`, `{"colors_of": SELECTOR}`, `{"lands": FILTER}` (colours that matching lands could make) or
+`{"lands_any_type": FILTER}`.
 
 An activated ability pays for things by itself if adding mana is its first effect, its costs are among tapping,
 giving up or exiling itself (also from the hand), life, its own counters and one other object (`sacrifice`,
@@ -181,6 +183,37 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
 - `{"attack_cost": {"cost": "{2}", "planeswalkers": false}}`: what others pay per creature that attacks you
 - `{"change_tokens": {"times": 2, "plus": 0}}`, `{"change_life_gain": {"who": "you", "times": 2}}`,
   `{"change_counters": {"on": FILTER, "kind": "+1/+1", "plus": 1}}`: more than an effect says
+
+- `{"as_enters": [EFFECTS]}`: see [Choices](#choices)
+
+## Choices
+
+`{"choose": {"what": WHAT, "who": "you", "count": 1, "random": false}}` asks for one of these:
+
+| `what` | Asked for later with |
+|---|---|
+| `"color"`, `{"colors": ["W", "U"]}` | `{"chosen": "color"}` |
+| `"creature_type"`, `{"creature_types": ["Elf", "Orc"]}` | `{"chosen": "creature_type"}` |
+| `"basic_land_type"` | `{"chosen": "land_type"}` |
+| `{"card_type": ["artifact", "land"]}` | `{"chosen": "card_type"}` |
+| `{"name": FILTER}`: a card with such types | `{"chosen": "name"}` |
+| `{"player": SELECTOR}` | `{"chosen": "player"}` (controlled by that player), the selector `"chosen_player"` |
+| `{"number": [VALUE, VALUE]}` | `{"chosen": "number"}` (mana value), the value `"chosen_number"` |
+| `{"word": ["Dawn", "Dusk"]}` | the condition `{"chose": "Dawn"}` |
+
+`{"chosen": ...}` is a filter. As a modification it is `{"chosen": "add_color"}`, `set_color`, `add_creature_type`,
+`set_creature_type`, `add_land_type` or `set_land_type`. The rest of the spell or ability knows the choice, and if it
+comes from a permanent, that permanent remembers it for its other abilities.
+
+The effects of the ability `as_enters` happen before the permanent is on the battlefield. In them, `"this"` is the
+permanent that will be there, and `{"enter": {"tapped": true, "counters": [["+1/+1", 2]], "instead": "graveyard"}}`
+says how it enters:
+
+- "As this enters, choose a creature type": `{"as_enters": [{"choose": {"what": "creature_type"}}]}`
+- "You may pay 2 life. If you don't, it enters tapped":
+  `{"as_enters": [{"pay": {"cost": [{"pay_life": 2}], "else": [{"enter": {"tapped": true}}]}}]}`
+- "Enters with your choice of a +1/+1 counter or haste": a `may` with `enter` in it and
+  `{"modify": {"what": "this", "gives": [{"add_keyword": "haste"}], "until": "forever"}}` in its `otherwise`
 
 ## Copies
 
@@ -262,6 +295,10 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   `{"mark": "monstrous"}` gives one, usually with `"until": "forever"`, and the filter `{"marked": "monstrous"}` asks for it.
   `saddle` marks as `saddled`.
 - **Counters** named like `+1/+1` or like a keyword (`flying`, `trample` ...) have their effect by themselves.
+- **How long** a `modify` lasts, in `until`: `"end_of_turn"` (if left out), `"your_next_turn"` (until it begins),
+  `"end_of_your_next_turn"`, `"forever"`, `{"while_this": FILTER}` ("for as long as you control this" is
+  `{"while_this": {"controller": "you"}}`), `{"while_it": FILTER}` ("for as long as it has a flood counter on it") and
+  `{"while": CONDITION}`. Once it is over, it does not come back.
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`

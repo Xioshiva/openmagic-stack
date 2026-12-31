@@ -1,5 +1,6 @@
 //! Decisions as questions.
 
+use crate::card::Topic;
 use crate::decision::*;
 use crate::game::Game;
 use crate::types::*;
@@ -40,6 +41,19 @@ impl Game {
             DecisionKind::Divide {
                 target: t, remaining, ..
             } => format!("{remaining} left to divide. How much for {}?", target(t)),
+            DecisionKind::Choose { source, topic } => {
+                let what = match topic {
+                    Topic::Color => "a colour",
+                    Topic::CreatureType => "a creature type",
+                    Topic::LandType => "a land type",
+                    Topic::CardType => "a card type",
+                    Topic::Name => "a card name",
+                    Topic::Player => "a player",
+                    Topic::Number => "a number",
+                    Topic::Word => "one",
+                };
+                format!("Choose {what} for {}.", name(source))
+            }
             DecisionKind::ChooseCopy { .. } => "Choose what to copy.".into(),
             DecisionKind::OrderTriggers => "Which trigger goes on the stack next? The last one resolves first.".into(),
             DecisionKind::OrderReplacements { .. } => "Which effect changes the damage first?".into(),
@@ -77,7 +91,7 @@ impl Game {
     fn name_for(&self, viewer: PlayerId, id: ObjectId) -> String {
         let hidden = |zone| matches!(zone, Zone::Library | Zone::Hand);
         let secret = self.objects.get(&id).is_some_and(|o| hidden(o.zone));
-        if secret && self.view(viewer).card(id).is_none() {
+        if secret && !self.is_arriving(id) && self.view(viewer).card(id).is_none() {
             return "a card".into();
         }
         self.name(id)

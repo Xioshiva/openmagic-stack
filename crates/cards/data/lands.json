@@ -50,5 +50,9 @@
   {"name": "Crossroads Shrine", "types": ["land"],
    "abilities": [{"enters_with": {"tapped": true}},
      {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{W}", "{U}", "{B}", "{R}", "{G}"]}}]}}}],
-   "text": "Enters tapped. Tap for one mana of any colour."}
+   "text": "Enters tapped. Tap for one mana of any colour."},
+  {"name": "Wayfarer's Causeway", "types": ["land"],
+   "abilities": [{"as_enters": [{"choose": {"what": "color"}}, {"enter": {"tapped": true}}]},
+     {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"of": "chosen"}}]}}}],
+   "text": "Enters tapped. As it enters, choose a colour. Tap: add one mana of that colour."}
 ]

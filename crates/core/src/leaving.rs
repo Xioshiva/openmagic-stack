@@ -121,6 +121,12 @@ impl Game {
             Task::Effects { ctx, .. } | Task::ChooseMana { ctx, .. } => ctx.controller != p,
             Task::MayCast { player, .. } => *player != p,
             Task::Pick(x) => x.player != p,
+            Task::Choosing(c) => c.player != p,
+            Task::Enter(e) => {
+                e.all.retain(|a| a.controller != p);
+                true
+            }
+            Task::Shuffle(q) => *q != p,
             Task::NewTargets(t) => t.player != p,
             Task::PayToAttack(_) => active != p,
             Task::Blockers(players) => {
@@ -147,9 +153,9 @@ impl Game {
     /// Rule 800.4m: effects that last until a turn of this player end when
     /// that turn would have begun.
     pub(crate) fn skip_turn_of(&mut self, p: PlayerId) {
-        let turn = |d: Duration| matches!(d, Duration::YourNextTurn | Duration::EndOfYourNextTurn);
+        let turn = |d: &Duration| matches!(d, Duration::YourNextTurn | Duration::EndOfYourNextTurn);
         self.floating
-            .retain(|f: &FloatingEffect| !(f.controller == p && turn(f.until)));
+            .retain(|f: &FloatingEffect| !(f.controller == p && turn(&f.until)));
         self.dirty = true;
     }
 

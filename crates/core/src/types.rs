@@ -67,6 +67,10 @@ pub enum Color {
 
 impl Color {
     pub const ALL: [Color; 5] = [Color::W, Color::U, Color::B, Color::R, Color::G];
+
+    pub fn name(self) -> &'static str {
+        ["white", "blue", "black", "red", "green"][self as usize]
+    }
 }
 
 /// The six types of mana (rule 106.1b).
@@ -121,6 +125,25 @@ pub enum CardType {
     Land,
     Planeswalker,
     Sorcery,
+}
+
+impl CardType {
+    pub const ALL: [CardType; 9] = [
+        CardType::Artifact,
+        CardType::Battle,
+        CardType::Creature,
+        CardType::Enchantment,
+        CardType::Instant,
+        CardType::Kindred,
+        CardType::Land,
+        CardType::Planeswalker,
+        CardType::Sorcery,
+    ];
+
+    /// What it is called in card definitions.
+    pub fn word(self) -> String {
+        format!("{self:?}").to_lowercase()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]

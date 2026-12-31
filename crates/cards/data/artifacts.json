@@ -42,5 +42,9 @@
    "text": "{1}, tap, sacrifice this: search your library for a basic land card and put it onto the battlefield tapped, then shuffle."},
   {"name": "Tinplate Scout", "cost": "{2}", "types": ["artifact", "creature"], "subtypes": ["Construct", "Scout"], "power": 2, "toughness": 1,
    "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"scry": 1}]}}}],
-   "text": "When this enters, scry 1."}
+   "text": "When this enters, scry 1."},
+  {"name": "Hearthkin Banner", "cost": "{3}", "types": ["artifact"],
+   "abilities": [{"as_enters": [{"choose": {"what": "creature_type"}}]},
+     {"static": {"affects": {"all": [{"type": "creature"}, {"controller": "you"}, {"chosen": "creature_type"}]}, "gives": [{"add_pt": [1, 1]}]}}],
+   "text": "As this enters, choose a creature type. Creatures you control of that type get +1/+1."}
 ]

@@ -6,7 +6,7 @@ use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Native code for effects that the data format cannot express. A script reads
 /// the game and returns ordinary effects, so it cannot break the rules and
@@ -160,6 +160,8 @@ pub struct CardDb {
     cards: Vec<Entry>,
     by_name: BTreeMap<String, CardId>,
     scripts: BTreeMap<String, Script>,
+    /// See [`CardDb::names_like`].
+    names: Arc<Mutex<BTreeMap<String, Arc<Vec<String>>>>>,
 }
 
 impl CardDb {
@@ -309,6 +311,35 @@ impl CardDb {
         })
     }
 
+    /// The names of all cards that a player could name (rule 201.4), in order.
+    /// Definitions that no game needs are read once and not kept.
+    pub(crate) fn names_like(&self, f: &Filter) -> Arc<Vec<String>> {
+        let key = format!("{f:?}");
+        if let Some(found) = self.names.lock().unwrap().get(&key) {
+            return found.clone();
+        }
+        let mut out = BTreeSet::new();
+        for e in self.cards.iter().filter(|e| !e.token) {
+            let mut note = |d: &CardDef| {
+                if !d.name.is_empty() && !d.types.is_empty() && could_match(d, f) {
+                    out.insert(d.name.clone());
+                }
+            };
+            match (e.ready.get(), &e.load) {
+                (Some(Ok(sides)), _) => sides.iter().for_each(|s| note(&s.0)),
+                (None, Some(load)) => {
+                    if let Ok(d) = load() {
+                        d.faces.iter().chain([&d]).for_each(note);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let out = Arc::new(out.into_iter().collect::<Vec<_>>());
+        self.names.lock().unwrap().insert(key, out.clone());
+        out
+    }
+
     /// Whether this is true for any side of these cards.
     pub(crate) fn any_side(&self, cards: &[CardId], test: impl Fn(&CardDef) -> bool) -> bool {
         let sides = |c: &CardId| self.cards[c.index()].ready().unwrap_or_else(|e| panic!("{e}"));
@@ -333,6 +364,18 @@ impl CardDb {
             let _ = write!(h, "{:?}", self.card(*c));
         }
         h.0
+    }
+}
+
+/// Whether a card with this definition could match, going by its types.
+fn could_match(d: &CardDef, f: &Filter) -> bool {
+    match f {
+        Filter::Type(t) => d.types.contains(t),
+        Filter::Supertype(t) => d.supertypes.contains(t),
+        Filter::All(v) => v.iter().all(|f| could_match(d, f)),
+        Filter::AnyOf(v) => v.iter().any(|f| could_match(d, f)),
+        Filter::Not(f) => !could_match(d, f),
+        _ => true,
     }
 }
 

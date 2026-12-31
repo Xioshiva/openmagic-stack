@@ -124,6 +124,8 @@ impl<'a> Eval<'a> {
             Filter::Blocking => self.view.combat.iter().any(|a| a.blockers.contains(&c.id)),
             Filter::Controller(w) => self.who(*w, c.now.controller),
             Filter::Owner(w) => self.who(*w, c.owner),
+            Filter::Chosen(topic) => self.chosen(c, *topic),
+            Filter::ControlledByPlayer(p) => c.now.controller == *p,
             // Which player it is about is not known here.
             Filter::ControlledBy(_) | Filter::OwnedBy(_) => true,
             Filter::PowerAtLeast(n) => c.now.power.is_some_and(|p| p >= self.number(n)),
@@ -145,6 +147,60 @@ impl<'a> Eval<'a> {
             Filter::All(v) => v.iter().all(|f| self.matches(c, f)),
             Filter::AnyOf(v) => v.iter().any(|f| self.matches(c, f)),
             Filter::Not(f) => !self.matches(c, f),
+        }
+    }
+
+    /// Whether it has what was chosen. Before that, this bot expects to choose
+    /// what its own cards have.
+    fn chosen(&self, c: &CardView, topic: Topic) -> bool {
+        let Some(chosen) = self.source.and_then(|s| s.chosen.as_deref()) else {
+            return match topic {
+                Topic::Player => c.now.controller != self.you,
+                _ => c.now.controller == self.you,
+            };
+        };
+        match topic {
+            Topic::Color => chosen.colors.iter().any(|x| c.now.colors.contains(x)),
+            Topic::CreatureType => chosen.creature_types.iter().any(|t| c.now.subtypes.contains(t)),
+            Topic::LandType => chosen.land_types.iter().any(|t| c.now.subtypes.contains(t)),
+            Topic::CardType => chosen.card_types.iter().any(|t| c.now.is(*t)),
+            Topic::Name => chosen.names.contains(&c.now.name),
+            Topic::Player => chosen.players.contains(&c.now.controller),
+            Topic::Number => chosen.number == Some(c.now.mana_value),
+            Topic::Word => false,
+        }
+    }
+
+    /// How much this bot wants to choose this for a card.
+    pub fn choice(&self, topic: Topic, c: &Choice) -> f32 {
+        let v = self.view;
+        let mine = (v.battlefield.iter().filter(|c| c.now.controller == self.you)).chain(&v.hand);
+        let theirs = v.battlefield.iter().filter(|c| c.now.controller != self.you);
+        match c {
+            Choice::Color(x) => {
+                // Protection should be from what the others have.
+                let against = self.source.is_some_and(|s| {
+                    let gives = format!("{:?}", self.db.card(s.card));
+                    gives.contains("Protection(Chosen")
+                });
+                let has = |c: &&CardView| c.now.colors.contains(x);
+                match against {
+                    true => theirs.filter(has).count() as f32,
+                    false => mine.filter(has).count() as f32,
+                }
+            }
+            Choice::Word(w) => match topic {
+                Topic::CreatureType | Topic::LandType => mine.filter(|c| c.now.subtypes.contains(w)).count() as f32,
+                Topic::CardType if w == "creature" => 1.0,
+                Topic::Name => {
+                    let known = theirs.filter(|c| c.now.name == *w && !c.token);
+                    known.map(|c| self.permanent(c)).fold(0.0, f32::max)
+                }
+                _ => 0.0,
+            },
+            Choice::Player(p) if *p != self.you => 100.0 - v.players[p.0 as usize].life as f32,
+            Choice::Number(n) => *n as f32,
+            _ => 0.0,
         }
     }
 
@@ -412,6 +468,10 @@ impl<'a> Eval<'a> {
             Sel::This => self.source.iter().map(|c| Target::Object(c.id)).collect(),
             Sel::Target(n) => self.targets.get(*n).cloned().unwrap_or_default(),
             Sel::That | Sel::ThatPlayer | Sel::Last | Sel::Paid | Sel::TopCards { .. } => vec![],
+            Sel::ChosenPlayer => match self.source.and_then(|s| s.chosen.as_ref()) {
+                Some(c) => players(c.players.clone()),
+                None => players(self.opponents().take(1).map(|p| p.id).collect()),
+            },
             Sel::Host => self
                 .source
                 .and_then(|c| c.attached_to)
@@ -498,6 +558,7 @@ impl<'a> Eval<'a> {
                 0 => self.source.map_or(0, |c| c.now.mana_value as i32),
                 n => n as i32,
             },
+            Value::ChosenNumber => self.source.and_then(|s| s.chosen.as_ref()?.number).unwrap_or(1) as i32,
             Value::SnowSpent => self.cast.snow_spent as i32,
             Value::ColorsSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
@@ -527,6 +588,10 @@ impl<'a> Eval<'a> {
             Condition::Matches(s, f) => {
                 let c = self.cards(s);
                 !c.is_empty() && c.iter().all(|c| self.matches(c, f))
+            }
+            Condition::Chose(word) => {
+                let chosen = self.source.and_then(|s| s.chosen.as_ref());
+                chosen.is_some_and(|c| c.words.contains(word))
             }
             // Which of the players it would be true for is not worked out.
             Condition::AnyPlayer(..) => true,
@@ -675,11 +740,9 @@ impl<'a> Eval<'a> {
                     })
                     .sum()
             }
-            Effect::Modify { what, gives, until } => self
-                .cards(what)
-                .into_iter()
-                .map(|c| self.modify(c, gives, *until))
-                .sum(),
+            Effect::Modify { what, gives, until } => {
+                self.cards(what).into_iter().map(|c| self.modify(c, gives, until)).sum()
+            }
             Effect::Sacrifice { who, what, count: n } => {
                 let mut v = 0.0;
                 for p in self.players(who) {
@@ -903,7 +966,7 @@ impl<'a> Eval<'a> {
         0.5 * set.unwrap_or(c.now.pow()).max(0) as f32
     }
 
-    fn modify(&self, c: &CardView, gives: &[Modification], until: Duration) -> f32 {
+    fn modify(&self, c: &CardView, gives: &[Modification], until: &Duration) -> f32 {
         let side = self.sign(c.now.controller);
         if !c.now.is_creature() && gives.contains(&Modification::AddType(CardType::Creature)) {
             return side * self.animated(c, gives);
@@ -922,13 +985,13 @@ impl<'a> Eval<'a> {
             }
         }
         if steal {
-            let share = if until == Duration::EndOfTurn { 0.4 } else { 2.0 };
+            let share = if *until == Duration::EndOfTurn { 0.4 } else { 2.0 };
             return if side < 0.0 { share * self.permanent(c) } else { 0.0 };
         }
         if c.now.is_creature() && b.toughness < 0 && c.now.tough() - c.damage as i32 + b.toughness <= 0 {
             return self.lose(&[c], 1.0);
         }
-        if until != Duration::EndOfTurn {
+        if *until != Duration::EndOfTurn {
             return side * self.gives(gives);
         }
         if let Some((now, lives)) = self.lanes(None) {

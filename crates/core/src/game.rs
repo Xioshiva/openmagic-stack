@@ -8,6 +8,7 @@
 use crate::card::*;
 use crate::cast::{CastInfo, Casting};
 use crate::chars::*;
+use crate::chosen::{Choosing, Chosen};
 use crate::combat::{Combat, DamageTask};
 use crate::commander::Commander;
 use crate::copies::{Copied, Retarget};
@@ -15,6 +16,7 @@ use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
 use crate::effects::{EffectCtx, Pick, PickThen, Shield};
+use crate::entering::{Arrival, Entering, Then};
 use crate::event::*;
 use crate::face_down::FaceDown;
 use crate::history::{looks_back, works_outside, Batch, Limited, Past};
@@ -129,6 +131,9 @@ pub struct Object {
     /// Whether it was flipped, which matters if it is a flip card or a copy of
     /// one (rule 110.5c).
     pub(crate) flipped: bool,
+    /// What was chosen as it entered or by its abilities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<Arc<Chosen>>,
     /// The face that is up: 0 for the card itself, 1 for the first of its
     /// other faces.
     pub side: u8,
@@ -229,6 +234,10 @@ pub(crate) enum Task {
         rule: Option<Arc<ManaRule>>,
     },
     Pick(Pick),
+    Choosing(Choosing),
+    /// Permanents that enter once everything about them is known.
+    Enter(Entering),
+    Shuffle(PlayerId),
     /// Asks whether a commander goes to the command zone. With `instead` the
     /// answer is kept for the move that comes next.
     CommandZone {
@@ -278,6 +287,7 @@ pub(crate) struct Permission {
     pub only_cast: bool,
     pub any_mana: AnyMana,
     pub until: Duration,
+    pub source: ObjectId,
     /// The turn it began.
     pub since: u32,
 }
@@ -386,6 +396,9 @@ pub(crate) struct Move {
     pub face_down: Option<FaceDown>,
     /// Who may look at it in exile.
     pub seen_by: Vec<PlayerId>,
+    pub chosen: Option<Arc<Chosen>>,
+    /// Counters it enters with, on top of what its abilities say.
+    pub counters: Vec<(String, u32)>,
 }
 
 impl Move {
@@ -401,6 +414,8 @@ impl Move {
             side: 0,
             face_down: None,
             seen_by: vec![],
+            chosen: None,
+            counters: vec![],
         }
     }
 }
@@ -578,7 +593,7 @@ impl Game {
                     g.zone_list(zone, p).unwrap().push(id);
                     if zone == Zone::Battlefield {
                         g.objects.get_mut(&id).unwrap().sick = false;
-                        g.enters_with(id, &[]);
+                        g.enters_with(id, &[], &[]);
                     }
                 }
             }
@@ -853,6 +868,9 @@ impl Game {
                 rule,
             } => self.choose_mana(ctx, options, times, rule, answer),
             Task::Pick(p) => self.pick(p, answer),
+            Task::Choosing(c) => self.go_on_choosing(c, answer),
+            Task::Enter(e) => self.enter(e),
+            Task::Shuffle(p) => self.shuffle(p),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
             Task::MayCast {
                 player,
@@ -882,13 +900,13 @@ impl Game {
                     o.regeneration = 0;
                 }
                 let (turn, active) = (self.turn, self.active);
-                let over = |until: Duration, who: PlayerId, since: u32| match until {
+                let over = |until: &Duration, who: PlayerId, since: u32| match until {
                     Duration::EndOfTurn => true,
                     Duration::EndOfYourNextTurn => who == active && since < turn,
                     _ => false,
                 };
-                self.floating.retain(|f| !over(f.until, f.controller, f.since));
-                self.permissions.retain(|x| !over(x.until, x.player, x.since));
+                self.floating.retain(|f| !over(&f.until, f.controller, f.since));
+                self.permissions.retain(|x| !over(&x.until, x.player, x.since));
                 self.shields.clear();
                 self.prevent_combat_damage = false;
                 self.dirty = true;
@@ -1248,14 +1266,13 @@ impl Game {
 
     fn play_land(&mut self, p: PlayerId, id: ObjectId, side: u8) {
         self.players[p.0 as usize].lands_played += 1;
-        let entered = self.move_objects(vec![Move {
-            controller: Some(p),
-            side,
-            ..Move::new(id, Zone::Battlefield)
-        }]);
-        if let Some(land) = entered[0] {
-            self.emit(Event::LandPlayed { player: p, land });
-        }
+        self.enter(Entering {
+            all: vec![Arrival {
+                side,
+                ..Arrival::new(id, p)
+            }],
+            then: Then::LandPlayed(p),
+        });
     }
 
     fn cast_by_way(&mut self, p: PlayerId, id: ObjectId, way: usize) {
@@ -1273,6 +1290,49 @@ impl Game {
         Look::new(self, &self.cache)
     }
 
+    /// Ends effects that last "for as long as" something is true (rule 611.2b).
+    fn end_what_is_over(&mut self) -> bool {
+        let lasts = |until: &Duration, source: ObjectId, you: PlayerId| {
+            let look = self.look();
+            match until {
+                Duration::While(c) => look.condition(c, &EffectCtx::new(source, you)),
+                Duration::WhileThis(f) => {
+                    self.cache.contains_key(&source) && look.matches(source, f, Pov::new(you, source))
+                }
+                _ => true,
+            }
+        };
+        let gone: Vec<bool> = (self.permissions.iter())
+            .map(|x| !lasts(&x.until, x.source, x.player))
+            .collect();
+        let over: Vec<(bool, Vec<ObjectId>)> = (self.floating.iter())
+            .map(|f| match &f.until {
+                Duration::WhileIt(filter) => {
+                    let look = self.look();
+                    let pov = Pov::new(f.controller, f.source);
+                    let still = |id: &&ObjectId| self.cache.contains_key(id) && look.matches(**id, filter, pov);
+                    let left: Vec<ObjectId> = f.objects.iter().filter(still).copied().collect();
+                    (left.is_empty(), left)
+                }
+                until => (!lasts(until, f.source, f.controller), f.objects.clone()),
+            })
+            .collect();
+        let mut n = 0;
+        self.permissions.retain(|_| {
+            n += 1;
+            !gone[n - 1]
+        });
+        let mut changed = false;
+        let mut each = over.into_iter();
+        self.floating.retain_mut(|f| {
+            let (over, left) = each.next().unwrap();
+            changed |= over || left.len() < f.objects.len();
+            f.objects = left;
+            !over
+        });
+        changed
+    }
+
     /// Brings characteristics up to date if anything changed.
     pub(crate) fn refresh(&mut self) {
         if !self.dirty {
@@ -1283,6 +1343,11 @@ impl Game {
         let new = self.compute_characteristics();
         let old = std::mem::replace(&mut self.cache, Arc::new(new));
         self.defined = self.defined_elsewhere();
+        while self.end_what_is_over() {
+            self.note_copies();
+            self.cache = Arc::new(self.compute_characteristics());
+            self.defined = self.defined_elsewhere();
+        }
         self.dirty = false;
         // A change of control makes a creature summoning sick and removes it from combat.
         let changed: Vec<ObjectId> = self
@@ -1365,6 +1430,7 @@ impl Game {
                 used_up: vec![],
                 turned: ObjectId(0),
                 flipped: false,
+                chosen: None,
                 cast: CastInfo::default(),
                 commander: None,
             },
@@ -1470,7 +1536,8 @@ impl Game {
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.tapped = m.tapped;
                     o.attached_to = m.attach;
-                    self.enters_with(id, &entered);
+                    o.chosen = m.chosen;
+                    self.enters_with(id, &entered, &m.counters);
                     entered.push(id);
                 } else if m.to == Zone::Stack {
                     o.controller = m.controller.unwrap_or(old.owner);
@@ -1520,18 +1587,18 @@ impl Game {
 
     /// Counters, tapped status and loyalty a permanent enters with. The
     /// `others` that enter together with it are not there yet (rule 614.12).
-    pub(crate) fn enters_with(&mut self, id: ObjectId, others: &[ObjectId]) {
+    pub(crate) fn enters_with(&mut self, id: ObjectId, others: &[ObjectId], more: &[(String, u32)]) {
         if others.is_empty() {
-            return self.enters_alone_with(id);
+            return self.enters_alone_with(id, more);
         }
         let all = std::mem::take(&mut self.battlefield);
         self.battlefield = all.iter().copied().filter(|i| !others.contains(i)).collect();
-        self.enters_alone_with(id);
+        self.enters_alone_with(id, more);
         self.battlefield = all;
         self.dirty = true;
     }
 
-    fn enters_alone_with(&mut self, id: ObjectId) {
+    fn enters_alone_with(&mut self, id: ObjectId, more: &[(String, u32)]) {
         let o = &self.objects[&id];
         let loyalty = self.db.card(o.face()).loyalty;
         let ctx = EffectCtx {
@@ -1547,6 +1614,9 @@ impl Game {
         }
         if let Some(n) = loyalty {
             self.add_counters(id, counters::LOYALTY, n);
+        }
+        for (kind, n) in more {
+            self.add_counters(id, kind, *n);
         }
         if base.is_a("Saga") {
             self.add_counters(id, counters::LORE, 1); // Rule 715.3a.

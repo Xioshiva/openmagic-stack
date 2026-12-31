@@ -9,6 +9,7 @@ use crate::effects::EffectCtx;
 use crate::game::*;
 use crate::mana::*;
 use crate::types::*;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// What a cost is paid for.
@@ -60,6 +61,7 @@ pub(crate) enum Paid {
 /// Players activate the others like any other ability.
 pub(crate) struct SimpleMana<'a> {
     mana: &'a [ManaCost],
+    of: Option<&'a ManaOf>,
     times: &'a Value,
     rule: &'a Option<Arc<ManaRule>>,
     /// What it does afterwards.
@@ -74,7 +76,7 @@ pub(crate) struct SimpleMana<'a> {
 }
 
 pub(crate) fn simple_mana(a: &Activated) -> Option<SimpleMana<'_>> {
-    let [Effect::AddMana { mana, times, rule }, more @ ..] = &a.body.effects[..] else {
+    let [Effect::AddMana { mana, of, times, rule }, more @ ..] = &a.body.effects[..] else {
         return None;
     };
     if a.sorcery_speed || !matches!(a.from, Zone::Battlefield | Zone::Hand) || !a.is_mana_ability() || uses_x(&a.cost) {
@@ -82,6 +84,7 @@ pub(crate) fn simple_mana(a: &Activated) -> Option<SimpleMana<'_>> {
     }
     let mut s = SimpleMana {
         mana,
+        of: of.as_ref(),
         times,
         rule,
         more,
@@ -137,6 +140,58 @@ pub(crate) fn harm(more: &[Effect]) -> u32 {
         _ => 0,
     };
     more.iter().map(one).sum()
+}
+
+impl Look<'_> {
+    /// The amounts that an effect lets its controller choose from.
+    pub(crate) fn mana_options(&self, mana: &[ManaCost], of: Option<&ManaOf>, ctx: &EffectCtx) -> Vec<ManaPool> {
+        let Some(of) = of else {
+            return mana.iter().map(|m| m.as_mana()).collect();
+        };
+        let kinds: BTreeSet<ManaType> = match of {
+            ManaOf::Chosen => self.chosen_colors(ctx.pov()).into_iter().map(ManaType::from).collect(),
+            ManaOf::Commander => {
+                let mine = self.g.commanders.iter().filter(|c| c.owner == ctx.controller);
+                let colors = mine.flat_map(|c| self.g.db.card(c.card).color_identity());
+                colors.map(ManaType::from).collect()
+            }
+            ManaOf::ColorsOf(s) => {
+                let all = self.objects(s, ctx).into_iter().filter_map(|id| self.chars(id));
+                all.flat_map(|c| c.colors.iter().copied()).map(ManaType::from).collect()
+            }
+            ManaOf::Lands(f) => self.lands_could_produce(f, ctx, false),
+            ManaOf::LandsAnyType(f) => self.lands_could_produce(f, ctx, true),
+        };
+        kinds.into_iter().map(ManaPool::one).collect()
+    }
+
+    /// Rule 106.7. Lands that ask the same question add nothing.
+    fn lands_could_produce(&self, f: &Filter, ctx: &EffectCtx, any_type: bool) -> BTreeSet<ManaType> {
+        let mut out = BTreeSet::new();
+        for (id, c) in self.map.iter().filter(|(_, c)| c.is(CardType::Land)) {
+            if !self.matches(*id, f, ctx.pov()) {
+                continue;
+            }
+            for a in &c.abilities {
+                let Ability::Activated(a) = &**a else { continue };
+                if !a.is_mana_ability() {
+                    continue;
+                }
+                for e in &a.body.effects {
+                    let Effect::AddMana { mana, of, .. } = e else { continue };
+                    if matches!(of, Some(ManaOf::Lands(_) | ManaOf::LandsAnyType(_))) {
+                        continue;
+                    }
+                    let ctx = EffectCtx::new(*id, c.controller);
+                    for m in self.mana_options(mana, of.as_ref(), &ctx) {
+                        out.extend(ManaType::ALL.into_iter().filter(|t| m.0[*t as usize] > 0));
+                    }
+                }
+            }
+        }
+        out.retain(|t| any_type || *t != ManaType::C);
+        out
+    }
 }
 
 /// A simple mana ability that could be used now.
@@ -301,7 +356,8 @@ impl Game {
                     ctx.paid = with.into_iter().collect();
                     let times = n(s.times, &ctx);
                     if times > 0 {
-                        gives.push((with, s.mana.iter().map(|m| m.as_mana().times(times)).collect()));
+                        let mana = look.mana_options(s.mana, s.of, &ctx).into_iter();
+                        gives.push((with, mana.map(|m| m.times(times)).collect()));
                     }
                 }
                 let price = match (s.goes, how) {

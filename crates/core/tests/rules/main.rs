@@ -6,6 +6,7 @@
 
 mod becoming;
 mod casting;
+mod choosing;
 mod combat;
 mod combinations;
 mod commander;

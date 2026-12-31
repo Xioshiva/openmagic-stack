@@ -1,0 +1,364 @@
+//! Permanents on their way onto the battlefield. What has to be chosen for them
+//! is chosen first, and then all of them enter together (rules 303.4f, 614.12,
+//! 707.5).
+
+use crate::card::*;
+use crate::chars::*;
+use crate::chosen::Chosen;
+use crate::copies::Copied;
+use crate::decision::*;
+use crate::effects::{EffectCtx, Pick, PickThen};
+use crate::event::Event;
+use crate::game::*;
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// What was asked already.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Asked {
+    Nothing,
+    WhatToCopy,
+    AsItEnters,
+    Everything,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Arrival {
+    /// The card or spell. New tokens wait in the command zone.
+    pub object: ObjectId,
+    pub controller: PlayerId,
+    pub tapped: bool,
+    pub side: u8,
+    pub attach: Option<ObjectId>,
+    pub copies: Option<Arc<Copied>>,
+    pub chosen: Option<Arc<Chosen>>,
+    /// On top of what its abilities say.
+    pub counters: Vec<(String, u32)>,
+    pub gives: Vec<(Vec<Modification>, Duration)>,
+    /// It goes there instead.
+    pub instead: Option<Zone>,
+    /// It stays where it is.
+    pub stays: bool,
+    pub asked: Asked,
+}
+
+impl Arrival {
+    pub fn new(object: ObjectId, controller: PlayerId) -> Self {
+        Arrival {
+            object,
+            controller,
+            tapped: false,
+            side: 0,
+            attach: None,
+            copies: None,
+            chosen: None,
+            counters: vec![],
+            gives: vec![],
+            instead: None,
+            stays: false,
+            asked: Asked::Nothing,
+        }
+    }
+}
+
+/// What happens once they are there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Then {
+    #[default]
+    Nothing,
+    /// They are attacking (rule 508.4).
+    Attack,
+    LandPlayed(PlayerId),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Entering {
+    pub all: Vec<Arrival>,
+    pub then: Then,
+}
+
+impl Game {
+    /// What is said about this object while it is on its way.
+    pub(crate) fn arrival(&mut self, id: ObjectId) -> Option<&mut Arrival> {
+        self.agenda.iter_mut().rev().find_map(|t| match t {
+            Task::Enter(e) => e.all.iter_mut().find(|a| a.object == id),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn is_arriving(&self, id: ObjectId) -> bool {
+        self.agenda
+            .iter()
+            .any(|t| matches!(t, Task::Enter(e) if e.all.iter().any(|a| a.object == id)))
+    }
+
+    /// Puts cards onto the battlefield without casting them.
+    pub(crate) fn put_onto_battlefield(
+        &mut self,
+        ids: Vec<ObjectId>,
+        who: Option<PlayerId>,
+        tapped: bool,
+        side: u8,
+        then: Then,
+    ) {
+        let permanent = |id: &ObjectId| self.db.card(self.objects[id].card.on_side(side)).is_permanent();
+        let ids = ids.into_iter().filter(permanent);
+        let all = ids.map(|id| Arrival {
+            tapped,
+            side,
+            ..Arrival::new(id, who.unwrap_or(self.objects[&id].owner))
+        });
+        self.enter(Entering {
+            all: all.collect(),
+            then,
+        });
+    }
+
+    /// Asks what has to be asked, and then puts them onto the battlefield.
+    pub(crate) fn enter(&mut self, mut e: Entering) {
+        e.all.retain(|a| self.objects.contains_key(&a.object));
+        while let Some(i) = e.all.iter().position(|a| a.asked != Asked::Everything) {
+            let a = &mut e.all[i];
+            let tasks = match a.asked {
+                Asked::Nothing => {
+                    a.asked = Asked::WhatToCopy;
+                    self.what_to_copy(&e.all[i])
+                }
+                Asked::WhatToCopy => {
+                    a.asked = Asked::AsItEnters;
+                    self.as_it_enters(&e.all[i])
+                }
+                _ => {
+                    a.asked = Asked::Everything;
+                    let host = self.what_to_enchant(&e.all[i]);
+                    let a = &mut e.all[i];
+                    match self.objects[&a.object].zone {
+                        Zone::Stack if host == Host::Nowhere => a.instead = Some(Zone::Graveyard),
+                        _ => a.stays = host == Host::Nowhere,
+                    }
+                    match host {
+                        Host::Ask(pick) => vec![Task::Pick(pick)],
+                        _ => vec![],
+                    }
+                }
+            };
+            if !tasks.is_empty() {
+                self.agenda.push(Task::Enter(e));
+                self.agenda.extend(tasks.into_iter().rev());
+                return;
+            }
+        }
+        self.arrive(e);
+    }
+
+    /// The copiable values it will have.
+    fn entering_base(&self, a: &Arrival) -> Arc<Characteristics> {
+        let o = &self.objects[&a.object];
+        match &a.copies {
+            Some(c) => c.base(&self.db).clone(),
+            None if o.zone == Zone::Stack || o.token => self.db.base_of(o).clone(),
+            None => self.db.base(o.card.on_side(a.side)).clone(),
+        }
+    }
+
+    fn what_to_copy(&self, a: &Arrival) -> Vec<Task> {
+        let base = self.entering_base(a);
+        let mut all = base.abilities.iter();
+        let found = all.find_map(|x| match &**x {
+            Ability::EntersAsCopy(c) => Some((x, c)),
+            _ => None,
+        });
+        let Some((ability, copy)) = found else { return vec![] };
+        let object = a.object;
+        let pov = Pov::new(a.controller, object);
+        let look = self.look();
+        let there = self.objects.values().filter(|o| o.zone == copy.from);
+        let from = there.map(|o| o.id).filter(|o| look.matches(*o, &copy.of, pov));
+        let ctx = EffectCtx {
+            x: self.objects[&object].cast.x,
+            ability: Some(ability.clone()),
+            ..EffectCtx::new(object, a.controller)
+        };
+        let then = PickThen::EnterAsCopy {
+            object,
+            except: self.settled(copy.except.clone(), &ctx),
+        };
+        let kind = DecisionKind::ChooseCopy { object };
+        vec![Task::Pick(Pick::new(a.controller, kind, from.collect(), 0, 1, then))]
+    }
+
+    fn as_it_enters(&self, a: &Arrival) -> Vec<Task> {
+        let o = &self.objects[&a.object];
+        let base = self.entering_base(a);
+        let tasks = base.abilities.iter().filter_map(|x| match &**x {
+            Ability::AsEnters(effects) => Some(Task::Effects {
+                ctx: EffectCtx {
+                    x: o.cast.x,
+                    cast: o.cast.clone(),
+                    ability: Some(x.clone()),
+                    ..EffectCtx::new(a.object, a.controller)
+                },
+                queue: effects.clone().into(),
+            }),
+            _ => None,
+        });
+        tasks.collect()
+    }
+
+    /// The controller chooses what an Aura enchants that was not cast. Without
+    /// a legal choice it stays where it is (rules 303.4f, 303.4g).
+    fn what_to_enchant(&self, a: &Arrival) -> Host {
+        let card = match &a.copies {
+            Some(c) => c.card,
+            None => {
+                let o = &self.objects[&a.object];
+                match o.zone == Zone::Stack || o.token {
+                    true => o.face(),
+                    false => o.card.on_side(a.side),
+                }
+            }
+        };
+        if a.attach.is_some() || a.instead.is_some() || self.db.card(card).enchant.is_none() {
+            return Host::Clear;
+        }
+        let on = |t: &ObjectId| self.can_enchant_as(a.object, card, a.controller, *t);
+        let from: Vec<ObjectId> = self.battlefield.iter().copied().filter(on).collect();
+        if from.is_empty() {
+            return Host::Nowhere;
+        }
+        let then = PickThen::AttachTo { aura: a.object };
+        let kind = DecisionKind::AttachTo { aura: a.object };
+        Host::Ask(Pick::new(a.controller, kind, from, 1, 1, then))
+    }
+
+    fn arrive(&mut self, e: Entering) {
+        let (stay, all): (Vec<_>, Vec<_>) =
+            (e.all.into_iter()).partition(|a| a.stays || a.instead.is_some() && self.is_new_token(a.object));
+        for a in stay {
+            if self.is_new_token(a.object) {
+                self.objects.remove(&a.object);
+            }
+        }
+        let new = match all.first() {
+            Some(a) if self.is_new_token(a.object) => self.tokens_arrive(&all),
+            _ => {
+                let items: Vec<_> = all.iter().map(|a| self.off_stack(a.object)).collect();
+                let moves = all.iter().map(|a| match a.instead {
+                    Some(zone) => Move::new(a.object, zone),
+                    None => Move {
+                        controller: Some(a.controller),
+                        tapped: a.tapped,
+                        side: a.side,
+                        attach: a.attach,
+                        copies: a.copies.clone(),
+                        chosen: a.chosen.clone(),
+                        counters: a.counters.clone(),
+                        ..Move::new(a.object, Zone::Battlefield)
+                    },
+                });
+                let new = self.move_objects(moves.collect());
+                for (item, new) in items.iter().zip(&new) {
+                    if let Some(item) = item {
+                        self.keep_gains(item, *new);
+                    }
+                }
+                new
+            }
+        };
+        for (a, id) in all.iter().zip(&new) {
+            let Some(id) = id.filter(|_| a.instead.is_none()) else {
+                continue;
+            };
+            for (gives, until) in &a.gives {
+                let ctx = EffectCtx::new(id, a.controller);
+                self.modify(vec![id], None, gives.clone(), until.clone(), &ctx);
+            }
+        }
+        self.set_last(new.iter().flatten().map(|id| Target::Object(*id)).collect());
+        let there = new.into_iter().flatten();
+        match e.then {
+            Then::Nothing => {}
+            Then::Attack => self.agenda.extend(there.rev().map(Task::JoinAttack)),
+            Then::LandPlayed(player) => there.for_each(|land| self.emit(Event::LandPlayed { player, land })),
+        }
+    }
+
+    // ---- Tokens ----
+
+    fn is_new_token(&self, id: ObjectId) -> bool {
+        let o = &self.objects[&id];
+        o.token && o.zone == Zone::Command
+    }
+
+    pub(crate) fn create_tokens(&mut self, copied: &Copied, n: u32, players: Vec<PlayerId>, tapped: bool, then: Then) {
+        let special = (!copied.except.is_empty() || copied.one_face).then(|| Arc::new(copied.clone()));
+        let mut all = vec![];
+        for p in players {
+            let n = self.changed_amount(n, true, |a, pov| match a {
+                Ability::ChangeTokens { times, plus } if pov.you == p => Some((*times, *plus)),
+                _ => None,
+            });
+            for _ in 0..n {
+                let id = self.new_object(copied.card, p, Zone::Command);
+                let o = self.objects.get_mut(&id).unwrap();
+                o.token = true;
+                o.copies = special.clone();
+                all.push(Arrival {
+                    tapped,
+                    ..Arrival::new(id, p)
+                });
+            }
+        }
+        self.enter(Entering { all, then });
+    }
+
+    fn tokens_arrive(&mut self, all: &[Arrival]) -> Vec<Option<ObjectId>> {
+        let mut made: Vec<ObjectId> = vec![];
+        for a in all {
+            let o = self.objects.get_mut(&a.object).unwrap();
+            o.zone = Zone::Battlefield;
+            o.tapped = a.tapped;
+            o.attached_to = a.attach;
+            o.chosen = a.chosen.clone();
+            if a.copies.is_some() {
+                o.copies = a.copies.clone();
+            }
+            self.battlefield.push(a.object);
+            self.enters_with(a.object, &made, &a.counters);
+            made.push(a.object);
+        }
+        self.dirty = true;
+        self.refresh();
+        let now = self.cache.clone();
+        self.begin_batch();
+        for id in &made {
+            let o = &self.objects[id];
+            let (card, owner) = (o.face(), o.owner);
+            self.events.push(Event::TokenCreated {
+                token: *id,
+                card,
+                controller: owner,
+            });
+            let entered = Event::Moved {
+                old: *id,
+                new: Some(*id),
+                card: Some(card),
+                owner,
+                from: Zone::Command,
+                to: Zone::Battlefield,
+            };
+            self.collect_triggers(&entered, &now, false);
+            self.collect_entered_counters(*id, &now);
+        }
+        made.into_iter().map(Some).collect()
+    }
+}
+
+#[derive(PartialEq)]
+enum Host {
+    /// Not an Aura, or it is settled.
+    Clear,
+    Nowhere,
+    Ask(Pick),
+}

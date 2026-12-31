@@ -226,6 +226,7 @@ pub(crate) fn basic_land_ability(c: Color) -> Arc<Ability> {
                     cost: vec![Cost::Tap],
                     body: Body {
                         effects: vec![Effect::AddMana {
+                            of: None,
                             mana: vec![format!("{{{c:?}}}").parse::<ManaCost>().unwrap()],
                             times: Value::N(1),
                             rule: None,
@@ -383,6 +384,8 @@ impl<'a> Look<'a> {
             Filter::HasCounter(k) => o.counters.get(k).is_some_and(|n| *n > 0),
             Filter::FaceDown => o.face_down.is_some(),
             Filter::Marked(word) => c.marks.contains(word),
+            Filter::Chosen(topic) => self.matches(id, &self.chosen_filter(*topic, pov), pov),
+            Filter::ControlledByPlayer(p) => self.controller(id) == Some(*p),
             Filter::HasCounters => o.counters.values().any(|n| *n > 0),
             Filter::HasAttached(f) => self.g.battlefield.iter().any(|a| {
                 let on = |o: &Object| o.attached_to == Some(id);

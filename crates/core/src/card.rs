@@ -418,12 +418,64 @@ pub enum Filter {
     FaceDown,
     /// Marked with this word by [`Modification::Mark`], such as "saddled".
     Marked(String),
+    /// It has what was chosen with [`Effect::Choose`]: "creatures of the chosen
+    /// type". `player` means that the chosen player controls it, `number` that
+    /// it has that mana value.
+    Chosen(Topic),
+    /// What `{"chosen": "player"}` becomes when an effect begins.
+    ControlledByPlayer(PlayerId),
     /// What `that` is in an event of this turn, such as a creature that was
     /// dealt damage by the source.
     ThisTurn(Box<Trigger>),
     All(Vec<Filter>),
     AnyOf(Vec<Filter>),
     Not(Box<Filter>),
+}
+
+/// What a choice is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Topic {
+    Color,
+    CreatureType,
+    LandType,
+    CardType,
+    Name,
+    Player,
+    Number,
+    Word,
+}
+
+/// What [`Effect::Choose`] offers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChooseWhat {
+    Color,
+    /// Only these.
+    Colors(Vec<Color>),
+    CreatureType,
+    CreatureTypes(Vec<String>),
+    BasicLandType,
+    CardType(Vec<CardType>),
+    /// The name of a card that matches. Looks at types and supertypes only.
+    Name(Filter),
+    Player(Sel),
+    /// From the first number to the second.
+    Number(Value, Value),
+    /// Words of the card itself, which [`Condition::Chose`] asks for.
+    Word(Vec<String>),
+}
+
+/// How a modification uses what was chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChosenAs {
+    AddColor,
+    SetColor,
+    AddCreatureType,
+    SetCreatureType,
+    AddLandType,
+    SetLandType,
 }
 
 /// Selects objects or players while an effect runs.
@@ -464,6 +516,8 @@ pub enum Sel {
     EachPlayer,
     ControllerOf(Box<Sel>),
     OwnerOf(Box<Sel>),
+    /// Chosen with [`Effect::Choose`].
+    ChosenPlayer,
 }
 
 /// A number. Plain JSON numbers work, as do the computed forms.
@@ -510,6 +564,7 @@ pub enum Value {
     ColorsSpent,
     /// How much of it was from snow permanents.
     SnowSpent,
+    ChosenNumber,
     Plus(Vec<Value>),
     Times(Vec<Value>),
     If {
@@ -558,6 +613,8 @@ pub enum Condition {
     Matches(Sel, Filter),
     /// It is true for at least one of these players, who is `that_player` in it.
     AnyPlayer(Sel, Box<Condition>),
+    /// This word was chosen.
+    Chose(String),
     Not(Box<Condition>),
     All(Vec<Condition>),
     AnyOf(Vec<Condition>),
@@ -661,6 +718,9 @@ pub enum Ability {
         #[serde(default, rename = "if")]
         condition: Option<Condition>,
     },
+    /// These effects happen before it enters: "as this enters, choose a colour".
+    /// See [`Effect::Enter`].
+    AsEnters(Vec<Effect>),
     /// You may have this enter as a copy of a matching permanent (rule 707.5).
     EntersAsCopy(CopyWhat),
     /// These effects happen as it is turned face up, before anything triggers
@@ -1162,6 +1222,8 @@ pub enum Modification {
     /// Layer 5.
     AddColor(Color),
     SetColors(Vec<Color>),
+    /// Layer 4 or 5, with what was chosen.
+    Chosen(ChosenAs),
     /// Layer 6.
     AddKeyword(Keyword),
     RemoveKeyword(Keyword),
@@ -1198,7 +1260,7 @@ pub enum Restriction {
     CantBeRegenerated,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Duration {
     #[default]
@@ -1207,6 +1269,28 @@ pub enum Duration {
     YourNextTurn,
     EndOfYourNextTurn,
     Forever,
+    /// "For as long as ..." It ends for good once that is not true (rule 611.2b).
+    While(Box<Condition>),
+    /// As long as the source is on the battlefield and matches: "for as long as
+    /// you control this creature".
+    WhileThis(Filter),
+    /// For each object, as long as it matches.
+    WhileIt(Filter),
+}
+
+/// Colours that depend on something.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ManaOf {
+    Chosen,
+    /// Your commander's colour identity.
+    Commander,
+    /// The colours that these objects have.
+    ColorsOf(Sel),
+    /// Colours that matching lands could produce (rule 106.7).
+    Lands(Filter),
+    /// The same with colourless mana.
+    LandsAnyType(Filter),
 }
 
 /// One instruction of a spell or ability.
@@ -1280,11 +1364,37 @@ pub enum Effect {
     },
     /// Adds one of the listed amounts, `times` times over.
     AddMana {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mana: Vec<ManaCost>,
+        /// Instead of `mana`: one mana of one of these colours.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        of: Option<ManaOf>,
         #[serde(default = "value_one")]
         times: Value,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rule: Option<Arc<ManaRule>>,
+    },
+    /// `who` chooses something, for the rest of this effect and for the
+    /// permanent that it is from: "choose a colour".
+    Choose {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        what: ChooseWhat,
+        /// Different ones.
+        #[serde(default = "one")]
+        count: u32,
+        #[serde(default, skip_serializing_if = "is_false")]
+        random: bool,
+    },
+    /// Only inside of `as_enters`: how the permanent enters.
+    Enter {
+        #[serde(default)]
+        tapped: bool,
+        #[serde(default)]
+        counters: Vec<(String, Value)>,
+        /// It is put there instead.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instead: Option<Zone>,
     },
     /// Counters spells or abilities on the stack.
     Counter(Sel),
@@ -1584,6 +1694,16 @@ impl CardDef {
             Ability::Triggered(t) => Some(&t.body),
             _ => None,
         });
+        let entering = self.abilities.iter().filter_map(|a| match &**a {
+            Ability::AsEnters(effects) | Ability::AsTurnedFaceUp(effects) => Some(Body {
+                effects: effects.clone(),
+                ..Body::default()
+            }),
+            _ => None,
+        });
+        for body in entering {
+            body.validate().or_else(bad)?;
+        }
         for body in self.spell.iter().chain(ways).chain(abilities) {
             body.validate().or_else(bad)?;
         }

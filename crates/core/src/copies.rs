@@ -129,6 +129,8 @@ impl Game {
     /// the ability that they are a part of instead of "this ability".
     pub(crate) fn settled(&self, gives: Vec<Modification>, ctx: &EffectCtx) -> Vec<Modification> {
         let look = self.look();
+        let gives = gives.iter().flat_map(|m| look.settled_choice(m, ctx.pov()));
+        let gives: Vec<Modification> = gives.map(|m| m.into_owned()).collect();
         let fix = |v: &Value| Value::N(look.value(v, ctx));
         let settle = |m| match m {
             Modification::AddPt(p, t) => Some(Modification::AddPt(fix(&p), fix(&t))),

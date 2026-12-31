@@ -63,5 +63,10 @@
    "text": "Destroy all creatures with power 4 or more."},
   {"name": "Chapel Bellringer", "cost": "{3}{W}", "types": ["creature"], "subtypes": ["Human", "Cleric"], "power": 2, "toughness": 3,
    "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"gain_life": {"amount": {"count": {"all": [{"type": "creature"}, {"controller": "you"}]}}}}]}}}],
-   "text": "When this enters, gain 1 life for each creature you control."}
+   "text": "When this enters, gain 1 life for each creature you control."},
+  {"name": "Turning Gesture", "cost": "{W}", "types": ["instant"],
+   "spell": {"targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "you"}]}}}], "effects": [
+     {"choose": {"what": "color"}},
+     {"modify": {"what": {"target": 0}, "gives": [{"add_keyword": {"protection": {"chosen": "color"}}}]}}]},
+   "text": "Choose a colour. Target creature you control gains protection from it until end of turn."}
 ]

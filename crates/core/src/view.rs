@@ -4,6 +4,7 @@
 use crate::card::*;
 use crate::cast::CastInfo;
 use crate::chars::Characteristics;
+use crate::chosen::Chosen;
 use crate::decision::*;
 use crate::event::*;
 use crate::face_down::FaceDown;
@@ -47,6 +48,9 @@ pub struct CardView {
     /// the card definitions.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub known_as: String,
+    /// What was chosen for it, such as a colour or a creature type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<Arc<Chosen>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -227,6 +231,7 @@ impl Game {
             face_down: o.face_down,
             secret,
             known_as: known_as.unwrap_or_default(),
+            chosen: o.chosen.clone(),
         }
     }
 
@@ -463,6 +468,9 @@ impl Game {
             Choice::Object(o) => with_id(o),
             Choice::Mode(m) => format!("Mode {}", m + 1),
             Choice::Number(n) => n.to_string(),
+            Choice::Color(c) => c.name().into(),
+            Choice::Word(w) => w.clone(),
+            Choice::Player(p) => p.to_string(),
             Choice::Mana(m) => format!("Add {m}"),
             Choice::Trigger { source, index } => format!("Trigger of {} ({})", with_id(source), index + 1),
             Choice::Replacement { source, .. } => format!("Apply {} first", with_id(source)),

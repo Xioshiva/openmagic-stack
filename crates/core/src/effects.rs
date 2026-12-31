@@ -3,9 +3,11 @@
 use crate::card::*;
 use crate::cast::CastInfo;
 use crate::chars::*;
+use crate::chosen::Chosen;
 use crate::copies::{Copied, Retarget};
 use crate::damage::DamageSpec;
 use crate::decision::*;
+use crate::entering::Then;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
@@ -47,6 +49,9 @@ pub struct EffectCtx {
     /// For delayed triggers: the last [`ObjectId`] when it was set up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made: Option<ObjectId>,
+    /// What was chosen while it resolves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<Arc<Chosen>>,
 }
 
 impl EffectCtx {
@@ -68,6 +73,7 @@ impl EffectCtx {
             did: true,
             follow: false,
             made: None,
+            chosen: None,
         }
     }
     pub(crate) fn pov(&self) -> Pov<'_> {
@@ -112,16 +118,13 @@ pub(crate) enum PickThen {
     ManifestDread {
         cards: Vec<ObjectId>,
     },
-    /// Put this Aura onto the battlefield attached to the pick.
-    PutAura {
+    /// This Aura enters attached to the pick.
+    AttachTo {
         aura: ObjectId,
-        controller: PlayerId,
     },
     /// This enters as a copy of the pick, if there is one.
     EnterAsCopy {
         object: ObjectId,
-        controller: PlayerId,
-        tapped: bool,
         except: Vec<Modification>,
     },
 }
@@ -216,6 +219,7 @@ impl Look<'_> {
                 .filter_map(|t| self.controller(t.object()?))
                 .map(Target::Player)
                 .collect(),
+            Sel::ChosenPlayer => self.chosen_players(ctx.pov()).into_iter().map(Target::Player).collect(),
             Sel::OwnerOf(s) => self
                 .select(s, ctx)
                 .into_iter()
@@ -282,6 +286,7 @@ impl Look<'_> {
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
+            Value::ChosenNumber => self.chosen_number(ctx.pov()) as i32,
             Value::ColorsSpent => ctx.cast.spent.0[..5].iter().filter(|n| **n > 0).count() as i32,
             Value::If {
                 condition,
@@ -322,6 +327,7 @@ impl Look<'_> {
                 };
                 self.condition(c, &ctx)
             }),
+            Condition::Chose(word) => self.chose_word(word, ctx.pov()),
             Condition::Not(c) => !self.condition(c, ctx),
             Condition::All(v) => v.iter().all(|c| self.condition(c, ctx)),
             Condition::AnyOf(v) => v.iter().any(|c| self.condition(c, ctx)),
@@ -491,10 +497,8 @@ impl Game {
                     ids.retain(|id| self.db.card(self.objects[id].card).layout == Layout::Transform);
                 }
                 let who = yours.then_some(ctx.controller);
-                let new = self.put_onto_battlefield(ids, who, tapped, transformed.into());
-                if attacking {
-                    self.agenda.extend(new.into_iter().rev().map(Task::JoinAttack));
-                }
+                let then = if attacking { Then::Attack } else { Then::Nothing };
+                self.put_onto_battlefield(ids, who, tapped, transformed.into(), then);
             }
             Effect::Transform(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
@@ -557,9 +561,30 @@ impl Game {
                     self.lose_life(p, n);
                 }
             }
-            Effect::AddMana { mana, times, rule } => {
+            Effect::Choose {
+                who,
+                what,
+                count,
+                random,
+            } => self.choose_something(&who, what, count, random, &ctx),
+            Effect::Enter {
+                tapped,
+                counters,
+                instead,
+            } => {
+                let counters: Vec<_> = counters.into_iter().map(|(k, v)| (k, num(self, &v))).collect();
+                if let Some(a) = self.arrival(ctx.source) {
+                    a.tapped |= tapped;
+                    a.counters.extend(counters);
+                    a.instead = instead.or(a.instead);
+                }
+            }
+            Effect::AddMana { mana, of, times, rule } => {
                 let times = num(self, &times);
-                let options: Vec<ManaPool> = mana.iter().map(|m| m.as_mana()).collect();
+                let options = self.look().mana_options(&mana, of.as_ref(), &ctx);
+                if options.is_empty() {
+                    return;
+                }
                 let task = Task::ChooseMana {
                     ctx,
                     options,
@@ -620,7 +645,8 @@ impl Game {
                 let n = num(self, &count);
                 let Some(card) = self.db.find(&token) else { return };
                 let card = Copied::new(card, vec![]);
-                self.create_tokens(&card, n, self.look().players(&who, &ctx), tapped, attacking);
+                let then = if attacking { Then::Attack } else { Then::Nothing };
+                self.create_tokens(&card, n, self.look().players(&who, &ctx), tapped, then);
             }
             Effect::CopySpell {
                 what,
@@ -677,7 +703,8 @@ impl Game {
                             at_sorcery_speed,
                             only_cast,
                             any_mana,
-                            until,
+                            until: until.clone(),
+                            source: ctx.source,
                             since: self.turn,
                         });
                     }
@@ -716,7 +743,8 @@ impl Game {
                     let Some(copied) = self.copy_of(id, except.clone(), true) else {
                         continue;
                     };
-                    self.create_tokens(&copied, n, self.look().players(&who, &ctx), tapped, attacking);
+                    let then = if attacking { Then::Attack } else { Then::Nothing };
+                    self.create_tokens(&copied, n, self.look().players(&who, &ctx), tapped, then);
                 }
             }
             Effect::BecomeCopy {
@@ -785,33 +813,18 @@ impl Game {
                 }
             }
             Effect::Modify { what, gives, until } => {
+                if what == Sel::This && self.is_arriving(ctx.source) {
+                    let gives = self.settled(gives, &ctx);
+                    self.arrival(ctx.source).unwrap().gives.push((gives, until));
+                    return;
+                }
                 let objects = self.on_battlefield(&what, &ctx);
-                let gives = self.settled(gives, &ctx);
                 // Restrictions on a whole group are a separate, open-ended part (rule 611.2c).
                 let group = match what {
-                    Sel::Each(f) => Some(f),
+                    Sel::Each(f) => Some(self.look().settled_filter(&f, ctx.pov())),
                     _ => None,
                 };
-                let (open, fixed): (Vec<_>, Vec<_>) = gives
-                    .into_iter()
-                    .partition(|g| group.is_some() && matches!(g, Modification::Rule(_)));
-                let timestamp = self.tick();
-                let effect = |objects, matching, gives| FloatingEffect {
-                    timestamp,
-                    source: ctx.source,
-                    controller: ctx.controller,
-                    objects,
-                    matching,
-                    gives,
-                    until,
-                    since: self.turn,
-                };
-                if !open.is_empty() {
-                    self.floating.push(effect(vec![], group, open));
-                }
-                if !fixed.is_empty() && !objects.is_empty() {
-                    self.floating.push(effect(objects, None, fixed));
-                }
+                self.modify(objects, group, gives, until, &ctx);
             }
             Effect::Sacrifice { who, what, count } => {
                 let n = num(self, &count);
@@ -980,59 +993,46 @@ impl Game {
         }
     }
 
+    /// A continuous effect on these objects. Restrictions apply to everything
+    /// that matches `group`, if there is one, also later.
+    pub(crate) fn modify(
+        &mut self,
+        objects: Vec<ObjectId>,
+        group: Option<Filter>,
+        gives: Vec<Modification>,
+        until: Duration,
+        ctx: &EffectCtx,
+    ) {
+        let gives = self.settled(gives, ctx);
+        let (open, fixed): (Vec<_>, Vec<_>) = gives
+            .into_iter()
+            .partition(|g| group.is_some() && matches!(g, Modification::Rule(_)));
+        let timestamp = self.tick();
+        let effect = |objects, matching, gives| FloatingEffect {
+            timestamp,
+            source: ctx.source,
+            controller: ctx.controller,
+            objects,
+            matching,
+            gives,
+            until: until.clone(),
+            since: self.turn,
+        };
+        let mut new = vec![];
+        if !open.is_empty() {
+            new.push(effect(vec![], group, open));
+        }
+        if !fixed.is_empty() && !objects.is_empty() {
+            new.push(effect(objects, None, fixed));
+        }
+        self.dirty |= !new.is_empty();
+        self.floating.extend(new);
+    }
+
     pub(crate) fn poison(&mut self, player: PlayerId, amount: u32) {
         if amount > 0 && !self.player(player).lost {
             self.players[player.0 as usize].poison += amount;
             self.events.push(Event::PoisonAdded { player, amount });
-        }
-    }
-
-    fn create_tokens(&mut self, copied: &Copied, n: u32, players: Vec<PlayerId>, tapped: bool, attacking: bool) {
-        let mut made = vec![];
-        let card = copied.card;
-        let special = (!copied.except.is_empty() || copied.one_face).then(|| Arc::new(copied.clone()));
-        for p in players {
-            let n = self.changed_amount(n, true, |a, pov| match a {
-                Ability::ChangeTokens { times, plus } if pov.you == p => Some((*times, *plus)),
-                _ => None,
-            });
-            for _ in 0..n {
-                let id = self.new_object(card, p, Zone::Battlefield);
-                let o = self.objects.get_mut(&id).unwrap();
-                o.token = true;
-                o.copies = special.clone();
-                o.tapped = tapped;
-                self.battlefield.push(id);
-                let others: Vec<ObjectId> = made.iter().map(|(id, _)| *id).collect();
-                self.enters_with(id, &others);
-                made.push((id, p));
-            }
-        }
-        self.dirty = true;
-        self.refresh();
-        let now = self.cache.clone();
-        self.begin_batch();
-        for (id, p) in &made {
-            self.events.push(Event::TokenCreated {
-                token: *id,
-                card,
-                controller: *p,
-            });
-            let entered = Event::Moved {
-                old: *id,
-                new: Some(*id),
-                card: Some(card),
-                owner: *p,
-                from: Zone::Command,
-                to: Zone::Battlefield,
-            };
-            self.collect_triggers(&entered, &now, false);
-            self.collect_entered_counters(*id, &now);
-        }
-        self.set_last(made.iter().map(|(id, _)| Target::Object(*id)).collect());
-        if attacking {
-            self.agenda
-                .extend(made.into_iter().rev().map(|(id, _)| Task::JoinAttack(id)));
         }
     }
 
@@ -1045,100 +1045,6 @@ impl Game {
         }
         let new = self.move_objects(ids.into_iter().map(f).collect());
         self.set_last(objs(new));
-    }
-
-    /// Puts cards onto the battlefield without casting them. Returns what is
-    /// there now; some may still wait for a choice.
-    pub(crate) fn put_onto_battlefield(
-        &mut self,
-        ids: Vec<ObjectId>,
-        who: Option<PlayerId>,
-        tapped: bool,
-        side: u8,
-    ) -> Vec<ObjectId> {
-        let mut moves = vec![];
-        for id in ids {
-            let o = &self.objects[&id];
-            let def = self.db.card(o.card.on_side(side)).clone();
-            if !def.is_permanent() {
-                continue;
-            }
-            let controller = who.unwrap_or(o.owner);
-            if self.ask_what_to_copy(id, controller, tapped) {
-                continue;
-            }
-            if def.enchant.is_some() {
-                // The controller chooses what it enchants; without a legal
-                // choice it stays where it is (rule 303.4f, 303.4g).
-                let from: Vec<ObjectId> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|t| self.can_enchant(id, controller, *t))
-                    .collect();
-                if !from.is_empty() {
-                    let then = PickThen::PutAura { aura: id, controller };
-                    self.agenda.push(Task::Pick(Pick::new(
-                        controller,
-                        DecisionKind::AttachTo { aura: id },
-                        from,
-                        1,
-                        1,
-                        then,
-                    )));
-                }
-                continue;
-            }
-            moves.push(Move {
-                controller: Some(controller),
-                tapped,
-                side,
-                ..Move::new(id, Zone::Battlefield)
-            });
-        }
-        let new = self.move_objects(moves);
-        self.set_last(objs(new.clone()));
-        new.into_iter().flatten().collect()
-    }
-
-    /// For permanents that may enter as a copy: asks what to copy, and then
-    /// puts the object onto the battlefield. Returns false if this is not one.
-    pub(crate) fn ask_what_to_copy(&mut self, id: ObjectId, controller: PlayerId, tapped: bool) -> bool {
-        let base = self.db.base_of(&self.objects[&id]).clone();
-        let mut all = base.abilities.iter();
-        let Some((ability, copy)) = all.find_map(|a| match &**a {
-            Ability::EntersAsCopy(c) => Some((a, c)),
-            _ => None,
-        }) else {
-            return false;
-        };
-        let pov = Pov::new(controller, id);
-        let look = self.look();
-        let there = self.objects.values().filter(|o| o.zone == copy.from);
-        let from = there
-            .map(|o| o.id)
-            .filter(|o| look.matches(*o, &copy.of, pov))
-            .collect();
-        let ctx = EffectCtx {
-            x: self.objects[&id].cast.x,
-            ability: Some(ability.clone()),
-            ..EffectCtx::new(id, controller)
-        };
-        let then = PickThen::EnterAsCopy {
-            object: id,
-            controller,
-            tapped,
-            except: self.settled(copy.except.clone(), &ctx),
-        };
-        self.agenda.push(Task::Pick(Pick::new(
-            controller,
-            DecisionKind::ChooseCopy { object: id },
-            from,
-            0,
-            1,
-            then,
-        )));
-        true
     }
 
     /// Destroys permanents at the same time. Returns their new objects.
@@ -1191,9 +1097,14 @@ impl Game {
 
     /// Whether `aura` (in any zone) could be attached to `to`.
     pub(crate) fn can_enchant(&self, aura: ObjectId, controller: PlayerId, to: ObjectId) -> bool {
+        let card = self.look().object(aura).map(|o| o.face());
+        card.is_some_and(|c| self.can_enchant_as(aura, c, controller, to))
+    }
+
+    /// The same if the Aura had the values of this card.
+    pub(crate) fn can_enchant_as(&self, aura: ObjectId, card: CardId, controller: PlayerId, to: ObjectId) -> bool {
         let look = self.look();
-        let Some(o) = look.object(aura) else { return false };
-        let Some(f) = &self.db.card(o.face()).enchant else {
+        let Some(f) = &self.db.card(card).enchant else {
             return false;
         };
         aura != to
@@ -1424,7 +1335,9 @@ impl Game {
             PickThen::Found { to, tapped } => {
                 match to {
                     Zone::Battlefield => {
-                        self.put_onto_battlefield(picked, Some(p.player), tapped, 0);
+                        self.agenda.push(Task::Shuffle(p.player));
+                        self.put_onto_battlefield(picked, Some(p.player), tapped, 0, Then::Nothing);
+                        return;
                     }
                     Zone::Library => {
                         // "Shuffle and put that card on top."
@@ -1441,45 +1354,22 @@ impl Game {
             PickThen::KeepLegend => {
                 self.kept.extend(picked);
             }
-            PickThen::EnterAsCopy {
-                object,
-                controller,
-                tapped,
-                except,
-            } => {
-                if !self.objects.contains_key(&object) {
-                    return;
-                }
+            PickThen::EnterAsCopy { object, except } => {
                 let copies = picked.first().and_then(|id| self.copy_of(*id, except, false));
-                let item = self.off_stack(object);
-                let m = Move {
-                    controller: Some(controller),
-                    tapped,
-                    copies,
-                    ..Move::new(object, Zone::Battlefield)
-                };
-                let new = self.move_objects(vec![m]);
-                if let Some(item) = item {
-                    self.keep_gains(&item, new[0]);
+                if let Some(a) = self.arrival(object) {
+                    a.copies = copies;
                 }
-                self.set_last(objs(new));
+            }
+            PickThen::AttachTo { aura } => {
+                if let Some(a) = self.arrival(aura) {
+                    a.attach = picked.first().copied();
+                }
             }
             PickThen::ManifestDread { cards } => {
                 let rest = cards.into_iter().filter(|c| !picked.contains(c));
                 let new = self.manifest(picked.clone(), p.player, FaceDown::Manifest);
                 self.move_objects(rest.map(|id| Move::new(id, Zone::Graveyard)).collect());
                 self.set_last(new);
-            }
-            PickThen::PutAura { aura, controller } => {
-                if let (Some(&to), true) = (picked.first(), self.objects.contains_key(&aura)) {
-                    let m = Move {
-                        controller: Some(controller),
-                        attach: Some(to),
-                        ..Move::new(aura, Zone::Battlefield)
-                    };
-                    let new = self.move_objects(vec![m]);
-                    self.set_last(objs(new));
-                }
             }
         }
     }

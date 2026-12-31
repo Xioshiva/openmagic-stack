@@ -30,6 +30,11 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - More tokens, counters or life than an effect says (614)
 - Commander (903): command zone, extra cost, colour identity, commander damage, going back to the command zone
 - More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
+- Choosing a colour, a type, a name, a player, a number or a word, for a spell or as a permanent enters (607.2d, 608.2d,
+  614.12). Permanents that enter together all choose first. Copies choose for themselves (707.6)
+- Auras put onto the battlefield without casting them (303.4f, 303.4g)
+- Effects that last "for as long as" something is true (611.2b)
+- Mana of the colours that other lands could produce (106.7) or of the commander's colour identity
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)
 - Face-down spells and permanents (708): morph, megamorph, disguise, manifest, cloak, manifest dread, and cards exiled
@@ -56,7 +61,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - When a pool holds several kinds of mana, the engine picks which one pays generic costs
 - Mana abilities that cost mana can be activated with priority, but not while something is being paid for (605.3a)
 - Several players discarding or sacrificing at once do so one after the other in APNAP order (101.4)
-- Other replacement effects exist only as the ones above, entering tapped, with counters or as a copy, and exile instead of dying
+- Other replacement effects exist only as the ones above, those about how something enters, and exile instead of dying
+- "Choose a card name" offers the names of the cards that this copy of the engine knows
 - When several sources hit at once, prevention shields stop damage in a fixed order (615.7)
 - Tokens stop existing as they leave the battlefield instead of at the next check (704.5d); triggers still see them
 - An endless loop without any choice is a draw. Loops that contain choices are not detected (733)

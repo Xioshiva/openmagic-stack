@@ -21,6 +21,8 @@ pub enum A {
     Done,
     Mode(usize),
     X(u32),
+    /// A colour or a word.
+    Say(&'static str),
 }
 pub use A::*;
 
@@ -142,6 +144,7 @@ impl Table {
             No => *c == Choice::No,
             Done => *c == Choice::Done,
             Mode(m) => *c == Choice::Mode(*m),
+            Say(w) => self.g.describe(c) == *w,
             X(n) => *c == Choice::Number(*n),
         }
     }

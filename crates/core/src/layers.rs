@@ -45,7 +45,8 @@ fn layer_of(m: &Modification) -> Layer {
         GainControl => Layer::Control,
         AddType(_) | RemoveType(_) | SetTypes(_) | AddSubtype(_) | SetCreatureTypes(_) | SetLandTypes(_)
         | EveryCreatureType | AddSupertype(_) | RemoveSupertype(_) => Layer::Type,
-        AddColor(_) | SetColors(_) => Layer::Color,
+        AddColor(_) | SetColors(_) | Chosen(ChosenAs::AddColor | ChosenAs::SetColor) => Layer::Color,
+        Chosen(_) => Layer::Type,
         AddKeyword(_) | RemoveKeyword(_) | AddAbility(_) | LoseAllAbilities => Layer::Ability,
         DefinePt(..) => Layer::PtDefine,
         SetPt(..) => Layer::PtSet,
@@ -71,7 +72,7 @@ fn changes(m: &Modification) -> u8 {
     use Modification::*;
     match m {
         LoseAllAbilities => about::KEYWORDS | about::ABILITIES,
-        SetLandTypes(_) => about::TYPES | about::KEYWORDS | about::ABILITIES,
+        SetLandTypes(_) | Chosen(ChosenAs::SetLandType) => about::TYPES | about::KEYWORDS | about::ABILITIES,
         AddKeyword(_) | RemoveKeyword(_) => about::KEYWORDS,
         AddAbility(_) => 0,
         _ => match layer_of(m) {
@@ -89,7 +90,9 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::Type(_) | Filter::Supertype(_) | Filter::Subtype(_) => about::TYPES,
         Filter::Color(_) | Filter::Colorless => about::COLORS,
         Filter::Keyword(_) => about::KEYWORDS,
-        Filter::Controller(_) => about::CONTROL,
+        Filter::Controller(_) | Filter::ControlledByPlayer(_) | Filter::Chosen(Topic::Player) => about::CONTROL,
+        Filter::Chosen(Topic::Color) => about::COLORS,
+        Filter::Chosen(_) => about::TYPES,
         Filter::ControlledBy(s) => about::CONTROL | sel_reads(s),
         Filter::OwnedBy(s) => sel_reads(s),
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
@@ -133,6 +136,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Last
         | Sel::Paid
         | Sel::Host
+        | Sel::ChosenPlayer
         | Sel::EachPlayer => 0,
     }
 }
@@ -167,6 +171,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::TimesPaid(_)
         | Value::ManaSpent
         | Value::ColorsSpent
+        | Value::ChosenNumber
         | Value::SnowSpent => 0,
     }
 }
@@ -185,6 +190,7 @@ fn condition_reads(c: &Condition) -> u8 {
         | Condition::Paid(_)
         | Condition::CastAs(_)
         | Condition::WasCast
+        | Condition::Chose(_)
         | Condition::CastFrom(_) => 0,
     }
 }
@@ -702,7 +708,11 @@ impl Work<'_> {
             Source::Continuing(i) => Some(Giver::Object(self.started[*i].0.key.0)),
             Source::Counters(..) => None,
         };
-        for g in subtypes_last(self.gives(c).iter().filter(|g| layer_of(g) == layer)) {
+        let settled = self.gives(c).iter().filter(|g| layer_of(g) == layer);
+        let gives: Vec<_> = settled
+            .flat_map(|g| Look::new(self.g, m).settled_choice(g, pov))
+            .collect();
+        for g in subtypes_last(gives.iter().map(|g| &**g)) {
             // Values are read before anything changes, so all objects see the same number.
             let look = Look::new(self.g, m);
             let pt = numbers(g).map(|v| v.map(|v| look.simple_value(v, pov)));
@@ -748,7 +758,7 @@ impl Characteristics {
         use Modification::*;
         match m {
             _ if !self.takes(m) => {}
-            ThisAbility | Become(_) => {}
+            ThisAbility | Become(_) | Chosen(_) => {}
             SetName(name) => self.name = name.clone(),
             NoManaCost => self.mana_value = 0,
             GainControl => self.controller = you,

@@ -68,7 +68,7 @@ impl Symbols {
             Ability::Static(s) => self.modifications(&s.gives),
             Ability::AttackCost { cost, .. } => self.mana(cost),
             Ability::EntersAsCopy(c) => self.modifications(&c.except),
-            Ability::AsTurnedFaceUp(effects) => self.effects(effects),
+            Ability::AsTurnedFaceUp(effects) | Ability::AsEnters(effects) => self.effects(effects),
             _ => {}
         }
     }

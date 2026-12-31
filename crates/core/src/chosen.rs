@@ -1,0 +1,291 @@
+//! What players choose for a card or an effect: a colour, a creature type, a
+//! name, a player... (rules 607.2d, 701.5, 608.2d).
+
+use crate::card::*;
+use crate::chars::{Look, Pov};
+use crate::decision::*;
+use crate::effects::EffectCtx;
+use crate::game::*;
+use crate::subtypes::CREATURE;
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::sync::Arc;
+
+/// The latest choices of each kind.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chosen {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<Color>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub creature_types: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub land_types: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub card_types: Vec<CardType>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub players: Vec<PlayerId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    /// Words that stand for something on the card.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<String>,
+}
+
+impl Chosen {
+    /// The later choices replace the earlier ones of the same kind.
+    fn update(&mut self, new: &Chosen) {
+        fn list<T: Clone>(old: &mut Vec<T>, new: &[T]) {
+            if !new.is_empty() {
+                *old = new.to_vec();
+            }
+        }
+        list(&mut self.colors, &new.colors);
+        list(&mut self.creature_types, &new.creature_types);
+        list(&mut self.land_types, &new.land_types);
+        list(&mut self.card_types, &new.card_types);
+        list(&mut self.names, &new.names);
+        list(&mut self.players, &new.players);
+        list(&mut self.words, &new.words);
+        self.number = new.number.or(self.number);
+    }
+
+    fn add(&mut self, topic: Topic, c: Choice) {
+        match (topic, c) {
+            (_, Choice::Color(x)) => self.colors.push(x),
+            (_, Choice::Player(p)) => self.players.push(p),
+            (_, Choice::Number(n)) => self.number = Some(n),
+            (Topic::CreatureType, Choice::Word(w)) => self.creature_types.push(w),
+            (Topic::LandType, Choice::Word(w)) => self.land_types.push(w),
+            (Topic::CardType, Choice::Word(w)) => {
+                self.card_types.extend(CardType::ALL.iter().find(|t| t.word() == w));
+            }
+            (Topic::Name, Choice::Word(w)) => self.names.push(w),
+            (_, Choice::Word(w)) => self.words.push(w),
+            _ => {}
+        }
+    }
+}
+
+/// A choice that is being made.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Choosing {
+    pub player: PlayerId,
+    source: ObjectId,
+    item: ObjectId,
+    topic: Topic,
+    options: Vec<Choice>,
+    count: u32,
+    chosen: Chosen,
+}
+
+impl Game {
+    pub(crate) fn choose_something(&mut self, who: &Sel, what: ChooseWhat, count: u32, random: bool, ctx: &EffectCtx) {
+        let look = self.look();
+        let Some(player) = look.players(who, ctx).first().copied() else {
+            return;
+        };
+        let words = |w: &[String]| w.iter().cloned().map(Choice::Word).collect();
+        let (topic, mut options): (Topic, Vec<Choice>) = match &what {
+            ChooseWhat::Color => (Topic::Color, Color::ALL.map(Choice::Color).into()),
+            ChooseWhat::Colors(c) => (Topic::Color, c.iter().copied().map(Choice::Color).collect()),
+            ChooseWhat::CreatureType => {
+                let all = CREATURE.iter().map(|w| Choice::Word(w.to_string()));
+                (Topic::CreatureType, all.collect())
+            }
+            ChooseWhat::CreatureTypes(w) => (Topic::CreatureType, words(w)),
+            ChooseWhat::BasicLandType => {
+                let all = BASIC_LAND_TYPES.iter().map(|(w, _)| Choice::Word(w.to_string()));
+                (Topic::LandType, all.collect())
+            }
+            ChooseWhat::CardType(t) => {
+                let all = t.iter().map(|t| Choice::Word(t.word()));
+                (Topic::CardType, all.collect())
+            }
+            ChooseWhat::Name(f) => (Topic::Name, words(&self.db.names_like(f))),
+            ChooseWhat::Player(s) => {
+                let players = look.players(s, ctx).into_iter();
+                (Topic::Player, players.map(Choice::Player).collect())
+            }
+            ChooseWhat::Number(a, b) => {
+                let n = |v| look.value(v, ctx).max(0) as u32;
+                (Topic::Number, (n(a)..=n(b)).map(Choice::Number).collect())
+            }
+            ChooseWhat::Word(w) => (Topic::Word, words(w)),
+        };
+        let count = count.min(options.len() as u32);
+        if count == 0 {
+            return;
+        }
+        let mut chosen = Chosen::default();
+        if random {
+            self.rng.shuffle(&mut options);
+            options.truncate(count as usize);
+            options.drain(..).for_each(|c| chosen.add(topic, c));
+        }
+        let choosing = Choosing {
+            player,
+            source: ctx.source,
+            item: ctx.item,
+            topic,
+            options,
+            count: if random { 0 } else { count },
+            chosen,
+        };
+        self.agenda.push(Task::Choosing(choosing));
+    }
+
+    pub(crate) fn go_on_choosing(&mut self, mut c: Choosing, answer: Option<Choice>) {
+        if let Some(a) = answer {
+            c.options.retain(|o| *o != a);
+            c.chosen.add(c.topic, a);
+            c.count -= 1;
+        }
+        if c.count == 0 {
+            return self.keep_choice(&c);
+        }
+        if c.options.len() == 1 {
+            let only = c.options[0].clone();
+            return self.go_on_choosing(c, Some(only));
+        }
+        let kind = DecisionKind::Choose {
+            source: c.source,
+            topic: c.topic,
+        };
+        self.ask(c.player, kind, c.options.clone(), Task::Choosing(c));
+    }
+
+    /// The rest of the effect knows it, and so does the permanent.
+    fn keep_choice(&mut self, c: &Choosing) {
+        let update = |old: &mut Option<Arc<Chosen>>| {
+            Arc::make_mut(old.get_or_insert_default()).update(&c.chosen);
+        };
+        for t in &mut self.agenda {
+            match t {
+                Task::Effects { ctx, .. } if ctx.item == c.item => update(&mut ctx.chosen),
+                _ => {}
+            }
+        }
+        if let Some(a) = self.arrival(c.source) {
+            update(&mut a.chosen);
+        }
+        if let Some(o) = self.objects.get_mut(&c.source).filter(|o| o.zone == Zone::Battlefield) {
+            update(&mut o.chosen);
+            self.dirty = true;
+        }
+    }
+}
+
+impl Look<'_> {
+    /// The choices that count for an effect: its own, then those of its source.
+    fn chosen<'b>(&'b self, pov: Pov<'b>) -> impl Iterator<Item = &'b Chosen> + 'b {
+        let own = pov.ctx.and_then(|c| c.chosen.as_deref());
+        let source = pov
+            .source
+            .and_then(|s| self.object(s))
+            .and_then(|o| o.chosen.as_deref());
+        own.into_iter().chain(source)
+    }
+
+    pub(crate) fn chosen_players(&self, pov: Pov) -> Vec<PlayerId> {
+        let mut all = self.chosen(pov).map(|c| &c.players);
+        all.find(|p| !p.is_empty()).cloned().unwrap_or_default()
+    }
+
+    pub(crate) fn chosen_number(&self, pov: Pov) -> u32 {
+        self.chosen(pov).find_map(|c| c.number).unwrap_or(0)
+    }
+
+    pub(crate) fn chose_word(&self, word: &str, pov: Pov) -> bool {
+        let mut all = self.chosen(pov).map(|c| &c.words);
+        all.find(|w| !w.is_empty()).is_some_and(|w| w.iter().any(|w| w == word))
+    }
+
+    pub(crate) fn chosen_colors(&self, pov: Pov) -> Vec<Color> {
+        let mut all = self.chosen(pov).map(|c| &c.colors);
+        all.find(|p| !p.is_empty()).cloned().unwrap_or_default()
+    }
+
+    /// What `{"chosen": ...}` stands for now.
+    pub(crate) fn chosen_filter(&self, topic: Topic, pov: Pov) -> Filter {
+        let any = |f: &dyn Fn(&Chosen) -> Vec<Filter>| {
+            let found = self.chosen(pov).map(f).find(|v| !v.is_empty());
+            Filter::AnyOf(found.unwrap_or_default())
+        };
+        match topic {
+            Topic::Color => any(&|c| c.colors.iter().copied().map(Filter::Color).collect()),
+            Topic::CreatureType => any(&|c| c.creature_types.iter().cloned().map(Filter::Subtype).collect()),
+            Topic::LandType => any(&|c| c.land_types.iter().cloned().map(Filter::Subtype).collect()),
+            Topic::CardType => any(&|c| c.card_types.iter().copied().map(Filter::Type).collect()),
+            Topic::Name => any(&|c| c.names.iter().cloned().map(Filter::Named).collect()),
+            Topic::Player => Filter::ControlledBy(Box::new(Sel::ChosenPlayer)),
+            Topic::Number => Filter::All(vec![
+                Filter::ManaValueAtLeast(Box::new(Value::ChosenNumber)),
+                Filter::ManaValueAtMost(Box::new(Value::ChosenNumber)),
+            ]),
+            Topic::Word => Filter::AnyOf(vec![]),
+        }
+    }
+
+    /// The same filter with what was chosen written into it.
+    pub(crate) fn settled_filter(&self, f: &Filter, pov: Pov) -> Filter {
+        let all = |v: &[Filter]| v.iter().map(|f| self.settled_filter(f, pov)).collect();
+        match f {
+            Filter::Chosen(Topic::Player) => {
+                let players = self.chosen_players(pov);
+                Filter::AnyOf(players.into_iter().map(Filter::ControlledByPlayer).collect())
+            }
+            Filter::Chosen(t) => self.chosen_filter(*t, pov),
+            Filter::All(v) => Filter::All(all(v)),
+            Filter::AnyOf(v) => Filter::AnyOf(all(v)),
+            Filter::Not(f) => Filter::Not(Box::new(self.settled_filter(f, pov))),
+            _ => f.clone(),
+        }
+    }
+
+    /// The same for a modification, which can become several. Others read it
+    /// from their own point of view, so it has to say what was chosen.
+    pub(crate) fn settled_choice<'m>(&self, m: &'m Modification, pov: Pov) -> Vec<Cow<'m, Modification>> {
+        use Modification::*;
+        let first = |f: &dyn Fn(&crate::Chosen) -> Vec<Modification>| {
+            let found = self.chosen(pov).map(f).find(|v| !v.is_empty()).unwrap_or_default();
+            found.into_iter().map(Cow::Owned).collect()
+        };
+        match m {
+            Chosen(ChosenAs::AddColor) => first(&|c| c.colors.iter().copied().map(AddColor).collect()),
+            Chosen(ChosenAs::SetColor) => first(&|c| match c.colors.is_empty() {
+                true => vec![],
+                false => vec![SetColors(c.colors.clone())],
+            }),
+            Chosen(ChosenAs::AddCreatureType) => first(&|c| c.creature_types.iter().cloned().map(AddSubtype).collect()),
+            Chosen(ChosenAs::SetCreatureType) => first(&|c| match c.creature_types.is_empty() {
+                true => vec![],
+                false => vec![SetCreatureTypes(c.creature_types.clone())],
+            }),
+            Chosen(ChosenAs::AddLandType) => first(&|c| c.land_types.iter().cloned().map(AddSubtype).collect()),
+            Chosen(ChosenAs::SetLandType) => first(&|c| match c.land_types.is_empty() {
+                true => vec![],
+                false => vec![SetLandTypes(c.land_types.clone())],
+            }),
+            AddKeyword(Keyword::Protection(f)) if chooses(f) => {
+                let f = self.settled_filter(f, pov);
+                vec![Cow::Owned(AddKeyword(Keyword::Protection(Box::new(f))))]
+            }
+            BlockedOnlyBy(f) if chooses(f) => vec![Cow::Owned(BlockedOnlyBy(self.settled_filter(f, pov)))],
+            _ => vec![Cow::Borrowed(m)],
+        }
+    }
+}
+
+/// Whether a filter asks for something chosen.
+fn chooses(f: &Filter) -> bool {
+    match f {
+        Filter::Chosen(_) => true,
+        Filter::All(v) | Filter::AnyOf(v) => v.iter().any(chooses),
+        Filter::Not(f) => chooses(f),
+        _ => false,
+    }
+}

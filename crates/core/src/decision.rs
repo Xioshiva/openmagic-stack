@@ -2,7 +2,7 @@
 //! from a list of legal options. Bigger choices, such as declaring attackers,
 //! are a series of these that ends with [`Choice::Done`].
 
-use crate::card::{Costs, Effect};
+use crate::card::{Costs, Effect, Topic};
 use crate::damage::DamageSpec;
 use crate::mana::{Help, ManaCost, ManaPool};
 use crate::special::SpecialAction;
@@ -53,6 +53,12 @@ pub enum DecisionKind {
     Divide {
         target: Target,
         remaining: u32,
+    },
+    /// A colour, a creature type, a name... for this object. There can be many
+    /// options, such as every creature type.
+    Choose {
+        source: ObjectId,
+        topic: Topic,
     },
     /// Which permanent to copy; [`Choice::Done`] copies nothing.
     ChooseCopy {
@@ -209,6 +215,10 @@ pub enum Choice {
     Object(ObjectId),
     Mode(usize),
     Number(u32),
+    Color(Color),
+    /// A creature type, a name or another word.
+    Word(String),
+    Player(PlayerId),
     Mana(ManaPool),
     /// An effect that changes an event, by its source and position.
     Replacement {

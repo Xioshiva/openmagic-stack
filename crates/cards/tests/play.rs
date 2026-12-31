@@ -641,7 +641,8 @@ fn random_games_with_every_card() {
             for _ in 0..60_000 {
                 let Some(d) = g.decision() else { break };
                 // Cards that have not been played yet go first.
-                let fresh = |c: &Choice| matches!(c, Choice::Cast(id) if !played.contains(&g.name(*id)));
+                let fresh =
+                    |c: &Choice| matches!(c, Choice::Cast(id) | Choice::PlayLand(id) if !played.contains(&g.name(*id)));
                 let i = match d.options.iter().position(fresh) {
                     Some(i) => i,
                     None => rng.below(d.options.len()),
@@ -979,6 +980,35 @@ fn more_sorceries_and_creatures() {
     t.cast("Final Breath", &[Mine(BEAR)]);
     t.cast("Moss-Hung Reclaimer", &[Mine("Final Breath")]);
     assert_eq!(t.hand(ME), 1);
+}
+
+#[test]
+fn cards_that_choose() {
+    let bear = Say("Bear");
+    let mut t = table(&["Hearthkin Banner"], &[BEAR, BOAR], &[BEAR]);
+    t.cast("Hearthkin Banner", &[bear]);
+    assert_eq!(
+        (t.size(ME, BEAR), t.size(ME, BOAR), t.size(FOE, BEAR)),
+        ((3, 3), (5, 3), (2, 2))
+    );
+
+    let mut t = table(&["Turning Gesture", "Ember Bolt"], &[BEAR], &[]);
+    t.cast("Turning Gesture", &[Mine(BEAR), Say("red")]);
+    t.cast("Ember Bolt", &[Player(FOE)]);
+    let red = Keyword::Protection(Box::new(Filter::AnyOf(vec![Filter::Color(Color::R)])));
+    assert!(t.has(ME, BEAR, red));
+
+    let mut t = table(&["Teller of True Names", "Ember Bolt"], &[], &[]);
+    let price = |t: &Table| t.g.view(ME).casting.iter().map(|c| c.price.clone()).last().unwrap();
+    assert_eq!(price(&t), "{R}");
+    t.cast("Teller of True Names", &[Say("Ember Bolt")]);
+    assert_eq!(price(&t), "{2}{R}");
+
+    let mut t = table(&["Wayfarer's Causeway"], &[], &[]);
+    let land = t.g.view(ME).hand[0].id;
+    t.g.submit(&Choice::PlayLand(land)).unwrap();
+    t.g.submit(&Choice::Color(Color::B)).unwrap();
+    assert!(t.tapped(ME, "Wayfarer's Causeway"));
 }
 
 #[test]

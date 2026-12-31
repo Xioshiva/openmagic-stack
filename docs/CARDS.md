@@ -1,6 +1,6 @@
 # Implemented cards
 
-188 cards and 8 tokens.
+192 cards and 8 tokens.
 
 Generated from `crates/cards/data` by `cargo run -p rules-cards --bin card-list`. Do not edit it by hand.
 All names and texts are original to this project.
@@ -36,6 +36,7 @@ All names and texts are original to this project.
 | Sunspear Squire | {W}{W} | Creature - Human Knight | 2/2 | First strike. |
 | Tithe of Passage | {2}{W} | Enchantment |  | Creatures can't attack you unless their controller pays {2} for each of them. |
 | Toll Warden | {1}{W} | Creature - Human Advisor | 1/3 | Gain 1 life whenever an opponent casts a spell. |
+| Turning Gesture | {W} | Instant |  | Choose a colour. Target creature you control gains protection from it until end of turn. |
 | Wellspring of Grace | {2}{W} | Enchantment |  | You gain twice as much life. At the beginning of your upkeep, gain 1 life. |
 
 ## Blue
@@ -64,6 +65,7 @@ All names and texts are original to this project.
 | Rimefrost Sprite | {1}{U} | Creature - Faerie | 1/1 | Flash, flying. When it enters, tap target creature. |
 | Runic Interference | {1}{U} | Instant |  | Counter target spell unless its controller pays {3}. |
 | Sunken Leviathan | {5}{U}{U} | Creature - Leviathan | 7/7 | Hexproof. |
+| Teller of True Names | {1}{U} | Creature - Human Wizard | 2/2 | As this enters, choose the name of a card that is not a land. Spells with that name cost {2} more. |
 | Tidepool Adept | {1}{U} | Creature - Merfolk Monk | 1/3 | Prowess. |
 | Turned Allegiance | {3}{U}{U} | Enchantment - Aura |  | You control enchanted creature. |
 | Twofold Lesson | {2}{U} | Instant |  | Choose one: draw two cards; or counter target creature spell; or tap up to two target creatures. |
@@ -198,6 +200,7 @@ All names and texts are original to this project.
 | Brass Sentinel | {3} | Artifact Creature - Golem | 2/3 | Vigilance. |
 | Clockwork Hive | {4} | Artifact Creature - Construct | 2/2 | When this dies, create two 1/1 colourless Thopter artifact tokens with flying. |
 | Coil of Embers | {3} | Artifact |  | Enters with three charge counters. Tap, remove a charge counter: 1 damage to any target. |
+| Hearthkin Banner | {3} | Artifact |  | As this enters, choose a creature type. Creatures you control of that type get +1/+1. |
 | Iron Blade | {1} | Artifact - Equipment |  | Equipped creature gets +2/+1. Equip {2}. |
 | Oversized Cleaver | {3} | Artifact - Equipment |  | Equipped creature gets +4/+0 and has menace. Equip {3}. |
 | Pathlight Lantern | {1} | Artifact |  | {1}, tap, sacrifice this: search your library for a basic land card and put it onto the battlefield tapped, then shuffle. |
@@ -232,6 +235,7 @@ All names and texts are original to this project.
 | Stormglass Spire |  | Land |  | Enters tapped. Tap for blue or red mana. |
 | Sunlit Orchard |  | Land |  | Enters tapped. Tap for green or white mana. |
 | Swamp |  | Basic Land - Swamp |  | Tap for black mana. |
+| Wayfarer's Causeway |  | Land |  | Enters tapped. As it enters, choose a colour. Tap: add one mana of that colour. |
 
 ## Tokens
 

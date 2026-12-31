@@ -6,6 +6,7 @@ use crate::chars::*;
 use crate::costs::uses_x;
 use crate::decision::*;
 use crate::effects::EffectCtx;
+use crate::entering::{Arrival, Entering, Then};
 use crate::event::Event;
 use crate::game::*;
 use crate::mana::{AnyMana, ManaCost, ManaPool};
@@ -741,7 +742,7 @@ impl Game {
     fn note_mana(&self, ctx: &mut EffectCtx, spent: Spent) {
         for r in &spent.rules {
             if !r.gives.is_empty() && self.look().matches(ctx.source, &r.to, ctx.pov()) {
-                ctx.cast.gained.push((r.gives.clone(), r.until));
+                ctx.cast.gained.push((r.gives.clone(), r.until.clone()));
             }
         }
         ctx.cast.spent = spent.mana;
@@ -970,7 +971,7 @@ impl Game {
                 objects: vec![id],
                 matching: None,
                 gives: gives.clone(),
-                until: *until,
+                until: until.clone(),
                 since: self.turn,
             });
             self.dirty = true;
@@ -1004,20 +1005,15 @@ impl Game {
         }
         self.events.push(Event::Resolved { item: id });
         let permanent = item.is_spell() && self.db.card(self.objects[&id].face()).is_permanent();
-        if permanent && self.ask_what_to_copy(id, item.controller, false) {
-            return;
-        }
         if permanent {
-            self.off_stack(id);
-            let host = item.targets().next().and_then(Target::object);
-            let m = Move {
-                controller: Some(item.controller),
-                attach: host,
-                ..Move::new(id, Zone::Battlefield)
+            let arrival = Arrival {
+                attach: item.targets().next().and_then(Target::object),
+                ..Arrival::new(id, item.controller)
             };
-            let new = self.move_objects(vec![m]);
-            self.keep_gains(&item, new[0]);
-            return;
+            return self.enter(Entering {
+                all: vec![arrival],
+                then: Then::Nothing,
+            });
         }
         if item.is_spell() {
             // The card stays on the stack until everything is done (rule 608.2n).
@@ -1055,6 +1051,7 @@ impl Game {
                     cost: None,
                     side: Some(0),
                     until: Duration::Forever,
+                    source: object,
                     since: self.turn,
                     by: String::new(),
                     later: false,

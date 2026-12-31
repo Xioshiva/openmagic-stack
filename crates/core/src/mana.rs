@@ -237,6 +237,12 @@ impl<'de> Deserialize<'de> for ManaCost {
 pub struct ManaPool(pub [u32; 6]);
 
 impl ManaPool {
+    /// One mana of this type.
+    pub fn one(t: ManaType) -> Self {
+        let mut out = ManaPool::default();
+        out.0[t as usize] = 1;
+        out
+    }
     pub fn total(&self) -> u32 {
         self.0.iter().sum()
     }
