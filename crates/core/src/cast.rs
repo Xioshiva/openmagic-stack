@@ -301,7 +301,7 @@ impl Game {
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
                 continue;
             }
-            if o.used_up(&c.abilities, i) || (a.is_loyalty() && o.loyalty_used) {
+            if o.used_up(c, i) || (a.is_loyalty() && o.loyalty_used) {
                 continue;
             }
             let ctx = &EffectCtx::new(id, p);
@@ -886,9 +886,9 @@ impl Game {
             CastKind::Ability { index } => {
                 let loyalty = |x: &Cost| matches!(x, Cost::Loyalty(_) | Cost::LoyaltyMinusX);
                 cycled = self.cycling(c.ctx.source, index);
-                let ability = self.look().chars(c.ctx.source).map(|x| x.abilities[index].clone());
+                let used = self.look().chars(c.ctx.source).and_then(|x| x.limited(index));
                 if let Some(o) = self.objects.get_mut(&c.ctx.source) {
-                    o.note_use(ability);
+                    o.note_use(used);
                     o.loyalty_used |= c.costs.iter().any(loyalty);
                 }
                 let mana = Activated {

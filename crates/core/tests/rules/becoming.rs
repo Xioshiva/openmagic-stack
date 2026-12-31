@@ -390,7 +390,6 @@ fn entering_with_a_given_ability() {
 /// Rule 614.12: only effects that exist already count. If the creature that
 /// makes lands Mountains enters at the same time, the land enters tapped.
 #[test]
-#[ignore = "engine: permanents enter one after the other and see each other"]
 fn entering_together_with_the_moon() {
     let gate = land("Gate", &[], json!([{"enters_with": {"tapped": true}}]));
     let magus = with(

@@ -96,7 +96,6 @@ fn a_used_ability_among_changing_ones() {
 /// Rule 602.5c: an ability from another object is another ability, even if it
 /// has the same words. If the used one goes away, the other one is still there.
 #[test]
-#[ignore = "engine: equal abilities count as the same one"]
 fn the_same_words_from_somebody_else() {
     let cards = vec![creature("Monk", 1, 1), lesson("First", daily(1)), break_it()];
     for (gone, left) in [(0, 1), (1, 0)] {

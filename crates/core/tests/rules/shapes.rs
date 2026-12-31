@@ -160,7 +160,6 @@ fn flip() -> Json {
 /// Rules 707.3, 110.5c: being flipped is a status that stays. A flipped creature
 /// that becomes a copy of an unflipped flip card is what that is when flipped.
 #[test]
-#[ignore = "engine: being flipped does not matter for a copy"]
 fn a_flipped_creature_that_becomes_a_copy() {
     let cards = vec![
         flip_card("Student", "Master", 4),
@@ -187,7 +186,6 @@ fn a_flipped_creature_that_becomes_a_copy() {
 /// Rules 710.2, 110.5c: something that became a copy of a flip card can be
 /// flipped. It is itself again afterwards.
 #[test]
-#[ignore = "engine: what became a copy cannot flip"]
 fn flipping_what_became_a_copy() {
     let cards = vec![
         flip_card("Student", "Master", 4),

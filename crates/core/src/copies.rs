@@ -21,20 +21,32 @@ pub struct Copied {
     /// "Except it has haste": copies of this have it too (rule 707.9).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub except: Vec<Modification>,
+    /// A token of something that only copied a double-faced permanent does not
+    /// have the other face (rule 707.8a).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_face: bool,
+    /// For flip cards: what it is once it is flipped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) flipped: Option<Arc<Copied>>,
     #[serde(skip)]
     base: OnceLock<Arc<Characteristics>>,
 }
 
 impl PartialEq for Copied {
     fn eq(&self, o: &Self) -> bool {
-        self.card == o.card && self.except == o.except
+        self.card == o.card && self.except == o.except && self.one_face == o.one_face
     }
 }
 
 impl Copied {
     pub(crate) fn new(card: CardId, except: Vec<Modification>) -> Self {
-        let base = OnceLock::new();
-        Copied { card, except, base }
+        Copied {
+            card,
+            except,
+            one_face: false,
+            flipped: None,
+            base: OnceLock::new(),
+        }
     }
 
     /// Whether the exceptions set one of the things that these define.
@@ -67,13 +79,21 @@ impl Copied {
 }
 
 impl Object {
-    /// The copy effect that counts: the latest one (rule 613.2a).
+    /// The copy effect that counts: the latest one (rule 613.2a). Whether it is
+    /// flipped belongs to the permanent, not to what it copies (rule 110.5c).
     pub(crate) fn copied(&self) -> Option<&Arc<Copied>> {
-        self.becomes.as_ref().or(self.copies.as_ref())
+        let copied = self.becomes.as_ref().or(self.copies.as_ref())?;
+        copied.flipped.as_ref().filter(|_| self.flipped).or(Some(copied))
     }
 }
 
 impl Game {
+    /// Whether it has another face that it can turn over to.
+    pub(crate) fn double_faced(&self, o: &Object) -> bool {
+        let copies_one = o.token && o.copies.as_ref().is_some_and(|c| c.one_face);
+        self.db.card(o.card.front()).layout == Layout::Transform && !copies_one
+    }
+
     /// What a copy of this object is (rule 707.2). A copy of a face-down card
     /// is a face-up creature without a name (rule 707.2b), and being flipped is
     /// not copied (rule 710.2).
@@ -84,16 +104,25 @@ impl Game {
             Some(c) => c.except.clone(),
             None => vec![],
         };
-        let mut card = o.face();
-        match self.db.card(card.front()).layout {
-            Layout::Flip => card = card.front(),
-            // Only a token gets both faces, and with them the mana value of the
-            // front (rules 202.3b, 707.8a).
-            Layout::Transform if card.side() > 0 && !token => all.push(Modification::NoManaCost),
-            _ => {}
+        let card = o.face();
+        let layout = self.db.card(card.front()).layout;
+        // Only a token gets both faces, and with them the mana value of the
+        // front (rules 202.3b, 707.8a).
+        let one_face = layout == Layout::Transform && !(token && self.double_faced(o));
+        if one_face && card.side() > 0 {
+            all.push(Modification::NoManaCost);
         }
         all.extend(except);
-        Some(Arc::new(Copied::new(card, all)))
+        Some(Arc::new(match layout {
+            Layout::Flip => Copied {
+                flipped: Some(Arc::new(Copied::new(card.on_side(1), all.clone()))),
+                ..Copied::new(card.front(), all)
+            },
+            _ => Copied {
+                one_face: one_face && token,
+                ..Copied::new(card, all)
+            },
+        }))
     }
 
     /// Modifications as they begin: with their numbers (rule 611.2d), and with

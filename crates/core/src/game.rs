@@ -17,7 +17,7 @@ use crate::decision::*;
 use crate::effects::{EffectCtx, Pick, PickThen, Shield};
 use crate::event::*;
 use crate::face_down::FaceDown;
-use crate::history::{looks_back, works_outside, Batch, Past};
+use crate::history::{looks_back, works_outside, Batch, Limited, Past};
 use crate::layers::defines_power;
 use crate::mana::{AnyMana, Mana, ManaPool};
 use crate::payment::{Purpose, Reserved};
@@ -121,11 +121,14 @@ pub struct Object {
     pub sick: bool,
     pub(crate) loyalty_used: bool,
     /// Its abilities with a limit for each turn that were used.
-    pub(crate) used_this_turn: Vec<Arc<Ability>>,
+    pub(crate) used_this_turn: Vec<Limited>,
     /// The same for those that can be activated only once.
-    pub(crate) used_up: Vec<Arc<Ability>>,
+    pub(crate) used_up: Vec<Limited>,
     /// The last [`ObjectId`] when it last turned over.
     pub(crate) turned: ObjectId,
+    /// Whether it was flipped, which matters if it is a flip card or a copy of
+    /// one (rule 110.5c).
+    pub(crate) flipped: bool,
     /// The face that is up: 0 for the card itself, 1 for the first of its
     /// other faces.
     pub side: u8,
@@ -575,7 +578,7 @@ impl Game {
                     g.zone_list(zone, p).unwrap().push(id);
                     if zone == Zone::Battlefield {
                         g.objects.get_mut(&id).unwrap().sick = false;
-                        g.enters_with(id);
+                        g.enters_with(id, &[]);
                     }
                 }
             }
@@ -1361,6 +1364,7 @@ impl Game {
                 used_this_turn: vec![],
                 used_up: vec![],
                 turned: ObjectId(0),
+                flipped: false,
                 cast: CastInfo::default(),
                 commander: None,
             },
@@ -1402,6 +1406,7 @@ impl Game {
         let before = self.cache.clone();
         self.begin_batch();
         let mut out = vec![];
+        let mut entered: Vec<ObjectId> = vec![];
         let mut moved: Vec<Event> = vec![];
         let mut plan = moves;
         for m in &mut plan {
@@ -1465,7 +1470,8 @@ impl Game {
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.tapped = m.tapped;
                     o.attached_to = m.attach;
-                    self.enters_with(id);
+                    self.enters_with(id, &entered);
+                    entered.push(id);
                 } else if m.to == Zone::Stack {
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.side = m.side;
@@ -1512,8 +1518,20 @@ impl Game {
         out
     }
 
-    /// Counters, tapped status and loyalty a permanent enters with.
-    pub(crate) fn enters_with(&mut self, id: ObjectId) {
+    /// Counters, tapped status and loyalty a permanent enters with. The
+    /// `others` that enter together with it are not there yet (rule 614.12).
+    pub(crate) fn enters_with(&mut self, id: ObjectId, others: &[ObjectId]) {
+        if others.is_empty() {
+            return self.enters_alone_with(id);
+        }
+        let all = std::mem::take(&mut self.battlefield);
+        self.battlefield = all.iter().copied().filter(|i| !others.contains(i)).collect();
+        self.enters_alone_with(id);
+        self.battlefield = all;
+        self.dirty = true;
+    }
+
+    fn enters_alone_with(&mut self, id: ObjectId) {
         let o = &self.objects[&id];
         let loyalty = self.db.card(o.face()).loyalty;
         let ctx = EffectCtx {

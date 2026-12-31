@@ -116,32 +116,54 @@ impl Game {
     pub(crate) fn outside_the_battlefield(
         &self,
         looking_back: bool,
-    ) -> impl Iterator<Item = (ObjectId, Zone, PlayerId, &Vec<Arc<Ability>>)> {
+    ) -> impl Iterator<Item = (ObjectId, Zone, PlayerId, &Characteristics)> {
         let buried = self.players.iter().flat_map(|p| p.graveyard.iter().copied());
         let buried = buried.filter(move |id| !looking_back || self.objects[id].timestamp <= self.batch.start);
         let buried = buried.map(|id| (id, Zone::Graveyard, self.objects[&id].owner));
         let cast = self.stack.iter().filter(|i| i.is_spell());
         buried
             .chain(cast.map(|i| (i.id, Zone::Stack, i.controller)))
-            .map(|(id, zone, you)| (id, zone, you, &self.db.base_of(&self.objects[&id]).abilities))
+            .map(|(id, zone, you)| (id, zone, you, &**self.db.base_of(&self.objects[&id])))
+    }
+}
+
+/// An ability that can only be used so many times, and what gave it to the
+/// object that has it. The same words from something else are another ability
+/// (rule 602.5c).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Limited {
+    ability: Arc<Ability>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    giver: Option<Giver>,
+}
+
+impl Characteristics {
+    /// What to remember when this ability is used, if that matters.
+    pub(crate) fn limited(&self, index: usize) -> Option<Limited> {
+        let ability = self.abilities.get(index)?;
+        (ability.limits() != (None, false)).then(|| Limited {
+            ability: ability.clone(),
+            giver: self.given.iter().find(|(i, _)| *i == index).map(|(_, giver)| *giver),
+        })
     }
 }
 
 impl Object {
     /// Whether an ability was used as often as it can be (rule 602.5b). Among
     /// equal ones the first are used first.
-    pub(crate) fn used_up(&self, abilities: &[Arc<Ability>], index: usize) -> bool {
-        let a = &abilities[index];
-        let (each_turn, only_once) = a.limits();
-        let used = |list: &[Arc<Ability>]| list.iter().filter(|b| *b == a).count() as u32;
-        let nth = |per: u32| (used(&abilities[..index]) + 1) * per;
+    pub(crate) fn used_up(&self, c: &Characteristics, index: usize) -> bool {
+        let Some(a) = c.limited(index) else { return false };
+        let (each_turn, only_once) = a.ability.limits();
+        let used = |list: &[Limited]| list.iter().filter(|b| **b == a).count() as u32;
+        let earlier = (0..index).filter(|i| c.limited(*i).as_ref() == Some(&a)).count() as u32;
+        let nth = |per: u32| (earlier + 1) * per;
         each_turn.is_some_and(|n| used(&self.used_this_turn) >= nth(n)) || (only_once && used(&self.used_up) >= nth(1))
     }
 
-    /// Remembers that an ability was used, if that matters.
-    pub(crate) fn note_use(&mut self, ability: Option<Arc<Ability>>) {
-        let Some(a) = ability else { return };
-        let (each_turn, only_once) = a.limits();
+    /// Remembers that an ability was used.
+    pub(crate) fn note_use(&mut self, used: Option<Limited>) {
+        let Some(a) = used else { return };
+        let (each_turn, only_once) = a.ability.limits();
         if each_turn.is_some() {
             self.used_this_turn.push(a.clone());
         }

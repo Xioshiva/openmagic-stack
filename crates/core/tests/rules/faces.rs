@@ -122,7 +122,6 @@ fn turned_over_in_response() {
 /// Rule 701.27g: a delayed trigger turns it over only if it has not turned
 /// since the trigger was created, not since it went on the stack.
 #[test]
-#[ignore = "engine: only looks at when the trigger went on the stack"]
 fn turned_over_before_the_delayed_trigger() {
     let slow = json!({"activated": {"cost": [], "do": {"effects": [
         {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"transform": "this"}]}}]}}});
@@ -151,7 +150,6 @@ fn turned_over_before_the_delayed_trigger() {
 /// Rules 707.8a, 701.27d: a token that is a copy of a double-faced permanent has
 /// both faces. A copy of something that only copies such a permanent has not.
 #[test]
-#[ignore = "engine: the token gets both faces"]
 fn a_token_of_a_copied_villager() {
     let mut t = game(vec![villager(), mirror(), twin(), turn_over()])
         .field(A, &["Villager"])

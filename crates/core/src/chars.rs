@@ -28,6 +28,10 @@ pub struct Characteristics {
     pub toughness: Option<i32>,
     pub keywords: Vec<Keyword>,
     pub abilities: Vec<Arc<Ability>>,
+    /// Which of the `abilities` something else gave it. Only those that can be
+    /// used a limited number of times are here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) given: Vec<(usize, Giver)>,
     pub restrictions: BTreeSet<Restriction>,
     /// How many creatures it can block beyond the first.
     #[serde(default)]
@@ -38,6 +42,15 @@ pub struct Characteristics {
     /// Words such as "saddled" and "monstrous".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marks: BTreeSet<String>,
+}
+
+/// What gave an ability to an object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Giver {
+    /// A static ability of this object.
+    Object(ObjectId),
+    /// The effect with this timestamp.
+    Effect(u64),
 }
 
 impl Characteristics {
@@ -58,6 +71,7 @@ impl Characteristics {
             toughness: def.toughness,
             keywords: def.keywords.clone(),
             abilities: def.abilities.clone(),
+            given: vec![],
             restrictions: BTreeSet::new(),
             extra_blocks: 0,
             blocked_only_by: vec![],

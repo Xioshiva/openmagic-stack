@@ -44,6 +44,9 @@ pub struct EffectCtx {
     /// The trigger is about a zone change, so it finds the card in its new
     /// zone (rule 603.6).
     pub follow: bool,
+    /// For delayed triggers: the last [`ObjectId`] when it was set up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<ObjectId>,
 }
 
 impl EffectCtx {
@@ -64,6 +67,7 @@ impl EffectCtx {
             last: vec![],
             did: true,
             follow: false,
+            made: None,
         }
     }
     pub(crate) fn pov(&self) -> Pov<'_> {
@@ -494,8 +498,9 @@ impl Game {
             }
             Effect::Transform(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
-                    // Not if it did so since the ability went on the stack (rule 701.27g).
-                    if ctx.source != id || self.objects[&id].turned < ctx.item {
+                    // Not if it did so since the ability went on the stack, or
+                    // since a delayed trigger was set up (rule 701.27g).
+                    if ctx.source != id || self.objects[&id].turned < ctx.made.unwrap_or(ctx.item) {
                         self.transform(id);
                     }
                 }
@@ -760,10 +765,11 @@ impl Game {
                     ..Body::default()
                 };
                 let ability = Arc::new(Ability::Triggered(Triggered::new(when, body)));
+                let made = Some(self.new_id());
                 self.delayed.push(Waiting {
                     controller: ctx.controller,
                     ability,
-                    ctx,
+                    ctx: EffectCtx { made, ..ctx },
                 });
             }
             Effect::PutCounters { on, kind, count } => {
@@ -984,7 +990,7 @@ impl Game {
     fn create_tokens(&mut self, copied: &Copied, n: u32, players: Vec<PlayerId>, tapped: bool, attacking: bool) {
         let mut made = vec![];
         let card = copied.card;
-        let special = (!copied.except.is_empty()).then(|| Arc::new(copied.clone()));
+        let special = (!copied.except.is_empty() || copied.one_face).then(|| Arc::new(copied.clone()));
         for p in players {
             let n = self.changed_amount(n, true, |a, pov| match a {
                 Ability::ChangeTokens { times, plus } if pov.you == p => Some((*times, *plus)),
@@ -997,7 +1003,8 @@ impl Game {
                 o.copies = special.clone();
                 o.tapped = tapped;
                 self.battlefield.push(id);
-                self.enters_with(id);
+                let others: Vec<ObjectId> = made.iter().map(|(id, _)| *id).collect();
+                self.enters_with(id, &others);
                 made.push((id, p));
             }
         }
@@ -1209,22 +1216,26 @@ impl Game {
         let layout = |card: CardId| self.db.card(card.front()).layout;
         let now = o.true_face();
         let flips = layout(now) == Layout::Flip;
-        let back = if flips { now } else { o.card.on_side(o.side) };
-        let back = back.on_side(1 - back.side().min(1));
+        let own = o.card.on_side(o.side);
+        let back = own.on_side(1 - own.side().min(1));
         // A copy can flip, but it only turns over if it has two faces itself.
         let turns = match flips {
-            true => now.side() == 0 && o.becomes.is_none(),
-            false => layout(o.card) == Layout::Transform && self.db.card(back).is_permanent(),
+            true => !o.flipped,
+            false => self.double_faced(o) && self.db.card(back).is_permanent(),
         };
+        let turns_over = !flips || layout(o.card) == Layout::Flip;
         if turns {
             let timestamp = self.tick(); // Rule 613.7g.
             let turned = self.new_id();
             let o = self.objects.get_mut(&id).unwrap();
-            o.side = back.side();
             o.timestamp = timestamp;
             o.turned = turned;
+            o.flipped = flips;
+            if turns_over {
+                o.side = back.side();
+            }
             // A token that copies a double-faced card has both faces (rule 707.8a).
-            if let Some(c) = o.copies.as_ref().filter(|_| o.token || flips) {
+            if let Some(c) = o.copies.as_ref().filter(|_| o.token && !flips) {
                 o.copies = Some(Arc::new(Copied::new(c.card.on_side(back.side()), c.except.clone())));
             }
             self.dirty = true;

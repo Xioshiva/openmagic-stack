@@ -268,7 +268,7 @@ impl Game {
                     continue;
                 }
                 let Some(s) = simple_mana(a) else { continue };
-                if (s.taps && !self.can_tap(id)) || o.used_up(&c.abilities, ability) || !self.may_activate(a, id, p) {
+                if (s.taps && !self.can_tap(id)) || o.used_up(c, ability) || !self.may_activate(a, id, p) {
                     continue;
                 }
                 let mut ctx = EffectCtx::new(id, p);
@@ -619,6 +619,7 @@ impl Game {
             return None;
         };
         let chars = self.look().shared_chars(object)?;
+        let used = chars.limited(ability);
         let ability = chars.abilities[ability].clone();
         let Ability::Activated(a) = &*ability else { return None };
         let s = simple_mana(a)?;
@@ -631,7 +632,7 @@ impl Game {
                 _ => vec![],
             };
             let chosen: Vec<Vec<ObjectId>> = a.cost.iter().map(chosen).collect();
-            self.objects.get_mut(&object)?.note_use(Some(ability.clone()));
+            self.objects.get_mut(&object)?.note_use(used);
             self.pay_costs(&mut EffectCtx::new(object, p), &a.cost, &chosen);
         }
         self.add_mana(p, object, mana, snow, s.rule.clone());

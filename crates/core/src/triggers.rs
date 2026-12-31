@@ -348,10 +348,10 @@ impl Game {
         let outside = self.outside.then(|| self.outside_the_battlefield(looking_back));
         let everywhere = map
             .iter()
-            .map(|(id, c)| (*id, Zone::Battlefield, c.controller, &c.abilities))
+            .map(|(id, c)| (*id, Zone::Battlefield, c.controller, &**c))
             .chain(outside.into_iter().flatten());
-        for (id, zone, you, abilities) in everywhere {
-            for (index, a) in abilities.iter().enumerate() {
+        for (id, zone, you, chars) in everywhere {
+            for (index, a) in chars.abilities.iter().enumerate() {
                 let Ability::Triggered(t) = &**a else { continue };
                 if t.from != zone {
                     continue;
@@ -393,10 +393,10 @@ impl Game {
                     continue;
                 }
                 if t.once_per_turn {
-                    if o.is_some_and(|o| o.used_up(abilities, index)) {
+                    if o.is_some_and(|o| o.used_up(chars, index)) {
                         continue;
                     }
-                    used.push((id, a.clone()));
+                    used.push((id, chars.limited(index)));
                 }
                 if t.one_or_more {
                     first.push((key, self.waiting.len() + found.len()));
@@ -428,7 +428,7 @@ impl Game {
         }
         for (id, ability) in used {
             if let Some(o) = self.objects.get_mut(&id) {
-                o.note_use(Some(ability));
+                o.note_use(ability);
             }
         }
     }

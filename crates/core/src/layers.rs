@@ -696,13 +696,24 @@ impl Work<'_> {
 
     fn apply(&self, m: &mut CharMap, layer: Layer, c: &Candidate, objects: &[ObjectId]) {
         let pov = self.pov(m, c);
+        let giver = match &c.source {
+            Source::Floating(i) => Some(Giver::Effect(self.g.floating[*i].timestamp)),
+            Source::Static(s) => Some(Giver::Object(s.key.0)),
+            Source::Continuing(i) => Some(Giver::Object(self.started[*i].0.key.0)),
+            Source::Counters(..) => None,
+        };
         for g in subtypes_last(self.gives(c).iter().filter(|g| layer_of(g) == layer)) {
             // Values are read before anything changes, so all objects see the same number.
             let look = Look::new(self.g, m);
             let pt = numbers(g).map(|v| v.map(|v| look.simple_value(v, pov)));
             for id in objects {
-                if let Some(c) = m.get_mut(id) {
-                    Arc::make_mut(c).modify(g, pov.you, pt);
+                let Some(c) = m.get_mut(id) else { continue };
+                let c = Arc::make_mut(c);
+                c.modify(g, pov.you, pt);
+                if let (Modification::AddAbility(a), Some(giver)) = (g, giver) {
+                    if a.limits() != (None, false) {
+                        c.given.push((c.abilities.len() - 1, giver));
+                    }
                 }
             }
         }
@@ -765,6 +776,7 @@ impl Characteristics {
                 self.subtypes.retain(|s| subtype_of(s) != CardType::Land);
                 self.subtypes.extend(all.iter().cloned());
                 self.abilities.clear();
+                self.given.clear();
                 self.keywords.clear();
             }
             EveryCreatureType => self.every_creature_type = true,
@@ -785,6 +797,9 @@ impl Characteristics {
             RemoveKeyword(k) => {
                 self.keywords.retain(|x| x != k);
                 if let Some(a) = keyword_ability(k) {
+                    for (i, _) in &mut self.given {
+                        *i -= self.abilities[..*i].iter().filter(|x| **x == a).count();
+                    }
                     self.abilities.retain(|x| **x != *a);
                 }
             }
@@ -792,6 +807,7 @@ impl Characteristics {
             LoseAllAbilities => {
                 self.keywords.clear();
                 self.abilities.clear();
+                self.given.clear();
             }
             DefinePt(..) | SetPt(..) => {
                 self.power = p.or(self.power);
