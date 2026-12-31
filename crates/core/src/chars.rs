@@ -128,7 +128,7 @@ impl Characteristics {
 pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
     let your_creature = Filter::All(vec![Filter::Type(CardType::Creature), Filter::Controller(Who::You)]);
     let a = match k {
-        Keyword::Prowess => Ability::Triggered(Triggered::new(
+        Keyword::Prowess => Ability::from(Triggered::new(
             Trigger::CastsSpell {
                 who: Who::You,
                 what: Filter::Not(Box::new(Filter::Type(CardType::Creature))),
@@ -144,7 +144,7 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 ..Default::default()
             },
         )),
-        Keyword::Ward(cost) => Ability::Triggered(Triggered::new(
+        Keyword::Ward(cost) => Ability::from(Triggered::new(
             Trigger::BecomesTarget {
                 what: Filter::This,
                 by: Who::Opponent,

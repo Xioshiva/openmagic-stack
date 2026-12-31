@@ -723,7 +723,7 @@ impl Game {
             }
             Effect::WhenYouDo(_) if !ctx.did => {}
             Effect::WhenYouDo(body) => {
-                let ability = Arc::new(Ability::Triggered(Triggered::new(Trigger::WhenYouDo, body)));
+                let ability = Arc::new(Ability::from(Triggered::new(Trigger::WhenYouDo, body)));
                 self.waiting.push(Waiting {
                     controller: ctx.controller,
                     ability,
@@ -857,7 +857,7 @@ impl Game {
                     effects,
                     ..Body::default()
                 };
-                let ability = Arc::new(Ability::Triggered(Triggered::new(when, body)));
+                let ability = Arc::new(Ability::from(Triggered::new(when, body)));
                 let made = Some(self.new_id());
                 self.delayed.push(Waiting {
                     controller: ctx.controller,

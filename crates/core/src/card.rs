@@ -723,7 +723,7 @@ fn graveyard() -> Zone {
 #[serde(rename_all = "snake_case")]
 pub enum Ability {
     Activated(Activated),
-    Triggered(Triggered),
+    Triggered(Box<Triggered>),
     Static(Static),
     /// This permanent enters tapped, or with counters on it.
     EntersWith {
@@ -1049,6 +1049,11 @@ impl Triggered {
             from: Zone::Battlefield,
             body,
         }
+    }
+}
+impl From<Triggered> for Ability {
+    fn from(t: Triggered) -> Self {
+        Ability::Triggered(Box::new(t))
     }
 }
 fn is_false(b: &bool) -> bool {
