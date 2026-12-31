@@ -199,6 +199,157 @@ fn limits_for_blockers() {
     assert_ne!(*t.kind(), DecisionKind::DeclareBlockers);
 }
 
+/// What attacks or blocks next, by name, and whether this may be all.
+fn offered(t: &Table) -> (Vec<String>, bool) {
+    let name = |c: &Choice| match c {
+        Choice::Attack { attacker: id, .. } | Choice::Block { blocker: id, .. } => Some(t.game.name(*id).to_string()),
+        _ => None,
+    };
+    let mut all: Vec<String> = t.options().iter().filter_map(name).collect();
+    all.sort();
+    (all, t.options().contains(&Choice::Done))
+}
+fn has_to(name: &str, what: &str) -> Json {
+    let gives = json!([{ "rule": what }]);
+    with(
+        creature(name, 2, 2),
+        json!({"abilities": [{"static": {"affects": "this", "gives": gives}}]}),
+    )
+}
+
+/// Rule 508.1d: requirements are counted for what the restrictions leave possible, so a
+/// creature that doesn't have to attack can't take the only place.
+#[test]
+fn limits_and_creatures_that_have_to_attack() {
+    let limits = [
+        rule("Limit", "each_player", json!({"attacks_with_at_most": 1})),
+        rule("Limit", "you", json!({"max_attackers": 1})),
+    ];
+    for limit in limits {
+        let mut t = game(vec![
+            limit,
+            has_to("Boar", "must_attack"),
+            has_to("Ram", "must_attack"),
+            creature("Bear", 2, 2),
+        ])
+        .field(A, &["Bear", "Boar", "Ram"])
+        .field(B, &["Limit"])
+        .start();
+        t.go_to_attackers();
+        assert_eq!(offered(&t), (vec!["Boar".into(), "Ram".into()], false));
+        t.submit(at(&t, "Ram", B));
+        assert_ne!(*t.kind(), DecisionKind::DeclareAttackers);
+        t.to(Step::EndCombat);
+        assert_eq!(t.life(B), 18);
+    }
+}
+
+/// The same with one place at each of two players.
+#[test]
+fn a_place_at_every_player() {
+    let narrow = rule("Pass", "each_player", json!({"max_attackers": 1}));
+    let mut t = game(vec![
+        narrow,
+        has_to("Boar", "must_attack"),
+        has_to("Ram", "must_attack"),
+        creature("Bear", 2, 2),
+    ])
+    .players(3)
+    .field(A, &["Bear", "Boar", "Ram"])
+    .field(B, &["Pass"])
+    .start();
+    t.go_to_attackers();
+    t.submit(at(&t, "Boar", C));
+    assert_eq!(t.options(), [at(&t, "Ram", B)]);
+    t.submit(at(&t, "Ram", B));
+    t.to(Step::EndCombat);
+    assert_eq!((t.life(B), t.life(C)), (18, 18));
+}
+
+/// Rule 509.1c, the same for blockers.
+#[test]
+fn limits_and_creatures_that_have_to_block() {
+    let quiet = rule("Quiet", "each_player", json!({"blocks_with_at_most": 1}));
+    let mut t = game(vec![
+        quiet,
+        creature("Ox", 1, 9),
+        has_to("Guard", "must_block"),
+        has_to("Post", "must_block"),
+        creature("Wall", 0, 4),
+    ])
+    .field(A, &["Ox", "Quiet"])
+    .field(B, &["Guard", "Post", "Wall"])
+    .start();
+    t.attack(&["Ox"]);
+    t.go_to_blockers();
+    assert_eq!(offered(&t), (vec!["Guard".into(), "Post".into()], false));
+    let (blocker, attacker) = (t.on_field("Post"), t.on_field("Ox"));
+    t.submit(Choice::Block { blocker, attacker });
+    assert_ne!(*t.kind(), DecisionKind::DeclareBlockers);
+}
+
+/// Rules 509.1a and 702.111b: whoever can only pay for one blocker can't block a creature
+/// with menace, and with mana for both of them they pay for both.
+#[test]
+fn paying_for_two_blockers() {
+    let heat = rule("Heat", "each_player", json!({"block_cost": {"cost": "{1}"}}));
+    let table = |rocks: usize| {
+        let mut field = vec!["Wall", "Post"];
+        field.resize(2 + rocks, "Rock");
+        let mut t = game(vec![
+            heat.clone(),
+            keywords(creature("Brute", 2, 9), &["menace"]),
+            creature("Wall", 0, 4),
+            creature("Post", 0, 5),
+            mana_rock("Rock", "{C}"),
+        ])
+        .field(A, &["Brute", "Heat"])
+        .field(B, &field)
+        .start();
+        t.attack(&["Brute"]);
+        t
+    };
+    let mut t = table(1);
+    t.to(Step::EndCombat);
+    assert!(t.log.iter().all(|e| !matches!(e, Event::Blocked { .. })));
+    assert_eq!(t.life(B), 18);
+
+    let mut t = table(2);
+    t.go_to_blockers();
+    let attacker = t.on_field("Brute");
+    for (blocker, may_stop) in [("Wall", true), ("Post", false)] {
+        assert_eq!(offered(&t).1, may_stop);
+        let blocker = t.on_field(blocker);
+        t.submit(Choice::Block { blocker, attacker });
+    }
+    assert_eq!(payment(&t), Some("{2}"));
+    t.submit(Choice::AutoPay);
+    t.to(Step::EndCombat);
+    assert_eq!(t.life(B), 20);
+}
+
+/// Rule 509.1c: nobody has to pay for a second blocker so that another creature can do what
+/// it has to.
+#[test]
+fn a_requirement_that_somebody_else_pays_for() {
+    let slow = with(
+        creature("Slow", 0, 4),
+        json!({"abilities": [{"static": {"affects": "this", "gives": [{"combat": {"block_cost": {"cost": "{1}"}}}]}}]}),
+    );
+    let mut t = game(vec![
+        slow,
+        keywords(creature("Brute", 2, 9), &["menace"]),
+        has_to("Guard", "must_block"),
+        mana_rock("Rock", "{C}"),
+    ])
+    .field(A, &["Brute"])
+    .field(B, &["Guard", "Slow", "Rock"])
+    .start();
+    t.attack(&["Brute"]);
+    t.go_to_blockers();
+    assert_eq!(offered(&t), (vec!["Guard".into(), "Slow".into()], true));
+}
+
 /// Rule 506.4: what is removed from combat deals and is dealt no combat damage.
 #[test]
 fn removed_from_combat() {

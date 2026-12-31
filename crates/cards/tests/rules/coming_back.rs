@@ -20,10 +20,10 @@ fn with(a: Side, b: Side, graves: [&[&str]; 2]) -> Setup {
 /// graveyard to your hand."
 #[test]
 fn punishing_fire() {
-    let mut t = with((&[], &["Healing Salve"]), (&[], &[]), [&["Punishing Fire"]; 2]).start();
-    t.cast(A, "Healing Salve", &[]);
+    let mut t = with((&[], &["Sacred Nectar"]), (&[], &[]), [&["Punishing Fire"]; 2]).start();
+    t.cast(A, "Sacred Nectar", &[]);
     t.resolve_all();
-    assert_eq!(t.life(A), 23);
+    assert_eq!(t.life(A), 24);
     t.yes();
     // Only the one of the opponent.
     assert_eq!(t.asked(), "priority");
@@ -52,13 +52,13 @@ fn kozileks_return() {
     t.resolve();
     assert!(t.lives("Ulamog's Crusher"));
 
-    // An Eldrazi, but too small.
     let mut t = cast("Eldrazi Devastator");
     assert_eq!(t.game.stack().len(), 2);
     t.resolve();
     t.no();
     assert!(t.lives("Hill Giant"));
-    let t = cast("Matter Reshaper");
+    // An Eldrazi, but too small.
+    let t = cast("Kozilek's Channeler");
     assert_eq!(t.game.stack().len(), 1);
 }
 
@@ -100,7 +100,8 @@ fn norika_yamazaki() {
         let mut t = with((&[norika], &[]), (&[], &[]), graves).start();
         t.attack(&[norika]);
         // The Hill Giant is no enchantment.
-        assert_eq!(t.asked(), "priority");
+        assert_eq!((t.asked().as_str(), t.options().len()), ("choose_target", 1));
+        t.whatever();
         t.resolve();
         t
     };
@@ -151,9 +152,9 @@ fn dark_intimations() {
 /// your graveyard to your hand."
 #[test]
 fn edgars_awakening() {
-    let a: Side = (&["Wild Mongrel"], &["Edgar's Awakening"]);
+    let a: Side = (&["Olivia's Dragoon"], &["Edgar's Awakening"]);
     let mut t = with(a, (&[], &[]), [&["Hill Giant"], &[]]).start();
-    t.activate(A, "Wild Mongrel", &[]);
+    t.activate(A, "Olivia's Dragoon", &[]);
     t.until(|t| t.asked() != "discard" && t.asked() != "mana");
     t.resolve();
     t.yes();

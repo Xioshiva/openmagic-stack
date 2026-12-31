@@ -202,6 +202,7 @@ fn a_sticker_that_works_in_the_graveyard() {
         .find(|c| t.game.name(**c) == "Ambassador Blorpityblorpboop")
         .unwrap();
     t.submit(Choice::Cast(card));
+    t.submit(Choice::AutoPay);
     assert_eq!(t.life(A), 18);
     t.resolve_all();
     assert!(t.lives("Ambassador Blorpityblorpboop"));
@@ -214,6 +215,7 @@ fn wicker_picker() {
     t.cast(A, "Grizzly Bears", &[]);
     assert_eq!(t.asked(), "pay_extra");
     t.yes();
+    t.submit(Choice::AutoPay);
     assert_eq!(tickets(&t, A), 1);
     sticker(&mut t, "Otter");
     name(&mut t, "Otter Grizzly Bears");
@@ -222,6 +224,7 @@ fn wicker_picker() {
     assert!(t.lives("Otter Grizzly Bears"));
     t.cast(A, "Hill Giant", &[]);
     t.no();
+    t.submit(Choice::AutoPay);
     t.resolve();
     assert_eq!(tickets(&t, A), 1);
     assert!(t.lives("Hill Giant"));
