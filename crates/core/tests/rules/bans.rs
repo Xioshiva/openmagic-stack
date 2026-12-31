@@ -186,7 +186,6 @@ fn a_protected_player_in_combat() {
 /// Rule 109.2: "abilities of creatures" are those of permanents. A creature
 /// card in the hand can still be cycled.
 #[test]
-#[ignore = "engine: cards in the hand count too"]
 fn creatures_are_on_the_battlefield() {
     let totem = rule(
         "Totem",

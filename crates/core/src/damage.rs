@@ -24,6 +24,9 @@ pub(crate) struct DamageEvent {
     at: usize,
     /// Effects that had their one chance on the current entry (rule 614.5).
     used: Vec<Changer>,
+    /// What lost a shield counter for all of it.
+    #[serde(default)]
+    shielded: Vec<Target>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +60,7 @@ impl Game {
             specs,
             at: 0,
             used: vec![],
+            shielded: vec![],
         }));
     }
 
@@ -95,7 +99,7 @@ impl Game {
                 e.specs[e.at].amount = 0;
                 continue;
             }
-            let open = self.changers(&d, &e.used);
+            let open = self.changers(&d, &e);
             if open.is_empty() {
                 e.at += 1;
                 e.used.clear();
@@ -136,8 +140,13 @@ impl Game {
                     }
                 }
                 Changer::ShieldCounter => {
-                    // One counter stops everything that is dealt at the same time.
+                    // One counter stops everything that is dealt at the same
+                    // time, but not what cannot be prevented (rule 615.12).
+                    e.shielded.push(d.target);
                     for d in e.specs.iter_mut().filter(|x| x.target == d.target && x.amount > 0) {
+                        if self.cannot_be_prevented(d.source) {
+                            continue;
+                        }
                         self.events.push(Event::DamagePrevented {
                             to: d.target,
                             amount: d.amount,
@@ -165,7 +174,7 @@ impl Game {
     }
 
     /// Effects that can still change this damage.
-    fn changers(&self, d: &DamageSpec, used: &[Changer]) -> Vec<Changer> {
+    fn changers(&self, d: &DamageSpec, e: &DamageEvent) -> Vec<Changer> {
         let look = self.look();
         let mut out = vec![];
         for (id, c) in self.acting() {
@@ -186,10 +195,12 @@ impl Game {
             .filter(|(_, s)| s.to == d.target && s.amount > 0);
         if !self.cannot_be_prevented(d.source) {
             out.extend(shields.map(|(i, _)| Changer::Shield(i)));
-            let shield = d.target.object().filter(|id| self.has_counter(*id, counters::SHIELD));
-            out.extend(shield.map(|_| Changer::ShieldCounter));
         }
-        out.retain(|c| !used.contains(c));
+        let guarded = |id: ObjectId| self.has_counter(id, counters::SHIELD) && !e.shielded.contains(&d.target);
+        if d.target.object().is_some_and(guarded) {
+            out.push(Changer::ShieldCounter);
+        }
+        out.retain(|c| !e.used.contains(c));
         out
     }
 

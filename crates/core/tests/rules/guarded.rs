@@ -118,7 +118,6 @@ fn a_shield_and_protection() {
 /// Rule 615.12: against damage that cannot be prevented the counter is removed
 /// all the same, and does not help.
 #[test]
-#[ignore = "engine: the counter stays"]
 fn a_shield_against_damage_that_cannot_be_prevented() {
     let hit = instant(
         "Hit",

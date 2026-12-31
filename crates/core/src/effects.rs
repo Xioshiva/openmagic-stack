@@ -85,6 +85,15 @@ impl EffectCtx {
             chosen: None,
         }
     }
+    /// For what one of the players that `who` names does. Unless that is "you",
+    /// it is "that player".
+    pub(crate) fn about(&self, who: &Sel, player: PlayerId) -> Self {
+        let mut ctx = self.clone();
+        if *who != Sel::You {
+            ctx.that_player = Some(player);
+        }
+        ctx
+    }
     pub(crate) fn pov(&self) -> Pov<'_> {
         Pov {
             you: self.controller,
@@ -673,7 +682,7 @@ impl Game {
                 let cost = Costs(cost.0.iter().cloned().cycle().take(n * cost.0.len()).collect());
                 for player in self.look().players(&who, &ctx).into_iter().rev() {
                     let paying = Paying {
-                        ctx: ctx.clone(),
+                        ctx: ctx.about(&who, player),
                         then: then.clone(),
                         otherwise: otherwise.clone(),
                         save: None,
@@ -739,7 +748,8 @@ impl Game {
                 any_mana,
                 exile_after,
             } => {
-                for object in self.live(&what, &ctx) {
+                let begins = self.begins(&until, &ctx);
+                for object in self.live(&what, &ctx).into_iter().filter(|_| begins) {
                     for player in self.look().players(&who, &ctx) {
                         self.permissions.push(Permission {
                             object,
@@ -818,6 +828,10 @@ impl Game {
                     .filter(|(k, _)| kind.as_ref().is_none_or(|kind| kind == k))
                 {
                     let n = n.min(most);
+                    // Both or nothing (rule 122.5).
+                    if self.counters_to_add(to, &k, n) == 0 {
+                        continue;
+                    }
                     self.remove_counters(from, &k, n);
                     self.add_counters(to, &k, n);
                 }
@@ -1039,7 +1053,7 @@ impl Game {
                 for player in self.look().players(&who, &ctx).into_iter().rev() {
                     self.agenda.push(Task::May {
                         player,
-                        ctx: ctx.clone(),
+                        ctx: ctx.about(&who, player),
                         yes: effects.clone(),
                         no: otherwise.clone(),
                     });
@@ -1112,6 +1126,7 @@ impl Game {
                 };
                 self.extra_phases.extend(phases.iter().rev().map(first));
             }
+            Effect::RulesFor { until, .. } if !self.begins(&until, &ctx) => {}
             Effect::RulesFor { who, rules, until } => {
                 let rules = rules.iter().map(|r| self.look().settled_rule(r, &ctx)).collect();
                 let timestamp = self.tick();
@@ -1157,6 +1172,12 @@ impl Game {
 
     /// A continuous effect on these objects. Restrictions apply to everything
     /// that matches `group`, if there is one, also later.
+    /// Whether an effect that lasts so long begins at all (rule 611.2b).
+    pub(crate) fn begins(&mut self, until: &Duration, ctx: &EffectCtx) -> bool {
+        self.refresh();
+        self.lasts(until, ctx.source, ctx.controller)
+    }
+
     pub(crate) fn modify(
         &mut self,
         objects: Vec<ObjectId>,
@@ -1165,6 +1186,9 @@ impl Game {
         until: Duration,
         ctx: &EffectCtx,
     ) {
+        if !self.begins(&until, ctx) {
+            return;
+        }
         let gives = self.settled(gives, ctx);
         let (open, fixed): (Vec<_>, Vec<_>) = gives
             .into_iter()

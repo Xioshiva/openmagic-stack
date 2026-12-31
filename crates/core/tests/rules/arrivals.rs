@@ -60,7 +60,6 @@ fn zap(name: &str, color: &str) -> Json {
 /// Rule 614.12: the abilities count that it would have on the battlefield. A
 /// land that is only a Mountain there does not ask for life.
 #[test]
-#[ignore = "engine: asks because of what is printed"]
 fn a_land_that_loses_its_question() {
     let moon = enchantment(
         "Moon",
@@ -78,7 +77,6 @@ fn a_land_that_loses_its_question() {
 /// Rule 614.12: creatures without abilities have nothing to choose. When the
 /// abilities come back later, the choice is undefined (rule 607.5a).
 #[test]
-#[ignore = "engine: asks because of what is printed"]
 fn a_creature_that_loses_its_question() {
     let hush = enchantment(
         "Hush",
@@ -147,7 +145,6 @@ fn a_new_object_asks_again() {
 /// copy later has made no choice for the abilities it copies, even if it made
 /// one for its own. Its own choice counts again afterwards.
 #[test]
-#[ignore = "engine: uses the choice for any ability it has later"]
 fn a_choice_for_other_abilities() {
     let shift = instant(
         "Shift",

@@ -242,7 +242,7 @@ impl Game {
             face_down: o.face_down,
             secret,
             known_as: known_as.unwrap_or_default(),
-            chosen: o.chosen.clone(),
+            chosen: o.choices().cloned(),
             exiled_by: o.exiled_by,
         }
     }

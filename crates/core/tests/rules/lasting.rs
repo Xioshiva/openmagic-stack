@@ -68,7 +68,6 @@ fn a_thief_who_is_stolen() {
 /// Rule 611.2b: two thieves reach for each other. The second ability to
 /// resolve does nothing, since its duration is over before it begins.
 #[test]
-#[ignore = "engine: starts the second effect, which ends the first one"]
 fn two_thieves_at_once() {
     let mut t = game(vec![
         thief("Fox", json!([]), while_mine()),
@@ -286,7 +285,6 @@ fn the_thief_dies_in_combat() {
 
 /// Rule 122.5: a counter that cannot be put there is not removed either.
 #[test]
-#[ignore = "engine: removes the counter"]
 fn moving_counters_to_where_none_can_be() {
     let shift = instant(
         "Shift",
@@ -474,7 +472,6 @@ fn ignored_rolls_set_nothing_off() {
 
 /// Rules 705.2, 608.2c: each player flips. The one who loses the flip sacrifices.
 #[test]
-#[ignore = "engine: that_player is nobody for the controller"]
 fn every_player_flips() {
     let feud = instant(
         "Feud",
@@ -500,7 +497,6 @@ fn every_player_flips() {
 
 /// Rule 101.4: each player, also the one whose spell it is, may do something.
 #[test]
-#[ignore = "engine: that_player is nobody for the controller"]
 fn every_player_may() {
     let feast = instant(
         "Feast",

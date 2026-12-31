@@ -166,8 +166,32 @@ impl Game {
         }
     }
 
-    fn what_to_copy(&self, a: &Arrival) -> Vec<Task> {
+    /// What it would be on the battlefield. Only abilities that it has there
+    /// ask something (rule 614.12).
+    fn once_there(&mut self, a: &Arrival) -> Arc<Characteristics> {
+        let asks = |a: &Ability| matches!(a, Ability::AsEnters(_) | Ability::EntersAsCopy(_));
         let base = self.entering_base(a);
+        let given = |m: &Modification| matches!(m, Modification::AddAbility(a) if asks(a));
+        if !base.abilities.iter().any(|a| asks(a)) && !self.all_gives().any(given) {
+            return base;
+        }
+        let now = self.objects[&a.object].clone();
+        let o = self.objects.get_mut(&a.object).unwrap();
+        if now.zone != Zone::Stack && !now.token {
+            o.side = a.side;
+        }
+        o.zone = Zone::Battlefield;
+        o.controller = a.controller;
+        o.copies = a.copies.clone().or(o.copies.take());
+        self.battlefield.push(a.object);
+        let there = self.compute_characteristics().remove(&a.object);
+        self.battlefield.pop();
+        self.objects.insert(a.object, now);
+        there.unwrap_or(base)
+    }
+
+    fn what_to_copy(&mut self, a: &Arrival) -> Vec<Task> {
+        let base = self.once_there(a);
         let mut all = base.abilities.iter();
         let found = all.find_map(|x| match &**x {
             Ability::EntersAsCopy(c) => Some((x, c)),
@@ -192,9 +216,9 @@ impl Game {
         vec![Task::Pick(Pick::new(a.controller, kind, from.collect(), 0, 1, then))]
     }
 
-    fn as_it_enters(&self, a: &Arrival) -> Vec<Task> {
+    fn as_it_enters(&mut self, a: &Arrival) -> Vec<Task> {
+        let base = self.once_there(a);
         let o = &self.objects[&a.object];
-        let base = self.entering_base(a);
         let tasks = base.abilities.iter().filter_map(|x| match &**x {
             Ability::AsEnters(effects) => Some(Task::Effects {
                 ctx: EffectCtx {

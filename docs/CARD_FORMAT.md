@@ -269,7 +269,7 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `{"extra_lands": 1}`, `"any_number_of_lands"`, `"cant_play_lands"` | On each of their turns |
 | `{"cant_cast": {"what": FILTER, "from": ["graveyard"], "limit": 1}}` | Every part can be left out. With `limit`, not more than that many each turn |
 | `{"cast_as_sorcery": FILTER}` | Only when they could cast a sorcery |
-| `{"cant_activate": {"what": FILTER, "mana": false}}` | Abilities of these objects; mana abilities only with `"mana": true` |
+| `{"cant_activate": {"what": FILTER, "mana": false, "cards": false}}` | Abilities of these permanents; mana abilities only with `"mana": true`, and cards that are not on the battlefield (as for "sources with the chosen name") only with `"cards": true` |
 | `{"spells_cant_be_countered": FILTER}` | |
 | `{"cant_be_attacked": {"by": FILTER, "planeswalkers": false}}` | |
 | `"cant_gain_life"`, `"cant_lose_life"`, `"survive_damage"` | The last one: damage leaves them with 1 life or more |

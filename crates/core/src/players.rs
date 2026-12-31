@@ -220,7 +220,10 @@ impl Game {
     /// Whether something forbids activating abilities of this object.
     pub(crate) fn use_forbidden(&self, p: PlayerId, id: ObjectId, for_mana: bool) -> bool {
         self.any_rule(p, |r| match &r.rule {
-            PlayerRule::CantActivate { what, mana } => (*mana || !for_mana) && self.look().matches(id, what, r.pov()),
+            PlayerRule::CantActivate { what, mana, cards } => {
+                let there = *cards || self.cache.contains_key(&id);
+                there && (*mana || !for_mana) && self.look().matches(id, what, r.pov())
+            }
             _ => false,
         })
     }
@@ -331,9 +334,10 @@ impl Look<'_> {
                 limit: *limit,
             },
             PlayerRule::CastAsSorcery(x) => PlayerRule::CastAsSorcery(f(x)),
-            PlayerRule::CantActivate { what, mana } => PlayerRule::CantActivate {
+            PlayerRule::CantActivate { what, mana, cards } => PlayerRule::CantActivate {
                 what: f(what),
                 mana: *mana,
+                cards: *cards,
             },
             PlayerRule::SpellsCantBeCountered(x) => PlayerRule::SpellsCantBeCountered(f(x)),
             PlayerRule::CantBeAttacked { by, planeswalkers } => PlayerRule::CantBeAttacked {

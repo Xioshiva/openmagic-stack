@@ -62,11 +62,11 @@ impl Game {
     }
 
     /// Runs effects after a choice of `player`. In them, "that player" is the
-    /// one who chose, if that is not the controller.
+    /// one who chose, unless it is about "you".
     pub(crate) fn go_on_with(&mut self, mut ctx: EffectCtx, player: PlayerId, effects: Vec<Effect>) {
         if player == ctx.controller {
             if let Some(Task::Effects { ctx: rest, queue }) = self.agenda.last_mut() {
-                if rest.source == ctx.source && rest.item == ctx.item {
+                if (rest.source, rest.item, rest.that_player) == (ctx.source, ctx.item, ctx.that_player) {
                     (rest.x, rest.paid, rest.last) = (ctx.x, ctx.paid, ctx.last);
                     for e in effects.into_iter().rev() {
                         queue.push_front(e);

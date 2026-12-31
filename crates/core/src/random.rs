@@ -59,7 +59,7 @@ impl Game {
         for (player, won) in after.into_iter().rev() {
             let ctx = EffectCtx {
                 rolled: vec![won as u32],
-                ..ctx.clone()
+                ..ctx.about(who, player)
             };
             self.run_apart(ctx, player, if won { win.clone() } else { lose.clone() });
         }
@@ -105,7 +105,7 @@ impl Game {
                 player,
                 dice: dice_,
                 results: dice.results.clone(),
-                ctx: ctx.clone(),
+                ctx: ctx.about(who, player),
             };
             if dice.choose && rolled.dice.len() > 1 {
                 self.agenda.push(Task::Rolled(rolled));
@@ -153,8 +153,8 @@ impl Game {
         }
     }
 
-    /// Runs effects next. In them, "that player" is this one if it is not the
-    /// controller.
+    /// Runs effects next. In them, "that player" is this one, unless it is
+    /// about "you".
     fn run_apart(&mut self, mut ctx: EffectCtx, player: PlayerId, effects: Vec<Effect>) {
         if effects.is_empty() {
             return;

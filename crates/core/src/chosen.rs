@@ -173,8 +173,26 @@ impl Game {
             update(&mut a.chosen);
         }
         if let Some(o) = self.objects.get_mut(&c.source).filter(|o| o.zone == Zone::Battlefield) {
-            update(&mut o.chosen);
+            match o.becomes.clone() {
+                None => update(&mut o.chosen),
+                Some(copied) => {
+                    let mut now = o.choices().cloned();
+                    update(&mut now);
+                    o.chosen_as = now.map(|c| (copied, c));
+                }
+            }
             self.dirty = true;
+        }
+    }
+}
+
+impl Object {
+    /// What was chosen for the abilities it has now.
+    pub(crate) fn choices(&self) -> Option<&Arc<Chosen>> {
+        match (&self.becomes, &self.chosen_as) {
+            (None, _) => self.chosen.as_ref(),
+            (Some(now), Some((then, chosen))) if now == then => Some(chosen),
+            _ => None,
         }
     }
 }
@@ -186,7 +204,7 @@ impl Look<'_> {
         let source = pov
             .source
             .and_then(|s| self.object(s))
-            .and_then(|o| o.chosen.as_deref());
+            .and_then(|o| o.choices().map(|c| &**c));
         own.into_iter().chain(source)
     }
 
@@ -271,8 +289,11 @@ impl Look<'_> {
                 false => vec![SetLandTypes(c.land_types.clone())],
             }),
             AddKeyword(Keyword::Protection(f)) if chooses(f) => {
-                let f = self.settled_filter(f, pov);
-                vec![Cow::Owned(AddKeyword(Keyword::Protection(Box::new(f))))]
+                match self.settled_filter(f, pov) {
+                    // Nothing was chosen.
+                    Filter::AnyOf(v) if v.is_empty() => vec![],
+                    f => vec![Cow::Owned(AddKeyword(Keyword::Protection(Box::new(f))))],
+                }
             }
             BlockedOnlyBy(f) if chooses(f) => vec![Cow::Owned(BlockedOnlyBy(self.settled_filter(f, pov)))],
             _ => vec![Cow::Borrowed(m)],

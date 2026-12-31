@@ -143,7 +143,7 @@ impl Game {
     }
 
     pub(crate) fn become_copy(&mut self, what: Vec<ObjectId>, copied: Arc<Copied>, until: Duration, ctx: &EffectCtx) {
-        if what.is_empty() {
+        if what.is_empty() || !self.begins(&until, ctx) {
             return;
         }
         let card = copied.card;

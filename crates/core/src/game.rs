@@ -146,6 +146,10 @@ pub struct Object {
     /// What was chosen as it entered or by its abilities.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Arc<Chosen>>,
+    /// What was chosen while an effect made it a copy of this. The abilities of
+    /// a copy know no other choices (rule 607.5a).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) chosen_as: Option<(Arc<Copied>, Arc<Chosen>)>,
     /// The face that is up: 0 for the card itself, 1 for the first of its
     /// other faces.
     pub side: u8,
@@ -1415,20 +1419,23 @@ impl Game {
         Look::new(self, &self.cache)
     }
 
+    /// Whether an effect goes on. One that would be over as it begins does
+    /// nothing at all (rule 611.2b).
+    pub(crate) fn lasts(&self, until: &Duration, source: ObjectId, you: PlayerId) -> bool {
+        let look = self.look();
+        match until {
+            Duration::While(c) => look.condition(c, &EffectCtx::new(source, you)),
+            Duration::WhileThis(f) => {
+                self.cache.contains_key(&source) && look.matches(source, f, Pov::new(you, source))
+            }
+            _ => true,
+        }
+    }
+
     /// Ends effects that last "for as long as" something is true (rule 611.2b).
     fn end_what_is_over(&mut self) -> bool {
-        let lasts = |until: &Duration, source: ObjectId, you: PlayerId| {
-            let look = self.look();
-            match until {
-                Duration::While(c) => look.condition(c, &EffectCtx::new(source, you)),
-                Duration::WhileThis(f) => {
-                    self.cache.contains_key(&source) && look.matches(source, f, Pov::new(you, source))
-                }
-                _ => true,
-            }
-        };
         let gone: Vec<bool> = (self.permissions.iter())
-            .map(|x| !lasts(&x.until, x.source, x.player))
+            .map(|x| !self.lasts(&x.until, x.source, x.player))
             .collect();
         let over: Vec<(bool, Vec<ObjectId>)> = (self.floating.iter())
             .map(|f| match &f.until {
@@ -1439,7 +1446,7 @@ impl Game {
                     let left: Vec<ObjectId> = f.objects.iter().filter(still).copied().collect();
                     (left.is_empty(), left)
                 }
-                until => (!lasts(until, f.source, f.controller), f.objects.clone()),
+                until => (!self.lasts(until, f.source, f.controller), f.objects.clone()),
             })
             .collect();
         let mut n = 0;
@@ -1567,6 +1574,7 @@ impl Game {
                 turned: ObjectId(0),
                 flipped: false,
                 chosen: None,
+                chosen_as: None,
                 cast: CastInfo::default(),
                 commander: None,
                 exiled_by: None,
@@ -1903,8 +1911,13 @@ impl Game {
 
     /// Puts counters on something as an effect, which others can change (rule 614).
     pub(crate) fn add_counters(&mut self, id: ObjectId, kind: &str, count: u32) {
+        self.put_counters(id, kind, self.counters_to_add(id, kind, count));
+    }
+
+    /// How many it gets if it would get so many.
+    pub(crate) fn counters_to_add(&self, id: ObjectId, kind: &str, count: u32) -> u32 {
         let look = self.look();
-        let count = self.changed_amount(count, kind != counters::MINUS_ONE, |a, pov| match a {
+        self.changed_amount(count, kind != counters::MINUS_ONE, |a, pov| match a {
             Ability::ChangeCounters {
                 on,
                 kind: only,
@@ -1912,8 +1925,7 @@ impl Game {
                 plus,
             } if only.as_ref().is_none_or(|k| k == kind) && look.matches(id, on, pov) => Some((*times, *plus)),
             _ => None,
-        });
-        self.put_counters(id, kind, count);
+        })
     }
 
     /// Several effects apply in the order that suits the affected player, who

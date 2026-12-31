@@ -898,12 +898,15 @@ pub enum PlayerRule {
     },
     /// Matching spells only when they could cast a sorcery.
     CastAsSorcery(Filter),
-    /// Abilities of matching objects. Mana abilities only with `mana`.
+    /// Abilities of matching permanents, and of matching cards elsewhere with
+    /// `cards`. Mana abilities only with `mana`.
     CantActivate {
         #[serde(default = "any_filter")]
         what: Filter,
         #[serde(default, skip_serializing_if = "is_false")]
         mana: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        cards: bool,
     },
     /// Matching spells of theirs can't be countered.
     SpellsCantBeCountered(Filter),
