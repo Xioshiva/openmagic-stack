@@ -114,6 +114,9 @@ def with_filter(low, text):
     m = re.fullmatch(r"partner with (.+)", text, re.I)
     if m:
         return {"partner_with": {"named": m[1]}}
+    m = re.fullmatch(r"a deck can have up to (\w+) cards named ~", low)
+    if m:
+        return {"number_in_deck": number(m[1])}
     if low.endswith("walk"):
         f = land(low)
         return f and {"landwalk": f}

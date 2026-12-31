@@ -21,8 +21,10 @@ Left out limits do not apply. `max_copies` counts main deck and sideboard
 together and does not apply to basic lands. For anything else, implement the
 `Format` trait.
 
-With `"commander": true` every deck needs a legendary creature as its commander,
-which counts for `min_main` and `max_main`, and all cards must fit its colours.
+With `"commander": true` every deck needs a legendary creature as its commander, or two
+that can lead a deck together: with partner and its variants, a Background or a Doctor.
+They count for `min_main` and `max_main`, and all cards must fit their colours.
+Cards that say so can be there in greater numbers than `max_copies`.
 
 Built in: `sixty_card` (at least 60 cards, sideboard up to 15, up to four copies),
 `commander` (two to six players, 100 cards with the commander, one copy of each, 40

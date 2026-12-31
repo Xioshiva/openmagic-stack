@@ -20,8 +20,11 @@ SUPER = {"basic", "legendary", "snow", "world"}
 def read_named():
     """The keywords that the engine has as data: what they take, by the words on a card."""
     path = pathlib.Path(__file__).parents[2] / "crates/core/src/keywords.json"
-    hyphen = {"jump_start": "jump-start", "web_slinging": "web-slinging"}
-    return {hyphen.get(k["name"], k["name"].replace("_", " ")): k for k in json.loads(path.read_text())}
+    other = {"jump_start": "jump-start", "web_slinging": "web-slinging", "doctors_companion": "doctor's companion",
+             "friends_forever": "partner\u2014friends forever", "character_select": "partner\u2014character select",
+             "father_and_son": "partner\u2014father & son", "survivors": "partner\u2014survivors",
+             "can_be_commander": "~ can be your commander", "any_number_in_deck": "a deck can have any number of cards named ~"}
+    return {other.get(k["name"], k["name"].replace("_", " ")): k for k in json.loads(path.read_text())}
 
 
 NAMED = read_named()

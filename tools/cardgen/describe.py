@@ -22,6 +22,8 @@ def join(parts, word="and"):
 
 
 def keyword(k):
+    if k == "any_number_in_deck":
+        return "a deck can have any number of these"
     if isinstance(k, str):
         return say(k)
     name, v = only(k)
@@ -29,6 +31,8 @@ def keyword(k):
         return f"protection from {noun(v)}"
     if name in ("affinity", "champion", "partner_with"):
         return f"{say(name)}{' for' * (name == 'affinity')} {noun(v)}"
+    if name == "number_in_deck":
+        return f"a deck can have {v} of these"
     if name == "landwalk":
         return v["subtype"] + "walk" if set(v) == {"subtype"} else f"{noun(v)}walk"
     if name == "devour":

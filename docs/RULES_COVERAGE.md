@@ -71,7 +71,6 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   affected player, without asking (616.1)
 - A commander that would be drawn, found in a library or picked from a graveyard for the hand gets there without
   the offer to put it into the command zone instead (903.9b)
-- One commander per deck: no partners or backgrounds (702.124)
 - When a pool holds several kinds of mana, the engine picks which one pays generic costs
 - Mana abilities that cost mana can be activated with priority, but not while something is being paid for (605.3a)
 - Several players discarding or sacrificing at once do so one after the other in APNAP order (101.4)

@@ -40,6 +40,10 @@
     }
   },
   {
+    "name": "any_number_in_deck",
+    "text": "A deck can have any number of these."
+  },
+  {
     "name": "bargain",
     "text": "As you cast this spell, you may sacrifice an artifact, an enchantment or a token.",
     "is": {
@@ -113,6 +117,10 @@
     }
   },
   {
+    "name": "can_be_commander",
+    "text": "This can be a commander, although it is no creature."
+  },
+  {
     "name": "cascade",
     "text": "When you cast this spell, exile cards from the top of your library until a nonland card with a lower mana value turns up. You may cast it for free. The other cards go to the bottom in a random order.",
     "is": {
@@ -153,6 +161,14 @@
         {"static": {"affects": "this", "gives": ["every_creature_type"]}}
       ]
     }
+  },
+  {
+    "name": "character_select",
+    "text": "Two cards with this can be the commanders of one deck."
+  },
+  {
+    "name": "choose_a_background",
+    "text": "A legendary Background can be a second commander besides this."
   },
   {
     "name": "commander_ninjutsu",
@@ -256,6 +272,10 @@
         {"name": "disturb", "cost": "$cost", "from": "graveyard", "side": 1}
       ]
     }
+  },
+  {
+    "name": "doctors_companion",
+    "text": "A Time Lord Doctor without other creature types can be a second commander besides this."
   },
   {
     "name": "echo",
@@ -368,6 +388,10 @@
     }
   },
   {
+    "name": "father_and_son",
+    "text": "Two cards with this can be the commanders of one deck."
+  },
+  {
     "name": "fear",
     "text": "Only artifact creatures and black creatures can block this.",
     "is": {
@@ -414,6 +438,10 @@
         {"triggered": {"when": {"unblocked": "this"}, "do": {"effects": [{"modify": {"what": "this", "gives": [{"add_pt": ["$number", 0]}]}}]}}}
       ]
     }
+  },
+  {
+    "name": "friends_forever",
+    "text": "Two cards with this can be the commanders of one deck."
   },
   {
     "name": "graft",
@@ -593,6 +621,11 @@
     }
   },
   {
+    "name": "number_in_deck",
+    "takes": ["number"],
+    "text": "A deck can have up to this many of these."
+  },
+  {
     "name": "offspring",
     "takes": ["cost"],
     "text": "You may pay this on top of the other costs. If you do, a 1/1 token copy comes along when the creature enters.",
@@ -614,6 +647,10 @@
         {"activated": {"cost": ["$cost", "tap"], "sorcery_speed": true, "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}]}}}
       ]
     }
+  },
+  {
+    "name": "partner",
+    "text": "Two cards with this can be the commanders of one deck."
   },
   {
     "name": "partner_with",
@@ -846,6 +883,10 @@
         {"name": "surge", "cost": "$cost", "if": {"at_least": [{"happened": {"casts_spell": {}}}, 1]}}
       ]
     }
+  },
+  {
+    "name": "survivors",
+    "text": "Two cards with this can be the commanders of one deck."
   },
   {
     "name": "training",

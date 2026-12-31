@@ -1,3 +1,4 @@
+use rules_core::CardDb;
 use rules_formats::*;
 
 fn problems(format: &DeckRules, list: &str) -> Vec<String> {
@@ -119,4 +120,113 @@ fn bundled_commander_decks_are_legal() {
     for (name, list) in rules_cards::DECKS {
         assert!(problems(&f, list).is_empty(), "{name}: {:?}", problems(&f, list));
     }
+}
+
+/// Rules 702.124 and 903.3: who can lead a deck, alone or as one of two.
+#[test]
+fn two_commanders() {
+    let mut db = CardDb::new();
+    let mut add = |name: &str, types: &[&str], subtypes: &[&str], keyword: serde_json::Value| {
+        let card = serde_json::json!({
+            "name": name, "cost": "{1}", "types": types, "supertypes": ["legendary"], "subtypes": subtypes,
+            "power": 1, "toughness": 1, "loyalty": 3, "keywords": if keyword.is_null() { vec![] } else { vec![keyword] }
+        });
+        db.add(serde_json::from_value(card).unwrap()).unwrap();
+    };
+    let creature = &["creature"][..];
+    add("Ann", creature, &["Human"], "partner".into());
+    add("Ben", creature, &["Human"], "partner".into());
+    add("Cat", creature, &["Cat"], "friends_forever".into());
+    add(
+        "Dan",
+        creature,
+        &["Human"],
+        serde_json::json!({"partner_with": {"named": "Eve"}}),
+    );
+    add(
+        "Eve",
+        creature,
+        &["Human"],
+        serde_json::json!({"partner_with": {"named": "Dan"}}),
+    );
+    add(
+        "Fay",
+        creature,
+        &["Faerie"],
+        serde_json::json!({"partner_with": {"named": "Dan"}}),
+    );
+    add("Gus", creature, &["Human"], "choose_a_background".into());
+    add("Past", &["enchantment"], &["Background"], serde_json::Value::Null);
+    add("Hal", creature, &["Human"], "doctors_companion".into());
+    add("Who", creature, &["Time Lord", "Doctor"], serde_json::Value::Null);
+    add(
+        "Odd",
+        creature,
+        &["Time Lord", "Doctor", "Human"],
+        serde_json::Value::Null,
+    );
+    add("Car", &["artifact"], &["Vehicle"], serde_json::Value::Null);
+    add("Hoop", &["artifact"], &["Spacecraft"], serde_json::Value::Null);
+    add("Mage", &["planeswalker"], &["Mage"], "can_be_commander".into());
+    add("Relic", &["artifact"], &[], serde_json::Value::Null);
+    let f = DeckRules {
+        min_main: 1,
+        ..DeckRules::commander()
+    };
+    let legal = |names: &[&str]| {
+        let deck = Deck {
+            commanders: names.iter().map(|n| n.to_string()).collect(),
+            ..Deck::default()
+        };
+        f.check(&deck, &db).is_empty()
+    };
+    for pair in [
+        ["Ann", "Ben"],
+        ["Dan", "Eve"],
+        ["Gus", "Past"],
+        ["Past", "Gus"],
+        ["Hal", "Who"],
+    ] {
+        assert!(legal(&pair), "{pair:?}");
+    }
+    for pair in [
+        ["Ann", "Cat"],
+        ["Dan", "Fay"],
+        ["Ann", "Dan"],
+        ["Ann", "Past"],
+        ["Gus", "Ben"],
+        ["Hal", "Odd"],
+        ["Who", "Odd"],
+        ["Relic", "Ann"],
+    ] {
+        assert!(!legal(&pair), "{pair:?}");
+    }
+    for (name, can) in [
+        ("Ann", true),
+        ("Past", false),
+        ("Car", true),
+        ("Hoop", true),
+        ("Mage", true),
+        ("Relic", false),
+    ] {
+        assert_eq!(legal(&[name]), can, "{name}");
+    }
+    assert!(!legal(&["Ann", "Ben", "Cat"]) && !legal(&[]));
+}
+
+/// Cards that say how many of them a deck can have.
+#[test]
+fn many_copies() {
+    let mut db = CardDb::new();
+    for (name, keyword) in [
+        ("Rat", serde_json::json!("any_number_in_deck")),
+        ("Dwarf", serde_json::json!({"number_in_deck": 7})),
+        ("Bear", serde_json::json!("vigilance")),
+    ] {
+        let card = serde_json::json!({"name": name, "cost": "{1}", "types": ["creature"], "power": 1, "toughness": 1, "keywords": [keyword]});
+        db.add(serde_json::from_value(card).unwrap()).unwrap();
+    }
+    let ok = |list: &str| DeckRules::sixty_card().check(&list.parse().unwrap(), &db).is_empty();
+    assert!(ok("49 Rat\n7 Dwarf\n4 Bear"));
+    assert!(!ok("48 Rat\n8 Dwarf\n4 Bear") && !ok("55 Rat\n5 Bear"));
 }

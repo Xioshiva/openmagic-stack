@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
+mod commanders;
 mod deck;
 pub use deck::Deck;
 
@@ -42,7 +43,8 @@ pub struct DeckRules {
     #[serde(default)]
     pub config: GameConfig,
     /// Every deck has a commander: a legendary creature whose colours limit
-    /// the other cards (rule 903.5). It counts for `min_main` and `max_main`.
+    /// the other cards (rule 903.5), or two that can partner. They count for
+    /// `min_main` and `max_main`.
     #[serde(default)]
     pub commander: bool,
     #[serde(default)]
@@ -134,11 +136,20 @@ impl Format for DeckRules {
         let mut whole = |message: String| out.push(Problem { card: None, message });
         let main = Deck::count(&deck.main) + deck.commanders.len() as u64;
         let side = Deck::count(&deck.sideboard);
-        if self.commander && deck.commanders.len() != 1 {
-            whole(format!(
-                "the deck has {} commanders and needs one",
-                deck.commanders.len()
-            ));
+        let read = |name: &String| db.read(db.find(name)?).ok();
+        if self.commander {
+            match &deck.commanders[..] {
+                [_] => {}
+                [a, b] => {
+                    // Unknown cards are reported below.
+                    if let (Some(x), Some(y)) = (read(a), read(b)) {
+                        if !commanders::can_lead_together(&x, &y) {
+                            whole(format!("{a} and {b} cannot be commanders of the same deck"));
+                        }
+                    }
+                }
+                all => whole(format!("the deck has {} commanders and needs one", all.len())),
+            }
         }
         if !self.commander && !deck.commanders.is_empty() && self.max_copies.is_some() {
             whole("this format has no commanders".into());
@@ -163,9 +174,8 @@ impl Format for DeckRules {
         for name in &deck.commanders {
             *copies.entry(name).or_default() += 1;
         }
-        // Unknown cards are reported below.
-        let commanders = deck.commanders.iter().filter_map(|n| db.read(db.find(n)?).ok());
-        let colors: BTreeSet<Color> = commanders.flat_map(|c| c.color_identity()).collect();
+        let leaders = deck.commanders.iter().filter_map(read);
+        let colors: BTreeSet<Color> = leaders.flat_map(|c| c.color_identity()).collect();
         let limited = self.commander && !deck.commanders.is_empty();
         for (name, n) in copies {
             let mut card = |message: String| {
@@ -189,11 +199,10 @@ impl Format for DeckRules {
                 card(format!("{name} is a token and cannot be in a deck"));
                 continue;
             }
-            if self.commander && deck.commanders.iter().any(|c| c == name) {
-                let legend = def.supertypes.contains(&Supertype::Legendary) && def.types.contains(&CardType::Creature);
-                if !legend {
-                    card(format!("{name} is not a legendary creature and cannot be a commander"));
-                }
+            // Two of them were looked at together.
+            let alone = self.commander && matches!(&deck.commanders[..], [c] if c == name);
+            if alone && !commanders::can_lead(&def) {
+                card(format!("{name} is not a legendary creature and cannot be a commander"));
             }
             if limited && !def.color_identity().is_subset(&colors) {
                 card(format!("{name} has a colour that the commander does not have"));
@@ -207,7 +216,8 @@ impl Format for DeckRules {
             if self.allowed.as_ref().is_some_and(|a| !a.iter().any(|c| c == name)) {
                 card(format!("{name} is not part of this format"));
             }
-            if let Some(max) = self.max_copies.filter(|m| n > *m as u64) {
+            let max = self.max_copies.map(|m| commanders::own_limit(&def).unwrap_or(m as u64));
+            if let Some(max) = max.filter(|m| n > *m) {
                 card(format!("{n} copies of {name}, at most {max} are allowed"));
             }
         }

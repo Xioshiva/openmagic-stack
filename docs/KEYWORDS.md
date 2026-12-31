@@ -10,6 +10,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"afflict": N}` | Whenever this becomes blocked, the defending player loses so much life. |
 | `{"amplify": N}` | As this enters, reveal any number of cards from your hand that share a creature type with it. It gets so many +1/+1 counters for each. |
 | `{"annihilator": N}` | Whenever this attacks, the defending player sacrifices so many permanents. |
+| `"any_number_in_deck"` | A deck can have any number of these. |
 | `"bargain"` | As you cast this spell, you may sacrifice an artifact, an enchantment or a token. |
 | `"battle_cry"` | Whenever this attacks, each other attacker gets +1/+0 until end of turn. |
 | `{"beam_me_up": COST}` | You may cast this card as an instant or sorcery from your graveyard for this cost if you also return a creature of yours to its owner's hand. Then it is exiled. |
@@ -17,10 +18,13 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"bloodthirst": N}` | If an opponent was dealt damage this turn, this enters with so many +1/+1 counters. |
 | `{"bushido": N}` | Whenever this blocks or becomes blocked, it gets so much power and toughness until end of turn. |
 | `{"buyback": COST}` | You may pay this on top of the other costs. If you do, the card goes back to your hand as the spell resolves. |
+| `"can_be_commander"` | This can be a commander, although it is no creature. |
 | `"cascade"` | When you cast this spell, exile cards from the top of your library until a nonland card with a lower mana value turns up. You may cast it for free. The other cards go to the bottom in a random order. |
 | `{"casualty": N}` | As you cast this spell, you may sacrifice a creature with this much power. If you do, copy the spell when you cast it. |
 | `{"champion": FILTER}` | When this enters, sacrifice it unless you exile another one of these that you control. That card comes back when this leaves. |
 | `"changeling"` | This has every creature type, in every zone. |
+| `"character_select"` | Two cards with this can be the commanders of one deck. |
+| `"choose_a_background"` | A legendary Background can be a second commander besides this. |
 | `{"commander_ninjutsu": COST}` | Like ninjutsu, also from the command zone. |
 | `"conspire"` | As you cast this spell, you may tap two untapped creatures of yours that share a colour with it. If you do, copy the spell when you cast it. |
 | `{"cumulative_upkeep": COST}` | At your upkeep, put an age counter on this. Then sacrifice it unless you pay this cost for each age counter on it. |
@@ -31,6 +35,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"devoid"` | This has no colour, in every zone. |
 | `{"devour": {"number": N, "filter": FILTER}}` | As this enters, you may sacrifice any number of these. It gets so many +1/+1 counters for each. |
 | `{"disturb": COST}` | You may cast this card from your graveyard turned over for this cost. |
+| `"doctors_companion"` | A Time Lord Doctor without other creature types can be a second commander besides this. |
 | `{"echo": COST}` | At your upkeep, if this came under your control since your last upkeep began, sacrifice it unless you pay this. |
 | `{"embalm": COST}` | Exile this card from your graveyard: create a token copy of it that is a white Zombie without a mana cost. Only as a sorcery. |
 | `{"entwine": COST}` | You may pay this on top of the other costs to choose all modes instead of one. |
@@ -42,11 +47,13 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"exploit"` | When this enters, you may sacrifice a creature. |
 | `"extort"` | Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain as much. |
 | `{"fading": N}` | This enters with so many fade counters. At your upkeep, remove one. If you can't, sacrifice it. |
+| `"father_and_son"` | Two cards with this can be the commanders of one deck. |
 | `"fear"` | Only artifact creatures and black creatures can block this. |
 | `"flanking"` | Whenever a creature without flanking blocks this, that creature gets -1/-1 until end of turn. |
 | `{"fortify": COST}` | Attach this to a land you control. Only as a sorcery. |
 | `{"freerunning": COST}` | You may cast this for its freerunning cost if an Assassin or a commander of yours dealt combat damage to a player this turn. |
 | `{"frenzy": N}` | Whenever this attacks and isn't blocked, it gets so much power until end of turn. |
+| `"friends_forever"` | Two cards with this can be the commanders of one deck. |
 | `{"graft": N}` | This enters with so many +1/+1 counters. Whenever another creature enters, you may move one of them onto it. |
 | `"gravestorm"` | When you cast this spell, copy it for each permanent that was put into a graveyard this turn. You may choose new targets for the copies. |
 | `"horsemanship"` | Only creatures with horsemanship can block this. |
@@ -65,8 +72,10 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"more_than_meets_the_eye": COST}` | You may cast this turned over for this cost. |
 | `"myriad"` | Whenever this attacks, you may create a token copy for each other opponent that attacks them. The tokens are exiled at end of combat. |
 | `{"ninjutsu": COST}` | Pay this and return an unblocked attacker to its owner's hand: put this card from your hand onto the battlefield tapped and attacking. |
+| `{"number_in_deck": N}` | A deck can have up to this many of these. |
 | `{"offspring": COST}` | You may pay this on top of the other costs. If you do, a 1/1 token copy comes along when the creature enters. |
 | `{"outlast": COST}` | Tap this: put a +1/+1 counter on it. Only as a sorcery. |
+| `"partner"` | Two cards with this can be the commanders of one deck. |
 | `{"partner_with": FILTER}` | When this enters, target player may put a card with that name from their library into their hand. Both can be commanders of one deck. |
 | `"persist"` | When this dies without a -1/-1 counter, it comes back with one. |
 | `{"poisonous": N}` | Whenever this deals combat damage to a player, that player gets so many poison counters. |
@@ -90,6 +99,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"storm"` | When you cast this spell, copy it for each spell that was cast before it this turn. You may choose new targets for the copies. |
 | `"sunburst"` | This enters with a +1/+1 counter for each colour of mana that was spent on it, or with charge counters if it is not a creature. |
 | `{"surge": COST}` | You may cast this for its surge cost if you or a teammate cast another spell this turn. |
+| `"survivors"` | Two cards with this can be the commanders of one deck. |
 | `"training"` | Whenever this attacks together with a creature that has more power, put a +1/+1 counter on it. |
 | `{"transfigure": COST}` | Sacrifice this: search your library for a creature card with the same mana value and put it onto the battlefield. Only as a sorcery. |
 | `{"transmute": COST}` | Discard this card: search your library for a card with the same mana value and put it into your hand. Only as a sorcery. |
