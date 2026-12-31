@@ -77,6 +77,16 @@ pub(crate) enum Then {
     LandPlayed(PlayerId),
 }
 
+/// Tokens that an effect is about to create.
+pub(crate) struct TokenOrder {
+    pub player: PlayerId,
+    pub copied: Arc<Copied>,
+    pub n: u32,
+    pub tapped: bool,
+    pub counters: Vec<(String, u32)>,
+    pub attacks: Vec<Target>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Entering {
     pub all: Vec<Arrival>,
@@ -178,7 +188,7 @@ impl Game {
                         _ => a.stays = host == Host::Nowhere,
                     }
                     match host {
-                        Host::Ask(pick) => vec![Task::Pick(pick)],
+                        Host::Ask(pick) => vec![Task::Pick(*pick)],
                         _ => vec![],
                     }
                 }
@@ -294,7 +304,7 @@ impl Game {
         }
         let then = PickThen::AttachTo { aura: a.object };
         let kind = DecisionKind::AttachTo { aura: a.object };
-        Host::Ask(Pick::new(a.controller, kind, from, 1, 1, then))
+        Host::Ask(Box::new(Pick::new(a.controller, kind, from, 1, 1, then)))
     }
 
     fn arrive(&mut self, e: Entering) {
@@ -379,32 +389,76 @@ impl Game {
         o.token && o.zone == Zone::Command
     }
 
-    pub(crate) fn create_tokens(
-        &mut self,
-        copied: &Copied,
-        n: u32,
-        players: Vec<PlayerId>,
-        tapped: bool,
-        counters: &[(String, u32)],
-        attacks: Vec<Target>,
-    ) {
-        let special = (!copied.except.is_empty() || copied.one_face).then(|| Arc::new(copied.clone()));
+    /// What this effect creates, or nothing if it is another kind of effect.
+    pub(crate) fn token_order(&self, e: &Effect, ctx: &EffectCtx) -> Option<Vec<TokenOrder>> {
+        let look = self.look();
+        let num = |v: &Value| look.value(v, ctx).max(0) as u32;
+        let (each, n, who, tapped, counters, attacking) = match e {
+            Effect::CreateToken {
+                token,
+                count,
+                who,
+                tapped,
+                attacking,
+                counters,
+                except,
+            } => {
+                let except = self.settled(except.clone(), ctx);
+                let card = self.db.find(token).map(|card| Arc::new(Copied::new(card, except)));
+                let counters = counters.iter().map(|(k, v)| (k.clone(), num(v))).collect();
+                (card.into_iter().collect(), count, who, *tapped, counters, attacking)
+            }
+            Effect::CreateCopy {
+                of,
+                count,
+                who,
+                tapped,
+                attacking,
+                except,
+            } => {
+                let except = self.settled(except.clone(), ctx);
+                let of = look.objects(of, ctx).into_iter();
+                let each: Vec<_> = of.filter_map(|id| self.copy_of(id, except.clone(), true)).collect();
+                (each, count, who, *tapped, vec![], attacking)
+            }
+            _ => return None,
+        };
+        let attacks = self.what_it_attacks(attacking, ctx);
+        let who = look.players(who, ctx);
+        let one = |player: PlayerId, copied: &Arc<Copied>| TokenOrder {
+            player,
+            copied: copied.clone(),
+            n: look.value(n, &ctx.whose(Target::Player(player))).max(0) as u32,
+            tapped,
+            counters: counters.clone(),
+            attacks: attacks.clone(),
+        };
+        Some(who.iter().flat_map(|p| each.iter().map(|c| one(*p, c))).collect())
+    }
+
+    /// All of these are created at the same time.
+    pub(crate) fn create_tokens(&mut self, orders: Vec<TokenOrder>) {
         let mut all = vec![];
-        for p in players {
-            let n = self.changed_amount(n, true, |a, pov| match a {
-                Ability::ChangeTokens { times, plus } if pov.you == p => Some((*times, *plus)),
+        let mut seen = vec![];
+        for o in orders.into_iter().filter(|o| o.n > 0) {
+            // "Those tokens plus one more" is one more for all of them.
+            let first = !seen.contains(&o.player);
+            seen.push(o.player);
+            let n = self.changed_amount(o.n, true, |a, pov| match a {
+                Ability::ChangeTokens { times, plus } if pov.you == o.player => Some((*times, plus * first as u32)),
                 _ => None,
             });
+            let special = (!o.copied.except.is_empty() || o.copied.one_face).then(|| o.copied.clone());
             for _ in 0..n {
-                let id = self.new_object(copied.card, p, Zone::Command);
-                let o = self.objects.get_mut(&id).unwrap();
-                o.token = true;
-                o.copies = special.clone();
+                let id = self.new_object(o.copied.card, o.player, Zone::Command);
+                let new = self.objects.get_mut(&id).unwrap();
+                new.token = true;
+                new.copies = special.clone();
                 all.push(Arrival {
-                    tapped,
-                    counters: counters.to_vec(),
-                    attacks: attacks.clone(),
-                    ..Arrival::new(id, p)
+                    tapped: o.tapped,
+                    counters: o.counters.clone(),
+                    attacks: o.attacks.clone(),
+                    ..Arrival::new(id, o.player)
                 });
             }
         }
@@ -462,5 +516,5 @@ enum Host {
     /// Not an Aura, or it is settled.
     Clear,
     Nowhere,
-    Ask(Pick),
+    Ask(Box<Pick>),
 }

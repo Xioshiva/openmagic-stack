@@ -107,6 +107,8 @@ def noun(f, one=False):
             post.append(f"that {NOW.sel(v)} owns")
         elif k == "shares":
             post.append(f"that shares a {say(v['what'])} with {'another of ' if v.get('another') else ''}{NOW.sel(v['with'])}")
+        elif k == "in_zone":
+            post.append(f"in {ZONE[v]}")
         elif k == "named":
             post.append(f"named {v}")
         elif k == "is":
@@ -177,7 +179,8 @@ class Say:
                     "giver": "the giver of this ability",
                     "you": "you", "each_opponent": "each opponent", "each_player": "each player", "paid": "what was given up",
                     "damaged": "what was dealt damage this way", "chosen_player": "the chosen player", "picked": "what was chosen",
-                    "rest": "the rest", "dug": "all of these cards", "attacked_players": "each player you attacked", "searched": "each player who searched"}[s]
+                    "rest": "the rest", "dug": "all of these cards", "attacked_players": "each player you attacked", "searched": "each player who searched",
+                    "moved": "what this took away", "affected": "whoever this affected", "agreed": "each player who did it", "whom": "they"}[s]
         k, v = only(s)
         if k == "target":
             return self.target(v) if v < len(self.targets) else "that target"
@@ -185,6 +188,8 @@ class Say:
             return "each " + noun(v)
         if k in ("controller_of", "owner_of"):
             return f"the {k[:-3]} of {self.sel(v)}"
+        if k == "moved_to":
+            return f"what went to the {v} this way"
         if k == "cards_in":
             f = "" if v.get("filter", "any") == "any" else noun(v["filter"]) + " "
             if v["zone"] == "battlefield":
@@ -194,6 +199,8 @@ class Say:
             return join([self.sel(x) for x in v], "and")
         if k == "except":
             return f"{self.sel(v[0])} except {self.sel(v[1])}"
+        if k == "players_who":
+            return f"{self.sel(v[0])} for whom {self.cond(v[1])}"
         if k == "among":
             return f"each {noun(v['what'])} among {self.sel(v['those'])}"
         if k == "top_cards":
@@ -210,7 +217,7 @@ class Say:
     def whose(self, s):
         """ "your", "target player's" """
         who = self.sel(s)
-        return "your" if who == "you" else who + "'s"
+        return {"you": "your", "they": "their"}.get(who, who + "'s")
 
     def pick(self, v):
         """What is chosen without a target."""
@@ -243,7 +250,18 @@ class Say:
         if k == "count":
             return f"the number of {noun(w)}"
         if k == "count_sel":
-            return "the number of them" if w == "last" else f"the number of {self.sel(w)}"
+            many = {"last": "them", "moved": "them", "affected": "players affected", "agreed": "players who did it"}
+            if isinstance(w, dict) and w.get("among", {}).get("those") == "moved":
+                return f"the number of {noun(w['among']['what'])} among them"
+            return "the number of " + (many.get(w) if isinstance(w, str) and w in many else self.sel(w))
+        if k == "done_to":
+            return "how much that was" + ("" if w == "affected" else f" for {self.sel(w)}")
+        if k == "half":
+            return f"half of {self.val(w['of'])}, rounded {'up' if w.get('rounded_up') else 'down'}"
+        if k == "happened_to":
+            return f"{'the total' if w.get('total') else 'how often'} this turn \"{when(w['what'])}\" for {self.sel(w['who'])}"
+        if k == "excess_on":
+            return "the excess damage"
         if k == "counters_on":
             return f"the number of {w['kind']} counters on {self.sel(w['on'])}"
         if k == "player_counters":
@@ -284,9 +302,9 @@ class Say:
         if isinstance(c, str):
             return {"kicked": "it was kicked", "your_turn": "it is your turn", "was_cast": "it was cast"}[c]
         k, v = only(c)
-        if k == "at_least" and v in ([{"count_sel": "last"}, 1], [{"count_sel": "picked"}, 1]):
+        if k == "at_least" and v in ([{"count_sel": "last"}, 1], [{"count_sel": "picked"}, 1], [{"count_sel": "moved"}, 1]):
             return "that happened"
-        if k == "not" and v in [{"at_least": [{"count_sel": x}, 1]} for x in ("last", "picked")]:
+        if k == "not" and v in [{"at_least": [{"count_sel": x}, 1]} for x in ("last", "picked", "moved")]:
             return "that did not happen"
         if k == "at_least":
             return f"{self.val(v[0])} is at least {self.val(v[1])}"
@@ -420,6 +438,8 @@ class Say:
             return self.action(v)
         who = s(v["who"]) + " has to " if isinstance(v, dict) and v.get("who", "you") != "you" else ""
         n = val(v.get("count", 1)) if isinstance(v, dict) and "gives" not in v and k not in OBJECT else ""
+        if k == "for_each":
+            return f"for {s(v['of']) if s(v['of']).startswith('each') else 'each of ' + s(v['of'])}: {self.all(v['do'])}"
         if k == "repeat":
             t = "" if v.get("times", 1) == 1 else f" {val(v['times'])} times"
             return f"do this{t}: {self.all(v['do'])}"

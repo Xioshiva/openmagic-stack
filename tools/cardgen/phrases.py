@@ -65,25 +65,29 @@ class Ctx:
         self.flips = 0        # how many coins
         self.energy = False   # {E} was part of a cost
         self.counters = False  # counters were removed as a cost
-        self.counted = False  # a number of things was chosen: "that many"
+        self.counted = False  # a number of things was chosen ("moved": and discarded): "that many"
         self.pool = None      # the cards that were looked at or revealed, see picking.py
         self.inside = None    # the effects of the latest "if ..., ..." about a group
         self.either = None    # what "it" and the like meant before the latest "if ..., ..."
         self.earlier = None   # what everything meant before the latest sentence
         self.picks = None     # what has to be chosen before the instruction that is being read
+        self.acts = []        # every instruction so far, see thisway.py
+        self.rounding = None  # "Round up each time."
+        self.cost = None      # what a cost did: "sacrificed", "discarded" ...
 
     def save(self):
         """What reading some words may change, to try again another way."""
-        return list(self.targets), self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool
+        return list(self.targets), self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool, len(self.acts)
 
     def load(self, saved):
         self.targets[:] = saved[0]
-        self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool = saved[1:]
+        self.it, self.they, self.moved, self.last, self.group, self.pair, self.pool, acts = saved[1:]
+        del self.acts[acts:]
 
     def fresh(self):
         """For an ability with its own targets that comes from this one."""
         n = copy.copy(self)
-        n.targets, n.has_x = [], False
+        n.targets, n.has_x, n.acts = [], False, []
         about_target = lambda x: isinstance(x, dict) and "target" in json.dumps(x)
         n.it = None if about_target(self.it) else self.it
         n.they = None if about_target(self.they) else self.they
@@ -162,7 +166,7 @@ def value(t, c):
             return c.meant
         c.has_x = True
         return "x"
-    if t in ("that much", "that many", "that amount", "that damage") and c.amount:
+    if t in ("that much", "that many", "that amount", "that damage") and c.amount and c.counted != "moved":
         return "that_much"
     r = extra(t, c)
     if r is not None:
@@ -431,6 +435,12 @@ def player(t, c):
     if m:
         c.they = {m[1] + "_of": known(m[2], c)}
         return c.they
+    if t.startswith("each "):
+        import theirs
+        s = theirs.people(t, c)
+        if s:
+            c.they, c.group = None, True
+            return s
     fail("player", t)
 
 

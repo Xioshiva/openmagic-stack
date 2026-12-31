@@ -171,6 +171,8 @@ def sentence(t, c, p, before):
         if re.match(r"(?:a|an|another) ", m[1], re.I):
             f = exact_noun(re.sub(r"^an? ", "", m[1].lower()), c=c)
             return [modify({"each": f}, "exiled_instead_of_dying")]
+        if '"damaged"' in json.dumps(before[-1:]) and m[1].lower() == "that creature":
+            return [modify("damaged", "exiled_instead_of_dying")]
         # "That creature" is a target or what the trigger is about.
         s = known(re.sub(r"^(?:that creature or planeswalker|that creature or that planeswalker)$", "it", m[1], flags=re.I), c)
         if s in ("last", "host"):

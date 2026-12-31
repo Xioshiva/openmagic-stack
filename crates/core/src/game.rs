@@ -197,6 +197,9 @@ pub(crate) struct Lki {
     pub chars: Arc<Characteristics>,
     /// The object it became.
     pub became: Option<ObjectId>,
+    /// The zone it went to, where a token doesn't become anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub went: Option<Zone>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1256,7 +1259,9 @@ impl Game {
                 )));
                 return;
             }
-            Step::Draw => self.draw(p, 1),
+            Step::Draw => {
+                self.draw(p, 1);
+            }
             Step::PrecombatMain => {
                 // Rule 715.3c.
                 let sagas: Vec<ObjectId> = self
@@ -1280,7 +1285,7 @@ impl Game {
                         hand,
                         over,
                         over,
-                        PickThen::Discard,
+                        PickThen::Discard(crate::effects::Together::default()),
                     )));
                 }
                 return;
@@ -1725,8 +1730,13 @@ impl Game {
         if chars.controller != who {
             Arc::make_mut(&mut chars).controller = who;
         }
-        let became = None;
-        Some((id, Lki { object, chars, became }))
+        let lki = Lki {
+            object,
+            chars,
+            became: None,
+            went: None,
+        };
+        Some((id, lki))
     }
 
     /// Moves objects between zones at the same time. Returns the new ids; a
@@ -1841,6 +1851,7 @@ impl Game {
                 to: m.to,
             });
             lki.became = new;
+            lki.went = Some(m.to);
             self.lki.insert(m.id, lki);
             out.push(new);
         }
@@ -2173,39 +2184,46 @@ impl Game {
     }
 
     /// Draws one card at a time (rule 121.2).
-    pub(crate) fn draw(&mut self, p: PlayerId, n: u32) {
-        for _ in 0..n {
+    /// Gives back how many there were.
+    pub(crate) fn draw(&mut self, p: PlayerId, n: u32) -> u32 {
+        for drawn in 0..n {
             if !self.can_draw(p) {
-                return;
+                return drawn;
             }
             let Some(&top) = self.player(p).library.last() else {
                 self.players[p.0 as usize].drew_from_empty = true;
-                return;
+                return drawn;
             };
             if let Some(card) = self.move_objects(vec![Move::new(top, Zone::Hand)])[0] {
                 self.emit(Event::Drew { player: p, card });
             }
         }
+        n
     }
 
-    pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) {
+    /// Gives back how much it was in the end.
+    pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) -> u32 {
         let n = self.changed_amount(n, true, |a, pov| match a {
             Ability::ChangeLifeGain { who, times, plus } if who.is(p, pov.you) => Some((*times, *plus)),
             _ => None,
         });
-        if n > 0 && !self.player(p).lost && !self.has_rule(p, &PlayerRule::CantGainLife) {
-            self.players[p.0 as usize].life += n as i32;
-            self.dirty = true;
-            self.emit(Event::LifeGained { player: p, amount: n });
+        if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantGainLife) {
+            return 0;
         }
+        self.players[p.0 as usize].life += n as i32;
+        self.dirty = true;
+        self.emit(Event::LifeGained { player: p, amount: n });
+        n
     }
 
-    pub(crate) fn lose_life(&mut self, p: PlayerId, n: u32) {
-        if n > 0 && !self.player(p).lost && !self.has_rule(p, &PlayerRule::CantLoseLife) {
-            self.players[p.0 as usize].life -= n as i32;
-            self.dirty = true;
-            self.emit(Event::LifeLost { player: p, amount: n });
+    pub(crate) fn lose_life(&mut self, p: PlayerId, n: u32) -> u32 {
+        if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantLoseLife) {
+            return 0;
         }
+        self.players[p.0 as usize].life -= n as i32;
+        self.dirty = true;
+        self.emit(Event::LifeLost { player: p, amount: n });
+        n
     }
 
     /// Records an event and collects the abilities it triggers.

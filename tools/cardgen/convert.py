@@ -29,6 +29,9 @@ import searching  # noqa: F401
 import players
 import prices
 import statics
+import thisway  # noqa: F401
+import foreach  # noqa: F401
+import piles  # noqa: F401
 import titles
 import triggers
 import words

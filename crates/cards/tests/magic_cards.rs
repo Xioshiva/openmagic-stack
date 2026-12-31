@@ -76,9 +76,10 @@ fn tokens_and_lords() {
 
 #[test]
 fn if_you_do_needs_the_first_part() {
-    // Yuyan Archers: you may discard a card. If you do, draw a card.
+    // Yuyan Archers: you may discard a card. If you do, draw a card. Without a
+    // card nobody is asked (rule 608.2d).
     let mut t = table(&["Yuyan Archers"], &[], &[]);
-    t.cast("Yuyan Archers", &[Yes]);
+    t.cast("Yuyan Archers", &[]);
     assert_eq!(t.hand(ME), 0);
     let mut t = table(&["Yuyan Archers", BEAR], &[], &[]);
     t.cast("Yuyan Archers", &[Yes]);

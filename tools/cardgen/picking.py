@@ -475,7 +475,7 @@ def revealed(t, c):
 
 @phrases.NUMBERS.append
 def n_revealed(t, c):
-    if t == "that many" and c.counted and not c.amount:
+    if t == "that many" and c.counted is True and not c.amount:
         return {"count_sel": "picked"}
     return revealed(re.sub(r"^the number of ", "", t), c)
 
@@ -548,9 +548,10 @@ def optional(do, c):
     """ "You may return a land you control": choosing none is the same as not
     doing it."""
     e = do[0].get("pick") if do and isinstance(do[0], dict) else None
-    if e is None or len(do) != 2 or set(e) & {"up_to", "any_number", "all", "random", "who", "count"} or not re.search('"(?:picked|last)"', json.dumps(do[1])):
+    if e is None or len(do) != 2 or set(e) & {"up_to", "all", "random", "who", "count"} or not re.search('"(?:picked|last)"', json.dumps(do[1])):
         return None
-    e["up_to"] = True
+    if not e.get("any_number"):
+        e["up_to"] = True
     c.offer = None
     return do
 

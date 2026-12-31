@@ -103,6 +103,13 @@ pub struct Eval<'a> {
     /// What was picked before, and what was left over then.
     pub last: Vec<Target>,
     pub rest: Vec<Target>,
+    /// What the effect before moves, and how much it does to whom.
+    moved: Vec<Target>,
+    done: Vec<(Target, i32)>,
+    /// What a `for_each` is about.
+    that: Option<Target>,
+    /// Whom an amount is for.
+    whom: Option<Target>,
 }
 
 impl<'a> Eval<'a> {
@@ -119,6 +126,10 @@ impl<'a> Eval<'a> {
             rolled: 1,
             last: vec![],
             rest: vec![],
+            moved: vec![],
+            done: vec![],
+            that: None,
+            whom: None,
         }
     }
     pub fn with_source(&self, source: Option<&'a CardView>) -> Self {
@@ -204,6 +215,7 @@ impl<'a> Eval<'a> {
             Filter::Named(n) => c.now.name == *n,
             Filter::HasCounter(k) => c.counters.get(k).is_some_and(|n| *n > 0),
             Filter::HasCounters => c.counters.values().any(|n| *n > 0),
+            Filter::InZone(z) => c.zone == *z,
             Filter::ExiledWithThis => c.exiled_by.is_some() && c.exiled_by == source,
             Filter::Goaded => c.now.is_goaded(),
             Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
@@ -222,6 +234,7 @@ impl<'a> Eval<'a> {
                 Quality::ManaValue => c.now.mana_value == o.now.mana_value,
                 Quality::CreatureType | Quality::BasicLandType => !c.now.subtypes.is_disjoint(&o.now.subtypes),
                 Quality::Controller => c.now.controller == o.now.controller,
+                Quality::Owner => c.owner == o.owner,
                 Quality::Life => false,
             }),
             Filter::Marked(word) => c.now.marks.contains(word),
@@ -561,11 +574,19 @@ impl<'a> Eval<'a> {
             Sel::Target(n) => self.targets.get(*n).cloned().unwrap_or_default(),
             Sel::Last | Sel::Picked => self.last.clone(),
             Sel::Rest => self.rest.clone(),
-            Sel::That | Sel::ThatPlayer | Sel::Damaged | Sel::Paid | Sel::Dug | Sel::Giver | Sel::TopCards { .. } => {
-                vec![]
-            }
+            Sel::That => self.that.into_iter().filter(|t| t.object().is_some()).collect(),
+            Sel::ThatPlayer => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
+            Sel::Moved | Sel::MovedTo(_) => self.moved.clone(),
+            Sel::Affected | Sel::Damaged => self.done.iter().map(|(t, _)| *t).collect(),
+            Sel::Paid | Sel::Dug | Sel::Giver | Sel::TopCards { .. } => vec![],
             Sel::These(all) => all.clone(),
-            Sel::Searched => vec![],
+            Sel::Searched | Sel::Agreed => vec![],
+            Sel::Whom => self.whom.into_iter().collect(),
+            Sel::PlayersWho(all, is) => {
+                let mut all = self.select(all);
+                all.retain(|t| self.about(*t).condition(is));
+                all
+            }
             Sel::AttackedPlayers => {
                 let mut all: Vec<Target> = self.view.combat.iter().map(|a| a.defender).collect();
                 all.retain(|t| matches!(t, Target::Player(_)));
@@ -647,6 +668,19 @@ impl<'a> Eval<'a> {
         self.select(s).into_iter().filter_map(|t| t.player()).collect()
     }
 
+    fn about(&self, whom: Target) -> Self {
+        let whom = Some(whom);
+        Eval { whom, ..self.clone() }
+    }
+
+    /// A number that can depend on whom it is for.
+    fn number_for(&self, v: &Value, whom: Target) -> i32 {
+        match v {
+            Value::N(n) => *n,
+            _ => self.about(whom).number(v),
+        }
+    }
+
     pub fn number(&self, v: &Value) -> i32 {
         let sum = |s: &Sel, f: &dyn Fn(&CardView) -> i32| self.cards(s).into_iter().map(f).sum();
         let of = |s: &Sel, f: &dyn Fn(&PlayerSummary) -> i32| {
@@ -661,6 +695,20 @@ impl<'a> Eval<'a> {
             Value::ThatMuch => 1,
             Value::Count(f) => self.view.battlefield.iter().filter(|c| self.matches(c, f)).count() as i32,
             Value::CountSel(s) => self.select(s).len() as i32,
+            Value::DoneTo(s) => {
+                let these = self.select(s);
+                let of = self.done.iter().filter(|(t, _)| these.contains(t));
+                of.map(|(_, n)| *n).sum()
+            }
+            Value::ExcessOn(s) => {
+                let over = |(t, n): &(Target, i32)| {
+                    let c = t.object().and_then(|id| self.view.card(id))?;
+                    Some((n - (c.now.tough() - c.damage as i32).max(0)).max(0))
+                };
+                let these = self.select(s);
+                let of = self.done.iter().filter(|(t, _)| these.contains(t));
+                of.filter_map(over).sum()
+            }
             Value::PowerOf(s) => sum(s, &|c| c.now.pow()),
             Value::ToughnessOf(s) => sum(s, &|c| c.now.tough()),
             Value::ManaValueOf(s) => sum(s, &|c| c.now.mana_value as i32),
@@ -685,7 +733,11 @@ impl<'a> Eval<'a> {
             Value::Kinds { of, .. } => self.cards(of).len().min(3) as i32,
             Value::Alike { of, .. } => self.cards(of).len().min(2) as i32,
             Value::CountersOn { on, kind } => sum(on, &|c| c.counters.get(kind).copied().unwrap_or(0) as i32),
-            Value::Happened(_) | Value::TotalOf(_) | Value::ObjectsOf(_) | Value::PlayersOf(_) => 1,
+            Value::Happened(_)
+            | Value::TotalOf(_)
+            | Value::HappenedTo { .. }
+            | Value::ObjectsOf(_)
+            | Value::PlayersOf(_) => 1,
             Value::TimesPaid(name) => self.cast.times_paid(name) as i32,
             Value::ManaSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.mana_value as i32),
@@ -717,6 +769,7 @@ impl<'a> Eval<'a> {
                 then,
                 otherwise,
             } => self.number(if self.condition(condition) { then } else { otherwise }),
+            Value::Half { of, rounded_up } => (self.number(of) + *rounded_up as i32).div_euclid(2),
             Value::Plus(v) => v.iter().map(|v| self.number(v)).sum(),
             Value::Times(v) => v.iter().map(|v| self.number(v)).product(),
         }
@@ -762,14 +815,66 @@ impl<'a> Eval<'a> {
 
     /// What running these effects now is worth to `you`.
     pub fn effects(&self, list: &[Effect]) -> f32 {
-        let mut all = 0.0;
-        for (i, e) in list.iter().enumerate() {
-            if let Effect::Pick(how) = e {
-                return all + self.pick(how, &list[i + 1..]);
+        match list {
+            [] => 0.0,
+            [Effect::Pick(how), rest @ ..] => self.pick(how, rest),
+            [e] => self.effect(e),
+            [e, rest @ ..] => {
+                let after = self.after(e);
+                self.effect(e) + after.as_ref().unwrap_or(self).effects(rest)
             }
-            all += self.effect(e);
         }
-        all
+    }
+
+    /// How the next effects see what this one did, as far as they can ask.
+    fn after(&self, e: &Effect) -> Option<Self> {
+        let moved = |moved: Vec<Target>| Eval { moved, ..self.clone() };
+        let done = |to: Vec<Target>, n: &Value| Eval {
+            done: to.into_iter().map(|t| (t, self.number_for(n, t).max(0))).collect(),
+            ..self.clone()
+        };
+        let each = |who: &Sel, n: &Value, most: &dyn Fn(PlayerId) -> i32| {
+            let all = self.players(who).into_iter();
+            all.map(|p| most(p).min(self.number_for(n, Target::Player(p)))).sum()
+        };
+        // There are more of them than can be seen.
+        let unknown = |n: i32| vec![Target::Object(ObjectId(0)); n.clamp(0, 100) as usize];
+        Some(match e {
+            Effect::Destroy(s) => {
+                let gone = self.cards(s).into_iter();
+                let gone = gone.filter(|c| !c.now.has(&Keyword::Indestructible));
+                moved(gone.map(|c| Target::Object(c.id)).collect())
+            }
+            Effect::Exile(s)
+            | Effect::ReturnToHand(s)
+            | Effect::PutIntoGraveyard(s)
+            | Effect::SacrificeObjects(s)
+            | Effect::ControllerSacrifices(s)
+            | Effect::DiscardCards(s) => moved(self.select(s)),
+            Effect::Sacrifice { who, count, .. } => {
+                let n = self.number(count);
+                let of = |p| (self.view.battlefield.iter()).filter(move |c| c.now.controller == p);
+                let each = self.players(who).into_iter();
+                moved(
+                    each.flat_map(|p| of(p).take(n.max(0) as usize))
+                        .map(|c| Target::Object(c.id))
+                        .collect(),
+                )
+            }
+            Effect::Discard { who, count, .. } => {
+                let hand = |p: PlayerId| self.view.players[p.0 as usize].hand_size as i32;
+                moved(unknown(each(who, count, &hand)))
+            }
+            Effect::Mill { who, count } => {
+                let library = |p: PlayerId| self.view.players[p.0 as usize].library_size as i32;
+                moved(unknown(each(who, count, &library)))
+            }
+            Effect::Damage { amount, to, .. } => done(self.select(to), amount),
+            Effect::Draw { who, count: n }
+            | Effect::LoseLife { who, amount: n }
+            | Effect::GainLife { who, amount: n } => done(self.select(who), n),
+            _ => return None,
+        })
     }
 
     /// The same effects once these were picked.
@@ -833,8 +938,8 @@ impl<'a> Eval<'a> {
         let count = |v: &Value| self.number(v).max(0) as f32;
         match e {
             Effect::Damage { amount, to, .. } => {
-                let n = self.number(amount).max(0);
-                self.select(to).into_iter().map(|t| self.hit(t, n)).sum()
+                let to = self.select(to).into_iter();
+                to.map(|t| self.hit(t, self.number_for(amount, t).max(0))).sum()
             }
             Effect::DamageDivided(n) => {
                 let to = self.targets.get(*n).cloned().unwrap_or_default();
@@ -891,8 +996,8 @@ impl<'a> Eval<'a> {
                     .sum()
             }
             Effect::Draw { who, count: n } => {
-                let n = count(n);
                 let each = |p: PlayerId| {
+                    let n = self.number_for(n, Target::Player(p)).max(0) as f32;
                     let library = self.view.players[p.0 as usize].library_size as f32;
                     self.sign(p) * if n >= library { -WIN } else { n * CARD }
                 };
@@ -901,22 +1006,22 @@ impl<'a> Eval<'a> {
             Effect::Discard { who, count: n, .. } => {
                 let each = |p: PlayerId| {
                     let hand = self.view.players[p.0 as usize].hand_size as f32;
-                    -self.sign(p) * count(n).min(hand) * 1.6
+                    -self.sign(p) * (self.number_for(n, Target::Player(p)).max(0) as f32).min(hand) * 1.6
                 };
                 self.players(who).into_iter().map(each).sum()
             }
             Effect::Mill { who, count: n } => self
                 .players(who)
                 .into_iter()
-                .map(|p| -0.05 * self.sign(p) * count(n))
+                .map(|p| -0.05 * self.sign(p) * self.number_for(n, Target::Player(p)) as f32)
                 .sum(),
             Effect::GainLife { who, amount } => {
-                let n = self.number(amount).max(0);
-                self.players(who).into_iter().map(|p| self.life(p, n)).sum()
+                let n = |p| self.number_for(amount, Target::Player(p)).max(0);
+                self.players(who).into_iter().map(|p| self.life(p, n(p))).sum()
             }
             Effect::LoseLife { who, amount } => {
-                let n = self.number(amount).max(0);
-                self.players(who).into_iter().map(|p| self.life(p, -n)).sum()
+                let n = |p| self.number_for(amount, Target::Player(p)).max(0);
+                self.players(who).into_iter().map(|p| self.life(p, -n(p))).sum()
             }
             Effect::AddMana { .. } => 0.0,
             Effect::RemoveCounters {
@@ -959,30 +1064,40 @@ impl<'a> Eval<'a> {
                     }
                     self.card(&token)
                 });
-                let all = self.players(who).into_iter().map(|p| self.sign(p));
-                all.sum::<f32>() * each * count(n)
+                let n = |p| self.number_for(n, Target::Player(p)).max(0) as f32;
+                let all = self.players(who).into_iter().map(|p| self.sign(p) * n(p));
+                all.sum::<f32>() * each
             }
             Effect::CreateCopy { of, count: n, who, .. } => {
                 let each: f32 = self.cards(of).iter().map(|c| self.permanent(c)).sum();
-                let all = self.players(who).into_iter().map(|p| self.sign(p));
-                all.sum::<f32>() * each * count(n)
+                let n = |p| self.number_for(n, Target::Player(p)).max(0) as f32;
+                let all = self.players(who).into_iter().map(|p| self.sign(p) * n(p));
+                all.sum::<f32>() * each
             }
             Effect::Later { effects, .. } => 0.7 * self.effects(effects),
             Effect::Does { .. } => 0.0,
             Effect::Action(a) => self.effects(a.effects()),
             Effect::Repeat { times, effects } => count(times) * self.effects(effects),
             Effect::Again => 0.0,
-            Effect::ForEach { of, effects } => self.select(of).len() as f32 * self.effects(effects),
+            Effect::ForEach { of, effects } => {
+                let about = |t: Target| Eval {
+                    that: Some(t),
+                    ..self.clone()
+                };
+                let each = self.select(of).into_iter();
+                each.map(|t| about(t).effects(effects)).sum()
+            }
             Effect::PutCounters { on, kind, count: n } => {
                 let each = counter_worth(kind);
                 let cards = self.cards(on);
                 cards
                     .iter()
                     .map(|c| {
-                        if kind == counters::MINUS_ONE && c.now.tough() - c.damage as i32 <= self.number(n) {
+                        let n = self.number_for(n, Target::Object(c.id)).max(0);
+                        if kind == counters::MINUS_ONE && c.now.tough() - c.damage as i32 <= n {
                             self.lose(&[c], 1.0)
                         } else {
-                            self.sign(c.now.controller) * each * count(n)
+                            self.sign(c.now.controller) * each * n as f32
                         }
                     })
                     .sum()
@@ -1003,7 +1118,9 @@ impl<'a> Eval<'a> {
                 all.chain(players).map(|t| self.more_counters(t).max(0.0)).sum()
             }
             Effect::GetCounters { who, kind, count: n } => {
-                let each = |p: PlayerId| self.sign(p) * player_counter_worth(kind) * count(n);
+                let each = |p: PlayerId| {
+                    self.sign(p) * player_counter_worth(kind) * self.number_for(n, Target::Player(p)) as f32
+                };
                 self.players(who).into_iter().map(each).sum()
             }
             Effect::LoseCounters { who, kind, .. } => {

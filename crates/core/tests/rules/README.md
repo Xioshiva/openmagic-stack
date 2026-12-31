@@ -36,6 +36,8 @@ Some files mix two or more rules on purpose:
 - `nights.rs`: day and night with copies, lost abilities, face-down cards, extra and skipped turns
 - `named_more.rs`: the keywords of `keywords.json` with countered spells, stolen, copied and returned creatures,
   lost abilities, several instances, planeswalkers and creatures that are gone
+- `results.rs`: what an effect did, for the effects after it ("destroyed this way"), and choices of several players at once
+- `each_of_them.rs`: one effect that is not the same for each player, and offers nobody can take
 - `bans.rs`: rules for players, emblems, cards held in exile and extra phases
 - `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
 

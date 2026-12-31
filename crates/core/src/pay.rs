@@ -59,6 +59,9 @@ impl Game {
             }
             return;
         }
+        if by.is_some() {
+            self.note_agreed(Some(player));
+        }
         let effects = if by.is_some() { p.then } else { p.otherwise };
         let mut ctx = p.ctx;
         if let Some(by) = by {
