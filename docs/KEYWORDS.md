@@ -40,6 +40,9 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"dredge": N}` | If you would draw a card, you may mill so many cards instead and return this card from your graveyard to your hand. |
 | `{"echo": COST}` | At your upkeep, if this came under your control since your last upkeep began, sacrifice it unless you pay this. |
 | `{"embalm": COST}` | Exile this card from your graveyard: create a token copy of it that is a white Zombie without a mana cost. Only as a sorcery. |
+| `{"emerge": COST}` | You may cast this for its emerge cost if you sacrifice a creature. That creature's mana value is taken off the generic mana. |
+| `{"emerge_from": {"cost": COST, "filter": FILTER}}` | You may cast this for its emerge cost if you sacrifice such a permanent. Its mana value is taken off the generic mana. |
+| `{"encore": COST}` | Exile this card from your graveyard: for each opponent, create a token copy that attacks them this turn if able. The tokens have haste and are sacrificed at the next end step. Only as a sorcery. |
 | `"enlist"` | As this attacks, you may tap a creature of yours that does not attack and could. If you do, this gets its power until end of turn. |
 | `{"entwine": COST}` | You may pay this on top of the other costs to choose all modes instead of one. |
 | `{"escape": COST}` | You may cast this card from your graveyard for this cost. |
@@ -61,6 +64,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"friends_forever"` | Two cards with this can be the commanders of one deck. |
 | `{"graft": N}` | This enters with so many +1/+1 counters. Whenever another creature enters, you may move one of them onto it. |
 | `"gravestorm"` | When you cast this spell, copy it for each permanent that was put into a graveyard this turn. You may choose new targets for the copies. |
+| `{"harmonize": COST}` | You may cast this card from your graveyard for its harmonize cost. You may tap a creature to take its power off the generic mana. Then exile the card. |
 | `"horsemanship"` | Only creatures with horsemanship can block this. |
 | `{"impending": {"number": N, "cost": COST}}` | You may cast this for its impending cost. Then it enters with this many time counters, loses one at each of your end steps, and is not a creature until all are gone. |
 | `"increment"` | Whenever you cast a spell with more mana than this creature has power or toughness, put a +1/+1 counter on this. |
@@ -97,6 +101,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"replicate": COST}` | You may pay this any number of times as you cast the spell. For each time, copy it when you cast it. |
 | `"retrace"` | You may cast this card from your graveyard if you also discard a land card. |
 | `"riot"` | This enters with a +1/+1 counter or with haste, as you choose. |
+| `{"ripple": N}` | When you cast this spell, you may reveal so many cards from the top of your library and cast those with the same name for free. The others go to the bottom. |
 | `{"scavenge": COST}` | Exile this card from your graveyard: put as many +1/+1 counters on a creature as it has power. Only as a sorcery. |
 | `"shadow"` | This can block and be blocked only by creatures with shadow. |
 | `"skulk"` | Creatures with more power can't block this. |

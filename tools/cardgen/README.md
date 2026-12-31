@@ -53,6 +53,7 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `doing.py` | keyword actions as costs, "twice", "repeat this process" |
 | `fighting.py` | who has to, can and can't attack and block |
 | `prices.py` | "costs {1} less", "equip abilities cost ..." |
-| `casting.py` | "you may play that card this turn" |
+| `casting.py` | "you may play that card this turn", "you may cast a spell from among them without paying its mana cost" |
+| `permissions.py` | "you may cast creature spells from the top of your library", "you may pay {0} rather than pay the mana cost" |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |

@@ -167,6 +167,9 @@ def parse(t, c=None):
     t = t.strip().rstrip(".")
     out = []
     t, nonzero = re.subn(r"\. x can't be 0$", "", t, flags=re.I)
+    m = re.fullmatch(r"(?:pay )?(\{[^ ,]+\}), (\{[^ ,]+\}), or (\{[^ ,]+\})", t, re.I)
+    if m:
+        return [{"one_of": [x.upper() for x in m.groups()]}]
     # A comma or "and" between two verbs separates parts.
     for p in re.split(r"(?:, and |, | and )" + VERB, t, flags=re.I):
         m = re.fullmatch(r"((?:\{[^{}]+\})+) and (.+)", p)

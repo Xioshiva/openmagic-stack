@@ -1,7 +1,7 @@
 //! Costs and paying all of them except mana (rules 118, 601.2h).
 
 use crate::card::*;
-use crate::chars::Characteristics;
+use crate::chars::{Characteristics, Look};
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
@@ -43,6 +43,14 @@ struct ToPick {
     from: Candidates,
     /// How many, or how much power.
     missing: i32,
+    /// How much mana each of them saves, if this depends on it.
+    saves: Vec<(ObjectId, u32)>,
+}
+
+impl ToPick {
+    fn saves(&self, id: ObjectId) -> u32 {
+        self.saves.iter().find(|s| s.0 == id).map_or(0, |s| s.1)
+    }
 }
 
 /// How many ways to pick objects for costs are tried.
@@ -210,9 +218,9 @@ impl Game {
         let (p, source) = (ctx.controller, ctx.source);
         let o = self.objects.get(&source);
         let pl = self.player(p);
-        let n = |v: &Value| self.look().value(v, ctx).max(0) as u32;
+        let n = |v: &Value| bill.look.value(v, ctx).max(0) as u32;
         let own = |kind: &str| o.map_or(0, |o| counters_on(o, kind));
-        let r = self.reserved(ctx, costs, chosen);
+        let r = self.reserved(bill.look, ctx, costs, chosen);
         let mut picks: Vec<ToPick> = vec![];
         for (i, c) in costs.iter().enumerate() {
             if let Some(mut cands) = self.cost_candidates(ctx, c, costs) {
@@ -237,7 +245,17 @@ impl Game {
                     }
                     None => cands.objects.sort_by_key(|id| self.worth_as_mana(*id)),
                 }
-                picks.push(ToPick { missing, from: cands });
+                let mut saves: Vec<(ObjectId, u32)> = vec![];
+                if let Some(Cost::LessForIt(_)) = costs.get(i + 1) {
+                    saves.extend(cands.objects.iter().map(|id| (*id, self.saves(ctx, costs, i, *id))));
+                    saves.sort_by_key(|s| std::cmp::Reverse(s.1));
+                    cands.objects = saves.iter().map(|s| s.0).collect();
+                }
+                picks.push(ToPick {
+                    missing,
+                    saves,
+                    from: cands,
+                });
                 continue;
             }
             let ok = match c {
@@ -288,6 +306,7 @@ impl Game {
         let alike = |a: ObjectId, b: ObjectId| {
             let same = |p: &ToPick| {
                 p.from.objects.contains(&a) == p.from.objects.contains(&b)
+                    && p.saves(a) == p.saves(b)
                     && (p.from.power.is_none() || self.counts_as(a, &p.from) == self.counts_as(b, &p.from))
             };
             picks.iter().all(same) && combiner.alike(a, b)
@@ -329,9 +348,11 @@ impl Game {
             let worth = pick.from.power.map_or(1, |_| self.counts_as(*id, &pick.from));
             let used = if tapped { &mut r.busy } else { &mut r.leaving };
             used.push(*id);
+            r.saves += pick.saves(*id);
             let found = self.try_picks(picks, alike, tries, (at, i + 1, missing - worth), r, works);
             let used = if tapped { &mut r.busy } else { &mut r.leaving };
             used.pop();
+            r.saves -= pick.saves(*id);
             if found {
                 return true;
             }
@@ -350,22 +371,35 @@ impl Game {
     }
 
     /// What the chosen objects and the source itself are needed for.
-    pub(crate) fn reserved(&self, ctx: &EffectCtx, costs: &[Cost], chosen: &[Vec<ObjectId>]) -> Reserved {
+    pub(crate) fn reserved(&self, look: Look, ctx: &EffectCtx, costs: &[Cost], chosen: &[Vec<ObjectId>]) -> Reserved {
         let mut r = Reserved::default();
         for (i, c) in costs.iter().enumerate() {
             let picked = chosen.get(i).into_iter().flatten().copied();
+            r.saves += picked.clone().map(|id| self.saves(ctx, costs, i, id)).sum::<u32>();
             match c {
                 Cost::Tap | Cost::Untap => r.busy.push(ctx.source),
                 Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis | Cost::DiscardThis => {
                     r.leaving.push(ctx.source)
                 }
                 Cost::TapOthers { .. } => r.busy.extend(picked),
-                Cost::PayLife(v) => r.life += self.look().value(v, ctx).max(0),
+                Cost::PayLife(v) => r.life += look.value(v, ctx).max(0),
                 Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } | Cost::AddCounters { .. } => {}
                 _ => r.leaving.extend(picked),
             }
         }
         r
+    }
+
+    /// How much generic mana it saves to use this object for the cost `i`.
+    fn saves(&self, ctx: &EffectCtx, costs: &[Cost], i: usize, id: ObjectId) -> u32 {
+        let Some(Cost::LessForIt(v)) = costs.get(i + 1) else {
+            return 0;
+        };
+        let with = EffectCtx {
+            paid: vec![id],
+            ..ctx.clone()
+        };
+        self.look().value(v, &with).max(0) as u32
     }
 
     fn sick(&self, id: ObjectId) -> bool {
@@ -393,7 +427,7 @@ impl Game {
         order.sort_by_key(|(_, c)| match c {
             Cost::Tap | Cost::Untap | Cost::TapOthers { .. } => 0,
             Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => 1,
-            Cost::Named(_) | Cost::NonzeroX | Cost::ItsMana { .. } => 3,
+            Cost::Named(_) | Cost::NonzeroX | Cost::LessForIt(_) | Cost::ItsMana { .. } => 3,
             _ => 2,
         });
         for (i, cost) in order {
@@ -507,7 +541,7 @@ impl Game {
                     }
                 }
                 Cost::LoyaltyMinusX => self.remove_counters(source, counters::LOYALTY, ctx.x),
-                Cost::ItsMana { .. } | Cost::NonzeroX => {} // They were dealt with before.
+                Cost::ItsMana { .. } | Cost::NonzeroX | Cost::LessForIt(_) => {} // They were dealt with before.
             }
         }
         ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();

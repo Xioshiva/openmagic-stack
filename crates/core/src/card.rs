@@ -1005,6 +1005,10 @@ pub enum Cost {
     Named(String),
     /// Not a cost itself: X is at least 1.
     NonzeroX,
+    /// Not a cost itself: what is picked for the cost before this one takes so
+    /// much generic mana away, for example `{"mana_value_of": "paid"}` for
+    /// emerge.
+    LessForIt(Value),
     /// Counters of the player, such as energy.
     PayCounters {
         kind: String,
@@ -1265,6 +1269,9 @@ pub enum PlayerRule {
     NoLegendRule(Filter),
     /// Damage from matching sources can't be prevented, whoever it is dealt to.
     CantPreventDamage(Filter),
+    /// They may play cards from an unusual place, or pay something else than
+    /// the mana cost.
+    MayPlay(Arc<MayPlay>),
     /// What they cast or activate costs more or less.
     ChangeCost(Box<CostChange>),
     /// Matching spells get this as they cast them, or only the `next` one:
@@ -1278,7 +1285,62 @@ pub enum PlayerRule {
     },
 }
 
-/// How much more or less spells or abilities cost (rules 118.7, 601.2f).
+/// "You may cast creature spells from the top of your library", "you may cast
+/// spells from your hand without paying their mana costs".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MayPlay {
+    /// Where the cards are. Of a library that is the top card. Without it, this
+    /// is about cards that they could play anyway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Zone>,
+    /// The spells and lands that this is about.
+    #[serde(default = "any_filter", skip_serializing_if = "is_any")]
+    pub what: Filter,
+    /// Also cards that others own.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub anyones: bool,
+    /// Without paying the mana cost.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub free: bool,
+    /// Paid instead of the mana cost. `"this"` in it is the spell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<Costs>,
+    /// Paid in addition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plus: Option<Costs>,
+    /// What [`Condition::CastAs`] calls it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    /// Only one card each turn.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub once: bool,
+    /// Whenever they could cast an instant.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flash: bool,
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub any_mana: AnyMana,
+    /// If the spell would be put into a graveyard, it is exiled instead.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub exile_after: bool,
+    /// What the spell and the permanent it becomes get.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gives: Vec<Modification>,
+}
+
+impl MayPlay {
+    /// "You may cast spells as though they had flash": nobody would say no.
+    pub(crate) fn only_better(&self) -> bool {
+        !self.free
+            && self.cost.is_none()
+            && self.plus.is_none()
+            && self.by.is_empty()
+            && !self.once
+            && !self.exile_after
+            && self.gives.is_empty()
+    }
+}
+
 /// What happens instead when a player would draw a card. In the effects, it is
 /// `that_player`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1304,6 +1366,7 @@ pub struct InsteadOfDraw {
     pub effects: Vec<Effect>,
 }
 
+/// How much more or less spells or abilities cost (rules 118.7, 601.2f).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct CostChange {
@@ -2506,6 +2569,13 @@ pub enum Effect {
         /// No more than so many of them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<Value>,
+        /// "Play" instead of "cast": also lands, if it is their turn and they
+        /// can still play one (rule 305.3).
+        #[serde(default, skip_serializing_if = "is_false")]
+        play: bool,
+        /// What was not cast is `rest` then, as after `pick`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        rest: bool,
         /// If the spell would be put into a graveyard, it is exiled instead.
         #[serde(default, skip_serializing_if = "is_false")]
         exile_after: bool,

@@ -38,6 +38,8 @@ pub(crate) struct Reserved {
     /// Objects that get tapped or untapped, so they have to stay until then.
     pub busy: Vec<ObjectId>,
     pub life: i32,
+    /// Generic mana that need not be paid because of what was picked.
+    pub saves: u32,
     /// What mana abilities would have done already, to find out whether the
     /// rest can be paid then.
     pub tapped: Vec<ObjectId>,

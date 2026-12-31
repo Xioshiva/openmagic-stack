@@ -76,6 +76,7 @@ class Ctx:
         self.acts = []        # every instruction so far, see thisway.py
         self.rounding = None  # "Round up each time."
         self.cost = None      # what a cost did: "sacrificed", "discarded" ...
+        self.buried = False   # "if ~ is in your graveyard, ..."
 
     def save(self):
         """What reading some words may change, to try again another way."""

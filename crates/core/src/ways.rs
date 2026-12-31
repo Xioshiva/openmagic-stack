@@ -39,6 +39,10 @@ pub(crate) struct CastWay {
     pub extras: Vec<OptionalCost>,
     /// What the spell would be.
     pub chars: Arc<Characteristics>,
+    /// What the spell gets for being cast like this.
+    pub gives: Vec<Modification>,
+    /// What allows it, if that is once each turn.
+    pub once: Option<OnceEachTurn>,
 }
 
 /// What allows casting a card from where it is, apart from its own `ways`.
@@ -61,6 +65,35 @@ pub(crate) struct Allowed {
     /// Lands cannot be played.
     pub only_cast: bool,
     pub any_mana: AnyMana,
+    /// Paid in addition.
+    pub plus: Option<Costs>,
+    pub flash: bool,
+    pub gives: Vec<Modification>,
+    pub once: Option<OnceEachTurn>,
+}
+
+impl Allowed {
+    /// The same with what a rule says about this face.
+    fn with(&self, rule: &Arc<MayPlay>, source: ObjectId, side: u8) -> Allowed {
+        let once = OnceEachTurn {
+            source,
+            rule: rule.clone(),
+        };
+        Allowed {
+            free: rule.free,
+            cost: rule.cost.clone(),
+            plus: rule.plus.clone(),
+            side: Some(side),
+            face_down: Some(false),
+            name: rule.by.clone(),
+            exile_if_buried: self.exile_if_buried || rule.exile_after,
+            any_mana: self.any_mana.max(rule.any_mana),
+            flash: rule.flash,
+            gives: rule.gives.clone(),
+            once: rule.once.then_some(once),
+            ..self.clone()
+        }
+    }
 }
 
 /// What a spell does as far as targets are concerned. Auras target.
@@ -108,22 +141,78 @@ impl Game {
             })
             .collect();
         out.sort_by_key(|a| !a.free);
-        let mine = o.owner == p || o.zone == Zone::Exile;
-        if !mine || !out.is_empty() {
-            return out;
-        }
-        match o.zone {
-            Zone::Hand => out.push(Allowed::default()),
-            Zone::Command if o.commander.is_some() => out.push(Allowed {
-                tax: self.commander_tax(id),
-                ..Allowed::default()
-            }),
-            Zone::Graveyard | Zone::Library | Zone::Exile => {
-                out.extend(self.may_play_from(p, id));
+        if out.is_empty() {
+            match o.zone {
+                Zone::Hand if o.owner == p => out.push(Allowed::default()),
+                Zone::Command if o.owner == p && o.commander.is_some() => out.push(Allowed {
+                    tax: self.commander_tax(id),
+                    ..Allowed::default()
+                }),
+                Zone::Graveyard | Zone::Library | Zone::Exile => {
+                    out.extend(self.may_play_from(p, id));
+                }
+                _ => {}
             }
-            _ => {}
         }
+        // Only one alternative cost at a time (rule 118.9a).
+        let usual = |a: &&Allowed| !a.free && a.cost.is_none() && a.plus.is_none() && a.face_down != Some(true);
+        let mut more = vec![];
+        for (rule, source, pov) in self.may_play(p) {
+            if rule.from.is_some_and(|z| (z, o.zone) != (Zone::Hand, Zone::Hand)) {
+                continue;
+            }
+            for a in out.iter_mut() {
+                if !usual(&&*a) {
+                    continue;
+                }
+                let sides = a.side.map_or_else(|| self.playable_sides(o.card, o.zone), |s| vec![s]);
+                let all = sides.len();
+                let mut sides = sides;
+                sides.retain(|s| self.is_about(p, id, *s, &rule.what, pov));
+                // What costs nothing is just better, not another way.
+                if rule.only_better() && sides.len() == all {
+                    a.flash |= rule.flash;
+                    a.any_mana = a.any_mana.max(rule.any_mana);
+                    continue;
+                }
+                more.extend(sides.into_iter().map(|side| a.with(rule, source, side)));
+            }
+        }
+        out.extend(more);
         out
+    }
+
+    /// The rules that let `p` play cards, unless they were used this turn.
+    fn may_play(&self, p: PlayerId) -> impl Iterator<Item = (&Arc<MayPlay>, ObjectId, Pov<'_>)> {
+        self.look()
+            .rules_of(p)
+            .filter_map(|r| match &r.rule {
+                PlayerRule::MayPlay(rule) => Some((rule, r.source, r.pov())),
+                _ => None,
+            })
+            .filter(|(rule, source, _)| {
+                let used = |x: &OnceEachTurn| x.source == *source && x.rule == **rule;
+                !rule.once || !self.once_each_turn.iter().any(used)
+            })
+    }
+
+    /// Whether the spell or land that this face would be matches.
+    fn is_about(&self, p: PlayerId, id: ObjectId, side: u8, what: &Filter, pov: Pov) -> bool {
+        let chars = self.spell_chars(p, id, self.objects[&id].card.on_side(side));
+        self.look_as(p, id, &chars).matches(id, what, pov)
+    }
+
+    /// The rule that is used up if `p` plays this land.
+    pub(crate) fn used_for_land(&self, p: PlayerId, id: ObjectId, side: u8) -> Option<OnceEachTurn> {
+        if self.objects[&id].zone == Zone::Hand {
+            return None;
+        }
+        let mut all = self.allowed(p, id);
+        all.retain(|a| !a.only_cast && a.side.is_none_or(|s| s == side));
+        match all.iter().any(|a| a.once.is_none()) {
+            true => None,
+            false => all.pop()?.once,
+        }
     }
 
     /// The faces of this card that permanents of `p` let them play from where
@@ -155,8 +244,21 @@ impl Game {
                 }
             }
         }
+        let mut special = vec![];
+        for (rule, source, pov) in self.may_play(p) {
+            if rule.from != Some(o.zone) || !(o.owner == p || rule.anyones || o.exiled_by == Some(source)) {
+                continue;
+            }
+            let mut sides = self.playable_sides(o.card, o.zone);
+            sides.retain(|s| self.is_about(p, id, *s, &rule.what, pov));
+            special.extend(
+                sides
+                    .into_iter()
+                    .map(|side| Allowed::default().with(rule, source, side)),
+            );
+        }
         if open.is_empty() {
-            return vec![];
+            return special;
         }
         let allows = |card: CardId| {
             let chars = self.spell_chars(p, id, card);
@@ -180,6 +282,7 @@ impl Game {
                 ..Allowed::default()
             });
         }
+        out.extend(special);
         out
     }
 
@@ -194,6 +297,13 @@ impl Game {
         };
         out.extend(self.exile.iter().filter(own));
         out.extend(pl.library.last().filter(|id| !self.may_play_from(p, **id).is_empty()));
+        if self.may_play(p).any(|(rule, ..)| rule.anyones) {
+            for q in self.players.iter().filter(|q| q.id != p) {
+                out.extend(q.graveyard.iter().filter(|id| !self.may_play_from(p, **id).is_empty()));
+            }
+            let others = self.exile.iter().filter(|id| !own(id));
+            out.extend(others.filter(|id| !self.may_play_from(p, **id).is_empty()));
+        }
         for x in self.permissions.iter().filter(|x| x.player == p) {
             if self.objects.contains_key(&x.object) && !out.contains(&x.object) {
                 out.push(x.object);
@@ -221,6 +331,7 @@ impl Game {
             let own = |c: &[Cost]| own_cost(c, face.cost.as_ref());
             let Some(base) = own(&base.0).map(Costs) else { return };
             let more = w.and_then(|w| w.plus.as_ref()).map_or(&[][..], |c| &c.0);
+            let more = more.iter().chain(a.plus.iter().flat_map(|c| &c.0));
             let extra: Vec<Cost> = face.additional_costs.iter().chain(more).cloned().collect();
             let chars = self.spell_chars(p, id, card.on_side(side));
             let given = given_keywords(self.db.base(card.on_side(side)), &chars).filter_map(|k| match k {
@@ -242,7 +353,7 @@ impl Game {
                     .cloned()
                     .collect(),
                 body: w.and_then(|w| w.spell.clone()).unwrap_or_else(|| spell_body(face)),
-                flash: w.is_some_and(|w| w.flash),
+                flash: a.flash || w.is_some_and(|w| w.flash),
                 at_sorcery_speed: a.at_sorcery_speed,
                 exile_after: a.exile_after || w.is_some_and(|w| w.exile_after),
                 exile_if_buried: a.exile_if_buried,
@@ -251,6 +362,8 @@ impl Game {
                 then: w.map_or(vec![], |w| w.then.clone()),
                 extras: face.optional_costs.iter().cloned().chain(given).collect(),
                 chars: chars.clone(),
+                gives: a.gives.clone(),
+                once: a.once.clone(),
             };
             if !out.contains(&new) {
                 out.push(new);
@@ -327,6 +440,8 @@ impl Game {
                     then: vec![],
                     extras: vec![],
                     chars: self.spell_chars(p, id, how.card()),
+                    gives: vec![],
+                    once: None,
                 });
             }
         }
@@ -556,27 +671,35 @@ impl Game {
             return out;
         }
         for id in self.player(p).hand.iter().copied().chain(self.cards_elsewhere(p)) {
-            let o = &self.objects[&id];
-            let mut sides = self.playable_sides(o.card, o.zone);
-            if o.zone != Zone::Hand {
-                let allowed = self.allowed(p, id);
-                let lands = |a: &Allowed| !a.only_cast && a.face_down != Some(true);
-                sides.retain(|s| allowed.iter().any(|a| lands(a) && a.side.is_none_or(|x| x == *s)));
-            }
-            for side in sides {
-                let face = self.db.card(o.card.on_side(side));
-                if face.is(CardType::Land) {
-                    out.push(match side {
-                        0 => Choice::PlayLand(id),
-                        _ => Choice::PlayLandAs {
-                            object: id,
-                            side,
-                            name: face.name.clone(),
-                        },
-                    });
-                }
+            let allowed = match self.objects[&id].zone {
+                Zone::Hand => vec![Allowed::default()],
+                _ => self.allowed(p, id),
+            };
+            if !allowed.is_empty() {
+                out.extend(self.as_land(id, &allowed));
             }
         }
         out
+    }
+
+    /// The choices to play a card as a land. Without `allowed` with any face.
+    pub(crate) fn as_land(&self, id: ObjectId, allowed: &[Allowed]) -> Vec<Choice> {
+        let o = &self.objects[&id];
+        let mut sides = self.playable_sides(o.card, o.zone);
+        let lands = |a: &Allowed| !a.only_cast && a.face_down != Some(true);
+        let fits = |s: &u8| allowed.iter().any(|a| lands(a) && a.side.is_none_or(|x| x == *s));
+        sides.retain(|s| allowed.is_empty() || fits(s));
+        let choice = |side: u8| {
+            let face = self.db.card(o.card.on_side(side));
+            face.is(CardType::Land).then(|| match side {
+                0 => Choice::PlayLand(id),
+                _ => Choice::PlayLandAs {
+                    object: id,
+                    side,
+                    name: face.name.clone(),
+                },
+            })
+        };
+        sides.into_iter().filter_map(choice).collect()
     }
 }

@@ -787,7 +787,10 @@ impl Agent for RuleBot {
                         self.doing = Some(c.plan);
                         c.option
                     }
-                    _ => first(Choice::No),
+                    _ => {
+                        let land = |c: &Choice| matches!(c, Choice::PlayLand(_) | Choice::PlayLandAs { .. });
+                        options.iter().position(land).unwrap_or(first(Choice::No))
+                    }
                 }
             }
             // The first option of anything else is always legal.

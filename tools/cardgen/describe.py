@@ -537,7 +537,9 @@ class Say:
         if k == "transform":
             return f"transform {s(v)}"
         if k == "cast":
-            return f"you may cast {s(v['what'])}" + (" without paying its mana cost" if v.get("free", True) else "")
+            t = "you may " + ("play " if v.get("play") else "cast ") + (f"{val(v['count'])} of " if "count" in v else "") + s(v["what"])
+            t += " as " + noun(v["spell"]).replace("anything", "") + " spells" if "spell" in v else ""
+            return t.replace("  ", " ") + (" without paying its mana cost" if v.get("free", True) else "")
         if k == "when_you_do":
             return f"when you do, {body(v)}"
         if k == "new_targets":
@@ -921,6 +923,8 @@ def player_rule(r):
     if k == "spells_gain":
         the = "the next " + re.sub(r"\bspells\b", "spell", spells(v["what"], "")) + " cast" if v.get("next") else spells(v["what"], "") + " cast"
         return f"{the}: {PLAIN.mods(v['gives'])}"
+    if k == "may_play":
+        return may_play_rule(v)
     if k in ("max_hand_size", "change_hand_size"):
         return f"maximum hand size {'' if k[0] == 'm' else 'changed by '}{PLAIN.val(v)}"
     if k == "searches_top":
@@ -960,6 +964,23 @@ def player_rule(r):
     if k == "cant_prevent_damage":
         return "damage" + ("" if v == "any" else f" from {noun(v)}") + " can't be prevented"
     return f"{say(k)} {say(v)}"
+
+
+def may_play_rule(v):
+    """Playing cards from unusual places, or for something else."""
+    what = noun(v["what"]).replace("anything", "") if "what" in v else ""
+    t = f"may play {what} cards" if v.get("from") not in (None, "hand") else f"may cast {what} spells"
+    if "from" in v:
+        t += " from " + ("the top of the library" if v["from"] == "library" else ZONE[v["from"]])
+    t += " of any player" if v.get("anyones") else ""
+    t += " without paying the mana cost" if v.get("free") else ""
+    t += f" for {cost(v['cost'])} instead of the mana cost" if "cost" in v else ""
+    t += f" for {cost(v['plus'])} in addition" if "plus" in v else ""
+    t += " at any time" if v.get("flash") else ""
+    t += f", with mana as though it were of any {v['any_mana']}" if "any_mana" in v else ""
+    t += ", which are then exiled instead of going to a graveyard" if v.get("exile_after") else ""
+    t += f", which get: {PLAIN.mods(v['gives'])}" if "gives" in v else ""
+    return ("once each turn, " if v.get("once") else "") + t.replace("  ", " ")
 
 
 def cost_change(v, own=False):

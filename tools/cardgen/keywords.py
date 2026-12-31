@@ -108,6 +108,9 @@ def with_filter(low, text):
     m = re.fullmatch(r"devour (?:(.+) )?(\d+)", low)
     if m:
         return {"devour": {"number": int(m[2]), "filter": exact_noun(m[1] or "creature")}}
+    m = re.fullmatch(r"emerge from (.+?) (" + MANA + ")", low)
+    if m:
+        return {"emerge_from": {"cost": cost_text([None, m[2]]), "filter": exact_noun(m[1])}}
     m = re.fullmatch(r"champion an? (.+)", low)
     if m:
         return {"champion": exact_noun(m[1])}
