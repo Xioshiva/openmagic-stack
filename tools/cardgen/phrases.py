@@ -71,6 +71,7 @@ class Ctx:
         self.either = None    # what "it" and the like meant before the latest "if ..., ..."
         self.earlier = None   # what everything meant before the latest sentence
         self.picks = None     # what has to be chosen before the instruction that is being read
+        self.elsewhere = False  # the text gives something to cards in the hand or graveyard or to spells
 
     def save(self):
         """What reading some words may change, to try again another way."""
@@ -242,6 +243,9 @@ def count(t, c):
     r = extra(t, c)
     if r is not None:
         return r
+    m = re.fullmatch(r"(.+?) and each (.+)", t)
+    if m:
+        return {"plus": [count(m[1], c), count(m[2], c)]}
     if t in ("card in your hand", "cards in your hand"):
         return {"hand_size_of": "you"}
     if t in ("cards in that player's hand", "card in that player's hand", "cards in their hand", "card in their hand") and c.they:
@@ -434,8 +438,15 @@ def player(t, c):
     fail("player", t)
 
 
+KINDS = []
+
+
 def kinds(what, c):
     """What a target can be: the words after "target" as a list of kinds, or None for a permanent."""
+    for f in KINDS:
+        ks = f(what, c)
+        if ks:
+            return ks
     player = {"player": "any", "opponent": "opponent"}
     m = re.fullmatch(r"(player|opponent)s?(?: or |s and/or | and/or )(planeswalker|battle)s?", what)
     if m:

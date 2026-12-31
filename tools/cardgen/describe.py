@@ -65,12 +65,17 @@ def noun(f, one=False):
         if f == OUTLAW:
             main.append("outlaw")
             return
+        if f == {"all": [{"has_counter": "time"}, {"has_keyword": "suspend"}]}:
+            pre.append("suspended")
+            return
         k, v = only(f)
         if k == "all":
             for x in v:
                 add(x)
         elif k == "any_of":
-            if len(v) == 10 and "color" in str(v):
+            if "color" in str(v) and all(isinstance(x, dict) and len(x.get("all", [])) == 5 for x in v):
+                pre.append(f"{sum('color' in x for x in v[0]['all'])}-coloured")
+            elif len(v) == 10 and "color" in str(v):
                 pre.append("multicoloured")
             elif len(v) == 6 and all(isinstance(x, dict) and "type" in x for x in v):
                 main.append("permanent")
@@ -117,6 +122,12 @@ def noun(f, one=False):
             post.append(f"with {say(k[:-9])} {NOW.val(v)} or more")
         elif k.endswith("at_most"):
             post.append(f"with {say(k[:-8])} {NOW.val(v)} or less")
+        elif k == "cast_from":
+            post.append("cast from " + ("elsewhere than the hand" if len(v) > 2 else join([ZONE.get(z, z) for z in v], "or")))
+        elif k == "may_be_cast":
+            pre.append({"foretell": "foretold", "plot": "plotted"}.get(v) or f"[may be cast by {v}]")
+        elif k == "has_keyword":
+            post.append("with " + say(v))
         elif k == "chosen":
             post.append({"player": "that the chosen player controls", "number": "with the chosen mana value"}.get(v, f"with the chosen {say(v)}"))
         else:
@@ -637,6 +648,10 @@ class Say:
         if isinstance(a, str):
             return say(a)
         k, v = only(a)
+        if k == "plot":
+            return f"{self.sel(v)} becomes plotted"
+        if k == "suspend":
+            return f"{self.sel(v)} gains suspend if it does not have it"
         if k in ("explore", "exert", "harness", "airbend", "clash"):
             v = {"what": v}
         elif not isinstance(v, dict) or "number" not in v and k != "connive":
@@ -783,6 +798,8 @@ def when(t):
         who = {"you": "you put", "opponent": "an opponent puts"}.get(v.get("by"))
         t = f"when {who} {v.get('kind', '')} counters on {noun(v['what'])}" if who else f"when {noun(v['what'])} gets {v.get('kind', '')} counters"
         return t.replace("  ", " ") + (f" and has {v['reaches']} then" if "reaches" in v else "")
+    if k == "loses_counters":
+        return f"when {'the last ' if v.get('last') else ''}{v.get('kind', '')} counters are taken from {noun(v['what'])}"
     if k == "player_gets_counters":
         return f"when {WHO[v.get('who', 'you')]} gets {v.get('kind', '')} counters".replace("  ", " ")
     if k == "gains_title":
@@ -806,11 +823,14 @@ def when(t):
 
 def part(c):
     if isinstance(c, str):
-        return {"tap": "tap", "untap": "untap", "return_this": "return this to its owner's hand", "loyalty_minus_x": "-X"}.get(c) or say(c)
+        return {"tap": "tap", "untap": "untap", "return_this": "return this to its owner's hand", "loyalty_minus_x": "-X", "nonzero_x": "X is not 0"}.get(c) or say(c)
     k, v = only(c)
     n = PLAIN.val(v.get("count", 1)) if isinstance(v, dict) else ""
     if k == "mana":
         return v
+    if k == "its_mana":
+        less = f" less {v['less']}" if v.get("less") else ""
+        return "as much generic mana as its mana value" + less if v.get("as_generic") else "its mana cost" + less
     if k == "loyalty":
         return f"{v:+d}"
     if k == "pay_life":
@@ -838,6 +858,27 @@ def part(c):
     return f"{verb} {n} {noun(v['what'])}"
 
 
+def spells(f, you="you cast"):
+    """ "creature spells you cast" """
+    parts = f.get("all", [f]) if isinstance(f, dict) else [f]
+    first = [p["first_each_turn"] for p in parts if isinstance(p, dict) and "first_each_turn" in p]
+    if first:
+        return "the first " + re.sub(r"\bspells\b", "spell", spells({"all": [first[0], {"controller": "you"}]}, you)) + " each turn"
+    t = noun(f).replace("anything", "").replace("you control", you)
+    t = re.sub(r"( you cast| cast from| with | that | not |$)", r" spells\1", t, count=1)
+    return re.sub(r"^object | (?= )", "", t).strip()
+
+
+def elsewhere(zones, f):
+    """What a static ability is about that works on cards and spells."""
+    if zones == ["stack"]:
+        return spells(f)
+    where = "outside the battlefield" if len(zones) > 2 else "in " + join([ZONE.get(z, z) for z in zones], "or")
+    t = noun(f).replace("anything", "")
+    t = "your " + t.replace(" you own", "", 1) if " you own" in t else t
+    return re.sub(r"\bobject | (?= )", "", f"{t} cards {where}").strip()
+
+
 STEP = {"begin_combat": "combat phase"}
 RULE = {"no_max_hand_size": "no maximum hand size", "any_number_of_lands": "may play any number of lands", "cant_play_lands": "can't play lands",
         "cant_gain_life": "can't gain life", "cant_lose_life": "can't lose life", "survive_damage": "keep at least 1 life when dealt damage",
@@ -853,6 +894,9 @@ def player_rule(r):
     k, v = only(r)
     if k == "protection":
         return f"protection from {noun(v)}"
+    if k == "spells_gain":
+        the = "the next " + re.sub(r"\bspells\b", "spell", spells(v["what"], "")) + " cast" if v.get("next") else spells(v["what"], "") + " cast"
+        return f"{the}: {PLAIN.mods(v['gives'])}"
     if k in ("max_hand_size", "change_hand_size"):
         return f"maximum hand size {'' if k[0] == 'm' else 'changed by '}{PLAIN.val(v)}"
     if k == "searches_top":
@@ -956,6 +1000,7 @@ def ability(a):
         c = f", if {none.cond(v['if'])}" if "if" in v else ""
         c += f", while {none.cond(v['while'])}" if "while" in v else ""
         c += ", once for all of them" if v.get("one_or_more") else ""
+        c += ", for each counter" if v.get("each_counter") else ""
         c += f", number {v['nth']} each turn" if v.get("nth") else ""
         c += ", once each turn" if v.get("once_per_turn") else ""
         c += f", from {ZONE[v['from']]}" if "from" in v else ""
@@ -963,9 +1008,12 @@ def ability(a):
     if k == "static":
         c = f" as long as {none.cond(v['if'])}" if "if" in v else ""
         f = v["affects"]
-        return f"{noun(f)} {none.mods(v['gives'])}{c}"
+        f = elsewhere(v["in"], f) if "in" in v else noun(f)
+        return f"{f} {none.mods(v['gives'])}{c}"
     if k == "rules_for":
         return player_rules(v) + (f" as long as {none.cond(v['if'])}" if "if" in v else "")
+    if k == "as_resolves":
+        return "as it resolves, " + PLAIN.all(v)
     if k == "in":
         return f"while this is in {ZONE.get(v['zone'], 'the ' + v['zone'] + ' zone')}: {ability(v['ability'])}"
     if k == "enters_with":
@@ -997,6 +1045,8 @@ def ability(a):
         return f"{noun(v)} that would die is exiled instead"
     if k == "play_from":
         what = noun(v["what"]).replace("anything", "")
+        if what == "this":
+            return f"you may play this card from {ZONE[v['zone']]}"
         return f"you may play {what} cards from {'the top of the library' if v['zone'] == 'library' else ZONE[v['zone']]}".replace("  ", " ")
     if k == "see_top_card":
         return ("everyone" if v.get("everyone") else "you") + " may look at the top card of your library at any time"

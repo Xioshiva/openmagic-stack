@@ -58,7 +58,7 @@ impl Symbols {
             // Not what it stands for: extort has no colours of its own.
             k.cost.iter().for_each(|c| self.costs(c));
         }
-        if let Ward(c) | Equip(c) | Cycling(c) | Morph(c) | Megamorph(c) | Disguise(c) | Foretell(c) | Plot(c) = k {
+        if let Ward(c) | Equip(c) | Cycling(c) | Morph(c) | Megamorph(c) | Disguise(c) = k {
             self.costs(c);
         }
     }
@@ -89,9 +89,10 @@ impl Symbols {
             }
             Ability::AttackCost { cost, .. } => self.mana(cost),
             Ability::EntersAsCopy(c) => self.modifications(&c.except),
-            Ability::AsTurnedFaceUp(effects) | Ability::AsEnters(effects) | Ability::AsAttacks(effects) => {
-                self.effects(effects)
-            }
+            Ability::AsTurnedFaceUp(effects)
+            | Ability::AsEnters(effects)
+            | Ability::AsAttacks(effects)
+            | Ability::AsResolves(effects) => self.effects(effects),
             Ability::In { ability, .. } => self.ability(ability),
             _ => {}
         }

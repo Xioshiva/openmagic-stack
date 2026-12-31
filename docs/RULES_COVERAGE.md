@@ -57,7 +57,11 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)
 - Face-down spells and permanents (708): morph, megamorph, disguise, manifest, cloak, manifest dread, and cards exiled
   face down. Each player only sees what they may look at
-- Special actions (116): turning a permanent face up, foretell, plot
+- Special actions (116): turning a permanent face up, foretell, plot, suspend
+- Keywords and abilities given to cards in the hand, in the graveyard and in exile, and to spells (113.6, 611.3), with
+  the mana cost of the card as their cost
+- Madness (702.35), split second (702.61), suspend (702.62) with time counters on cards in exile (122.1), rebound (702.88)
+  and bestow (702.103)
 - Vehicles and mounts: crew and saddle with any number of creatures (702.122, 702.171)
 - Sagas (714), also when several chapters come at once
 - Layers 1, 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),

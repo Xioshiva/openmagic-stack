@@ -51,7 +51,12 @@ fn prepare(def: CardDef) -> Result<Ready, String> {
         }
         _ => {}
     }
-    let turns = card.layout == Layout::Transform;
+    let bestow = |k: &Keyword| matches!(k, Keyword::Named(k) if k.name == "bestow");
+    if card.layout == Layout::Normal && card.keywords.iter().any(bestow) {
+        let aura = bestowed(card);
+        sides.push(aura);
+    }
+    let turns = sides[0].layout == Layout::Transform;
     for d in &mut sides {
         write_out(d);
     }
@@ -64,6 +69,18 @@ fn prepare(def: CardDef) -> Result<Ready, String> {
         out.push((Arc::new(d), Arc::new(base)));
     }
     Ok(out)
+}
+
+/// What the card is if it is cast for its bestow cost (rule 702.103b).
+fn bestowed(card: &CardDef) -> CardDef {
+    CardDef {
+        types: vec![CardType::Enchantment],
+        subtypes: vec!["Aura".into()],
+        power: None,
+        toughness: None,
+        enchant: Some(Filter::Type(CardType::Creature)),
+        ..card.clone()
+    }
 }
 
 /// Turns the short forms of kicker and flashback into the general ones, and
@@ -285,6 +302,11 @@ impl CardDb {
         &self.side(id).1
     }
     /// The copiable values of an object (rule 707.2).
+    /// Whether this is a side that a card only has while it is bestowed. It is
+    /// not one of its faces.
+    pub(crate) fn is_bestowed(&self, id: CardId) -> bool {
+        id.side() as usize > self.card(id.front()).faces.len()
+    }
     pub(crate) fn base_of<'a>(&'a self, o: &'a Object) -> &'a Arc<Characteristics> {
         match o.copied().filter(|_| o.face_down.is_none()) {
             Some(c) => c.base(self),

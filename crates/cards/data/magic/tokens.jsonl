@@ -1,6 +1,7 @@
 {"id":"Alien 0/0 U","name":"Alien","types":["creature"],"subtypes":["Alien"],"colors":["U"],"power":0,"toughness":0,"token":true,"text":"No abilities."}
 {"id":"Alien 1/1 R haste #1","name":"Alien","types":["creature"],"subtypes":["Alien"],"colors":["R"],"power":1,"toughness":1,"keywords":["haste"],"abilities":[{"static":{"affects":"this","gives":[{"rule":"must_attack"}]}}],"token":true,"text":"Haste. This must attack."}
 {"id":"Alien Salamander 2/2 G landwalk-{'subtype': 'Island'}","name":"Alien Salamander","types":["creature"],"subtypes":["Alien","Salamander"],"colors":["G"],"power":2,"toughness":2,"keywords":[{"landwalk":{"subtype":"Island"}}],"token":true,"text":"Islandwalk."}
+{"id":"Alien Warrior 2/2 R","name":"Alien Warrior","types":["creature"],"subtypes":["Alien","Warrior"],"colors":["R"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Ally 1/1 W","name":"Ally","types":["creature"],"subtypes":["Ally"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Angel 3/3 B flying","name":"Angel","types":["creature"],"subtypes":["Angel"],"colors":["B"],"power":3,"toughness":3,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Angel 3/3 U flying","name":"Angel","types":["creature"],"subtypes":["Angel"],"colors":["U"],"power":3,"toughness":3,"keywords":["flying"],"token":true,"text":"Flying."}
@@ -32,6 +33,7 @@
 {"id":"Beast 5/5 G trample","name":"Beast","types":["creature"],"subtypes":["Beast"],"colors":["G"],"power":5,"toughness":5,"keywords":["trample"],"token":true,"text":"Trample."}
 {"id":"Beast 6/6 C artifact creature","name":"Beast","types":["artifact","creature"],"subtypes":["Beast"],"colors":[],"power":6,"toughness":6,"token":true,"text":"No abilities."}
 {"id":"Bird 1/1 U flying","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
+{"id":"Bird 1/1 U flying #1","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying"],"abilities":[{"static":{"affects":"this","gives":[{"blocks_only":{"all":[{"type":"creature"},{"keyword":"flying"}]}}]}}],"token":true,"text":"Flying. This can only block creature with flying."}
 {"id":"Bird 1/1 U flying vigilance","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying","vigilance"],"token":true,"text":"Flying, vigilance."}
 {"id":"Bird 1/1 W flying","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["W"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Bird 1/1 WU flying","name":"Bird","types":["creature"],"subtypes":["Bird"],"colors":["W","U"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
@@ -94,6 +96,7 @@
 {"id":"Detective 2/2 WU","name":"Detective","types":["creature"],"subtypes":["Detective"],"colors":["W","U"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Devil 1/1 R","name":"Devil","types":["creature"],"subtypes":["Devil"],"colors":["R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Devil 1/1 R #1","name":"Devil","types":["creature"],"subtypes":["Devil"],"colors":["R"],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"dies":"this"},"do":{"effects":[{"damage":{"amount":1,"to":{"target":0}}}],"targets":[{"what":"any_target"}]}}}],"token":true,"text":"When this dies: 1 damage to any target."}
+{"id":"Dinosaur 2/2 RW flying haste","name":"Dinosaur","types":["creature"],"subtypes":["Dinosaur"],"colors":["R","W"],"power":2,"toughness":2,"keywords":["flying","haste"],"token":true,"text":"Flying, haste."}
 {"id":"Dinosaur 3/1 R","name":"Dinosaur","types":["creature"],"subtypes":["Dinosaur"],"colors":["R"],"power":3,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Dinosaur 3/3 G","name":"Dinosaur","types":["creature"],"subtypes":["Dinosaur"],"colors":["G"],"power":3,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Dinosaur 3/3 G trample","name":"Dinosaur","types":["creature"],"subtypes":["Dinosaur"],"colors":["G"],"power":3,"toughness":3,"keywords":["trample"],"token":true,"text":"Trample."}
@@ -191,6 +194,7 @@
 {"id":"Goblin Rogue 1/1 B","name":"Goblin Rogue","types":["creature"],"subtypes":["Goblin","Rogue"],"colors":["B"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Goblin Scout 1/1 R landwalk-{'subtype': 'Mountain'}","name":"Goblin Scout","types":["creature"],"subtypes":["Goblin","Scout"],"colors":["R"],"power":1,"toughness":1,"keywords":[{"landwalk":{"subtype":"Mountain"}}],"token":true,"text":"Mountainwalk."}
 {"id":"Goblin Soldier 1/1 RW","name":"Goblin Soldier","types":["creature"],"subtypes":["Goblin","Soldier"],"colors":["R","W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Goblin Warrior 1/1 RG","name":"Goblin Warrior","types":["creature"],"subtypes":["Goblin","Warrior"],"colors":["R","G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Goblin Wizard 1/1 R prowess","name":"Goblin Wizard","types":["creature"],"subtypes":["Goblin","Wizard"],"colors":["R"],"power":1,"toughness":1,"keywords":["prowess"],"token":true,"text":"Prowess."}
 {"id":"Gold","name":"Gold","types":["artifact"],"subtypes":["Gold"],"colors":[],"abilities":[{"activated":{"cost":["sacrifice_this"],"do":{"effects":[{"add_mana":{"mana":["{W}","{U}","{B}","{R}","{G}"]}}]}}}],"token":true,"text":"Sacrifice this: add one mana of any colour."}
 {"id":"Goldmeadow Harrier 1/1 W Kithkin Soldier","name":"Goldmeadow Harrier","types":["creature"],"subtypes":["Kithkin","Soldier"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
@@ -238,6 +242,7 @@
 {"id":"Illusion 2/2 U","name":"Illusion","types":["creature"],"subtypes":["Illusion"],"colors":["U"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Illusion 3/3 C artifact creature","name":"Illusion","types":["artifact","creature"],"subtypes":["Illusion"],"colors":[],"power":3,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Illusion Villain 3/3 U","name":"Illusion Villain","types":["creature"],"subtypes":["Illusion","Villain"],"colors":["U"],"power":3,"toughness":3,"token":true,"text":"No abilities."}
+{"id":"Imp 2/2 R #1","name":"Imp","types":["creature"],"subtypes":["Imp"],"colors":["R"],"power":2,"toughness":2,"abilities":[{"triggered":{"when":{"dies":"this"},"do":{"effects":[{"damage":{"amount":2,"to":"each_opponent"}}]}}}],"token":true,"text":"When this dies: 2 damage to each opponent."}
 {"id":"Incubator","name":"Incubator","types":["artifact"],"subtypes":["Incubator"],"colors":[],"abilities":[{"activated":{"cost":[{"mana":"{2}"}],"do":{"effects":[{"transform":"this"}]}}}],"layout":"transform","faces":[{"name":"Phyrexian","types":["artifact","creature"],"subtypes":["Phyrexian"],"colors":[],"power":0,"toughness":0,"token":true}],"token":true,"text":"{2}: transform this. // Phyrexian: No abilities."}
 {"id":"Inkling 1/1 WB flying","name":"Inkling","types":["creature"],"subtypes":["Inkling"],"colors":["W","B"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Inkling 2/1 WB flying","name":"Inkling","types":["creature"],"subtypes":["Inkling"],"colors":["W","B"],"power":2,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
@@ -260,6 +265,7 @@
 {"id":"Kithkin 1/1 GW","name":"Kithkin","types":["creature"],"subtypes":["Kithkin"],"colors":["G","W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Kithkin Soldier 1/1 W","name":"Kithkin Soldier","types":["creature"],"subtypes":["Kithkin","Soldier"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Klingon Warrior 2/1 R haste","name":"Klingon Warrior","types":["creature"],"subtypes":["Klingon","Warrior"],"colors":["R"],"power":2,"toughness":1,"keywords":["haste"],"token":true,"text":"Haste."}
+{"id":"Knight 2/2 B flanking protection-{'color': 'W'} haste","name":"Knight","types":["creature"],"subtypes":["Knight"],"colors":["B"],"power":2,"toughness":2,"keywords":["flanking",{"protection":{"color":"W"}},"haste"],"token":true,"text":"Flanking, protection from white permanent, haste."}
 {"id":"Knight 2/2 W","name":"Knight","types":["creature"],"subtypes":["Knight"],"colors":["W"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Knight 2/2 W first_strike","name":"Knight","types":["creature"],"subtypes":["Knight"],"colors":["W"],"power":2,"toughness":2,"keywords":["first_strike"],"token":true,"text":"First strike."}
 {"id":"Knight 2/2 W vigilance","name":"Knight","types":["creature"],"subtypes":["Knight"],"colors":["W"],"power":2,"toughness":2,"keywords":["vigilance"],"token":true,"text":"Vigilance."}

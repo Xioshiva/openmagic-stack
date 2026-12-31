@@ -133,6 +133,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::OnBattlefield
         | Filter::CastAs(_)
         | Filter::CastFrom(_)
+        | Filter::MayBeCast(_)
         | Filter::Paid(_) => 0,
         Filter::FirstEachTurn(_) => about::CONTROL,
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),

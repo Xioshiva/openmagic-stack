@@ -185,7 +185,7 @@ def a_double(m, c, p):
 @rule(r"remove " + HOW_MANY + r" from (?P<a>~|it|them|that \w+|target .+|up to one (?:other )?target .+|another target .+|enchanted \w+|equipped creature|each .+|all .+)")
 def a_remove(m, c, p):
     t = m["a"]
-    if re.search(r"\bplayer\b(?!s? controls?)|\bopponent\b(?! controls)|suspended|among", t):
+    if re.search(r"\bplayer\b(?!s? controls?)|\bopponent\b(?! controls)|among", t):
         fail("counters", m[0])
     e = amount(m, c, m[0])
     s = objects(t, c)

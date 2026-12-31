@@ -333,6 +333,17 @@ impl Game {
         out
     }
 
+    /// Whether `p` could begin to cast this card from the hand now, whatever
+    /// it costs (rules 116.2f, 702.62c).
+    pub(crate) fn could_begin(&self, p: PlayerId, id: ObjectId) -> bool {
+        let free = Allowed {
+            free: true,
+            ..Allowed::default()
+        };
+        let ways = self.cast_ways_if(p, id, &[free]);
+        (ways.iter()).any(|w| self.right_time(p, id, w) && !self.cast_forbidden(p, id, self.as_cast(p, id, w)))
+    }
+
     /// The options for casting this card now. The first way is plain
     /// [`Choice::Cast`], the others say which one they are.
     pub(crate) fn cast_choices(&self, p: PlayerId, id: ObjectId, ways: &[CastWay], any_time: bool) -> Vec<Choice> {

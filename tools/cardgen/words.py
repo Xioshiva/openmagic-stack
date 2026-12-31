@@ -1,4 +1,5 @@
 """Vocabulary and noun phrases: "another creature you control" -> a filter."""
+import itertools
 import json
 import pathlib
 import re
@@ -102,7 +103,7 @@ MULTI = {"any_of": [{"all": [{"color": a}, {"color": b}]} for i, a in enumerate(
 
 KW = "|".join(sorted(KEYWORDS, key=len, reverse=True))
 # Also those that other cards look for only by name: "creatures with shadow".
-BY_NAME = {k: v["name"] for k, v in NAMED.items() if k != "landwalk"} | {k: k for k in ("cycling", "flashback", "morph", "equip", "ward")}
+BY_NAME = {k: v["name"] for k, v in NAMED.items() if k != "landwalk"} | {k: k for k in ("cycling", "morph", "equip", "ward", "foretell", "plot")}
 KW_OR_NAME = "|".join(sorted([*KEYWORDS, *BY_NAME], key=len, reverse=True))
 
 
@@ -186,6 +187,11 @@ def players_things(m, c):
     return {"controlled_by": phrases.player(m[1], c)}
 
 
+def exactly(n):
+    """So many colours and not more."""
+    return any_of([{"all": [{"color": a} if a in on else {"not": {"color": a}} for a in "WUBRG"]} for on in itertools.combinations("WUBRG", n)])
+
+
 def one_or_two(m, table):
     return any_of([table[w] for w in m.groups() if w])
 
@@ -256,6 +262,8 @@ SUFFIXES = [
     (r"without (%s)" % KW_OR_NAME, lambda m, c: {"not": with_keyword(m[1])}),
     (r"(?:that's|that are) (white|blue|black|red|green)(?: or (white|blue|black|red|green))?",
      lambda m, c: any_of([{"color": COLORS[w]} for w in m.groups() if w])),
+    (r"(?:that's|that are) exactly (one|two|three|four) colors?", lambda m, c: exactly(NUM[m[1]])),
+    (r"(?:that's|that are) an? ([a-z]+(?:, [a-z]+)*,? (?:or|and/or) [a-z]+)", lambda m, c: any_of([known_type(w) for w in re.split(r",? (?:or|and/or) |, ", m[1])])),
     (r"(?:that's|that are) colorless", lambda m, c: "colorless"),
     (r"(?:that's|that are) (?:one or more colors|colored)", lambda m, c: {"not": "colorless"}),
     (r"(?:that's|that are) tapped", lambda m, c: "tapped"),
@@ -334,7 +342,7 @@ def commander_of(rest):
 
 
 # "Artifacts and enchantments" is a group of both kinds. "Artifact and creature" could be anything else.
-AND = re.compile(r"s and (?!other)[a-z-]+s$|[a-z] and [a-z]+ (?:cards|spells)\b")
+AND = re.compile(r"s and (?!other)[a-z-]+s$|[a-z] and [a-z]+ (?:cards?|spells?)\b")
 
 
 def noun_phrase(text, zone="battlefield", c=None):
@@ -378,6 +386,7 @@ def noun_phrase(text, zone="battlefield", c=None):
     # The nouns.
     nouns = []
     kind = None
+    described = False
     while True:
         m = re.compile(r"[a-z'-]+").match(low, i)
         if not m:
@@ -426,6 +435,7 @@ def noun_phrase(text, zone="battlefield", c=None):
                 if f is None or f == "token":
                     break
                 nouns[-1].append(f)
+                described = True
                 i = n.end()
             continue
         if i < len(low) and low[i] == " ":
@@ -435,6 +445,11 @@ def noun_phrase(text, zone="battlefield", c=None):
     if not nouns or not all(nouns):
         raise Unsupported("noun: " + text)
     # "Goblin creature" needs both words; with several nouns the lead words cover all of them.
+    if described or len(nouns) > 1 and any(n[-1] == nouns[0][-1] for n in nouns[1:]):
+        # "White creature or blue enchantment", "enchanted creature or enchantment
+        # creature": the first words are about the first noun only.
+        nouns[0] += [f for f in pre if f != "other"]
+        pre = [f for f in pre if f == "other"]
     main = any_of([all_of(n) for n in nouns])
     out = [main] + pre
     rest = low[i:].strip()
@@ -451,7 +466,7 @@ def noun_phrase(text, zone="battlefield", c=None):
             if m:
                 got = f(m, c)
                 if len(nouns) > 1 and m[0].startswith(("with", "that ", "that's", "other")) and "control" not in m[0] \
-                        and not re.search("mana value|counter|this turn|same|shares?|n't share", m[0]):
+                        and not re.search("mana value|counter|exactly|this turn|same|shares?|n't share", m[0]):
                     # "artifact or creature with flying": only creatures have flying.
                     if "keyword" not in str(got):
                         raise Unsupported("noun: " + text)

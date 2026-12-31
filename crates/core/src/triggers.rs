@@ -583,7 +583,10 @@ impl Game {
                     first.push((key, self.waiting.len() + found.len()));
                 }
                 // Once for each chapter that was reached.
-                let times = if t.when.chapters().is_empty() { 1 } else { about.amount };
+                let times = match t.each_counter && !t.once_per_turn || !t.when.chapters().is_empty() {
+                    true => about.amount,
+                    false => 1,
+                };
                 let waiting = Waiting {
                     controller: you,
                     ability: a.clone(),

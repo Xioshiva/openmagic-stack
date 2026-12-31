@@ -145,6 +145,10 @@ impl Characteristics {
     pub fn has(&self, k: &Keyword) -> bool {
         self.keywords.contains(k)
     }
+    /// Whether it has the keyword with this name, whatever its number or cost.
+    pub fn has_named(&self, name: &str) -> bool {
+        self.keywords.iter().any(|k| k.name() == name)
+    }
     pub fn restricted(&self, r: Restriction) -> bool {
         self.restrictions.contains(&r)
     }
@@ -417,7 +421,7 @@ impl<'a> Look<'a> {
             Filter::HasKeyword(name) => {
                 // Landcycling and the like are cycling, too (rule 702.29f).
                 let cycling = |a: &Arc<Ability>| matches!(&**a, Ability::Activated(a) if a.cycling);
-                c.keywords.iter().any(|k| k.name() == name) || name == "cycling" && c.abilities.iter().any(cycling)
+                c.has_named(name) || name == "cycling" && c.abilities.iter().any(cycling)
             }
             Filter::Token => o.token,
             Filter::Tapped => o.tapped,
@@ -488,6 +492,7 @@ impl<'a> Look<'a> {
                 };
                 from.is_some_and(|z| zones.contains(&z))
             }
+            Filter::MayBeCast(by) => self.g.permissions.iter().any(|x| x.object == id && x.by == *by),
             Filter::FirstEachTurn(f) => self.first_each_turn(id, f),
             Filter::CastAs(way) => self.cast_info(o).way == *way,
             Filter::Paid(name) => self.cast_info(o).times_paid(name) > 0,

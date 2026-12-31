@@ -40,21 +40,6 @@
     }
   },
   {
-    "name": "enlist",
-    "text": "As this attacks, you may tap a creature of yours that does not attack and could. If you do, this gets its power until end of turn.",
-    "is": {
-      "abilities": [
-        {"as_attacks": [{"pay": {
-          "cost": [{"tap_others": {"what": {"all": [{"type": "creature"}, {"not": "attacking"}, {"not": "summoning_sick"}]}}}],
-          "then": [
-            {"when_you_do": {"effects": [{"modify": {"what": "this", "gives": [{"add_pt": [{"power_of": "paid"}, 0]}]}}]}},
-            {"does": {"word": "enlists"}}
-          ]
-        }}]}
-      ]
-    }
-  },
-  {
     "name": "any_number_in_deck",
     "text": "A deck can have any number of these."
   },
@@ -84,6 +69,14 @@
       "ways": [
         {"name": "beam me up", "cost": ["$cost", {"return": {"what": {"type": "creature"}}}], "from": "graveyard", "if": {"matches": ["this", {"any_of": [{"type": "instant"}, {"type": "sorcery"}]}]}, "exile_after": true}
       ]
+    }
+  },
+  {
+    "name": "bestow",
+    "takes": ["cost"],
+    "text": "You may cast this for its bestow cost. Then it is an Aura that enchants a creature, and not a creature itself, until it is no longer attached.",
+    "is": {
+      "ways": [{"name": "bestow", "cost": "$cost", "side": 1}]
     }
   },
   {
@@ -313,6 +306,21 @@
     }
   },
   {
+    "name": "enlist",
+    "text": "As this attacks, you may tap a creature of yours that does not attack and could. If you do, this gets its power until end of turn.",
+    "is": {
+      "abilities": [
+        {"as_attacks": [{"pay": {
+          "cost": [{"tap_others": {"what": {"all": [{"type": "creature"}, {"not": "attacking"}, {"not": "summoning_sick"}]}}}],
+          "then": [
+            {"when_you_do": {"effects": [{"modify": {"what": "this", "gives": [{"add_pt": [{"power_of": "paid"}, 0]}]}}]}},
+            {"does": {"word": "enlists"}}
+          ]
+        }}]}
+      ]
+    }
+  },
+  {
     "name": "entwine",
     "takes": ["cost"],
     "text": "You may pay this on top of the other costs to choose all modes instead of one.",
@@ -416,6 +424,15 @@
     }
   },
   {
+    "name": "flanking",
+    "text": "Whenever a creature without flanking blocks this, that creature gets -1/-1 until end of turn.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"blocked_by": {"who": "this", "by": {"not": {"has_keyword": "flanking"}}}}, "do": {"effects": [{"modify": {"what": "that", "gives": [{"add_pt": [-1, -1]}]}}]}}}
+      ]
+    }
+  },
+  {
     "name": "flashback",
     "takes": ["cost"],
     "text": "You may cast this card from your graveyard for its flashback cost. Then exile it.",
@@ -424,11 +441,16 @@
     }
   },
   {
-    "name": "flanking",
-    "text": "Whenever a creature without flanking blocks this, that creature gets -1/-1 until end of turn.",
+    "name": "foretell",
+    "takes": ["cost"],
+    "text": "During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.",
     "is": {
-      "abilities": [
-        {"triggered": {"when": {"blocked_by": {"who": "this", "by": {"not": {"has_keyword": "flanking"}}}}, "do": {"effects": [{"modify": {"what": "that", "gives": [{"add_pt": [-1, -1]}]}}]}}}
+      "special": [
+        {"action": "foretell", "when": "your_turn", "cost": "{2}", "then": [
+          {"exile_face_down": {"what": "this", "seen_by": "you"}},
+          {"may_play": {"what": "last", "cost": "$cost", "by": "foretell", "later": true, "until": "forever", "only_cast": true}},
+          {"does": {"who": "you", "what": "last", "word": "foretells"}}
+        ]}
       ]
     }
   },
@@ -576,6 +598,20 @@
     }
   },
   {
+    "name": "madness",
+    "takes": ["cost"],
+    "text": "If you discard this card, it is exiled, and you may cast it for its madness cost. Otherwise it is put into your graveyard.",
+    "is": {
+      "abilities": [
+        {"instead_of_graveyard": {"what": "this", "discarded": true}},
+        {"triggered": {"when": {"discards_one": {"what": "this"}}, "from": "exile", "do": {"effects": [
+          {"cast": {"what": "this", "cost": "$cost", "by": "madness"}},
+          {"put_into_graveyard": "this"}
+        ]}}}
+      ]
+    }
+  },
+  {
     "name": "mayhem",
     "takes": ["cost"],
     "text": "You may cast this card from your graveyard for this cost if you discarded it this turn.",
@@ -695,6 +731,19 @@
     }
   },
   {
+    "name": "plot",
+    "takes": ["cost"],
+    "text": "You may pay this cost and exile this card from your hand, whenever you could cast a sorcery. Cast it for free on a later turn, as a sorcery.",
+    "is": {
+      "special": [
+        {"action": "plot", "when": "sorcery", "cost": "$cost", "then": [
+          {"exile": "this"},
+          {"action": {"plot": "last"}}
+        ]}
+      ]
+    }
+  },
+  {
     "name": "poisonous",
     "takes": ["number"],
     "text": "Whenever this deals combat damage to a player, that player gets so many poison counters.",
@@ -731,6 +780,18 @@
       "abilities": [
         {"enters_with": {"counters": [["+1/+1", "x"]]}},
         {"triggered": {"when": {"enters": "this"}, "if": {"at_least": ["x", 5]}, "do": {"effects": [{"draw": {}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "rebound",
+    "text": "If you cast this from your hand, it is exiled as it resolves, and at your next upkeep you may cast it from there for free.",
+    "is": {
+      "abilities": [
+        {"as_resolves": [{"if": {"is": {"cast_from": "hand"}, "then": [
+          {"exile": "this"},
+          {"later": {"when": {"step_begins": {"step": "upkeep"}}, "do": [{"cast": {"what": "last"}}]}}
+        ]}}]}
       ]
     }
   },
@@ -857,6 +918,10 @@
     }
   },
   {
+    "name": "split_second",
+    "text": "As long as this is on the stack, nobody can cast spells or activate abilities, except for mana."
+  },
+  {
     "name": "squad",
     "takes": ["cost"],
     "text": "You may pay this any number of times on top of the other costs. For each time, a token copy comes along when the creature enters.",
@@ -910,6 +975,30 @@
   {
     "name": "survivors",
     "text": "Two cards with this can be the commanders of one deck."
+  },
+  {
+    "name": "suspend",
+    "takes": ["number", "cost"],
+    "text": "Instead of casting this from your hand, pay this cost and exile it with this many time counters. At each of your upkeeps, one is removed. When the last one is, you may cast it for free. Creatures have haste then.",
+    "is": {
+      "special": [
+        {"action": "suspend", "cost": "$cost", "then": [
+          {"exile": "this"},
+          {"put_counters": {"on": "last", "kind": "time", "count": "$number"}}
+        ]}
+      ],
+      "abilities": [
+        {"triggered": {"when": {"step_begins": {"step": "upkeep"}}, "from": "exile", "if": {"at_least": [{"counters_on": {"on": "this", "kind": "time"}}, 1]}, "do": {"effects": [
+          {"remove_counters": {"from": "this", "kind": "time"}}
+        ]}}},
+        {"triggered": {"when": {"loses_counters": {"what": "this", "kind": "time", "last": true}}, "from": "exile", "do": {"effects": [
+          {"cast": {"what": "this", "by": "suspend"}},
+          {"if": {"is": {"matches": ["last", {"type": "creature"}]}, "then": [
+            {"modify": {"what": "last", "gives": [{"add_keyword": "haste"}], "until": {"while_it": {"controller": "you"}}}}
+          ]}}
+        ]}}}
+      ]
+    }
   },
   {
     "name": "training",

@@ -3,7 +3,7 @@
 
 use crate::card::*;
 use crate::chars::*;
-use crate::costs::uses_x;
+use crate::costs::{least_x, uses_x};
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::entering::{Arrival, Entering, Then};
@@ -324,6 +324,14 @@ impl Game {
 
     /// Abilities of `id` that `p` can activate now, apart from simple mana
     /// abilities, which [`Game::mana_choices`] lists.
+    /// Whether a spell keeps everybody from casting spells and activating
+    /// abilities (rule 702.61a).
+    pub(crate) fn split_second(&self) -> bool {
+        let look = self.look();
+        let has = |id| look.chars(id).is_some_and(|c| c.has_named("split_second"));
+        self.stack.iter().any(|i| i.is_spell() && has(i.id))
+    }
+
     pub(crate) fn activatable(&self, p: PlayerId, id: ObjectId) -> Vec<usize> {
         let o = &self.objects[&id];
         let look = self.look();
@@ -335,6 +343,9 @@ impl Game {
                 continue;
             }
             if !self.may_activate(a, id, p) || self.use_forbidden(p, id, a.is_mana_ability()) {
+                continue;
+            }
+            if self.split_second() && !a.is_mana_ability() {
                 continue;
             }
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
@@ -350,7 +361,13 @@ impl Game {
             let what = Purpose::Ability;
             let payable = || {
                 let aims = || look.open_aims(&a.body, ctx);
-                let mana = self.adjusted_cost(look, ctx, a.mana_cost().with_x(0), Priced::Ability(a), &aims);
+                let mana = self.adjusted_cost(
+                    look,
+                    ctx,
+                    a.mana_cost().with_x(least_x(&a.cost)),
+                    Priced::Ability(a),
+                    &aims,
+                );
                 self.payable(&Bill { look, ctx, what }, &mana, &a.cost, &[])
             };
             if look.body_possible(&a.body, ctx) && payable() {
@@ -450,6 +467,7 @@ impl Game {
 
     /// Whether everything announced so far can be paid for.
     fn can_go_on(&self, c: &Casting, x: u32) -> bool {
+        let x = x.max(least_x(&c.costs));
         let mut ctx = c.ctx.clone();
         (ctx.x, ctx.cast.x) = (x, x);
         self.payable(&self.bill(c, &ctx), &self.final_mana(c, x), &c.costs, &c.chosen)
@@ -598,7 +616,7 @@ impl Game {
                     if c.mana.x > 0 || uses_x(&c.costs) {
                         let Some(Choice::Number(x)) = answer.take() else {
                             let mut options = vec![];
-                            for x in 0..1000 {
+                            for x in least_x(&c.costs)..1000 {
                                 if !self.can_go_on(&c, x) {
                                     break;
                                 }
@@ -1062,6 +1080,8 @@ impl Game {
             CastKind::Spell => {
                 let o = self.objects.get_mut(&c.ctx.source).unwrap();
                 o.cast = c.ctx.cast.clone();
+                // "If this spell was kicked, it has split second."
+                self.dirty |= self.reaches || self.spells_change;
                 if let (Some(Zone::Command), Some(i)) = (c.ctx.cast.from, o.commander) {
                     self.commanders[i as usize].casts += 1;
                     self.dirty = true;
@@ -1184,7 +1204,13 @@ impl Game {
                 }
             }
         }
-        stopped |= had > 0 && item.targets().count() == 0;
+        let homeless = had > 0 && item.targets().count() == 0;
+        if homeless && !stopped && item.is_spell() && self.stop_bestowing(id) {
+            // It goes on as a creature spell (rules 608.3b, 702.103e).
+            item.parts.clear();
+        } else {
+            stopped |= homeless;
+        }
         if stopped {
             self.off_stack(id);
             self.events.push(Event::DidNotResolve { item: id });
@@ -1208,6 +1234,15 @@ impl Game {
         if item.is_spell() {
             // The card stays on the stack until everything is done (rule 608.2n).
             self.agenda.push(Task::FinishSpell(id));
+            let chars = self.look().shared_chars(id);
+            for a in chars.iter().flat_map(|c| &c.abilities) {
+                if let Ability::AsResolves(effects) = &**a {
+                    self.agenda.push(Task::Effects {
+                        ctx: item.ctx.clone(),
+                        queue: effects.clone().into(),
+                    });
+                }
+            }
         } else {
             self.off_stack(id);
         }

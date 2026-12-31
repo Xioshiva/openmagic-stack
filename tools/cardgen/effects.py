@@ -1194,6 +1194,12 @@ def after_choice(t, c, p, before):
     yours = "who" not in e if name in ("pay", "may") else True
     if (m[2].lower() == "you") != yours:
         fail("if you do", t)
+    if name == "modify" and "as_resolves" in str(e["gives"][0].get("add_ability")) and m[1].lower() == "if" and not no:
+        # What the spell does as it resolves goes on.
+        c.it, c.moved, c.last = "last", None, "moved"
+        do = e["gives"][0]["add_ability"]["as_resolves"]
+        do += sentence(m[4], c, p, do)
+        return []
     if name == "may" and c.offer and "who" not in e and not e.get("otherwise") and len(e["do"]) == 1 and "remove_counters" in e["do"][0]:
         # All of them have to be there.
         if e["do"][0]["remove_counters"]["from"] != "this":

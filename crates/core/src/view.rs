@@ -475,6 +475,7 @@ impl Game {
                     SpecialAction::TurnFaceUp => format!("Turn {name} face up ({cost})"),
                     SpecialAction::Foretell => format!("Foretell {name} ({cost})"),
                     SpecialAction::Plot => format!("Plot {name} ({cost})"),
+                    SpecialAction::Suspend => format!("Suspend {name} ({cost})"),
                 }
             }
             Choice::TapForMana {
@@ -659,7 +660,7 @@ impl Game {
 
 impl std::fmt::Display for Costs {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let real = self.0.iter().filter(|c| !matches!(c, Cost::Named(_)));
+        let real = self.0.iter().filter(|c| !matches!(c, Cost::Named(_) | Cost::NonzeroX));
         let parts: Vec<String> = real.map(|c| c.to_string()).collect();
         write!(f, "{}", parts.join(", "))
     }
@@ -709,6 +710,7 @@ impl std::fmt::Display for Cost {
             Cost::AddCounters { kind, count, .. } => write!(f, "put {} {kind} on a permanent", n(count)),
             Cost::ExertThis => write!(f, "exert it"),
             Cost::Named(word) => write!(f, "{word}"),
+            Cost::NonzeroX => write!(f, "X is not 0"),
             Cost::ItsMana { less, as_generic } => {
                 let what = if *as_generic { "mana value" } else { "mana cost" };
                 write!(f, "its {what}")?;

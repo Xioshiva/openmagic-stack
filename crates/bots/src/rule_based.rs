@@ -176,6 +176,7 @@ impl RuleBot {
                     // It can be cast later for less, so this is only for mana that is left.
                     SpecialAction::Foretell => (0.8, When::AfterCombat),
                     SpecialAction::Plot => (0.5 * e.card(def), When::AfterCombat),
+                    SpecialAction::Suspend => (0.6 * e.card(def), When::AfterCombat),
                 };
                 let value = value + e.extra_costs(&cost.0);
                 Some(Candidate {

@@ -314,11 +314,17 @@ def c_optional(m, c):
     return none({"paid": "bargain"}) if m[1] else {"paid": "bargain"}
 
 
-@rule(r"(?:its|~'s|this spell's) (prowl|surge|spectacle|evoke|dash|blitz|escape|overload|awaken|squad|additional) cost was(n't)? paid")
+@rule(r"(?:its|~'s|this spell's) (prowl|surge|spectacle|evoke|dash|blitz|escape|overload|awaken|madness|squad|additional) cost was(n't)? paid")
 def c_cost_paid(m, c):
     itself(c, m[0])
     r = {"paid": m[1]} if m[1] in ("squad", "additional") else {"cast_as": m[1]}
     return none(r) if m[2] else r
+
+
+@rule(r"(?:it|~|this spell) was foretold")
+def c_foretold(m, c):
+    itself(c, m[0])
+    return {"cast_as": "foretell"}
 
 
 @rule(r"(?:it|~) escaped")

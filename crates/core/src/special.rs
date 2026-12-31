@@ -2,11 +2,12 @@
 
 use crate::card::*;
 use crate::cast::Casting;
+use crate::costs::least_x;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::elsewhere::own_cost;
 use crate::game::*;
-use crate::mana::{AnyMana, ManaCost};
+use crate::keywords::Moment;
 use crate::pay::Paying;
 use crate::payment::{Bill, Purpose};
 use crate::types::*;
@@ -22,6 +23,9 @@ pub enum SpecialAction {
     Foretell,
     /// Exile a card from the hand, to cast it for free on a later turn (rule 702.170).
     Plot,
+    /// Exile a card from the hand with time counters, to cast it for free when
+    /// they are gone (rule 702.62).
+    Suspend,
 }
 
 /// A special action that a player could take.
@@ -45,23 +49,6 @@ impl Special {
     }
 }
 
-/// Lets the player cast what was just exiled, but only on a later turn.
-fn cast_later(by: &str, cost: Option<Costs>, at_sorcery_speed: bool) -> Effect {
-    Effect::MayPlay {
-        what: Sel::Last,
-        who: Sel::You,
-        until: Duration::Forever,
-        free: cost.is_none(),
-        cost,
-        by: by.into(),
-        later: true,
-        at_sorcery_speed,
-        only_cast: true,
-        any_mana: AnyMana::No,
-        exile_after: false,
-    }
-}
-
 impl Game {
     fn all_special_actions(&self, p: PlayerId) -> Vec<Special> {
         let mut out = vec![];
@@ -78,28 +65,21 @@ impl Game {
         for &id in &self.player(p).hand {
             let mana = self.db.card(self.objects[&id].card).cost.as_ref();
             for k in self.look().chars(id).iter().flat_map(|c| &c.keywords) {
-                match k {
-                    Keyword::Foretell(cost) if self.active == p => out.push(Special {
-                        object: id,
-                        action: SpecialAction::Foretell,
-                        cost: ManaCost::generic(2).into(),
-                        then: vec![
-                            Effect::ExileFaceDown {
-                                what: Sel::This,
-                                seen_by: Sel::You,
-                            },
-                            cast_later("foretell", Some(cost.clone()), false),
-                        ],
-                    }),
-                    Keyword::Plot(cost) if self.sorcery_timing(p) => {
-                        out.extend(own_cost(&cost.0, mana).map(|cost| Special {
+                let Keyword::Named(k) = k else { continue };
+                for s in &k.parts().special {
+                    let now = match s.when {
+                        Moment::CouldBeCast => self.could_begin(p, id),
+                        Moment::YourTurn => self.active == p,
+                        Moment::Sorcery => self.sorcery_timing(p),
+                    };
+                    if let Some(cost) = own_cost(&s.cost.0, mana).filter(|_| now) {
+                        out.push(Special {
                             object: id,
-                            action: SpecialAction::Plot,
+                            action: s.action,
                             cost: Costs(cost),
-                            then: vec![Effect::Exile(Sel::This), cast_later("plot", None, true)],
-                        }))
+                            then: s.then.clone(),
+                        })
                     }
-                    _ => {}
                 }
             }
         }
@@ -114,7 +94,7 @@ impl Game {
                 ctx: &s.ctx(p),
                 what: Purpose::Other,
             };
-            self.payable(&bill, &s.cost.mana().with_x(0), &s.cost.0, &[])
+            self.payable(&bill, &s.cost.mana().with_x(least_x(&s.cost.0)), &s.cost.0, &[])
         };
         all.filter(payable).map(|s| s.choice()).collect()
     }

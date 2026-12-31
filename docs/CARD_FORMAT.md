@@ -66,7 +66,9 @@ cast. They are written down in [`crates/core/src/keywords.json`](../crates/core/
 ```
 
 `takes` names what stands behind the keyword on a card: `number`, `cost` and `filter`. In `is` they are `"$number"`,
-`"$cost"` and `"$filter"`. `is` has `abilities`, `optional_costs` and `ways`, and each instance of a keyword works on its own.
+`"$cost"` and `"$filter"`. `is` has `abilities`, `optional_costs`, `ways` and `special`, and each instance of a keyword works on its own.
+`special` is what can be done with the card in the hand instead of casting it, as with suspend: `{"action": "suspend",
+"cost": "$cost", "then": [EFFECTS]}`. `"when"` is `"could_be_cast"` if it is left out, `"your_turn"` or `"sorcery"`.
 Others can ask for a keyword by its name, whatever stands behind it: `{"has_keyword": "bushido"}`.
 
 ## Bodies
@@ -103,6 +105,8 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `{"mill": 2}`, `{"exile_top": 1}`, `{"pay_life": 2}` | |
 | `{"remove_counters": {"kind": "charge", "count": 1, "from": FILTER}}`, `add_counters` | On this permanent, or removed from any that match `from`. Without `kind` the player picks the counters. Afterwards `"counters_removed"` is how many there were |
 | `{"loyalty": -2}`, `"loyalty_minus_x"` | |
+| `"nonzero_x"` | "X can't be 0", next to the parts with X |
+| `{"its_mana": {}}` | The mana cost of the card itself, for keywords that are given to cards. `{"less": "{2}"}` takes some away, `{"as_generic": true}` is generic mana as much as its mana value |
 | `{"one_of": [COST, COST]}` | The player chooses |
 
 Numbers in costs are values, so `"x"` works everywhere. Effects can use what was given up with the
@@ -210,6 +214,9 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
 - `{"exile_instead_of_dying": FILTER}`: matching permanents that would die are exiled
 - `{"instead_of_graveyard": {"what": FILTER, "to": "exile"}}`: from anywhere, also spells and cards that are
   discarded or milled. `"to": "library"` shuffles them in. With `"what": "this"` it works wherever the card is
+  With `"discarded": true` only as it is discarded, as for madness
+- `{"as_resolves": [EFFECTS]}`: what a spell does right after its own effects, which may put it somewhere else than into
+  the graveyard. An effect can give it to a spell: "exile it instead of putting it into a graveyard as it resolves"
 - `{"untaps_each_turn": FILTER}`: they also untap during each other player's untap step
 - `{"change_cost": {"spells": FILTER, "by": VALUE, "who": "you", "if": CONDITION}}`: see [What costs more or less](#what-costs-more-or-less)
 - `{"play_from": {"zone": "library", "what": FILTER}}`: you may play cards from there. Of a library that
@@ -390,6 +397,7 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"no_max_hand_size"`, `{"max_hand_size": VALUE}`, `{"change_hand_size": VALUE}` | |
 | `{"extra_lands": 1}`, `"any_number_of_lands"`, `"cant_play_lands"` | On each of their turns |
 | `{"cant_cast": {"what": FILTER, "from": ["graveyard"], "limit": 1}}` | Every part can be left out. With `limit`, not more than that many each turn |
+| `{"spells_gain": {"what": FILTER, "gives": [MODIFICATION], "next": true}}` | Spells like that have it as they are cast. With `next` only the next one |
 | `{"cast_as_sorcery": FILTER}` | Only when they could cast a sorcery |
 | `{"cant_activate": {"what": FILTER, "mana": false, "cards": false}}` | Abilities of these permanents; mana abilities only with `"mana": true`, and cards that are not on the battlefield (as for "sources with the chosen name") only with `"cards": true` |
 | `{"spells_cant_be_countered": FILTER}` | |
@@ -411,6 +419,10 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 
 - `{"emblem": {"who": "you", "abilities": [ABILITY], "text": "..."}}`: the abilities work from the command zone as they
   would on the battlefield. `text` is what players read
+- `{"static": {"in": ["graveyard"], "affects": FILTER, "gives": [{"add_keyword": {"flashback": [{"its_mana": {}}]}}]}}`
+  gives something to cards outside the battlefield. With `"stack"` it is for spells, also as they are cast. The filter
+  `{"cast_from": ["exile"]}` asks where a spell comes from, and `{"first_each_turn": FILTER}` whether it is the first like
+  that in this turn. `modify` can do the same with cards and spells for a while
 - `{"in": {"zone": "graveyard", "ability": ABILITY}}`: the ability works while the card is there, and only there. Triggers
   and activated abilities have a field `from` instead
 
@@ -505,9 +517,10 @@ More fields of a triggered ability:
 | `if` | "If" right after the event: checked as it triggers and again as it resolves |
 | `while` | Checked only as it triggers: "whenever this attacks while you control a Dragon" |
 | `one_or_more` | Once for everything that happens at the same time. `"that_much"` is how many there were, or the damage |
+| `each_counter` | Once for each counter that is put on something or taken away, and not once for all of them |
 | `nth` | Only for the n-th such event of the turn, by the same player or about the same object: "your second spell each turn" |
 | `once_per_turn` | "This ability triggers only once each turn" |
-| `from` | Where the card is: `"graveyard"`, or `"stack"` for "when you cast this spell" |
+| `from` | Where the card is: `"graveyard"`, `"exile"`, or `"stack"` for "when you cast this spell" |
 | `amount` | A value that is counted as it triggers and is `"that_much"` as it resolves, as storm needs it |
 
 Marks and names tell abilities about each other. `{"becomes": {"what": FILTER, "word": "monstrous"}}` triggers when
@@ -531,7 +544,7 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
 
 - **Filters** test one object: `"any"`, `"this"`, `"other"`, `"host"`, `{"type": "creature"}`,
   `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
-  `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
+  `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `{"may_be_cast": "foretell"}` (a foretold card), `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
   `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ..., and with `"another": true` it is one of them itself),
   `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
   combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.

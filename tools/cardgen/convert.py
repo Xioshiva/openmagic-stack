@@ -19,9 +19,11 @@ import costs
 import counters  # noqa: F401
 import effects as fx
 import fighting  # noqa: F401
+import given
 import instead  # noqa: F401
 import itself
 import keywords
+import later
 import mana  # noqa: F401
 import digging  # noqa: F401 (after picking)
 import doing  # noqa: F401
@@ -67,7 +69,7 @@ def clean(card):
         elif n == card["name"]:
             t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])(?= (?:enters|deals|dies|gets|attacks))", "~", t)
     t = re.sub(r"\bthis (?:%s)\b" % NAMED, "~", t, flags=re.I)
-    t = t.replace("\u2212", "-").replace("\u2019", "'")
+    t = given.with_costs(t.replace("\u2212", "-").replace("\u2019", "'"))
     if "Legendary" in card["type_line"] and not re.search(r"\bhe or she\b", t):
         t = nameless(t)
     # What it costs is a sentence of its own.
@@ -310,7 +312,8 @@ class Converter:
         a = {}
         c = self.ctx(it="this", spell=False)
         text, changes = prices.of_ability(text, c)
-        limits = Limits(text)
+        text, nonzero = re.subn(r"(^|(?<=\.)) ?X can't be 0\.", "", text)
+        limits = Limits(text.strip())
         a["cost"] = costs.parse(cost, c)
         c.has_x = False
         frm = None
@@ -326,6 +329,10 @@ class Converter:
         if changes:
             a["costs"] = changes
         costs.given(a["cost"], c)
+        if nonzero:
+            a["cost"].append("nonzero_x")
+        if "if" in a and later.suspended(a["if"]):
+            a["from"] = "exile"
         a["do"] = self.do(limits.text, c)
         if c.has_x and not costs.has_x(a["cost"]):
             raise Unsupported("X without a cost: " + text)
@@ -401,12 +408,14 @@ class Converter:
                     err = err or e
             else:
                 raise err or Unsupported("trigger: " + whole)
+        if "if" in a and later.suspended(a["if"]):
+            a["from"], c.it = "exile", "this"
         a["do"] = self.do(text, c)
         known = (self.x_cost and a["when"] in ({"enters": "this"}, {"casts_spell": {"what": "this"}})
                  or self.x_cycling and a["when"] == {"cycles": {"what": "this"}})
         if c.has_x and not known:
             raise Unsupported("X in a trigger: " + whole)
-        order = ("when", "while", "one_or_more", "nth", "once_per_turn", "from", "if", "do")
+        order = ("when", "while", "one_or_more", "each_counter", "nth", "once_per_turn", "from", "if", "do")
         return {"triggered": {k: a[k] for k in order if k in a}}
 
     # ---- Static abilities ----
@@ -548,7 +557,7 @@ class Converter:
         self.x_cycling = bool(re.search(r"Cycling \S*\{X\}", card["oracle_text"]))
         self.layout, self.side = layout, side
         # What keywords leave for later, when the rest is known.
-        self.other_texts, self.awaken, self.rebound, self.backup = [], None, False, None
+        self.other_texts, self.awaken, self.backup = [], None, None
         left, _, right = card["type_line"].partition(" \u2014 ")
         types, supers = [], []
         for w in left.lower().split():
@@ -698,9 +707,6 @@ class Converter:
             b["effects"] += [keywords.counters(land, n), {"modify": {"what": land, "until": "forever", "gives": [
                 {"add_type": "creature"}, {"add_subtype": "Elemental"}, {"add_keyword": "haste"}, {"set_pt": [0, 0]}]}}]
             keywords.way(d, "awaken", cost, spell=b)
-        if self.rebound:
-            again = {"later": {"when": {"step_begins": {"step": "upkeep"}}, "do": [{"cast": {"what": "last"}}]}}
-            spell_effects()["effects"].append({"if": {"is": {"cast_from": "hand"}, "then": [{"exile": "this"}, again]}})
         if self.backup:
             effects, a, k = self.backup
             gives = [{"add_keyword": x} for x in d["keywords"][k:]] + [{"add_ability": x} for x in d["abilities"][a:]]

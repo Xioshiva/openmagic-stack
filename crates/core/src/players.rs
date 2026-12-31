@@ -204,15 +204,16 @@ impl Game {
     /// Whether something forbids casting this, which `look` shows as the spell
     /// that it would be.
     pub(crate) fn cast_forbidden(&self, p: PlayerId, id: ObjectId, look: Look) -> bool {
-        self.any_rule(p, |r| match &r.rule {
-            PlayerRule::CantCast { what, from, limit } => {
-                (from.is_empty() || from.contains(&self.objects[&id].zone))
-                    && look.matches(id, what, r.pov())
-                    && limit.is_none_or(|n| self.spells_cast(p, what, r.pov()) >= n as usize)
-            }
-            PlayerRule::CastAsSorcery(what) => !self.sorcery_timing(p) && look.matches(id, what, r.pov()),
-            _ => false,
-        })
+        self.split_second()
+            || self.any_rule(p, |r| match &r.rule {
+                PlayerRule::CantCast { what, from, limit } => {
+                    (from.is_empty() || from.contains(&self.objects[&id].zone))
+                        && look.matches(id, what, r.pov())
+                        && limit.is_none_or(|n| self.spells_cast(p, what, r.pov()) >= n as usize)
+                }
+                PlayerRule::CastAsSorcery(what) => !self.sorcery_timing(p) && look.matches(id, what, r.pov()),
+                _ => false,
+            })
     }
 
     /// Spells like this that the player cast this turn.

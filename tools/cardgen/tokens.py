@@ -113,7 +113,15 @@ def granted(t, c, parse_ability):
     """ 'flying, vigilance, and "{T}: Draw a card."' -> keywords, abilities """
     abilities = []
 
+    elsewhere = c is not None and c.elsewhere
+
     def quoted(m):
+        if elsewhere:
+            from given import permission
+            may = permission(m[1])
+            if may:
+                abilities.append(may)
+                return "@"
         kws, abil, extra = parse_ability(m[1])
         if extra:
             fail("granted ability", t)
@@ -123,11 +131,13 @@ def granted(t, c, parse_ability):
     kwq = []
     t = re.sub(r'"([^"]+)"', quoted, t.strip().rstrip("."))
     kws = []
+    if elsewhere and re.match(r"[a-z-]+\u2014", t, re.I):
+        return [keyword(t.lower(), True)], []  # Its cost has commas.
     for k in split_list(t.lower()):
         if k == "@":
             continue
         try:
-            kws.append(keyword(k))
+            kws.append(keyword(k, elsewhere))
         except Unsupported:
             # "Persist" stands for an ability.
             if not short_for_abilities(k):
@@ -141,7 +151,7 @@ def granted(t, c, parse_ability):
 
 
 # They change the rest of a card, which something that is given an ability does not have.
-WHOLE_CARD = re.compile(r"backup|rebound|awaken|overload|cleave|kicker|multikicker|flashback")
+WHOLE_CARD = re.compile(r"backup|awaken|overload|cleave|kicker|multikicker")
 
 
 def short_for_abilities(k):
@@ -149,13 +159,14 @@ def short_for_abilities(k):
     return not WHOLE_CARD.match(k) and any(rx.fullmatch(k) for rx, _ in EXPANDED)
 
 
-def keyword(k):
+def keyword(k, elsewhere=False):
+    """`elsewhere` if it is for a card in the hand or graveyard or for a spell."""
     import keywords
     if k in KEYWORDS:
         return KEYWORDS[k]
     named = keywords.named(k)
     if named is not None:
-        if not keywords.only_abilities(named):
+        if not elsewhere and not keywords.only_abilities(named):
             fail("keyword that is given", k)
         return named
     m = re.fullmatch(r"protection from (white|blue|black|red|green)", k) or re.fullmatch(
@@ -172,6 +183,11 @@ def keyword(k):
     m = re.fullmatch(r"(ward|equip|cycling) (" + MANA + ")", k)
     if m:
         return {m[1]: check_mana(m[2].upper())}
+    m = re.fullmatch(r"(foretell|plot)" + keywords.COST, k)
+    if m and elsewhere:
+        return {m[1]: keywords.cost_of(m, 2)}
+    if k == "vanishing":
+        return {"vanishing": 0}
     m = re.fullmatch(r"toxic (\d+)", k)
     if m:
         return {"toxic": int(m[1])}

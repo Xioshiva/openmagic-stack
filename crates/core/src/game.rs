@@ -1998,11 +1998,11 @@ impl Game {
         }
         let look = self.look();
         let to = |a: &Arc<Ability>, own: bool, pov: Pov| match &**a {
-            Ability::InsteadOfGraveyard { what, to }
-                if own == (*what == Filter::This) && look.matches(id, what, pov) =>
-            {
-                Some(*to)
-            }
+            Ability::InsteadOfGraveyard {
+                what,
+                to,
+                discarded: false,
+            } if own == (*what == Filter::This) && look.matches(id, what, pov) => Some(*to),
             _ => None,
         };
         // Its own ability works in every zone (rule 113.6).
@@ -2057,6 +2057,9 @@ impl Game {
 
     /// How many it gets if it would get so many.
     pub(crate) fn counters_to_add(&self, id: ObjectId, kind: &str, count: u32) -> u32 {
+        if self.objects.get(&id).is_some_and(|o| o.zone == Zone::Exile) {
+            return count;
+        }
         let look = self.look();
         self.changed_amount(count, kind != counters::MINUS_ONE, |a, pov| match a {
             Ability::ChangeCounters {

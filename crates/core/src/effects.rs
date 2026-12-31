@@ -8,6 +8,7 @@ use crate::chosen::Chosen;
 use crate::copies::{Copied, Retarget};
 use crate::damage::DamageSpec;
 use crate::decision::*;
+use crate::elsewhere::own_cost;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
@@ -577,6 +578,16 @@ impl Game {
             .collect()
     }
 
+    /// What can have counters: permanents and cards in exile (rule 122.1).
+    fn with_counters(&self, s: &Sel, ctx: &EffectCtx) -> Vec<ObjectId> {
+        let mut out = self.live(s, ctx);
+        out.retain(|id| {
+            let zone = self.objects.get(id).map(|o| o.zone);
+            matches!(zone, Some(Zone::Battlefield | Zone::Exile))
+        });
+        out
+    }
+
     /// Hands a result to the rest of the resolving effects.
     pub(crate) fn set_last(&mut self, last: Vec<Target>) {
         if let Some(Task::Effects { ctx, .. }) =
@@ -973,6 +984,18 @@ impl Game {
                 exile_after,
             } => {
                 let objects = self.live(&what, &ctx);
+                // The madness cost can be the mana cost of the card itself.
+                let mana = self
+                    .objects
+                    .get(&ctx.source)
+                    .and_then(|o| self.db.card(o.card).cost.as_ref());
+                let cost = match cost {
+                    Some(c) => match own_cost(&c.0, mana) {
+                        Some(c) => Some(Costs(c)),
+                        None => return,
+                    },
+                    None => None,
+                };
                 let left = count.map_or(u32::MAX, |c| num(self, &c));
                 for player in self.look().players(&who, &ctx).into_iter().rev() {
                     self.agenda.push(Task::MayCast(Box::new(Offer {
@@ -1186,7 +1209,7 @@ impl Game {
             }
             Effect::PutCounters { on, kind, count } => {
                 let n = num(self, &count);
-                for id in self.on_battlefield(&on, &ctx) {
+                for id in self.with_counters(&on, &ctx) {
                     self.add_counters(id, &kind, n, ctx.controller);
                 }
             }
@@ -1197,11 +1220,11 @@ impl Game {
                 up_to,
             } => {
                 let n = num(self, &count);
-                let from = self.on_battlefield(&from, &ctx);
+                let from = self.with_counters(&from, &ctx);
                 self.take_from_permanents(from, None, kind.as_ref(), Some(n), up_to, &ctx);
             }
             Effect::RemoveAllCounters { from, kind } => {
-                let from = self.on_battlefield(&from, &ctx);
+                let from = self.with_counters(&from, &ctx);
                 self.take_from_permanents(from, None, kind.as_ref(), None, false, &ctx);
             }
             Effect::PutCountersOf { of, on } => {
@@ -1230,8 +1253,7 @@ impl Game {
                     return;
                 }
                 // Also cards in the graveyard and the like, and spells.
-                let mut objects = self.look().objects(&what, &ctx);
-                objects.retain(|id| self.objects.contains_key(id));
+                let objects = self.live(&what, &ctx);
                 // Restrictions on a whole group are a separate, open-ended part (rule 611.2c).
                 let group = match what {
                     Sel::Each(f) => Some(self.look().settled_filter(&f, ctx.pov())),
@@ -1392,7 +1414,7 @@ impl Game {
             Effect::Does {
                 what, who: None, word, ..
             } => {
-                for object in self.on_battlefield(&what, &ctx) {
+                for object in self.with_counters(&what, &ctx) {
                     let word = word.clone();
                     self.emit(Event::Did { object, word });
                 }
@@ -1754,7 +1776,20 @@ impl Game {
     }
 
     pub(crate) fn discard(&mut self, player: PlayerId, ids: Vec<ObjectId>) -> Vec<Target> {
-        let new = self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
+        // Madness (rule 702.35a).
+        let own = |a: &Arc<Ability>| match &**a {
+            Ability::InsteadOfGraveyard {
+                what: Filter::This,
+                to,
+                discarded: true,
+            } => Some(*to),
+            _ => None,
+        };
+        let look = self.look();
+        let to = |id| look.chars(id).and_then(|c| c.abilities.iter().find_map(own));
+        let to = |id| Move::new(id, to(id).unwrap_or(Zone::Graveyard));
+        let moves = ids.into_iter().map(to).collect();
+        let new = self.move_objects(moves);
         self.begin_batch();
         for id in new.iter().flatten() {
             self.emit(Event::Discarded { player, card: *id });
@@ -1783,6 +1818,17 @@ impl Game {
     /// Whether `object` has protection from `source`.
     pub(crate) fn protected(&self, object: ObjectId, source: ObjectId) -> bool {
         self.look().protected(object, source)
+    }
+
+    /// Makes a bestowed Aura a creature again (rules 702.103e, 702.103f).
+    pub(crate) fn stop_bestowing(&mut self, id: ObjectId) -> bool {
+        let o = self.objects.get_mut(&id).unwrap();
+        if !self.db.is_bestowed(o.card.on_side(o.side)) {
+            return false;
+        }
+        (o.side, o.attached_to) = (0, None);
+        self.dirty = true;
+        true
     }
 
     /// Turns a double-faced permanent over (rule 701.28), or flips a flip card.

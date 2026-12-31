@@ -389,10 +389,6 @@ pub enum Keyword {
     Megamorph(Costs),
     /// Morph, and it has ward {2} while it is face down (rule 702.168).
     Disguise(Costs),
-    /// See [`crate::SpecialAction::Foretell`].
-    Foretell(Costs),
-    /// See [`crate::SpecialAction::Plot`].
-    Plot(Costs),
     /// Tap creatures with this much power: it is a creature until end of turn
     /// (rule 702.122).
     Crew(u32),
@@ -476,8 +472,6 @@ impl Keyword {
             Keyword::Morph(_) => "morph",
             Keyword::Megamorph(_) => "megamorph",
             Keyword::Disguise(_) => "disguise",
-            Keyword::Foretell(_) => "foretell",
-            Keyword::Plot(_) => "plot",
             Keyword::Crew(_) => "crew",
             Keyword::Saddle(_) => "saddle",
             Keyword::Convoke => "convoke",
@@ -582,6 +576,9 @@ pub enum Filter {
     Paid(String),
     /// It was cast from one of these zones.
     CastFrom(Vec<Zone>),
+    /// A card that somebody may cast in this way, wherever it is: a foretold
+    /// card is one with `{"may_be_cast": "foretell"}`.
+    MayBeCast(String),
     /// "The first instant or sorcery spell you cast each turn": the first
     /// spell like this that its controller cast this turn.
     FirstEachTurn(Box<Filter>),
@@ -964,6 +961,8 @@ pub enum Cost {
     /// Not a cost itself: paying the others has a name, such as "forages",
     /// that can trigger abilities. See [`Trigger::Does`].
     Named(String),
+    /// Not a cost itself: X is at least 1.
+    NonzeroX,
     /// Counters of the player, such as energy.
     PayCounters {
         kind: String,
@@ -1022,6 +1021,9 @@ pub enum Ability {
     /// These effects happen as it is turned face up, before anything triggers
     /// (rule 708.11).
     AsTurnedFaceUp(Vec<Effect>),
+    /// These effects happen after everything else that this spell does, and
+    /// may put it somewhere else than into the graveyard: rebound.
+    AsResolves(Vec<Effect>),
     /// Matching permanents that would die are exiled instead.
     ExileInsteadOfDying(Filter),
     /// Matching cards and tokens go to exile, or are shuffled into the library,
@@ -1031,6 +1033,9 @@ pub enum Ability {
         what: Filter,
         #[serde(default = "exile_zone")]
         to: Zone,
+        /// Only if its owner discards it (rule 702.35a).
+        #[serde(default, skip_serializing_if = "is_false")]
+        discarded: bool,
     },
     /// Matching permanents also untap during each other player's untap step.
     UntapsEachTurn(Filter),
@@ -1536,6 +1541,10 @@ pub struct Triggered {
     /// time. `that_much` is how many there were, or the damage.
     #[serde(default, skip_serializing_if = "is_false")]
     pub one_or_more: bool,
+    /// Triggers once for each counter, and not once for all that are put on or
+    /// taken away together.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub each_counter: bool,
     /// Triggers only for the n-th such event of the turn by the same player
     /// or about the same object, such as "your second spell each turn".
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1562,6 +1571,7 @@ impl Triggered {
             condition: None,
             only_while: None,
             one_or_more: false,
+            each_counter: false,
             nth: None,
             once_per_turn: false,
             amount: None,
@@ -2857,7 +2867,10 @@ impl CardDef {
             a => a.body(),
         });
         let entering = self.abilities.iter().filter_map(|a| match &**a {
-            Ability::AsEnters(effects) | Ability::AsTurnedFaceUp(effects) | Ability::AsAttacks(effects) => Some(Body {
+            Ability::AsEnters(effects)
+            | Ability::AsTurnedFaceUp(effects)
+            | Ability::AsAttacks(effects)
+            | Ability::AsResolves(effects) => Some(Body {
                 effects: effects.clone(),
                 ..Body::default()
             }),

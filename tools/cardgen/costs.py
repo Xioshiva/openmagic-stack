@@ -54,6 +54,16 @@ def p_mana(m, c):
     return {"mana": check_mana(m[1].upper())}
 
 
+@part(r"its mana cost(?: reduced by (\{\d+\}))?")
+def p_its_mana(m, c):
+    return {"its_mana": {"less": m[1]} if m[1] else {}}
+
+
+@part(r"generic mana equal to its mana value")
+def p_its_value(m, c):
+    return {"its_mana": {"as_generic": True}}
+
+
 @part(r"pay (\d+|X) life")
 def p_life(m, c):
     return {"pay_life": value(m[1], c)}
@@ -156,6 +166,7 @@ def parse(t, c=None):
     c = c or Ctx(None)
     t = t.strip().rstrip(".")
     out = []
+    t, nonzero = re.subn(r"\. x can't be 0$", "", t, flags=re.I)
     # A comma or "and" between two verbs separates parts.
     for p in re.split(r"(?:, and |, | and )" + VERB, t, flags=re.I):
         m = re.fullmatch(r"((?:\{[^{}]+\})+) and (.+)", p)
@@ -165,7 +176,7 @@ def parse(t, c=None):
         else:
             e = one(p.strip(), c)
             out += e if isinstance(e, list) else [e]
-    return out
+    return out + ["nonzero_x"] * nonzero
 
 
 def short(parts):

@@ -227,6 +227,17 @@
     ]
   },
   {
+    "name": "plot",
+    "takes": {"what": null},
+    "text": "These exiled cards become plotted: their owner may cast them for free on a later turn, as a sorcery.",
+    "is": [
+      {"for_each": {"of": "$what", "do": [
+        {"may_play": {"what": "that", "who": {"owner_of": "that"}, "free": true, "by": "plot", "later": true, "at_sorcery_speed": true, "until": "forever", "only_cast": true}},
+        {"does": {"what": "that", "word": "becomes plotted"}}
+      ]}}
+    ]
+  },
+  {
     "name": "populate",
     "text": "Create a copy of a creature token that you control.",
     "is": [
@@ -242,6 +253,33 @@
       {"draw": {}},
       {"discard": {}},
       {"if": {"is": {"matches": ["last", {"not": {"type": "land"}}]}, "then": [{"create_token": {"token": "$token"}}]}}
+    ]
+  },
+  {
+    "name": "suspend",
+    "takes": {"what": null},
+    "text": "These exiled cards gain suspend if they do not have it.",
+    "is": [
+      {"modify": {"what": {"among": {"those": "$what", "what": {"not": {"has_keyword": "suspend"}}}}, "gives": [{"add_keyword": {"suspend": {"number": 0, "cost": []}}}], "until": "forever"}}
+    ]
+  },
+  {
+    "name": "time_travel",
+    "takes": {},
+    "text": "For each suspended card you own and each permanent you control with a time counter on it, you may take one time counter away or add one.",
+    "is": [
+      {"for_each": {
+        "of": {"together": [
+          {"cards_in": {"zone": "exile", "who": "you", "filter": {"all": [{"has_counter": "time"}, {"has_keyword": "suspend"}]}}},
+          {"each": {"all": [{"controller": "you"}, {"has_counter": "time"}]}}
+        ]},
+        "do": [
+          {"may": {
+            "do": [{"remove_counters": {"from": "that", "kind": "time"}}],
+            "otherwise": [{"may": {"do": [{"put_counters": {"on": "that", "kind": "time"}}]}}]
+          }}
+        ]
+      }}
     ]
   }
 ]

@@ -68,7 +68,7 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Infect => 0.3 * p,
             Keyword::Flash | Keyword::Equip(_) | Keyword::Cycling(_) => 0.0,
             Keyword::Morph(_) | Keyword::Megamorph(_) | Keyword::Disguise(_) => 0.2,
-            Keyword::Foretell(_) | Keyword::Plot(_) | Keyword::Crew(_) | Keyword::Saddle(_) => 0.0,
+            Keyword::Crew(_) | Keyword::Saddle(_) => 0.0,
             Keyword::Convoke | Keyword::Improvise | Keyword::Delve => 0.0,
             Keyword::Daybound | Keyword::Nightbound | Keyword::Ascend => 0.0,
             Keyword::StartYourEngines => 0.5,
@@ -212,7 +212,7 @@ impl<'a> Eval<'a> {
             Filter::Is(s) => self.select(s).contains(&Target::Object(c.id)),
             Filter::OnBattlefield => c.zone == Zone::Battlefield,
             Filter::SummoningSick => c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste),
-            Filter::CastAs(_) | Filter::Paid(_) | Filter::CastFrom(_) => false,
+            Filter::CastAs(_) | Filter::Paid(_) | Filter::CastFrom(_) | Filter::MayBeCast(_) => false,
             Filter::FirstEachTurn(f) => self.matches(c, f),
             Filter::Shares { what, with, .. } => self.cards(with).into_iter().any(|o| match what {
                 Quality::Color => !c.now.colors.is_disjoint(&o.now.colors),
@@ -1249,8 +1249,8 @@ impl<'a> Eval<'a> {
     pub fn extra_costs(&self, costs: &[Cost]) -> f32 {
         let count = |v: &Value| self.number(v).max(0) as f32;
         let one = |c: &Cost| match c {
-            Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } | Cost::RevealThis | Cost::Named(_) => 0.0,
-            Cost::ItsMana { .. } => 0.0,
+            Cost::Mana(_) | Cost::Tap | Cost::Untap | Cost::Reveal { .. } | Cost::RevealThis => 0.0,
+            Cost::Named(_) | Cost::NonzeroX | Cost::ItsMana { .. } => 0.0,
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => match self.source {
                 Some(c) if c.zone == Zone::Battlefield => -self.permanent(c),
                 _ => 0.0,

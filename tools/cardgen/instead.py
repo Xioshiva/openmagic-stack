@@ -7,7 +7,7 @@ import statics
 from conditions import condition
 from effects import objects, on_battlefield, one
 from phrases import KIND, N, count, counter_kind, fail, known, times, value
-from words import all_of, exact_noun
+from words import all_of, exact_noun, number
 
 HOW_MANY = r"(" + N + r"|x|that many|another)(?: additional)?"
 
@@ -136,7 +136,7 @@ GONE = re.compile(r"(?:then )?if (.+?) would " + FATE + r"( this turn)?, (?:exil
 LEAVES = re.compile(r"if (~|it|that \w+) would leave the battlefield, exile it instead of putting it anywhere else", re.I)
 BURIED = re.compile(r"if (that spell|that card|the copy|it|(?:a|an instant or sorcery) spell cast this way|a card cast this way|~|a spell cast from \w+ graveyard this way) "
                     r"would be put into " + HERE + r" graveyard(?: this turn)?, (?:exile it instead|exile that card instead|instead exile it)", re.I)
-COUNTERED = re.compile(r"if (?:that|the) spell is countered this way, (exile it instead of putting it into its owner's graveyard|"
+COUNTERED = re.compile(r"if (?:that|the) spell is countered this way, (exile it(?: with (?P<n>\w+) time counters on it)? instead of putting it into its owner's graveyard|"
                        r"put (?:it|that card) (on top of its owner's library|into its owner's hand) instead of into (?:that player's|its owner's) graveyard)", re.I)
 BURNED = re.compile(r"(?:a|an|any|that) (creature|permanent|creature or planeswalker) dealt damage (?:this way|by ~)", re.I)
 
@@ -160,7 +160,8 @@ def sentence(t, c, p, before):
     m = COUNTERED.fullmatch(t)
     if m:
         c.moved, c.last = c.it, "moved"
-        return countered({None: "exile", "on": "library", "in": "hand"}[m[2] and m[2][:2].lower()], t, before)
+        out = countered({None: "exile", "on": "library", "in": "hand"}[m[3] and m[3][:2].lower()], t, before)
+        return out + ([{"put_counters": {"on": "last", "kind": "time", "count": number(m["n"])}}] if m["n"] else [])
     m = GONE.fullmatch(t)
     if m and m[2]:
         q = BURNED.fullmatch(m[1])

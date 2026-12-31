@@ -58,6 +58,11 @@ fn counters_of(o: &Object, kind: &Option<String>) -> u32 {
         .map_or_else(|| o.counters.values().sum(), |k| counters_on(o, k))
 }
 
+/// "X can't be 0."
+pub(crate) fn least_x(costs: &[Cost]) -> u32 {
+    costs.contains(&Cost::NonzeroX).into()
+}
+
 /// Whether X stands for a number that is only in the other costs.
 pub(crate) fn uses_x(costs: &[Cost]) -> bool {
     costs.iter().any(|c| {
@@ -388,7 +393,7 @@ impl Game {
         order.sort_by_key(|(_, c)| match c {
             Cost::Tap | Cost::Untap | Cost::TapOthers { .. } => 0,
             Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } => 1,
-            Cost::Named(_) | Cost::ItsMana { .. } => 3,
+            Cost::Named(_) | Cost::NonzeroX | Cost::ItsMana { .. } => 3,
             _ => 2,
         });
         for (i, cost) in order {
@@ -500,7 +505,7 @@ impl Game {
                     }
                 }
                 Cost::LoyaltyMinusX => self.remove_counters(source, counters::LOYALTY, ctx.x),
-                Cost::ItsMana { .. } => {} // It was replaced by mana before.
+                Cost::ItsMana { .. } | Cost::NonzeroX => {} // They were dealt with before.
             }
         }
         ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();
