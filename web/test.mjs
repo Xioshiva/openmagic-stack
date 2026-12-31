@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import init, * as engine from '../crates/wasm/pkg/rules_wasm.js'
-import { autoChoice, Table } from './game.js'
+import { autoChoice, steps, Table } from './game.js'
 import { packs } from './packs/index.js'
 
 await init({ module_or_path: await readFile(new URL('../crates/wasm/pkg/rules_wasm_bg.wasm', import.meta.url)) })
@@ -18,7 +18,7 @@ async function playGame(setup, settings) {
     assert(table.myTurnToChoose)
     const { options } = table.state.decision
     if (table.state.can_take_back && step % 5 === 0) await table.takeBack()
-    else if (step % 97 === 96) await table.skipRestOfTurn()
+    else if (step % 97 === 96) await table.skipTo(step % 2 ? undefined : steps[step % steps.length])
     else await table.choose(options.find(o => o.choice.play_land) ?? options[(step * 7) % options.length])
     assert.equal(table.error, null)
     asked++
@@ -48,13 +48,19 @@ for (const [id, pack] of Object.entries(packs)) {
 }
 
 // Skipping a turn still stops for spells of the opponent that can be answered.
-const state = controller => ({
+const state = (step, ...stack) => ({
   seat: 0,
-  view: { turn: 3, active: 0, step: 'end', stack: [{ controller }] },
+  view: { turn: 3, active: 0, step, stack },
   decision: { kind: 'priority', options: [{ index: 0, choice: 'pass' }, { index: 1, choice: { cast: 9 } }] },
 })
 const settings = { stops: 'useful', autoPay: true }
-assert.equal(autoChoice(state(1), settings, 3), undefined)
-assert.equal(autoChoice(state(0), settings, 3).choice, 'pass')
+assert.equal(autoChoice(state('end', { controller: 1 }), settings, { turn: 3 }), undefined)
+assert.equal(autoChoice(state('end', { controller: 0 }), settings, { turn: 3 }).choice, 'pass')
+// Going on to a step passes until it is there, and then asks.
+const upkeep = { turn: 3, step: 'upkeep' }
+assert.equal(autoChoice(state('untap'), settings, upkeep).choice, 'pass')
+assert.equal(autoChoice(state('upkeep'), settings, upkeep), undefined)
+assert.equal(autoChoice(state('draw'), settings, upkeep).choice, 'pass')
+assert.equal(autoChoice(state('precombat_main'), settings, upkeep), undefined)
 
 console.log(`ok: ${asked} choices`)
