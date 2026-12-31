@@ -401,7 +401,10 @@ impl Game {
                 Cost::RemoveCounters { kind, count, .. } => o.map_or(0, |o| counters_of(o, kind)) >= n(count),
                 Cost::PayCounters { kind, count } => pl.counter(kind) >= n(count),
                 Cost::Loyalty(n) => *n >= 0 || own(counters::LOYALTY) as i32 >= -n,
-                Cost::LoyaltyMinusX => own(counters::LOYALTY) >= ctx.x,
+                Cost::LoyaltyMinusX => {
+                    let more = costs.iter().map(|c| if let Cost::Loyalty(n) = c { *n } else { 0 });
+                    own(counters::LOYALTY) as i32 + more.sum::<i32>() >= ctx.x as i32
+                }
                 _ => true,
             };
             if !ok {
@@ -583,7 +586,7 @@ impl Game {
             | Cost::ManaXTimes(_)
             | Cost::LessForIt(_)
             | Cost::ItsMana { .. } => 3,
-            Cost::Do(_) => 4,
+            Cost::Do(_) | Cost::LoyaltyMinusX => 4,
             _ => 2,
         });
         for (i, cost) in order {
@@ -626,7 +629,10 @@ impl Game {
                 }
                 Cost::PromiseOpponent => {} // It was said as the spell was cast.
                 Cost::Do(effects) => self.agenda.push(Task::Effects {
-                    ctx: ctx.clone(),
+                    ctx: EffectCtx {
+                        for_cost: true,
+                        ..ctx.clone()
+                    },
                     queue: effects.clone().into(),
                 }),
                 Cost::RevealThis => self.reveal(p, source),
@@ -729,9 +735,13 @@ impl Game {
                         self.put_counters(source, counters::LOYALTY, n, p);
                     } else {
                         self.remove_counters(source, counters::LOYALTY, n.unsigned_abs());
+                        removed += n.unsigned_abs();
                     }
                 }
-                Cost::LoyaltyMinusX => self.remove_counters(source, counters::LOYALTY, ctx.x),
+                Cost::LoyaltyMinusX => {
+                    self.remove_counters(source, counters::LOYALTY, ctx.x);
+                    removed += ctx.x;
+                }
                 // They were dealt with before.
                 Cost::ItsMana { .. }
                 | Cost::NonzeroX

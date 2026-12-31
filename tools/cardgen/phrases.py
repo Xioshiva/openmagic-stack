@@ -32,7 +32,7 @@ class Ctx:
     """What earlier words of the same ability have introduced."""
 
     def __init__(self, tokens, it=None, they=None, spell=False, amount=False, instants=False, about_spell=False, pair=None,
-                 aims=False, aimed=False, event_word=None, its_x=False):
+                 aims=False, aimed=False, event_word=None, its_x=False, rolled=None):
         self.event_word = event_word  # "clashes" and the like, if that is what happened
         self.clashed = None   # the condition that somebody won the clash
         self.pair = pair      # the other creature of "~ blocks a creature"; "it" is not clear then
@@ -68,8 +68,9 @@ class Ctx:
         self.glance = None    # where the effect of "you may look at" stands
         self.offer = None     # the text of the last "you may ..."
         self.offered = None   # and what everything meant before it
-        self.rolled = None    # "coins", "dice" or "one" (die): what was flipped or rolled
+        self.rolled = rolled  # "coins", "dice" or "one" (die): what was flipped or rolled, or "these" dice of a trigger
         self.flips = 0        # how many coins
+        self.flipped = None   # the instruction that flips them
         self.its_x = its_x    # the event is a spell with {X}, and X is the X of that spell
         self.times = False    # a cost was paid any number of times
         self.energy = False   # {E} was part of a cost

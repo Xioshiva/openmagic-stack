@@ -141,6 +141,14 @@ impl Game {
             DecisionKind::ChooseSticker { source } => format!("Put a sticker on something for {}?", name(source)),
             DecisionKind::StickOn { sticker } => format!("What do you put the {sticker} on?"),
             DecisionKind::PlaceWord { object } => format!("What is {} called with the new word?", name(object)),
+            DecisionKind::ChangeRoll { source, player, rolls } => {
+                let rolls: Vec<String> = rolls.iter().map(|n| n.to_string()).collect();
+                format!(
+                    "{player} rolled {}. Change that with {}?",
+                    rolls.join(", "),
+                    name(source)
+                )
+            }
             DecisionKind::MayCast { objects, free } => {
                 let free = if *free { " for free" } else { "" };
                 match &objects[..] {

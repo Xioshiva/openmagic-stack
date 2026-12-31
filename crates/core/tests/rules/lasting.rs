@@ -484,7 +484,7 @@ fn every_player_flips() {
         let lives = [A, B, C].map(|p| t.life(p));
         t.cast_and_resolve(A, "Feud", &[]);
         let flips = t.log[before..].iter().filter_map(|e| match e {
-            Event::CoinFlipped { player, won } => Some((*player, *won)),
+            Event::CoinFlipped { player, won, .. } => Some((*player, *won)),
             _ => None,
         });
         let flips: Vec<_> = flips.collect();

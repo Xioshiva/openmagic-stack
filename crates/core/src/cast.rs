@@ -558,7 +558,7 @@ impl Game {
             if a.from != o.zone || simple_mana(a).is_some() {
                 continue;
             }
-            if !self.may_activate(a, id, p) || self.use_forbidden(p, id, a.is_mana_ability()) {
+            if !self.may_activate(a, id, p) || self.use_forbidden(p, id, a) {
                 continue;
             }
             if self.split_second() && !a.is_mana_ability() {
@@ -567,7 +567,8 @@ impl Game {
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) && !self.at_instant_speed(p, id, a) {
                 continue;
             }
-            if o.used_up(c, i) || (a.is_loyalty() && o.loyalty_used > c.restricted(Restriction::LoyaltyTwice) as u32) {
+            let often = c.more_loyalty + c.restricted(Restriction::LoyaltyTwice) as u32;
+            if o.used_up(c, i) || (a.is_loyalty() && o.loyalty_used > often) {
                 continue;
             }
             let mut ctx = EffectCtx {
@@ -644,6 +645,7 @@ impl Game {
     /// Starts casting a card in one of its [`Game::cast_ways`]. Returns the spell.
     pub(crate) fn begin_cast(&mut self, p: PlayerId, id: ObjectId, way: CastWay) -> ObjectId {
         let from = self.objects[&id].zone;
+        let fits = way.fits & self.allowed_x(p, id, &way);
         self.helped.clear();
         self.life_for_mana = 0;
         let gave = self.gave_the_way(p, id, &way);
@@ -678,7 +680,7 @@ impl Game {
         c.mana = way.mana;
         c.costs = way.costs;
         c.extras = way.extras;
-        c.fits = way.fits;
+        c.fits = fits;
         self.agenda.push(Task::Cast(Box::new(c)));
         new
     }
@@ -1772,6 +1774,7 @@ impl Game {
             }
             _ => {}
         }
+        self.helped.clear();
         c.ctx.item = id;
         let source = c.ctx.source;
         let helpers = c.ctx.paid.clone();
@@ -1960,6 +1963,7 @@ impl Game {
                 self.permissions.push(Permission {
                     side: Some(0),
                     only_cast: true,
+                    spell: None,
                     ..Permission::new(object, item.controller, object, self.turn)
                 });
             }

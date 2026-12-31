@@ -241,7 +241,7 @@ impl Game {
         self.look().has_rule(p, rule)
     }
 
-    fn any_rule(&self, p: PlayerId, test: impl Fn(&Ruled) -> bool) -> bool {
+    pub(crate) fn any_rule(&self, p: PlayerId, test: impl Fn(&Ruled) -> bool) -> bool {
         !self.rules.is_empty() && self.look().rules_of(p).any(test)
     }
 
@@ -324,14 +324,33 @@ impl Game {
     }
 
     /// Whether something forbids activating abilities of this object.
-    pub(crate) fn use_forbidden(&self, p: PlayerId, id: ObjectId, for_mana: bool) -> bool {
+    pub(crate) fn use_forbidden(&self, p: PlayerId, id: ObjectId, a: &Activated) -> bool {
         self.any_rule(p, |r| match &r.rule {
-            PlayerRule::CantActivate { what, mana, cards } => {
+            PlayerRule::CantActivate {
+                what,
+                mana,
+                cards,
+                called,
+                except_called,
+            } => {
                 let there = *cards || self.cache.contains_key(&id);
-                there && (*mana || !for_mana) && self.look().matches(id, what, r.pov())
+                let one = called.as_ref().is_none_or(|n| a.is_called(n));
+                let other = except_called.as_ref().is_none_or(|n| !a.is_called(n));
+                let fits = there && one && other && (*mana || !a.is_mana_ability());
+                fits && self.look().matches(id, what, r.pov())
             }
             _ => false,
         })
+    }
+
+    /// Who decides something for this player: the one whose effect began last.
+    pub(crate) fn decided_by(&self, player: PlayerId, rule: PlayerRule) -> PlayerId {
+        let look = self.look();
+        let rules = look.rules_of(player).filter(|r| r.rule == rule);
+        let last = rules.max_by_key(|r| r.lasting);
+        last.map(|r| r.ctx().controller)
+            .filter(|p| !self.player(*p).lost)
+            .unwrap_or(player)
     }
 
     pub(crate) fn spell_is_safe(&self, id: ObjectId, controller: PlayerId) -> bool {
@@ -464,10 +483,18 @@ impl Look<'_> {
             },
             PlayerRule::CantPlay(x) => PlayerRule::CantPlay(f(x)),
             PlayerRule::CastAsSorcery(x) => PlayerRule::CastAsSorcery(f(x)),
-            PlayerRule::CantActivate { what, mana, cards } => PlayerRule::CantActivate {
+            PlayerRule::CantActivate {
+                what,
+                mana,
+                cards,
+                called,
+                except_called,
+            } => PlayerRule::CantActivate {
                 what: f(what),
                 mana: *mana,
                 cards: *cards,
+                called: called.clone(),
+                except_called: except_called.clone(),
             },
             PlayerRule::SpellsCantBeCountered(x) => PlayerRule::SpellsCantBeCountered(f(x)),
             PlayerRule::CantBeAttacked { by, planeswalkers } => PlayerRule::CantBeAttacked {

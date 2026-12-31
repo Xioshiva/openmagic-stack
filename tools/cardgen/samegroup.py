@@ -33,7 +33,7 @@ def settle(effects, c):
     for s in c.again:
         text = json.dumps(s)
         for home in lists(effects):
-            at = [i for i, e in enumerate(home) if text in json.dumps(e)]
+            at = [i for i, e in enumerate(home) if text in json.dumps(e) and '"enters_with"' not in json.dumps(e)]
             if len(at) < 2 or not all(names(e) for e in home):
                 continue
             first, end = at[0], at[-1] + 1

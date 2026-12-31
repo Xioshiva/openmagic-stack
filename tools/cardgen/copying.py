@@ -217,13 +217,15 @@ def about_the_copy(t, c, p, before):
 
 
 ABILITY = (r"(activated or triggered |activated |triggered )?ability(?: (you control|you don't control|an opponent controls))?"
-           r"(?: from (an? .+? source|an? [^.]+?(?:, or|or)? an? [^.]+?|an artifact, creature, enchantment, or land))?(?: (with a single target|that targets? .+))?")
+           r"(?: from (an? .+? source|an? [^.]+?(?:, or|or)? an? [^.]+?|an artifact, creature, enchantment, or land))?(?: (with (?:a single target|one or more targets)|that targets? .+))?")
 
 
 def aimed(t, c):
     """ "With a single target", "that targets only ~", "that targets a creature you control" """
     if t == "with a single target":
         return "single_target"
+    if t == "with one or more targets":
+        return "with_targets"
     m = re.fullmatch(r"that targets?( only)? (.+)", t)
     return {"targets_only" if m[1] else "targets": aim(m[2], c)}
 
@@ -251,11 +253,17 @@ def the_ability(m, c):
 
 
 @phrases.KINDS.append
+def loyalty_ability(what, c):
+    m = re.fullmatch(r"loyalty ability of an? (.+)", what)
+    return [{"ability": words.all_of([{"ability_called": "loyalty"}, exact_noun(m[1], c=c)])}] if m else None
+
+
+@phrases.KINDS.append
 def either(what, c):
     """ "Spell or ability with a single target", "instant spell, sorcery spell, or triggered ability" """
     if not re.search(r"\bspell\b", what) or not re.search(r"\bability\b", what):
         return None
-    m = re.fullmatch(r"(.*?spell) or ability((?: you control| you don't control| an opponent controls)?)((?: with a single target| that targets .+)?)", what)
+    m = re.fullmatch(r"(.*?spell) or ability((?: you control| you don't control| an opponent controls)?)((?: with a single target| with one or more targets| that targets .+)?)", what)
     if m:
         f = [aimed(m[3].strip(), c)] if m[3] else []
         spell = words.all_of([exact_noun(m[1] + m[2], "stack", c=c)] + f)

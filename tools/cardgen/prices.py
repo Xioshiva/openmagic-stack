@@ -92,6 +92,8 @@ def change(e, m, rest, c):
     more, mana = m["way"].lower() == "more", fx.check_mana(m["mana"].upper())
     n = re.fullmatch(r"\{(\d+|X)\}", mana)
     if n:
+        if n[1] == "X" and x is None and c.x is not None:
+            x = c.x  # "Where X is ..." was read before.
         if (n[1] == "X") != (x is not None):
             fail("cost change", m[0])
         v = x if x is not None else int(n[1])

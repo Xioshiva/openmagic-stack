@@ -299,7 +299,9 @@ in the definition. What belongs to it:
 - `{"static": {"affects": FILTER, "gives": [MODIFICATION], "if": CONDITION}}`
 - `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`: how this enters; `"prepared": true` is another field. "Creatures your opponents control
   enter tapped" is a modification with the same name, `{"static": {"affects": FILTER, "gives": [{"enters_with": ...}]}}`.
-  `"untapped": true` in it means "enter untapped", whatever else says that they enter tapped
+  `"untapped": true` in it means "enter untapped", whatever else says that they enter tapped. As an effect
+  (`{"modify": {"what": {"each": FILTER}, "gives": [{"enters_with": ...}], "until": "your_next_turn"}}`) it is about whatever
+  enters while it lasts; its numbers are counted once, as the effect begins
 - `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent. In full:
   `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION], "with": [{"tapped": true}]}}`.
   `with` is how it enters then, written as in `enters_with`, on top of what the original says; copies of it don't get that.
@@ -458,6 +460,9 @@ permanent that will be there, and `{"enter": {"tapped": true, "counters": [["+1/
 says how it enters:
 
 - "As this enters, choose a creature type": `{"as_enters": [{"choose": {"what": "creature_type"}}]}`
+- "As this enters, it becomes your choice of a 3/3 creature or a 2/2 creature with flying" is a choice of a word, and then
+  `{"if": {"is": {"chose": "3/3"}, "then": [{"set_copiable": [{"set_pt": [3, 3]}]}]}}` for each of them. Copies of it copy
+  that (707.2)
 - "You may pay 2 life. If you don't, it enters tapped":
   `{"as_enters": [{"pay": {"cost": [{"pay_life": 2}], "else": [{"enter": {"tapped": true}}]}}]}`
 - "Enters with your choice of a +1/+1 counter or haste": a `may` with `enter` in it and
@@ -514,12 +519,24 @@ Examples:
 ## Coins, dice and counters on players
 
 - `{"flip_coins": {"count": 1, "win": [EFFECTS], "lose": [EFFECTS]}}`: `win` and `lose` happen for each flip. With
-  `"until_lose": true` it goes on until a flip is lost. Afterwards `"rolled"` is how many were won
+  `"until_lose": true` it goes on until a flip is lost. Afterwards `"rolled"` is how many were won. `"uncalled": true` is
+  for coins that only come up heads (`win`) or tails (`lose`), which nobody wins. `"each": SELECTOR` in place of `count` flips
+  one coin for each of these; then `"picked"` are those whose coin won, and `"rest"` the others
 - `{"roll_dice": {"sides": 20, "count": 1, "plus": 0, "results": [{"from": 1, "to": 9, "do": [...]}, {"from": 20, "do": [...]}]}}`:
   a row without `to` has no upper limit. `"rolled"` is the result in a row, and the total afterwards; `"highest_roll"` and
-  `"lowest_roll"` are single dice. With `"choose": true` the player keeps one of the results
+  `"lowest_roll"` are single dice. With `"choose": true` the player keeps one of the results, and `"other_roll"` is what the
+  others add up to. `"keep": 1` ignores all but the highest. `"store": true` stores the results on this permanent, for
+  `{"alike_stored": SELECTOR}` and the effect `{"reroll_stored": SELECTOR}`. `"planar": true` is the planar die
+- Of the last roll, `"alike_rolls"` is how many dice show the same at most (two for doubles), `"different_rolls"` how many
+  different results there were, `{"rolls_of": 6}` how many of one result, and `"even_rolls"` and `"odd_rolls"` those
+- A roll can be a cost: `{"do": [{"roll_dice": {"sides": 8}}]}`. The ability knows `"rolled"` then
+- `{"change_rolls": {"cost": COST, "how": "by_one", "once_each_turn": true}}` is an ability: "after you roll a die, you may pay
+  1 life. If you do, increase or decrease the result by 1." `"reroll"` rolls any of the dice again, and `"exchange"` exchanges
+  a result with the base power or toughness of this. `"sides": 6` limits it to such dice. Triggers see only the last result
+- `{"extra_die": PLAYERS}`: the next time they roll dice this turn, they roll one more, and you say which one they ignore
 - The triggers `{"flips_coin": {"who": "you", "won": true}}` and `{"rolls_dice": {"at_least": 5, "highest": false, "natural": 20}}`
-  ("one or more dice" with `one_or_more`), and `{"roll_extra": "dice"}` or `"coins"`: one more, ignoring the worst
+  ("one or more dice" with `one_or_more`), and `{"roll_extra": "dice"}`, `"coins"` or `"planar_dice"`: one more, ignoring the
+  worst. `{"rules_for": {"rules": ["wins_first_flips"]}}` wins the first flips of each turn
 - `{"get_counters": {"who": "you", "kind": "energy", "count": 2}}`, `lose_counters` (all without `count`), the cost
   `{"pay_counters": {"kind": "energy", "count": 2}}`, the value `{"player_counters": {"of": "you", "kind": "experience"}}`, the
   trigger `{"player_gets_counters": {"kind": "energy", "by": "you"}}`, and `change_player_counters`
@@ -549,6 +566,7 @@ Examples:
   during your next untap step, whoever controls it then. `{"rule": "doesnt_untap"}` is for every untap step,
   `{"rule": "may_stay_tapped"}` asks each time.
 - `{"rule": "loyalty_twice"}`: its loyalty abilities can be used twice each turn. `boast_twice` is the same for boast.
+  `{"more_loyalty": 1}`, a modification of its own, adds one more time to whatever is allowed otherwise.
 - `{"rule": "cant_be_sacrificed"}`, `cant_be_regenerated`, `cant_be_countered`: whoever would do it.
 - `{"modify": {"what": SELECTOR, "gives": [{"rule": "exiled_instead_of_dying"}]}}`: "if it would die this turn, exile it
   instead". `exiled_instead_of_leaving` is for "if it would leave the battlefield". `"damaged"` selects what the latest
@@ -585,7 +603,8 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `{"cant_cast": {"what": FILTER, "from": ["graveyard"], "limit": 1}}` | Every part can be left out. With `limit`, not more than that many each turn |
 | `{"spells_gain": {"what": FILTER, "gives": [MODIFICATION], "next": true}}` | Spells like that have it as they are cast. With `next` only the next one |
 | `{"cast_as_sorcery": FILTER}` | Only when they could cast a sorcery |
-| `{"cant_activate": {"what": FILTER, "mana": false, "cards": false}}` | Abilities of these permanents; mana abilities only with `"mana": true`, and cards that are not on the battlefield (as for "sources with the chosen name") only with `"cards": true` |
+| `{"cant_activate": {"what": FILTER, "mana": false, "cards": false}}` | Abilities of these permanents; mana abilities only with `"mana": true`, only some with `"called": "loyalty"` or all others with `"except_called": "loyalty"`, and cards that are not on the battlefield (as for "sources with the chosen name") only with `"cards": true` |
+| `"attacks_chosen_by_you"`, `"blocks_chosen_by_you"` | You choose which of their creatures attack (they still say whom, and creatures that they would have to pay for stay at home), and which of them block and how |
 | `{"activates_as_instant": {"called": "equip", "of": FILTER}}` | Such abilities, whenever they could cast an instant. `"loyalty"` is a name, too |
 | `{"spells_cant_be_countered": FILTER}` | |
 | `"copies_spells_once_more"` | Whenever they copy a spell they get one more, and may choose new targets for that one |
@@ -1033,7 +1052,7 @@ money, friends, or secrets", each of them once.
   `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
   `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `{"may_be_cast": "foretell"}` (a foretold card), `"commander"`, `"blocked"`, `"unblocked"`, `{"blocks": SELECTOR}`,
   `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ..., and with `"another": true` it is one of them itself),
-  for spells and abilities on the stack `"single_target"`, `{"targets": KIND}` (at least one), `{"targets_only": KIND}` (nothing else), `"activated_ability"` and `"triggered_ability"`,
+  for spells and abilities on the stack `"single_target"`, `{"targets": KIND}` (at least one), `{"targets_only": KIND}` (nothing else), `"with_targets"` (any), `"activated_ability"` and `"triggered_ability"`, `{"ability_called": "loyalty"}`,
   `"more_toughness_than_power"`, `"more_than_base_power"`, `{"base_power": 1}`, `{"base_toughness": 1}`, `{"odd": "mana_value"}` (or `power`, `toughness`; `not` is even),
   `"has_counters"`, `{"is": SELECTOR}`, `"no_abilities"`, `"x_in_cost"`, `"has_adventure"`, `"on_battlefield"`, `"summoning_sick"`, `{"in_zone": "graveyard"}`, `{"owner": "you"}`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`, `{"attached_to": SELECTOR}`, `"attached_to_own"` (to a permanent of its own controller),
   `{"mana_costs": ["{0}", "{1}"]}` (one of these mana costs), `"has_mana_ability"`, `{"where": CONDITION}` (anything else about it, which is `"whom"` in the condition: "with power equal to its toughness"),
@@ -1050,7 +1069,7 @@ money, friends, or secrets", each of them once.
   `{"greatest": {"of": SELECTOR, "what": "power"}}`, `{"kinds": {"of": SELECTOR, "what": "card_type"}}` (how many different
   ones: `color`, `name`, `basic_land_type`, `permanent_type`, `controller`, `power`, `mana_value`, or kinds of `counter`s),
   `{"alike": {"of": SELECTOR, "what": "name"}}` (the most that have one in common: "three with the same name"),
-  `{"counters_on": {"on": SELECTOR, "kind": "+1/+1"}}` (without `kind` all counters),
+  `{"counters_on": {"on": SELECTOR, "kind": "+1/+1"}}` (without `kind` all counters), `{"removed_for": "that"}` (how many counters were removed to activate that ability),
   `{"devotion": ["B"]}`, `"identity_colors"` (how many colours your commanders' identity has), `{"command_zone_casts": SELECTOR}` (how often these commanders were cast from there), `{"party": "you"}`, `"starting_life"`, `"attack_power"` (the total power of the creatures that were
   declared as attackers this combat, as they were then),
   `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"x_of": SELECTOR}` (the X that was chosen for this spell), `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
@@ -1144,7 +1163,8 @@ money, friends, or secrets", each of them once.
 - **Playing cards**: `{"cast": {"what": SELECTOR, "free": true, "count": 1}}` offers cards right now, and `spell` in it limits
   what the spell may be. With `"play": true` a land can be played, too, and with `"rest": true` the cards that nobody cast are
   `"rest"` then;
-  `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `cost`
+  `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `spell` (a filter:
+  "you may cast red spells from among them"), `cost`
   (instead of the mana cost), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands), `any_mana` (`"color"` or `"type"`).
 - **Steps once more**: `{"extra_steps": {"step": "upkeep", "count": 2}}` after the current step, or with
   `"after_phase": true` after the phase. `extra_phases` does it for phases.

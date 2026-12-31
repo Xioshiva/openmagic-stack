@@ -51,6 +51,8 @@ def each(head, body, c, p):
             return fx.sentence(f"{body} for each {head}", c, p, [])
         n = count(low, c) if not s else {"count": s["each"]} if isinstance(s, dict) and "each" in s else {"count_sel": s}
         return multiplied(fx.joined(body, c, p), n)
+    if s is None and re.search(r"\bresults?$", low):
+        return multiplied(fx.joined(body, c, p), count(low, c))
     if s is None:
         fail("for each", head)
     # The card that it is now, not what it was.

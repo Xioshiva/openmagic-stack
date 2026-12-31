@@ -12,6 +12,7 @@ use crate::game::*;
 use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
 use crate::payment::{Bill, Purpose};
+use crate::players::Ruled;
 use crate::prepared::PREPARED;
 use crate::pricing::{Price, Priced};
 use crate::types::*;
@@ -240,16 +241,27 @@ impl Game {
             .permissions
             .iter()
             .filter(|x| x.object == id && x.player == p && !(x.later && x.since == self.turn))
-            .map(|x| Allowed {
-                free: x.free,
-                cost: x.cost.clone(),
-                side: x.side,
-                name: x.by.clone(),
-                at_sorcery_speed: x.at_sorcery_speed,
-                only_cast: x.only_cast,
-                any_mana: x.any_mana,
-                exile_if_buried: x.exile_after,
-                ..Allowed::default()
+            .flat_map(|x| {
+                let a = Allowed {
+                    free: x.free,
+                    cost: x.cost.clone(),
+                    side: x.side,
+                    name: x.by.clone(),
+                    at_sorcery_speed: x.at_sorcery_speed,
+                    only_cast: x.only_cast,
+                    any_mana: x.any_mana,
+                    exile_if_buried: x.exile_after,
+                    ..Allowed::default()
+                };
+                let Some(what) = &x.spell else { return vec![a] };
+                let as_shape = |s: Shape| Allowed {
+                    side: Some(s.side),
+                    face_down: Some(s.hidden),
+                    fits: self.what_fits(p, id, s, what, Pov::new(p, x.source)),
+                    ..a.clone()
+                };
+                let all = self.shapes(id).into_iter().filter(|s| a.is_for(s)).map(as_shape);
+                all.filter(|a| a.fits != 0).collect()
             })
             .collect();
         out.sort_by_key(|a| !a.free);
@@ -381,6 +393,24 @@ impl Game {
         let mut fits = |x: u32| {
             look.guise = look.guise.map(|g| Guise { more: each * x, ..g });
             look.matches(id, what, pov)
+        };
+        (0..64).filter(|x| fits(*x)).fold(0, |all, x| all | 1 << x)
+    }
+
+    /// The numbers that X can be without the spell being forbidden, as for
+    /// [`Game::what_fits`] (rules 601.2e, 601.3a).
+    pub(crate) fn allowed_x(&self, p: PlayerId, id: ObjectId, w: &CastWay) -> u64 {
+        let mut look = self.as_cast(p, id, w);
+        let choosy = |r: &Ruled| matches!(r.rule, PlayerRule::CantCast { .. });
+        if w.mana.x == 0 || !self.any_rule(p, choosy) {
+            return if self.cast_forbidden(p, id, look) { 0 } else { ANY_X };
+        }
+        let mut fits = |x: u32| {
+            look.guise = look.guise.map(|g| Guise {
+                more: w.mana.x * x,
+                ..g
+            });
+            !self.cast_forbidden(p, id, look)
         };
         (0..64).filter(|x| fits(*x)).fold(0, |all, x| all | 1 << x)
     }
@@ -674,18 +704,23 @@ impl Game {
             ..Allowed::default()
         };
         let ways = self.cast_ways_if(p, id, &[free]);
-        (ways.iter()).any(|w| self.right_time(p, id, w) && !self.cast_forbidden(p, id, self.as_cast(p, id, w)))
+        (ways.iter()).any(|w| self.right_time(p, id, w) && self.allowed_x(p, id, w) & w.fits != 0)
     }
 
     /// The options for casting this card now. The first way is plain
     /// [`Choice::Cast`], the others say which one they are.
     pub(crate) fn cast_choices(&self, p: PlayerId, id: ObjectId, ways: &[CastWay], any_time: bool) -> Vec<Choice> {
-        let now = |w: &&CastWay| {
-            (any_time || self.right_time(p, id, w))
-                && !self.cast_forbidden(p, id, self.as_cast(p, id, w))
-                && self.can_pay_for(p, id, w)
+        let now = |w: &CastWay| {
+            if !any_time && !self.right_time(p, id, w) {
+                return false;
+            }
+            match self.allowed_x(p, id, w) & w.fits {
+                0 => false,
+                fits if fits == w.fits => self.can_pay_for(p, id, w),
+                fits => self.can_pay_for(p, id, &CastWay { fits, ..w.clone() }),
+            }
         };
-        let open: Vec<usize> = (0..ways.len()).filter(|i| now(&&ways[*i])).collect();
+        let open: Vec<usize> = (0..ways.len()).filter(|i| now(&ways[*i])).collect();
         let choice = |i: usize| {
             if i == 0 {
                 return Choice::Cast(id);

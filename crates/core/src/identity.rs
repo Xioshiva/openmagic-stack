@@ -177,9 +177,9 @@ impl Symbols {
                     self.effects(otherwise);
                 }
                 Effect::RollDice { dice, .. } => dice.results.iter().for_each(|r| self.effects(&r.effects)),
-                Effect::FlipCoins { win, lose, .. } => {
-                    self.effects(win);
-                    self.effects(lose);
+                Effect::FlipCoins { coins, .. } => {
+                    self.effects(&coins.win);
+                    self.effects(&coins.lose);
                 }
                 Effect::May { effects, otherwise, .. }
                 | Effect::If {

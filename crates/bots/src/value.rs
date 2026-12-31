@@ -331,10 +331,12 @@ impl<'a> Eval<'a> {
             Filter::OnBattlefield => c.zone == Zone::Battlefield,
             Filter::SummoningSick => c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste),
             Filter::SingleTarget
+            | Filter::WithTargets
             | Filter::TargetsOnly(_)
             | Filter::Targets(_)
             | Filter::ActivatedAbility
-            | Filter::TriggeredAbility => false,
+            | Filter::TriggeredAbility
+            | Filter::AbilityCalled(_) => false,
             Filter::CastAs(_) | Filter::Paid(_) | Filter::CastFrom(_) | Filter::MayBeCast(_) => false,
             Filter::FirstEachTurn(f) => self.matches(c, f),
             Filter::Shares { what, with, .. } => self.cards(with).into_iter().any(|o| match what {
@@ -985,8 +987,12 @@ impl<'a> Eval<'a> {
             },
             Value::ChosenNumber => self.source.and_then(|s| s.chosen.as_ref()?.number).unwrap_or(1) as i32,
             // About what a die shows, before it is rolled.
-            Value::Rolled | Value::HighestRoll | Value::LowestRoll => self.rolled,
-            Value::CountersRemoved => 1,
+            Value::Rolled | Value::HighestRoll | Value::LowestRoll | Value::OtherRoll => self.rolled,
+            Value::DifferentRolls | Value::AlikeRolls | Value::RollsOf(_) => 1,
+            Value::EvenRolls | Value::OddRolls => 1,
+            // As it is on average for five dice with six sides.
+            Value::AlikeStored(_) => 2,
+            Value::CountersRemoved | Value::RemovedFor(_) => 1,
             Value::PlayerCounters { of: who, kind } => of(who, &|p| p.counters.get(kind).copied().unwrap_or(0) as i32),
             Value::Tally { who, of: what } => of(who, &|p| {
                 let n = match what {
@@ -1448,9 +1454,9 @@ impl<'a> Eval<'a> {
                 let each = |p: PlayerId| -self.sign(p) * player_counter_worth(kind);
                 self.players(who).into_iter().map(each).sum()
             }
-            Effect::FlipCoins {
-                count: n, win, lose, ..
-            } => count(n) * 0.5 * (self.effects(win) + self.effects(lose)),
+            Effect::FlipCoins { coins, .. } => {
+                count(&coins.count) * 0.5 * (self.effects(&coins.win) + self.effects(&coins.lose))
+            }
             Effect::RollDice { dice, .. } => {
                 let sides = self.number(&dice.sides).clamp(1, 100);
                 let plus = self.number(&dice.plus);
@@ -1465,6 +1471,8 @@ impl<'a> Eval<'a> {
                 };
                 count(&dice.count) * (1..=sides).map(one).sum::<f32>() / sides as f32
             }
+            Effect::ExtraDie(_) | Effect::RerollStored(_) => 0.3,
+            Effect::SetCopiable(_) => 0.0,
             Effect::Modify { what, gives, until } => {
                 self.cards(what).into_iter().map(|c| self.modify(c, gives, until)).sum()
             }

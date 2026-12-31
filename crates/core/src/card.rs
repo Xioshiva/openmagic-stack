@@ -905,6 +905,8 @@ pub enum Filter {
     /// A spell or ability with a single target: one that has two is not, even if
     /// both are the same creature.
     SingleTarget,
+    /// One with at least one target.
+    WithTargets,
     /// Everything that a spell or ability targets is the same one, and is like
     /// this: "that targets only a single creature you control".
     TargetsOnly(Box<TargetKind>),
@@ -913,6 +915,8 @@ pub enum Filter {
     /// Of the abilities on the stack, only these.
     ActivatedAbility,
     TriggeredAbility,
+    /// And only one with this name, such as "loyalty" or "cycling".
+    AbilityCalled(String),
     /// A spell that was cast in this way, or the permanent it became.
     CastAs(String),
     /// The same for an optional cost that was paid: `{"paid": "kicker"}`.
@@ -1288,8 +1292,22 @@ pub enum Value {
     Rolled,
     HighestRoll,
     LowestRoll,
+    /// The results that were not chosen from "roll two d6 and choose one result".
+    OtherRoll,
+    /// How many different results there were.
+    DifferentRolls,
+    /// The most dice with the same result, so 2 or more are doubles (rule 706.5).
+    AlikeRolls,
+    /// How many dice have this result.
+    RollsOf(u32),
+    EvenRolls,
+    OddRolls,
+    /// The greatest number of results stored on this that are the same.
+    AlikeStored(Sel),
     /// Counters that the cost or the latest effect took away or moved.
     CountersRemoved,
+    /// How many counters were removed as costs of these abilities on the stack.
+    RemovedFor(Sel),
     /// Speed and so on. The sum if there are several players.
     Tally {
         #[serde(default = "sel_you")]
@@ -1767,6 +1785,8 @@ pub enum Ability {
     },
     /// You flip or roll one more and ignore the worst.
     RollExtra(Luck),
+    /// "After you roll a die, you may ... If you do, ..." (rule 706.2).
+    ChangeRolls(ChangeRolls),
     /// More counters are put on matching permanents. `kind` limits it to one kind.
     ChangeCounters {
         on: Filter,
@@ -1857,6 +1877,11 @@ pub enum PlayerRule {
         mana: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         cards: bool,
+        /// Only abilities with this name, such as "loyalty".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        called: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        except_called: Option<String>,
     },
     /// Abilities of matching permanents that are called this, whenever they
     /// could cast an instant: "equip", "loyalty".
@@ -1867,6 +1892,9 @@ pub enum PlayerRule {
     },
     /// Matching spells of theirs can't be countered.
     SpellsCantBeCountered(Filter),
+    /// The first time they flip coins each turn, all of those come up heads and
+    /// win.
+    WinsFirstFlips,
     /// "If they would begin an extra turn, they skip that turn instead."
     SkipsExtraTurns,
     /// Matching permanents that would enter under their control without being
@@ -1922,6 +1950,11 @@ pub enum PlayerRule {
     },
     /// You choose how they vote.
     VotesChosenByYou,
+    /// You choose which of their creatures attack. They still say whom, and
+    /// nothing attacks that they would have to pay for.
+    AttacksChosenByYou,
+    /// You choose which of their creatures block, and how.
+    BlocksChosenByYou,
     /// Whoever this rule is from makes the decisions while this player
     /// searches their library (rule 724.2).
     ControlledWhileSearching,
@@ -2589,6 +2622,7 @@ impl Ability {
             Ability::Activated(a) if a.once_per_turn => (Some(1), a.only_once),
             Ability::Activated(a) => (a.times_per_turn, a.only_once),
             Ability::Triggered(t) => (t.once_per_turn.then_some(1), false),
+            Ability::ChangeRolls(x) => (x.once_each_turn.then_some(1), false),
             _ => (None, false),
         }
     }
@@ -3238,6 +3272,8 @@ pub enum Modification {
     Rule(Restriction),
     /// Can block this many more creatures each combat (rule 509.1b).
     BlockMore(u32),
+    /// Its loyalty abilities can be activated so many times more each turn.
+    MoreLoyalty(u32),
     /// Only matching creatures can block this.
     BlockedOnlyBy(Filter),
     /// It can block only matching creatures.
@@ -3573,9 +3609,18 @@ pub struct Dice {
     /// Added to each result.
     #[serde(default = "zero")]
     pub plus: Value,
+    /// Only so many of the dice count, the highest ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<u32>,
     /// The player picks one of the results.
     #[serde(default, skip_serializing_if = "is_false")]
     pub choose: bool,
+    /// The results are stored on this permanent (rule 706.8).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub store: bool,
+    /// The planar die has no numbers (rule 706.7).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub planar: bool,
     /// The players roll to visit their Attractions (rule 701.52).
     #[serde(default, skip_serializing_if = "is_false")]
     pub visit: bool,
@@ -3591,7 +3636,10 @@ impl Dice {
             sides,
             count: value_one(),
             plus: zero(),
+            keep: None,
             choose: false,
+            store: false,
+            planar: false,
             visit: false,
             results: vec![],
         }
@@ -3622,6 +3670,55 @@ pub struct RollResult {
 pub enum Luck {
     Dice,
     Coins,
+    /// Without planes nothing depends on what a planar die shows.
+    PlanarDice,
+}
+
+/// See [`Effect::FlipCoins`]. With one coin for each of several objects or
+/// players, `picked` are those whose coin won or came up heads, and `rest` are
+/// the others.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Coins {
+    #[serde(default = "value_one")]
+    pub count: Value,
+    /// A coin for each of these, instead of `count`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each: Option<Sel>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub until_lose: bool,
+    /// It only matters whether it comes up heads, which is `win` here. Nobody
+    /// wins or loses such a flip (rule 705.2).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub uncalled: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub win: Vec<Effect>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lose: Vec<Effect>,
+}
+
+/// See [`Ability::ChangeRolls`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeRolls {
+    #[serde(default, skip_serializing_if = "Costs::is_nothing")]
+    pub cost: Costs,
+    pub how: RollChange,
+    /// Only dice with so many sides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sides: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub once_each_turn: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RollChange {
+    /// Any number of the dice are rolled again.
+    Reroll,
+    /// One result is 1 more or 1 less.
+    ByOne,
+    /// One result is exchanged with the base power or toughness of this.
+    Exchange,
 }
 
 /// Colours that depend on something.
@@ -3904,6 +4001,10 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instead: Option<Zone>,
     },
+    /// This gets something as it enters or is turned face up: "it becomes your
+    /// choice of a 3/3 creature or a 2/2 creature with flying". It is part of
+    /// what others can copy (rule 707.2).
+    SetCopiable(Vec<Modification>),
     /// Counters spells or abilities on the stack. `last` is where the spells
     /// went, and the permanents whose abilities they were.
     Counter(Sel),
@@ -4120,6 +4221,9 @@ pub enum Effect {
         /// Lands cannot be played.
         #[serde(default, skip_serializing_if = "is_false")]
         only_cast: bool,
+        /// Only as a spell like this: "you may cast red spells from among them".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spell: Option<Filter>,
         /// Mana can be spent on it as though it were something else.
         #[serde(default, skip_serializing_if = "is_no")]
         any_mana: AnyMana,
@@ -4163,14 +4267,8 @@ pub enum Effect {
     FlipCoins {
         #[serde(default = "sel_you", skip_serializing_if = "is_you")]
         who: Sel,
-        #[serde(default = "value_one")]
-        count: Value,
-        #[serde(default, skip_serializing_if = "is_false")]
-        until_lose: bool,
-        #[serde(default)]
-        win: Vec<Effect>,
-        #[serde(default)]
-        lose: Vec<Effect>,
+        #[serde(flatten)]
+        coins: Coins,
     },
     RollDice {
         #[serde(default = "sel_you", skip_serializing_if = "is_you")]
@@ -4178,6 +4276,11 @@ pub enum Effect {
         #[serde(flatten)]
         dice: Dice,
     },
+    /// The next time these players roll dice this turn, they roll one more, and
+    /// you choose one of those rolls to ignore.
+    ExtraDie(Sel),
+    /// You may roll any number of the results that are stored on these again.
+    RerollStored(Sel),
     /// Players get energy, experience or other counters.
     GetCounters {
         #[serde(default = "sel_you", skip_serializing_if = "is_you")]
@@ -4851,9 +4954,9 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
                 check_inner(effects)?;
                 check_inner(otherwise)?;
             }
-            Effect::FlipCoins { win, lose, .. } => {
-                check_inner(win)?;
-                check_inner(lose)?;
+            Effect::FlipCoins { coins, .. } => {
+                check_inner(&mut coins.win)?;
+                check_inner(&mut coins.lose)?;
             }
             Effect::RollDice { dice, .. } => {
                 for r in &mut dice.results {

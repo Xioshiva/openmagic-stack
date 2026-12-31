@@ -6,6 +6,7 @@ use crate::cast::CastInfo;
 use crate::chars::Characteristics;
 use crate::chosen::Chosen;
 use crate::decision::*;
+use crate::dice::RollTo;
 use crate::event::*;
 use crate::face_down::FaceDown;
 use crate::game::*;
@@ -627,6 +628,13 @@ impl Game {
             Choice::Number(n) => n.to_string(),
             Choice::Color(c) => c.name().into(),
             Choice::Word(w) => w.clone(),
+            Choice::Roll { die, to } => match to {
+                RollTo::Again => format!("roll the {die} again"),
+                RollTo::Number(n) => format!("make the {die} a {n}"),
+                RollTo::Power(n) => format!("exchange the {die} with the base power {n}"),
+                RollTo::Toughness(n) => format!("exchange the {die} with the base toughness {n}"),
+                RollTo::Ignored => format!("ignore the {die}"),
+            },
             Choice::Sticker(s) => match s.cost {
                 0 => format!("Use the {s}"),
                 n => format!("Use the {s} (ticket cost {n})"),
@@ -766,8 +774,15 @@ impl Game {
                 DayTime::Day => "It becomes day".into(),
                 DayTime::Night => "It becomes night".into(),
             },
-            Event::CoinFlipped { player, won: true } => format!("{player} wins a coin flip"),
-            Event::CoinFlipped { player, won: false } => format!("{player} loses a coin flip"),
+            Event::CoinFlipped { player, won, uncalled } => match (uncalled, won) {
+                (true, true) => format!("The coin of {player} comes up heads"),
+                (true, false) => format!("The coin of {player} comes up tails"),
+                (false, true) => format!("{player} wins a coin flip"),
+                (false, false) => format!("{player} loses a coin flip"),
+            },
+            Event::DiceRolled {
+                player, planar: true, ..
+            } => format!("{player} rolls the planar die"),
             Event::DiceRolled {
                 player,
                 sides,

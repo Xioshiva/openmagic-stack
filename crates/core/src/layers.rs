@@ -70,8 +70,8 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
-        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_) | SaddlePower(_)
-        | CantBeTargetOf(_) | EntersWith(_) => Layer::Rules,
+        Rule(_) | BlockMore(_) | MoreLoyalty(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_)
+        | SaddlePower(_) | CantBeTargetOf(_) | EntersWith(_) => Layer::Rules,
         Mark(_) => Layer::Marks,
     }
 }
@@ -176,8 +176,10 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Commander
         | Filter::OnBattlefield
         | Filter::SingleTarget
+        | Filter::WithTargets
         | Filter::ActivatedAbility
         | Filter::TriggeredAbility
+        | Filter::AbilityCalled(_)
         | Filter::CastAs(_)
         | Filter::CastFrom(_)
         | Filter::MayBeCast(_)
@@ -296,6 +298,7 @@ fn value_reads(v: &Value) -> u8 {
         }
         Value::CountersOn { on, .. } => sel_reads(on),
         Value::Stickers(v) => sel_reads(&v.on),
+        Value::AlikeStored(s) | Value::RemovedFor(s) => sel_reads(s),
         Value::VotesFor(s)
         | Value::CommandZoneCasts(s)
         | Value::ManaSpentOn(s)
@@ -324,6 +327,12 @@ fn value_reads(v: &Value) -> u8 {
         | Value::Rolled
         | Value::HighestRoll
         | Value::LowestRoll
+        | Value::OtherRoll
+        | Value::DifferentRolls
+        | Value::AlikeRolls
+        | Value::RollsOf(_)
+        | Value::EvenRolls
+        | Value::OddRolls
         | Value::CountersRemoved
         | Value::PlayerCounters { .. }
         | Value::SnowSpent
@@ -1133,6 +1142,7 @@ impl Characteristics {
                 self.restrictions.insert(*r);
             }
             BlockMore(n) => self.extra_blocks += n,
+            MoreLoyalty(n) => self.more_loyalty += n,
             BlockedOnlyBy(f) => self.blocked_only_by.push(f.clone()),
             BlocksOnly(f) => self.blocks_only.push(f.clone()),
             CrewPower(n) => self.crew_power += n,

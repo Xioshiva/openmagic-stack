@@ -291,7 +291,7 @@ def r_onto_host(m, c, p):
 
 @rule(r"put (.+?) on (?:the )?(top|bottom) of (?:its owner's|their owner's|your|their owners') (?:library|libraries)")
 def r_library(m, c, p):
-    if "card" in m[1] and "target" not in m[1]:
+    if "card" in m[1] and "target" not in m[1] and m[1].lower() != "that card":
         fail("library", m[0])
     s = objects(m[1], c)
     c.moved, c.it = None, None
@@ -321,9 +321,9 @@ def r_tap(m, c, p):
     return [{m[1].lower(): objects(m[3], c)}]
 
 
-PL = (r"(you|each opponent|each player|each other player|target player|target opponent|that player|they|defending player|enchanted player|that attacking player|each opponent attacking that player|"
+PL = (r"(you|each opponent|each player|each other player|target player|target opponent|that player|that opponent|they|defending player|enchanted player|that attacking player|each opponent attacking that player|"
       r"(?:its|that \w+'s|that \w+s|enchanted \w+'s|that spell or ability's) (?:controller|owner)|the exiled card's owner|the controller of [a-z ]+?|"
-      r"each (?:other )?(?:player|opponent) (?:who|with) [^,.]+?|each (?:player|opponent) other than (?:target player|target opponent|its controller|its owner|that player)|the (?:player|opponent) to (?:your|their) (?:left|right)|the player (?:with|who (?:has|controls)) the most [a-z ]+?|"
+      r"each (?:other )?(?:player|opponent) (?:who|with) [^,.]+?|each player whose coin comes up (?:heads|tails)|each (?:player|opponent) other than (?:target player|target opponent|its controller|its owner|that player)|the (?:player|opponent) to (?:your|their) (?:left|right)|the player (?:with|who (?:has|controls)) the most [a-z ]+?|"
       r"target (?:player|opponent) (?:who [a-z0-9'~ ]+? this turn|other than (?:~'s owner|its controller)|whose turn it is))")
 
 
@@ -888,6 +888,11 @@ def r_regenerate(m, c, p):
     return [{"regenerate": objects(m[1], c)}]
 
 
+@rule(r"takes? (two|three) extra turns after this one|takes? an extra turn after this one for each (?P<each>.+)")
+def r_extra_turns(m, c, p):
+    return [{"extra_turn": "you"}] * number(m[1]) if m[1] else [{"repeat": {"times": count(m["each"], c), "do": [{"extra_turn": "you"}]}}]
+
+
 @rule(r"(?:" + PL + r" )?takes? an extra turn after this one")
 def r_turn(m, c, p):
     return [{"extra_turn": player(m[1] or "you", c)}]
@@ -1423,6 +1428,13 @@ def after_choice(t, c, p, before):
         out = [reflexive(m[4], c, p)] if m[1].lower() == "when" else sentence(m[4], c, p, [])
         before[-1] = {"if": {"is": there, "then": [before[-1], *out]}}
         return []
+    if name == "flip_coins" and ("win" in e or "lose" in e) and not no:
+        # "If you win the flip, you may exile ~. If you do, ..."
+        latest = e[[k for k in e if k in ("win", "lose")][-1]]
+        latest += after_choice(t, c, p, latest)
+        return []
+    if name == "roll_dice" and m[1].lower() == "when" and m[2].lower() == "you" and not no:
+        return [reflexive(m[4], c, p)]
     yours = "who" not in e if name in ("pay", "may") else True
     if name == "counter_unless_pays" and m[2].lower() != "you" and m[1].lower() == "if" and not no:
         # "Counter target spell unless its controller pays {2}. If they do, ..."

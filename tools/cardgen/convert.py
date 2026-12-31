@@ -45,6 +45,7 @@ import keywords
 import kinds  # noqa: F401
 import later
 import levels
+import loyalty  # noqa: F401 (after players)
 import making
 import mana  # noqa: F401
 import often  # noqa: F401
@@ -94,6 +95,7 @@ import keeping  # noqa: F401 (before everyone)
 import everyone  # noqa: F401
 import whochooses  # noqa: F401
 import seats  # noqa: F401
+import deciding  # noqa: F401
 import windows
 import words
 import chain  # noqa: F401 (last, for what no other rule reads)
@@ -656,12 +658,15 @@ class Converter:
         if m and not cond:
             v = fx.value(m[1], c)
             return [{"static": {"affects": "this", "gives": [{"define_pt": [v, v]}]}}]
+        m = re.fullmatch(r"~'s power is equal to (.+?) and ~'s toughness is equal to (.+)", low)
+        if m and not cond:
+            return [{"static": {"affects": "this", "gives": [{"define_pt": [fx.value(m[1], c), fx.value(m[2], c)]}]}}]
         m = re.fullmatch(r"~'s (power|toughness) is equal to (.+?)(?: and its toughness is equal to that number plus (\d+))?", low)
         if m and not cond and self.printed:
             v = fx.value(m[2], c)
             other = self.printed[1 if m[1] == "power" else 0]
             if m[3]:
-                if m[1] != "power" or other != f"{m[3]}+*":
+                if m[1] != "power" or other not in (f"{m[3]}+*", f"*+{m[3]}"):
                     raise Unsupported("star power: " + "/".join(self.printed))
                 other = {"plus": [v, int(m[3])]}
             elif not other.isdigit():
@@ -825,7 +830,8 @@ class Converter:
                 raise Unsupported("subtype: " + right)
             star = "*" in card["power"] + card["toughness"]
             self.printed = (card["power"], card["toughness"]) if star else None
-            if star and not re.search(r"'s power and toughness are each equal to|'s (?:power|toughness) is equal to", card["oracle_text"]):
+            if star and not re.search(r"'s power and toughness are each equal to|'s (?:power|toughness) is equal to|^As (?:this creature|~) enters\b", card["oracle_text"], re.M) \
+                    and card["name"] not in by_hand.hand_cards.CARDS:
                 raise Unsupported("star power: " + card["power"] + "/" + card["toughness"])
             num = lambda x: 0 if "*" in x else int(x)
             try:
@@ -843,6 +849,9 @@ class Converter:
         for x in clean(card):
             if x == "Aftermath" and layout == "split" and side == 1:
                 continue  # The layout says it.
+            if lines and re.match(r"~'s toughness is equal to ", x) and re.match(r"~'s power is equal to [^.]+\.$", lines[-1]):
+                lines[-1] = lines[-1][:-1] + " and " + x
+                continue
             row = chance.ROW.match(x) and "Station" not in lines
             if (re.match(r"[\u2022+] |(?:\{P\})+ \u2014 ", x) or row) and lines:
                 lines[-1] += "\n" + x

@@ -145,8 +145,7 @@ impl Game {
         for p in self.look().players(&how.who, ctx).into_iter().rev() {
             let ctx = ctx.about(&how.who, p);
             let look = self.look();
-            let mut all: Vec<ObjectId> = look.objects(&how.from, &ctx);
-            all.retain(|id| self.objects.contains_key(id));
+            let mut all = look.live(&how.from, &ctx);
             // Whoever controls the player can't see those cards (rule 724.4).
             if self.master_of(p) != p {
                 all.retain(|id| self.objects[id].zone != Zone::Outside);

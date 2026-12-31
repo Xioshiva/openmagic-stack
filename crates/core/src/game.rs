@@ -10,6 +10,7 @@ use crate::card::*;
 use crate::cast::{CastInfo, Casting, Offer};
 use crate::chars::*;
 use crate::chosen::{Choosing, Chosen};
+use crate::coins::Flipping;
 use crate::combat::{Combat, DamageTask};
 use crate::commander::Commander;
 use crate::conspiracies::Hands;
@@ -18,6 +19,7 @@ use crate::counting::Taking;
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
+use crate::dice::{Rerolling, Rolled, Rolling};
 use crate::doors::DoorTask;
 use crate::drawing::{Drawing, Draws};
 use crate::effects::{EffectCtx, OneByOne, Pick, PickThen, Shield};
@@ -36,7 +38,7 @@ use crate::payment::Mixing;
 use crate::phasing::Phased;
 use crate::picking::{Piles, Selecting};
 use crate::players::Ruled;
-use crate::random::{Proliferating, Rolled};
+use crate::random::Proliferating;
 use crate::rng::Rng;
 use crate::states::watches_states;
 use crate::stickers::{Placed, Sticking};
@@ -132,6 +134,9 @@ pub struct Player {
     /// Mana that they spent on spells this turn.
     #[serde(default)]
     pub(crate) expended: u32,
+    /// Whether they have flipped a coin this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) flipped: bool,
     pub mulligans: u32,
     pub lost: bool,
     pub(crate) drew_from_empty: bool,
@@ -140,6 +145,9 @@ pub struct Player {
     /// When their last two upkeeps began.
     #[serde(default)]
     pub(crate) upkeeps: [u64; 2],
+    /// Who makes them roll one more die the next time this turn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) extra_dice: Vec<PlayerId>,
     /// How many turns they have begun.
     #[serde(default)]
     pub turns: u32,
@@ -212,6 +220,9 @@ pub struct Object {
     /// The creature that it is paired with (rule 702.95).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paired_with: Option<ObjectId>,
+    /// The kinds of dice and the results that are stored on it (rule 706.8).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stored: Vec<(u32, u32)>,
     /// Who controlled both of them when they were paired.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) paired_by: Option<PlayerId>,
@@ -410,6 +421,9 @@ pub(crate) enum Task {
     Drawing(Drawing),
     Choosing(Choosing),
     Voting(Box<Voting>),
+    Rolling(Box<Rolling>),
+    Flipping(Box<Flipping>),
+    Rerolling(Rerolling),
     Rolled(Rolled),
     Select(Selecting),
     Pile(Piles),
@@ -440,6 +454,9 @@ pub(crate) enum Task {
     Emit(Event),
     NewTargets(Retarget),
     Attackers,
+    /// The attacking player says whom these creatures attack, which were chosen
+    /// for them.
+    AttackWhom(Vec<ObjectId>),
     AttackersDeclared,
     /// It can attack one of these.
     JoinAttack(ObjectId, Vec<Target>),
@@ -479,6 +496,9 @@ pub(crate) struct Permission {
     pub at_sorcery_speed: bool,
     /// Lands cannot be played.
     pub only_cast: bool,
+    /// Only as a spell like this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spell: Option<Filter>,
     pub any_mana: AnyMana,
     /// Exiled instead of going to the graveyard from the stack.
     #[serde(default)]
@@ -502,6 +522,7 @@ impl Permission {
             later: false,
             at_sorcery_speed: false,
             only_cast: false,
+            spell: None,
             any_mana: AnyMana::No,
             exile_after: false,
             until: Duration::Forever,
@@ -788,6 +809,14 @@ impl Move {
     }
 }
 
+/// Graveyards and exile before something enters from there.
+#[derive(Default)]
+struct Origin {
+    objects: Vec<Object>,
+    exile: Vec<ObjectId>,
+    graveyards: Vec<Vec<ObjectId>>,
+}
+
 /// A turn that is taken after this one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ExtraTurn {
@@ -999,6 +1028,7 @@ impl Game {
                 counters: BTreeMap::new(),
                 mana: ManaPool::default(),
                 marked: vec![],
+                extra_dice: vec![],
                 library,
                 hand: vec![],
                 graveyard: vec![],
@@ -1011,6 +1041,7 @@ impl Game {
                 pool_used: false,
                 lands_played: 0,
                 expended: 0,
+                flipped: false,
                 draws: Draws::default(),
                 mulligans: 0,
                 lost: false,
@@ -1394,6 +1425,20 @@ impl Game {
         });
     }
 
+    /// The first player decides something that the second one does.
+    pub(crate) fn ask_for(
+        &mut self,
+        chooser: PlayerId,
+        player: PlayerId,
+        kind: DecisionKind,
+        options: Vec<Choice>,
+        then: Task,
+    ) {
+        self.ask(chooser, kind, options, then);
+        let decision = self.pending.as_mut().unwrap();
+        decision.acts_for = (decision.player != player).then_some(player);
+    }
+
     fn run(&mut self, task: Task, answer: Option<Choice>) {
         self.begin_batch();
         match task {
@@ -1456,6 +1501,9 @@ impl Game {
             Task::Choosing(c) => self.go_on_choosing(c, answer),
             Task::Voting(v) => self.go_on_voting(*v, answer),
             Task::Protector { battle, .. } => self.choose_protector(battle, answer),
+            Task::Rolling(r) => self.go_on_rolling(*r, answer),
+            Task::Flipping(f) => self.go_on_flipping(*f, answer),
+            Task::Rerolling(t) => self.reroll_stored(t, answer),
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Select(s) => self.select_some(s, answer),
             Task::Pile(p) => self.take_pile(p, answer),
@@ -1474,6 +1522,7 @@ impl Game {
             Task::NewTargets(t) => self.new_targets(t, answer),
             Task::Merge { spell, with, .. } => self.merge(spell, with, answer == Some(Choice::Yes)),
             Task::Attackers => self.declare_attackers(answer),
+            Task::AttackWhom(left) => self.attack_whom(left, answer),
             Task::AttackersDeclared => self.attackers_declared(),
             Task::JoinAttack(id, what) => self.join_attack(id, what, answer),
             Task::Bands => self.form_bands(answer),
@@ -1628,7 +1677,9 @@ impl Game {
         for pl in &mut self.players {
             pl.lands_played = 0;
             pl.expended = 0;
+            pl.flipped = false;
             pl.draws = Draws::default();
+            pl.extra_dice.clear();
         }
         let cache = self.cache.clone();
         let here = self.objects.iter_mut().map(|(id, o)| (cache.get(id), o));
@@ -2325,6 +2376,7 @@ impl Game {
                 on_player: None,
                 paired_with: None,
                 paired_by: None,
+                stored: vec![],
                 lights: vec![],
                 noted: vec![],
                 stickers: vec![],
@@ -2439,6 +2491,17 @@ impl Game {
                 m.to = Zone::Command;
             }
         }
+        let mut origin = Origin::default();
+        for m in &plan {
+            let o = self.objects.get(&m.id).filter(|_| m.to == Zone::Battlefield);
+            origin
+                .objects
+                .extend(o.filter(|o| matches!(o.zone, Zone::Graveyard | Zone::Exile)).cloned());
+        }
+        if !origin.objects.is_empty() {
+            origin.exile = self.exile.clone();
+            origin.graveyards = self.players.iter().map(|p| p.graveyard.clone()).collect();
+        }
         for m in plan {
             let Some(old) = self.objects.get(&m.id).cloned() else {
                 out.push(None);
@@ -2530,9 +2593,13 @@ impl Game {
                     (o.attached_to, o.on_player) = apart(m.attach);
                     o.chosen = m.chosen;
                     let you = o.controller;
+                    let enters = |g: &mut Game| g.enters_with(id, &entered, &m.counters, m.with.as_ref());
+                    match origin.objects.is_empty() {
+                        true => enters(self),
+                        false => self.enters_from(&mut origin, enters),
+                    }
                     given.extend(m.gives.into_iter().map(|g| (id, you, g)));
                     attacking.extend((!m.attacks.is_empty()).then_some((id, m.attacks)));
-                    self.enters_with(id, &entered, &m.counters, m.with.as_ref());
                     if let Some(until) = m.until {
                         // From now on it is one because of an effect.
                         let o = self.objects.get_mut(&id).unwrap();
@@ -2673,6 +2740,25 @@ impl Game {
         out.extend(others.into_iter().map(Some));
         self.agenda.extend(also.into_iter().rev());
         out
+    }
+
+    /// The same for what comes from a graveyard or exile. How it enters is
+    /// worked out while it is still there (rule 614.12).
+    fn enters_from(&mut self, was: &mut Origin, enters: impl FnOnce(&mut Game)) {
+        let there = |g: &Game, o: &Object| g.objects.contains_key(&o.id);
+        let back: Vec<Object> = was.objects.iter().filter(|o| !there(self, o)).cloned().collect();
+        let ids: Vec<ObjectId> = back.iter().map(|o| o.id).collect();
+        self.objects.extend(back.into_iter().map(|o| (o.id, o)));
+        self.swap_lists(was);
+        enters(self);
+        self.swap_lists(was);
+        self.objects.retain(|id, _| !ids.contains(id));
+    }
+    fn swap_lists(&mut self, was: &mut Origin) {
+        std::mem::swap(&mut self.exile, &mut was.exile);
+        for (p, was) in self.players.iter_mut().zip(&mut was.graveyards) {
+            std::mem::swap(&mut p.graveyard, was);
+        }
     }
 
     /// Counters, tapped status and loyalty a permanent enters with. The

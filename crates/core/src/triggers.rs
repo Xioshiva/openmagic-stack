@@ -306,9 +306,14 @@ impl Look<'_> {
             {
                 about(None, Some(*player), 0)
             }
-            (Trigger::FlipsCoin { who, won }, Event::CoinFlipped { player, won: w })
-                if who.is(*player, you) && won.is_none_or(|won| won == *w) =>
-            {
+            (
+                Trigger::FlipsCoin { who, won },
+                Event::CoinFlipped {
+                    player,
+                    won: w,
+                    uncalled,
+                },
+            ) if who.is(*player, you) && won.is_none_or(|won| won == *w && !uncalled) => {
                 about(None, Some(*player), *w as u32)
             }
             (
@@ -326,13 +331,15 @@ impl Look<'_> {
                     natural,
                     result,
                     visit,
+                    planar,
                 },
             ) if who.is(*player, you)
                 && at_least.is_none_or(|n| *result >= n)
                 && at_most.is_none_or(|n| *result <= n)
                 && (!highest || natural == sides)
                 && shows.is_none_or(|n| *natural == n)
-                && (!to_visit || *visit) =>
+                && (!to_visit || *visit)
+                && (!planar || !highest && shows.or(*at_least).or(*at_most).is_none()) =>
             {
                 about(None, Some(*player), *result)
             }
@@ -886,10 +893,17 @@ impl Game {
                 if less.iter().any(stops) {
                     continue;
                 }
+                // "If any of those results was 10 or higher, ..."
+                let die = match ev {
+                    Event::DiceRolled {
+                        planar: false, result, ..
+                    } => Some(*result),
+                    _ => None,
+                };
                 let key = (id, index, group);
                 let together = t.one_or_more || t.players_too || once.is_some();
                 if let (true, Some(at)) = (together, self.batch.waiting(key)) {
-                    again.push((at, about.amount.max(1), about.all()));
+                    again.push((at, about.amount.max(1), about.all(), die));
                     continue;
                 }
                 let o = look.object(id);
@@ -900,6 +914,7 @@ impl Game {
                     aimed: about.aimed,
                     amount: if together { about.amount.max(1) } else { about.amount } as i32,
                     follow: about.follow,
+                    rolled: die.into_iter().collect(),
                     votes: match ev {
                         Event::VotingFinished { votes } => votes.clone(),
                         _ => vec![],
@@ -985,7 +1000,7 @@ impl Game {
             let once = hit_at_once(&t.when, ev);
             let key = once.map(|what| (now.ctx.source, Arc::as_ptr(&d.waiting.ability) as usize, Some(what)));
             if let Some(at) = key.and_then(|key| self.batch.waiting(key)) {
-                return Some(Err((at, about.amount, about.all())));
+                return Some(Err((at, about.amount, about.all(), None)));
             }
             if !about.those.is_empty() || about.that.is_some() {
                 now.ctx.those = about.all();
@@ -1015,10 +1030,11 @@ impl Game {
         self.waiting.extend(found);
         self.batch.seen.extend(seen);
         self.batch.unsure = unsure;
-        for (at, more, others) in again {
+        for (at, more, others, die) in again {
             for w in &mut self.waiting[at] {
                 w.ctx.amount += more as i32;
                 w.ctx.those.extend(&others);
+                w.ctx.rolled.extend(die);
             }
         }
         for (id, ability) in used {

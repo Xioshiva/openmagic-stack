@@ -267,6 +267,10 @@ pub enum Event {
     CoinFlipped {
         player: PlayerId,
         won: bool,
+        /// It is only about heads and tails, so nobody wins or loses the flip
+        /// (rule 705.2). `won` means heads then.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        uncalled: bool,
     },
     /// `natural` is the number on the die, `result` is after changes to it.
     DiceRolled {
@@ -277,6 +281,9 @@ pub enum Event {
         /// The player rolls to visit their Attractions.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         visit: bool,
+        /// It is the planar die, which has no numbers.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        planar: bool,
     },
     CountersAdded {
         object: ObjectId,

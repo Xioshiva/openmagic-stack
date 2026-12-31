@@ -4,6 +4,7 @@
 
 use crate::card::{Costs, Door, Effect, Topic};
 use crate::damage::DamageSpec;
+use crate::dice::RollTo;
 use crate::mana::{Help, ManaCost, ManaPool};
 use crate::special::SpecialAction;
 use crate::stickers::StickerView;
@@ -267,6 +268,14 @@ pub enum DecisionKind {
     PlaceWord {
         object: ObjectId,
     },
+    /// What to do with the dice that this player rolled, before anything sees the
+    /// results (rules 706.2, 706.6). Options are [`Choice::Roll`], and
+    /// [`Choice::Done`] if nobody has to.
+    ChangeRoll {
+        source: ObjectId,
+        player: PlayerId,
+        rolls: Vec<u32>,
+    },
     /// A new target for a spell or ability instead of `old`. The first option keeps it.
     NewTarget {
         item: ObjectId,
@@ -349,6 +358,11 @@ pub enum Choice {
     /// A creature type, a name or another word.
     Word(String),
     Sticker(StickerView),
+    /// One of the dice with this result, and what happens to it.
+    Roll {
+        die: u32,
+        to: RollTo,
+    },
     Player(PlayerId),
     /// One half of a Room.
     Door {

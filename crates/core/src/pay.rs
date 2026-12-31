@@ -19,6 +19,9 @@ pub(crate) struct Paying {
     pub otherwise: Vec<Effect>,
     /// Something on the stack that is countered without the payment.
     pub save: Option<ObjectId>,
+    /// It is for the dice that are being rolled.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dice: bool,
 }
 
 impl Game {
@@ -58,6 +61,9 @@ impl Game {
                 self.counter(item, None);
             }
             return;
+        }
+        if p.dice {
+            return self.dice_paid(by.is_some());
         }
         if by.is_some() {
             self.note_agreed(Some(player));

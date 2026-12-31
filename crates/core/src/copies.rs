@@ -61,6 +61,18 @@ impl Copied {
         }
     }
 
+    /// The same with these exceptions on top.
+    fn with(&self, more: &[Modification]) -> Self {
+        let and = |c: &Arc<Copied>| Arc::new(c.with(more));
+        Copied {
+            except: self.except.iter().chain(more).cloned().collect(),
+            flipped: self.flipped.as_ref().map(and),
+            rooms: self.rooms.iter().map(and).collect(),
+            base: OnceLock::new(),
+            ..self.clone()
+        }
+    }
+
     /// Whether the exceptions set one of the things that these define.
     fn sets(&self, defined: &[Modification]) -> bool {
         use Modification::*;
@@ -166,9 +178,33 @@ impl Game {
             Modification::ThisAbility => ctx.ability.clone().map(Modification::AddAbility),
             Modification::LoseThisAbility => ctx.ability.clone().map(Modification::LoseAbility),
             Modification::Combat(rule) => Some(Modification::Combat(look.settled_duty(rule, ctx))),
+            Modification::EntersWith(mut how) => {
+                how.counters.iter_mut().for_each(|(_, n)| *n = fix(n));
+                Some(Modification::EntersWith(how))
+            }
             m => Some(m),
         };
         gives.into_iter().filter_map(settle).collect()
+    }
+
+    /// Sets something that others can copy, of a permanent or of something that
+    /// is on its way.
+    pub(crate) fn set_copiable(&mut self, id: ObjectId, gives: Vec<Modification>) {
+        let Some(o) = self.objects.get(&id) else { return };
+        let (own, at_all) = (o.copies.clone(), o.zone == Zone::Battlefield);
+        let (card, there) = (o.card, o.zone == Zone::Stack || o.token || at_all);
+        let face = o.face();
+        let more = |c: Option<Arc<Copied>>, card: CardId| match c {
+            Some(c) => c.with(&gives),
+            None => Copied::new(card, gives.clone()),
+        };
+        if let Some(a) = self.arrival(id) {
+            let card = if there { face } else { card.on_side(a.side) };
+            a.copies = Some(Arc::new(more(a.copies.take().or(own), card)));
+        } else if at_all {
+            self.objects.get_mut(&id).unwrap().copies = Some(Arc::new(more(own, face)));
+            self.dirty = true;
+        }
     }
 
     pub(crate) fn become_copy(&mut self, what: Vec<ObjectId>, copied: Arc<Copied>, until: Duration, ctx: &EffectCtx) {

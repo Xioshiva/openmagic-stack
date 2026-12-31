@@ -84,12 +84,36 @@ ATTACKER = {"controller_of": "those"}
 OTHER_CREATURE = every(CREATURE, YOURS, "other")
 FOUND = {"at_least": [{"count_sel": "last"}, 1]}
 
+COMBAT = {"step_begins": {"step": "begin_combat"}}
+BACK_LATER = {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"put_onto_battlefield": {"what": "last"}}]}}
+WITH_THIS = cards("exile", "exiled_with_this", who="each_player")
+DIED = cards("graveyard", every(CREATURE, {"this_turn": {"moves": {"what": "any", "from": "battlefield", "to": "graveyard"}}}))
+
+
+def d20(*rows, **more):
+    """Rolls it: what happens from one number to another."""
+    results = [{"from": a, **({"to": b} if b is not None else {}), "do": list(do)} for a, b, *do in rows]
+    return {"roll_dice": {"sides": 20, **more, "results": results}}
+
+
+def LOYAL(n):
+    """ "[+2]" as an effect. """
+    if n > 0:
+        return {"put_counters": {"on": "this", "kind": "loyalty", "count": n}}
+    return {"remove_counters": {"from": "this", "kind": "loyalty", "count": -n}}
+
+
 # "If an opponent controls more lands than you"
 MORE_LANDS = {"any_player": ["each_opponent", {"at_least": [{"count": every(LAND, {"controlled_by": "that_player"})}, {"plus": [{"count": every(LAND, YOURS)}, 1]}]}]}
 DELINA = {"create_copy": {"of": FIRST, "tapped": True, "attacking": True, "except": [
     {"remove_supertype": "legendary"}, {"add_ability": when({"step_begins": {"step": "end_combat", "whose": "any"}}, {"exile": "this"})}]}}
 
 OTHER_RED = {"at_least": [{"count": every({"color": "R"}, "other", YOURS)}, 1]}
+
+# Monstrosity X, where X is what was rolled.
+MONSTROUS = {"if": {"is": {"not": {"matches": ["this", {"marked": "monstrous"}]}}, "then": [
+    {"put_counters": {"on": "this", "kind": "+1/+1", "count": "rolled"}},
+    {"modify": {"what": "this", "gives": [{"mark": "monstrous"}], "until": "forever"}}]}}
 
 CARDS = {
     "Arcbond": {"9227d7": body(
@@ -520,4 +544,137 @@ CARDS = {
         {"later": {"when": {"does": {**VISITED["does"], "what": {"is": "picked"}}}, "every": True, "until": "forever", "do": [
             {"copy_cards": {"what": "last"}}, {"cast": {"what": "last"}}]}},
         targets=[grave(INSTANT_OR_SORCERY, {"mana_value_at_most": "x"}, {"mana_value_at_least": "x"})])]},
+    # ---- Dice and coins ----
+    "Bag of Devouring": {"f2cd35": [activated(
+        [{"mana": "{3}"}, "tap", "sacrifice_this"], {"roll_dice": {"sides": 10}},
+        {"pick": {"from": WITH_THIS, "up_to": True, "count": "rolled"}}, {"return_to_hand": "picked"})]},
+    "Berserker's Frenzy": {"7755d5": body(d20(
+        (1, 14, {"pick": {"from": {"each": CREATURE}, "any_number": True}}, {"modify": {"what": "picked", "gives": [{"rule": "must_block"}]}}),
+        (15, None, "You choose which creatures block this turn and how those creatures block."), count=2, keep=1))},
+    "Celebr-8000": {"be47af": [when(
+        COMBAT, {"roll_dice": {"sides": 6, "count": 2}},
+        {"modify": {"what": "this", "gives": [{"add_pt": [{"rolls_of": 1}] * 2}]}},
+        *({"if": {"is": {"at_least": [{"rolls_of": n}, 1]}, "then": [{"modify": {"what": "this", "gives": [{"add_keyword": k}]}}]}}
+          for n, k in enumerate(("menace", "vigilance", "lifelink", "flying", "indestructible"), 2)),
+        {"if": {"is": {"at_least": ["alike_rolls", 2]}, "then": [{"modify": {"what": "this", "gives": [{"add_keyword": "double_strike"}]}}]}})]},
+    "Centaur of Attention": {
+        "08adc1": [when({"enters": "this"}, {"roll_dice": {"sides": 6, "count": 5, "store": True}})],
+        "3b3a56": [when(COMBAT, {"reroll_stored": "this"})],
+        "801507": [{"static": {"affects": "this", "gives": [{"add_pt": [{"alike_stored": "this"}] * 2}]}}]},
+    "Chaos Dragon": {"ba7aa1": [when(
+        COMBAT, {"roll_dice": {"who": "each_player", "sides": 20}},
+        rules({"cant_be_attacked": {"by": "this", "planeswalkers": True}}, who={"except": ["last", "you"]}, until="end_of_combat"))]},
+    "Clay Golem": {"aea1e6": [activated([{"mana": "{6}"}, {"do": [{"roll_dice": {"sides": 8}}]}], MONSTROUS)]},
+    "Comet, Stellar Pup": {"4f0f6c": [activated([{"loyalty": 0}], {"roll_dice": {"sides": 6, "results": [
+        {"from": 1, "to": 2, "do": [LOYAL(2), "Create two 1/1 green Squirrel creature tokens. They gain haste until end of turn."]},
+        {"from": 3, "to": 3, "do": [LOYAL(-1), "Return a card with mana value 2 or less from your graveyard to your hand."]},
+        {"from": 4, "to": 5, "do": [
+            {"choose": {"what": {"word": ["creature", "player"]}}},
+            {"if": {"is": {"chose": "player"},
+                    "then": [{"choose": {"what": {"player": "each_player"}}}, {"damage": {"amount": {"counters_on": {"on": "this", "kind": "loyalty"}}, "to": "chosen_player"}}],
+                    "else": [{"pick": {"from": {"each": CREATURE}}}, {"damage": {"amount": {"counters_on": {"on": "this", "kind": "loyalty"}}, "to": "picked"}}]}},
+            LOYAL(-2)]},
+        {"from": 6, "do": [LOYAL(1), "You may activate ~'s loyalty ability two more times this turn."]}]}})]},
+    "Danse Macabre": {"e919fd": body(
+        {"sacrifice": {"who": "each_player", "what": every(CREATURE, {"not": "token"})}},
+        d20(*((a, b, {"pick": {"from": "moved", "what": CREATURE, **more}}, {"put_onto_battlefield": {"what": "picked", "yours": True}})
+              for a, b, more in ((1, 14, {}), (15, None, {"count": 2, "up_to": True}))),
+            plus={"toughness_of": {"among": {"those": "moved", "what": YOURS}}}))},
+    "Desperate Gambit": {"9a7b27": body(
+        {"pick": {"from": {"together": [MINE, cards("stack")]}, "what": YOURS}},
+        {"flip_coins": {
+            "win": [{"change_damage": {"how": {"from": {"is": "picked"}, "times": 2}, "next": True}}],
+            "lose": [{"change_damage": {"how": {"from": {"is": "picked"}, "prevent": "that_much"}, "next": True}}]}})},
+    "Druid of the Emerald Grove": {"785f35": [when(
+        {"enters": "this"},
+        {"pick": {"from": cards("library"), "what": BASIC_LAND, "count": 2, "up_to": True, "search": True, "reveal": True}},
+        d20((0, 9, {"return_to_hand": "last"}, {"shuffle": "you"}),
+            (10, 19, {"pick": {"from": "last"}}, {"put_onto_battlefield": {"what": "picked", "tapped": True}}, {"return_to_hand": "rest"}, {"shuffle": "you"}),
+            (20, None, {"put_onto_battlefield": {"what": "last", "tapped": True}}, {"shuffle": "you"})))]},
+    "Ebony Fly": {"d739e0": [activated([{"mana": "{4}"}], {"roll_dice": {"sides": 6}}, {"may": {"do": [{"modify": {"what": "this", "gives": [
+        {"add_type": "artifact"}, {"add_type": "creature"}, {"set_creature_types": ["Insect"]}, {"set_pt": ["rolled", "rolled"]}, {"add_keyword": "flying"}]}}]}})]},
+    "Fighting Chance": {"0cc372": body(
+        {"flip_coins": {"each": {"each": every(CREATURE, "blocking")}}},
+        {"change_damage": {"how": {"combat": True, "from": {"is": "picked"}, "prevent": "that_much"}}})},
+    "Gaea's Liege": {
+        "f4e8dc": [{"static": {"affects": "this", "gives": [{"define_pt": [{"if": {
+            "is": {"matches": ["this", "attacking"]},
+            "then": {"count": every({"subtype": "Forest"}, {"controlled_by": {"defending": "this"}})},
+            "else": {"count": every({"subtype": "Forest"}, YOURS)}}}] * 2}]}}],
+        "370d82": [activated(["tap"], {"modify": {"what": FIRST, "gives": [{"set_land_types": ["Forest"]}], "until": {"while_this": "any"}}}, targets=[permanent(LAND)])]},
+    "Commander Liara Portyr": {"de373b": [when(
+        {"attack_with": {}},
+        rules({"change_cost": {"spells": "any", "from": ["exile"], "by": {"times": [-1, {"count_sel": "attacked_players"}]}}}),
+        {"exile": top({"count_sel": "attacked_players"})}, {"may_play": {"what": "last", "only_cast": True}})]},
+    "Grave Endeavor": {"b063c1": body(
+        {"roll_dice": {"sides": 10, "count": 2, "choose": True}},
+        {"pick": {"from": cards("graveyard"), "what": CREATURE}}, {"put_onto_battlefield": {"what": "picked", "counters": [["+1/+1", "rolled"]]}},
+        {"lose_life": {"who": "each_opponent", "amount": "other_roll"}}, {"gain_life": {"amount": "other_roll"}})},
+    "Journey to the Lost City": {"40686e": [when(
+        {"step_begins": {"step": "upkeep"}}, {"exile": top(4)},
+        d20((1, 9, {"pick": {"from": "last", "what": LAND, "up_to": True}}, {"put_onto_battlefield": {"what": "picked"}}),
+            (10, 19, {"pick": {"from": "last", "what": CREATURE, "all": True}}, "Create a 2/2 green Wolf creature token.",
+             {"put_counters": {"on": "last", "kind": "+1/+1", "count": {"count_sel": "picked"}}}),
+            (20, None, {"put_onto_battlefield": {"what": cards("exile", every(PERMANENT_CARD, "exiled_with_this"), who="each_player")}}, {"sacrifice_objects": "this"})))]},
+    "Lae'zel's Acrobatics": {"59a831": body(
+        {"exile": {"each": every(CREATURE, YOURS, {"not": "token"})}},
+        d20((1, 9, BACK_LATER), (10, None, {"put_onto_battlefield": {"what": "last"}}, {"exile": "last"}, BACK_LATER)))},
+    "Mr. House, President and CEO": {
+        "f94b9e": [when({"rolls_dice": {"at_least": 4}}, "Create a 3/3 colorless Robot artifact creature token.",
+                        {"if": {"is": {"at_least": ["rolled", 6]}, "then": ["Create a Treasure token."]}})],
+        "791c59": [activated([{"mana": "{4}"}, "tap"], {"roll_dice": {"sides": 6, "count": {"plus": [{"spent_of": {"what": "treasure"}}, 1]}}})]},
+    "Neverwinter Hydra": {"224dce": [{"as_enters": [{"roll_dice": {"sides": 6, "count": "x"}}, {"enter": {"counters": [["+1/+1", "rolled"]]}}]}]},
+    "Power of Persuasion": {"dc5274": {**body(
+        d20((1, 9, {"return_to_hand": FIRST}), (10, 19, "Its owner puts it on their choice of the top or bottom of their library."),
+            (20, None, {"modify": {"what": FIRST, "gives": ["gain_control"], "until": "end_of_your_next_turn"}})),
+        targets=[permanent(CREATURE, THEIRS)]), "it": FIRST}},
+    # "Do this only once each turn": the word for it is the one that the converter uses.
+    "Priority Boarding": {"b12577": [when(
+        {"rolls_dice": {}},
+        {"may": {"do": [
+            {"does": {"who": "you", "what": "this", "word": "does it this turn"}}, {"reveal": top()},
+            {"if": {"is": {"all": [FOUND, {"not": {"at_least": [{"mana_value_of": "last"}, "rolled"]}}]}, "then": [
+                {"when_you_do": body({"may": {"do": [{"exile": "last"}, {"may_play": {"what": "last"}}]}})}]}}]}},
+        **{"if": {"not": {"at_least": [{"happened": {"does": {"who": "you", "what": "this", "word": "does it this turn"}}}, 1]}}})]},
+    "Revivify": {"1aa87f": body(
+        d20((1, 14, {"return_to_hand": DIED}), (15, None, {"put_onto_battlefield": {"what": DIED}}), plus={"count_sel": DIED}))},
+    "The Deck of Many Things": {"b95024": [activated(
+        [{"mana": "{2}"}, "tap"],
+        d20((0, 0, {"discard": {"count": {"hand_size_of": "you"}}}),
+            (1, 9, {"pick": {"from": cards("graveyard"), "random": True}}, {"return_to_hand": "picked"}), (10, 19, {"draw": {"count": 2}}),
+            (20, None, {"pick": {"from": cards("graveyard", CREATURE, who="each_player")}}, {"put_onto_battlefield": {"what": "picked", "yours": True}},
+             {"later": {"when": {"dies": {"is": "last"}}, "until": "forever", "do": [{"lose_game": {"owner_of": "that"}}]}}),
+            plus={"times": [-1, {"hand_size_of": "you"}]}))]},
+    "Thunderwave": {"17599f": body(d20(
+        (1, 9, {"damage": {"amount": 3, "to": {"each": CREATURE}}}),
+        (10, 19, {"pick": {"from": {"each": CREATURE}, "up_to": True}}, {"damage": {"amount": 3, "to": {"except": [{"each": CREATURE}, "picked"]}}}),
+        (20, None, {"damage": {"amount": 6, "to": {"each": every(CREATURE, THEIRS)}}})))},
+    "Vedalken Squirrel-Whacker": {
+        "be8d20": [{"as_enters": [
+            {"roll_dice": {"sides": 6}}, {"set_copiable": [{"set_pt": ["rolled", None]}]}, {"roll_dice": {"sides": 6}}, {"set_copiable": [{"set_pt": [None, "rolled"]}]}]}],
+        "b75957": [{"change_rolls": {"cost": [], "how": "exchange", "sides": 6}}]},
+    "Wand of Wonder": {"97b079": [activated(
+        [{"mana": "{4}"}, "tap"], {"roll_dice": {"sides": 20}},
+        {"dig_until": {"who": "each_opponent", "until": INSTANT_OR_SORCERY, "exile": True}}, {"shuffle_into_library": "rest"},
+        {"cast": {"what": {"except": ["dug", "rest"]}, "spell": INSTANT_OR_SORCERY, "count": {"if": {
+            "is": {"at_least": ["rolled", 20]}, "then": 3, "else": {"if": {"is": {"at_least": ["rolled", 10]}, "then": 2, "else": 1}}}}}})]},
+    "Wild Endeavor": {"969cb4": body(
+        {"roll_dice": {"sides": 4, "count": 2, "choose": True}},
+        {"create_token": {"token": "3/3 green Beast creature token", "count": "rolled"}},
+        {"search": {"what": BASIC_LAND, "to": "battlefield", "count": "other_roll", "tapped": True}})},
+    "Wizard's Spellbook": {"aef8fb": [activated(
+        ["tap"], {"exile": FIRST},
+        d20((1, 9, {"copy_cards": {"what": "last"}}, {"cast": {"what": "last", "free": False}}),
+            (10, 19, {"copy_cards": {"what": "last"}}, {"cast": {"what": "last", "free": False, "cost": "{1}"}}),
+            (20, None, {"copy_cards": {"what": WITH_THIS}}, {"cast": {"what": "last"}})),
+        targets=[target({"card_in": {"zone": "graveyard", "filter": INSTANT_OR_SORCERY}})], sorcery_speed=True)]},
+    "Wyll's Reversal": {"0356bb": body(
+        d20((1, 14, {"new_targets": FIRST}), (15, None, {"new_targets": FIRST}, {"copy_spell": {"what": FIRST}}),
+            plus={"greatest": {"of": {"each": every(CREATURE, YOURS)}, "what": "power"}}),
+        targets=[target({"any_of": [{"spell": "with_targets"}, {"ability": "with_targets"}]})])},
+    "Norn's Decree": {
+        "5f5799": [when({"deals_damage": {"source": every(CREATURE, THEIRS), "to": "you", "combat_only": True}},
+                         {"poison": {"who": {"controller_of": "that"}}}, one_or_more=True)],
+        "1c1e7a": [when({"attack_with": {"who": "any"}}, {"draw": {"who": "that_player"}},
+                         **{"if": {"any_player": ["attacked_players", {"at_least": [{"poison_of": "that_player"}, 1]}]}})]},
 }

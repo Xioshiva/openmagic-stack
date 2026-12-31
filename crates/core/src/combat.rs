@@ -179,6 +179,7 @@ impl Game {
     }
 
     pub(crate) fn declare_attackers(&mut self, answer: Option<Choice>) {
+        let chooser = self.decided_by(self.active, PlayerRule::AttacksChosenByYou);
         let done = answer == Some(Choice::Done);
         let defending = match &answer {
             Some(Choice::Attack { defender, .. }) => self.defending_player(*defender),
@@ -187,6 +188,62 @@ impl Game {
         if let (Some(Choice::Attack { attacker, defender }), Some(defending)) = (&answer, defending) {
             self.add_attacker(*attacker, *defender, defending);
         }
+        let mut options = if done { vec![] } else { self.attacks(chooser) };
+        if chooser != self.active {
+            let mut seen = vec![];
+            options.retain(|o| match o {
+                Choice::Attack { attacker, .. } if seen.contains(attacker) => false,
+                Choice::Attack { attacker, .. } => {
+                    seen.push(*attacker);
+                    true
+                }
+                _ => true,
+            });
+        }
+        if options.iter().any(|o| *o != Choice::Done) {
+            let kind = DecisionKind::DeclareAttackers;
+            return self.ask_for(chooser, self.active, kind, options, Task::Attackers);
+        }
+        if chooser != self.active {
+            let all = self.combat.iter().flat_map(|c| &c.attackers).map(|a| a.id);
+            return self.attack_whom(all.collect(), None);
+        }
+        self.form_bands(None);
+    }
+
+    /// Another player has chosen the creatures that attack, but not whom they
+    /// attack, see [`PlayerRule::AttacksChosenByYou`].
+    pub(crate) fn attack_whom(&mut self, mut left: Vec<ObjectId>, answer: Option<Choice>) {
+        let chooser = self.decided_by(self.active, PlayerRule::AttacksChosenByYou);
+        if let Some(Choice::Attack { defender, .. }) = answer {
+            let (id, defending) = (left.remove(0), self.defending_player(defender));
+            defending.into_iter().for_each(|p| self.add_attacker(id, defender, p));
+        }
+        while let Some(&id) = left.first() {
+            let attackers = &mut self.combat.as_mut().unwrap().attackers;
+            let Some(at) = attackers.iter().position(|a| a.id == id) else {
+                left.remove(0);
+                continue;
+            };
+            let was = attackers.remove(at);
+            let mut options = self.attacks(chooser);
+            options.retain(|o| matches!(o, Choice::Attack { attacker, .. } if *attacker == id));
+            if options.len() > 1 {
+                return self.ask(
+                    self.active,
+                    DecisionKind::DeclareAttackers,
+                    options,
+                    Task::AttackWhom(left),
+                );
+            }
+            self.combat.as_mut().unwrap().attackers.push(was);
+            left.remove(0);
+        }
+        self.form_bands(None);
+    }
+
+    /// How the declaration of attackers can go on.
+    fn attacks(&self, chooser: PlayerId) -> Vec<Choice> {
         let attackers = self.combat.as_ref().map_or(vec![], |c| c.attackers.clone());
         let declared: Vec<ObjectId> = attackers.iter().map(|a| a.id).collect();
         let free: Vec<ObjectId> = self
@@ -195,34 +252,31 @@ impl Game {
             .copied()
             .filter(|id| !declared.contains(id) && self.can_attack(*id))
             .collect();
-        if !done && !free.is_empty() {
-            // Attackers are tapped before anything is paid.
-            let taps = |id: &ObjectId| !self.cache[id].has(&Keyword::Vigilance);
-            let busy: Vec<ObjectId> = declared.iter().copied().filter(taps).collect();
-            let mut defenders = self.defenders();
-            defenders.retain(|d| self.room_to_attack(&attackers, *d));
-            let so_far = self.all_attack_due(&attackers);
-            let mut ready = vec![];
-            for &attacker in &free {
-                let mut busy = busy.clone();
-                busy.extend(Some(attacker).filter(taps));
-                let mut at = vec![];
-                for &defender in defenders.iter().filter(|d| self.may_attack(attacker, **d)) {
-                    let due = self.attack_due(attacker, defender);
-                    let pays = !due.is_free();
-                    if self.can_pay_due(self.active, &so_far.clone().and(due), &busy) {
-                        at.push((defender, self.met_by_attack(attacker, defender), pays));
-                    }
-                }
-                ready.push(Ready { id: attacker, at });
-            }
-            let options = self.attack_options(&attackers, &ready);
-            if options.iter().any(|o| *o != Choice::Done) {
-                self.ask(self.active, DecisionKind::DeclareAttackers, options, Task::Attackers);
-                return;
-            }
+        if free.is_empty() {
+            return vec![];
         }
-        self.form_bands(None);
+        // Attackers are tapped before anything is paid.
+        let taps = |id: &ObjectId| !self.cache[id].has(&Keyword::Vigilance);
+        let busy: Vec<ObjectId> = declared.iter().copied().filter(taps).collect();
+        let mut defenders = self.defenders();
+        defenders.retain(|d| self.room_to_attack(&attackers, *d));
+        let so_far = self.all_attack_due(&attackers);
+        let mut ready = vec![];
+        for &attacker in &free {
+            let mut busy = busy.clone();
+            busy.extend(Some(attacker).filter(taps));
+            let mut at = vec![];
+            for &defender in defenders.iter().filter(|d| self.may_attack(attacker, **d)) {
+                let due = self.attack_due(attacker, defender);
+                let pays = !due.is_free();
+                let willing = !pays || chooser == self.active;
+                if willing && self.can_pay_due(self.active, &so_far.clone().and(due), &busy) {
+                    at.push((defender, self.met_by_attack(attacker, defender), pays));
+                }
+            }
+            ready.push(Ready { id: attacker, at });
+        }
+        self.attack_options(&attackers, &ready)
     }
 
     /// Bands are formed as attackers are declared (rule 702.22c).
@@ -574,10 +628,11 @@ impl Game {
         while let Some(&p) = players.first() {
             let mine: Vec<&Attacker> = attackers.iter().filter(|a| a.defending == p).collect();
             if !std::mem::take(&mut done) {
-                let options = self.block_options(p, &mine);
+                let chooser = self.decided_by(p, PlayerRule::BlocksChosenByYou);
+                let options = self.block_options(p, &mine, chooser == p);
                 if options.iter().any(|o| *o != Choice::Done) {
-                    self.ask(p, DecisionKind::DeclareBlockers, options, Task::Blockers(players));
-                    return;
+                    let then = Task::Blockers(players);
+                    return self.ask_for(chooser, p, DecisionKind::DeclareBlockers, options, then);
                 }
             }
             players.remove(0);
@@ -628,7 +683,7 @@ impl Game {
 
     /// The blocks that this player can declare next, and whether these are
     /// enough.
-    fn block_options(&self, p: PlayerId, attackers: &[&Attacker]) -> Vec<Choice> {
+    fn block_options(&self, p: PlayerId, attackers: &[&Attacker], pays: bool) -> Vec<Choice> {
         let here: Vec<&Attacker> = attackers
             .iter()
             .copied()
@@ -648,7 +703,7 @@ impl Game {
             let ok = |a: &&&Attacker| left > 0 && !a.blockers.contains(&id) && self.can_block(id, a.id);
             let paid = |a: &&&Attacker| {
                 let due = self.block_due(id, &[a.id]);
-                due.is_free() || self.can_pay_due(p, &so_far.clone().and(due), &[])
+                due.is_free() || pays && self.can_pay_due(p, &so_far.clone().and(due), &[])
             };
             let can: Vec<ObjectId> = here.iter().filter(ok).filter(paid).map(|a| a.id).collect();
             dues.extend(

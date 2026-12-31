@@ -33,7 +33,21 @@ impl Price {
     pub fn with<'a>(&self, own: &'a [Cost]) -> Cow<'a, [Cost]> {
         match self.plus.is_empty() {
             true => Cow::Borrowed(own),
-            false => own.iter().chain(&self.plus).cloned().collect(),
+            false => {
+                let mut all: Vec<Cost> = own.to_vec();
+                for c in &self.plus {
+                    let loyalty = all.iter_mut().find_map(|c| match c {
+                        Cost::Loyalty(n) => Some(n),
+                        _ => None,
+                    });
+                    match (loyalty, c) {
+                        // "Cost an additional [+1]" makes [-3] a [-2].
+                        (Some(n), Cost::Loyalty(more)) => *n += more,
+                        _ => all.push(c.clone()),
+                    }
+                }
+                all.into()
+            }
         }
     }
 }

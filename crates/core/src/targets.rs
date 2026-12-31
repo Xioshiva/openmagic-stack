@@ -168,8 +168,10 @@ impl Look<'_> {
             Filter::Not(f) => !self.is_like(i, f, pov),
             Filter::ActivatedAbility => i.kind == StackKind::Activated,
             Filter::TriggeredAbility => i.kind == StackKind::Triggered,
+            Filter::AbilityCalled(name) => i.ctx.ability.as_ref().is_some_and(|a| a.is_called(name)),
             Filter::Controller(w) if !i.is_spell() => w.is(i.controller, pov.you),
             Filter::SingleTarget => i.targets().count() == 1,
+            Filter::WithTargets => i.targets().next().is_some(),
             Filter::Targets(kind) => i.targets().any(|t| self.is_kind(kind, t, pov)),
             Filter::TargetsOnly(kind) => {
                 let mut all = i.targets();

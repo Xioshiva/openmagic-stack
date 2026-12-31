@@ -309,6 +309,12 @@ def c_graveyard_moved(m, c):
     return often({"moves": {"what": f, **({"from": "graveyard"} if "left" in m[3] else {"to": "graveyard"})}}, m["q"])
 
 
+@rule(QUANTITY + r"cards were put into your graveyard from anywhere other than the battlefield this turn")
+def c_buried_elsewhere(m, c):
+    f = all_of([{"not": "token"}, {"owner": "you"}])
+    return often({"moves": {"what": f, "from": ["library", "hand", "stack", "exile", "command"], "to": "graveyard"}}, m["q"])
+
+
 @rule(QUANTITY + r"(.+?) (?:was|were) put into (your hand|your graveyard|exile) from (the battlefield|anywhere) this turn|"
       + QUANTITY.replace("<q>", "<p>") + r"(cards?) were put into exile this turn")
 def c_put_there(m, c):

@@ -120,6 +120,15 @@ impl Game {
         due.is_free() || self.payable(&bill, &mana_in(&due.costs), &due.costs, &[])
     }
 
+    /// Whether this player can pay for a change to the dice.
+    pub(crate) fn can_pay_for_roll(&self, p: PlayerId, source: ObjectId, change: &ChangeRolls) -> bool {
+        let due = Due {
+            costs: change.cost.0.clone(),
+            source: Some(source),
+        };
+        self.can_pay_due(p, &due, &[])
+    }
+
     /// The payment, which comes before anything else that is waiting.
     pub(crate) fn collect(&mut self, p: PlayerId, due: Due) {
         if due.is_free() {
@@ -131,6 +140,7 @@ impl Game {
             then: vec![],
             otherwise: vec![],
             save: None,
+            dice: false,
         };
         let pay = Casting::payment(ctx, &Costs(due.costs), paying).agreed();
         self.agenda.push(Task::Cast(Box::new(pay)));

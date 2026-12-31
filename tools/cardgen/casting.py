@@ -152,6 +152,26 @@ def from_there(t, c, p, before):
     return cast(c, is_free(m, e))
 
 
+LATER = re.compile(r"you may cast (?P<what>(?:[a-z, ]+ )?spells" + QUALITY % "q1" + ") from among them this turn(?P<free> without paying their mana costs)?", re.I)
+
+
+@fx.SENTENCES.append
+def from_there_later(t, c, p, before):
+    """ "You may cast red spells from among them this turn." """
+    m = LATER.fullmatch(t)
+    if not m:
+        return None
+    e = {"what": exiled("them", c), "only_cast": True}
+    if e["what"] != "last":
+        fail("unclear", t)
+    f = exact_noun(m["what"].lower(), "stack", c=c)
+    if f != "any":
+        e["spell"] = f
+    if m["free"]:
+        e["free"] = True
+    return [{"may_play": e}]
+
+
 THIS_TURN = re.compile(r"(?:then,? )?you may cast (?P<what>target [^.]*?\bcard(?: with [^.]+?)? (?:from|in) (?:your|a|that player's|an opponent's) graveyard) this turn", re.I)
 
 

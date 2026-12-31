@@ -470,7 +470,7 @@ impl Game {
                 if stays || (s.taps && !self.can_tap(id)) || o.used_up(c, ability) || !self.may_activate(a, id, p) {
                     continue;
                 }
-                if self.use_forbidden(p, id, true) {
+                if self.use_forbidden(p, id, a) {
                     continue;
                 }
                 let mut ctx = EffectCtx::new(id, p);
@@ -934,7 +934,9 @@ impl Game {
         let pool = self.pool_budget(&bill);
         if let Some(pay) = solve(&pool, &cost) {
             let spent: Vec<InPool> = pay.spend.iter().map(|i| pool.pool[*i]).collect();
-            self.helped.clear();
+            if matches!(what, Purpose::Action(_) | Purpose::Other) {
+                self.helped.clear();
+            }
             let with_life = std::mem::take(&mut self.life_for_mana);
             let spent = self.spend(p, &spent);
             return Paid::Yes(Spent { with_life, ..spent });

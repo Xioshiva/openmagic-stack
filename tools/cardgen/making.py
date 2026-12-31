@@ -144,6 +144,10 @@ def tail(t, d, e, c, p, whole):
             v = value(m[1], c)
             e["except"] = [{"set_pt": [v, v]}]
             return
+        m = re.fullmatch(r"(with [a-z, ]+?) named ([A-Z][^\".]+)", t)
+        if m:
+            t = f"named {m[2]} {m[1]}"
+            continue
         if t.startswith("with "):
             end = outside_quotes(t, r",? (?:that's|that are|attached to) ")
             what, t = t[5:end.start() if end else len(t)], t[end.start():].strip(", ") if end else ""

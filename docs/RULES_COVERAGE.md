@@ -51,7 +51,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Commander (903): command zone, extra cost, colour identity, commander damage, going back to the command zone
 - More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
 - Choosing a colour, a type, a name, a player, a number or a word, for a spell or as a permanent enters (607.2d, 608.2d,
-  614.12). Permanents that enter together all choose first. Copies choose for themselves (707.6)
+  614.12). Until it is there, what enters is still counted where it comes from. Permanents that enter together all choose first. Copies choose for themselves (707.6)
 - Auras put onto the battlefield without casting them (303.4f, 303.4g), and Auras on players (303.4, 702.5)
 - Classes (717), leveler cards (711), Spacecraft and Planets with station (722, 702.184), Cases (720), and abilities that
   only work once something is harnessed (701.64)
@@ -60,8 +60,11 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Combat damage by toughness (510.1a), base power and toughness (208.4b)
 - Effects that last "for as long as" something is true (611.2b)
 - Mana of the colours that other lands could produce (106.7) or of the commander's colour identity
-- Coins (705) and dice (706) with tables of results, changes to a roll and extra dice. Calling heads or tails is left out,
-  for it does not change the chances
+- Coins (705) and dice (706) with tables of results, ignored dice (706.6), rolls that are changed, rolled again or exchanged
+  before anything sees them (706.2), stored results (706.8) and the planar die (706.7). Calling heads or tails is left out,
+  for it does not change the chances. A result can't be less than 0
+- Attacks and blocks that another player chooses. Creatures whose attack or block would cost something can't be chosen then
+- How often loyalty abilities can be activated, when, and for how much (606.3)
 - Energy, experience and other counters on players (122.1), moving counters (122.5), proliferate (701.34)
 - Cards exiled until something leaves the battlefield (610.3), "cards exiled with this" (607.2a)
 - Rules for players: hexproof, shroud and protection (702.11, 702.16, 702.18), hand size (402.2), more lands (305.2), what

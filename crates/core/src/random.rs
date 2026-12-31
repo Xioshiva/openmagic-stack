@@ -1,4 +1,4 @@
-//! Flipping coins and rolling dice (rules 705, 706).
+//! What coins and dice have in common, counters on players, and proliferate.
 
 use crate::builtin;
 use crate::card::*;
@@ -10,160 +10,28 @@ use crate::game::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
-/// Dice that were rolled; the player still picks one of them.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Rolled {
-    pub player: PlayerId,
-    dice: Vec<u32>,
-    results: Vec<RollResult>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    visit: bool,
-    ctx: EffectCtx,
-}
-
 impl Game {
     /// How many abilities let this player ignore the worst of one more try.
-    fn luck(&self, p: PlayerId, with: Luck) -> u32 {
+    pub(crate) fn luck(&self, p: PlayerId, with: Luck) -> u32 {
         let all = self.acting_for(p).flat_map(|(_, c)| &c.abilities);
         all.filter(|a| ***a == Ability::RollExtra(with)).count() as u32
     }
 
-    /// Calling heads or tails does not change the chances, so nobody is asked.
-    pub(crate) fn flip_coins(
-        &mut self,
-        who: &Sel,
-        count: u32,
-        until_lose: bool,
-        win: Vec<Effect>,
-        lose: Vec<Effect>,
-        ctx: EffectCtx,
-    ) {
-        self.begin_batch();
-        let mut after = vec![];
-        let mut all_wins = 0;
-        for player in self.look().players(who, &ctx) {
-            let tries = 1u32 << self.luck(player, Luck::Coins).min(5);
-            let mut wins = 0;
-            let mut left = count;
-            while left > 0 {
-                // One of several coins counts, and a win suits everybody.
-                let won = (0..tries).fold(false, |won, _| won | (self.rng.below(2) == 0));
-                wins += won as u32;
-                self.emit(Event::CoinFlipped { player, won });
-                after.push((player, won));
-                left = match until_lose {
-                    true => won as u32,
-                    false => left - 1,
-                };
-            }
-            all_wins += wins;
-        }
-        self.note_rolls(vec![all_wins]);
-        for (player, won) in after.into_iter().rev() {
-            let ctx = EffectCtx {
-                rolled: vec![won as u32],
-                ..ctx.about(who, player)
-            };
-            self.run_apart(ctx, player, if won { win.clone() } else { lose.clone() });
-        }
-    }
-
-    pub(crate) fn roll_dice(&mut self, who: &Sel, dice: Dice, ctx: EffectCtx) {
-        let look = self.look();
-        let number = |v: &Value| look.value(v, &ctx);
-        let (sides, count, plus) = (
-            number(&dice.sides).max(1) as u32,
-            number(&dice.count).max(0) as u32,
-            number(&dice.plus),
-        );
-        self.begin_batch();
-        let mut all = vec![];
-        for player in self.look().players(who, &ctx) {
-            if count == 0 {
-                continue;
-            }
-            let more = self.luck(player, Luck::Dice);
-            let mut rolls: Vec<u32> = (0..count + more)
-                .map(|_| self.rng.below(sides as usize) as u32 + 1)
-                .collect();
-            if more > 0 {
-                rolls.sort_by(|a, b| b.cmp(a));
-                rolls.truncate(count as usize);
-            }
-            for r in &mut rolls {
-                let natural = *r;
-                *r = (natural as i32 + plus).max(0) as u32;
-                self.emit(Event::DiceRolled {
-                    player,
-                    sides,
-                    natural,
-                    result: *r,
-                    visit: dice.visit,
-                });
-            }
-            all.push((player, rolls));
-        }
-        self.note_rolls(all.iter().flat_map(|(_, r)| r).copied().collect());
-        for (player, dice_) in all.into_iter().rev() {
-            let rolled = Rolled {
-                player,
-                dice: dice_,
-                results: dice.results.clone(),
-                visit: dice.visit,
-                ctx: ctx.about(who, player),
-            };
-            if dice.choose && rolled.dice.len() > 1 {
-                self.agenda.push(Task::Rolled(rolled));
-            } else {
-                self.use_rolls(rolled);
-            }
-        }
-    }
-
-    /// The player keeps one of the results.
-    pub(crate) fn choose_roll(&mut self, mut r: Rolled, answer: Option<Choice>) {
-        r.dice.sort_unstable();
-        r.dice.dedup();
-        if let Some(Choice::Number(n)) = answer {
-            r.dice = vec![n];
-        }
-        if r.dice.len() == 1 {
-            self.note_rolls(r.dice.clone());
-            return self.use_rolls(r);
-        }
-        let kind = DecisionKind::Choose {
-            source: r.ctx.source,
-            topic: Topic::Number,
+    pub(crate) fn note_rolls(&mut self, rolled: Vec<u32>) {
+        let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() else {
+            return;
         };
-        let options = r.dice.iter().copied().map(Choice::Number).collect();
-        self.ask(r.player, kind, options, Task::Rolled(r));
-    }
-
-    /// Does what the table says for each result (rule 706.3).
-    fn use_rolls(&mut self, r: Rolled) {
-        for n in r.dice.iter().rev() {
-            let hit = |row: &&RollResult| row.from <= *n && row.to.is_none_or(|to| *n <= to);
-            let rows = r.results.iter().filter(hit).flat_map(|row| row.effects.clone());
-            let ctx = EffectCtx {
-                rolled: vec![*n],
-                ..r.ctx.clone()
-            };
-            self.run_apart(ctx, r.player, rows.collect());
-        }
-        for n in r.dice.iter().filter(|_| r.visit) {
-            self.visit(r.player, *n);
-        }
-    }
-
-    fn note_rolls(&mut self, rolled: Vec<u32>) {
-        if let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() {
-            ctx.rolled = rolled;
+        ctx.rolled = rolled.clone();
+        if ctx.for_cost {
+            // "{6}, Roll a d8: ..., where X is the result."
+            let paid = self.stack.last_mut().filter(|i| i.source == ctx.source);
+            paid.into_iter().for_each(|i| i.ctx.rolled = rolled.clone());
         }
     }
 
     /// Runs effects next. In them, "that player" is this one, unless it is
     /// about "you".
-    fn run_apart(&mut self, mut ctx: EffectCtx, player: PlayerId, effects: Vec<Effect>) {
+    pub(crate) fn run_apart(&mut self, mut ctx: EffectCtx, player: PlayerId, effects: Vec<Effect>) {
         if effects.is_empty() {
             return;
         }

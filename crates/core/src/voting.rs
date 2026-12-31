@@ -99,7 +99,7 @@ impl Game {
             let chooser = if v.no_vote {
                 player
             } else {
-                self.votes_chosen_by(player)
+                self.decided_by(player, PlayerRule::VotesChosenByYou)
             };
             if must == 0 && chooser != player {
                 v.offered = true;
@@ -173,16 +173,6 @@ impl Game {
             rules.filter(|r| r.rule == PlayerRule::ExtraVote { optional }).count() as u32
         };
         (1 + more(false), more(true))
-    }
-
-    /// Who chooses how this player votes: the one whose effect began last.
-    fn votes_chosen_by(&self, player: PlayerId) -> PlayerId {
-        let look = self.look();
-        let rules = look.rules_of(player).filter(|r| r.rule == PlayerRule::VotesChosenByYou);
-        let last = rules.max_by_key(|r| r.lasting);
-        last.map(|r| r.ctx().controller)
-            .filter(|p| !self.player(*p).lost)
-            .unwrap_or(player)
     }
 }
 

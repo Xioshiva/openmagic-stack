@@ -43,6 +43,8 @@ pub struct Characteristics {
     /// How many creatures it can block beyond the first.
     #[serde(default)]
     pub extra_blocks: u32,
+    /// How many loyalty abilities more than usual can be activated each turn.
+    pub more_loyalty: u32,
     /// Each blocker has to match all of these.
     #[serde(default)]
     pub blocked_only_by: Vec<Filter>,
@@ -140,6 +142,7 @@ impl Characteristics {
             given: vec![],
             restrictions: BTreeSet::new(),
             extra_blocks: 0,
+            more_loyalty: 0,
             blocked_only_by: vec![],
             blocks_only: vec![],
             combat: vec![],
@@ -660,10 +663,12 @@ impl<'a> Look<'a> {
             Filter::MayBeCast(by) => self.g.permissions.iter().any(|x| x.object == id && x.by == *by),
             Filter::FirstEachTurn(f) => self.first_each_turn(id, f),
             Filter::SingleTarget
+            | Filter::WithTargets
             | Filter::TargetsOnly(_)
             | Filter::Targets(_)
             | Filter::ActivatedAbility
-            | Filter::TriggeredAbility => self.on_stack(id).is_some_and(|i| self.is_like(i, f, pov)),
+            | Filter::TriggeredAbility
+            | Filter::AbilityCalled(_) => self.on_stack(id).is_some_and(|i| self.is_like(i, f, pov)),
             Filter::CastAs(way) => self.cast_info(o).way == *way,
             Filter::Paid(name) => {
                 // A kicked spell can have a kicker that something gave it.

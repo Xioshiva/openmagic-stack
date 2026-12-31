@@ -9,6 +9,7 @@ use crate::copies::{Change, Copied, Retarget};
 use crate::costs::counters_on;
 use crate::damage::DamageSpec;
 use crate::decision::*;
+use crate::dice::{tally_up, Rerolling};
 use crate::drawing::Applied;
 use crate::elsewhere::own_cost;
 use crate::entering::{Arrival, Asked};
@@ -98,6 +99,12 @@ pub struct EffectCtx {
     /// The results of the last dice, or how many coin flips were won.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rolled: Vec<u32>,
+    /// These effects are part of a cost.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub for_cost: bool,
+    /// The results that were not chosen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_rolls: Vec<u32>,
     /// How many counters the cost or the latest effect took away.
     #[serde(default, skip_serializing_if = "crate::cast::is_zero")]
     pub removed: u32,
@@ -170,6 +177,8 @@ impl EffectCtx {
             follow: false,
             made: None,
             rolled: vec![],
+            for_cost: false,
+            other_rolls: vec![],
             removed: 0,
             chosen: None,
             again: None,
@@ -739,7 +748,23 @@ impl Look<'_> {
             Value::Rolled => ctx.rolled.iter().sum::<u32>() as i32,
             Value::HighestRoll => ctx.rolled.iter().max().copied().unwrap_or(0) as i32,
             Value::CountersRemoved => ctx.removed as i32,
+            Value::RemovedFor(s) => {
+                let all = self.objects(s, ctx);
+                let items = self.g.stack.iter().filter(|i| all.contains(&i.id));
+                items.map(|i| i.ctx.removed as i32).sum()
+            }
             Value::LowestRoll => ctx.rolled.iter().min().copied().unwrap_or(0) as i32,
+            Value::OtherRoll => ctx.other_rolls.iter().sum::<u32>() as i32,
+            Value::DifferentRolls => tally_up(&ctx.rolled).len() as i32,
+            Value::AlikeRolls => tally_up(&ctx.rolled).into_values().max().unwrap_or(0),
+            Value::RollsOf(n) => ctx.rolled.iter().filter(|r| *r == n).count() as i32,
+            Value::EvenRolls => ctx.rolled.iter().filter(|r| *r % 2 == 0).count() as i32,
+            Value::OddRolls => ctx.rolled.iter().filter(|r| *r % 2 == 1).count() as i32,
+            Value::AlikeStored(s) => {
+                let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                let stored: Vec<u32> = of.flat_map(|o| o.stored.iter().map(|x| x.1)).collect();
+                tally_up(&stored).into_values().max().unwrap_or(0)
+            }
             Value::PlayerCounters { of, kind } => {
                 let players = self.players(of, ctx).into_iter();
                 players.map(|p| self.g.player(p).counter(kind) as i32).sum()
@@ -904,7 +929,27 @@ fn objs(ids: Vec<Option<ObjectId>>) -> Vec<Target> {
     ids.into_iter().flatten().map(Target::Object).collect()
 }
 
+/// Whether these are cards that nothing has happened to yet: "put the rest on the
+/// bottom of your library".
+fn leftovers(s: &Sel) -> bool {
+    match s {
+        Sel::Dug | Sel::Rest => true,
+        Sel::Among { those, .. } => leftovers(those),
+        Sel::Except(all, _) => leftovers(all),
+        _ => false,
+    }
+}
+
 impl Look<'_> {
+    /// Objects that an effect can still act on.
+    pub(crate) fn live(&self, s: &Sel, ctx: &EffectCtx) -> Vec<ObjectId> {
+        let mut all = self.objects(s, ctx);
+        if leftovers(s) {
+            all.retain(|id| self.g.objects.contains_key(id));
+        }
+        all.into_iter().flat_map(|id| self.now_is(id, ctx)).collect()
+    }
+
     /// This object, or what it became where the effect can find it.
     fn now_is(&self, id: ObjectId, ctx: &EffectCtx) -> Vec<ObjectId> {
         let g = self.g;
@@ -912,8 +957,8 @@ impl Look<'_> {
             return vec![id];
         }
         let about_trigger = ctx.that == Some(id) || ctx.source == id || ctx.those.contains(&id);
-        // What was moved for the cost can be found, too (rule 400.7j).
-        let known = (ctx.follow && about_trigger) || ctx.paid.contains(&id);
+        // What the effect or its cost has moved can be found, too (rule 400.7j).
+        let known = (ctx.follow && about_trigger) || ctx.paid.contains(&id) || ctx.moved.contains(&id);
         let Some(was) = g.lki.get(&id).filter(|_| known) else {
             return vec![];
         };
@@ -928,9 +973,7 @@ impl Look<'_> {
 impl Game {
     /// Objects that an effect can still act on.
     pub(crate) fn live(&self, s: &Sel, ctx: &EffectCtx) -> Vec<ObjectId> {
-        let look = self.look();
-        let all = look.objects(s, ctx).into_iter();
-        all.flat_map(|id| look.now_is(id, ctx)).collect()
+        self.look().live(s, ctx)
     }
 
     pub(crate) fn on_battlefield(&self, s: &Sel, ctx: &EffectCtx) -> Vec<ObjectId> {
@@ -1460,6 +1503,7 @@ impl Game {
                             then: vec![],
                             otherwise: vec![],
                             save: Some(item),
+                            dice: false,
                         };
                         self.offer_to_pay(player, &cost, paying);
                     }
@@ -1491,6 +1535,7 @@ impl Game {
                         then: then.clone(),
                         otherwise: otherwise.clone(),
                         save: None,
+                        dice: false,
                     };
                     self.offer_to_pay(player, &cost, paying);
                 }
@@ -1659,6 +1704,7 @@ impl Game {
                 later,
                 at_sorcery_speed,
                 only_cast,
+                spell,
                 any_mana,
                 exile_after,
             } => {
@@ -1675,6 +1721,7 @@ impl Game {
                             later,
                             at_sorcery_speed,
                             only_cast,
+                            spell: spell.clone(),
                             any_mana,
                             until: until.clone(),
                             source: ctx.source,
@@ -1713,17 +1760,26 @@ impl Game {
                     self.take_counters(p, &kind, n);
                 }
             }
-            Effect::FlipCoins {
-                who,
-                count,
-                until_lose,
-                win,
-                lose,
-            } => {
-                let n = num(self, &count);
-                self.flip_coins(&who, n, until_lose, win, lose, ctx);
+            Effect::FlipCoins { who, coins } => self.flip_coins(who, coins, ctx),
+            Effect::RollDice { who, dice } => self.roll_dice(who, dice, ctx),
+            Effect::SetCopiable(gives) => {
+                let gives = self.settled(gives, &ctx);
+                self.set_copiable(ctx.source, gives);
             }
-            Effect::RollDice { who, dice } => self.roll_dice(&who, dice, ctx),
+            Effect::ExtraDie(who) => {
+                for p in self.look().players(&who, &ctx) {
+                    self.players[p.0 as usize].extra_dice.push(ctx.controller);
+                }
+            }
+            Effect::RerollStored(what) => {
+                for on in self.look().objects(&what, &ctx).into_iter().rev() {
+                    self.agenda.push(Task::Rerolling(Rerolling {
+                        player: ctx.controller,
+                        on,
+                        picked: vec![],
+                    }));
+                }
+            }
             Effect::OpenAttraction { who, count } => {
                 let n = num(self, &count) as usize;
                 let who = self.look().players(&who, &ctx);
@@ -2487,6 +2543,7 @@ impl Game {
         let open = |g: &Modification| match g {
             Modification::Rule(_)
             | Modification::BlockMore(_)
+            | Modification::MoreLoyalty(_)
             | Modification::BlockedOnlyBy(_)
             | Modification::BlocksOnly(_)
             | Modification::CantBeTargetOf(_)
@@ -3009,8 +3066,8 @@ impl Game {
         objs(self.move_objects(vec![Move::new(id, into.unwrap_or(Zone::Graveyard))]))
     }
 
-    /// Nobody can choose to do what is impossible (rule 608.2d): sacrifice or
-    /// discard more than there is.
+    /// Nobody can choose to do what is impossible (rule 608.2d): sacrifice,
+    /// discard or mill more than there is, or tap what is tapped.
     fn is_possible(&self, ctx: &EffectCtx, first: Option<&Effect>) -> bool {
         let look = self.look();
         let enough = |who: &Sel, count: &Value, has: &dyn Fn(PlayerId) -> usize| {
@@ -3037,6 +3094,12 @@ impl Game {
             }),
             // Rules 121.2b and 121.3. An empty library does not matter.
             Some(Effect::Draw { who, count }) => enough(who, count, &|p| self.may_draw(p)),
+            // Rule 701.17b.
+            Some(Effect::Mill { who, count }) => enough(who, count, &|p| self.player(p).library.len()),
+            Some(Effect::Tap(what)) => {
+                let ids = self.on_battlefield(what, ctx);
+                ids.is_empty() || ids.iter().any(|id| !self.objects[id].tapped)
+            }
             _ => true,
         }
     }

@@ -17,6 +17,8 @@ mod commander;
 mod copying;
 mod copying_more;
 mod curses;
+mod deciding;
+mod dice;
 mod drawing;
 mod drawing_more;
 mod elsewhere;
