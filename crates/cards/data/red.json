@@ -49,5 +49,17 @@
    "abilities": [{"activated": {"cost": [{"loyalty": 1}], "do": {"effects": [{"damage": {"amount": 1, "to": "each_opponent"}}]}}},
      {"activated": {"cost": [{"loyalty": -2}], "do": {"targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"damage": {"amount": 3, "to": {"target": 0}}}]}}},
      {"activated": {"cost": [{"loyalty": -7}], "do": {"effects": [{"damage": {"amount": 7, "to": "each_opponent"}}, {"damage": {"amount": 7, "to": {"each": {"all": [{"type": "creature"}, {"controller": "opponent"}]}}}}]}}}],
-   "text": "+1: 1 damage to each opponent. -2: 3 damage to target creature. -7: 7 damage to each opponent and each creature they control."}
+   "text": "+1: 1 damage to each opponent. -2: 3 damage to target creature. -7: 7 damage to each opponent and each creature they control."},
+  {"name": "Scattered Embers", "cost": "{2}{R}", "types": ["instant"],
+   "spell": {"targets": [{"what": "any_target", "max": 3, "divide": 3}], "effects": [{"damage_divided": 0}]},
+   "text": "3 damage divided as you choose among one, two or three targets."},
+  {"name": "Flickering Double", "cost": "{2}{R}", "types": ["sorcery"],
+   "spell": {"targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "you"}]}}}], "effects": [{"create_copy": {"of": {"target": 0}}}, {"modify": {"what": "last", "gives": [{"add_keyword": "haste"}], "until": "forever"}}, {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"sacrifice_objects": "last"}]}}]},
+   "text": "Create a token that is a copy of target creature you control. It gains haste. Sacrifice it at the beginning of the next end step."},
+  {"name": "Crown of Wildfire", "cost": "{3}{R}{R}", "types": ["enchantment"],
+   "abilities": [{"change_damage": {"from": {"controller": "you"}, "to": "opponent", "times": 2}}],
+   "text": "Sources you control deal double damage to opponents."},
+  {"name": "Whetted Malice", "cost": "{1}{R}", "types": ["enchantment"],
+   "abilities": [{"change_damage": {"from": {"all": [{"type": "creature"}, {"controller": "you"}]}, "to": "creature", "plus": 1}}],
+   "text": "Creatures you control deal 1 more damage to creatures."}
 ]

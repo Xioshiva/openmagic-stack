@@ -878,16 +878,21 @@ fn random_games_with_every_card() {
         let mut played = BTreeSet::new();
         for seed in seeds {
             let mut rng = Rng::new(seed);
-            let decks: Vec<Vec<(String, u32)>> = (0..2)
+            // Lands for everything are in play, so expensive cards get their turn too.
+            let basics = ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(String::from);
+            let seats: Vec<SeatSetup> = (0..2)
                 .map(|_| {
                     let mut names = cards.clone();
                     rng.shuffle(&mut names);
-                    let mut d: Vec<(String, u32)> = names.into_iter().take(36).map(|n| (n, 1)).collect();
-                    d.extend(["Plains", "Island", "Swamp", "Mountain", "Forest"].map(|n| (n.to_string(), 5)));
-                    d
+                    SeatSetup {
+                        hand: names.split_off(names.len() - 7),
+                        library: names.split_off(names.len() - 40),
+                        battlefield: basics.iter().chain(&basics).cloned().collect(),
+                        ..Default::default()
+                    }
                 })
                 .collect();
-            let mut g = Game::new(db.clone(), GameConfig::default(), &decks, seed).unwrap();
+            let mut g = Game::from_position(db.clone(), GameConfig::default(), &seats, seed).unwrap();
             for _ in 0..60_000 {
                 let Some(d) = g.decision() else { break };
                 let i = rng.below(d.options.len());
@@ -914,4 +919,92 @@ fn random_games_with_every_card() {
     });
     let missing: Vec<_> = cards.iter().filter(|c| !played.contains(*c)).collect();
     assert!(missing.is_empty(), "never played: {missing:?}");
+}
+
+#[test]
+fn delayed_effects() {
+    let mut t = table(&["Stride Through Absence"], &[BEAR], &[]);
+    t.cast("Stride Through Absence", &[Mine(BEAR)]);
+    assert_eq!((t.count(ME, BEAR), t.g.exile().len()), (0, 1));
+    t.until(Step::End);
+    assert_eq!((t.count(ME, BEAR), t.g.exile().len()), (1, 0));
+
+    let mut t = table(&["Debt to Tomorrow"], &[], &[]);
+    t.cast("Debt to Tomorrow", &[]);
+    assert_eq!(t.hand(ME), 2);
+    t.until(Step::Upkeep); // The opponent's.
+    assert_eq!(t.life(), (20, 20));
+    t.until(Step::Draw);
+    t.until(Step::Upkeep);
+    assert_eq!((t.g.active_player(), t.life()), (ME, (17, 20)));
+    t.until(Step::Draw);
+    t.until(Step::Upkeep);
+    t.until(Step::Draw);
+    t.until(Step::Upkeep);
+    assert_eq!((t.g.active_player(), t.life()), (ME, (17, 20))); // Only once.
+}
+
+#[test]
+fn divided_damage() {
+    let mut t = table(&["Scattered Embers"], &[], &[BEAR, BOAR]);
+    t.cast("Scattered Embers", &[Theirs(BEAR), Player(FOE), Done, X(2)]);
+    assert_eq!((t.count(FOE, BEAR), t.life()), (0, (20, 19)));
+
+    let mut t = table(&["Quillback Ambusher"], &[], &["Dawn Recruit", "Venomous Asp"]);
+    t.cast("Quillback Ambusher", &[Theirs("Dawn Recruit"), Theirs("Venomous Asp")]);
+    assert_eq!((t.count(FOE, "Dawn Recruit"), t.count(FOE, "Venomous Asp")), (0, 0));
+}
+
+#[test]
+fn copies() {
+    let mut t = table(&["Faceless Wayfarer"], &[], &[BOAR]);
+    t.cast("Faceless Wayfarer", &[Theirs(BOAR)]);
+    assert_eq!(t.size(ME, BOAR), (5, 3));
+
+    let mut t = table(&["Echoing Ranks"], &[BEAR], &[]);
+    t.cast("Echoing Ranks", &[Mine(BEAR)]);
+    assert_eq!(t.count(ME, BEAR), 3);
+
+    let mut t = table(&["Flickering Double"], &["Rampart Keeper"], &[]);
+    t.cast("Flickering Double", &[Mine("Rampart Keeper")]);
+    assert_eq!(t.count(ME, "Rampart Keeper"), 2);
+    let hasty = |t: &Table| {
+        let on = t.g.battlefield().iter();
+        on.filter(|i| t.g.characteristics(**i).unwrap().has(&Keyword::Haste))
+            .count()
+    };
+    assert_eq!(hasty(&t), 1);
+    t.until(Step::End);
+    assert_eq!((t.count(ME, "Rampart Keeper"), hasty(&t)), (1, 0));
+}
+
+#[test]
+fn regeneration() {
+    for name in ["Bonewoven Knight", "Gravebound Troll"] {
+        let mut t = table(&["Final Breath", "Final Breath"], &[name], &[]);
+        t.activate(name, 0, &[]);
+        t.cast("Final Breath", &[Mine(name)]);
+        assert!(t.count(ME, name) == 1 && t.tapped(ME, name));
+        t.cast("Final Breath", &[Mine(name)]);
+        assert_eq!(t.count(ME, name), 0);
+    }
+}
+
+#[test]
+fn changed_damage() {
+    let mut t = table(&["Crown of Wildfire", "Ember Bolt", "Ember Bolt"], &[], &[]);
+    t.cast("Crown of Wildfire", &[]);
+    t.cast("Ember Bolt", &[Player(FOE)]);
+    t.cast("Ember Bolt", &[Player(ME)]);
+    assert_eq!(t.life(), (18, 16));
+
+    let mut t = table(
+        &["Whetted Malice", "Territorial Clash"],
+        &["Cinder Apprentice"],
+        &[BOAR],
+    );
+    t.cast("Whetted Malice", &[]);
+    // A 2/2 after the counter: 2 damage and 1 more kill a creature with toughness 3.
+    t.cast("Territorial Clash", &[Mine("Cinder Apprentice"), Theirs(BOAR)]);
+    assert_eq!(t.count(FOE, BOAR), 0);
 }
