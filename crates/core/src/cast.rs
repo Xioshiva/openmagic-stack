@@ -3,13 +3,14 @@
 
 use crate::card::*;
 use crate::chars::*;
-use crate::costs::{simple_mana, uses_x};
+use crate::costs::uses_x;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
-use crate::mana::{ManaCost, ManaPool};
+use crate::mana::{AnyMana, ManaCost, ManaPool};
 use crate::pay::Paying;
+use crate::payment::{simple_mana, Bill, Paid, Purpose, Spent};
 use crate::types::*;
 use crate::view::Announcement;
 use crate::ways::CastWay;
@@ -51,8 +52,21 @@ pub struct CastInfo {
     /// Optional costs, and how often each was paid.
     pub paid: Vec<(String, u32)>,
     pub spent: ManaPool,
+    /// How much of it was from snow permanents.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub snow_spent: u32,
+    /// Mana could be spent on it as though it were something else.
+    #[serde(default, skip_serializing_if = "crate::card::is_no")]
+    pub any_mana: AnyMana,
+    /// What the spell and the permanent it becomes got from the mana.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gained: Vec<(Vec<Modification>, Duration)>,
     /// It is exiled instead of going anywhere else from the stack.
     pub exile_after: bool,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl CastInfo {
@@ -137,6 +151,13 @@ impl Casting {
     }
     pub fn is_payment(&self) -> bool {
         self.kind == CastKind::Payment
+    }
+    fn purpose(&self) -> Purpose {
+        match self.kind {
+            CastKind::Spell => Purpose::Spell,
+            CastKind::Ability { .. } | CastKind::Trigger => Purpose::Ability,
+            CastKind::Payment => Purpose::Other,
+        }
     }
 }
 
@@ -283,8 +304,10 @@ impl Game {
             if o.used_up(&c.abilities, i) || (a.is_loyalty() && o.loyalty_used) {
                 continue;
             }
-            let ctx = EffectCtx::new(id, p);
-            if look.body_possible(&a.body, &ctx) && self.payable(&ctx, &a.mana_cost().with_x(0), &a.cost, &[]) {
+            let ctx = &EffectCtx::new(id, p);
+            let what = Purpose::Ability;
+            let payable = || self.payable(&Bill { look, ctx, what }, &a.mana_cost().with_x(0), &a.cost, &[]);
+            if look.body_possible(&a.body, ctx) && payable() {
                 out.push(i);
             }
         }
@@ -313,6 +336,7 @@ impl Game {
             from: Some(from),
             way: way.name,
             exile_after: way.exile_after,
+            any_mana: way.any_mana,
             ..CastInfo::default()
         };
         let mut c = Casting::new(CastKind::Spell, way.body, None, ctx);
@@ -396,7 +420,15 @@ impl Game {
     fn can_go_on(&self, c: &Casting, x: u32) -> bool {
         let mut ctx = c.ctx.clone();
         (ctx.x, ctx.cast.x) = (x, x);
-        self.payable(&ctx, &self.final_mana(c, x), &c.costs, &c.chosen)
+        self.payable(&self.bill(c, &ctx), &self.final_mana(c, x), &c.costs, &c.chosen)
+    }
+
+    fn bill<'a>(&'a self, c: &Casting, ctx: &'a EffectCtx) -> Bill<'a> {
+        Bill {
+            look: self.look(),
+            ctx,
+            what: c.purpose(),
+        }
     }
 
     /// Runs the casting process until it needs an answer or is complete.
@@ -595,7 +627,7 @@ impl Game {
                         .filter(|o| {
                             let mut chosen = c.chosen.clone();
                             chosen[i].push(*o);
-                            self.payable(&c.ctx, &c.mana, &c.costs, &chosen)
+                            self.payable(&self.bill(&c, &c.ctx), &c.mana, &c.costs, &chosen)
                         })
                         .map(Choice::Object)
                         .collect();
@@ -619,14 +651,20 @@ impl Game {
                 }
                 Stage::Mana => {
                     if !c.mana.is_free() {
-                        let (leaving, busy) = self.used_up(&c.ctx, &c.costs, &c.chosen);
-                        let again = c.clone();
-                        let spent = self.pay_mana(p, &c.mana, &busy, &leaving, answer.take(), |_| {
-                            Task::Cast(Box::new(again))
-                        });
-                        let Some(spent) = spent else { return };
-                        if c.kind == CastKind::Spell {
-                            c.ctx.cast.spent = spent;
+                        let r = self.reserved(&c.ctx, &c.costs, &c.chosen);
+                        let mut again = Box::new(c.clone());
+                        let again = |mana| {
+                            again.mana = mana;
+                            Task::Cast(again)
+                        };
+                        match self.pay_mana(c.purpose(), &c.ctx, c.mana.clone(), &r, answer.take(), again) {
+                            Paid::Yes(spent) if c.kind == CastKind::Spell => self.note_mana(&mut c.ctx, spent),
+                            Paid::Yes(_) => {}
+                            Paid::NotYet => return,
+                            Paid::Impossible => {
+                                self.give_up(c);
+                                return;
+                            }
                         }
                     }
                     self.pay_costs(&mut c.ctx, &c.costs, &c.chosen);
@@ -697,6 +735,17 @@ impl Game {
         }
         c.modes.sort();
         Some(true)
+    }
+
+    /// What a spell remembers of the mana that was spent on it.
+    fn note_mana(&self, ctx: &mut EffectCtx, spent: Spent) {
+        for r in &spent.rules {
+            if !r.gives.is_empty() && self.look().matches(ctx.source, &r.to, ctx.pov()) {
+                ctx.cast.gained.push((r.gives.clone(), r.until));
+            }
+        }
+        ctx.cast.spent = spent.mana;
+        ctx.cast.snow_spent = spent.snow;
     }
 
     /// Something cannot be put on the stack after all. A trigger is removed
@@ -909,6 +958,25 @@ impl Game {
 
     // ---- Resolving ----
 
+    /// What mana gave a spell stays with the permanent (rule 400.7e).
+    pub(crate) fn keep_gains(&mut self, item: &StackItem, new: Option<ObjectId>) {
+        let Some(id) = new else { return };
+        for (gives, until) in &item.ctx.cast.gained {
+            let timestamp = self.tick();
+            self.floating.push(FloatingEffect {
+                timestamp,
+                source: id,
+                controller: item.controller,
+                objects: vec![id],
+                matching: None,
+                gives: gives.clone(),
+                until: *until,
+                since: self.turn,
+            });
+            self.dirty = true;
+        }
+    }
+
     pub(crate) fn resolve_top(&mut self) {
         let Some(mut item) = self.stack.last().cloned() else {
             return;
@@ -947,7 +1015,8 @@ impl Game {
                 attach: host,
                 ..Move::new(id, Zone::Battlefield)
             };
-            self.move_objects(vec![m]);
+            let new = self.move_objects(vec![m]);
+            self.keep_gains(&item, new[0]);
             return;
         }
         if item.is_spell() {
@@ -991,6 +1060,7 @@ impl Game {
                     later: false,
                     at_sorcery_speed: false,
                     only_cast: true,
+                    any_mana: AnyMana::No,
                 });
             }
         } else if side == 1 && layout == Layout::Omen {

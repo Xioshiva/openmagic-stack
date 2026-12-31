@@ -18,6 +18,7 @@ mod groups;
 mod history;
 mod layers;
 mod leaving;
+mod mana;
 mod memory;
 mod multiplayer;
 mod paying;

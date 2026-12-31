@@ -84,7 +84,7 @@ export class AgentPlayer {
   async choose(update) {
     this.events.push(...update.events.map(e => e.text).filter(Boolean))
     const { options } = update.decision
-    const clear = this.planned(update) ?? (options.length === 1 ? options[0] : autoChoice(update, { stops: this.stops, autoPay: true }))
+    const clear = this.planned(update) ?? (options.length === 1 ? options[0] : autoChoice(update, { stops: this.stops, autoPay: 'always' }))
     if (clear) return { option: clear.index }
     const list = menu(update)
     if (list.length === 1) return { option: list[0].option.index }

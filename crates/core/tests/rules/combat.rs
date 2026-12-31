@@ -395,7 +395,13 @@ fn paying_to_attack() {
         assert_eq!(t.options(), [Choice::Done]);
         t.submit(Choice::Done);
     }
-    assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{4}".into() });
+    assert_eq!(
+        *t.kind(),
+        DecisionKind::PayMana {
+            cost: "{4}".into(),
+            life: 0
+        }
+    );
     assert!(t.object("Bear").tapped);
     t.submit(Choice::AutoPay);
     t.to(Step::EndCombat);

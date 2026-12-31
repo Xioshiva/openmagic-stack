@@ -145,7 +145,14 @@ fn countered_and_returned_commander_spells() {
         assert!(t.game.stack().is_empty() && !t.holds(A, "Boss"));
         let boss = t.in_command(A, "Boss").unwrap();
         t.submit(Choice::Cast(boss));
-        assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{3}".into() }, "{effect}");
+        assert_eq!(
+            *t.kind(),
+            DecisionKind::PayMana {
+                cost: "{3}".into(),
+                life: 0
+            },
+            "{effect}"
+        );
         if effect == "counter" {
             continue;
         }
@@ -158,7 +165,13 @@ fn countered_and_returned_commander_spells() {
         assert!(t.holds(A, "Boss"));
         let boss = t.game.player(A).hand[0];
         t.submit(Choice::Cast(boss));
-        assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{1}".into() });
+        assert_eq!(
+            *t.kind(),
+            DecisionKind::PayMana {
+                cost: "{1}".into(),
+                life: 0
+            }
+        );
         t.submit(Choice::AutoPay);
         assert_eq!(t.game.commanders()[0].casts, 2);
     }
@@ -291,7 +304,13 @@ fn playing_the_commander_of_another_player() {
     t.go_to_turn(2, Step::PrecombatMain);
     let boss = t.game.exile()[0];
     t.submit(Choice::Cast(boss));
-    assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{1}".into() });
+    assert_eq!(
+        *t.kind(),
+        DecisionKind::PayMana {
+            cost: "{1}".into(),
+            life: 0
+        }
+    );
     t.submit(Choice::AutoPay);
     t.resolve_all();
     assert_eq!(t.now("Boss").controller, B);
@@ -302,7 +321,13 @@ fn playing_the_commander_of_another_player() {
     t.go_to_turn(3, Step::PrecombatMain);
     let boss = t.in_command(A, "Boss").unwrap();
     t.submit(Choice::Cast(boss));
-    assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{3}".into() });
+    assert_eq!(
+        *t.kind(),
+        DecisionKind::PayMana {
+            cost: "{3}".into(),
+            life: 0
+        }
+    );
 }
 
 /// Rule 903.9b: two commanders return at once, and each is asked about.
@@ -522,7 +547,13 @@ fn must_attack_with_one_free_opponent() {
         assert_eq!(t.options().contains(&at(B)), rocks == 2, "two tolls cost {{2}}");
         if rocks == 2 {
             t.submit(at(B));
-            assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{2}".into() });
+            assert_eq!(
+                *t.kind(),
+                DecisionKind::PayMana {
+                    cost: "{2}".into(),
+                    life: 0
+                }
+            );
         }
     }
 }
@@ -552,7 +583,13 @@ fn paying_for_one_of_two_attackers() {
             defender: Target::Player(p),
         });
     }
-    assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{1}".into() });
+    assert_eq!(
+        *t.kind(),
+        DecisionKind::PayMana {
+            cost: "{1}".into(),
+            life: 0
+        }
+    );
     t.submit(Choice::AutoPay);
     t.to(Step::EndCombat);
     assert_eq!((t.life(B), t.life(C)), (18, 17));

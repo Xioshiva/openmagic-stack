@@ -19,7 +19,8 @@ use crate::event::*;
 use crate::face_down::FaceDown;
 use crate::history::{looks_back, works_outside, Batch, Past};
 use crate::layers::defines_power;
-use crate::mana::ManaPool;
+use crate::mana::{AnyMana, Mana, ManaPool};
+use crate::payment::{Purpose, Reserved};
 use crate::rng::Rng;
 use crate::triggers::Waiting;
 use crate::types::*;
@@ -74,6 +75,8 @@ pub struct Player {
     pub life: i32,
     pub poison: u32,
     pub mana: ManaPool,
+    /// The part of `mana` that has something special about it.
+    pub marked: Vec<Mana>,
     /// The last entry is the top card.
     pub library: Vec<ObjectId>,
     pub hand: Vec<ObjectId>,
@@ -220,6 +223,7 @@ pub(crate) enum Task {
         ctx: EffectCtx,
         options: Vec<ManaPool>,
         times: u32,
+        rule: Option<Arc<ManaRule>>,
     },
     Pick(Pick),
     /// Asks whether a commander goes to the command zone. With `instead` the
@@ -269,6 +273,7 @@ pub(crate) struct Permission {
     pub at_sorcery_speed: bool,
     /// Lands cannot be played.
     pub only_cast: bool,
+    pub any_mana: AnyMana,
     pub until: Duration,
     /// The turn it began.
     pub since: u32,
@@ -495,6 +500,7 @@ impl Game {
                 life: g.config.starting_life,
                 poison: 0,
                 mana: ManaPool::default(),
+                marked: vec![],
                 library,
                 hand: vec![],
                 graveyard: vec![],
@@ -837,7 +843,12 @@ impl Game {
                 }
             }
             Task::May { player, ctx, yes, no } => self.may(player, ctx, yes, no, answer),
-            Task::ChooseMana { ctx, options, times } => self.choose_mana(ctx, options, times, answer),
+            Task::ChooseMana {
+                ctx,
+                options,
+                times,
+                rule,
+            } => self.choose_mana(ctx, options, times, rule, answer),
             Task::Pick(p) => self.pick(p, answer),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
             Task::MayCast {
@@ -850,7 +861,9 @@ impl Game {
             Task::NewTargets(t) => self.new_targets(t, answer),
             Task::Attackers => self.declare_attackers(answer),
             Task::PayToAttack(cost) => {
-                self.pay_mana(self.active, &cost, &[], &[], answer, Task::PayToAttack);
+                let ctx = EffectCtx::new(ObjectId(0), self.active);
+                let nothing = Reserved::default();
+                self.pay_mana(Purpose::Other, &ctx, cost, &nothing, answer, Task::PayToAttack);
             }
             Task::AttackersDeclared => self.attackers_declared(),
             Task::JoinAttack(id) => self.join_attack(id, answer),
@@ -880,7 +893,7 @@ impl Game {
             Task::CleanupCheck => match self.settle(Task::Priority) {
                 Settled::Clean => {
                     let next = self.next_turn_player();
-                    self.empty_pools();
+                    self.empty_pools(true);
                     self.agenda.push(Task::BeginTurn(next));
                 }
                 // Rule 514.3a: players get priority, then cleanup repeats.
@@ -1058,7 +1071,7 @@ impl Game {
     }
 
     fn end_step(&mut self) {
-        self.empty_pools();
+        self.empty_pools(false);
         let attacked = self.combat.as_ref().is_some_and(|c| c.attacked);
         let next = match self.step {
             Step::Untap => Step::Upkeep,
@@ -1079,12 +1092,6 @@ impl Game {
             self.combat = None;
         }
         self.agenda.push(Task::BeginStep(next));
-    }
-
-    fn empty_pools(&mut self) {
-        for p in &mut self.players {
-            p.mana = ManaPool::default();
-        }
     }
 
     fn next_turn_player(&mut self) -> PlayerId {
@@ -1199,7 +1206,10 @@ impl Game {
         match choice {
             Choice::PlayLand(id) => self.play_land(p, id, 0),
             Choice::PlayLandAs { object, side, .. } => self.play_land(p, object, side),
-            Choice::TapForMana { object, ability, mana } => self.use_mana_ability(p, object, ability, mana),
+            Choice::TapForMana { .. } => {
+                let more = self.use_mana_ability(p, &choice);
+                self.agenda.extend(more);
+            }
             Choice::Cast(id) => self.cast_by_way(p, id, 0),
             Choice::CastAs { object, way, .. } => self.cast_by_way(p, object, way),
             Choice::Activate { object, ability } => self.begin_activate(p, object, ability),
@@ -1229,7 +1239,7 @@ impl Game {
             }
         }
         out.extend(self.special_choices(p));
-        out.extend(self.mana_choices(p, &[], &[]));
+        out.extend(self.mana_choices(p));
         out
     }
 

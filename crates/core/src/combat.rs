@@ -4,9 +4,11 @@ use crate::card::*;
 use crate::chars::Pov;
 use crate::damage::DamageSpec;
 use crate::decision::*;
+use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
 use crate::mana::ManaCost;
+use crate::payment::{Bill, Purpose, Reserved};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -159,8 +161,17 @@ impl Game {
             for &attacker in &free {
                 let mut busy = busy.clone();
                 busy.extend(Some(attacker).filter(taps));
+                let r = Reserved {
+                    busy,
+                    ..Reserved::default()
+                };
+                let bill = Bill {
+                    look: self.look(),
+                    ctx: &EffectCtx::new(ObjectId(0), self.active),
+                    what: Purpose::Other,
+                };
                 for (defender, cost, _) in &defenders {
-                    if cost.is_free() || self.payment(self.active, cost, &busy, &[]).is_some() {
+                    if cost.is_free() || self.can_pay(&bill, cost, &r) {
                         options.push(Choice::Attack {
                             attacker,
                             defender: *defender,

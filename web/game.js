@@ -38,18 +38,18 @@ const find = (options, name) => options.find(o => o.choice === name)
  * The rules offer a decision at every step; most of them are not interesting.
  *
  * settings.stops: "useful" | "possible" | "always"
- * settings.autoPay: let the engine pay mana costs
+ * settings.autoPay: let the engine pay mana costs, unless it costs life; "always" even then
  * skip: {turn, step}, the step the player wants to go on to. Without `step`,
  * the player skips the rest of that turn.
  */
 export function autoChoice(state, settings, skip) {
   const { decision, view, seat } = state
   const { options } = decision
-  const [kind] = kindOf(decision)
+  const [kind, info] = kindOf(decision)
   const way = progress(view, skip)
   const skipping = way === 'before'
 
-  if (kind === 'pay_mana') return settings.autoPay ? find(options, 'auto_pay') : undefined
+  if (kind === 'pay_mana') return settings.autoPay === 'always' || (settings.autoPay && !info.life) ? find(options, 'auto_pay') : undefined
   if (kind === 'declare_attackers' && skipping) return find(options, 'done')
   if (kind !== 'priority') {
     return options.length === 1 && options[0].choice === 'done' ? options[0] : undefined

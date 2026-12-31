@@ -24,7 +24,8 @@ impl Game {
             DecisionKind::MayPay { source, cost, .. } => format!("Pay for {}: {cost}?", name(source)),
             DecisionKind::ChooseX => "Choose X.".into(),
             DecisionKind::ChooseTarget { source, .. } => format!("Choose a target for {}.", name(source)),
-            DecisionKind::PayMana { cost } => format!("Pay {cost}."),
+            DecisionKind::PayMana { cost, life: 0 } => format!("Pay {cost}."),
+            DecisionKind::PayMana { cost, life } => format!("Pay {cost}. Paying automatically costs {life} life."),
             DecisionKind::DeclareAttackers => "Declare attackers, one at a time.".into(),
             DecisionKind::DeclareBlockers => "Declare blockers, one at a time.".into(),
             DecisionKind::AssignDamage {

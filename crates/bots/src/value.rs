@@ -38,6 +38,7 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Flash | Keyword::Equip(_) | Keyword::Cycling(_) => 0.0,
             Keyword::Morph(_) | Keyword::Megamorph(_) | Keyword::Disguise(_) => 0.2,
             Keyword::Foretell(_) | Keyword::Plot(_) | Keyword::Crew(_) | Keyword::Saddle(_) => 0.0,
+            Keyword::Convoke | Keyword::Improvise | Keyword::Delve => 0.0,
         };
     }
     v
@@ -497,6 +498,7 @@ impl<'a> Eval<'a> {
                 0 => self.source.map_or(0, |c| c.now.mana_value as i32),
                 n => n as i32,
             },
+            Value::SnowSpent => self.cast.snow_spent as i32,
             Value::ColorsSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
                 _ => self.cast.spent.0.iter().take(5).filter(|n| **n > 0).count() as i32,

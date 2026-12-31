@@ -277,6 +277,7 @@ impl Look<'_> {
             Value::TotalOf(t) => self.happened(t, ctx.pov()).map(|a| a.amount as i32).sum(),
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
+            Value::SnowSpent => ctx.cast.snow_spent as i32,
             Value::ColorsSpent => ctx.cast.spent.0[..5].iter().filter(|n| **n > 0).count() as i32,
             Value::If {
                 condition,
@@ -551,10 +552,16 @@ impl Game {
                     self.lose_life(p, n);
                 }
             }
-            Effect::AddMana { mana, times } => {
+            Effect::AddMana { mana, times, rule } => {
                 let times = num(self, &times);
                 let options: Vec<ManaPool> = mana.iter().map(|m| m.as_mana()).collect();
-                self.agenda.push(Task::ChooseMana { ctx, options, times });
+                let task = Task::ChooseMana {
+                    ctx,
+                    options,
+                    times,
+                    rule,
+                };
+                self.agenda.push(task);
             }
             Effect::Counter(s) => {
                 for id in self.look().objects(&s, &ctx) {
@@ -650,6 +657,7 @@ impl Game {
                 later,
                 at_sorcery_speed,
                 only_cast,
+                any_mana,
             } => {
                 for object in self.live(&what, &ctx) {
                     for player in self.look().players(&who, &ctx) {
@@ -663,6 +671,7 @@ impl Game {
                             later,
                             at_sorcery_speed,
                             only_cast,
+                            any_mana,
                             until,
                             since: self.turn,
                         });
@@ -1257,10 +1266,11 @@ impl Game {
         let item = &self.stack[at];
         if item.is_spell() {
             // A spell's own "can't be countered" works on the stack.
-            let safe = self.db.base_of(&self.objects[&id]).abilities.iter().any(|a| {
-                matches!(&**a, Ability::Static(s) if s.affects == Filter::This
-                    && s.gives.contains(&Modification::Rule(Restriction::CantBeCountered)))
-            });
+            let rule = Modification::Rule(Restriction::CantBeCountered);
+            let safe =
+                self.db.base_of(&self.objects[&id]).abilities.iter().any(
+                    |a| matches!(&**a, Ability::Static(s) if s.affects == Filter::This && s.gives.contains(&rule)),
+                ) || item.ctx.cast.gained.iter().any(|g| g.0.contains(&rule));
             if safe {
                 return;
             }
@@ -1292,7 +1302,14 @@ impl Game {
         self.go_on_with(ctx, player, if answer == Choice::Yes { yes } else { no });
     }
 
-    pub(crate) fn choose_mana(&mut self, ctx: EffectCtx, options: Vec<ManaPool>, times: u32, answer: Option<Choice>) {
+    pub(crate) fn choose_mana(
+        &mut self,
+        ctx: EffectCtx,
+        options: Vec<ManaPool>,
+        times: u32,
+        rule: Option<Arc<ManaRule>>,
+        answer: Option<Choice>,
+    ) {
         if times == 0 {
             return;
         }
@@ -1301,21 +1318,20 @@ impl Game {
             _ if options.len() == 1 => options[0],
             _ => {
                 let choices = options.iter().map(|m| Choice::Mana(*m)).collect();
-                self.ask(
-                    ctx.controller,
-                    DecisionKind::ChooseMana,
-                    choices,
-                    Task::ChooseMana { ctx, options, times },
-                );
+                let player = ctx.controller;
+                let task = Task::ChooseMana {
+                    ctx,
+                    options,
+                    times,
+                    rule,
+                };
+                self.ask(player, DecisionKind::ChooseMana, choices, task);
                 return;
             }
         };
-        self.add_mana(ctx.controller, ctx.source, mana.times(times));
-    }
-
-    pub(crate) fn add_mana(&mut self, player: PlayerId, source: ObjectId, mana: ManaPool) {
-        self.players[player.0 as usize].mana.add(&mana);
-        self.events.push(Event::ManaAdded { player, source, mana });
+        let source = self.look().chars(ctx.source);
+        let snow = source.is_some_and(|c| c.supertypes.contains(&Supertype::Snow));
+        self.add_mana(ctx.controller, ctx.source, mana.times(times), snow, rule);
     }
 
     pub(crate) fn pick(&mut self, mut p: Pick, answer: Option<Choice>) {
@@ -1424,7 +1440,7 @@ impl Game {
                     return;
                 }
                 let copies = picked.first().and_then(|id| self.copy_of(*id, except, false));
-                self.off_stack(object);
+                let item = self.off_stack(object);
                 let m = Move {
                     controller: Some(controller),
                     tapped,
@@ -1432,6 +1448,9 @@ impl Game {
                     ..Move::new(object, Zone::Battlefield)
                 };
                 let new = self.move_objects(vec![m]);
+                if let Some(item) = item {
+                    self.keep_gains(&item, new[0]);
+                }
                 self.set_last(objs(new));
             }
             PickThen::ManifestDread { cards } => {

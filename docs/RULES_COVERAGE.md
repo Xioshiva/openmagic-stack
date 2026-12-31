@@ -11,7 +11,10 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Paying while something resolves (118.12, 608.2f)
 - Transforming and modal double-faced cards (712), split cards with fuse and aftermath (709), Adventures (715),
   Omens (720), prototypes (718) and flip cards (710)
-- Mana abilities (605), hybrid costs, cost increases and reductions
+- Mana abilities (605) with other costs and effects, cost increases and reductions
+- Hybrid, Phyrexian, snow and `{2/W}` symbols (107.4), convoke, improvise and delve (702.51, 702.126, 702.66), mana that can
+  only be spent on something or gives something to the spell (106.6), mana that stays as steps end (106.4), spending mana
+  as though it were of another colour or type (609.4b)
 - Resolving, illegal targets, last known information (608)
 - Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510),
   costs to attack (508.1d), creatures that enter attacking (508.4), blocking several attackers (509.1, 510.1d)
@@ -51,6 +54,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   the offer to put it into the command zone instead (903.9b)
 - One commander per deck: no partners or backgrounds (702.124)
 - When a pool holds several kinds of mana, the engine picks which one pays generic costs
+- Mana abilities that cost mana can be activated with priority, but not while something is being paid for (605.3a)
 - Several players discarding or sacrificing at once do so one after the other in APNAP order (101.4)
 - Other replacement effects exist only as the ones above, entering tapped, with counters or as a copy, and exile instead of dying
 - When several sources hit at once, prevention shields stop damage in a fixed order (615.7)
@@ -61,6 +65,5 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 
 - Text changes (layer 3)
 - Replacement of draws (614), abilities that work from the command zone
-- Phyrexian mana, snow mana, mana that can only be spent on something, convoke, delve and improvise
 - Classes, battles and other special layouts (709 to 723)
 - Phasing, teams and limited range of influence (801, 805 to 811)

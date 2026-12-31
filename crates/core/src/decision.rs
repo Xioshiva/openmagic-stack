@@ -4,7 +4,7 @@
 
 use crate::card::{Costs, Effect};
 use crate::damage::DamageSpec;
-use crate::mana::ManaPool;
+use crate::mana::{Help, ManaCost, ManaPool};
 use crate::special::SpecialAction;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,10 @@ pub struct Decision {
     pub kind: DecisionKind,
     /// Never empty, and every entry is legal.
     pub options: Vec<Choice>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// Why the player is being asked.
@@ -56,9 +60,12 @@ pub enum DecisionKind {
     },
     /// Which of these cards to manifest; the other goes to the graveyard.
     ChooseToManifest,
-    /// Pay a mana cost. [`Choice::AutoPay`] is always there.
+    /// Pay a mana cost. [`Choice::AutoPay`] is always there and costs `life`
+    /// on top of the mana.
     PayMana {
         cost: String,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        life: u32,
     },
     DeclareAttackers,
     DeclareBlockers,
@@ -173,8 +180,21 @@ pub enum Choice {
         object: ObjectId,
         ability: usize,
         mana: ManaPool,
+        /// Another object that is sacrificed, tapped... for it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        with: Option<ObjectId>,
     },
-    /// Let the engine tap sources for the rest of the cost.
+    /// Tap this permanent or exile this card to help pay: for a symbol of the
+    /// colour, or for one generic mana.
+    Help {
+        object: ObjectId,
+        by: Help,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<Color>,
+    },
+    /// Pay 2 life for this symbol of the cost, such as `{W/P}`.
+    PayLife(ManaCost),
+    /// Let the engine choose what pays for the rest of the cost.
     AutoPay,
     Attack {
         attacker: ObjectId,

@@ -5,8 +5,9 @@ use crate::cast::Casting;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
-use crate::mana::ManaCost;
+use crate::mana::{AnyMana, ManaCost};
 use crate::pay::Paying;
+use crate::payment::{Bill, Purpose};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +56,7 @@ fn cast_later(by: &str, cost: Option<Costs>, at_sorcery_speed: bool) -> Effect {
         later: true,
         at_sorcery_speed,
         only_cast: true,
+        any_mana: AnyMana::No,
     }
 }
 
@@ -101,7 +103,14 @@ impl Game {
 
     pub(crate) fn special_choices(&self, p: PlayerId) -> Vec<Choice> {
         let all = self.all_special_actions(p).into_iter();
-        let payable = |s: &Special| self.payable(&s.ctx(p), &s.cost.mana().with_x(0), &s.cost.0, &[]);
+        let payable = |s: &Special| {
+            let bill = Bill {
+                look: self.look(),
+                ctx: &s.ctx(p),
+                what: Purpose::Other,
+            };
+            self.payable(&bill, &s.cost.mana().with_x(0), &s.cost.0, &[])
+        };
         all.filter(payable).map(|s| s.choice()).collect()
     }
 

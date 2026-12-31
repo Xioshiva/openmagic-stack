@@ -161,7 +161,13 @@ fn value_reads(v: &Value) -> u8 {
             then,
             otherwise,
         } => condition_reads(condition) | value_reads(then) | value_reads(otherwise),
-        Value::N(_) | Value::X | Value::ThatMuch | Value::TimesPaid(_) | Value::ManaSpent | Value::ColorsSpent => 0,
+        Value::N(_)
+        | Value::X
+        | Value::ThatMuch
+        | Value::TimesPaid(_)
+        | Value::ManaSpent
+        | Value::ColorsSpent
+        | Value::SnowSpent => 0,
     }
 }
 

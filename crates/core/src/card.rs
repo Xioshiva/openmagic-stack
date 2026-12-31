@@ -2,7 +2,7 @@
 //! written as JSON; see `docs/CARD_FORMAT.md`.
 
 use crate::copies::Copied;
-use crate::mana::ManaCost;
+use crate::mana::{AnyMana, ManaCost};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -27,6 +27,9 @@ fn forever() -> Duration {
 }
 fn value_one() -> Value {
     Value::N(1)
+}
+pub(crate) fn is_no(any: &AnyMana) -> bool {
+    *any == AnyMana::No
 }
 fn boxed_you() -> Box<Sel> {
     Box::new(Sel::You)
@@ -356,6 +359,12 @@ pub enum Keyword {
     /// Tap creatures with this much power: it is `saddled` until end of turn
     /// (rule 702.171).
     Saddle(u32),
+    /// Untapped creatures of yours help to cast the spell (rule 702.51).
+    Convoke,
+    /// Untapped artifacts of yours help to cast the spell (rule 702.126).
+    Improvise,
+    /// Cards that are exiled from your graveyard help to cast it (rule 702.66).
+    Delve,
 }
 
 impl Who {
@@ -499,6 +508,8 @@ pub enum Value {
     /// Mana spent to cast it, and the number of different colours in it.
     ManaSpent,
     ColorsSpent,
+    /// How much of it was from snow permanents.
+    SnowSpent,
     Plus(Vec<Value>),
     Times(Vec<Value>),
     If {
@@ -692,6 +703,13 @@ pub enum Ability {
     },
     /// You may cast matching spells whenever you could cast an instant.
     CastAsInstant(Filter),
+    /// You may spend mana as though it were mana of any colour or any type.
+    AnyMana {
+        /// Only on this.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<SpendOn>,
+        any: AnyMana,
+    },
     /// Creatures can't attack you unless their controller pays this for each
     /// of them (rule 508.1d).
     AttackCost {
@@ -809,6 +827,46 @@ impl Default for Activated {
 }
 fn battlefield() -> Zone {
     Zone::Battlefield
+}
+
+/// What is special about mana that an effect adds (rule 106.6).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ManaRule {
+    /// It can only be spent on this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only: Option<SpendOn>,
+    /// A matching spell that it is spent on gets `gives`, and so does the
+    /// permanent that the spell becomes.
+    pub to: Filter,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gives: Vec<Modification>,
+    pub until: Duration,
+    /// It stays until end of turn as steps and phases end.
+    #[serde(skip_serializing_if = "is_false")]
+    pub keeps: bool,
+}
+impl Default for ManaRule {
+    fn default() -> Self {
+        ManaRule {
+            only: None,
+            to: Filter::Any,
+            gives: vec![],
+            until: Duration::Forever,
+            keeps: false,
+        }
+    }
+}
+
+/// What mana can be spent on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpendOn {
+    /// To cast a matching spell.
+    Spell(Filter),
+    /// To activate an ability of a matching object.
+    Ability(Filter),
+    AnyOf(Vec<SpendOn>),
 }
 
 impl Ability {
@@ -1225,6 +1283,8 @@ pub enum Effect {
         mana: Vec<ManaCost>,
         #[serde(default = "value_one")]
         times: Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rule: Option<Arc<ManaRule>>,
     },
     /// Counters spells or abilities on the stack.
     Counter(Sel),
@@ -1333,6 +1393,9 @@ pub enum Effect {
         /// Lands cannot be played.
         #[serde(default, skip_serializing_if = "is_false")]
         only_cast: bool,
+        /// Mana can be spent on it as though it were something else.
+        #[serde(default, skip_serializing_if = "is_no")]
+        any_mana: AnyMana,
     },
     /// "When you do, ...": an ability with its own targets that goes on the
     /// stack afterwards (rule 603.12). It remembers `last`.

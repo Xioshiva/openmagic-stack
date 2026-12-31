@@ -116,7 +116,13 @@ fn casting_a_commander_again_costs_more() {
         .start();
     for cost in ["{1}{R}", "{3}{R}"] {
         cast_commander(&mut t, "Boss");
-        assert_eq!(*t.kind(), DecisionKind::PayMana { cost: cost.into() });
+        assert_eq!(
+            *t.kind(),
+            DecisionKind::PayMana {
+                cost: cost.into(),
+                life: 0
+            }
+        );
         t.submit(Choice::AutoPay);
         t.resolve_all();
         t.cast(A, "Kill", &[t.target("Boss")]);

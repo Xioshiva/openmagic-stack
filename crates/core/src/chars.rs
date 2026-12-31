@@ -214,6 +214,7 @@ pub(crate) fn basic_land_ability(c: Color) -> Arc<Ability> {
                         effects: vec![Effect::AddMana {
                             mana: vec![format!("{{{c:?}}}").parse::<ManaCost>().unwrap()],
                             times: Value::N(1),
+                            rule: None,
                         }],
                         ..Default::default()
                     },

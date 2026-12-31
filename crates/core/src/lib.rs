@@ -33,6 +33,7 @@ mod layers;
 mod leaving;
 mod mana;
 mod pay;
+mod payment;
 mod question;
 mod rng;
 mod sba;

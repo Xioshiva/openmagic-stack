@@ -8,7 +8,8 @@ use crate::decision::*;
 use crate::event::*;
 use crate::face_down::FaceDown;
 use crate::game::*;
-use crate::mana::{ManaCost, ManaPool};
+use crate::mana::{Help, Mana, ManaCost, ManaPool};
+use crate::payment::{harm, simple_mana};
 use crate::special::SpecialAction;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -105,6 +106,9 @@ pub struct PlayerSummary {
     pub life: i32,
     pub poison: u32,
     pub mana: ManaPool,
+    /// The part of `mana` that has something special about it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marked: Vec<Mana>,
     pub hand_size: usize,
     pub library_size: usize,
     pub graveyard: Vec<CardView>,
@@ -291,6 +295,7 @@ impl Game {
                     life: p.life,
                     poison: p.poison,
                     mana: p.mana,
+                    marked: p.marked.clone(),
                     hand_size: p.hand.len(),
                     library_size: p.library.len(),
                     graveyard: cards(&p.graveyard),
@@ -420,7 +425,34 @@ impl Game {
                     SpecialAction::Plot => format!("Plot {name} ({cost})"),
                 }
             }
-            Choice::TapForMana { object, mana, .. } => format!("Tap {} for {mana}", with_id(object)),
+            Choice::TapForMana {
+                object,
+                ability,
+                mana,
+                with,
+            } => {
+                let with = with.map(|w| format!(", using {}", with_id(&w))).unwrap_or_default();
+                let hurts = match self.look().chars(*object).map(|c| &*c.abilities[*ability]) {
+                    Some(Ability::Activated(a)) => simple_mana(a).map_or(0, |s| harm(s.more)),
+                    _ => 0,
+                };
+                let hurts = if hurts > 0 {
+                    format!(" and lose {hurts} life")
+                } else {
+                    String::new()
+                };
+                let cost = ability_text(*object, *ability);
+                match cost == Cost::Tap.to_string() {
+                    true => format!("Tap {} for {mana}{hurts}", with_id(object)),
+                    false => format!("Use {} for {mana}{hurts} ({cost}{with})", with_id(object)),
+                }
+            }
+            Choice::Help { object, by, color } => {
+                let verb = if *by == Help::Delve { "Exile" } else { "Tap" };
+                let what = color.map_or("{1}".into(), |c| format!("{{{c:?}}}"));
+                format!("{verb} {} to pay for {what}", with_id(object))
+            }
+            Choice::PayLife(symbol) => format!("Pay 2 life for {symbol}"),
             Choice::AutoPay => "Pay automatically".into(),
             Choice::Attack { attacker, defender } => {
                 format!("Attack {} with {}", self.target_name(*defender), with_id(attacker))

@@ -176,7 +176,6 @@ fn a_creature_gives_mana_and_is_sacrificed() {
 
 /// Rule 605.3a: any mana ability can be used while an effect asks for a payment.
 #[test]
-#[ignore = "engine: only mana abilities without other costs count"]
 fn an_altar_pays_while_something_resolves() {
     let tax = instant(
         "Tax",

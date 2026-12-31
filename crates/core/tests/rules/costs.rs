@@ -121,7 +121,7 @@ fn modes_and_their_costs() {
     t.submit(Choice::Mode(0));
     t.submit(Choice::Mode(1));
     assert!(
-        matches!(t.kind(), DecisionKind::PayMana { cost } if cost == "{3}"),
+        matches!(t.kind(), DecisionKind::PayMana { cost, .. } if cost == "{3}"),
         "{:?}",
         t.kind()
     );

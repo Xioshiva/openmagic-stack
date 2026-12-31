@@ -1,14 +1,23 @@
 //! Mana costs, mana pools and the payment solver.
 
+use crate::card::ManaRule;
 use crate::types::*;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::{fmt, str::FromStr};
+use std::{fmt, str::FromStr, sync::Arc};
 
-/// One coloured, colourless or hybrid symbol: any of the listed types pays it.
+/// One symbol of a cost, apart from numbers and `{X}`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Pip {
     One(ManaType),
     Hybrid(ManaType, ManaType),
+    /// `{2/W}`: the colour, or two mana of any kind.
+    TwoOr(Color),
+    /// `{W/P}`: the colour, or 2 life (rule 107.4f).
+    Phyrexian(Color),
+    /// `{W/U/P}`
+    PhyrexianHybrid(Color, Color),
+    /// `{S}`: any mana from a snow permanent (rule 107.4h).
+    Snow,
 }
 
 impl Pip {
@@ -20,6 +29,55 @@ impl Pip {
         match self {
             Pip::One(a) => [Some(a), None],
             Pip::Hybrid(a, b) => [Some(a), Some(b)],
+            Pip::TwoOr(c) | Pip::Phyrexian(c) => [Some(c.into()), None],
+            Pip::PhyrexianHybrid(a, b) => [Some(a.into()), Some(b.into())],
+            Pip::Snow => [None, None],
+        }
+    }
+    /// Rules 202.3f, 202.3g.
+    fn mana_value(self) -> u32 {
+        if let Pip::TwoOr(_) = self {
+            2
+        } else {
+            1
+        }
+    }
+    /// Whether 2 life can pay for it.
+    pub fn takes_life(self) -> bool {
+        matches!(self, Pip::Phyrexian(_) | Pip::PhyrexianHybrid(..))
+    }
+    /// What pays for it, apart from two mana or life.
+    fn accepts(self, any: AnyMana) -> Kinds {
+        let any_mana = match any {
+            AnyMana::Type => true,
+            AnyMana::Color => self != Pip::One(ManaType::C),
+            AnyMana::No => false,
+        };
+        match self {
+            Pip::Snow => ALL_SNOW,
+            _ if any_mana => ALL_MANA | self.helpers(),
+            _ => {
+                let kinds = self.options().into_iter().flatten().map(plain);
+                kinds.fold(self.helpers(), |all, k| all | k | k << SNOW)
+            }
+        }
+    }
+    /// The creatures that can pay for it with convoke.
+    fn helpers(self) -> Kinds {
+        let kinds = self.options().into_iter().flatten().map(plain);
+        kinds.fold(0, |all, k| all | k << HELP) & HELP_COLORS
+    }
+}
+
+impl fmt::Display for Pip {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Pip::One(t) => write!(f, "{{{t:?}}}"),
+            Pip::Hybrid(a, b) => write!(f, "{{{a:?}/{b:?}}}"),
+            Pip::TwoOr(c) => write!(f, "{{2/{c:?}}}"),
+            Pip::Phyrexian(c) => write!(f, "{{{c:?}/P}}"),
+            Pip::PhyrexianHybrid(a, b) => write!(f, "{{{a:?}/{b:?}/P}}"),
+            Pip::Snow => write!(f, "{{S}}"),
         }
     }
 }
@@ -42,7 +100,7 @@ impl ManaCost {
     }
     /// Mana value with X as zero (rule 202.3).
     pub fn mana_value(&self) -> u32 {
-        self.generic + self.pips.len() as u32
+        self.generic + self.pips.iter().map(|p| p.mana_value()).sum::<u32>()
     }
     pub fn is_free(&self) -> bool {
         self.generic == 0 && self.pips.is_empty()
@@ -79,6 +137,33 @@ impl ManaCost {
         }
         p
     }
+
+    /// What is left once a creature or a card has paid for a part: for a
+    /// symbol of this colour, or for one generic mana.
+    pub(crate) fn helped(&self, by: Option<Color>) -> Option<ManaCost> {
+        let mut rest = self.clone();
+        if let Some(c) = by {
+            // Keep the symbols that something else can pay for more easily.
+            let choices = |p: &Pip| p.options().iter().flatten().count() + usize::from(p.takes_life());
+            let open = rest.pips.iter().enumerate().filter(|(_, p)| p.any_of(&[c]));
+            let (at, _) = open.min_by_key(|(_, p)| choices(p))?;
+            rest.pips.remove(at);
+        } else if rest.generic > 0 {
+            rest.generic -= 1;
+        } else {
+            let at = rest.pips.iter().position(|p| matches!(p, Pip::TwoOr(_)))?;
+            rest.pips.remove(at);
+            rest.generic = 1;
+        }
+        Some(rest)
+    }
+
+    /// What is left without this symbol.
+    pub(crate) fn without(&self, pip: Pip) -> Option<ManaCost> {
+        let mut rest = self.clone();
+        rest.pips.remove(rest.pips.iter().position(|p| *p == pip)?);
+        Some(rest)
+    }
 }
 
 impl fmt::Display for ManaCost {
@@ -89,13 +174,7 @@ impl fmt::Display for ManaCost {
         if self.generic > 0 || (self.pips.is_empty() && self.x == 0) {
             write!(f, "{{{}}}", self.generic)?;
         }
-        for p in &self.pips {
-            match p {
-                Pip::One(t) => write!(f, "{{{t:?}}}")?,
-                Pip::Hybrid(a, b) => write!(f, "{{{a:?}/{b:?}}}")?,
-            }
-        }
-        Ok(())
+        self.pips.iter().try_for_each(|p| write!(f, "{p}"))
     }
 }
 
@@ -108,6 +187,10 @@ impl FromStr for ManaCost {
                 .find(|t| format!("{t:?}") == s)
                 .ok_or_else(|| format!("unknown mana symbol {{{s}}}"))
         }
+        fn color(s: &str) -> Result<Color, String> {
+            let found = Color::ALL.into_iter().find(|c| format!("{c:?}") == s);
+            found.ok_or_else(|| format!("unknown colour {s:?} in a mana cost"))
+        }
         let mut cost = ManaCost::default();
         let mut rest = s.trim();
         while !rest.is_empty() {
@@ -117,13 +200,21 @@ impl FromStr for ManaCost {
             rest = &inner[end + 1..];
             if let Ok(n) = sym.parse::<u32>() {
                 cost.generic += n;
-            } else if sym == "X" {
-                cost.x += 1;
-            } else if let Some((a, b)) = sym.split_once('/') {
-                cost.pips.push(Pip::Hybrid(ty(a)?, ty(b)?));
-            } else {
-                cost.pips.push(Pip::One(ty(sym)?));
+                continue;
             }
+            let parts: Vec<&str> = sym.split('/').collect();
+            cost.pips.push(match parts[..] {
+                ["X"] => {
+                    cost.x += 1;
+                    continue;
+                }
+                ["S"] => Pip::Snow,
+                ["2", c] => Pip::TwoOr(color(c)?),
+                [c, "P"] => Pip::Phyrexian(color(c)?),
+                [a, b, "P"] => Pip::PhyrexianHybrid(color(a)?, color(b)?),
+                [a, b] => Pip::Hybrid(ty(a)?, ty(b)?),
+                _ => Pip::One(ty(sym)?),
+            });
         }
         Ok(cost)
     }
@@ -175,154 +266,459 @@ impl fmt::Display for ManaPool {
     }
 }
 
-/// A mana ability that can be used while paying.
-#[derive(Clone, Debug)]
-pub struct ManaSource {
+/// One mana with something special about it. Its amount is in the
+/// [`ManaPool`] of the player as well.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Mana {
+    pub kind: ManaType,
+    /// It came from a snow permanent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub snow: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<Arc<ManaRule>>,
+}
+
+// ---- The payment solver ----
+
+/// What one mana, or one creature that helps, can pay for: a bit for each kind.
+type Kinds = u32;
+/// Bits 0 to 5 are the types of mana, 6 to 11 the same from snow permanents.
+const SNOW: u32 = 6;
+/// Bits 12 to 16 are the colours of helping creatures. Other help only pays
+/// for generic mana.
+const HELP: u32 = 12;
+const HELP_COLORS: Kinds = 0b11111 << HELP;
+const OTHER_HELP: Kinds = 1 << 17;
+const ALL_SNOW: Kinds = 0b111111 << SNOW;
+const ALL_MANA: Kinds = ALL_SNOW | 0b111111;
+/// How many ways to use sources with several bigger alternatives are tried.
+const TRIES: u32 = 3000;
+
+fn plain(t: ManaType) -> Kinds {
+    1 << t as u32
+}
+fn mana_kind(t: ManaType, snow: bool) -> Kinds {
+    plain(t) << if snow { SNOW } else { 0 }
+}
+
+/// Whether mana counts as something that it is not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnyMana {
+    #[default]
+    No,
+    /// As though it were mana of any colour.
+    Color,
+    /// As though it were mana of any type, which includes colourless.
+    Type,
+}
+
+/// How something helps to pay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Help {
+    /// Tap a creature (rule 702.51).
+    Convoke,
+    /// Tap an artifact (rule 702.126).
+    Improvise,
+    /// Exile a card from the graveyard (rule 702.66).
+    Delve,
+}
+
+/// One way to pay for a part of a cost.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Offer {
     pub object: ObjectId,
-    /// What it can add; the player picks one.
-    pub alternatives: Vec<ManaPool>,
-    /// Which ability gives the alternative at the same position.
-    pub abilities: Vec<usize>,
-    /// Using it gives up the permanent, so the solver keeps it for last.
-    pub sacrifices: bool,
+    pub gives: Gives,
+    /// How much it hurts. What hurts less is used first.
+    pub price: u32,
+    /// Life that it costs.
+    pub life: u32,
+    /// It does damage, which is no reason not to use it, but the engine does
+    /// not kill anybody by itself.
+    pub hurts: bool,
 }
 
-/// How to pay a cost: which sources to use, and what to spend afterwards.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Payment {
-    /// `(source index, alternative index)`.
-    pub uses: Vec<(usize, usize)>,
-    pub spend: ManaPool,
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Gives {
+    /// The mana of an ability, by its position among those of the object.
+    Mana {
+        ability: usize,
+        mana: ManaPool,
+        snow: bool,
+        /// What is sacrificed, tapped... for it, apart from the object itself.
+        with: Option<ObjectId>,
+    },
+    /// Pays for a symbol of the colour, or for generic mana.
+    Help(Help, Option<Color>),
 }
 
-/// Finds a way to pay `cost`, or proves that none exists.
-pub fn solve(pool: &ManaPool, sources: &[ManaSource], cost: &ManaCost) -> Option<Payment> {
-    debug_assert_eq!(cost.x, 0);
-    let most: u32 = sources
-        .iter()
-        .map(|s| s.alternatives.iter().map(|a| a.total()).max().unwrap_or(0))
-        .sum();
-    if pool.total() + most < cost.mana_value() {
-        return None;
-    }
-    let mut order: Vec<usize> = (0..sources.len()).collect();
-    order.sort_by_key(|&i| {
-        let s = &sources[i];
-        let biggest = s.alternatives.iter().map(|a| a.total()).max().unwrap_or(0);
-        (s.sacrifices, s.alternatives.len(), biggest)
-    });
-    let mut pips = cost.pips.clone();
-    pips.sort_by_key(|p| matches!(p, Pip::Hybrid(..)));
-    let mut search = Search {
-        sources,
-        order,
-        pips,
-        generic: cost.generic,
-        used: vec![false; sources.len()],
-        uses: vec![],
-    };
-    let spend = search.pay(0, *pool, ManaPool::default())?;
-    Some(Payment {
-        uses: search.uses,
-        spend,
-    })
-}
-
-struct Search<'a> {
-    sources: &'a [ManaSource],
-    order: Vec<usize>,
-    pips: Vec<Pip>,
-    generic: u32,
-    used: Vec<bool>,
-    uses: Vec<(usize, usize)>,
-}
-
-impl Search<'_> {
-    fn pay(&mut self, i: usize, free: ManaPool, spent: ManaPool) -> Option<ManaPool> {
-        let Some(&pip) = self.pips.get(i) else {
-            return self.pay_generic(free, spent);
-        };
-        // Mana that is already available.
-        for t in pip.options().into_iter().flatten() {
-            if free.0[t as usize] > 0 {
-                let (mut f, mut s) = (free, spent);
-                f.0[t as usize] -= 1;
-                s.0[t as usize] += 1;
-                if let Some(r) = self.pay(i + 1, f, s) {
-                    return Some(r);
-                }
+impl Offer {
+    /// The units that it gives.
+    pub fn units(&self) -> Vec<Kinds> {
+        match &self.gives {
+            Gives::Help(_, Some(c)) => vec![1 << (HELP + *c as u32)],
+            Gives::Help(..) => vec![OTHER_HELP],
+            Gives::Mana { mana, snow, .. } => {
+                let each = ManaType::ALL.into_iter().zip(mana.0);
+                each.flat_map(|(t, n)| (0..n).map(move |_| mana_kind(t, *snow)))
+                    .collect()
             }
         }
-        // Otherwise use a source; identical sources are only tried once.
-        let mut tried: Vec<ManaPool> = vec![];
-        for k in 0..self.order.len() {
-            let si = self.order[k];
-            if self.used[si] {
-                continue;
+    }
+}
+
+/// Ways to pay of which one can be used, such as the abilities of a land.
+/// What hurts least comes first.
+pub(crate) type ManaSource = Vec<Offer>;
+
+/// Mana in a pool. The position is the one in `Player::marked`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct InPool {
+    pub kind: ManaType,
+    pub snow: bool,
+    pub marked: Option<usize>,
+}
+
+/// Everything there is to pay with.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Budget {
+    pub pool: Vec<InPool>,
+    pub sources: Vec<ManaSource>,
+    /// How many cards can be exiled for generic mana.
+    pub delve: u32,
+    /// Life that may be spent on Phyrexian symbols.
+    pub life: u32,
+    /// How many of the sources cost life.
+    pub painful: usize,
+    pub any: AnyMana,
+}
+
+/// How to pay a cost.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Payment {
+    /// `(source, offer)`, in the order of the sources.
+    pub uses: Vec<(usize, usize)>,
+    /// Positions in the pool.
+    pub spend: Vec<usize>,
+    /// Cards exiled for generic mana.
+    pub delve: u32,
+    /// Symbols paid with 2 life each.
+    pub with_life: u32,
+    /// What mana has to pay, without the part of life and helpers.
+    pub rest: ManaCost,
+}
+
+/// One unit that can pay for something.
+#[derive(Clone, Copy, Debug)]
+struct Unit {
+    kinds: Kinds,
+    from: Origin,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Origin {
+    Pool(usize),
+    Source(usize),
+    /// Stands for one of several bigger offers.
+    Guess,
+}
+
+/// The result of [`Budget::assign`].
+struct Assigned {
+    pips: Vec<Pip>,
+    /// Which symbol each unit pays for.
+    owner: Vec<Option<usize>>,
+    /// Generic mana that the other units pay for, after `delve`.
+    generic: u32,
+    delve: u32,
+    with_life: u32,
+}
+
+/// Finds a way to pay `cost` that uses as few sources as possible, or proves
+/// that there is none.
+pub(crate) fn solve(b: &Budget, cost: &ManaCost) -> Option<Payment> {
+    let mut used: Vec<usize> = (0..b.sources.len()).collect();
+    let first = b.pay(&used, &[], cost)?;
+    if used.is_empty() {
+        return Some(first);
+    }
+    // Life is only for what the sources cannot pay.
+    let b = &Budget {
+        life: first.with_life * 2,
+        ..b.clone()
+    };
+    // What hurts most is left out first, then what is useful for most things.
+    let mut order = used.clone();
+    order.sort_by_key(|&i| {
+        let s = &b.sources[i];
+        let prices = s.iter().map(|o| o.price);
+        let most = s.iter().map(|o| o.units().len()).max();
+        std::cmp::Reverse((prices.clone().min(), prices.max(), s.len(), most, i))
+    });
+    for i in order {
+        let fewer: Vec<usize> = used.iter().copied().filter(|j| *j != i).collect();
+        if b.pay(&fewer, &[], cost).is_some() {
+            used = fewer;
+        }
+    }
+    b.pay(&used, &[], cost)
+}
+
+/// Whether there is any way to pay `cost`.
+pub(crate) fn can_pay(b: &Budget, cost: &ManaCost) -> bool {
+    let all: Vec<usize> = (0..b.sources.len()).collect();
+    b.pay(&all, &[], cost).is_some()
+}
+
+/// Which offers of which sources can be used without making the rest of the
+/// cost impossible to pay. Help is offered for each kind of symbol.
+pub(crate) fn useful(b: &Budget, cost: &ManaCost) -> Vec<Offer> {
+    let mut known: Vec<(Vec<Vec<Kinds>>, Vec<bool>)> = vec![];
+    let mut out: Vec<Offer> = vec![];
+    for (i, source) in b.sources.iter().enumerate() {
+        let others: Vec<usize> = (0..b.sources.len()).filter(|j| *j != i).collect();
+        let mut offers = source.clone();
+        let generic = Gives::Help(Help::Convoke, None);
+        if let Some(o) = source
+            .iter()
+            .find(|o| matches!(o.gives, Gives::Help(Help::Convoke, Some(_))))
+        {
+            offers.push(Offer {
+                gives: generic,
+                ..o.clone()
+            });
+        }
+        let units: Vec<Vec<Kinds>> = offers.iter().map(Offer::units).collect();
+        let at = known.iter().position(|k| k.0 == units).unwrap_or_else(|| {
+            let ok = |o: &Offer| match &o.gives {
+                Gives::Mana { .. } => b.pay(&others, &o.units(), cost).is_some(),
+                Gives::Help(_, color) => {
+                    let rest = cost.helped(*color);
+                    rest.is_some_and(|rest| b.pay(&others, &[], &rest).is_some())
+                }
+            };
+            known.push((units, offers.iter().map(ok).collect()));
+            known.len() - 1
+        });
+        for (o, ok) in offers.into_iter().zip(&known[at].1) {
+            if *ok && !out.contains(&o) {
+                out.push(o);
             }
-            let src = &self.sources[si];
-            for (ai, alt) in src.alternatives.iter().enumerate() {
-                let Some(t) = pip.options().into_iter().flatten().find(|t| alt.0[*t as usize] > 0) else {
-                    continue;
-                };
-                // Two sources with one identical alternative can still differ in the others.
-                if src.alternatives.len() == 1 {
-                    if tried.contains(alt) {
-                        continue;
-                    }
-                    tried.push(*alt);
-                }
-                let (mut f, mut s) = (free, spent);
-                f.add(alt);
-                f.0[t as usize] -= 1;
-                s.0[t as usize] += 1;
-                self.used[si] = true;
-                self.uses.push((si, ai));
-                if let Some(r) = self.pay(i + 1, f, s) {
-                    return Some(r);
-                }
-                self.uses.pop();
-                self.used[si] = false;
+        }
+    }
+    out
+}
+
+impl Budget {
+    /// Pays with these sources and `extra` units, if that is possible.
+    pub fn pay(&self, sources: &[usize], extra: &[Kinds], cost: &ManaCost) -> Option<Payment> {
+        debug_assert_eq!(cost.x, 0);
+        let mut units: Vec<Unit> = vec![];
+        for (i, m) in self.pool.iter().enumerate() {
+            units.push(Unit {
+                kinds: mana_kind(m.kind, m.snow),
+                from: Origin::Pool(i),
+            });
+        }
+        let from = Origin::Guess;
+        units.extend(extra.iter().map(|k| Unit { kinds: *k, from }));
+        // Sources that give several mana in different ways need a decision.
+        let mut open: Vec<(usize, Vec<Vec<Kinds>>)> = vec![];
+        for &i in sources {
+            let each: Vec<Vec<Kinds>> = self.sources[i].iter().map(Offer::units).collect();
+            let from = Origin::Source(i);
+            if each.iter().all(|u| u.len() == 1) {
+                let kinds = each.iter().fold(0, |k, u| k | u[0]);
+                units.push(Unit { kinds, from });
+            } else if let [all] = &each[..] {
+                units.extend(all.iter().map(|k| Unit { kinds: *k, from }));
+            } else {
+                open.push((i, each));
+            }
+        }
+        if open.is_empty() {
+            return self.arrange(&units, &[], sources, cost);
+        }
+        // As if each of them could give everything at once.
+        let mut guess = units.clone();
+        for (_, each) in &open {
+            let kinds = each.iter().flatten().fold(0, |k, u| k | u);
+            let most = each.iter().map(|u| u.len()).max().unwrap_or(0);
+            guess.extend((0..most).map(|_| Unit { kinds, from }));
+        }
+        self.arrange(&guess, &[], sources, cost)?;
+        self.decide(&mut units, &open, &mut vec![], sources, cost, &mut TRIES.clone())
+    }
+
+    fn decide(
+        &self,
+        units: &mut Vec<Unit>,
+        open: &[(usize, Vec<Vec<Kinds>>)],
+        chosen: &mut Vec<(usize, usize)>,
+        sources: &[usize],
+        cost: &ManaCost,
+        tries: &mut u32,
+    ) -> Option<Payment> {
+        let Some((source, offers)) = open.get(chosen.len()) else {
+            *tries -= 1;
+            return self.arrange(units, chosen, sources, cost);
+        };
+        // Equal sources are interchangeable, so their offers go up.
+        let least = match chosen.last() {
+            Some((_, offer)) if open[chosen.len() - 1].1 == *offers => *offer,
+            _ => 0,
+        };
+        for (offer, gives) in offers.iter().enumerate().skip(least) {
+            if *tries == 0 {
+                return None;
+            }
+            let mark = units.len();
+            let from = Origin::Source(*source);
+            units.extend(gives.iter().map(|k| Unit { kinds: *k, from }));
+            chosen.push((*source, offer));
+            let found = self.decide(units, open, chosen, sources, cost, tries);
+            chosen.pop();
+            units.truncate(mark);
+            if found.is_some() {
+                return found;
             }
         }
         None
     }
 
-    fn pay_generic(&mut self, mut free: ManaPool, mut spent: ManaPool) -> Option<ManaPool> {
-        let mark = self.uses.len();
-        for k in 0..self.order.len() {
-            if free.total() >= self.generic {
-                break;
+    /// Gives units to the symbols of the cost; everything else is generic.
+    fn arrange(
+        &self,
+        units: &[Unit],
+        chosen: &[(usize, usize)],
+        sources: &[usize],
+        cost: &ManaCost,
+    ) -> Option<Payment> {
+        // Symbols without another way to pay come first. Doing without mana of a
+        // colour is better for {2/W} than for {W/P}, unless there is no life.
+        let rank = |p: &Pip, life_first: bool| match p {
+            Pip::TwoOr(_) => 1 + u32::from(life_first),
+            p if p.takes_life() => 2 - u32::from(life_first),
+            _ => 0,
+        };
+        let any = |f: fn(&Pip) -> bool| cost.pips.iter().any(f);
+        let both = any(|p| p.takes_life()) && any(|p| matches!(p, Pip::TwoOr(_)));
+        let mut found = None;
+        for life_first in [false, true] {
+            if found.is_none() && (!life_first || both) {
+                let mut pips = cost.pips.clone();
+                pips.sort_by_key(|p| rank(p, life_first));
+                found = self.assign(units, pips, cost.generic);
             }
-            let si = self.order[k];
-            if self.used[si] {
+        }
+        let a = found?;
+        let helps = |u: &Unit| u.kinds & ALL_MANA == 0;
+        let mut rest = ManaCost::generic(a.generic);
+        for (i, p) in a.pips.iter().enumerate() {
+            let by = a.owner.iter().position(|o| *o == Some(i));
+            if by.is_some_and(|u| !helps(&units[u])) {
+                rest.pips.push(*p);
+            }
+        }
+        let help = units.iter().zip(&a.owner).filter(|(u, o)| o.is_none() && helps(u));
+        rest.generic = rest.generic.saturating_sub(help.count() as u32);
+        let mut uses = vec![];
+        for &i in sources {
+            let offer = match chosen.iter().find(|c| c.0 == i) {
+                Some((_, offer)) => *offer,
+                None => {
+                    // The first offer that fits what its unit is for.
+                    let mine = units.iter().position(|u| u.from == Origin::Source(i));
+                    let accepts = mine.and_then(|u| a.owner[u]).map(|p| a.pips[p].accepts(self.any));
+                    let fits = |o: &Offer| accepts.is_none_or(|a| o.units().iter().any(|k| k & a != 0));
+                    self.sources[i].iter().position(fits).unwrap_or(0)
+                }
+            };
+            uses.push((i, offer));
+        }
+        Some(Payment {
+            uses,
+            spend: self.spend(units, &a),
+            delve: a.delve,
+            with_life: a.with_life,
+            rest,
+        })
+    }
+
+    /// Matches symbols with units (augmenting paths).
+    fn assign(&self, units: &[Unit], pips: Vec<Pip>, mut generic: u32) -> Option<Assigned> {
+        fn place(
+            pip: usize,
+            accepts: &[Kinds],
+            units: &[Unit],
+            owner: &mut [Option<usize>],
+            seen: &mut [bool],
+        ) -> bool {
+            for u in 0..units.len() {
+                if seen[u] || units[u].kinds & accepts[pip] == 0 {
+                    continue;
+                }
+                seen[u] = true;
+                if owner[u].is_none_or(|other| place(other, accepts, units, owner, seen)) {
+                    owner[u] = Some(pip);
+                    return true;
+                }
+            }
+            false
+        }
+        let accepts: Vec<Kinds> = pips.iter().map(|p| p.accepts(self.any)).collect();
+        let mut owner = vec![None; units.len()];
+        let mut with_life = 0;
+        for (i, p) in pips.iter().enumerate() {
+            if place(i, &accepts, units, &mut owner, &mut vec![false; units.len()]) {
                 continue;
             }
-            let alts = &self.sources[si].alternatives;
-            let Some(ai) = (0..alts.len()).max_by_key(|&a| (alts[a].total(), std::cmp::Reverse(a))) else {
-                continue;
-            };
-            free.add(&alts[ai]);
-            self.used[si] = true;
-            self.uses.push((si, ai));
-        }
-        if free.total() < self.generic {
-            for (si, _) in self.uses.drain(mark..) {
-                self.used[si] = false;
+            match p {
+                Pip::TwoOr(_) => generic += 2,
+                p if p.takes_life() => with_life += 1,
+                _ => return None,
             }
-            return None;
         }
-        for _ in 0..self.generic {
-            // Colourless first, then whatever there is most of.
-            let t = if free.0[5] > 0 {
-                5
-            } else {
-                (0..5).max_by_key(|&t| (free.0[t], std::cmp::Reverse(t))).unwrap()
-            };
-            free.0[t] -= 1;
-            spent.0[t] += 1;
+        let delve = self.delve.min(generic);
+        generic -= delve;
+        // Life can also make up for mana that is missing elsewhere.
+        while owner.iter().filter(|o| o.is_none()).count() < generic as usize {
+            let u = owner.iter().rposition(|o| o.is_some_and(|p| pips[p].takes_life()))?;
+            owner[u] = None;
+            with_life += 1;
         }
-        Some(spent)
+        (with_life * 2 <= self.life).then_some(Assigned {
+            pips,
+            owner,
+            generic,
+            delve,
+            with_life,
+        })
+    }
+
+    /// Which mana of the pool is spent: what cannot be used for much first.
+    fn spend(&self, units: &[Unit], a: &Assigned) -> Vec<usize> {
+        let mut out = vec![];
+        let mut free: Vec<usize> = vec![];
+        for (u, o) in units.iter().zip(&a.owner) {
+            match u.from {
+                Origin::Pool(i) if o.is_some() => out.push(i),
+                Origin::Pool(i) => free.push(i),
+                _ => {}
+            }
+        }
+        for _ in 0..a.generic {
+            let left = |t: ManaType| free.iter().filter(|i| self.pool[**i].kind == t).count();
+            let best = free.iter().enumerate().min_by_key(|(_, i)| {
+                let m = self.pool[**i];
+                let plenty = std::cmp::Reverse(left(m.kind));
+                (m.marked.is_none(), m.kind != ManaType::C, plenty, m.kind)
+            });
+            let Some((at, _)) = best else { break };
+            out.push(free.remove(at));
+        }
+        out
     }
 }
 
@@ -330,47 +726,150 @@ impl Search<'_> {
 mod tests {
     use super::*;
 
-    fn src(id: u32, alts: &[&str]) -> ManaSource {
-        ManaSource {
+    fn offer(id: u32, gives: Gives, price: u32) -> Offer {
+        Offer {
             object: ObjectId(id),
-            abilities: vec![0; alts.len()],
-            alternatives: alts.iter().map(|a| a.parse::<ManaCost>().unwrap().as_mana()).collect(),
-            sacrifices: false,
+            gives,
+            price,
+            life: 0,
+            hurts: false,
+        }
+    }
+    fn src(id: u32, alts: &[&str]) -> ManaSource {
+        let mana = |a: &&str| Gives::Mana {
+            ability: 0,
+            mana: cost(a).as_mana(),
+            snow: false,
+            with: None,
+        };
+        alts.iter().map(|a| offer(id, mana(a), 1)).collect()
+    }
+    fn helper(id: u32, by: Help, colors: &[Color]) -> ManaSource {
+        let help = |c| offer(id, Gives::Help(by, c), 3);
+        match colors {
+            [] => vec![help(None)],
+            _ => colors.iter().map(|c| help(Some(*c))).collect(),
         }
     }
     fn cost(s: &str) -> ManaCost {
         s.parse().unwrap()
     }
+    fn with(sources: &[ManaSource]) -> Budget {
+        Budget {
+            sources: sources.to_vec(),
+            ..Default::default()
+        }
+    }
+    fn can(b: &Budget, c: &str) -> bool {
+        let can = can_pay(b, &cost(c));
+        assert_eq!(solve(b, &cost(c)).is_some(), can);
+        can
+    }
 
     #[test]
     fn parses_and_prints() {
-        for s in ["{X}{2}{U}{U}", "{W/B}{R}", "{0}", "{C}"] {
-            assert_eq!(cost(s).to_string().parse::<ManaCost>().unwrap(), cost(s));
+        for s in ["{X}{2}{U}{U}", "{W/B}{R}", "{0}", "{C}", "{2/W}{G/P}{W/U/P}{S}{C/B}"] {
+            assert_eq!(cost(s).to_string(), s);
         }
-        assert!("{Q}".parse::<ManaCost>().is_err());
-        assert!("2".parse::<ManaCost>().is_err());
+        for s in ["{Q}", "2", "{2/2}", "{P}", "{W/U/B/P}"] {
+            assert!(s.parse::<ManaCost>().is_err(), "{s}");
+        }
+        assert_eq!(cost("{2/W}{W/P}{S}{X}").mana_value(), 4);
+        assert_eq!(cost("{2/W}{U/P}{C/B}").colors(), [Color::W, Color::U, Color::B]);
     }
 
     #[test]
     fn keeps_flexible_sources_for_the_colour_that_needs_them() {
-        let s = [src(1, &["{W}", "{U}"]), src(2, &["{W}"])];
-        let p = solve(&ManaPool::default(), &s, &cost("{W}{U}")).unwrap();
-        assert_eq!(p.spend, cost("{W}{U}").as_mana());
-        assert!(solve(&ManaPool::default(), &s, &cost("{U}{U}")).is_none());
+        let b = with(&[src(1, &["{W}", "{U}"]), src(2, &["{W}"])]);
+        let p = solve(&b, &cost("{W}{U}")).unwrap();
+        assert_eq!(p.uses, [(0, 1), (1, 0)]);
+        assert!(!can(&b, "{U}{U}"));
+        assert_eq!(solve(&b, &cost("{W}")).unwrap().uses, [(1, 0)]);
     }
 
     #[test]
     fn big_sources_pay_generic_and_leave_the_rest() {
-        let s = [src(1, &["{C}{C}"]), src(2, &["{G}"])];
-        assert!(solve(&ManaPool::default(), &s, &cost("{2}{G}")).is_some());
-        assert!(solve(&ManaPool::default(), &s, &cost("{3}{G}")).is_none());
-        assert!(solve(&ManaPool::default(), &s, &cost("{G}{G}")).is_none());
+        let b = with(&[src(1, &["{C}{C}"]), src(2, &["{G}"])]);
+        assert!(can(&b, "{2}{G}"));
+        assert!(!can(&b, "{3}{G}"));
+        assert!(!can(&b, "{G}{G}"));
+        assert_eq!(solve(&b, &cost("{2}")).unwrap().uses, [(0, 0)]);
     }
 
     #[test]
     fn hybrid_backtracks() {
-        let s = [src(1, &["{W}"]), src(2, &["{B}"])];
-        assert!(solve(&ManaPool::default(), &s, &cost("{W/B}{W}")).is_some());
-        assert!(solve(&ManaPool::default(), &s, &cost("{W/B}{B}")).is_some());
+        let b = with(&[src(1, &["{W}"]), src(2, &["{B}"])]);
+        assert!(can(&b, "{W/B}{W}") && can(&b, "{W/B}{B}"));
+    }
+
+    #[test]
+    fn big_sources_with_a_choice() {
+        let lotus = |id| src(id, &["{W}{W}{W}", "{U}{U}{U}", "{B}{B}{B}"]);
+        let b = with(&[lotus(1), lotus(2)]);
+        assert!(can(&b, "{W}{U}{4}") && can(&b, "{W}{W}{W}{W}{W}{W}"));
+        assert!(!can(&b, "{W}{U}{B}"), "two of them give two colours");
+        let many: Vec<ManaSource> = (0..12).map(lotus).collect();
+        assert!(!can(&with(&many), "{37}") && can(&with(&many), "{33}{W}{U}{B}"));
+    }
+
+    #[test]
+    fn two_mana_or_life_instead_of_a_colour() {
+        let b = with(&[src(1, &["{W}"]), src(2, &["{G}"]), src(3, &["{G}"])]);
+        assert!(can(&b, "{2/W}{2/U}") && !can(&b, "{2/W}{2/U}{G}"));
+        assert!(!can(&b, "{U/P}"));
+        let b = Budget { life: 3, ..b };
+        assert!(can(&b, "{U/P}{W/P}") && !can(&b, "{U/P}{U/P}"));
+        assert_eq!(solve(&b, &cost("{W/P}{G}")).unwrap().with_life, 0);
+        // Three mana for four symbols: life fills the gap.
+        let p = solve(&b, &cost("{W/P}{3}")).unwrap();
+        assert_eq!((p.with_life, p.rest), (1, cost("{3}")));
+        // The white mana has to go to {W/P} when there is no life.
+        let b = Budget { life: 0, ..b };
+        assert!(can(&b, "{2/W}{W/P}"));
+    }
+
+    #[test]
+    fn snow_and_any_mana() {
+        let mut snowy = src(1, &["{G}"]);
+        if let Gives::Mana { snow, .. } = &mut snowy[0].gives {
+            *snow = true;
+        }
+        let b = with(&[snowy, src(2, &["{G}"])]);
+        assert!(can(&b, "{S}{G}") && !can(&b, "{S}{S}"));
+        assert!(!can(&b, "{U}{B}"));
+        let of = |any| Budget { any, ..b.clone() };
+        assert!(can(&of(AnyMana::Color), "{U}{B}") && !can(&of(AnyMana::Color), "{C}"));
+        assert!(can(&of(AnyMana::Type), "{U}{C}") && !can(&of(AnyMana::Type), "{S}{S}"));
+    }
+
+    #[test]
+    fn creatures_that_help() {
+        use Help::*;
+        let bear = helper(1, Convoke, &[Color::G]);
+        let golem = helper(2, Convoke, &[]);
+        let b = with(&[bear, golem, src(3, &["{G}"])]);
+        assert!(can(&b, "{G}{G}{1}") && !can(&b, "{G}{G}{G}"));
+        assert!(!can(&b, "{C}"));
+        let p = solve(&b, &cost("{G}{G}{1}")).unwrap();
+        assert_eq!((p.uses.len(), p.rest), (3, cost("{G}")));
+        // Lands are used before creatures.
+        assert_eq!(solve(&b, &cost("{1}")).unwrap().uses, [(2, 0)]);
+        assert!(can(&b, "{2/G}{2/U}") && !can(&b, "{2/U}{2/U}"));
+        assert_eq!(solve(&b, &cost("{2/G}{2/U}")).unwrap().rest.mana_value(), 1);
+        // The bear could pay for {G} or {1}, the golem only for {1}.
+        let offers = useful(&b, &cost("{G}{G}{1}"));
+        assert_eq!(offers.len(), 3, "{offers:?}");
+        assert_eq!(useful(&b, &cost("{G}{1}")).len(), 4);
+    }
+
+    #[test]
+    fn cards_that_are_exiled_pay_for_generic_mana() {
+        let b = Budget {
+            delve: 5,
+            ..with(&[src(1, &["{G}"]), src(2, &["{B}"])])
+        };
+        assert!(can(&b, "{6}{G}") && !can(&b, "{G}{G}") && !can(&b, "{8}"));
+        let p = solve(&b, &cost("{4}{G}")).unwrap();
+        assert_eq!((p.delve, p.uses), (4, vec![(0, 0)]));
     }
 }

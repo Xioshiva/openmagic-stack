@@ -72,7 +72,7 @@ function objectOf(option) {
   const [kind, v] = choiceOf(option)
   switch (kind) {
     case 'play_land': case 'cast': case 'object': return v
-    case 'activate': case 'tap_for_mana': case 'cast_as': case 'play_land_as': case 'special': return v.object
+    case 'activate': case 'tap_for_mana': case 'help': case 'cast_as': case 'play_land_as': case 'special': return v.object
     case 'attack': return v.attacker
     case 'block': return v.blocker
     case 'target': return v.object
@@ -254,7 +254,7 @@ export class View {
       case 'choose_target': return `Choose a target${forSpell || ` for ${name(info.source)}`}.`
       case 'divide': return `How much goes to ${this.targetName(info.target)}? ${info.remaining} left.`
       case 'choose_copy': return `What should ${name(info.object)} copy?`
-      case 'pay_mana': return `Pay ${info.cost}${forSpell}.`
+      case 'pay_mana': return `Pay ${info.cost}${forSpell}.${info.life ? ` Automatically that costs ${info.life} life.` : ''}`
       case 'declare_attackers': return 'Click your creatures to attack.'
       case 'declare_blockers': return 'Click your creatures to block.'
       case 'assign_damage': return `How much damage does ${name(info.attacker)} deal to ${this.targetName(info.to)}? ${info.remaining} left.`

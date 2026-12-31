@@ -6,7 +6,8 @@ use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::face_down::FaceDown;
 use crate::game::*;
-use crate::mana::ManaCost;
+use crate::mana::{AnyMana, ManaCost};
+use crate::payment::{Bill, Purpose};
 use crate::types::*;
 use crate::view::CastOption;
 
@@ -25,6 +26,7 @@ pub(crate) struct CastWay {
     pub at_sorcery_speed: bool,
     pub exile_after: bool,
     pub face_down: Option<FaceDown>,
+    pub any_mana: AnyMana,
 }
 
 /// What allows casting a card from where it is, apart from its own `ways`.
@@ -45,6 +47,7 @@ pub(crate) struct Allowed {
     pub at_sorcery_speed: bool,
     /// Lands cannot be played.
     pub only_cast: bool,
+    pub any_mana: AnyMana,
 }
 
 /// What a spell does as far as targets are concerned. Auras target.
@@ -86,6 +89,7 @@ impl Game {
                 name: x.by.clone(),
                 at_sorcery_speed: x.at_sorcery_speed,
                 only_cast: x.only_cast,
+                any_mana: x.any_mana,
                 ..Allowed::default()
             })
             .collect();
@@ -201,6 +205,7 @@ impl Game {
                 at_sorcery_speed: a.at_sorcery_speed,
                 exile_after: a.exile_after || w.is_some_and(|w| w.exile_after),
                 face_down: None,
+                any_mana: a.any_mana,
             };
             if !out.contains(&new) {
                 out.push(new);
@@ -263,6 +268,7 @@ impl Game {
                     at_sorcery_speed: a.at_sorcery_speed,
                     exile_after: a.exile_after,
                     face_down: Some(how),
+                    any_mana: a.any_mana,
                 });
             }
         }
@@ -370,14 +376,20 @@ impl Game {
 
     fn can_pay_for(&self, p: PlayerId, id: ObjectId, w: &CastWay) -> bool {
         let look = self.as_cast(id, w);
-        let ctx = EffectCtx::new(id, p);
+        let mut ctx = EffectCtx::new(id, p);
+        ctx.cast.any_mana = w.any_mana;
+        let bill = Bill {
+            look,
+            ctx: &ctx,
+            what: Purpose::Spell,
+        };
         let mana = self.adjusted_cost(look, &ctx, w.mana.with_x(0));
         if !look.body_possible(&w.body, &ctx) {
             return false;
         }
         let payable = |more: &Costs| {
             let costs: Vec<Cost> = w.costs.iter().chain(more.rest()).cloned().collect();
-            self.payable(&ctx, &mana.plus(&more.mana()), &costs, &[])
+            self.payable(&bill, &mana.plus(&more.mana()), &costs, &[])
         };
         // At least one mode has to be paid for (rule 702.172a).
         let modes = &w.body.modes;

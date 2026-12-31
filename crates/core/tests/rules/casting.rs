@@ -315,7 +315,13 @@ fn playing_cards_from_exile() {
     t.submit(Choice::PlayLand(land));
     assert_eq!(t.game.player(A).lands_played, 1);
     t.submit(Choice::Cast(spark));
-    assert_eq!(*t.kind(), DecisionKind::PayMana { cost: "{R}".into() });
+    assert_eq!(
+        *t.kind(),
+        DecisionKind::PayMana {
+            cost: "{R}".into(),
+            life: 0
+        }
+    );
     t.submit(Choice::AutoPay);
     t.resolve_all();
     assert_eq!(t.life(B), 19);

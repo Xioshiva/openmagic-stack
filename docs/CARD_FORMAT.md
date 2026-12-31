@@ -30,10 +30,10 @@ it, so 35,000 cards load in about a tenth of a second.
 | Field | Meaning |
 |---|---|
 | `id` | Only when the name is not unique, as for tokens of different sizes. Decks and effects then use the `id` |
-| `name`, `cost`, `types`, `supertypes`, `subtypes` | `cost` like `{X}{2}{U}{W/B}`; leave it out for lands and tokens |
+| `name`, `cost`, `types`, `supertypes`, `subtypes` | `cost` like `{X}{2}{U}{W/B}`, also `{2/W}`, `{C/W}`, `{W/P}`, `{W/U/P}` and `{S}`; leave it out for lands and tokens |
 | `power`, `toughness`, `loyalty` | |
 | `colors` | Only when different from the cost, as for tokens: `["W"]` |
-| `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"cycling": COST}`, `{"morph": COST}`, `megamorph`, `disguise`, `foretell`, `plot`, `{"crew": 3}`, `{"saddle": 2}` ... |
+| `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"cycling": COST}`, `{"morph": COST}`, `megamorph`, `disguise`, `foretell`, `plot`, `"convoke"`, `"improvise"`, `"delve"`, `{"crew": 3}`, `{"saddle": 2}` ... |
 | `spell` | What an instant or sorcery does: a *body* |
 | `additional_costs` | A list of costs that always have to be paid |
 | `optional_costs`, `kicker` | See [Optional costs](#optional-costs) |
@@ -114,6 +114,31 @@ The condition `{"cast_as": "evoke"}` asks for it, for the spell and for the perm
 "you may pay ... if you do" and "... unless you pay". With `"who": "each_opponent"` everybody
 decides, and `"that_player"` in the effects is who was asked. `{"counter_unless_pays": {"what":
 SELECTOR, "cost": COST}}` does the same for a spell or ability.
+
+## Mana
+
+`{"add_mana": {"mana": ["{G}", "{U}"], "times": 1, "rule": RULE}}` adds one of the listed amounts, `times` times
+over. "Two mana in any combination" is the list of all combinations.
+
+An activated ability pays for things by itself if adding mana is its first effect, its costs are among tapping,
+giving up or exiling itself (also from the hand), life, its own counters and one other object (`sacrifice`,
+`tap_others`, `discard`, `exile` or `return` with a count of 1), and one of these limits it. What it does afterwards
+can be anything: `[{"add_mana": {"mana": ["{U}"]}}, {"damage": {"amount": 1, "to": "you"}}]`. Other mana abilities,
+such as those that cost mana, work too, but players have to activate them before they cast something.
+
+`RULE` says what is special about the mana. Every field is optional:
+
+| Field | Meaning |
+|---|---|
+| `only` | It can only be spent on `{"spell": FILTER}`, `{"ability": FILTER}` (of matching objects) or `{"any_of": [...]}` of those |
+| `gives` | Modifications for the spell that it is spent on, which the permanent keeps: `[{"rule": "cant_be_countered"}]`, `[{"add_keyword": "haste"}]` |
+| `to` | Only spells that match get `gives` |
+| `until` | How long the permanent keeps it; forever if left out |
+| `keeps` | `true`: it does not go away until the end of the turn |
+
+"You may spend mana as though it were mana of any colour" is the ability `{"any_mana": {"any": "color"}}`, or `"type"`
+for any type. `on` limits it like `only` above. `may_play` has a field `any_mana` for the cards that it is about.
+The values `"mana_spent"`, `"colors_spent"` and `"snow_spent"` ask what a spell was paid with.
 
 ## Cards with several faces
 
@@ -244,7 +269,7 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
 
 - **Playing cards**: `{"cast": {"what": SELECTOR, "free": true}}` offers cards right now;
   `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `cost`
-  (instead of the mana cost), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands).
+  (instead of the mana cost), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands), `any_mana` (`"color"` or `"type"`).
 - **Copies on the stack**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true}}`,
   `{"new_targets": {"target": 0}}`.
 - **"When you do"**: `{"when_you_do": BODY}` puts an ability with its own targets on the stack afterwards.
