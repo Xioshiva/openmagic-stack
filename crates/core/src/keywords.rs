@@ -38,6 +38,8 @@ struct Entry {
     /// What it has to come with.
     #[serde(default)]
     takes: Vec<Takes>,
+    /// What it does, in our own words.
+    text: String,
     #[serde(default)]
     is: Json,
 }
@@ -61,6 +63,11 @@ fn table() -> &'static BTreeMap<String, Entry> {
 /// The names of all keywords that are written down as data, in order.
 pub fn keyword_names() -> impl Iterator<Item = &'static str> {
     table().keys().map(|k| &**k)
+}
+
+/// What a keyword in this list does, in a sentence or two.
+pub fn keyword_text(name: &str) -> Option<&'static str> {
+    table().get(name).map(|e| &*e.text)
 }
 
 fn fill(json: &Json, with: &BTreeMap<&str, Json>) -> Json {
@@ -269,6 +276,7 @@ mod tests {
     /// Every entry can be read with something in each place.
     #[test]
     fn all_keywords_are_correct() {
+        let mut wrong = vec![];
         for (name, e) in table() {
             let takes = |t| e.takes.contains(&t);
             let k = NamedKeyword::new(
@@ -278,7 +286,13 @@ mod tests {
                     .then(|| Costs(vec![Cost::Mana("{1}{R}".parse().unwrap()), Cost::PayLife(Value::N(2))])),
                 takes(Takes::Filter).then(|| Filter::Type(crate::types::CardType::Artifact)),
             );
-            let k = Keyword::Named(Box::new(k.unwrap_or_else(|e| panic!("{e}"))));
+            let k = match k {
+                Ok(k) => Keyword::Named(Box::new(k)),
+                Err(e) => {
+                    wrong.push(e);
+                    continue;
+                }
+            };
             let text = serde_json::to_string(&k).unwrap();
             assert_eq!(serde_json::from_str::<Keyword>(&text).unwrap(), k, "{text}");
             let Keyword::Named(k) = k else { unreachable!() };
@@ -287,5 +301,6 @@ mod tests {
                 "{name} uses something that it does not take"
             );
         }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }

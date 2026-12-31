@@ -29,6 +29,7 @@ mod luck;
 mod mana;
 mod memory;
 mod multiplayer;
+mod named;
 mod nights;
 mod paying;
 mod players;

@@ -526,7 +526,7 @@ impl Game {
                 Ability::Triggered(t) => t.from == Zone::Graveyard,
                 _ => false,
             };
-            def.ways.iter().any(|w| w.from == Zone::Graveyard) || def.abilities.iter().any(useful)
+            def.ways.iter().any(|w| w.from == Some(Zone::Graveyard)) || def.abilities.iter().any(useful)
         });
         cards
     }

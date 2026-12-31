@@ -250,7 +250,11 @@ impl Game {
                 if a.cost.is_some() {
                     continue; // Only one alternative cost at a time (rule 118.9a).
                 }
-                for w in face.ways.iter().filter(|w| w.from == Zone::Hand && fits(w)) {
+                for w in face
+                    .ways
+                    .iter()
+                    .filter(|w| w.from.is_none_or(|z| (z, o.zone) == (Zone::Hand, Zone::Hand)) && fits(w))
+                {
                     if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
                         let side = if w.side > 0 { w.side } else { side };
                         add(side, cost, Some(w), a);
@@ -262,7 +266,7 @@ impl Game {
             let faces = 0..=self.db.card(card).faces.len() as u8;
             for side in faces {
                 let face = self.db.card(card.on_side(side));
-                for w in face.ways.iter().filter(|w| w.from == o.zone && fits(w)) {
+                for w in face.ways.iter().filter(|w| w.from == Some(o.zone) && fits(w)) {
                     let side = if w.side > 0 { w.side } else { side };
                     let usual = self.db.card(card.on_side(side)).cost.clone().map(Costs::from);
                     if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {

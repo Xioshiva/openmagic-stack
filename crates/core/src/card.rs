@@ -214,9 +214,9 @@ pub struct Way {
     /// Paid on top of that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plus: Option<Costs>,
-    /// Where the card is. "Hand" stands for wherever it can be cast from.
-    #[serde(default = "hand")]
-    pub from: Zone,
+    /// Where the card is. Without it, wherever it can be cast from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Zone>,
     #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
     /// The face that is cast, if it is another one: 1 is the first of `faces`.
@@ -235,9 +235,6 @@ pub struct Way {
     /// setting up "return it at the beginning of the next end step" for dash.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub then: Vec<Effect>,
-}
-fn hand() -> Zone {
-    Zone::Hand
 }
 
 /// Targets, modes and instructions of a spell or ability.

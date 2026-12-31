@@ -69,7 +69,7 @@ pub use effects::{EffectCtx, Shield};
 pub use event::*;
 pub use face_down::FaceDown;
 pub use game::{Game, GameConfig, Object, Part, Player, SeatSetup, StackItem, StackKind};
-pub use keywords::{keyword_names, NamedKeyword};
+pub use keywords::{keyword_names, keyword_text, NamedKeyword};
 pub use mana::*;
 pub use rng::Rng;
 pub use special::SpecialAction;

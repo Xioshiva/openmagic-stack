@@ -1,1 +1,959 @@
-[]
+[
+  {
+    "name": "affinity",
+    "takes": ["filter"],
+    "text": "This spell costs {1} less for each of these that you control.",
+    "is": {
+      "abilities": [
+        {"change_cost": {"spells": "this", "by": {"times": [-1, {"count": {"all": ["$filter", {"controller": "you"}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "afflict",
+    "takes": ["number"],
+    "text": "Whenever this becomes blocked, the defending player loses so much life.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"becomes_blocked": "this"}, "do": {"effects": [{"lose_life": {"who": "that_player", "amount": "$number"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "amplify",
+    "takes": ["number"],
+    "text": "As this enters, reveal any number of cards from your hand that share a creature type with it. It gets so many +1/+1 counters for each.",
+    "is": {
+      "abilities": [
+        {"as_enters": [{"pay": {"cost": [{"reveal": {"what": {"shares": {"what": "creature_type", "with": "this"}}, "count": "x"}}], "then": [{"enter": {"counters": [["+1/+1", {"times": ["$number", "x"]}]]}}]}}]}
+      ]
+    }
+  },
+  {
+    "name": "annihilator",
+    "takes": ["number"],
+    "text": "Whenever this attacks, the defending player sacrifices so many permanents.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"sacrifice": {"who": "that_player", "what": "any", "count": "$number"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "bargain",
+    "text": "As you cast this spell, you may sacrifice an artifact, an enchantment or a token.",
+    "is": {
+      "optional_costs": [
+        {"name": "bargain", "cost": [{"sacrifice": {"what": {"any_of": [{"type": "artifact"}, {"type": "enchantment"}, "token"]}}}]}
+      ]
+    }
+  },
+  {
+    "name": "battle_cry",
+    "text": "Whenever this attacks, each other attacker gets +1/+0 until end of turn.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"modify": {"what": {"each": {"all": [{"type": "creature"}, "attacking", "other"]}}, "gives": [{"add_pt": [1, 0]}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "beam_me_up",
+    "takes": ["cost"],
+    "text": "You may cast this card as an instant or sorcery from your graveyard for this cost if you also return a creature of yours to its owner's hand. Then it is exiled.",
+    "is": {
+      "ways": [
+        {"name": "beam me up", "cost": ["$cost", {"return": {"what": {"type": "creature"}}}], "from": "graveyard", "if": {"matches": ["this", {"any_of": [{"type": "instant"}, {"type": "sorcery"}]}]}, "exile_after": true}
+      ]
+    }
+  },
+  {
+    "name": "blitz",
+    "takes": ["cost"],
+    "text": "You may cast this for its blitz cost. Then it has haste, is sacrificed at the next end step, and you draw a card when it dies.",
+    "is": {
+      "ways": [
+        {"name": "blitz", "cost": "$cost", "then": [{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"sacrifice_objects": "this"}]}}]}
+      ],
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"add_keyword": "haste"}], "if": {"cast_as": "blitz"}}},
+        {"triggered": {"when": {"dies": "this"}, "if": {"cast_as": "blitz"}, "do": {"effects": [{"draw": {}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "bloodthirst",
+    "takes": ["number"],
+    "text": "If an opponent was dealt damage this turn, this enters with so many +1/+1 counters.",
+    "is": {
+      "abilities": [
+        {"enters_with": {"counters": [["+1/+1", "$number"]], "if": {"at_least": [{"happened": {"deals_damage": {"source": "any", "to": "opponent"}}}, 1]}}}
+      ]
+    }
+  },
+  {
+    "name": "bushido",
+    "takes": ["number"],
+    "text": "Whenever this blocks or becomes blocked, it gets so much power and toughness until end of turn.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"blocks": "this"}, "do": {"effects": [{"modify": {"what": "this", "gives": [{"add_pt": ["$number", "$number"]}]}}]}}},
+        {"triggered": {"when": {"becomes_blocked": "this"}, "do": {"effects": [{"modify": {"what": "this", "gives": [{"add_pt": ["$number", "$number"]}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "buyback",
+    "takes": ["cost"],
+    "text": "You may pay this on top of the other costs. If you do, the card goes back to your hand as the spell resolves.",
+    "is": {
+      "optional_costs": [
+        {"name": "buyback", "cost": "$cost"}
+      ]
+    }
+  },
+  {
+    "name": "cascade",
+    "text": "When you cast this spell, exile cards from the top of your library until a nonland card with a lower mana value turns up. You may cast it for free. The other cards go to the bottom in a random order.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "do": {"effects": [{"dig_until": {"until": {"all": [{"not": {"type": "land"}}, {"not": {"mana_value_at_least": {"mana_value_of": "this"}}}]}, "exile": true}}, {"cast": {"what": "last", "spell": {"not": {"mana_value_at_least": {"mana_value_of": "this"}}}}}, {"put_on_library": {"what": "dug", "bottom": true, "random": true}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "casualty",
+    "takes": ["number"],
+    "text": "As you cast this spell, you may sacrifice a creature with this much power. If you do, copy the spell when you cast it.",
+    "is": {
+      "optional_costs": [
+        {"name": "casualty", "cost": [{"sacrifice": {"what": {"all": [{"type": "creature"}, {"power_at_least": "$number"}]}}}]}
+      ],
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "if": {"paid": "casualty"}, "do": {"effects": [{"copy_spell": {"what": "this"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "champion",
+    "takes": ["filter"],
+    "text": "When this enters, sacrifice it unless you exile another one of these that you control. That card comes back when this leaves.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"pay": {"cost": [{"exile": {"what": {"all": ["$filter", "other"]}, "from": "battlefield"}}], "else": [{"sacrifice_objects": "this"}]}}]}}},
+        {"triggered": {"when": {"leaves": "this"}, "do": {"effects": [{"put_onto_battlefield": {"what": {"cards_in": {"zone": "exile", "who": "each_player", "filter": "exiled_with_this"}}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "changeling",
+    "text": "This has every creature type, in every zone.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": ["every_creature_type"]}}
+      ]
+    }
+  },
+  {
+    "name": "commander_ninjutsu",
+    "takes": ["cost"],
+    "text": "Like ninjutsu, also from the command zone.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "reveal_this", {"return": {"what": "unblocked"}}], "from": "hand", "do": {"effects": [{"put_onto_battlefield": {"what": "this", "tapped": true, "attacking": {"like": "paid"}}}]}}},
+        {"activated": {"cost": ["$cost", "reveal_this", {"return": {"what": "unblocked"}}], "from": "command", "do": {"effects": [{"put_onto_battlefield": {"what": "this", "tapped": true, "attacking": {"like": "paid"}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "conspire",
+    "text": "As you cast this spell, you may tap two untapped creatures of yours that share a colour with it. If you do, copy the spell when you cast it.",
+    "is": {
+      "optional_costs": [
+        {"name": "conspire", "cost": [{"tap_others": {"what": {"all": [{"type": "creature"}, {"shares": {"what": "color", "with": "this"}}]}, "count": 2}}]}
+      ],
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "if": {"paid": "conspire"}, "do": {"effects": [{"copy_spell": {"what": "this"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "cumulative_upkeep",
+    "takes": ["cost"],
+    "text": "At your upkeep, put an age counter on this. Then sacrifice it unless you pay this cost for each age counter on it.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"step_begins": {"step": "upkeep"}}, "do": {"effects": [{"if": {"is": {"matches": [{"each": "this"}, "any"]}, "then": [{"put_counters": {"on": "this", "kind": "age"}}, {"pay": {"cost": "$cost", "times": {"counters_on": {"on": "this", "kind": "age"}}, "else": [{"sacrifice_objects": "this"}]}}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "dash",
+    "takes": ["cost"],
+    "text": "You may cast this for its dash cost. Then it has haste and goes back to its owner's hand at the next end step.",
+    "is": {
+      "ways": [
+        {"name": "dash", "cost": "$cost", "then": [{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"return_to_hand": "this"}]}}]}
+      ],
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"add_keyword": "haste"}], "if": {"cast_as": "dash"}}}
+      ]
+    }
+  },
+  {
+    "name": "decayed",
+    "text": "This can't block. When it attacks, it is sacrificed at end of combat.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"rule": "cant_block"}]}},
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"later": {"when": {"step_begins": {"step": "end_combat", "whose": "any"}}, "do": [{"sacrifice_objects": "this"}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "demonstrate",
+    "text": "When you cast this spell, you may copy it. If you do, an opponent of your choice copies it too.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "do": {"effects": [{"may": {"do": [{"copy_spell": {"what": "this"}}, {"choose": {"what": {"player": "each_opponent"}}}, {"copy_spell": {"who": "chosen_player", "what": "this"}}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "dethrone",
+    "text": "Whenever this attacks a player who has the most life, put a +1/+1 counter on it.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attacks_player": {"what": "this", "whom": "any"}}, "while": {"at_least": [{"life_of": "that_player"}, {"greatest": {"of": "each_player", "what": "life"}}]}, "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "devoid",
+    "text": "This has no colour, in every zone.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"set_colors": []}]}}
+      ]
+    }
+  },
+  {
+    "name": "devour",
+    "takes": ["number", "filter"],
+    "text": "As this enters, you may sacrifice any number of these. It gets so many +1/+1 counters for each.",
+    "is": {
+      "abilities": [
+        {"as_enters": [{"sacrifice": {"what": "$filter", "any_number": true}}, {"enter": {"counters": [["+1/+1", {"times": ["$number", {"count_sel": "last"}]}]]}}]}
+      ]
+    }
+  },
+  {
+    "name": "disturb",
+    "takes": ["cost"],
+    "text": "You may cast this card from your graveyard turned over for this cost.",
+    "is": {
+      "ways": [
+        {"name": "disturb", "cost": "$cost", "from": "graveyard", "side": 1}
+      ]
+    }
+  },
+  {
+    "name": "echo",
+    "takes": ["cost"],
+    "text": "At your upkeep, if this came under your control since your last upkeep began, sacrifice it unless you pay this.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"step_begins": {"step": "upkeep"}}, "if": {"came_since_upkeep": "this"}, "do": {"effects": [{"pay": {"cost": "$cost", "else": [{"sacrifice_objects": "this"}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "embalm",
+    "takes": ["cost"],
+    "text": "Exile this card from your graveyard: create a token copy of it that is a white Zombie without a mana cost. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "exile_this"], "from": "graveyard", "sorcery_speed": true, "do": {"effects": [{"create_copy": {"of": "this", "except": ["no_mana_cost", {"set_colors": ["W"]}, {"add_subtype": "Zombie"}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "entwine",
+    "takes": ["cost"],
+    "text": "You may pay this on top of the other costs to choose all modes instead of one.",
+    "is": {
+      "optional_costs": [
+        {"name": "entwine", "cost": "$cost"}
+      ]
+    }
+  },
+  {
+    "name": "escape",
+    "takes": ["cost"],
+    "text": "You may cast this card from your graveyard for this cost.",
+    "is": {
+      "ways": [
+        {"name": "escape", "cost": "$cost", "from": "graveyard"}
+      ]
+    }
+  },
+  {
+    "name": "eternalize",
+    "takes": ["cost"],
+    "text": "Exile this card from your graveyard: create a token copy of it that is a 4/4 black Zombie without a mana cost. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "exile_this"], "from": "graveyard", "sorcery_speed": true, "do": {"effects": [{"create_copy": {"of": "this", "except": ["no_mana_cost", {"set_colors": ["B"]}, {"set_pt": [4, 4]}, {"add_subtype": "Zombie"}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "evoke",
+    "takes": ["cost"],
+    "text": "You may cast this for its evoke cost. Then it is sacrificed when it enters.",
+    "is": {
+      "ways": [
+        {"name": "evoke", "cost": "$cost"}
+      ],
+      "abilities": [
+        {"triggered": {"when": {"enters": "this"}, "if": {"cast_as": "evoke"}, "do": {"effects": [{"sacrifice_objects": "this"}]}}}
+      ]
+    }
+  },
+  {
+    "name": "evolve",
+    "text": "Whenever a creature with more power or toughness enters under your control, put a +1/+1 counter on this.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"enters": {"all": [{"type": "creature"}, {"controller": "you"}, "other"]}}, "if": {"any_of": [{"not": {"at_least": [{"power_of": "this"}, {"power_of": "that"}]}}, {"not": {"at_least": [{"toughness_of": "this"}, {"toughness_of": "that"}]}}]}, "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}, {"does": {"word": "evolves"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "exalted",
+    "text": "Whenever a creature you control attacks alone, it gets +1/+1 until end of turn.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attacks_alone": {"all": [{"type": "creature"}, {"controller": "you"}]}}, "do": {"effects": [{"modify": {"what": "that", "gives": [{"add_pt": [1, 1]}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "exploit",
+    "text": "When this enters, you may sacrifice a creature.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"if": {"is": {"all": [{"matches": [{"each": "this"}, "any"]}, {"at_least": [{"count": {"all": [{"type": "creature"}, {"controller": "you"}]}}, 1]}]}, "then": [{"may": {"do": [{"does": {"word": "exploits"}}, {"sacrifice": {"what": {"type": "creature"}}}]}}], "else": [{"may": {"do": [{"sacrifice": {"what": {"type": "creature"}}}]}}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "extort",
+    "text": "Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain as much.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {}}, "do": {"effects": [{"pay": {"cost": "{W/B}", "then": [{"lose_life": {"who": "each_opponent", "amount": 1}}, {"gain_life": {"amount": {"count_sel": "each_opponent"}}}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "fading",
+    "takes": ["number"],
+    "text": "This enters with so many fade counters. At your upkeep, remove one. If you can't, sacrifice it.",
+    "is": {
+      "abilities": [
+        {"enters_with": {"counters": [["fade", "$number"]]}},
+        {"triggered": {"when": {"step_begins": {"step": "upkeep"}}, "do": {"effects": [{"if": {"is": {"at_least": [{"counters_on": {"on": "this", "kind": "fade"}}, 1]}, "then": [{"remove_counters": {"from": "this", "kind": "fade"}}], "else": [{"sacrifice_objects": "this"}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "fear",
+    "text": "Only artifact creatures and black creatures can block this.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"blocked_only_by": {"any_of": [{"type": "artifact"}, {"color": "B"}]}}]}}
+      ]
+    }
+  },
+  {
+    "name": "flanking",
+    "text": "Whenever a creature without flanking blocks this, that creature gets -1/-1 until end of turn.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"blocked_by": {"who": "this", "by": {"not": {"has_keyword": "flanking"}}}}, "do": {"effects": [{"modify": {"what": "that", "gives": [{"add_pt": [-1, -1]}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "fortify",
+    "takes": ["cost"],
+    "text": "Attach this to a land you control. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost"], "sorcery_speed": true, "do": {"effects": [{"attach": {"what": "this", "to": {"target": 0}}}], "targets": [{"what": {"permanent": {"all": [{"type": "land"}, {"controller": "you"}]}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "freerunning",
+    "takes": ["cost"],
+    "text": "You may cast this for its freerunning cost if an Assassin or a commander of yours dealt combat damage to a player this turn.",
+    "is": {
+      "ways": [
+        {"name": "freerunning", "cost": "$cost", "if": {"at_least": [{"happened": {"deals_damage": {"source": {"all": [{"controller": "you"}, {"any_of": [{"all": [{"type": "creature"}, {"subtype": "Assassin"}]}, "commander"]}]}, "to": "player", "combat_only": true}}}, 1]}}
+      ]
+    }
+  },
+  {
+    "name": "frenzy",
+    "takes": ["number"],
+    "text": "Whenever this attacks and isn't blocked, it gets so much power until end of turn.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"unblocked": "this"}, "do": {"effects": [{"modify": {"what": "this", "gives": [{"add_pt": ["$number", 0]}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "graft",
+    "takes": ["number"],
+    "text": "This enters with so many +1/+1 counters. Whenever another creature enters, you may move one of them onto it.",
+    "is": {
+      "abilities": [
+        {"enters_with": {"counters": [["+1/+1", "$number"]]}},
+        {"triggered": {"when": {"enters": {"all": [{"type": "creature"}, "other"]}}, "if": {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 1]}, "do": {"effects": [{"may": {"do": [{"move_counters": {"from": "this", "to": "that", "kind": "+1/+1", "count": 1}}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "gravestorm",
+    "text": "When you cast this spell, copy it for each permanent that was put into a graveyard this turn. You may choose new targets for the copies.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "amount": {"happened": {"dies": "any"}}, "do": {"effects": [{"copy_spell": {"what": "this", "count": "that_much"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "horsemanship",
+    "text": "Only creatures with horsemanship can block this.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"blocked_only_by": {"has_keyword": "horsemanship"}}]}}
+      ]
+    }
+  },
+  {
+    "name": "impending",
+    "takes": ["number", "cost"],
+    "text": "You may cast this for its impending cost. Then it enters with this many time counters, loses one at each of your end steps, and is not a creature until all are gone.",
+    "is": {
+      "ways": [
+        {"name": "impending", "cost": "$cost"}
+      ],
+      "abilities": [
+        {"enters_with": {"counters": [["time", "$number"]], "if": {"cast_as": "impending"}}},
+        {"static": {"affects": "this", "gives": [{"remove_type": "creature"}], "if": {"all": [{"cast_as": "impending"}, {"at_least": [{"counters_on": {"on": "this", "kind": "time"}}, 1]}]}}},
+        {"triggered": {"when": {"step_begins": {"step": "end"}}, "if": {"all": [{"cast_as": "impending"}, {"at_least": [{"counters_on": {"on": "this", "kind": "time"}}, 1]}]}, "do": {"effects": [{"remove_counters": {"from": "this", "kind": "time"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "increment",
+    "text": "Whenever you cast a spell with more mana than this creature has power or toughness, put a +1/+1 counter on this.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {}}, "if": {"all": [{"matches": ["this", {"type": "creature"}]}, {"any_of": [{"not": {"at_least": [{"power_of": "this"}, {"mana_spent_on": "that"}]}}, {"not": {"at_least": [{"toughness_of": "this"}, {"mana_spent_on": "that"}]}}]}]}, "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "ingest",
+    "text": "Whenever this deals combat damage to a player, that player exiles the top card of their library.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"deals_damage": {"source": "this", "to": "player", "combat_only": true}}, "do": {"effects": [{"exile": {"top_cards": {"who": "that_player"}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "intimidate",
+    "text": "Only artifact creatures and creatures that share a colour with this can block it.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"blocked_only_by": {"any_of": [{"type": "artifact"}, {"shares": {"what": "color", "with": "this"}}]}}]}}
+      ]
+    }
+  },
+  {
+    "name": "jump_start",
+    "text": "You may cast this card from your graveyard if you also discard a card. Then it is exiled.",
+    "is": {
+      "ways": [
+        {"name": "jump-start", "plus": [{"discard": {}}], "from": "graveyard", "exile_after": true}
+      ]
+    }
+  },
+  {
+    "name": "landwalk",
+    "takes": ["filter"],
+    "text": "This can't be blocked while the defending player controls such a land.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"rule": "cant_be_blocked"}], "if": {"any_player": [{"defending": "this"}, {"at_least": [{"count": {"all": [{"type": "land"}, "$filter", {"controlled_by": "that_player"}]}}, 1]}]}}}
+      ]
+    }
+  },
+  {
+    "name": "level_up",
+    "takes": ["cost"],
+    "text": "Put a level counter on this. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost"], "sorcery_speed": true, "do": {"effects": [{"put_counters": {"on": "this", "kind": "level"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "living_metal",
+    "text": "During your turn, this is also a creature.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"add_type": "artifact"}, {"add_type": "creature"}], "if": "your_turn"}}
+      ]
+    }
+  },
+  {
+    "name": "mayhem",
+    "takes": ["cost"],
+    "text": "You may cast this card from your graveyard for this cost if you discarded it this turn.",
+    "is": {
+      "ways": [
+        {"name": "mayhem", "cost": "$cost", "from": "graveyard", "if": {"at_least": [{"happened": {"discards_one": {"what": "this"}}}, 1]}}
+      ]
+    }
+  },
+  {
+    "name": "melee",
+    "text": "Whenever this attacks, it gets +1/+1 until end of turn for each opponent that you attacked this combat.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"modify": {"what": "this", "gives": [{"add_pt": [{"count_sel": "attacked_players"}, {"count_sel": "attacked_players"}]}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "mentor",
+    "text": "Whenever this attacks, put a +1/+1 counter on target attacker with less power.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"put_counters": {"on": {"target": 0}, "kind": "+1/+1"}}, {"does": {"word": "mentors"}}], "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, "attacking", {"not": {"power_at_least": {"power_of": "this"}}}]}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "modular",
+    "takes": ["number"],
+    "text": "This enters with so many +1/+1 counters. When it dies, you may put as many on target artifact creature as it had.",
+    "is": {
+      "abilities": [
+        {"enters_with": {"counters": [["+1/+1", "$number"]]}},
+        {"triggered": {"when": {"dies": "this"}, "do": {"effects": [{"may": {"do": [{"put_counters": {"on": {"target": 0}, "kind": "+1/+1", "count": {"counters_on": {"on": "this", "kind": "+1/+1"}}}}]}}], "targets": [{"what": {"permanent": {"all": [{"type": "artifact"}, {"type": "creature"}]}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "more_than_meets_the_eye",
+    "takes": ["cost"],
+    "text": "You may cast this turned over for this cost.",
+    "is": {
+      "ways": [
+        {"name": "more than meets the eye", "cost": "$cost", "side": 1}
+      ]
+    }
+  },
+  {
+    "name": "myriad",
+    "text": "Whenever this attacks, you may create a token copy for each other opponent that attacks them. The tokens are exiled at end of combat.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"for_each": {"of": {"except": ["each_opponent", "that_player"]}, "do": [{"may": {"do": [{"create_copy": {"of": "this", "tapped": true, "attacking": {"near": "that_player"}}}, {"later": {"when": {"step_begins": {"step": "end_combat", "whose": "any"}}, "do": [{"exile": "last"}]}}]}}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "ninjutsu",
+    "takes": ["cost"],
+    "text": "Pay this and return an unblocked attacker to its owner's hand: put this card from your hand onto the battlefield tapped and attacking.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "reveal_this", {"return": {"what": "unblocked"}}], "from": "hand", "do": {"effects": [{"put_onto_battlefield": {"what": "this", "tapped": true, "attacking": {"like": "paid"}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "offspring",
+    "takes": ["cost"],
+    "text": "You may pay this on top of the other costs. If you do, a 1/1 token copy comes along when the creature enters.",
+    "is": {
+      "optional_costs": [
+        {"name": "offspring", "cost": "$cost"}
+      ],
+      "abilities": [
+        {"triggered": {"when": {"enters": "this"}, "if": {"paid": "offspring"}, "do": {"effects": [{"create_copy": {"of": "this", "except": [{"set_pt": [1, 1]}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "outlast",
+    "takes": ["cost"],
+    "text": "Tap this: put a +1/+1 counter on it. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "tap"], "sorcery_speed": true, "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "partner_with",
+    "takes": ["filter"],
+    "text": "When this enters, target player may put a card with that name from their library into their hand. Both can be commanders of one deck.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"may": {"who": {"target": 0}, "do": [{"search": {"who": {"target": 0}, "what": "$filter", "to": "hand"}}]}}], "targets": [{"what": {"player": "any"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "persist",
+    "text": "When this dies without a -1/-1 counter, it comes back with one.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"dies": "this"}, "if": {"not": {"at_least": [{"counters_on": {"on": "this", "kind": "-1/-1"}}, 1]}}, "do": {"effects": [{"put_onto_battlefield": {"what": "this", "counters": [["-1/-1", 1]]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "poisonous",
+    "takes": ["number"],
+    "text": "Whenever this deals combat damage to a player, that player gets so many poison counters.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"deals_damage": {"source": "this", "to": "player", "combat_only": true}}, "do": {"effects": [{"poison": {"who": "that_player", "count": "$number"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "prowl",
+    "takes": ["cost"],
+    "text": "You may cast this for its prowl cost if a creature of yours that shares a creature type with it dealt combat damage to a player this turn.",
+    "is": {
+      "ways": [
+        {"name": "prowl", "cost": "$cost", "if": {"at_least": [{"happened": {"deals_damage": {"source": {"all": [{"controller": "you"}, {"shares": {"what": "creature_type", "with": "this"}}]}, "to": "player", "combat_only": true}}}, 1]}}
+      ]
+    }
+  },
+  {
+    "name": "rampage",
+    "takes": ["number"],
+    "text": "Whenever this becomes blocked, it gets so much power and toughness until end of turn for each blocker after the first.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"becomes_blocked": "this"}, "do": {"effects": [{"if": {"is": {"at_least": [{"count": {"blocks": "this"}}, 2]}, "then": [{"modify": {"what": "this", "gives": [{"add_pt": [{"times": ["$number", {"plus": [{"count": {"blocks": "this"}}, -1]}]}, {"times": ["$number", {"plus": [{"count": {"blocks": "this"}}, -1]}]}]}]}}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "ravenous",
+    "text": "This enters with X +1/+1 counters. If X is 5 or more, draw a card when it enters.",
+    "is": {
+      "abilities": [
+        {"enters_with": {"counters": [["+1/+1", "x"]]}},
+        {"triggered": {"when": {"enters": "this"}, "if": {"at_least": ["x", 5]}, "do": {"effects": [{"draw": {}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "recover",
+    "takes": ["cost"],
+    "text": "When a creature goes to your graveyard from the battlefield, you may pay this to return this card from your graveyard to your hand. Otherwise it is exiled.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"dies": {"all": [{"type": "creature"}, {"owner": "you"}]}}, "from": "graveyard", "do": {"effects": [{"pay": {"cost": "$cost", "then": [{"return_to_hand": "this"}], "else": [{"exile": "this"}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "reinforce",
+    "takes": ["number", "cost"],
+    "text": "Discard this card: put this many +1/+1 counters on a creature.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "discard_this"], "from": "hand", "do": {"effects": [{"put_counters": {"on": {"target": 0}, "kind": "+1/+1", "count": "$number"}}], "targets": [{"what": {"permanent": {"type": "creature"}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "renown",
+    "takes": ["number"],
+    "text": "When this deals combat damage to a player for the first time, put so many +1/+1 counters on it. Then it is renowned.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"deals_damage": {"source": "this", "to": "player", "combat_only": true}}, "if": {"not": {"matches": ["this", {"marked": "renowned"}]}}, "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1", "count": "$number"}}, {"modify": {"what": "this", "gives": [{"mark": "renowned"}], "until": "forever"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "replicate",
+    "takes": ["cost"],
+    "text": "You may pay this any number of times as you cast the spell. For each time, copy it when you cast it.",
+    "is": {
+      "optional_costs": [
+        {"name": "replicate", "cost": "$cost", "repeat": true}
+      ],
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "if": {"paid": "replicate"}, "do": {"effects": [{"copy_spell": {"what": "this", "count": {"times_paid": "replicate"}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "retrace",
+    "text": "You may cast this card from your graveyard if you also discard a land card.",
+    "is": {
+      "ways": [
+        {"name": "retrace", "plus": [{"discard": {"what": {"type": "land"}}}], "from": "graveyard"}
+      ]
+    }
+  },
+  {
+    "name": "riot",
+    "text": "This enters with a +1/+1 counter or with haste, as you choose.",
+    "is": {
+      "abilities": [
+        {"as_enters": [{"may": {"do": [{"enter": {"counters": [["+1/+1", 1]]}}], "otherwise": [{"modify": {"what": "this", "gives": [{"add_keyword": "haste"}], "until": "forever"}}]}}]}
+      ]
+    }
+  },
+  {
+    "name": "scavenge",
+    "takes": ["cost"],
+    "text": "Exile this card from your graveyard: put as many +1/+1 counters on a creature as it has power. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "exile_this"], "from": "graveyard", "sorcery_speed": true, "do": {"effects": [{"put_counters": {"on": {"target": 0}, "kind": "+1/+1", "count": {"power_of": "this"}}}], "targets": [{"what": {"permanent": {"type": "creature"}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "shadow",
+    "text": "This can block and be blocked only by creatures with shadow.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"blocked_only_by": {"has_keyword": "shadow"}}, {"blocks_only": {"has_keyword": "shadow"}}]}}
+      ]
+    }
+  },
+  {
+    "name": "skulk",
+    "text": "Creatures with more power can't block this.",
+    "is": {
+      "abilities": [
+        {"static": {"affects": "this", "gives": [{"blocked_only_by": {"power_at_most": {"power_of": "this"}}}]}}
+      ]
+    }
+  },
+  {
+    "name": "sneak",
+    "takes": ["cost"],
+    "text": "During your declare blockers step, you may cast this for its sneak cost if you also return an unblocked attacker to its owner's hand. A permanent enters tapped and attacking.",
+    "is": {
+      "ways": [
+        {"name": "sneak", "cost": ["$cost", {"return": {"what": "unblocked"}}], "flash": true, "if": {"all": ["your_turn", {"during": ["declare_blockers"]}]}}
+      ],
+      "abilities": [
+        {"as_enters": [{"if": {"is": {"cast_as": "sneak"}, "then": [{"enter": {"tapped": true, "attacking": {"like": "paid"}}}]}}]}
+      ]
+    }
+  },
+  {
+    "name": "soulshift",
+    "takes": ["number"],
+    "text": "When this dies, you may return a Spirit card with this mana value or less from your graveyard to your hand.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"dies": "this"}, "do": {"effects": [{"may": {"do": [{"return_to_hand": {"target": 0}}]}}], "targets": [{"what": {"card_in": {"zone": "graveyard", "filter": {"all": [{"subtype": "Spirit"}, {"mana_value_at_most": "$number"}, {"owner": "you"}]}}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "spectacle",
+    "takes": ["cost"],
+    "text": "You may cast this for its spectacle cost if an opponent lost life this turn.",
+    "is": {
+      "ways": [
+        {"name": "spectacle", "cost": "$cost", "if": {"at_least": [{"happened": {"loses_life": "opponent"}}, 1]}}
+      ]
+    }
+  },
+  {
+    "name": "squad",
+    "takes": ["cost"],
+    "text": "You may pay this any number of times on top of the other costs. For each time, a token copy comes along when the creature enters.",
+    "is": {
+      "optional_costs": [
+        {"name": "squad", "cost": "$cost", "repeat": true}
+      ],
+      "abilities": [
+        {"triggered": {"when": {"enters": "this"}, "if": {"paid": "squad"}, "do": {"effects": [{"create_copy": {"of": "this", "count": {"times_paid": "squad"}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "station",
+    "text": "Tap another untapped creature of yours: put as many charge counters on this as it has power. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": [{"tap_others": {"what": {"all": [{"type": "creature"}, "other"]}}}], "sorcery_speed": true, "do": {"effects": [{"put_counters": {"on": "this", "kind": "charge", "count": {"power_of": "paid"}}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "storm",
+    "text": "When you cast this spell, copy it for each spell that was cast before it this turn. You may choose new targets for the copies.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "amount": {"plus": [{"happened": {"casts_spell": {"who": "any"}}}, -1]}, "do": {"effects": [{"copy_spell": {"what": "this", "count": "that_much"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "sunburst",
+    "text": "This enters with a +1/+1 counter for each colour of mana that was spent on it, or with charge counters if it is not a creature.",
+    "is": {
+      "abilities": [
+        {"enters_with": {"counters": [["+1/+1", "colors_spent"]], "if": {"matches": ["this", {"type": "creature"}]}}},
+        {"enters_with": {"counters": [["charge", "colors_spent"]], "if": {"not": {"matches": ["this", {"type": "creature"}]}}}}
+      ]
+    }
+  },
+  {
+    "name": "surge",
+    "takes": ["cost"],
+    "text": "You may cast this for its surge cost if you or a teammate cast another spell this turn.",
+    "is": {
+      "ways": [
+        {"name": "surge", "cost": "$cost", "if": {"at_least": [{"happened": {"casts_spell": {}}}, 1]}}
+      ]
+    }
+  },
+  {
+    "name": "training",
+    "text": "Whenever this attacks together with a creature that has more power, put a +1/+1 counter on it.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"attack_with": {"what": {"all": [{"type": "creature"}, "other", {"not": {"power_at_most": {"power_of": "this"}}}]}, "this": true}}, "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}, {"does": {"word": "trains"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "transfigure",
+    "takes": ["cost"],
+    "text": "Sacrifice this: search your library for a creature card with the same mana value and put it onto the battlefield. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "sacrifice_this"], "sorcery_speed": true, "do": {"effects": [{"search": {"what": {"all": [{"type": "creature"}, {"mana_value_at_most": {"mana_value_of": "this"}}, {"mana_value_at_least": {"mana_value_of": "this"}}]}, "to": "battlefield"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "transmute",
+    "takes": ["cost"],
+    "text": "Discard this card: search your library for a card with the same mana value and put it into your hand. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost", "discard_this"], "from": "hand", "sorcery_speed": true, "do": {"effects": [{"search": {"what": {"all": [{"mana_value_at_most": {"mana_value_of": "this"}}, {"mana_value_at_least": {"mana_value_of": "this"}}]}, "to": "hand"}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "tribute",
+    "takes": ["number"],
+    "text": "As this enters, an opponent of your choice may put this many +1/+1 counters on it.",
+    "is": {
+      "abilities": [
+        {"as_enters": [{"choose": {"what": {"player": "each_opponent"}}}, {"may": {"who": "chosen_player", "do": [{"enter": {"counters": [["+1/+1", "$number"]]}}, {"modify": {"what": "this", "gives": [{"mark": "tribute"}], "until": "forever"}}]}}]}
+      ]
+    }
+  },
+  {
+    "name": "undaunted",
+    "text": "This spell costs {1} less for each opponent.",
+    "is": {
+      "abilities": [
+        {"change_cost": {"spells": "this", "by": {"times": [-1, {"count_sel": "each_opponent"}]}}}
+      ]
+    }
+  },
+  {
+    "name": "undying",
+    "text": "When this dies without a +1/+1 counter, it comes back with one.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"dies": "this"}, "if": {"not": {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 1]}}, "do": {"effects": [{"put_onto_battlefield": {"what": "this", "counters": [["+1/+1", 1]]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "unearth",
+    "takes": ["cost"],
+    "text": "Put this card from your graveyard onto the battlefield. It has haste, and it is exiled at the next end step or if it would leave. Only as a sorcery.",
+    "is": {
+      "abilities": [
+        {"activated": {"cost": ["$cost"], "from": "graveyard", "sorcery_speed": true, "do": {"effects": [{"put_onto_battlefield": {"what": "this"}}, {"modify": {"what": "last", "gives": [{"add_keyword": "haste"}, {"rule": "exiled_instead_of_leaving"}], "until": "forever"}}, {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"exile": "last"}]}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "unleash",
+    "text": "You may have this enter with a +1/+1 counter. It can't block while it has one.",
+    "is": {
+      "abilities": [
+        {"as_enters": [{"may": {"do": [{"enter": {"counters": [["+1/+1", 1]]}}]}}]},
+        {"static": {"affects": "this", "gives": [{"rule": "cant_block"}], "if": {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 1]}}}
+      ]
+    }
+  },
+  {
+    "name": "vanishing",
+    "takes": ["number"],
+    "text": "This enters with so many time counters. At your upkeep, remove one. When the last is removed, sacrifice it.",
+    "is": {
+      "abilities": [
+        {"enters_with": {"counters": [["time", "$number"]]}},
+        {"triggered": {"when": {"step_begins": {"step": "upkeep"}}, "if": {"at_least": [{"counters_on": {"on": "this", "kind": "time"}}, 1]}, "do": {"effects": [{"remove_counters": {"from": "this", "kind": "time"}}]}}},
+        {"triggered": {"when": {"loses_counters": {"what": "this", "kind": "time", "last": true}}, "do": {"effects": [{"sacrifice_objects": "this"}]}}}
+      ]
+    }
+  },
+  {
+    "name": "warp",
+    "takes": ["cost"],
+    "text": "You may cast this for its warp cost. Then it is exiled at the next end step, and its owner may cast it from there on a later turn.",
+    "is": {
+      "ways": [
+        {"name": "warp", "cost": "$cost", "from": "hand", "then": [{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"exile": "this"}, {"may_play": {"what": "last", "who": {"owner_of": "last"}, "until": "forever", "later": true, "only_cast": true}}]}}]}
+      ]
+    }
+  },
+  {
+    "name": "web_slinging",
+    "takes": ["cost"],
+    "text": "You may cast this for its web-slinging cost if you also return a tapped creature of yours to its owner's hand.",
+    "is": {
+      "ways": [
+        {"name": "web-slinging", "cost": ["$cost", {"return": {"what": {"all": [{"type": "creature"}, "tapped"]}}}]}
+      ]
+    }
+  }
+]
