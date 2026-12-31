@@ -143,7 +143,7 @@ impl Format for DeckRules {
                 [a, b] => {
                     // Unknown cards are reported below.
                     if let (Some(x), Some(y)) = (read(a), read(b)) {
-                        if !commanders::can_lead_together(&x, &y) {
+                        if !commanders::can_lead_together(x, y) {
                             whole(format!("{a} and {b} cannot be commanders of the same deck"));
                         }
                     }
@@ -201,7 +201,7 @@ impl Format for DeckRules {
             }
             // Two of them were looked at together.
             let alone = self.commander && matches!(&deck.commanders[..], [c] if c == name);
-            if alone && !commanders::can_lead(&def) {
+            if alone && !commanders::can_lead(def) {
                 card(format!("{name} is not a legendary creature and cannot be a commander"));
             }
             if limited && !def.color_identity().is_subset(&colors) {
@@ -216,7 +216,7 @@ impl Format for DeckRules {
             if self.allowed.as_ref().is_some_and(|a| !a.iter().any(|c| c == name)) {
                 card(format!("{name} is not part of this format"));
             }
-            let max = self.max_copies.map(|m| commanders::own_limit(&def).unwrap_or(m as u64));
+            let max = self.max_copies.map(|m| commanders::own_limit(def).unwrap_or(m as u64));
             if let Some(max) = max.filter(|m| n > *m) {
                 card(format!("{n} copies of {name}, at most {max} are allowed"));
             }
