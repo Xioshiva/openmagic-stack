@@ -120,7 +120,6 @@ fn buyback() {
 /// Rules 603.7, 702.109a: the spell itself makes sure that the creature goes
 /// back to the hand, so it does so without any abilities.
 #[test]
-#[ignore = "card: returns by a trigger that can be lost"]
 fn dash() {
     let mut t = duel((&[], &["Mardu Scout"]), (&[], &["Dress Down"]));
     t.cast_by(A, "Mardu Scout", "dash");
@@ -142,26 +141,35 @@ fn dash() {
     assert!(t.holds(A, "Mardu Scout"));
 }
 
-/// Rules 603.7, 702.152a: it is sacrificed without any abilities too, but it
-/// draws no card then.
+/// Rules 603.7, 702.152a: it is sacrificed without any abilities too. Dress
+/// Down is gone by then, because its trigger resolves first (603.3b).
 #[test]
-#[ignore = "card: is sacrificed by a trigger that can be lost"]
 fn blitz() {
-    for hushed in [false, true] {
+    for (hush, cards) in [("", 1), ("Dress Down", 1), ("Mystic Subdual", 0)] {
         let mut t = duel(
             (&[], &["Riveteers Requisitioner"]),
-            (&[], if hushed { &["Dress Down"] } else { &[] }),
+            (
+                &[],
+                if hush.is_empty() {
+                    &[]
+                } else {
+                    std::slice::from_ref(&hush)
+                },
+            ),
         );
-        if hushed {
-            t.cast(B, "Dress Down", &[]);
+        if hush == "Dress Down" {
+            t.cast(B, hush, &[]);
             t.resolve_all();
         }
         t.cast_by(A, "Riveteers Requisitioner", "blitz");
         t.resolve_all();
+        if hush == "Mystic Subdual" {
+            t.cast_and_resolve(B, hush, &[t.target("Riveteers Requisitioner")]);
+        }
         t.to(Step::End);
         t.resolve_all();
-        assert!(t.in_graveyard(A, "Riveteers Requisitioner"), "hushed: {hushed}");
-        assert_eq!(hand(&t, A), usize::from(!hushed));
+        assert!(t.in_graveyard(A, "Riveteers Requisitioner"), "{hush}");
+        assert_eq!(hand(&t, A), cards, "{hush}");
     }
 }
 
@@ -300,7 +308,6 @@ fn recover() {
 
 /// Rule 702.110b: the creature exploits only while it is on the battlefield.
 #[test]
-#[ignore = "card: exploits also when it is gone"]
 fn exploit() {
     for gone in [false, true] {
         let mut t = duel((&["Memnite"], &["Stitched Assistant"]), (&[], &["Murder"]));
@@ -323,7 +330,6 @@ fn exploit() {
 /// Rule 702.123a: without counters there are tokens, also when the creature
 /// cannot get counters any more.
 #[test]
-#[ignore = "card: gives nothing when it is gone"]
 fn fabricate() {
     let mut t = duel((&[], &["Glint-Sleeve Artisan"]), (&[], &["Shock"]));
     t.cast(A, "Glint-Sleeve Artisan", &[]);

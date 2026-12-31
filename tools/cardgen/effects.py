@@ -745,26 +745,6 @@ def r_later2(m, c, p):
     return later({"step_begins": {"step": "end", "whose": "any"}}, e)
 
 
-@rule(r"you may play (it|that card|those cards|them) (this turn|until the end of your next turn|until your next end step)")
-def r_may_play(m, c, p):
-    if c.it != "last" or "next end" in m[2]:
-        fail("may play", m[0])
-    e = {"what": "last"}
-    if "next turn" in m[2]:
-        e["until"] = "end_of_your_next_turn"
-    return [{"may_play": e}]
-
-
-@rule(r"(until the end of your next turn|until end of turn), you may play (it|that card|those cards|them)")
-def r_may_play2(m, c, p):
-    if c.it != "last":
-        fail("may play", m[0])
-    e = {"what": "last"}
-    if "next turn" in m[1]:
-        e["until"] = "end_of_your_next_turn"
-    return [{"may_play": e}]
-
-
 def one(t, c, p):
     """One instruction, without "you may", "if" and "then"."""
     t = t.strip().rstrip(".")
@@ -1088,7 +1068,7 @@ def sentence(t, c, p, before):
     if out is not None:
         return out
     for f in SENTENCES:
-        out = f(t, c, before)
+        out = f(t, c, p, before)
         if out is not None:
             return out
     m = re.fullmatch(r"if (.+?), (.+?) instead", t, re.I) or None

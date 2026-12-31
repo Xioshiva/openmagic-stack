@@ -15,7 +15,7 @@ TYPES = {"artifact", "battle", "creature", "enchantment", "instant", "kindred", 
 SUPER = {"basic", "legendary", "snow", "world"}
 KEYWORDS = {k: k.replace(" ", "_") for k in (
     "deathtouch,defender,double strike,first strike,flash,flying,haste,hexproof,indestructible,lifelink,menace,"
-    "prowess,reach,shroud,trample,vigilance,wither,infect").split(",")}
+    "prowess,reach,shroud,trample,vigilance,wither,infect,convoke,improvise,delve").split(",")}
 IRREGULAR = {"elves": "Elf", "wolves": "Wolf", "dwarves": "Dwarf", "werewolves": "Werewolf", "mercenaries": "Mercenary",
              "allies": "Ally", "faeries": "Faerie", "zombies": "Zombie", "mice": "Mouse", "harpies": "Harpy",
              "pegasi": "Pegasus", "fungi": "Fungus", "homunculi": "Homunculus", "octopuses": "Octopus",
@@ -27,6 +27,8 @@ TOKEN_ONLY = ("Army Balloon Camarid Caribou Deserter Germ Graveborn Orb Pentavit
 SUBTYPES = {}
 # The card being converted, for "named ~".
 SELF = None
+# What it chooses, like "color" and "creature_type".
+TOPICS = set()
 
 
 def learn_subtypes(cards):
@@ -162,7 +164,26 @@ def num(x):
     return n
 
 
+def the_type():
+    """What "the chosen type" is about."""
+    found = [t for t in ("creature_type", "card_type", "land_type") if t in TOPICS]
+    return found[0] if len(found) == 1 else unsupported("the chosen type")
+
+
+def chosen(topic):
+    return {"chosen": topic} if topic in TOPICS else unsupported("the chosen " + topic)
+
+
+def the_chosen(w):
+    w = w.replace(" ", "_")
+    return chosen(the_type()) if w == "type" else chosen({"basic_land_type": "land_type"}.get(w, w))
+
+
 SUFFIXES = [
+    (r"(?:of|that's|that are) (?:the chosen|that) (color|type|creature type|card type|land type|basic land type)", lambda m, c: the_chosen(m[1])),
+    (r"(?:that aren't|that isn't|that's not) (?:of )?(?:the chosen|that) (color|type|creature type)", lambda m, c: {"not": the_chosen(m[1])}),
+    (r"with (?:the chosen|that) name", lambda m, c: chosen("name")),
+    (r"the chosen player controls", lambda m, c: chosen("player")),
     (r"you control but don't own", lambda m, c: {"all": [{"controller": "you"}, {"not": {"owner": "you"}}]}),
     (r"you own but don't control", lambda m, c: {"all": [{"owner": "you"}, {"not": {"controller": "you"}}]}),
     (r"you both own and control", lambda m, c: {"all": [{"owner": "you"}, {"controller": "you"}]}),

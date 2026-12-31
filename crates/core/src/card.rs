@@ -1602,7 +1602,8 @@ pub enum Effect {
     AddMana {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mana: Vec<ManaCost>,
-        /// Instead of `mana`: one mana of one of these colours.
+        /// One mana of one of these colours, instead of `mana` or as
+        /// more to choose from.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         of: Option<ManaOf>,
         #[serde(default = "value_one")]

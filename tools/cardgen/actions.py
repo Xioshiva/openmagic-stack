@@ -1,5 +1,4 @@
 """More instructions: keyword actions, changes that last, copies, mana and searches."""
-import itertools
 import re
 
 import costs
@@ -215,17 +214,9 @@ def a_end_of_combat(m, c, p):
 COLORLESS = {"{W}", "{U}", "{B}", "{R}", "{G}"}
 
 
-@rule(r"add (" + N + r"|x|that much) mana (?:of any one color|in any combination of (colors|\{\w\}(?:,? (?:and/or|or|and) \{\w\}|, \{\w\})*))")
+@rule(r"add (" + N + r"|x|that much) mana of any one color")
 def a_mana(m, c, p):
-    n = value(m[1], c)
-    each = ["{W}", "{U}", "{B}", "{R}", "{G}"]
-    if not m[2]:
-        return [{"add_mana": {"mana": each, "times": n}}]
-    if m[2].lower() != "colors":
-        each = re.findall(r"\{\w\}", m[2].upper())
-    if not isinstance(n, int) or n > 3:
-        fail("mana", m[0])
-    return [{"add_mana": {"mana": ["".join(x) for x in itertools.combinations_with_replacement(each, n)]}}]
+    return [{"add_mana": {"mana": ["{W}", "{U}", "{B}", "{R}", "{G}"], "times": value(m[1], c)}}]
 
 
 @rule(r"add one mana of any color for each (.+)")

@@ -149,7 +149,7 @@ def modify(what, rule, until=None):
 
 
 @fx.SENTENCES.append
-def sentence(t, c, before):
+def sentence(t, c, p, before):
     """Sentences that change where something goes. None if this is not one."""
     m = LEAVES.fullmatch(t)
     if m:
@@ -159,6 +159,7 @@ def sentence(t, c, before):
         return [modify(on_battlefield(s, c, t), "exiled_instead_of_leaving", "forever")]
     m = COUNTERED.fullmatch(t)
     if m:
+        c.moved, c.last = c.it, "moved"
         return countered({None: "exile", "on": "library", "in": "hand"}[m[2] and m[2][:2].lower()], t, before)
     m = GONE.fullmatch(t)
     if m and m[2]:

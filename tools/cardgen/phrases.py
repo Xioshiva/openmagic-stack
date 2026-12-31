@@ -3,6 +3,7 @@ import copy
 import json
 import re
 
+import words
 from words import KEYWORDS, KIND, Unsupported, all_of, counter_kind, exact_noun, number
 
 N = r"(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fifteen|twenty|\d+)"
@@ -76,10 +77,8 @@ def fail(what, text):
 
 def check_mana(s):
     for sym in re.findall(r"\{([^{}]+)\}", s):
-        if not re.fullmatch(r"\d+|X|[WUBRGC]|[WUBRG]/[WUBRG]", sym):
+        if not re.fullmatch(r"\d+|X|S|[WUBRGC]|(?:[WUBRG2C]/)?[WUBRG]/[WUBRGP]|2/[WUBRG]", sym):
             fail("mana symbol", "{" + sym + "}")
-    if s.count("X") and False:
-        fail("mana", s)
     return s
 
 
@@ -258,7 +257,7 @@ HOST = ("enchanted creature", "equipped creature", "enchanted permanent", "encha
         "enchanted enchantment", "enchanted planeswalker", "fortified land")
 
 # "that creature", "each of those lands", "the exiled cards"
-MENTIONED = re.compile(r"(?:each of |both of |all of |either of )?(?:them|(?:that|those) (?:creature|permanent|card|land|artifact|spell|token|enchantment|"
+MENTIONED = re.compile(r"(?:each of |both of |all of )?(?:them|(?:that|those) (?:creature|permanent|card|land|artifact|spell|token|enchantment|"
                        r"planeswalker|vehicle|aura|equipment|creature or planeswalker|creature or vehicle|source|spirit|goblin|zombie|elf|dragon)s?|"
                        r"the (?:creature|token|permanent|copie|copy|card|exiled card|returned card|milled card|chosen creature|chosen permanent)s?)")
 
@@ -309,6 +308,9 @@ def player(t, c):
             c.they = s if t.startswith("target") else None
             c.group = not t.startswith("target")
         return s
+    if t == "the chosen player":
+        words.chosen("player")
+        return "chosen_player"
     if t in ("that player", "they", "defending player", "that opponent", "the player") and c.they:
         return c.they
     m = re.fullmatch(r"(.+?)(?:'s|s'?|s) (controller|owner)", t)

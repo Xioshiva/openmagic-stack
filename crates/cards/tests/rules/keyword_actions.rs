@@ -49,7 +49,6 @@ fn connive() {
 /// Rules 613.1f, 701.60c: menace and "can't block" are abilities, and a later
 /// effect takes both away.
 #[test]
-#[ignore = "card: \"cannot block\" is no ability"]
 fn suspect() {
     let mut t = duel((&["Grizzly Bears"], &[]), (&[], &["Person of Interest", "Dress Down"]));
     let blockers = |t: &mut Table| {
