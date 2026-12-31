@@ -274,10 +274,15 @@ export class View {
         for (const [key, p] of this.looks.pictures) if (p.url === picture.url) this.looks.pictures.delete(key)
         this.looks.failed = true
         if (this.looks.pictures.size === before) return
-        clearTimeout(this.redraw)
-        this.redraw = setTimeout(() => this.root.contains(this.preview) && this.draw(this.table), 50)
+        this.drawSoon()
       },
     })
+  }
+
+  /** For changes that do not come from the game, such as new pictures. */
+  drawSoon() {
+    clearTimeout(this.redraw)
+    this.redraw = setTimeout(() => this.root.contains(this.preview) && !this.dragged && this.draw(this.table), 50)
   }
 
   // ---- Drawing ----
@@ -469,7 +474,7 @@ export class View {
       onmouseenter: () => this.showPreview(card.id),
       onfocus: () => this.showPreview(card.id),
     },
-    picture ? this.image(picture) : [
+    picture ? [h('span.under', {}, card.now.name), this.image(picture)] : [
       h('span.title', {}, h('span', {}, card.now.name), h('span.cost', {}, symbols(card.mana_cost))),
       h('span.type', {}, typeLine(card)),
       h('span.text', {}, symbols(card.text)),
@@ -606,7 +611,7 @@ export class View {
         'data-id': s.id, title: `${s.name} ${this.aims(s)}`,
         onmouseenter: () => this.showPreview(s.id), ...(options && { onclick: () => this.pick(options, el) }),
       },
-      picture ? this.image(picture) : h('span', {}, s.name),
+      picture ? [h('span.under', {}, s.name), this.image(picture)] : h('span', {}, s.name),
       all.length > 1 ? h('b', { title: 'Order in which these happen' }, all.length - i) : null,
       ability || s.draft ? h('small', {}, s.draft ? 'Choosing…' : 'Ability') : null)
       return el
@@ -617,7 +622,7 @@ export class View {
     const { table } = this
     const { view, names } = this.state
     const phase = phases.find(([, ...s]) => s.includes(view.step))[0].toLowerCase()
-    const turn = h('small', {}, `Turn ${view.turn}, ${view.active === view.viewer && !table.bots[0] ? 'your turn' : names[view.active]}, ${phase}`)
+    const turn = h('small', {}, view.turn === 0 ? 'Before the game' : `Turn ${view.turn}, ${view.active === view.viewer && !table.bots[0] ? 'your turn' : names[view.active]}, ${phase}`)
     const text = message => h('p', { role: 'status' }, turn, symbols(message))
     if (view.result) {
       const won = view.result.won
@@ -649,9 +654,16 @@ export class View {
     // Drawn anew here: a pile only shows its top card.
     const elsewhere = [...this.byObject].filter(([id]) => !this.drawn.has(id))
     if (elsewhere.length) {
-      found.push(box(this.question(), elsewhere.map(([id, options]) => {
+      // Copies of a card in the same place are the same choice, so one stands for all.
+      const same = new Map()
+      for (const [id, options] of elsewhere) {
         const card = this.find(id)
-        return card ? this.card(card) : options.map(o => h('button', { onclick: () => this.table.choose(o) }, this.label(o)))
+        const key = card ? `${card.card} ${card.zone} ${card.owner}` : id
+        same.set(key, { card, options, count: (same.get(key)?.count ?? 0) + 1 })
+      }
+      found.push(box(this.question(), [...same.values()].map(({ card, options, count }) => {
+        if (!card) return options.map(o => h('button', { onclick: () => this.table.choose(o) }, this.label(o)))
+        return h('div.same', {}, this.card(card), count > 1 ? `${count} of these` : null)
       })))
     }
     if (this.open) {
@@ -690,8 +702,8 @@ export class View {
     const leave = view.result || this.table.bots[0] || view.players[view.viewer].lost
     return h('div.tools', {},
       this.looks.failed ? h('p.problem', {}, 'The card pictures did not load here. Open this file in your normal browser, with internet.') : null,
-      h('details', { open: this.optionsOpen, ontoggle: e => { this.optionsOpen = e.target.open } },
-        h('summary', {}, 'Options'),
+      h('details', { open: this.optionsOpen },
+        h('summary', { onclick: () => { this.optionsOpen = !this.optionsOpen } }, 'Options'),
         h('label', {}, 'Ask me ', h('select', { onchange: e => { settings.stops = e.target.value; changed() } },
           option('useful', 'at useful moments', settings.stops),
           option('possible', 'whenever I can act', settings.stops),

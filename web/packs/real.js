@@ -92,13 +92,21 @@ const printings = {
   'Swords to Plowshares': 'ema', Unsummon: 'm20', 'Young Pyromancer': 'm14',
 }
 
+/** Definitions, one card per line. A page in one file brings them along, see bundle.sh. */
+async function load() {
+  if (globalThis.REAL_CARDS) return globalThis.REAL_CARDS
+  const files = await Promise.all(['tokens', 'cards'].map(async name => {
+    const reply = await fetch(new URL(`../../crates/cards/data/magic/${name}.jsonl`, import.meta.url))
+    if (!reply.ok) throw new Error(`The card definitions did not load (${reply.status}).`)
+    return reply.text()
+  }))
+  return files.join('\n')
+}
+
 export default {
   name: 'Real Magic cards, with pictures',
-  load: () => globalThis.REAL_CARDS ?? fetch(new URL('PACKPATH', import.meta.url)).then(r => {
-    if (!r.ok) throw new Error(`the card definitions did not load (${r.status})`)
-    return r.text()
-  }),
+  load,
   decks,
-  pictures: { printings, tokens: {} },
+  pictures: { printings },
   credit: 'Card names and pictures belong to Wizards of the Coast. Pictures come from Scryfall. This is an unofficial fan project, not approved by either.',
 }

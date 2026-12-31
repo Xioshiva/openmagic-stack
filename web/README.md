@@ -12,15 +12,21 @@ python3 -m http.server 8000    # in the root of the repository
 Then open http://localhost:8000/web/. Any web server works.
 
 `web/bundle.sh game.html` makes one HTML file with everything in it, which opens
-by double-click. It needs Node. Add a file with card definitions as a second
-argument to put the real cards in too.
+by double-click. It needs Node.
 
 ## Playing
 
-- Cards with a yellow border can be used now. Click one. If there is more than
-  one way to use it, a menu opens.
+The table is arranged like the one in [Cockatrice](https://cockatrice.github.io).
+The engine enforces the rules, so you never move cards or count life yourself.
+
+- Cards with a yellow border can be used now. Click one, or drag it from your hand
+  to the table. If there is more than one way to use it, a menu opens. A right click
+  always shows the menu.
+- The bar on the left shows the step of the turn. Click a later step to go on to it,
+  or the arrow to go on to the next turn.
+- Click a graveyard, exile pile or command zone to look through it.
 - Point at a card to read it. Space presses the main button.
-- The rules give you a chance to act at every step. **Ask me** sets how often the
+- The rules give you a chance to act at every step. Under Options, **Ask me** sets how often the
   page stops for that. "At useful moments" stops in your main phases, in combat, at
   the end of the opponent's turn, and when the opponent uses something you can
   answer. Choose "at every step" to test the timing rules.
@@ -33,7 +39,7 @@ argument to put the real cards in too.
 | File | What it does |
 |---|---|
 | `game.js` | Runs a game: messages, bots, when to ask the player. Knows nothing about the page |
-| `view.js`, `style.css` | Draw the game. Replace these for your own graphics |
+| `view.js`, `icons.js`, `style.css` | Draw the game. Replace these for your own graphics |
 | `main.js` | Start screen, and connects the parts |
 | `packs/` | The cards and decks to choose from. Each pack can be taken out, see [its README](packs/README.md) |
 | `pictures.js` | Looks up card pictures on Scryfall for packs that ask for them |

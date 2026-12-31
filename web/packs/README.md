@@ -6,17 +6,19 @@ out: delete its file and its line in `packs/index.js`.
 ```js
 export default {
   name: 'My cards',
-  load: () => '[{"name": "Heath", ...}]',  // JSON as in docs/CARD_FORMAT.md, or undefined for the starter set
+  load: () => '[{"name": "Heath", ...}]',  // what `useCards` takes, or undefined for the starter set
   decks: { 'Name of the deck': '24 Heath\n36 Badger' },
   pictures: {                              // leave it out to draw text cards
     printings: { Badger: 'abc' },          // which set to take the picture from
-    tokens: { Goblin: ['abc', '12'] },     // set and collector number, by `id` or name
   },
   credit: 'Who the cards belong to',
 }
 ```
 
-A pack that replaces the starter set needs its own basic lands and tokens.
+Definitions are a JSON list or a text with one card per line, see
+[docs/CARD_FORMAT.md](../../docs/CARD_FORMAT.md). A pack that replaces the starter set
+needs its own basic lands and tokens. The real cards that work are listed in
+[docs/MAGIC_CARDS.md](../../docs/MAGIC_CARDS.md).
 
 Do not put card art, logos or official card text into this repository. Pictures
 are looked up by name while playing, see `pictures.js`.

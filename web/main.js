@@ -2,7 +2,7 @@
 import init, * as engine from '../crates/wasm/pkg/rules_wasm.js'
 import { Table } from './game.js'
 import { packs } from './packs/index.js'
-import { findPictures } from './pictures.js'
+import { findPictures, findTokens } from './pictures.js'
 import { h, pictureKey, View } from './view.js'
 
 const root = document.getElementById('app')
@@ -78,9 +78,7 @@ function startScreen() {
       const count = Number(data.get('opponents'))
       const me = data.get('who') === 'bot' ? { name: 'Bot', bot } : { name: data.get('name').trim() || 'Player' }
       const others = Array.from({ length: count }, (_, i) => ({ name: count > 1 || me.bot ? `Bot ${i + 1}` : 'Bot', deck: theirs, bot }))
-      const cards = JSON.parse(engine.cards())
-      const looks = { cards, credit: pack.credit, ...await findLooks(pack, cards, [mine, theirs]) }
-      play({ format, seed, seats: [{ ...me, deck: mine }, ...others] }, looks)
+      play({ format, seed, seats: [{ ...me, deck: mine }, ...others] }, await findLooks(pack, [mine, theirs]))
     } catch (e) {
       form.querySelector('.problem').textContent = e.message
       start.disabled = false
@@ -89,25 +87,39 @@ function startScreen() {
   }
 }
 
-/** Pictures for the cards in these decks and for the tokens they can make. */
-async function findLooks(pack, cards, decks) {
-  if (!pack.pictures) return { pictures: new Map() }
-  const { printings = {}, tokens = {} } = pack.pictures
-  const names = new Set(decks.flatMap(d => [...d.main, ...d.sideboard ?? []].map(([name]) => name).concat(d.commanders ?? [])))
-  const definitions = JSON.stringify(cards.filter(c => names.has(c.name)))
-  const wanted = [
-    ...[...names].map(name => ({ key: pictureKey({ name }), name, set: printings[name] })),
-    ...cards.map(c => [c, tokens[c.id ?? c.name]])
-      .filter(([c, printing]) => c.token && printing && definitions.includes(JSON.stringify(c.id ?? c.name)))
-      .map(([c, [set, number]]) => ({ key: pictureKey(c), name: c.name, set, number })),
-  ]
+/**
+ * What the view needs to know about the cards: definitions, and pictures for
+ * these decks. `more` is done when the pictures of tokens are there too.
+ */
+async function findLooks(pack, decks) {
+  // Card numbers in the engine's messages are positions in this list.
+  const names = JSON.parse(engine.cardNames())
+  const known = new Map()
+  const read = name => {
+    if (!known.has(name)) known.set(name, JSON.parse(engine.card(name)))
+    return known.get(name)
+  }
+  const looks = { definition: number => read(names[number]), credit: pack.credit, pictures: new Map() }
+  if (!pack.pictures) return looks
+
+  const { printings = {} } = pack.pictures
+  const inDecks = new Set(decks.flatMap(d => [...d.main, ...d.sideboard ?? []].map(([name]) => name).concat(d.commanders ?? [])))
   try {
-    return { pictures: await findPictures(wanted) }
+    looks.pictures = await findPictures([...inDecks].map(name => ({ key: pictureKey({ name }), name, set: printings[name] })))
   } catch (e) {
     console.warn('No card pictures:', e)
-    return { pictures: new Map(), failed: true }
+    return { ...looks, failed: true }
   }
+  const tokens = new Set([...inDecks].flatMap(name => tokensOf(read(name))))
+  for (const name of tokens) for (const more of tokensOf(read(name))) tokens.add(more)
+  looks.more = findTokens([...tokens].map(name => ({ key: pictureKey(read(name)), card: read(name) })), looks.pictures)
+    .catch(e => console.warn('No token pictures:', e))
+  for (const { url } of looks.pictures.values()) new Image().src = url
+  return looks
 }
+
+/** The tokens that a card can make. */
+const tokensOf = card => [...JSON.stringify(card).matchAll(/"token":"([^"]+)"/g)].map(([, name]) => name)
 
 function play(setup, looks) {
   let table
@@ -133,6 +145,7 @@ function play(setup, looks) {
     throw e
   }
   table.run()
+  looks.more?.then(() => view.drawSoon())
 }
 
 try {
