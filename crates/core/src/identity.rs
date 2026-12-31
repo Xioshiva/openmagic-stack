@@ -16,7 +16,7 @@ impl CardDef {
         self.additional_costs.iter().for_each(|c| out.cost(c));
         self.optional_costs.iter().for_each(|o| out.costs(&o.cost));
         for w in &self.ways {
-            w.cost.iter().for_each(|c| out.costs(c));
+            w.cost.iter().chain(&w.plus).for_each(|c| out.costs(c));
             w.spell.iter().for_each(|b| out.body(b));
         }
         for f in &self.faces {

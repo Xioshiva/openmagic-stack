@@ -138,7 +138,7 @@ def granted(t, c, parse_ability):
 
 
 # They change the rest of a card, which something that is given an ability does not have.
-WHOLE_CARD = re.compile(r"exploit|backup|rebound|awaken|overload|cleave|casualty|conspire|replicate|modular|sunburst")
+WHOLE_CARD = re.compile(r"backup|rebound|awaken|overload|cleave|kicker|multikicker|flashback")
 
 
 def short_for_abilities(k):
@@ -147,8 +147,14 @@ def short_for_abilities(k):
 
 
 def keyword(k):
+    import keywords
     if k in KEYWORDS:
         return KEYWORDS[k]
+    named = keywords.named(k)
+    if named is not None:
+        if not keywords.only_abilities(named):
+            fail("keyword that is given", k)
+        return named
     m = re.fullmatch(r"protection from (white|blue|black|red|green)", k) or re.fullmatch(
         r"from (white|blue|black|red|green)", k)
     if m:

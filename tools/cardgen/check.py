@@ -36,6 +36,7 @@ def ints(d):
     return out
 
 
+NAMED = {k["name"]: k.get("is") for k in json.loads((pathlib.Path(__file__).parents[2] / "crates/core/src/keywords.json").read_text())}
 LIMITS = [("only once each turn", "once_per_turn"), ("only once.", "only_once"), ("only as a sorcery", "sorcery"),
           ("exhaust ability only once", "only_once"), ("only during your upkeep", "upkeep")]
 
@@ -53,7 +54,9 @@ def problems(card, d, tokens):
     text = json.dumps({k: v for k, v in d.items() if k not in ("name", "text", "id")})
     # Tokens carry part of the text.
     made = json.dumps([{k: v for k, v in tokens[x].items() if k != "text"} for x in re.findall(r'"token": "([^"]+)"', text) if x in tokens])
-    both = text + made
+    # What its keywords stand for.
+    kw = [NAMED[k] for k in [next(iter(k)) if isinstance(k, dict) else k for x in [d, *d.get("faces", [])] for k in x.get("keywords", [])] if k in NAMED]
+    both = text + made + json.dumps(kw)
     # Reminder text says when an ability can be used.
     for r in reminders:
         for words, mark in LIMITS:

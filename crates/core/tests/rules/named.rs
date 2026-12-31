@@ -562,6 +562,28 @@ fn riot() {
     assert!(t.now("Ogre").has(&Keyword::Haste) && t.pt("Ogre") == (2, 2));
 }
 
+/// Rule 614.12: a keyword that it only has on the battlefield counts as it enters.
+#[test]
+fn riot_from_something_else() {
+    let lord = card(
+        "Lord",
+        json!({"types": ["enchantment"], "abilities": [{"static": {
+            "affects": {"type": "creature"}, "gives": [{"add_keyword": "riot"}, {"add_keyword": {"bloodthirst": 2}}]
+        }}]}),
+    );
+    let ping = instant("Ping", &[json!({"player": "any"})], json!([{"damage": {"to": {"target": 0}, "amount": 1}}]));
+    let mut t = game(vec![lord, creature("Bear", 2, 2), ping])
+        .field(A, &["Lord"])
+        .hand(A, &["Bear", "Ping"])
+        .start();
+    t.cast_and_resolve(A, "Ping", &[Target::Player(B)]);
+    t.cast(A, "Bear", &[]);
+    t.resolve();
+    asks(&t, "may");
+    t.yes();
+    assert_eq!(t.pt("Bear"), (5, 5));
+}
+
 /// Rule 702.82: any number of other permanents, all at once, as it enters.
 #[test]
 fn devour() {

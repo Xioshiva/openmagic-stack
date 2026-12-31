@@ -870,7 +870,6 @@ fn ten_permanents_for_a_moment() {
 /// Rule 702.131d: with the tenth permanent the blessing is there before the game
 /// looks for abilities that trigger, so an ability that needs it sees it enter.
 #[test]
-#[ignore = "engine: the blessing comes after the triggers were collected"]
 fn the_blessing_comes_before_the_triggers() {
     let party = trigger(json!({"enters": {"type": "creature"}}), json!([gain(1)]));
     let city = city(json!([with_blessing(json!([{ "add_ability": party }]))]));
@@ -888,7 +887,6 @@ fn the_blessing_comes_before_the_triggers() {
 
 /// Rule 702.131b: "any time" also means in the middle of a spell.
 #[test]
-#[ignore = "engine: the blessing waits until the spell has resolved"]
 fn ten_permanents_in_the_middle_of_a_spell() {
     let imp = with(creature("Imp", 1, 1), json!({"token": true, "cost": null}));
     let rite = does(

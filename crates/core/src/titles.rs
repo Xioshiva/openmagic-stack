@@ -1,6 +1,6 @@
 //! What the rules keep track of for players and for the game: the monarch and
-//! the initiative (rules 724, 725), dungeons (309, 701.49), the Ring (701.54),
-//! speed (702.179), the city's blessing (702.131), and day and night (731).
+//! the initiative (rules 726, 727), dungeons (309, 701.49), the Ring (701.54),
+//! speed (702.179), the city's blessing (702.131), and day and night (732).
 //!
 //! Abilities that come with these are in `builtin.json`. The game puts them
 //! into the command zone, where they work like an emblem. Dungeons are cards
@@ -89,7 +89,7 @@ impl Game {
 
     pub(crate) fn gain_title(&mut self, p: PlayerId, title: Title) {
         let has = self.player(p).has_title(title);
-        // Taking the initiative again still leads into the dungeon (rule 725.2).
+        // Taking the initiative again still leads into the dungeon (rule 727.2).
         if self.player(p).lost || has && title != Title::Initiative {
             return;
         }
@@ -122,7 +122,7 @@ impl Game {
     }
 
     /// When the player leaves the game, the active player gets them, or the
-    /// next one in turn order (rules 724.4, 725.4).
+    /// next one in turn order (rules 726.4, 727.4).
     pub(crate) fn pass_titles_on(&mut self, left: PlayerId) {
         let titles = std::mem::take(&mut self.status(left).titles);
         *self.status(left) = Status::default();
@@ -281,7 +281,7 @@ impl Game {
         all.into_iter().for_each(|id| self.transform(id));
     }
 
-    /// Rule 731.2a: whether it changes depends on what was cast in the turn before.
+    /// Rule 732.2a: whether it changes depends on what was cast in the turn before.
     pub(crate) fn time_goes_by(&mut self) {
         match (self.time, self.cast_last_turn) {
             (Some(DayTime::Day), 0) if self.turn > 1 => self.set_time(DayTime::Night),
@@ -310,13 +310,32 @@ impl Game {
             if self.player(p).status.speed == 0 && has(self, Keyword::StartYourEngines) {
                 self.speed_up(p);
             }
-            if !self.player(p).has_title(Title::CitysBlessing)
-                && has(self, Keyword::Ascend)
-                && self.controlled_by(p).count() >= 10
+        }
+        self.bless();
+        self.keep_time();
+    }
+
+    /// Whoever controls ten permanents gets the city's blessing, any time.
+    /// Nothing triggers before that (rules 702.131b, 702.131d).
+    pub(crate) fn bless(&mut self) {
+        for i in 0..self.players.len() {
+            let p = PlayerId(i as u8);
+            let enough = |g: &Game| g.controlled_by(p).count() >= 10;
+            let ascends = |g: &Game| g.controlled_by(p).any(|id| g.cache[&id].has(&Keyword::Ascend));
+            if !self.player(p).lost
+                && !self.player(p).has_title(Title::CitysBlessing)
+                && enough(self)
+                && ascends(self)
             {
                 self.gain_title(p, Title::CitysBlessing);
             }
         }
+    }
+
+    /// Day or night begins with the first permanent that needs it, and what is
+    /// on the wrong side turns over. This too happens any time (rules 702.145c,
+    /// 702.145d, 702.145f, 702.145g).
+    pub(crate) fn keep_time(&mut self) {
         if self.time.is_none() {
             let bound = |k: Keyword| self.cache.values().any(|c| c.has(&k));
             if bound(Keyword::Daybound) {

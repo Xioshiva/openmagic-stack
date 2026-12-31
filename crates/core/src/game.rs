@@ -941,6 +941,8 @@ impl Game {
             Task::FinishSpell(id) => self.finish_spell(id),
             Task::Cast(c) => self.continue_cast(*c, answer),
             Task::Effects { ctx, mut queue } => {
+                self.bless();
+                self.keep_time();
                 if let Some(e) = queue.pop_front() {
                     if let Some((object, to)) = self.commander_about_to_move(&e, &ctx) {
                         queue.push_front(e);
@@ -1756,6 +1758,7 @@ impl Game {
         }
         self.dirty = true;
         self.refresh();
+        self.bless();
         for ev in moved {
             let Event::Moved { from, to, new, .. } = ev else {
                 continue;
@@ -1793,7 +1796,11 @@ impl Game {
         let o = &self.objects[&id];
         let bound = self.db.base_of(o).has(&Keyword::Daybound);
         if bound && self.time == Some(DayTime::Night) && o.zone == Zone::Battlefield {
-            self.turn_over(id); // Rule 702.145b.
+            // Rules 702.145b, 614.12: unless it has no abilities there.
+            let there = self.compute_characteristics().remove(&id);
+            if there.is_some_and(|c| c.has(&Keyword::Daybound)) {
+                self.turn_over(id);
+            }
         }
         let o = &self.objects[&id];
         let loyalty = self.db.card(o.face()).loyalty;
@@ -1846,7 +1853,7 @@ impl Game {
 
     /// Whether something gives others an ability about how they enter.
     fn gives_ways_to_enter(&self) -> bool {
-        let gives = |m: &Modification| matches!(m, Modification::AddAbility(a) if a.about_entering());
+        let gives = |m: &Modification| crate::layers::granted(m).iter().any(|a| a.about_entering());
         self.all_gives().any(gives)
     }
 

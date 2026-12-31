@@ -3,9 +3,8 @@ import re
 
 import costs
 import effects as fx
-from conditions import condition
-from phrases import MANA, N, Ctx, check_mana
-from words import KEYWORDS, SUBTYPES, Unsupported, all_of, any_of, exact_noun, number
+from phrases import MANA, Ctx, check_mana
+from words import KEYWORDS, NAMED, SUBTYPES, Unsupported, all_of, exact_noun, number
 
 EXPANDED = []
 # "{2}{R}" or "—Pay 2 life"
@@ -53,23 +52,6 @@ def trigger(when, effects, targets=None, cond=None):
 STILL_THERE = {"matches": [{"each": "this"}, "any"]}
 
 
-@expanded(r"annihilator (\d+)")
-def x_annihilator(self, m, d):
-    d["abilities"].append(trigger({"attacks": "this"}, [{"sacrifice": {"who": "that_player", "what": "any", "count": int(m[1])}}]))
-
-
-@expanded(r"battle cry")
-def x_battle_cry(self, m, d):
-    f = {"all": [{"type": "creature"}, "attacking", "other"]}
-    d["abilities"].append(trigger({"attacks": "this"}, [{"modify": {"what": {"each": f}, "gives": [{"add_pt": [1, 0]}]}}]))
-
-
-@expanded(r"bushido (\d+)")
-def x_bushido(self, m, d):
-    e = [{"modify": {"what": "this", "gives": [{"add_pt": [int(m[1])] * 2}]}}]
-    d["abilities"] += [trigger({"blocks": "this"}, e), trigger({"becomes_blocked": "this"}, e)]
-
-
 @expanded(r"fabricate (\d+)")
 def x_fabricate(self, m, d):
     n = int(m[1])
@@ -87,29 +69,6 @@ def x_afterlife(self, m, d):
     d["abilities"].append(trigger({"dies": "this"}, [{"create_token": {"token": tok, "count": int(m[1])}}]))
 
 
-@expanded(r"evolve")
-def x_evolve(self, m, d):
-    bigger = [{"not": {"at_least": [{k: "this"}, {k: "that"}]}} for k in ("power_of", "toughness_of")]
-    cond = {"not": {"all": [{"not": b} for b in bigger]}}
-    f = {"all": [{"type": "creature"}, {"controller": "you"}, "other"]}
-    d["abilities"].append(trigger({"enters": f}, [{"put_counters": {"on": "this", "kind": "+1/+1"}}], cond=cond))
-
-
-@expanded(r"modular (\d+)")
-def x_modular(self, m, d):
-    f = {"all": [{"type": "artifact"}, {"type": "creature"}]}
-    n = {"counters_on": {"on": "this", "kind": "+1/+1"}}
-    d["abilities"] += [{"enters_with": {"counters": [["+1/+1", int(m[1])]]}},
-                       trigger({"dies": "this"}, [{"may": {"do": [{"put_counters": {"on": {"target": 0}, "kind": "+1/+1", "count": n}}]}}],
-                               targets=[{"what": {"permanent": f}}])]
-
-
-@expanded(r"ingest")
-def x_ingest(self, m, d):
-    d["abilities"].append(trigger({"deals_damage": {"source": "this", "to": "player", "combat_only": True}},
-                                  [{"exile": {"top_cards": {"who": "that_player"}}}]))
-
-
 @expanded(r"(living weapon|for mirrodin!|job select)")
 def x_living(self, m, d):
     text = {"l": "0/0 black Phyrexian Germ creature token", "f": "2/2 red Rebel creature token",
@@ -118,21 +77,9 @@ def x_living(self, m, d):
     d["abilities"].append(trigger({"enters": "this"}, [{"create_token": {"token": tok}}, {"attach": {"what": "this", "to": "last"}}]))
 
 
-@expanded(r"outlast (" + MANA + ")")
-def x_outlast(self, m, d):
-    d["abilities"].append({"activated": {"cost": [{"mana": check_mana(m[1].upper())}, "tap"], "sorcery_speed": True,
-                                         "do": {"effects": [{"put_counters": {"on": "this", "kind": "+1/+1"}}]}}})
-
-
 @expanded(r"([a-z]+|basic land|artifact land)cycling" + COST)
 def x_landcycling(self, m, d):
     from_zone(d, "hand", parts_of(m, 2) + ["discard_this"], [{"search": {"what": exact_noun(m[1], "library"), "to": "hand"}}], cycling=True)
-
-
-@expanded(r"fear")
-def x_fear(self, m, d):
-    f = {"any_of": [{"type": "artifact"}, {"color": "B"}]}
-    d["abilities"].append({"static": {"affects": "this", "gives": [{"blocked_only_by": f}]}})
 
 
 @expanded(r"mobilize (\d+)")
@@ -143,35 +90,71 @@ def x_mobilize(self, m, d):
         {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"sacrifice_objects": "last"}]}}]))
 
 
-@expanded(r"(persist|undying)")
-def x_persist(self, m, d):
-    d["abilities"].append(comes_back("-1/-1" if m[1] == "persist" else "+1/+1"))
+# ---- Keywords that the engine has as data, see keywords.json ----
+
+def land(t):
+    """The lands that "forestwalk" and "nonbasic landwalk" are about."""
+    m = re.fullmatch(r"(?:(snow|legendary|artifact|nonbasic) )?(land|[a-z]+)walk", t)
+    if not m or not (m[2] == "land" and m[1] or m[2] in SUBTYPES):
+        return None
+    return exact_noun(" ".join(x for x in (m[1], m[2] if m[2] != "land" else "land") if x))
 
 
-def comes_back(kind):
-    return trigger({"dies": "this"}, [{"put_onto_battlefield": {"what": "this", "counters": [[kind, 1]]}}],
-                   cond={"not": {"at_least": [{"counters_on": {"on": "this", "kind": kind}}, 1]}})
+def with_filter(low, text):
+    """Those that name some cards."""
+    m = re.fullmatch(r"affinity for (.+)", low)
+    if m:
+        return {"affinity": exact_noun(m[1])}
+    m = re.fullmatch(r"devour (?:(.+) )?(\d+)", low)
+    if m:
+        return {"devour": {"number": int(m[2]), "filter": exact_noun(m[1] or "creature")}}
+    m = re.fullmatch(r"champion an? (.+)", low)
+    if m:
+        return {"champion": exact_noun(m[1])}
+    m = re.fullmatch(r"partner with (.+)", text, re.I)
+    if m:
+        return {"partner_with": {"named": m[1]}}
+    if low.endswith("walk"):
+        f = land(low)
+        return f and {"landwalk": f}
+    return None
 
 
-@expanded(r"(fading|vanishing) (\d+)")
-def x_fading(self, m, d):
-    kind = "fade" if m[1] == "fading" else "time"
-    left = {"at_least": [{"counters_on": {"on": "this", "kind": kind}}, 1]}
-    remove = {"remove_counters": {"from": "this", "kind": kind}}
-    d["abilities"].append({"enters_with": {"counters": [[kind, int(m[2])]]}})
-    if kind == "fade":
-        d["abilities"].append(trigger({"step_begins": {"step": "upkeep"}},
-                                      [{"if": {"is": left, "then": [remove], "else": [{"sacrifice_objects": "this"}]}}]))
-    else:
-        d["abilities"].append(trigger({"step_begins": {"step": "upkeep"}}, [
-            remove, {"if": {"is": {"not": left}, "then": [{"when_you_do": {"effects": [{"sacrifice_objects": "this"}]}}]}}], cond=left))
+def named(text):
+    """ "Echo {2}{R}" as the engine writes it, or None."""
+    low = text.lower()
+    for k, e in NAMED.items():
+        if not low.startswith(k):
+            continue
+        takes = e.get("takes", [])
+        if not takes and low == k:
+            return e["name"]
+        if "filter" in takes or not takes:
+            continue
+        number_ = r" (?P<n>\d+|x)" if "number" in takes else ""
+        m = re.fullmatch(re.escape(k) + number_ + (COST if "cost" in takes else ""), low)
+        if not m:
+            continue
+        have = {}
+        if number_:
+            have["number"] = "x" if m["n"] == "x" else int(m["n"])
+        if "cost" in takes:
+            have["cost"] = cost_of(m, 2 if number_ else 1)
+        return {e["name"]: have if len(have) == 2 else next(iter(have.values()))}
+    return with_filter(low, text)
 
 
-@expanded(r"decayed")
-def x_decayed(self, m, d):
-    d["abilities"] += [{"static": {"affects": "this", "gives": [{"rule": "cant_block"}]}},
-                       trigger({"attacks": "this"}, [{"later": {"when": {"step_begins": {"step": "end_combat", "whose": "any"}},
-                                                                "do": [{"sacrifice_objects": "this"}]}}])]
+def only_abilities(k):
+    """Whether something on the battlefield can be given this keyword."""
+    name = k if isinstance(k, str) else next(iter(k))
+    e = next((e for e in NAMED.values() if e["name"] == name), None)
+    if e is None:
+        return True
+    parts = e.get("is", {})
+    def works(a):
+        kind, v = next(iter(a.items()))
+        return kind != "change_cost" and (kind == "as_enters" or v.get("from", "battlefield") == "battlefield")
+    return set(parts) == {"abilities"} and all(works(a) for a in parts["abilities"])
 
 
 # ---- Keywords that the engine knows, with any cost ----
@@ -191,11 +174,6 @@ def x_with_cost(self, m, d):
 def x_equip_only(self, m, d):
     f = all_of([exact_noun(re.sub(r" creature$", "", m[1]) + " creature" if m[1] != "commander" else "commander"), {"controller": "you"}])
     attach(d, [{"mana": check_mana(m[2].upper())}], f)
-
-
-@expanded(r"fortify" + COST)
-def x_fortify(self, m, d):
-    attach(d, parts_of(m), {"all": [{"type": "land"}, {"controller": "you"}]})
 
 
 def attach(d, cost, f):
@@ -235,102 +213,14 @@ def x_multikicker(self, m, d):
     option(d, "kicker", cost_of(m), True)
 
 
-@expanded(r"(buyback|entwine)" + COST)
-def x_buyback(self, m, d):
-    option(d, m[1], cost_of(m, 2))
-
-
 @expanded(r"flashback" + COST)
 def x_flashback(self, m, d):
     d["flashback"] = cost_of(m)
 
 
-def printed_cost(d):
-    if "cost" not in d:
-        raise Unsupported("keyword: without a mana cost")
-    return {"mana": d["cost"]}
-
-
-@expanded(r"retrace")
-def x_retrace(self, m, d):
-    way(d, "retrace", [printed_cost(d), {"discard": {"what": {"type": "land"}}}], **{"from": "graveyard"})
-
-
-@expanded(r"disturb" + COST)
-def x_disturb(self, m, d):
-    way(d, "disturb", cost_of(m), **{"from": "graveyard", "side": 1})
-
-
-@expanded(r"jump-start")
-def x_jump_start(self, m, d):
-    way(d, "jump-start", [printed_cost(d), {"discard": {}}], **{"from": "graveyard", "exile_after": True})
-
-
-@expanded(r"escape\u2014(.+)")
-def x_escape(self, m, d):
-    way(d, "escape", costs.cost(m[1]), **{"from": "graveyard"})
-
-
 @expanded(r"~ escapes with (\w+) \+1/\+1 counters? on it")
 def x_escapes_with(self, m, d):
     ability(d, {"enters_with": {"counters": [["+1/+1", number(m[1])]], "if": {"cast_as": "escape"}}})
-
-
-@expanded(r"evoke" + COST)
-def x_evoke(self, m, d):
-    way(d, "evoke", cost_of(m))
-    ability(d, trigger({"enters": "this"}, [{"sacrifice_objects": "this"}], cond={"cast_as": "evoke"}))
-
-
-NEXT_END = {"step_begins": {"step": "end", "whose": "any"}}
-
-
-def hasty(d, name, cost, last):
-    """Haste, and the spell sees to it that something happens at the next end step."""
-    way(d, name, cost, then=[{"later": {"when": NEXT_END, "do": [last]}}])
-    ability(d, {"static": {"affects": "this", "gives": [{"add_keyword": "haste"}], "if": {"cast_as": name}}})
-
-
-@expanded(r"dash" + COST)
-def x_dash(self, m, d):
-    hasty(d, "dash", cost_of(m), {"return_to_hand": "this"})
-
-
-@expanded(r"blitz" + COST)
-def x_blitz(self, m, d):
-    hasty(d, "blitz", cost_of(m), {"sacrifice_objects": "this"})
-    ability(d, trigger({"dies": "this"}, [{"draw": {}}], cond={"cast_as": "blitz"}))
-
-
-def once(t):
-    return {"at_least": [{"happened": t}, 1]}
-
-
-@expanded(r"spectacle" + COST)
-def x_spectacle(self, m, d):
-    way(d, "spectacle", cost_of(m), **{"if": once({"loses_life": "opponent"})})
-
-
-@expanded(r"surge" + COST)
-def x_surge(self, m, d):
-    way(d, "surge", cost_of(m), **{"if": once({"casts_spell": {}})})
-
-
-@expanded(r"prowl" + COST)
-def x_prowl(self, m, d):
-    kinds = any_of([{"subtype": s} for s in d.get("subtypes", [])] or [{"subtype": "Rogue"}])
-    hit = {"source": {"all": [kinds, {"controller": "you"}]}, "to": "player", "combat_only": True}
-    way(d, "prowl", cost_of(m), **{"if": once({"deals_damage": hit})})
-
-
-@expanded(r"impending (\d+)" + COST)
-def x_impending(self, m, d):
-    by = {"cast_as": "impending"}
-    way(d, "impending", cost_of(m, 2))
-    left = {"at_least": [{"counters_on": {"on": "this", "kind": "time"}}, 1]}
-    ability(d, {"enters_with": {"counters": [["time", int(m[1])]], "if": by}},
-            {"static": {"affects": "this", "gives": [{"remove_type": "creature"}], "if": {"all": [by, left]}}},
-            trigger({"step_begins": {"step": "end"}}, [{"remove_counters": {"from": "this", "kind": "time"}}], cond=by))
 
 
 @expanded(r"overload" + COST)
@@ -360,98 +250,12 @@ def x_crew(self, m, d):
     d["keywords"].append({m[1]: int(m[2])})
 
 
-NOT_LEGENDARY = {"remove_supertype": "legendary"}
-
-
-@expanded(r"(embalm|eternalize)" + COST)
-def x_embalm(self, m, d):
-    change = ["no_mana_cost", {"set_colors": ["W" if m[1] == "embalm" else "B"]}, {"add_subtype": "Zombie"}]
-    if m[1] == "eternalize":
-        change.append({"set_pt": [4, 4]})
-    from_zone(d, "graveyard", parts_of(m, 2) + ["exile_this"], [{"create_copy": {"of": "this", "except": change}}], sorcery_speed=True)
-
-
-@expanded(r"unearth" + COST)
-def x_unearth(self, m, d):
-    there = {"what": "last", "gives": [{"add_keyword": "haste"}, {"rule": "exiled_instead_of_leaving"}], "until": "forever"}
-    from_zone(d, "graveyard", parts_of(m), [{"put_onto_battlefield": {"what": "this"}}, {"modify": there},
-                                            {"later": {"when": NEXT_END, "do": [{"exile": "last"}]}}], sorcery_speed=True)
-
-
-# ---- Copies of the spell itself ----
-
-def copies(d, name, count=None):
-    e = {"what": "this"}
-    if count is not None:
-        e["count"] = count
-    t = trigger({"casts_spell": {"what": "this"}}, [{"copy_spell": e}], cond={"paid": name})
-    t["triggered"] = {"when": t["triggered"]["when"], "from": "stack", "if": {"paid": name}, "do": t["triggered"]["do"]}
-    ability(d, t)
-
-
-@expanded(r"replicate" + COST)
-def x_replicate(self, m, d):
-    option(d, "replicate", cost_of(m), True)
-    copies(d, "replicate", {"times_paid": "replicate"})
-
-
-@expanded(r"casualty (\d+)")
-def x_casualty(self, m, d):
-    f = {"all": [{"type": "creature"}, {"power_at_least": int(m[1])}]}
-    option(d, "casualty", [{"sacrifice": {"what": f}}])
-    copies(d, "casualty")
-
-
-@expanded(r"conspire")
-def x_conspire(self, m, d):
-    colors = [c for c in "WUBRG" if c in d.get("cost", "")]
-    if not colors:
-        raise Unsupported("keyword: conspire")
-    f = all_of([{"type": "creature"}, any_of([{"color": c} for c in colors])])
-    option(d, "conspire", [{"tap_others": {"what": f, "count": 2}}])
-    copies(d, "conspire")
-
-
-@expanded(r"bargain")
-def x_bargain(self, m, d):
-    f = {"any_of": [{"type": "artifact"}, {"type": "enchantment"}, "token"]}
-    option(d, "bargain", [{"sacrifice": {"what": f}}])
-
-
-@expanded(r"squad" + COST)
-def x_squad(self, m, d):
-    option(d, "squad", cost_of(m), True)
-    ability(d, trigger({"enters": "this"}, [{"create_copy": {"of": "this", "count": {"times_paid": "squad"}}}], cond={"paid": "squad"}))
-
-
 @expanded(r"rebound")
 def x_rebound(self, m, d):
     self.rebound = True
 
 
-# ---- Cheaper spells ----
-
-def less(d, n, cond=None):
-    e = {"spells": "this", "by": -n if isinstance(n, int) else {"times": [-1, n]}}
-    if cond is not None:
-        e["if"] = cond
-    ability(d, {"change_cost": e})
-
-
-@expanded(r"affinity for (.+)")
-def x_affinity(self, m, d):
-    less(d, {"count": all_of([exact_noun(m[1]), {"controller": "you"}])})
-
-
-@expanded(r"undaunted")
-def x_undaunted(self, m, d):
-    less(d, {"count_sel": "each_opponent"})
-
-
 # ---- Triggers ----
-
-COUNTER = {"put_counters": {"on": "this", "kind": "+1/+1"}}
-MINE = {"all": [{"type": "creature"}, {"controller": "you"}]}
 
 
 def counters(on, n=1):
@@ -461,110 +265,11 @@ def counters(on, n=1):
     return {"put_counters": e}
 
 
-@expanded(r"changeling")
-def x_changeling(self, m, d):
-    ability(d, {"static": {"affects": "this", "gives": ["every_creature_type"]}})
-
-
-@expanded(r"exalted")
-def x_exalted(self, m, d):
-    ability(d, trigger({"attacks_alone": MINE}, [{"modify": {"what": "that", "gives": [{"add_pt": [1, 1]}]}}]))
-
-
-@expanded(r"bloodthirst (\d+)")
-def x_bloodthirst(self, m, d):
-    hit = once({"deals_damage": {"source": "any", "to": "opponent"}})
-    ability(d, {"enters_with": {"counters": [["+1/+1", int(m[1])]], "if": hit}})
-
-
-@expanded(r"sunburst")
-def x_sunburst(self, m, d):
-    ability(d, {"enters_with": {"counters": [["+1/+1" if "creature" in d["types"] else "charge", "colors_spent"]]}})
-
-
-@expanded(r"mentor")
-def x_mentor(self, m, d):
-    f = {"all": [{"type": "creature"}, "attacking", {"power_at_most": {"plus": [{"power_of": "this"}, -1]}}]}
-    ability(d, trigger({"attacks": "this"}, [counters({"target": 0})], targets=[{"what": {"permanent": f}}]))
-
-
-@expanded(r"training")
-def x_training(self, m, d):
-    f = {"all": [{"type": "creature"}, "other", {"power_at_least": {"plus": [{"power_of": "this"}, 1]}}]}
-    ability(d, trigger({"attack_with": {"what": f, "this": True}}, [counters("this")]))
-
-
-@expanded(r"frenzy (\d+)")
-def x_frenzy(self, m, d):
-    ability(d, trigger({"unblocked": "this"}, [{"modify": {"what": "this", "gives": [{"add_pt": [int(m[1]), 0]}]}}]))
-
-
-@expanded(r"poisonous (\d+)")
-def x_poisonous(self, m, d):
-    ability(d, trigger({"deals_damage": {"source": "this", "to": "player", "combat_only": True}},
-                       [{"poison": {"who": "that_player", "count": int(m[1])}}]))
-
-
-@expanded(r"afflict (\d+)")
-def x_afflict(self, m, d):
-    ability(d, trigger({"becomes_blocked": "this"}, [{"lose_life": {"who": "that_player", "amount": int(m[1])}}]))
-
-
-@expanded(r"soulshift (\d+)")
-def x_soulshift(self, m, d):
-    f = {"all": [{"subtype": "Spirit"}, {"mana_value_at_most": int(m[1])}, {"owner": "you"}]}
-    ability(d, trigger({"dies": "this"}, [{"may": {"do": [{"return_to_hand": {"target": 0}}]}}],
-                       targets=[{"what": {"card_in": {"zone": "graveyard", "filter": f}}}]))
-
-
-@expanded(r"graft (\d+)")
-def x_graft(self, m, d):
-    have = {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 1]}
-    still = {"matches": [{"each": "this"}, {"has_counter": "+1/+1"}]}
-    move = [{"remove_counters": {"from": "this", "kind": "+1/+1"}}, counters("that")]
-    ability(d, {"enters_with": {"counters": [["+1/+1", int(m[1])]]}},
-            trigger({"enters": {"all": [{"type": "creature"}, "other"]}}, [{"if": {"is": still, "then": [{"may": {"do": move}}]}}], cond=have))
-
-
-@expanded(r"extort")
-def x_extort(self, m, d):
-    drain = [{"lose_life": {"who": "each_opponent", "amount": 1}}, {"gain_life": {"amount": {"count_sel": "each_opponent"}}}]
-    ability(d, trigger({"casts_spell": {}}, [{"pay": {"cost": "{W/B}", "then": drain}}]))
-
-
-@expanded(r"exploit")
-def x_exploit(self, m, d):
-    t = trigger({"enters": "this"}, [{"may": {"do": [{"sacrifice": {"what": {"type": "creature"}}}]}}])
-    self.exploit = t["triggered"]["do"]["effects"][0]["may"]["do"]
-    ability(d, t)
-
-
-@expanded(r"ravenous")
-def x_ravenous(self, m, d):
-    ability(d, {"enters_with": {"counters": [["+1/+1", "x"]]}},
-            trigger({"enters": "this"}, [{"draw": {}}], cond={"at_least": ["x", 5]}))
-
-
 @expanded(r"backup (\d+)")
 def x_backup(self, m, d):
     effects = [counters({"target": 0}, int(m[1]))]
     ability(d, trigger({"enters": "this"}, effects, targets=[{"what": {"permanent": {"type": "creature"}}}]))
     self.backup = (effects, len(d["abilities"]), len(d["keywords"]))
-
-
-@expanded(r"cumulative upkeep" + COST)
-def x_cumulative(self, m, d):
-    age = {"counters_on": {"on": "this", "kind": "age"}}
-    ability(d, trigger({"step_begins": {"step": "upkeep"}}, [
-        {"put_counters": {"on": "this", "kind": "age"}},
-        {"pay": {"cost": cost_of(m), "times": age, "else": [{"sacrifice_objects": "this"}]}}]))
-
-
-@expanded(r"recover" + COST)
-def x_recover(self, m, d):
-    f = {"all": [{"type": "creature"}, {"owner": "you"}]}
-    t = trigger({"dies": f}, [{"pay": {"cost": cost_of(m), "then": [{"return_to_hand": "this"}], "else": [{"exile": "this"}]}}])
-    ability(d, {"triggered": {"when": {"dies": f}, "from": "graveyard", "do": t["triggered"]["do"]}})
 
 
 # ---- Abilities that work in the hand or graveyard ----
@@ -576,27 +281,6 @@ def from_zone(d, zone, cost, effects, targets=None, **more):
     ability(d, {"activated": {"cost": cost, **more, "from": zone, "do": do}})
 
 
-ONE_CREATURE = [{"what": {"permanent": {"type": "creature"}}}]
-
-
-@expanded(r"scavenge" + COST)
-def x_scavenge(self, m, d):
-    from_zone(d, "graveyard", parts_of(m) + ["exile_this"], [counters({"target": 0}, {"power_of": "this"})], ONE_CREATURE, sorcery_speed=True)
-
-
-@expanded(r"reinforce (\d+|x)" + COST)
-def x_reinforce(self, m, d):
-    n = "x" if m[1] == "x" else int(m[1])
-    from_zone(d, "hand", parts_of(m, 2) + ["discard_this"], [counters({"target": 0}, n)], ONE_CREATURE)
-
-
-@expanded(r"transmute" + COST)
-def x_transmute(self, m, d):
-    same = {"mana_value_of": "this"}
-    f = {"all": [{"mana_value_at_most": same}, {"mana_value_at_least": same}]}
-    from_zone(d, "hand", parts_of(m) + ["discard_this"], [{"search": {"what": f, "to": "hand"}}], sorcery_speed=True)
-
-
 @expanded(r"craft with (.+?) (" + MANA + ")")
 def x_craft(self, m, d):
     f = exact_noun(re.sub(r"^an? ", "", m[1]))
@@ -605,11 +289,6 @@ def x_craft(self, m, d):
     other = {"one_of": [[{"exile": {"what": f, "from": "battlefield"}}], [{"exile": {"what": f}}]]}
     ability(d, {"activated": {"cost": [{"mana": check_mana(m[2].upper())}, "exile_this", other], "sorcery_speed": True,
                               "do": {"effects": [{"put_onto_battlefield": {"what": "this", "transformed": True}}]}}})
-
-
-@expanded(r"more than meets the eye" + COST)
-def x_more(self, m, d):
-    way(d, "more than meets the eye", cost_of(m), side=1)
 
 
 @expanded(r"learn")

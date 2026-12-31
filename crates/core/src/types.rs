@@ -165,7 +165,7 @@ pub enum Supertype {
     World,
 }
 
-/// Whether it is day or night (rule 731).
+/// Whether it is day or night (rule 732).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DayTime {

@@ -198,9 +198,19 @@ def e_transforms(m):
     return ([event({"enters": "this"}, {"it": "this"})] if m[1] else []) + out
 
 
-@rule(r"~ exploits a creature")
-def e_exploits(m):
-    return event({"exploits": "this"}, {"it": "this"})
+DOES = {"exploits a creature": "exploits", "mentors a creature": "mentors", "trains": "trains", "evolves": "evolves"}
+
+
+@rule(r"(~|an? .+?) (" + "|".join(DOES) + ")")
+def e_does(m):
+    what = "this" if m[1] == "~" else exact_noun(re.sub(r"^an? ", "", m[1]))
+    return event({"does": {"what": what, "word": DOES[m[2]]}}, {"it": "this" if m[1] == "~" else "that"})
+
+
+@rule(r"(~|an? .+?) becomes (monstrous|renowned|saddled)")
+def e_becomes_word(m):
+    what = "this" if m[1] == "~" else exact_noun(re.sub(r"^an? ", "", m[1]))
+    return event({"becomes": {"what": what, "word": m[2]}}, {"it": "this" if m[1] == "~" else "that"})
 
 
 @rule(r"(~|~ enter|~ attack|~ die|~ enters or is put into a graveyard from the battlefield)")

@@ -775,8 +775,8 @@ fn grants_static(m: &Modification) -> bool {
     granted(m).iter().any(|a| matches!(**a, Ability::Static(_)))
 }
 
-/// The abilities that this gives, as far as they can be static ones.
-fn granted(m: &Modification) -> &[Arc<Ability>] {
+/// The abilities that this gives, also through a keyword from the table.
+pub(crate) fn granted(m: &Modification) -> &[Arc<Ability>] {
     match m {
         Modification::AddAbility(a) => std::slice::from_ref(a),
         Modification::AddKeyword(Keyword::Named(k)) => k.abilities(),

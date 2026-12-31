@@ -25,7 +25,17 @@ def keyword(k):
     if isinstance(k, str):
         return say(k)
     name, v = only(k)
-    return f"protection from {noun(v)}" if name == "protection" else f"{name} {v if isinstance(v, int) else cost(v)}"
+    if name == "protection":
+        return f"protection from {noun(v)}"
+    if name in ("affinity", "champion", "partner_with"):
+        return f"{say(name)}{' for' * (name == 'affinity')} {noun(v)}"
+    if name == "landwalk":
+        return v["subtype"] + "walk" if set(v) == {"subtype"} else f"{noun(v)}walk"
+    if name == "devour":
+        return f"devour {v['number']} of {noun(v['filter'])}"
+    if isinstance(v, dict) and set(v) == {"number", "cost"}:
+        return f"{say(name)} {v['number']} for {cost(v['cost'])}"
+    return f"{say(name)} {v if isinstance(v, int) else cost(v)}"
 
 
 ZONE = {"graveyard": "the graveyard", "exile": "exile", "hand": "the hand", "library": "the library", "battlefield": "the battlefield",

@@ -72,8 +72,14 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Convoke | Keyword::Improvise | Keyword::Delve => 0.0,
             Keyword::Daybound | Keyword::Nightbound | Keyword::Ascend => 0.0,
             Keyword::StartYourEngines => 0.5,
-            // What it stands for is counted with the abilities.
-            Keyword::Named(_) => 0.0,
+            Keyword::Named(k) => match &*k.name {
+                "fear" | "intimidate" | "shadow" | "horsemanship" => 0.2 + 0.4 * p,
+                "skulk" | "landwalk" => 0.2 * p,
+                "decayed" => -1.0,
+                "echo" | "vanishing" | "fading" => -0.6,
+                "cumulative_upkeep" => -1.2,
+                _ => 0.6 * k.abilities().len().min(2) as f32,
+            },
         };
     }
     v
@@ -1311,13 +1317,12 @@ fn colors(d: &CardDef) -> Vec<Color> {
     }
 }
 
+/// How many of its abilities only come from keywords.
 fn keyword_abilities(k: &[Keyword]) -> usize {
-    k.iter()
-        .filter(|k| {
-            matches!(
-                k,
-                Keyword::Prowess | Keyword::Ward(_) | Keyword::Equip(_) | Keyword::Cycling(_)
-            )
-        })
-        .count()
+    let of = |k: &Keyword| match k {
+        Keyword::Prowess | Keyword::Ward(_) | Keyword::Equip(_) | Keyword::Cycling(_) => 1,
+        Keyword::Named(k) => k.abilities().len(),
+        _ => 0,
+    };
+    k.iter().map(of).sum()
 }

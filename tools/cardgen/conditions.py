@@ -1,9 +1,9 @@
 """What stands after "if", "as long as" and "only if"."""
 import re
 
-from phrases import KIND, N, KW, EVERY_COLOR, count, fail, group, happened, known, total, value
-from words import (COLORS, KEYWORDS, PERMANENT_TYPES, Unsupported, all_of, any_of, counter_kind, exact_noun, noun_phrase, number, type_filter,
-                   word_filter)
+from phrases import KIND, N, EVERY_COLOR, count, fail, group, happened, known, total, value
+from words import (COLORS, KW_OR_NAME, PERMANENT_TYPES, Unsupported, all_of, any_of, counter_kind, exact_noun, noun_phrase, number, type_filter,
+                   with_keyword, word_filter)
 
 RULES = []
 
@@ -425,9 +425,9 @@ def c_there_counters(m, c):
     return compare({"counters_on": {"on": known(m[3], c), "kind": counter_kind(m[2], m[0])}}, *quantity(m[1]))
 
 
-@rule(THING + r" (?:has|had) (" + KW + ")")
+@rule(THING + r" (?:has|had) (" + KW_OR_NAME + ")")
 def c_keyword(m, c):
-    return {"matches": [about(m, c), {"keyword": KEYWORDS[m[2]]}]}
+    return {"matches": [about(m, c), with_keyword(m[2])]}
 
 
 @rule(THING + r"(?:'s (?P<a>power|toughness|mana value) (?:is|was)| (?:has|had) (?P<b>power|toughness|mana value)) (" + N + r") or (greater|less|more)")

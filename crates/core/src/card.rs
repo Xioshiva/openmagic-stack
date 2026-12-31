@@ -404,7 +404,7 @@ pub enum Keyword {
     Named(Box<NamedKeyword>),
 }
 
-/// Something that a player is or has (rules 702.131, 724, 725).
+/// Something that a player is or has (rules 702.131, 726, 727).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Title {
@@ -2307,7 +2307,7 @@ pub enum Effect {
     TheRingTempts(Sel),
     /// Their speed increases by 1 (rule 702.179).
     SpeedUp(Sel),
-    /// It becomes day or night (rule 731).
+    /// It becomes day or night (rule 732).
     SetTime(DayTime),
     /// An emblem with these abilities, which work from the command zone (rule 114).
     Emblem {

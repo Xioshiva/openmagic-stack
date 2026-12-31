@@ -170,14 +170,15 @@ class Converter:
                 k = self.simple_keyword(x)
                 d["keywords"] += k if isinstance(k, list) else [k]
             return True
-        if low == "devoid":
-            d["colors"] = []
-            return True
         m = re.fullmatch(r"enchant (.+)", low)
         if m:
             if re.search(r"player|opponent$|graveyard|without|card", m[1]):
                 raise Unsupported("enchant: " + t)
             d["enchant"] = exact_noun(m[1])
+            return True
+        k = keywords.named(t)
+        if k is not None:
+            d["keywords"].append(k)
             return True
         for rx, f in keywords.EXPANDED:
             m = rx.fullmatch(low)
@@ -187,6 +188,9 @@ class Converter:
         return False
 
     def simple_keyword(self, x):
+        name = keywords.named(x.strip()) if "," not in x else None
+        if name is not None:
+            return name
         x = x.strip().lower()
         if x in KEYWORDS:
             return KEYWORDS[x]
@@ -457,7 +461,7 @@ class Converter:
         self.x_cost = "{X}" in cost
         self.layout, self.side = layout, side
         # What keywords leave for later, when the rest is known.
-        self.other_texts, self.awaken, self.rebound, self.exploit, self.backup = [], None, False, None, None
+        self.other_texts, self.awaken, self.rebound, self.backup = [], None, False, None
         left, _, right = card["type_line"].partition(" \u2014 ")
         types, supers = [], []
         for w in left.lower().split():
@@ -576,12 +580,7 @@ class Converter:
             if "modes" in d["spell"]:
                 raise Unsupported("keyword: with modes")
             return d["spell"]
-        for a in [a for a in d["abilities"] if "exploits" in a.get("triggered", {}).get("when", {})]:
-            if self.exploit is None or set(a["triggered"]) != {"when", "do"}:
-                raise Unsupported("trigger: exploits")
-            d["abilities"].remove(a)
-            self.exploit.append({"if": {"is": keywords.STILL_THERE, "then": [{"when_you_do": a["triggered"]["do"]}]}})
-        if any(o["name"] == "entwine" for o in d.get("optional_costs", [])):
+        if any("entwine" in k for k in d["keywords"] if isinstance(k, dict)):
             b = d["spell"]
             if "modes" not in b or b.get("choose", 1) != 1:
                 raise Unsupported("keyword: entwine")

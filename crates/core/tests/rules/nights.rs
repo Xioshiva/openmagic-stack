@@ -140,7 +140,6 @@ fn entering_with_the_night_side_up() {
 /// with the day side up, for it has no daybound there. As soon as it has it
 /// again, it turns over.
 #[test]
-#[ignore = "engine: it enters turned over although it has no daybound there"]
 fn entering_at_night_without_abilities() {
     let hush = card(
         "Hush",
@@ -296,7 +295,6 @@ fn a_werewolf_that_never_got_there() {
 
 /// Rule 702.145d: "any time" also means in the middle of a spell.
 #[test]
-#[ignore = "engine: the day waits until the spell has resolved"]
 fn the_day_begins_in_the_middle_of_a_spell() {
     let call = instant(
         "Call",

@@ -44,8 +44,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Rules for players: hexproof, shroud and protection (702.11, 702.16, 702.18), hand size (402.2), more lands (305.2), what
   they can't cast, activate, draw, search or be attacked by (101.2), life that can't change (119.7, 119.8)
 - Emblems (114), and abilities that work in other zones than the battlefield (113.6)
-- The monarch (724), the initiative (725), venturing into dungeons (309, 701.49), the Ring (701.54), rad counters (728),
-  the city's blessing (702.131), day and night (702.145, 731) and speed (702.179)
+- The monarch (726), the initiative (727), venturing into dungeons (309, 701.49), the Ring (701.54), rad counters (729),
+  the city's blessing (702.131), day and night (702.145, 732) and speed (702.179)
 - Extra phases (500.8), skipped steps, phases and turns (614.10), setting and exchanging life totals (119.5, 701.12)
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)

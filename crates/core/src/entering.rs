@@ -10,6 +10,7 @@ use crate::decision::*;
 use crate::effects::{EffectCtx, Pick, PickThen};
 use crate::event::Event;
 use crate::game::*;
+use crate::layers::granted;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -174,7 +175,7 @@ impl Game {
     fn once_there(&mut self, a: &Arrival) -> Arc<Characteristics> {
         let asks = |a: &Ability| matches!(a, Ability::AsEnters(_) | Ability::EntersAsCopy(_));
         let base = self.entering_base(a);
-        let given = |m: &Modification| matches!(m, Modification::AddAbility(a) if asks(a));
+        let given = |m: &Modification| granted(m).iter().any(|a| asks(a));
         if !base.abilities.iter().any(|a| asks(a)) && !self.all_gives().any(given) {
             return base;
         }
@@ -398,6 +399,7 @@ impl Game {
         }
         self.dirty = true;
         self.refresh();
+        self.bless();
         let now = self.cache.clone();
         self.begin_batch();
         for id in &made {

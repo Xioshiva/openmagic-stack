@@ -1,4 +1,6 @@
 """Vocabulary and noun phrases: "another creature you control" -> a filter."""
+import json
+import pathlib
 import re
 
 
@@ -13,6 +15,16 @@ NUM.update({"a": 1, "an": 1})
 COLORS = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
 TYPES = {"artifact", "battle", "creature", "enchantment", "instant", "kindred", "land", "planeswalker", "sorcery"}
 SUPER = {"basic", "legendary", "snow", "world"}
+
+
+def read_named():
+    """The keywords that the engine has as data: what they take, by the words on a card."""
+    path = pathlib.Path(__file__).parents[2] / "crates/core/src/keywords.json"
+    hyphen = {"jump_start": "jump-start", "web_slinging": "web-slinging"}
+    return {hyphen.get(k["name"], k["name"].replace("_", " ")): k for k in json.loads(path.read_text())}
+
+
+NAMED = read_named()
 KEYWORDS = {k: k.replace(" ", "_") for k in (
     "deathtouch,defender,double strike,first strike,flash,flying,haste,hexproof,indestructible,lifelink,menace,"
     "prowess,reach,shroud,trample,vigilance,wither,infect,convoke,improvise,delve").split(",")}
@@ -82,6 +94,15 @@ PERMANENT_TYPES = any_of([{"type": t} for t in ("artifact", "battle", "creature"
 MULTI = {"any_of": [{"all": [{"color": a}, {"color": b}]} for i, a in enumerate("WUBRG") for b in "WUBRG"[i + 1:]]}
 
 KW = "|".join(sorted(KEYWORDS, key=len, reverse=True))
+# Also those that other cards look for only by name: "creatures with shadow".
+BY_NAME = {k: v["name"] for k, v in NAMED.items() if k != "landwalk"} | {k: k for k in ("cycling", "flashback", "morph", "equip", "ward")}
+KW_OR_NAME = "|".join(sorted([*KEYWORDS, *BY_NAME], key=len, reverse=True))
+
+
+def with_keyword(k):
+    return {"keyword": KEYWORDS[k]} if k in KEYWORDS else {"has_keyword": BY_NAME[k]}
+
+
 STAT = {"power": "power", "toughness": "toughness", "mana value": "mana_value"}
 EQUIPPED = {"has_attached": {"subtype": "Equipment"}}
 ENCHANTED = {"has_attached": {"subtype": "Aura"}}
@@ -213,9 +234,9 @@ SUFFIXES = [
     (r"with no counters on (?:it|them)", lambda m, c: {"not": "has_counters"}),
     (r"with(?:out| no) an? " + KIND + r" counter on (?:it|them)", lambda m, c: {"not": {"has_counter": counter_kind(m[1], m[0])}}),
     (r"with no " + KIND + r" counters? on (?:it|them)", lambda m, c: {"not": {"has_counter": counter_kind(m[1], m[0])}}),
-    (r"with (%s) (?:or|and/or) (%s)" % (KW, KW), lambda m, c: any_of([{"keyword": KEYWORDS[w]} for w in m.groups()])),
-    (r"with (%s)" % KW, lambda m, c: {"keyword": KEYWORDS[m[1]]}),
-    (r"without (%s)" % KW, lambda m, c: {"not": {"keyword": KEYWORDS[m[1]]}}),
+    (r"with (%s) (?:or|and/or) (%s)" % (KW_OR_NAME, KW_OR_NAME), lambda m, c: any_of([with_keyword(w) for w in m.groups()])),
+    (r"with (%s)" % KW_OR_NAME, lambda m, c: with_keyword(m[1])),
+    (r"without (%s)" % KW_OR_NAME, lambda m, c: {"not": with_keyword(m[1])}),
     (r"(?:that's|that are) (white|blue|black|red|green)(?: or (white|blue|black|red|green))?",
      lambda m, c: any_of([{"color": COLORS[w]} for w in m.groups() if w])),
     (r"(?:that's|that are) colorless", lambda m, c: "colorless"),
