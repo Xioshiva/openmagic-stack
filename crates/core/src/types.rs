@@ -208,6 +208,9 @@ pub mod counters {
     pub const MINUS_ONE: &str = "-1/-1";
     pub const LOYALTY: &str = "loyalty";
     pub const LORE: &str = "lore";
+    /// On players. Energy, experience and others need no name here.
+    pub const POISON: &str = "poison";
+    pub const RAD: &str = "rad";
 }
 
 impl fmt::Display for PlayerId {

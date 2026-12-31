@@ -41,6 +41,7 @@ impl Game {
             DecisionKind::Divide {
                 target: t, remaining, ..
             } => format!("{remaining} left to divide. How much for {}?", target(t)),
+            DecisionKind::Proliferate => "Choose what gets another counter of each kind that it has.".into(),
             DecisionKind::Choose { source, topic } => {
                 let what = match topic {
                     Topic::Color => "a colour",

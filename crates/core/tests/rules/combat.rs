@@ -479,7 +479,7 @@ fn poison_and_withering() {
     t.block(&[("Giant", "Rot")]);
     t.to(Step::EndCombat);
     assert_eq!(t.life(B), 19);
-    assert_eq!(t.game.player(B).poison, 5);
+    assert_eq!(t.game.player(B).poison(), 5);
     assert_eq!(t.pt("Giant"), (3, 3));
     assert_eq!(t.object("Giant").damage, 0);
 }

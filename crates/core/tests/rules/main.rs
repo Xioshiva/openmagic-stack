@@ -19,6 +19,7 @@ mod groups;
 mod history;
 mod layers;
 mod leaving;
+mod luck;
 mod mana;
 mod memory;
 mod multiplayer;

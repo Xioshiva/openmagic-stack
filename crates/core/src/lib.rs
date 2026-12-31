@@ -37,6 +37,7 @@ mod mana;
 mod pay;
 mod payment;
 mod question;
+mod random;
 mod rng;
 mod sba;
 mod special;

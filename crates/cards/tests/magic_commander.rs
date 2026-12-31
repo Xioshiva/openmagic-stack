@@ -155,7 +155,7 @@ fn check(g: &Game, cards: usize) {
 /// Nobody gets priority before all state-based actions are done (rules 704.3 to 704.6).
 fn settled(g: &Game) {
     for p in g.players().iter().filter(|p| !p.lost) {
-        assert!(p.life > 0 && p.poison < POISON, "{} has lost", p.id);
+        assert!(p.life > 0 && p.poison() < POISON, "{} has lost", p.id);
     }
     for c in g.commanders() {
         let hit = |(p, n): (usize, &u32)| *n >= COMMANDER_DAMAGE && !g.players()[p].lost;

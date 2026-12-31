@@ -565,6 +565,16 @@ pub enum Value {
     /// How much of it was from snow permanents.
     SnowSpent,
     ChosenNumber,
+    /// The total of the dice that were just rolled, or how many flips were won.
+    Rolled,
+    HighestRoll,
+    LowestRoll,
+    /// Energy, experience, poison... of players.
+    PlayerCounters {
+        #[serde(default = "sel_you")]
+        of: Sel,
+        kind: String,
+    },
     Plus(Vec<Value>),
     Times(Vec<Value>),
     If {
@@ -692,6 +702,12 @@ pub enum Cost {
         #[serde(default = "value_one")]
         count: Value,
     },
+    /// Counters of the player, such as energy.
+    PayCounters {
+        kind: String,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
     /// Loyalty ability cost, such as 1 or -3.
     Loyalty(i32),
     /// Loyalty ability cost -X.
@@ -785,6 +801,18 @@ pub enum Ability {
         #[serde(default)]
         plus: u32,
     },
+    /// The same for counters that players get.
+    ChangePlayerCounters {
+        who: Who,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
+        #[serde(default = "one")]
+        times: u32,
+        #[serde(default)]
+        plus: u32,
+    },
+    /// You flip or roll one more and ignore the worst.
+    RollExtra(Luck),
     /// More counters are put on matching permanents. `kind` limits it to one kind.
     ChangeCounters {
         on: Filter,
@@ -1050,6 +1078,31 @@ pub enum Trigger {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,
     },
+    /// A player gets counters such as energy. `amount` is how many.
+    PlayerGetsCounters {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
+    },
+    Proliferates(Who),
+    FlipsCoin {
+        #[serde(default = "yes_you")]
+        who: Who,
+        /// Only if this player won or lost the flip.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        won: Option<bool>,
+    },
+    /// Rolls a die. `amount` is the result.
+    RollsDice {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_least: Option<u32>,
+        /// Only the highest number on the die.
+        #[serde(default, skip_serializing_if = "is_false")]
+        highest: bool,
+    },
     Attacks(Filter),
     /// Attacks one of these players, or one of their planeswalkers too.
     AttacksPlayer {
@@ -1276,6 +1329,44 @@ pub enum Duration {
     WhileThis(Filter),
     /// For each object, as long as it matches.
     WhileIt(Filter),
+}
+
+/// What [`Effect::RollDice`] rolls.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Dice {
+    pub sides: Value,
+    #[serde(default = "value_one")]
+    pub count: Value,
+    /// Added to each result.
+    #[serde(default = "zero")]
+    pub plus: Value,
+    /// The player picks one of the results.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub choose: bool,
+    /// What happens for each result.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub results: Vec<RollResult>,
+}
+fn zero() -> Value {
+    Value::N(0)
+}
+
+/// "10-19 | Draw a card."
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RollResult {
+    pub from: u32,
+    /// No limit if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<u32>,
+    #[serde(rename = "do")]
+    pub effects: Vec<Effect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Luck {
+    Dice,
+    Coins,
 }
 
 /// Colours that depend on something.
@@ -1523,6 +1614,58 @@ pub enum Effect {
         when: Trigger,
         #[serde(rename = "do")]
         effects: Vec<Effect>,
+    },
+    /// Each of these players flips coins. `win` and `lose` happen for each flip.
+    FlipCoins {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        #[serde(default = "value_one")]
+        count: Value,
+        #[serde(default, skip_serializing_if = "is_false")]
+        until_lose: bool,
+        #[serde(default)]
+        win: Vec<Effect>,
+        #[serde(default)]
+        lose: Vec<Effect>,
+    },
+    RollDice {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        #[serde(flatten)]
+        dice: Dice,
+    },
+    /// Players get energy, experience or other counters.
+    GetCounters {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        kind: String,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
+    /// They lose them, all if there is no `count`.
+    LoseCounters {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        kind: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        count: Option<Value>,
+    },
+    Proliferate,
+    /// From one permanent onto another (rule 122.5). Every kind if there is no
+    /// `kind`, and all of them if there is no `count`.
+    MoveCounters {
+        from: Sel,
+        to: Sel,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        count: Option<Value>,
+    },
+    /// Twice as many of this kind, or of every kind.
+    DoubleCounters {
+        on: Sel,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
     },
     PutCounters {
         on: Sel,
@@ -1777,6 +1920,15 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
             } => {
                 check_inner(effects)?;
                 check_inner(otherwise)?;
+            }
+            Effect::FlipCoins { win, lose, .. } => {
+                check_inner(win)?;
+                check_inner(lose)?;
+            }
+            Effect::RollDice { dice, .. } => {
+                for r in &mut dice.results {
+                    check_inner(&mut r.effects)?;
+                }
             }
             Effect::Later { effects, .. } => check_inner(effects)?,
             // A granted ability has its own targets too.

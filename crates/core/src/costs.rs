@@ -46,6 +46,7 @@ pub(crate) fn uses_x(costs: &[Cost]) -> bool {
             | TapOthers { count, .. }
             | RemoveCounters { count, .. }
             | AddCounters { count, .. }
+            | PayCounters { count, .. }
             | Mill(count)
             | ExileTop(count)
             | PayLife(count) => *count == Value::X,
@@ -208,6 +209,7 @@ impl Game {
                 Cost::Discard { count, .. } => pl.hand.iter().filter(|c| **c != source).count() >= n(count) as usize,
                 Cost::Mill(v) | Cost::ExileTop(v) => pl.library.len() >= n(v) as usize,
                 Cost::RemoveCounters { kind, count, .. } => own(kind) >= n(count),
+                Cost::PayCounters { kind, count } => pl.counter(kind) >= n(count),
                 Cost::Loyalty(n) => *n >= 0 || own(counters::LOYALTY) as i32 >= -n,
                 Cost::LoyaltyMinusX => own(counters::LOYALTY) >= ctx.x,
                 _ => true,
@@ -331,6 +333,7 @@ impl Game {
                     picked.into_iter().for_each(|id| self.remove_counters(id, kind, 1));
                 }
                 Cost::RemoveCounters { kind, count, .. } => self.remove_counters(source, kind, n(self, count)),
+                Cost::PayCounters { kind, count } => self.take_counters(p, kind, n(self, count)),
                 Cost::AddCounters { kind, count } => self.add_counters(source, kind, n(self, count)),
                 Cost::Loyalty(n) => {
                     if *n > 0 {

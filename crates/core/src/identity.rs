@@ -126,6 +126,11 @@ impl Symbols {
                     self.effects(then);
                     self.effects(otherwise);
                 }
+                Effect::RollDice { dice, .. } => dice.results.iter().for_each(|r| self.effects(&r.effects)),
+                Effect::FlipCoins { win, lose, .. } => {
+                    self.effects(win);
+                    self.effects(lose);
+                }
                 Effect::May { effects, otherwise, .. }
                 | Effect::If {
                     then: effects,

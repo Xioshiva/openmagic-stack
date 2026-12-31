@@ -26,7 +26,7 @@ impl Game {
                 Some(LossReason::Life)
             } else if p.drew_from_empty {
                 Some(LossReason::EmptyLibrary)
-            } else if p.poison >= self.config.poison_to_lose {
+            } else if p.poison() >= self.config.poison_to_lose {
                 Some(LossReason::Poison)
             } else if slain[p.id.0 as usize] {
                 Some(LossReason::CommanderDamage)

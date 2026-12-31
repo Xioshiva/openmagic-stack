@@ -49,6 +49,9 @@ pub struct EffectCtx {
     /// For delayed triggers: the last [`ObjectId`] when it was set up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made: Option<ObjectId>,
+    /// The results of the last dice, or how many coin flips were won.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rolled: Vec<u32>,
     /// What was chosen while it resolves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Arc<Chosen>>,
@@ -73,6 +76,7 @@ impl EffectCtx {
             did: true,
             follow: false,
             made: None,
+            rolled: vec![],
             chosen: None,
         }
     }
@@ -270,7 +274,7 @@ impl Look<'_> {
             Value::PoisonOf(s) => self
                 .players(s, ctx)
                 .into_iter()
-                .map(|p| self.g.player(p).poison as i32)
+                .map(|p| self.g.player(p).poison() as i32)
                 .sum(),
             Value::Devotion(colors) => self.devotion(colors, ctx.controller),
             Value::Kinds { of, what } => self.kinds(of, *what, ctx),
@@ -286,6 +290,13 @@ impl Look<'_> {
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
+            Value::Rolled => ctx.rolled.iter().sum::<u32>() as i32,
+            Value::HighestRoll => ctx.rolled.iter().max().copied().unwrap_or(0) as i32,
+            Value::LowestRoll => ctx.rolled.iter().min().copied().unwrap_or(0) as i32,
+            Value::PlayerCounters { of, kind } => {
+                let players = self.players(of, ctx).into_iter();
+                players.map(|p| self.g.player(p).counter(kind) as i32).sum()
+            }
             Value::ChosenNumber => self.chosen_number(ctx.pov()) as i32,
             Value::ColorsSpent => ctx.cast.spent.0[..5].iter().filter(|n| **n > 0).count() as i32,
             Value::If {
@@ -726,7 +737,61 @@ impl Game {
             Effect::Poison { who, count } => {
                 let n = num(self, &count);
                 for p in self.look().players(&who, &ctx) {
-                    self.poison(p, n);
+                    self.give_counters(p, counters::POISON, n);
+                }
+            }
+            Effect::GetCounters { who, kind, count } => {
+                let n = num(self, &count);
+                for p in self.look().players(&who, &ctx) {
+                    self.give_counters(p, &kind, n);
+                }
+            }
+            Effect::LoseCounters { who, kind, count } => {
+                let n = count.map_or(u32::MAX, |c| num(self, &c));
+                for p in self.look().players(&who, &ctx) {
+                    self.take_counters(p, &kind, n);
+                }
+            }
+            Effect::FlipCoins {
+                who,
+                count,
+                until_lose,
+                win,
+                lose,
+            } => {
+                let n = num(self, &count);
+                self.flip_coins(&who, n, until_lose, win, lose, ctx);
+            }
+            Effect::RollDice { who, dice } => self.roll_dice(&who, dice, ctx),
+            Effect::Proliferate => self.begin_to_proliferate(ctx.controller),
+            Effect::MoveCounters { from, to, kind, count } => {
+                let one = |s: &Sel| self.on_battlefield(s, &ctx).first().copied();
+                let (Some(from), Some(to)) = (one(&from), one(&to)) else {
+                    return;
+                };
+                if from == to {
+                    return;
+                }
+                let most = count.map_or(u32::MAX, |c| num(self, &c));
+                let there = self.objects[&from].counters.clone();
+                for (k, n) in there
+                    .into_iter()
+                    .filter(|(k, _)| kind.as_ref().is_none_or(|kind| kind == k))
+                {
+                    let n = n.min(most);
+                    self.remove_counters(from, &k, n);
+                    self.add_counters(to, &k, n);
+                }
+            }
+            Effect::DoubleCounters { on, kind } => {
+                for id in self.on_battlefield(&on, &ctx) {
+                    let there = self.objects[&id].counters.clone();
+                    for (k, n) in there
+                        .into_iter()
+                        .filter(|(k, _)| kind.as_ref().is_none_or(|kind| kind == k))
+                    {
+                        self.add_counters(id, &k, n);
+                    }
                 }
             }
             Effect::CreateCopy {
@@ -1027,13 +1092,6 @@ impl Game {
         }
         self.dirty |= !new.is_empty();
         self.floating.extend(new);
-    }
-
-    pub(crate) fn poison(&mut self, player: PlayerId, amount: u32) {
-        if amount > 0 && !self.player(player).lost {
-            self.players[player.0 as usize].poison += amount;
-            self.events.push(Event::PoisonAdded { player, amount });
-        }
     }
 
     fn move_and_remember(&mut self, ids: Vec<ObjectId>, f: impl Fn(ObjectId) -> Move) {

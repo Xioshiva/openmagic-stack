@@ -7,6 +7,23 @@
 use crate::combat::{outcome, Boost, Fighter, Lanes, Lives, WIN};
 use rules_core::*;
 
+fn counter_worth(kind: &str) -> f32 {
+    match kind {
+        counters::PLUS_ONE => 1.5,
+        counters::MINUS_ONE => -1.5,
+        "stun" => -1.5,
+        _ => 0.5,
+    }
+}
+
+fn player_counter_worth(kind: &str) -> f32 {
+    match kind {
+        counters::POISON => -2.0,
+        counters::RAD => -1.0,
+        _ => 0.4,
+    }
+}
+
 /// Value of a life total. Each point matters more the fewer are left.
 pub fn life_value(life: i32) -> f32 {
     if life <= 0 {
@@ -58,6 +75,7 @@ pub struct Eval<'a> {
     pub divided: Vec<i32>,
     pub x: u32,
     pub cast: CastInfo,
+    pub rolled: i32,
 }
 
 impl<'a> Eval<'a> {
@@ -71,6 +89,7 @@ impl<'a> Eval<'a> {
             divided: vec![],
             x: 0,
             cast: CastInfo::default(),
+            rolled: 1,
         }
     }
     pub fn with_source(&self, source: Option<&'a CardView>) -> Self {
@@ -559,6 +578,9 @@ impl<'a> Eval<'a> {
                 n => n as i32,
             },
             Value::ChosenNumber => self.source.and_then(|s| s.chosen.as_ref()?.number).unwrap_or(1) as i32,
+            // About what a die shows, before it is rolled.
+            Value::Rolled | Value::HighestRoll | Value::LowestRoll => self.rolled,
+            Value::PlayerCounters { of: who, kind } => of(who, &|p| p.counters.get(kind).copied().unwrap_or(0) as i32),
             Value::SnowSpent => self.cast.snow_spent as i32,
             Value::ColorsSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
@@ -723,11 +745,7 @@ impl<'a> Eval<'a> {
             }
             Effect::Later { effects, .. } => 0.7 * self.effects(effects),
             Effect::PutCounters { on, kind, count: n } => {
-                let each = match kind.as_str() {
-                    counters::PLUS_ONE => 1.5,
-                    counters::MINUS_ONE => -1.5,
-                    _ => 0.5,
-                };
+                let each = counter_worth(kind);
                 let cards = self.cards(on);
                 cards
                     .iter()
@@ -739,6 +757,46 @@ impl<'a> Eval<'a> {
                         }
                     })
                     .sum()
+            }
+            Effect::MoveCounters { from, to, kind, .. } => {
+                let kind = kind.as_deref().unwrap_or(counters::PLUS_ONE);
+                let side = |s: &Sel| self.cards(s).first().map_or(0.0, |c| self.sign(c.now.controller));
+                (side(to) - side(from)) * counter_worth(kind)
+            }
+            Effect::DoubleCounters { on, .. } => self
+                .cards(on)
+                .iter()
+                .map(|c| self.sign(c.now.controller) * self.counters(c))
+                .sum(),
+            Effect::Proliferate => {
+                let all = self.view.battlefield.iter().map(|c| Target::Object(c.id));
+                let players = self.view.players.iter().map(|p| Target::Player(p.id));
+                all.chain(players).map(|t| self.more_counters(t).max(0.0)).sum()
+            }
+            Effect::GetCounters { who, kind, count: n } => {
+                let each = |p: PlayerId| self.sign(p) * player_counter_worth(kind) * count(n);
+                self.players(who).into_iter().map(each).sum()
+            }
+            Effect::LoseCounters { who, kind, .. } => {
+                let each = |p: PlayerId| -self.sign(p) * player_counter_worth(kind);
+                self.players(who).into_iter().map(each).sum()
+            }
+            Effect::FlipCoins {
+                count: n, win, lose, ..
+            } => count(n) * 0.5 * (self.effects(win) + self.effects(lose)),
+            Effect::RollDice { dice, .. } => {
+                let sides = self.number(&dice.sides).clamp(1, 100);
+                let plus = self.number(&dice.plus);
+                let one = |natural: i32| -> f32 {
+                    let n = (natural + plus).max(0);
+                    let e = Eval {
+                        rolled: n,
+                        ..self.clone()
+                    };
+                    let hit = |r: &&RollResult| r.from as i32 <= n && r.to.is_none_or(|to| n <= to as i32);
+                    dice.results.iter().filter(hit).map(|r| e.effects(&r.effects)).sum()
+                };
+                count(&dice.count) * (1..=sides).map(one).sum::<f32>() / sides as f32
             }
             Effect::Modify { what, gives, until } => {
                 self.cards(what).into_iter().map(|c| self.modify(c, gives, until)).sum()
@@ -849,6 +907,25 @@ impl<'a> Eval<'a> {
     }
 
     /// The value of costs other than mana, usually negative.
+    /// One more counter of each kind on this permanent.
+    fn counters(&self, c: &CardView) -> f32 {
+        c.counters.keys().map(|k| counter_worth(k)).sum()
+    }
+
+    /// What proliferating something is worth.
+    pub fn more_counters(&self, t: Target) -> f32 {
+        match t {
+            Target::Object(id) => {
+                let c = self.view.battlefield.iter().find(|c| c.id == id);
+                c.map_or(0.0, |c| self.sign(c.now.controller) * self.counters(c))
+            }
+            Target::Player(p) => {
+                let kinds = self.view.players[p.0 as usize].counters.keys();
+                self.sign(p) * kinds.map(|k| player_counter_worth(k)).sum::<f32>()
+            }
+        }
+    }
+
     pub fn costs(&self, c: &Costs) -> f32 {
         self.extra_costs(&c.0) - 0.4 * c.mana().mana_value() as f32
     }
@@ -880,6 +957,7 @@ impl<'a> Eval<'a> {
             Cost::PayLife(n) => self.life(self.you, -self.number(n)),
             Cost::RemoveCounters { count: n, .. } => -0.5 * count(n),
             Cost::AddCounters { count: n, .. } => -0.5 * count(n),
+            Cost::PayCounters { kind, count: n } => -player_counter_worth(kind).abs() * count(n),
             Cost::Loyalty(n) => 0.4 * *n as f32,
             Cost::LoyaltyMinusX => -0.4 * self.x as f32,
             Cost::OneOf(all) => all.iter().map(|c| self.costs(c)).fold(f32::MIN, f32::max),

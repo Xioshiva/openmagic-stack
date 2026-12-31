@@ -666,6 +666,10 @@ impl Agent for RuleBot {
                 })
             }
             DecisionKind::Divide { target, remaining } => self.divide(&e, *target, *remaining, options),
+            DecisionKind::Proliferate => best(options, |c| match c {
+                Choice::Target(t) => e.more_counters(*t),
+                _ => 0.0,
+            }),
             DecisionKind::Choose { source, topic } => {
                 let e = e.with_source(view.card(*source));
                 best(options, |c| e.choice(*topic, c))

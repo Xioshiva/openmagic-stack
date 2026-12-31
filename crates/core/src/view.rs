@@ -109,6 +109,9 @@ pub struct PlayerSummary {
     pub id: PlayerId,
     pub life: i32,
     pub poison: u32,
+    /// All counters, such as energy.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub counters: BTreeMap<String, u32>,
     pub mana: ManaPool,
     /// The part of `mana` that has something special about it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -298,7 +301,8 @@ impl Game {
                 .map(|p| PlayerSummary {
                     id: p.id,
                     life: p.life,
-                    poison: p.poison,
+                    poison: p.poison(),
+                    counters: p.counters.clone(),
                     mana: p.mana,
                     marked: p.marked.clone(),
                     hand_size: p.hand.len(),
@@ -554,7 +558,19 @@ impl Game {
             Event::Transformed { object, .. } => format!("It turns into {}", self.name(*object)),
             Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
-            Event::PoisonAdded { player, amount } => format!("{player} gets {amount} poison counters"),
+            Event::PlayerGotCounters { player, kind, count } => format!("{player} gets {count} {kind} counters"),
+            Event::Proliferated { player } => format!("{player} proliferates"),
+            Event::CoinFlipped { player, won: true } => format!("{player} wins a coin flip"),
+            Event::CoinFlipped { player, won: false } => format!("{player} loses a coin flip"),
+            Event::DiceRolled {
+                player,
+                sides,
+                natural,
+                result,
+            } => match natural == result {
+                true => format!("{player} rolls {result} on a d{sides}"),
+                false => format!("{player} rolls {natural} on a d{sides}, which makes {result}"),
+            },
             Event::Attacked { attacker, defender } => {
                 format!("{} attacks {}", self.name(*attacker), self.target_name(*defender))
             }
@@ -609,6 +625,7 @@ impl std::fmt::Display for Cost {
             Cost::ExileTop(v) => write!(f, "exile the top {} of your library", n(v)),
             Cost::PayLife(v) => write!(f, "pay {} life", n(v)),
             Cost::RemoveCounters { kind, count, .. } => write!(f, "remove {} {kind}", n(count)),
+            Cost::PayCounters { kind, count } => write!(f, "pay {} {kind}", n(count)),
             Cost::AddCounters { kind, count } => write!(f, "put {} {kind} on it", n(count)),
             Cost::Loyalty(n) => write!(f, "{n:+}"),
             Cost::LoyaltyMinusX => write!(f, "-X"),

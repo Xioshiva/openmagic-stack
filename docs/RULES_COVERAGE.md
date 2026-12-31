@@ -35,6 +35,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Auras put onto the battlefield without casting them (303.4f, 303.4g)
 - Effects that last "for as long as" something is true (611.2b)
 - Mana of the colours that other lands could produce (106.7) or of the commander's colour identity
+- Coins (705) and dice (706) with tables of results, changes to a roll and extra dice. Calling heads or tails is left out,
+  for it does not change the chances
+- Energy, experience and other counters on players (122.1), moving counters (122.5), proliferate (701.34)
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)
 - Face-down spells and permanents (708): morph, megamorph, disguise, manifest, cloak, manifest dread, and cards exiled

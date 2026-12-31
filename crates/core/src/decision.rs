@@ -60,6 +60,8 @@ pub enum DecisionKind {
         source: ObjectId,
         topic: Topic,
     },
+    /// Who gets another counter of each kind (rule 701.34).
+    Proliferate,
     /// Which permanent to copy; [`Choice::Done`] copies nothing.
     ChooseCopy {
         object: ObjectId,

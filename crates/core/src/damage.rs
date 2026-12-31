@@ -191,7 +191,7 @@ impl Game {
             match d.target {
                 Target::Player(p) => {
                     if has(Keyword::Infect) {
-                        self.poison(p, d.amount);
+                        self.give_counters(p, counters::POISON, d.amount);
                     } else {
                         self.players[p.0 as usize].life -= d.amount as i32;
                     }
@@ -200,7 +200,7 @@ impl Game {
                             Keyword::Toxic(n) => *n,
                             _ => 0,
                         });
-                        self.poison(p, toxic.sum());
+                        self.give_counters(p, counters::POISON, toxic.sum());
                         let commander = self.look().object(d.source).and_then(|o| o.commander);
                         if let Some(c) = commander {
                             self.commanders[c as usize].damage[p.0 as usize] += d.amount;

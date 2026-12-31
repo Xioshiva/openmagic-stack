@@ -155,6 +155,30 @@ impl Look<'_> {
             {
                 about(None, Some(*player), 0)
             }
+            (Trigger::PlayerGetsCounters { who, kind }, Event::PlayerGotCounters { player, kind: k, count })
+                if who.is(*player, you) && kind.as_ref().is_none_or(|kind| kind == k) =>
+            {
+                about(None, Some(*player), *count)
+            }
+            (Trigger::Proliferates(w), Event::Proliferated { player }) if w.is(*player, you) => {
+                about(None, Some(*player), 0)
+            }
+            (Trigger::FlipsCoin { who, won }, Event::CoinFlipped { player, won: w })
+                if who.is(*player, you) && won.is_none_or(|won| won == *w) =>
+            {
+                about(None, Some(*player), *w as u32)
+            }
+            (
+                Trigger::RollsDice { who, at_least, highest },
+                Event::DiceRolled {
+                    player,
+                    sides,
+                    natural,
+                    result,
+                },
+            ) if who.is(*player, you) && at_least.is_none_or(|n| *result >= n) && (!highest || natural == sides) => {
+                about(None, Some(*player), *result)
+            }
             (
                 Trigger::Leaves(f),
                 Event::Moved {

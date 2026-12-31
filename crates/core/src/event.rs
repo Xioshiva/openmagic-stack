@@ -167,9 +167,29 @@ pub enum Event {
         player: PlayerId,
         amount: u32,
     },
-    PoisonAdded {
+    PlayerGotCounters {
         player: PlayerId,
-        amount: u32,
+        kind: String,
+        count: u32,
+    },
+    PlayerLostCounters {
+        player: PlayerId,
+        kind: String,
+        count: u32,
+    },
+    Proliferated {
+        player: PlayerId,
+    },
+    CoinFlipped {
+        player: PlayerId,
+        won: bool,
+    },
+    /// `natural` is the number on the die, `result` is after changes to it.
+    DiceRolled {
+        player: PlayerId,
+        sides: u32,
+        natural: u32,
+        result: u32,
     },
     CountersAdded {
         object: ObjectId,

@@ -821,7 +821,7 @@ fn other_commanders() {
     assert_eq!(t.size(ME, "Ulgrath, Rot Gardener"), (4, 5));
     t.attack(&[BEAR]);
     t.until(Step::PostcombatMain);
-    assert_eq!((t.life(), t.g.player(FOE).poison), ((20, 18), 1));
+    assert_eq!((t.life(), t.g.player(FOE).poison()), ((20, 18), 1));
 
     let mut t = table(&[], &["Captain Halric, First to the Gate"], &[]);
     t.attack(&["Captain Halric, First to the Gate"]);
@@ -884,10 +884,10 @@ fn more_tokens_and_life() {
 fn poison_and_wither() {
     let mut t = table(&["Tainted Libation"], &["Festermaw Viper", "Sporeback Toad"], &[]);
     t.cast("Tainted Libation", &[]);
-    assert_eq!((t.g.player(FOE).poison, t.hand(ME)), (2, 1));
+    assert_eq!((t.g.player(FOE).poison(), t.hand(ME)), (2, 1));
     t.attack(&["Festermaw Viper", "Sporeback Toad"]);
     t.until(Step::PostcombatMain);
-    assert_eq!((t.g.player(FOE).poison, t.life()), (4, (20, 18)));
+    assert_eq!((t.g.player(FOE).poison(), t.life()), (4, (20, 18)));
 
     let mut t = table(&[], &["Blightblade Ghoul"], &["Shieldring Giant"]);
     t.attack(&["Blightblade Ghoul"]);

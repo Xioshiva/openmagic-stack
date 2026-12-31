@@ -23,6 +23,7 @@ use crate::history::{looks_back, works_outside, Batch, Limited, Past};
 use crate::layers::defines_power;
 use crate::mana::{AnyMana, Mana, ManaPool};
 use crate::payment::{Purpose, Reserved};
+use crate::random::{Proliferating, Rolled};
 use crate::rng::Rng;
 use crate::triggers::Waiting;
 use crate::types::*;
@@ -75,7 +76,8 @@ impl GameConfig {
 pub struct Player {
     pub id: PlayerId,
     pub life: i32,
-    pub poison: u32,
+    /// Poison, energy, experience and so on.
+    pub counters: BTreeMap<String, u32>,
     pub mana: ManaPool,
     /// The part of `mana` that has something special about it.
     pub marked: Vec<Mana>,
@@ -235,6 +237,8 @@ pub(crate) enum Task {
     },
     Pick(Pick),
     Choosing(Choosing),
+    Rolled(Rolled),
+    Proliferate(Proliferating),
     /// Permanents that enter once everything about them is known.
     Enter(Entering),
     Shuffle(PlayerId),
@@ -516,7 +520,7 @@ impl Game {
             g.players.push(Player {
                 id,
                 life: g.config.starting_life,
-                poison: 0,
+                counters: BTreeMap::new(),
                 mana: ManaPool::default(),
                 marked: vec![],
                 library,
@@ -874,6 +878,8 @@ impl Game {
             } => self.choose_mana(ctx, options, times, rule, answer),
             Task::Pick(p) => self.pick(p, answer),
             Task::Choosing(c) => self.go_on_choosing(c, answer),
+            Task::Rolled(r) => self.choose_roll(r, answer),
+            Task::Proliferate(p) => self.proliferate(p, answer),
             Task::Enter(e) => self.enter(e),
             Task::Shuffle(p) => self.shuffle(p),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),

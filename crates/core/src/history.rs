@@ -46,7 +46,13 @@ impl Event {
             Event::AbilityActivated { targets, .. } | Event::AbilityTriggered { targets, .. } => {
                 targets.iter().filter_map(|t| t.object()).collect()
             }
-            Event::LifeGained { .. } | Event::LifeLost { .. } | Event::Scried { .. } => vec![],
+            Event::LifeGained { .. }
+            | Event::LifeLost { .. }
+            | Event::Scried { .. }
+            | Event::PlayerGotCounters { .. }
+            | Event::Proliferated { .. }
+            | Event::CoinFlipped { .. }
+            | Event::DiceRolled { .. } => vec![],
             _ => return None,
         })
     }
@@ -235,6 +241,10 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::CommitsCrime(_)
             | Trigger::Scries(_)
             | Trigger::Surveils(_)
+            | Trigger::PlayerGetsCounters { .. }
+            | Trigger::Proliferates(_)
+            | Trigger::FlipsCoin { .. }
+            | Trigger::RollsDice { .. }
             | Trigger::GainsLife(_)
             | Trigger::LosesLife(_)
             | Trigger::Draws(_)

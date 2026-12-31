@@ -215,6 +215,22 @@ says how it enters:
 - "Enters with your choice of a +1/+1 counter or haste": a `may` with `enter` in it and
   `{"modify": {"what": "this", "gives": [{"add_keyword": "haste"}], "until": "forever"}}` in its `otherwise`
 
+## Coins, dice and counters on players
+
+- `{"flip_coins": {"count": 1, "win": [EFFECTS], "lose": [EFFECTS]}}`: `win` and `lose` happen for each flip. With
+  `"until_lose": true` it goes on until a flip is lost. Afterwards `"rolled"` is how many were won
+- `{"roll_dice": {"sides": 20, "count": 1, "plus": 0, "results": [{"from": 1, "to": 9, "do": [...]}, {"from": 20, "do": [...]}]}}`:
+  a row without `to` has no upper limit. `"rolled"` is the result in a row, and the total afterwards; `"highest_roll"` and
+  `"lowest_roll"` are single dice. With `"choose": true` the player keeps one of the results
+- The triggers `{"flips_coin": {"who": "you", "won": true}}` and `{"rolls_dice": {"at_least": 5, "highest": false}}`
+  ("one or more dice" with `one_or_more`), and `{"roll_extra": "dice"}` or `"coins"`: one more, ignoring the worst
+- `{"get_counters": {"who": "you", "kind": "energy", "count": 2}}`, `lose_counters` (all without `count`), the cost
+  `{"pay_counters": {"kind": "energy", "count": 2}}`, the value `{"player_counters": {"of": "you", "kind": "experience"}}`, the
+  trigger `{"player_gets_counters": {"kind": "energy"}}`, and `{"change_player_counters": {"who": "you", "plus": 1}}`
+- `"proliferate"` and its trigger `{"proliferates": "you"}`
+- `{"move_counters": {"from": SELECTOR, "to": SELECTOR, "kind": "+1/+1", "count": 1}}` (every kind and all of them if left
+  out), `{"double_counters": {"on": SELECTOR, "kind": "+1/+1"}}`
+
 ## Copies
 
 `{"create_copy": {"of": SELECTOR, "count": 1, "except": [...]}}` makes tokens, and

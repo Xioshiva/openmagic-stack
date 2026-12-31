@@ -258,7 +258,7 @@ fn changed_commander_damage() {
     t.attack(&["Boss"]);
     t.to(Step::EndCombat);
     assert_eq!((t.life(A), t.life(B)), (28, 20));
-    assert_eq!(t.game.player(B).poison, 8);
+    assert_eq!(t.game.player(B).poison(), 8);
     assert_eq!(t.game.commanders()[0].damage, [0, 8]);
 }
 
@@ -691,7 +691,7 @@ fn toxic_adds_up() {
     t.cast_and_resolve(A, "Brew", &[t.target("Tick")]);
     t.attack(&["Tick"]);
     t.to(Step::EndCombat);
-    assert_eq!((t.life(B), t.game.player(B).poison), (19, 3));
+    assert_eq!((t.life(B), t.game.player(B).poison()), (19, 3));
 }
 
 /// Rules 601.2f, 118.9d: casting without paying the mana cost does not save
