@@ -1,13 +1,15 @@
 //! Reading selectors and values, and carrying out effects.
 
 use crate::card::*;
+use crate::cast::CastInfo;
 use crate::chars::*;
 use crate::copies::Retarget;
 use crate::damage::DamageSpec;
 use crate::decision::*;
 use crate::event::{Event, LossReason};
 use crate::game::*;
-use crate::mana::{ManaCost, ManaPool};
+use crate::mana::ManaPool;
+use crate::pay::Paying;
 use crate::triggers::Waiting;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -24,7 +26,10 @@ pub struct EffectCtx {
     /// Shares of a divided amount, per entry of `targets`.
     pub divided: Vec<Vec<(Target, u32)>>,
     pub x: u32,
-    pub kicked: bool,
+    /// How the spell was cast, or the permanent that the ability is from.
+    pub cast: CastInfo,
+    /// What was sacrificed, discarded, exiled... to pay the costs.
+    pub paid: Vec<ObjectId>,
     /// Object and player that the trigger is about.
     pub that: Option<ObjectId>,
     pub that_player: Option<PlayerId>,
@@ -47,7 +52,8 @@ impl EffectCtx {
             targets: vec![],
             divided: vec![],
             x: 0,
-            kicked: false,
+            cast: CastInfo::default(),
+            paid: vec![],
             that: None,
             that_player: None,
             amount: 0,
@@ -56,10 +62,11 @@ impl EffectCtx {
             follow: false,
         }
     }
-    pub(crate) fn pov(&self) -> Pov {
+    pub(crate) fn pov(&self) -> Pov<'_> {
         Pov {
             you: self.controller,
             source: Some(self.source),
+            ctx: Some(self),
         }
     }
 }
@@ -132,6 +139,16 @@ impl Pick {
 }
 
 impl Look<'_> {
+    /// Whether `object` has protection from `source`.
+    pub fn protected(&self, object: ObjectId, source: ObjectId) -> bool {
+        self.map.get(&object).is_some_and(|c| {
+            c.keywords.iter().any(|k| match k {
+                Keyword::Protection(f) => self.matches(source, f, Pov::new(c.controller, object)),
+                _ => false,
+            })
+        })
+    }
+
     pub fn select(&self, s: &Sel, ctx: &EffectCtx) -> Vec<Target> {
         let g = self.g;
         let obj = |o: Option<ObjectId>| o.map(Target::Object).into_iter().collect::<Vec<_>>();
@@ -141,6 +158,7 @@ impl Look<'_> {
             Sel::That => obj(ctx.that),
             Sel::ThatPlayer => ctx.that_player.map(Target::Player).into_iter().collect(),
             Sel::Last => ctx.last.clone(),
+            Sel::Paid => ctx.paid.iter().map(|o| Target::Object(*o)).collect(),
             Sel::Host => obj(self.object(ctx.source).and_then(|o| o.attached_to)),
             Sel::Each(f) => self
                 .map
@@ -246,6 +264,21 @@ impl Look<'_> {
                 .sum(),
             Value::Happened(t) => self.happened(t, ctx.pov()).count() as i32,
             Value::TotalOf(t) => self.happened(t, ctx.pov()).map(|a| a.amount as i32).sum(),
+            Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
+            Value::ManaSpent => ctx.cast.spent.total() as i32,
+            Value::ColorsSpent => ctx.cast.spent.0[..5].iter().filter(|n| **n > 0).count() as i32,
+            Value::If {
+                condition,
+                then,
+                otherwise,
+            } => self.value(
+                if self.condition(condition, ctx) {
+                    then
+                } else {
+                    otherwise
+                },
+                ctx,
+            ),
             Value::Plus(v) => v.iter().map(|v| self.value(v, ctx)).sum(),
             Value::Times(v) => v.iter().map(|v| self.value(v, ctx)).product(),
         }
@@ -254,7 +287,11 @@ impl Look<'_> {
     pub fn condition(&self, c: &Condition, ctx: &EffectCtx) -> bool {
         match c {
             Condition::AtLeast(a, b) => self.value(a, ctx) >= self.value(b, ctx),
-            Condition::Kicked => ctx.kicked,
+            Condition::Kicked => ctx.cast.kicked(),
+            Condition::Paid(name) => ctx.cast.times_paid(name) > 0,
+            Condition::CastAs(way) => ctx.cast.way == *way,
+            Condition::WasCast => ctx.cast.from.is_some(),
+            Condition::CastFrom(zone) => ctx.cast.from == Some(*zone),
             Condition::YourTurn => self.g.active == ctx.controller,
             Condition::TurnOf(s) => self.select(s, ctx).contains(&Target::Player(self.g.active)),
             Condition::During(steps) => steps.contains(&self.g.step),
@@ -271,6 +308,7 @@ impl Look<'_> {
             }),
             Condition::Not(c) => !self.condition(c, ctx),
             Condition::All(v) => v.iter().all(|c| self.condition(c, ctx)),
+            Condition::AnyOf(v) => v.iter().any(|c| self.condition(c, ctx)),
         }
     }
 
@@ -278,15 +316,16 @@ impl Look<'_> {
         let source = pov.source.unwrap_or(ObjectId(0));
         let mut ctx = EffectCtx::new(source, pov.you);
         if let Some(o) = self.object(source) {
-            ctx.x = o.x;
-            ctx.kicked = o.kicked;
+            ctx.x = o.cast.x;
+            ctx.cast = o.cast.clone();
         }
         ctx
     }
     /// For static abilities, which have no stack context.
     pub fn simple_value(&self, v: &Value, pov: Pov) -> i32 {
-        match v {
-            Value::N(n) => *n,
+        match (v, pov.ctx) {
+            (Value::N(n), _) => *n,
+            (_, Some(ctx)) => self.value(v, ctx),
             _ => self.value(v, &self.plain_ctx(pov)),
         }
     }
@@ -420,12 +459,22 @@ impl Game {
                 tapped,
                 yours,
                 attacking,
+                transformed,
             } => {
-                let ids = self.live(&what, &ctx);
+                let mut ids = self.live(&what, &ctx);
+                if transformed {
+                    // Other cards stay where they are (rule 701.28f).
+                    ids.retain(|id| self.db.card(self.objects[id].card).layout == Layout::Transform);
+                }
                 let who = yours.then_some(ctx.controller);
-                let new = self.put_onto_battlefield(ids, who, tapped);
+                let new = self.put_onto_battlefield(ids, who, tapped, transformed.into());
                 if attacking {
                     self.agenda.extend(new.into_iter().rev().map(Task::JoinAttack));
+                }
+            }
+            Effect::Transform(s) => {
+                for id in self.on_battlefield(&s, &ctx) {
+                    self.transform(id);
                 }
             }
             Effect::Tap(s) => self.on_battlefield(&s, &ctx).into_iter().for_each(|o| self.tap(o)),
@@ -497,15 +546,34 @@ impl Game {
             }
             Effect::CounterUnlessPays { what, cost } => {
                 for item in self.look().objects(&what, &ctx) {
-                    if let Some(i) = self.stack.iter().find(|i| i.id == item) {
-                        let player = i.controller;
-                        self.agenda.push(Task::PayOrCounter {
-                            player,
-                            item,
-                            cost: cost.clone(),
-                            agreed: false,
-                        });
+                    if let Some(player) = self.stack.iter().find(|i| i.id == item).map(|i| i.controller) {
+                        let paying = Paying {
+                            ctx: ctx.clone(),
+                            then: vec![],
+                            otherwise: vec![],
+                            save: Some(item),
+                        };
+                        self.offer_to_pay(player, &cost, paying);
                     }
+                }
+            }
+            Effect::Pay {
+                who,
+                cost,
+                times,
+                then,
+                otherwise,
+            } => {
+                let n = num(self, &times) as usize;
+                let cost = Costs(cost.0.iter().cloned().cycle().take(n * cost.0.len()).collect());
+                for player in self.look().players(&who, &ctx).into_iter().rev() {
+                    let paying = Paying {
+                        ctx: ctx.clone(),
+                        then: then.clone(),
+                        otherwise: otherwise.clone(),
+                        save: None,
+                    };
+                    self.offer_to_pay(player, &cost, paying);
                 }
             }
             Effect::CreateToken {
@@ -555,6 +623,8 @@ impl Game {
                         object,
                         player: ctx.controller,
                         free,
+                        cost: None,
+                        side: None,
                         until,
                         since: self.turn,
                     });
@@ -662,10 +732,7 @@ impl Game {
                 let n = num(self, &count);
                 for p in self.look().players(&who, &ctx).into_iter().rev() {
                     // "A creature" means one of the sacrificing player's.
-                    let pov = Pov {
-                        you: p,
-                        source: Some(ctx.source),
-                    };
+                    let pov = Pov::new(p, ctx.source);
                     let from: Vec<ObjectId> = self
                         .controlled_by(p)
                         .filter(|id| self.look().matches(*id, &what, pov))
@@ -757,11 +824,20 @@ impl Game {
                     self.attach(a, b);
                 }
             }
-            Effect::May { effects, otherwise } => self.agenda.push(Task::May {
-                ctx,
-                yes: effects,
-                no: otherwise,
-            }),
+            Effect::May {
+                who,
+                effects,
+                otherwise,
+            } => {
+                for player in self.look().players(&who, &ctx).into_iter().rev() {
+                    self.agenda.push(Task::May {
+                        player,
+                        ctx: ctx.clone(),
+                        yes: effects.clone(),
+                        no: otherwise.clone(),
+                    });
+                }
+            }
             Effect::If {
                 condition,
                 then,
@@ -889,11 +965,12 @@ impl Game {
         ids: Vec<ObjectId>,
         who: Option<PlayerId>,
         tapped: bool,
+        side: u8,
     ) -> Vec<ObjectId> {
         let mut moves = vec![];
         for id in ids {
             let o = &self.objects[&id];
-            let def = self.db.card(o.card).clone();
+            let def = self.db.card(o.card.on_side(side)).clone();
             if !def.is_permanent() {
                 continue;
             }
@@ -926,6 +1003,7 @@ impl Game {
             moves.push(Move {
                 controller: Some(controller),
                 tapped,
+                side,
                 ..Move::new(id, Zone::Battlefield)
             });
         }
@@ -944,10 +1022,7 @@ impl Game {
         }) else {
             return false;
         };
-        let pov = Pov {
-            you: controller,
-            source: Some(id),
-        };
+        let pov = Pov::new(controller, id);
         let from = self
             .battlefield
             .iter()
@@ -1024,33 +1099,39 @@ impl Game {
         };
         aura != to
             && self.cache.contains_key(&to)
-            && look.matches(
-                to,
-                f,
-                Pov {
-                    you: controller,
-                    source: Some(aura),
-                },
-            )
+            && look.matches(to, f, Pov::new(controller, aura))
             && !self.protected(to, aura)
     }
 
     /// Whether `object` has protection from `source`.
     pub(crate) fn protected(&self, object: ObjectId, source: ObjectId) -> bool {
-        let look = self.look();
-        self.cache.get(&object).is_some_and(|c| {
-            c.keywords.iter().any(|k| match k {
-                Keyword::Protection(f) => look.matches(
-                    source,
-                    f,
-                    Pov {
-                        you: c.controller,
-                        source: Some(object),
-                    },
-                ),
-                _ => false,
-            })
-        })
+        self.look().protected(object, source)
+    }
+
+    /// Turns a double-faced permanent over (rule 701.28), or flips a flip card.
+    fn transform(&mut self, id: ObjectId) {
+        let o = &self.objects[&id];
+        let back = o.card.on_side(1 - o.side.min(1));
+        let turns = match self.db.card(o.card).layout {
+            Layout::Transform => self.db.card(back).is_permanent(),
+            Layout::Flip => o.side == 0,
+            _ => false,
+        };
+        if turns {
+            self.objects.get_mut(&id).unwrap().side = back.side();
+            self.dirty = true;
+            self.refresh();
+            let card = self.objects[&id].face();
+            self.emit(Event::Transformed { object: id, card });
+        }
+    }
+
+    /// Shows a card to everyone.
+    pub(crate) fn reveal(&mut self, player: PlayerId, object: ObjectId) {
+        if let Some(o) = self.objects.get(&object) {
+            let card = o.face();
+            self.events.push(Event::Revealed { player, object, card });
+        }
     }
 
     fn attach(&mut self, what: ObjectId, to: ObjectId) {
@@ -1077,7 +1158,7 @@ impl Game {
         let item = &self.stack[at];
         if item.is_spell() {
             // A spell's own "can't be countered" works on the stack.
-            let safe = self.db.card(self.objects[&id].card).abilities.iter().any(|a| {
+            let safe = self.db.card(self.objects[&id].face()).abilities.iter().any(|a| {
                 matches!(&**a, Ability::Static(s) if s.affects == Filter::This
                     && s.gives.contains(&Modification::Rule(Restriction::CantBeCountered)))
             });
@@ -1088,73 +1169,28 @@ impl Game {
         let item = self.off_stack(id).unwrap();
         self.events.push(Event::Countered { item: id });
         if item.is_spell() {
-            let to = if item.kind == StackKind::FlashbackSpell {
-                Zone::Exile
-            } else {
-                into.unwrap_or(Zone::Graveyard)
-            };
-            self.move_objects(vec![Move::new(id, to)]);
+            self.move_objects(vec![Move::new(id, into.unwrap_or(Zone::Graveyard))]);
         }
     }
 
-    pub(crate) fn may(&mut self, ctx: EffectCtx, yes: Vec<Effect>, no: Vec<Effect>, answer: Option<Choice>) {
-        match answer {
-            None => {
-                let kind = DecisionKind::May {
-                    source: ctx.source,
-                    effects: yes.clone(),
-                };
-                self.ask(
-                    ctx.controller,
-                    kind,
-                    vec![Choice::Yes, Choice::No],
-                    Task::May { ctx, yes, no },
-                );
-            }
-            Some(Choice::Yes) => self.insert_effects(yes),
-            Some(_) => self.insert_effects(no),
-        }
-    }
-
-    pub(crate) fn pay_or_counter(
+    pub(crate) fn may(
         &mut self,
         player: PlayerId,
-        item: ObjectId,
-        cost: ManaCost,
-        agreed: bool,
+        ctx: EffectCtx,
+        yes: Vec<Effect>,
+        no: Vec<Effect>,
         answer: Option<Choice>,
     ) {
-        if !agreed {
-            match answer {
-                None if self.payment(player, &cost, &[], &[]).is_some() => {
-                    let kind = DecisionKind::PayToSave {
-                        item,
-                        cost: cost.to_string(),
-                    };
-                    let task = Task::PayOrCounter {
-                        player,
-                        item,
-                        cost,
-                        agreed,
-                    };
-                    self.ask(player, kind, vec![Choice::Yes, Choice::No], task);
-                }
-                Some(Choice::Yes) => self.agenda.push(Task::PayOrCounter {
-                    player,
-                    item,
-                    cost,
-                    agreed: true,
-                }),
-                _ => self.counter(item, None),
-            }
+        let Some(answer) = answer else {
+            let kind = DecisionKind::May {
+                source: ctx.source,
+                effects: yes.clone(),
+            };
+            let options = vec![Choice::Yes, Choice::No];
+            self.ask(player, kind, options, Task::May { player, ctx, yes, no });
             return;
-        }
-        self.pay_mana(player, &cost, &[], &[], answer, |cost| Task::PayOrCounter {
-            player,
-            item,
-            cost,
-            agreed: true,
-        });
+        };
+        self.go_on_with(ctx, player, if answer == Choice::Yes { yes } else { no });
     }
 
     pub(crate) fn choose_mana(&mut self, ctx: EffectCtx, options: Vec<ManaPool>, times: u32, answer: Option<Choice>) {
@@ -1262,7 +1298,7 @@ impl Game {
             PickThen::Found { to, tapped } => {
                 match to {
                     Zone::Battlefield => {
-                        self.put_onto_battlefield(picked, Some(p.player), tapped);
+                        self.put_onto_battlefield(picked, Some(p.player), tapped, 0);
                     }
                     Zone::Library => {
                         // "Shuffle and put that card on top."

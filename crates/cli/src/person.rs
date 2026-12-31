@@ -113,7 +113,10 @@ fn question(game: &Game, d: &Decision) -> String {
         DecisionKind::Mulligan { .. } => "Keep this hand?".into(),
         DecisionKind::Priority => "What do you do?".into(),
         DecisionKind::ChooseMode => "Choose a mode.".into(),
-        DecisionKind::PayKicker => "Pay the kicker?".into(),
+        DecisionKind::PayExtra { name, cost } => format!("Pay {cost} for {name}?"),
+        DecisionKind::ChooseCost { .. } => "Which cost do you pay?".into(),
+        DecisionKind::PayWith { cost } => format!("Choose what to use: {cost}."),
+        DecisionKind::MayPay { source, cost, .. } => format!("Pay for {}: {cost}?", game.name(*source)),
         DecisionKind::ChooseX => "Choose X.".into(),
         DecisionKind::ChooseTarget { source, .. } => format!("Choose a target for {}.", game.name(*source)),
         DecisionKind::PayMana { cost } => format!("Pay {cost}."),
@@ -144,7 +147,7 @@ fn question(game: &Game, d: &Decision) -> String {
         DecisionKind::KeepLegend => "Which one do you keep?".into(),
         DecisionKind::AttachTo { .. } => "What does it attach to?".into(),
         DecisionKind::May { source, .. } => format!("Use the effect of {}?", game.name(*source)),
-        DecisionKind::PayToSave { item, cost } => format!("Pay {cost} so {} is not countered?", game.name(*item)),
+        DecisionKind::PayToSave { item, cost, .. } => format!("Pay {cost} so {} is not countered?", game.name(*item)),
         DecisionKind::ChooseMana => "Which mana do you add?".into(),
         DecisionKind::CommandZone { object, to } => {
             let name = game.name(*object);

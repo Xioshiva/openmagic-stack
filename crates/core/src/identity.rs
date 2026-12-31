@@ -11,9 +11,16 @@ impl CardDef {
     /// types. "Any colour" has no symbol and does not count.
     pub fn color_identity(&self) -> BTreeSet<Color> {
         let mut out = Symbols(self.colors.iter().flatten().copied().collect());
-        let own = [&self.cost, &self.flashback, &self.kicker];
-        own.into_iter().flatten().for_each(|c| out.mana(c));
+        self.cost.iter().for_each(|c| out.mana(c));
         self.additional_costs.iter().for_each(|c| out.cost(c));
+        self.optional_costs.iter().for_each(|o| out.costs(&o.cost));
+        for w in &self.ways {
+            w.cost.iter().for_each(|c| out.costs(c));
+            w.spell.iter().for_each(|b| out.body(b));
+        }
+        for f in &self.faces {
+            out.0.extend(f.color_identity());
+        }
         self.keywords.iter().for_each(|k| out.keyword(k));
         self.spell.iter().for_each(|b| out.body(b));
         self.abilities.iter().for_each(|a| out.ability(a));
@@ -33,14 +40,20 @@ impl Symbols {
     }
 
     fn cost(&mut self, c: &Cost) {
-        if let Cost::Mana(c) = c {
-            self.mana(c);
+        match c {
+            Cost::Mana(c) => self.mana(c),
+            Cost::OneOf(all) => all.iter().for_each(|c| self.costs(c)),
+            _ => {}
         }
+    }
+
+    fn costs(&mut self, c: &Costs) {
+        c.0.iter().for_each(|c| self.cost(c));
     }
 
     fn keyword(&mut self, k: &Keyword) {
         if let Keyword::Ward(c) | Keyword::Equip(c) | Keyword::Cycling(c) = k {
-            self.mana(c);
+            self.costs(c);
         }
     }
 
@@ -82,11 +95,18 @@ impl Symbols {
                         self.0.extend(colors);
                     }
                 }
-                Effect::CounterUnlessPays { cost, .. } => self.mana(cost),
+                Effect::CounterUnlessPays { cost, .. } => self.costs(cost),
                 Effect::Modify { gives, .. } => self.modifications(gives),
                 Effect::WhenYouDo(b) => self.body(b),
                 Effect::Later { effects, .. } => self.effects(effects),
-                Effect::May { effects, otherwise }
+                Effect::Pay {
+                    cost, then, otherwise, ..
+                } => {
+                    self.costs(cost);
+                    self.effects(then);
+                    self.effects(otherwise);
+                }
+                Effect::May { effects, otherwise, .. }
                 | Effect::If {
                     then: effects,
                     otherwise,

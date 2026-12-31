@@ -1,6 +1,7 @@
 //! Characteristics of objects and the layer system (rule 613).
 
 use crate::card::*;
+use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
 use crate::mana::ManaCost;
 use crate::types::*;
@@ -110,15 +111,9 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
             },
         )),
         Keyword::Equip(cost) => Ability::Activated(Activated {
-            cost: vec![Cost::Mana(cost.clone())],
+            cost: cost.0.clone(),
             body: Body {
-                targets: vec![TargetSpec {
-                    what: TargetKind::Permanent(your_creature),
-                    min: 1,
-                    max: 1,
-                    another: false,
-                    divide: None,
-                }],
+                targets: vec![TargetSpec::one(TargetKind::Permanent(your_creature))],
                 effects: vec![Effect::Attach {
                     what: Sel::This,
                     to: Sel::Target(0),
@@ -131,7 +126,7 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
             from: Zone::Battlefield,
         }),
         Keyword::Cycling(cost) => Ability::Activated(Activated {
-            cost: vec![Cost::Mana(cost.clone()), Cost::DiscardThis],
+            cost: cost.0.iter().cloned().chain([Cost::DiscardThis]).collect(),
             body: Body {
                 effects: vec![Effect::Draw {
                     who: Sel::You,
@@ -236,9 +231,21 @@ fn layer_of(m: &Modification) -> Layer {
 
 /// Where a filter or value is read from: who "you" are and what "this" is.
 #[derive(Clone, Copy, Debug)]
-pub struct Pov {
+pub struct Pov<'a> {
     pub you: PlayerId,
     pub source: Option<ObjectId>,
+    /// What the spell or ability knows, if there is one.
+    pub ctx: Option<&'a EffectCtx>,
+}
+
+impl Pov<'_> {
+    pub fn new(you: PlayerId, source: ObjectId) -> Self {
+        Pov {
+            you,
+            source: Some(source),
+            ctx: None,
+        }
+    }
 }
 
 /// Reads the game through a particular set of characteristics.
@@ -246,13 +253,23 @@ pub struct Pov {
 pub(crate) struct Look<'a> {
     pub g: &'a Game,
     pub map: &'a CharMap,
+    /// Looks at this object as if it were another card: a card that could be
+    /// cast is judged by the face it would have as a spell (rule 601.3e).
+    pub guise: Option<(ObjectId, CardId)>,
 }
 
 impl<'a> Look<'a> {
+    pub fn new(g: &'a Game, map: &'a CharMap) -> Self {
+        Look { g, map, guise: None }
+    }
+
     /// Current characteristics, or last known information (rule 608.2h).
     pub fn chars(&self, id: ObjectId) -> Option<&'a Characteristics> {
         if let Some(c) = self.map.get(&id) {
             return Some(&**c);
+        }
+        if let Some((_, card)) = self.guise.filter(|g| g.0 == id) {
+            return Some(self.g.db.base(card));
         }
         if let Some(o) = self.g.objects.get(&id) {
             return Some(self.g.db.base(o.face()));
@@ -325,7 +342,7 @@ impl<'a> Look<'a> {
             Filter::ToughnessAtMost(n) => c.toughness.is_some_and(|p| p <= *n),
             Filter::ManaValueAtLeast(n) => self.mana_value(id) >= *n,
             Filter::ManaValueAtMost(n) => self.mana_value(id) <= *n,
-            Filter::Named(n) => c.name == *n,
+            Filter::Named(n) => c.name.split(" // ").any(|name| name == n),
             Filter::HasCounter(k) => o.counters.get(k).is_some_and(|n| *n > 0),
             Filter::ThisTurn(t) => self.happened(t, pov).any(|a| a.that == Some(id)),
             Filter::All(v) => v.iter().all(|f| self.matches(id, f, pov)),
@@ -454,7 +471,7 @@ impl Game {
                 out.push((self.objects[&s.key.0].timestamp, Candidate::Continuing(i)));
             }
         }
-        let look = Look { g: self, map: m };
+        let look = Look::new(self, m);
         for (&id, c) in m {
             for (i, a) in c.abilities.iter().enumerate() {
                 let Ability::Static(s) = &**a else { continue };
@@ -467,10 +484,7 @@ impl Game {
                 if static_done.contains(&key) || started.iter().any(|s| s.key == key) {
                     continue;
                 }
-                let pov = Pov {
-                    you: c.controller,
-                    source: Some(id),
-                };
+                let pov = Pov::new(c.controller, id);
                 if s.condition.as_ref().is_some_and(|x| !look.simple_condition(x, pov)) {
                     continue;
                 }
@@ -487,11 +501,8 @@ impl Game {
         match c {
             Candidate::Floating(i) => {
                 let f = &self.floating[*i];
-                let look = Look { g: self, map: m };
-                let pov = Pov {
-                    you: f.controller,
-                    source: Some(f.source),
-                };
+                let look = Look::new(self, m);
+                let pov = Pov::new(f.controller, f.source);
                 let fits = |o: &ObjectId| match &f.matching {
                     Some(filter) => look.matches(*o, filter, pov),
                     None => f.objects.contains(o),
@@ -500,12 +511,9 @@ impl Game {
             }
             Candidate::Continuing(i) => started[*i].objects.clone(),
             Candidate::Static(key, s, _) => {
-                let look = Look { g: self, map: m };
+                let look = Look::new(self, m);
                 let you = m[&key.0].controller;
-                let pov = Pov {
-                    you,
-                    source: Some(key.0),
-                };
+                let pov = Pov::new(you, key.0);
                 m.keys()
                     .copied()
                     .filter(|&o| look.matches(o, &s.affects, pov))
@@ -554,11 +562,8 @@ impl Game {
                 let Candidate::Static(key, s, _) = &cands[a].1 else {
                     continue;
                 };
-                let look = Look { g: self, map: m2 };
-                let pov = Pov {
-                    you: m2[&key.0].controller,
-                    source: Some(key.0),
-                };
+                let look = Look::new(self, m2);
+                let pov = Pov::new(m2[&key.0].controller, key.0);
                 let still = m2[&key.0]
                     .abilities
                     .iter()
@@ -587,38 +592,20 @@ impl Game {
         let (gives, pov) = match c {
             Candidate::Floating(i) => {
                 let f = &self.floating[*i];
-                (
-                    f.gives.clone(),
-                    Pov {
-                        you: f.controller,
-                        source: Some(f.source),
-                    },
-                )
+                (f.gives.clone(), Pov::new(f.controller, f.source))
             }
             Candidate::Continuing(i) => {
                 let s = &started[*i];
                 let you = m.get(&s.key.0).map_or(s.you, |c| c.controller);
-                (
-                    s.stat.gives.clone(),
-                    Pov {
-                        you,
-                        source: Some(s.key.0),
-                    },
-                )
+                (s.stat.gives.clone(), Pov::new(you, s.key.0))
             }
-            Candidate::Static(k, s, _) => (
-                s.gives.clone(),
-                Pov {
-                    you: m[&k.0].controller,
-                    source: Some(k.0),
-                },
-            ),
+            Candidate::Static(k, s, _) => (s.gives.clone(), Pov::new(m[&k.0].controller, k.0)),
         };
         for g in gives.iter().filter(|g| layer_of(g) == layer) {
             // Values are read before anything changes, so all objects see the same number.
             let pt = match g {
                 Modification::DefinePt(p, t) | Modification::SetPt(p, t) | Modification::AddPt(p, t) => {
-                    let look = Look { g: self, map: m };
+                    let look = Look::new(self, m);
                     (look.simple_value(p, pov), look.simple_value(t, pov))
                 }
                 _ => (0, 0),

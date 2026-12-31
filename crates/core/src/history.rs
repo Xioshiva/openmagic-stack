@@ -55,7 +55,7 @@ impl Game {
     /// `map` holds the characteristics that count for this event.
     pub(crate) fn remember(&mut self, event: &Event, map: &CharMap, looking_back: bool) {
         let Some(ids) = event.worth_remembering() else { return };
-        let look = Look { g: self, map };
+        let look = Look::new(self, map);
         let as_it_is = |id: ObjectId| {
             let (mut chars, who) = (look.shared_chars(id)?, look.controller(id)?);
             if chars.controller != who {
@@ -143,12 +143,9 @@ impl Look<'_> {
     }
 
     /// Everything this turn that would have set off this trigger.
-    pub(crate) fn happened<'a>(&'a self, t: &'a Trigger, pov: Pov) -> impl Iterator<Item = About> + 'a {
+    pub(crate) fn happened<'a>(&'a self, t: &'a Trigger, pov: Pov<'a>) -> impl Iterator<Item = About> + 'a {
         self.g.this_turn.iter().filter_map(move |p| {
-            let then = Look {
-                g: self.g,
-                map: &p.chars,
-            };
+            let then = Look::new(self.g, &p.chars);
             then.triggers(t, &p.event, pov, p.looking_back)
         })
     }
@@ -157,10 +154,7 @@ impl Look<'_> {
 impl Game {
     /// "Activate only if ..." (rule 602.5b).
     pub(crate) fn may_activate(&self, a: &Activated, id: ObjectId, p: PlayerId) -> bool {
-        let pov = Pov {
-            you: p,
-            source: Some(id),
-        };
+        let pov = Pov::new(p, id);
         a.condition
             .as_ref()
             .is_none_or(|c| self.look().simple_condition(c, pov))

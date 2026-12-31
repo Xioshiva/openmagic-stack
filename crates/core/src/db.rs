@@ -24,12 +24,122 @@ struct Entry {
     ready: OnceLock<Result<Ready, String>>,
 }
 
-type Ready = (Arc<CardDef>, Arc<Characteristics>);
+/// A definition for every side, starting with the card itself.
+type Ready = Vec<(Arc<CardDef>, Arc<Characteristics>)>;
 
 fn prepare(def: CardDef) -> Result<Ready, String> {
     def.validate()?;
-    let base = Characteristics::printed(&def);
-    Ok((Arc::new(def), Arc::new(base)))
+    let mut sides = vec![def];
+    sides.extend(sides[0].faces.clone());
+    let (card, faces) = sides.split_first_mut().unwrap();
+    match card.layout {
+        Layout::Split | Layout::Fuse | Layout::Aftermath => join_halves(card, faces),
+        // The flipped half has the same cost, and so the same colours (rule 710.1c).
+        Layout::Flip => faces[0].cost = card.cost.clone(),
+        Layout::Prototype => {
+            let small = &faces[0];
+            faces[0] = CardDef {
+                cost: small.cost.clone(),
+                colors: small.colors.clone(),
+                power: small.power,
+                toughness: small.toughness,
+                layout: Layout::Normal,
+                faces: vec![],
+                ..card.clone()
+            };
+        }
+        _ => {}
+    }
+    let turns = card.layout == Layout::Transform;
+    for d in &mut sides {
+        write_out(d);
+    }
+    let mut out: Ready = vec![];
+    for d in sides {
+        let mut base = Characteristics::printed(&d);
+        if turns && !out.is_empty() {
+            base.mana_value = out[0].1.mana_value; // Rule 712.8c.
+        }
+        out.push((Arc::new(d), Arc::new(base)));
+    }
+    Ok(out)
+}
+
+/// Turns the short forms of kicker and flashback into the general ones.
+fn write_out(d: &mut CardDef) {
+    if let Some(cost) = d.kicker.take() {
+        let kicker = OptionalCost {
+            name: "kicker".into(),
+            cost,
+            repeat: false,
+        };
+        d.optional_costs.insert(0, kicker);
+    }
+    if let Some(cost) = d.flashback.take() {
+        d.ways.push(Way {
+            name: "flashback".into(),
+            cost: Some(cost),
+            from: Zone::Graveyard,
+            condition: None,
+            side: 0,
+            spell: None,
+            flash: false,
+            exile_after: true,
+        });
+    }
+}
+
+/// Outside the stack, a split card has the characteristics of both halves
+/// (rule 709.4). That is also what a fused spell has.
+fn join_halves(card: &mut CardDef, halves: &mut [CardDef]) {
+    let all = |f: &dyn Fn(&CardDef) -> Vec<String>| -> Vec<String> { halves.iter().flat_map(f).collect() };
+    if card.text.is_empty() {
+        card.text = all(&|h| vec![h.text.clone()]).join(" // ");
+    }
+    card.subtypes = all(&|h| h.subtypes.clone());
+    card.cost = halves.iter().filter_map(|h| h.cost.clone()).reduce(|a, b| a.plus(&b));
+    for h in halves.iter() {
+        card.types.extend(
+            h.types
+                .iter()
+                .filter(|t| !card.types.contains(t))
+                .copied()
+                .collect::<Vec<_>>(),
+        );
+        card.additional_costs.extend(h.additional_costs.clone());
+        if let Some(c) = &h.colors {
+            card.colors.get_or_insert_default().extend(c);
+        }
+    }
+    let modes: Vec<Mode> = halves
+        .iter()
+        .filter_map(|h| {
+            let b = h.spell.as_ref()?;
+            Some(Mode {
+                text: h.name.clone(),
+                targets: b.targets.clone(),
+                effects: b.effects.clone(),
+                cost: None,
+            })
+        })
+        .collect();
+    card.spell = Some(Body {
+        choose: Value::N(modes.len() as i32),
+        modes,
+        ..Body::default()
+    });
+    if card.layout == Layout::Aftermath {
+        halves[1].ways.push(Way {
+            name: "aftermath".into(),
+            cost: None,
+            from: Zone::Graveyard,
+            condition: None,
+            side: 0,
+            spell: None,
+            flash: false,
+            exile_after: true,
+        });
+    }
 }
 
 impl Entry {
@@ -120,7 +230,7 @@ impl CardDb {
                 continue;
             }
             let entry = &self.cards[id.index()];
-            let text = format!("{:?}", entry.ready()?.0);
+            let text = format!("{:?}", entry.ready()?[0].0);
             let named = |marker: &'static str| text.split(marker).skip(1).map(|p| p.split('"').next().unwrap_or(""));
             for t in named("CreateToken { token: \"") {
                 match self.find(t).filter(|t| self.is_token(*t)) {
@@ -136,9 +246,11 @@ impl CardDb {
         Ok(out)
     }
 
-    /// Finds a card by its [`CardDef::key`], which is normally the name.
+    /// Finds a card by its [`CardDef::key`], which is normally the name. For
+    /// cards with two names, `Front // Back` works like `Front` alone.
     pub fn find(&self, name: &str) -> Option<CardId> {
-        self.by_name.get(name).copied()
+        let front = || self.by_name.get(name.split_once(" // ")?.0);
+        self.by_name.get(name).or_else(front).copied()
     }
 
     /// Whether this is a token, without reading its definition.
@@ -148,19 +260,21 @@ impl CardDb {
 
     /// The definition, or what is wrong with it.
     pub fn read(&self, id: CardId) -> Result<&Arc<CardDef>, String> {
-        self.cards[id.index()].ready().map(|r| &r.0)
+        let sides = self.cards[id.index()].ready()?;
+        Ok(&sides[(id.side() as usize).min(sides.len() - 1)].0)
     }
     /// The definition. Panics if it has a mistake, which cards of a running
     /// game never do. Use [`CardDb::read`] for others added with
     /// [`CardDb::add_later`].
     pub fn card(&self, id: CardId) -> &Arc<CardDef> {
-        &self.ready(id).0
+        &self.side(id).0
     }
     pub(crate) fn base(&self, id: CardId) -> &Arc<Characteristics> {
-        &self.ready(id).1
+        &self.side(id).1
     }
-    fn ready(&self, id: CardId) -> &Ready {
-        self.cards[id.index()].ready().unwrap_or_else(|e| panic!("{e}"))
+    fn side(&self, id: CardId) -> &(Arc<CardDef>, Arc<Characteristics>) {
+        let sides = self.cards[id.index()].ready().unwrap_or_else(|e| panic!("{e}"));
+        &sides[(id.side() as usize).min(sides.len() - 1)]
     }
     pub(crate) fn script(&self, name: &str) -> Option<&Script> {
         self.scripts.get(name)

@@ -53,7 +53,9 @@ objects (rule 603.10). Damage goes through `Game::deal_damage` the same way.
 |---|---|
 | `card.rs` | The card definition model |
 | `game.rs` | State, agenda, turn, priority, zone changes |
-| `cast.rs` | Casting, activating, targets, costs, resolving |
+| `cast.rs` | Casting, activating, modes, targets, resolving |
+| `ways.rs` | What can be cast from where, by which face and for which cost |
+| `costs.rs`, `pay.rs` | Paying costs, also while something resolves |
 | `effects.rs` | Selectors, values and effects |
 | `chars.rs` | Characteristics and layers |
 | `combat.rs`, `damage.rs` | Combat and damage |

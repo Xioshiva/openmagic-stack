@@ -1,0 +1,83 @@
+//! Paying costs while something resolves (rules 118.12, 608.2f): "you may pay
+//! {2}. If you do, ..." and "... unless that player pays".
+
+use crate::card::*;
+use crate::cast::Casting;
+use crate::decision::*;
+use crate::effects::EffectCtx;
+use crate::game::*;
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+
+/// What a payment is about.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Paying {
+    /// The effect that asks for it.
+    pub ctx: EffectCtx,
+    pub then: Vec<Effect>,
+    pub otherwise: Vec<Effect>,
+    /// Something on the stack that is countered without the payment.
+    pub save: Option<ObjectId>,
+}
+
+impl Game {
+    /// Asks `player` to pay, before anything else that is waiting.
+    pub(crate) fn offer_to_pay(&mut self, player: PlayerId, cost: &Costs, paying: Paying) {
+        let ctx = EffectCtx {
+            controller: player,
+            ..paying.ctx.clone()
+        };
+        self.agenda
+            .push(Task::Cast(Box::new(Casting::payment(ctx, cost, paying))));
+    }
+
+    pub(crate) fn payment_kind(&self, pay: Costs, p: &Paying) -> DecisionKind {
+        let cost = pay.to_string();
+        match p.save {
+            Some(item) => DecisionKind::PayToSave { item, cost, pay },
+            None => DecisionKind::MayPay {
+                source: p.ctx.source,
+                cost,
+                pay,
+                then: p.then.clone(),
+                otherwise: p.otherwise.clone(),
+            },
+        }
+    }
+
+    /// Goes on after the payment, or after it was not made. `by` is how it was paid.
+    pub(crate) fn settle_payment(&mut self, player: PlayerId, p: Paying, by: Option<EffectCtx>) {
+        if let Some(item) = p.save {
+            if by.is_none() {
+                self.counter(item, None);
+            }
+            return;
+        }
+        let effects = if by.is_some() { p.then } else { p.otherwise };
+        let mut ctx = p.ctx;
+        if let Some(by) = by {
+            (ctx.x, ctx.paid, ctx.last) = (by.x, by.paid, by.last);
+        }
+        self.go_on_with(ctx, player, effects);
+    }
+
+    /// Runs effects after a choice of `player`. In them, "that player" is the
+    /// one who chose, if that is not the controller.
+    pub(crate) fn go_on_with(&mut self, mut ctx: EffectCtx, player: PlayerId, effects: Vec<Effect>) {
+        if player == ctx.controller {
+            if let Some(Task::Effects { ctx: rest, queue }) = self.agenda.last_mut() {
+                if rest.source == ctx.source && rest.item == ctx.item {
+                    (rest.x, rest.paid, rest.last) = (ctx.x, ctx.paid, ctx.last);
+                    for e in effects.into_iter().rev() {
+                        queue.push_front(e);
+                    }
+                    return;
+                }
+            }
+        } else {
+            ctx.that_player = Some(player);
+        }
+        let queue = effects.into();
+        self.agenda.push(Task::Effects { ctx, queue });
+    }
+}

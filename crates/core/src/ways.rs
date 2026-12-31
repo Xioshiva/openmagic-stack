@@ -1,0 +1,365 @@
+//! What a player can cast, and in which ways (rules 601.3, 118.9).
+
+use crate::card::*;
+use crate::chars::*;
+use crate::decision::*;
+use crate::effects::EffectCtx;
+use crate::game::*;
+use crate::mana::ManaCost;
+use crate::types::*;
+use crate::view::CastOption;
+
+/// One way to cast a card from where it is now.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CastWay {
+    /// The face that is cast.
+    pub side: u8,
+    /// "flashback", "escape"... Empty for the usual way.
+    pub name: String,
+    pub mana: ManaCost,
+    /// Everything else that has to be paid.
+    pub costs: Vec<Cost>,
+    pub body: Body,
+    pub flash: bool,
+    pub exile_after: bool,
+}
+
+/// What allows casting a card from where it is, apart from its own `ways`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Allowed {
+    /// Without paying the mana cost (rule 118.9).
+    pub free: bool,
+    /// Paid instead of the mana cost.
+    pub cost: Option<Costs>,
+    /// Generic mana on top.
+    pub tax: u32,
+    /// Only this face.
+    pub side: Option<u8>,
+    pub name: String,
+    pub exile_after: bool,
+}
+
+/// What a spell does as far as targets are concerned. Auras target.
+fn spell_body(def: &CardDef) -> Body {
+    match (&def.spell, &def.enchant) {
+        (Some(b), _) => b.clone(),
+        (None, Some(f)) => Body {
+            targets: vec![TargetSpec::one(TargetKind::Permanent(f.clone()))],
+            ..Body::default()
+        },
+        _ => Body::default(),
+    }
+}
+
+impl Game {
+    /// The faces that can be cast or played when the card is in `zone`.
+    fn playable_sides(&self, card: CardId, zone: Zone) -> Vec<u8> {
+        match self.db.card(card.front()).layout {
+            Layout::Normal | Layout::Transform | Layout::Flip => vec![0],
+            Layout::Modal | Layout::Adventure | Layout::Omen | Layout::Prototype => vec![0, 1],
+            Layout::Split => vec![1, 2],
+            Layout::Fuse if zone == Zone::Hand => vec![1, 2, 0],
+            Layout::Fuse => vec![1, 2],
+            Layout::Aftermath => vec![1],
+        }
+    }
+
+    /// What lets `p` play this card from where it is, the cheapest way first.
+    fn allowed(&self, p: PlayerId, id: ObjectId) -> Vec<Allowed> {
+        let o = &self.objects[&id];
+        let mut out: Vec<Allowed> = self
+            .permissions
+            .iter()
+            .filter(|x| x.object == id && x.player == p)
+            .map(|x| Allowed {
+                free: x.free,
+                cost: x.cost.clone(),
+                side: x.side,
+                ..Allowed::default()
+            })
+            .collect();
+        out.sort_by_key(|a| !a.free);
+        let own = o.owner == p;
+        let usual = match o.zone {
+            Zone::Hand => own,
+            Zone::Command => own && o.commander.is_some(),
+            Zone::Graveyard | Zone::Library | Zone::Exile => own && self.may_play_from(p, id),
+            _ => false,
+        };
+        if usual && out.is_empty() {
+            out.push(Allowed {
+                tax: if o.zone == Zone::Command {
+                    self.commander_tax(id)
+                } else {
+                    0
+                },
+                ..Allowed::default()
+            });
+        }
+        out
+    }
+
+    /// Whether a permanent of `p` lets them play this card from its zone.
+    fn may_play_from(&self, p: PlayerId, id: ObjectId) -> bool {
+        let zone = self.objects[&id].zone;
+        if zone == Zone::Library && self.player(p).library.last() != Some(&id) {
+            return false;
+        }
+        let look = self.look();
+        self.controlled_by(p).any(|s| {
+            self.cache[&s].abilities.iter().any(|a| match &**a {
+                Ability::PlayFrom { zone: z, what } => *z == zone && look.matches(id, what, Pov::new(p, s)),
+                _ => false,
+            })
+        })
+    }
+
+    /// Cards `p` might be able to play from anywhere but the hand.
+    pub(crate) fn cards_elsewhere(&self, p: PlayerId) -> Vec<ObjectId> {
+        let pl = self.player(p);
+        let mut out = pl.graveyard.clone();
+        out.extend(&pl.command);
+        out.extend(self.exile.iter().filter(|id| self.objects[id].owner == p));
+        out.extend(pl.library.last().filter(|id| self.may_play_from(p, **id)));
+        for x in self.permissions.iter().filter(|x| x.player == p) {
+            if self.objects.contains_key(&x.object) && !out.contains(&x.object) {
+                out.push(x.object);
+            }
+        }
+        out
+    }
+
+    /// Every way in which `p` may cast this card from where it is, whether or
+    /// not it can be paid for now. The order only depends on the definition
+    /// and on what allows it.
+    pub(crate) fn cast_ways(&self, p: PlayerId, id: ObjectId) -> Vec<CastWay> {
+        self.cast_ways_if(p, id, &self.allowed(p, id))
+    }
+
+    pub(crate) fn cast_ways_if(&self, p: PlayerId, id: ObjectId, allowed: &[Allowed]) -> Vec<CastWay> {
+        let o = &self.objects[&id];
+        let card = o.card.front();
+        let mut out: Vec<CastWay> = vec![];
+        let mut add = |side: u8, name: &str, base: &Costs, tax: u32, w: Option<&Way>, exile_after: bool| {
+            let face = self.db.card(card.on_side(side));
+            if face.is(CardType::Land) {
+                return;
+            }
+            let extra = &face.additional_costs;
+            let new = CastWay {
+                side,
+                name: name.into(),
+                mana: base.mana().plus(&mana_in(extra)).plus(&ManaCost::generic(tax)),
+                costs: base
+                    .rest()
+                    .chain(extra)
+                    .filter(|c| !matches!(c, Cost::Mana(_)))
+                    .cloned()
+                    .collect(),
+                body: w.and_then(|w| w.spell.clone()).unwrap_or_else(|| spell_body(face)),
+                flash: w.is_some_and(|w| w.flash),
+                exile_after,
+            };
+            if !out.contains(&new) {
+                out.push(new);
+            }
+        };
+        let fits = |w: &Way| {
+            let pov = Pov::new(p, id);
+            w.condition
+                .as_ref()
+                .is_none_or(|c| self.look().simple_condition(c, pov))
+        };
+        for a in allowed {
+            let sides = a.side.map_or_else(|| self.playable_sides(card, o.zone), |s| vec![s]);
+            for side in sides {
+                let face = self.db.card(card.on_side(side));
+                if a.free {
+                    // Also a card without a mana cost can be free (rule 118.6a).
+                    add(side, &a.name, &Costs::default(), 0, None, a.exile_after);
+                    continue;
+                }
+                let usual = face.cost.clone().map(Costs::from);
+                if let Some(cost) = a.cost.as_ref().or(usual.as_ref()) {
+                    add(side, &a.name, cost, a.tax, None, a.exile_after);
+                }
+                if a.cost.is_some() {
+                    continue; // Only one alternative cost at a time (rule 118.9a).
+                }
+                for w in face.ways.iter().filter(|w| w.from == Zone::Hand && fits(w)) {
+                    if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
+                        let side = if w.side > 0 { w.side } else { side };
+                        add(side, &w.name, cost, a.tax, Some(w), w.exile_after || a.exile_after);
+                    }
+                }
+            }
+        }
+        if o.owner == p && o.zone != Zone::Hand {
+            let faces = 0..=self.db.card(card).faces.len() as u8;
+            for side in faces {
+                let face = self.db.card(card.on_side(side));
+                for w in face.ways.iter().filter(|w| w.from == o.zone && fits(w)) {
+                    let side = if w.side > 0 { w.side } else { side };
+                    let usual = self.db.card(card.on_side(side)).cost.clone().map(Costs::from);
+                    if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
+                        add(side, &w.name, cost, 0, Some(w), w.exile_after);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The options for casting this card now. The first way is plain
+    /// [`Choice::Cast`], the others say which one they are.
+    pub(crate) fn cast_choices(&self, p: PlayerId, id: ObjectId, ways: &[CastWay], any_time: bool) -> Vec<Choice> {
+        let now = |w: &&CastWay| (any_time || self.right_time(p, id, w)) && self.can_pay_for(p, id, w);
+        let open: Vec<usize> = (0..ways.len()).filter(|i| now(&&ways[*i])).collect();
+        let choice = |i: usize| {
+            if i == 0 {
+                return Choice::Cast(id);
+            }
+            let face = self.db.card(self.objects[&id].card.on_side(ways[i].side));
+            Choice::CastAs {
+                object: id,
+                way: i,
+                name: face.name.clone(),
+                by: ways[i].name.clone(),
+            }
+        };
+        open.into_iter().map(choice).collect()
+    }
+
+    /// Explains the ways to cast among the options of a decision.
+    pub(crate) fn casting_options(&self, d: &Decision) -> Vec<CastOption> {
+        let mut seen: Option<(ObjectId, Vec<CastWay>)> = None;
+        let mut out = vec![];
+        for c in &d.options {
+            let (id, i) = match c {
+                Choice::Cast(id) => (*id, 0),
+                Choice::CastAs { object, way, .. } => (*object, *way),
+                _ => continue,
+            };
+            if seen.as_ref().is_none_or(|s| s.0 != id) {
+                let ways = match d.kind {
+                    DecisionKind::MayCast { free, .. } => self.ways_while_resolving(d.player, id, free),
+                    _ => self.cast_ways(d.player, id),
+                };
+                seen = Some((id, ways));
+            }
+            let Some(w) = seen.as_ref().and_then(|s| s.1.get(i)) else {
+                continue;
+            };
+            let look = self.as_side(id, w.side);
+            out.push(CastOption {
+                object: id,
+                way: i,
+                side: w.side,
+                by: w.name.clone(),
+                mana: self.adjusted_cost(look, &EffectCtx::new(id, d.player), w.mana.clone()),
+                costs: Costs(w.costs.clone()),
+                body: w.body.clone(),
+            });
+        }
+        out
+    }
+
+    /// The ways to cast a card that an effect offers (rule 608.2g).
+    pub(crate) fn ways_while_resolving(&self, p: PlayerId, id: ObjectId, free: bool) -> Vec<CastWay> {
+        let allowed = Allowed {
+            free,
+            ..Allowed::default()
+        };
+        self.cast_ways_if(p, id, &[allowed])
+    }
+
+    /// The game as if this card were showing another side.
+    fn as_side(&self, id: ObjectId, side: u8) -> Look<'_> {
+        Look {
+            guise: Some((id, self.objects[&id].card.on_side(side))),
+            ..self.look()
+        }
+    }
+
+    fn right_time(&self, p: PlayerId, id: ObjectId, w: &CastWay) -> bool {
+        let face = self.db.card(self.objects[&id].card.on_side(w.side));
+        let look = self.as_side(id, w.side);
+        face.is(CardType::Instant)
+            || w.flash
+            || face.keywords.contains(&Keyword::Flash)
+            || self.sorcery_timing(p)
+            || self.controlled_by(p).any(|s| {
+                let of = |a: &Ability| matches!(a, Ability::CastAsInstant(f) if look.matches(id, f, Pov::new(p, s)));
+                self.cache[&s].abilities.iter().any(|a| of(a))
+            })
+    }
+
+    fn can_pay_for(&self, p: PlayerId, id: ObjectId, w: &CastWay) -> bool {
+        let look = self.as_side(id, w.side);
+        let ctx = EffectCtx::new(id, p);
+        let mana = self.adjusted_cost(look, &ctx, w.mana.with_x(0));
+        look.body_possible(&w.body, &ctx) && self.payable(&ctx, &mana, &w.costs, &[])
+    }
+
+    /// Cost after static increases and reductions (rule 601.2f).
+    pub(crate) fn adjusted_cost(&self, look: Look, ctx: &EffectCtx, mut cost: ManaCost) -> ManaCost {
+        let (p, spell) = (ctx.controller, ctx.source);
+        let mut by = 0;
+        let mut apply = |a: &Ability, you: PlayerId, source: ObjectId, itself: bool| {
+            let Ability::ChangeCost {
+                spells,
+                by: n,
+                who,
+                condition,
+            } = a
+            else {
+                return;
+            };
+            let own = EffectCtx::new(source, you);
+            let ctx = if itself { ctx } else { &own };
+            if (itself || *spells != Filter::This)
+                && who.is(p, you)
+                && look.matches(spell, spells, ctx.pov())
+                && condition.as_ref().is_none_or(|c| look.condition(c, ctx))
+            {
+                by += look.value(n, ctx);
+            }
+        };
+        for (&id, c) in self.cache.iter() {
+            c.abilities.iter().for_each(|a| apply(a, c.controller, id, false));
+        }
+        if let Some(c) = look.chars(spell) {
+            c.abilities.iter().for_each(|a| apply(a, p, spell, true));
+        }
+        cost.generic = (cost.generic as i32 + by).max(0) as u32;
+        cost
+    }
+
+    /// Lands that can be played now: from the hand, or from elsewhere if
+    /// something allows it.
+    pub(crate) fn land_choices(&self, p: PlayerId) -> Vec<Choice> {
+        let mut out = vec![];
+        if !self.sorcery_timing(p) || self.player(p).lands_played > 0 {
+            return out;
+        }
+        let elsewhere = self.cards_elsewhere(p);
+        let elsewhere = elsewhere.into_iter().filter(|id| !self.allowed(p, *id).is_empty());
+        for id in self.player(p).hand.iter().copied().chain(elsewhere) {
+            let o = &self.objects[&id];
+            for side in self.playable_sides(o.card, o.zone) {
+                let face = self.db.card(o.card.on_side(side));
+                if face.is(CardType::Land) {
+                    out.push(match side {
+                        0 => Choice::PlayLand(id),
+                        _ => Choice::PlayLandAs {
+                            object: id,
+                            side,
+                            name: face.name.clone(),
+                        },
+                    });
+                }
+            }
+        }
+        out
+    }
+}

@@ -115,8 +115,9 @@ impl Game {
         let mut damage = false;
         self.agenda.retain_mut(|t| match t {
             Task::Cast(c) => c.controller() != p,
-            Task::Effects { ctx, .. } | Task::May { ctx, .. } | Task::ChooseMana { ctx, .. } => ctx.controller != p,
-            Task::PayOrCounter { player, .. } | Task::MayCast { player, .. } => *player != p,
+            Task::May { player, ctx, .. } => *player != p && ctx.controller != p,
+            Task::Effects { ctx, .. } | Task::ChooseMana { ctx, .. } => ctx.controller != p,
+            Task::MayCast { player, .. } => *player != p,
             Task::Pick(x) => x.player != p,
             Task::NewTargets(t) => t.player != p,
             Task::PayToAttack(_) => active != p,

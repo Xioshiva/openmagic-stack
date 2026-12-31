@@ -182,6 +182,7 @@ impl Look<'_> {
                     follow: true,
                 })
             }
+            (Trigger::Transforms(f), Event::Transformed { object: o, .. }) => object(*o, f),
             (
                 Trigger::DealsDamage {
                     source,
@@ -285,7 +286,7 @@ impl Game {
     /// that count for it, as they were or are.
     pub(crate) fn collect_triggers(&mut self, ev: &Event, map: &CharMap, looking_back: bool) {
         self.remember(ev, map, looking_back);
-        let look = Look { g: self, map };
+        let look = Look::new(self, map);
         let mut found: Vec<Waiting> = vec![];
         let (mut used, mut again, mut first) = (vec![], vec![], vec![]);
         let outside = self.outside.then(|| self.outside_the_battlefield(looking_back));
@@ -299,7 +300,7 @@ impl Game {
                 if t.from != zone {
                     continue;
                 }
-                let pov = Pov { you, source: Some(id) };
+                let pov = Pov::new(you, id);
                 let Some(about) = look.triggers(&t.when, ev, pov, looking_back) else {
                     continue;
                 };
@@ -320,8 +321,8 @@ impl Game {
                         about.amount
                     } as i32,
                     follow: about.follow,
-                    x: o.map_or(0, |o| o.x),
-                    kicked: o.is_some_and(|o| o.kicked),
+                    x: o.map_or(0, |o| o.cast.x),
+                    cast: o.map(|o| o.cast.clone()).unwrap_or_default(),
                     ..EffectCtx::new(id, you)
                 };
                 let true_now = |c: &Option<Condition>| c.as_ref().is_none_or(|c| look.condition(c, &ctx));
