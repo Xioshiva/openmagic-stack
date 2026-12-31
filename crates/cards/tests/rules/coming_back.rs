@@ -25,6 +25,7 @@ fn punishing_fire() {
     t.resolve_all();
     assert_eq!(t.life(A), 24);
     t.yes();
+    t.submit(Choice::AutoPay);
     // Only the one of the opponent.
     assert_eq!(t.asked(), "priority");
     assert!(t.holds(B, "Punishing Fire"));
@@ -107,7 +108,11 @@ fn norika_yamazaki() {
     };
     let mut t = ready();
     t.go_to_turn(1, Step::PostcombatMain);
-    t.cast_and_resolve(A, "Glorious Anthem", &[]);
+    let there = |c: &&Choice| matches!(c, Choice::Cast(id) if t.game.name(*id) == "Glorious Anthem");
+    let c = t.options().iter().find(there).unwrap().clone();
+    t.submit(c);
+    t.submit(Choice::AutoPay);
+    t.resolve();
     assert_eq!(t.pt(norika), (4, 3));
 
     let mut t = ready();
@@ -158,6 +163,8 @@ fn edgars_awakening() {
     t.until(|t| t.asked() != "discard" && t.asked() != "mana");
     t.resolve();
     t.yes();
+    t.submit(Choice::AutoPay);
+    t.whatever();
     t.resolve_all();
     assert!(t.holds(A, "Hill Giant"));
 }
