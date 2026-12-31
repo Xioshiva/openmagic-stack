@@ -56,6 +56,8 @@ Some files mix two or more rules on purpose:
 - `given_more.rs`: keywords given to cards in other zones and to spells, with copies, a lost source and split cards
 - `this_way.rs`: what an effect did, asked by later effects, with tokens, replacement effects and several players
 - `drawing.rs`: what happens instead of drawing a card, and as one is drawn: dredge, miracle, changed and stolen draws
+- `drawing_more.rs`: those together, with triggers, limits, thieves, empty libraries, copies of the same effect and
+  players who leave
 - `cheaper.rs`, `may_play.rs`: emerge, harmonize, encore and ripple; cards from unusual places or for another cost
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 

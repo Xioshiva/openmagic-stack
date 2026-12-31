@@ -5,6 +5,7 @@
 mod asking;
 mod commander;
 mod drawing;
+mod drawing_more;
 mod elsewhere;
 mod given;
 mod hidden;
