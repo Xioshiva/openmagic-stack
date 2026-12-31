@@ -22,6 +22,8 @@ cargo test
 
 In the browser, with cards you can click: see the [example interface](web/README.md).
 
+On a 3D table, with characters around it: see the [3D table](table3d/README.md), made with Godot.
+
 Against Claude or another AI agent: see the [AI agent addon](addons/agent/README.md).
 
 ## Use it in your project
