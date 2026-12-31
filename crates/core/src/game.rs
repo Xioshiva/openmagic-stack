@@ -28,6 +28,7 @@ use crate::layers::defines_power;
 use crate::mana::{AnyMana, Mana, ManaPool};
 use crate::merging::Component;
 use crate::payment::{Purpose, Reserved};
+use crate::phasing::Phased;
 use crate::picking::{Piles, Selecting};
 use crate::players::Ruled;
 use crate::random::{Proliferating, Rolled};
@@ -430,6 +431,9 @@ pub struct Game {
     /// Those that come back now.
     #[serde(default)]
     pub(crate) returning: Vec<Held>,
+    /// Permanents that are phased out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) phased: Vec<Phased>,
     pub(crate) prevent_combat_damage: bool,
     pub(crate) permissions: Vec<Permission>,
     /// The rules about one card each turn that were used in this one.
@@ -682,6 +686,7 @@ impl Game {
             shields: vec![],
             held: vec![],
             returning: vec![],
+            phased: vec![],
             prevent_combat_damage: false,
             permissions: vec![],
             once_each_turn: vec![],
@@ -1086,6 +1091,10 @@ impl Game {
                 self.dirty = true;
                 continue;
             }
+            if self.phased_and_free() {
+                self.phase_in_the_free();
+                continue;
+            }
             let task = self.agenda.pop().expect("the agenda always ends with the turn");
             // These only ask, or say themselves when they change something.
             let quiet = matches!(
@@ -1274,9 +1283,10 @@ impl Game {
         let any = Pov::new(self.active, ObjectId(0));
         self.cast_last_turn = self.spells_cast(self.active, &Filter::Any, any);
         let delayed = std::mem::take(&mut self.delayed);
-        self.floating.retain(|f| {
-            f.matching.is_some() || !f.rules.is_empty() || f.objects.iter().any(|o| self.objects.contains_key(o))
-        });
+        let mut floating = std::mem::take(&mut self.floating);
+        let there = |id: &ObjectId| self.objects.contains_key(id) || self.is_phased_out(*id);
+        floating.retain(|f| f.matching.is_some() || !f.rules.is_empty() || f.objects.iter().any(there));
+        self.floating = floating;
         self.held.retain(|h| self.objects.contains_key(&h.card));
         self.extra_phases.clear();
         self.resume = None;
@@ -1300,21 +1310,19 @@ impl Game {
             pl.draws = Draws::default();
         }
         let cache = self.cache.clone();
-        for (id, o) in self.objects.iter_mut() {
-            if cache.get(id).is_some_and(|c| c.controller == p) {
+        let here = self.objects.iter_mut().map(|(id, o)| (cache.get(id), o));
+        let away = self.phased.iter_mut().map(|x| (Some(&x.chars), &mut x.object));
+        for (now, o) in here.chain(away) {
+            if now.is_some_and(|c| c.controller == p) {
                 o.sick = false;
             }
             o.loyalty_used = 0;
             o.used_this_turn.clear();
         }
         self.once_each_turn.clear();
-        self.floating
-            .retain(|f| !(f.until == Duration::YourNextTurn && f.controller == p));
         let objects = &self.objects;
-        self.permissions
-            .retain(|x| objects.contains_key(&x.object) && !(x.until == Duration::YourNextTurn && x.player == p));
-        self.delayed
-            .retain(|d| !(d.until == Duration::YourNextTurn && d.waiting.controller == p));
+        self.permissions.retain(|x| objects.contains_key(&x.object));
+        self.ends_for(p, Duration::YourNextTurn);
         self.events.push(Event::TurnBegan {
             player: p,
             turn: self.turn,
@@ -1344,10 +1352,12 @@ impl Game {
             let now = self.tick();
             let last = &mut self.players[p.0 as usize].upkeeps;
             *last = [last[1], now];
+            self.ends_for(p, Duration::YourNextUpkeep);
         }
         self.emit(Event::StepBegan { step: s });
         match s {
             Step::Untap => {
+                self.phases_change(); // Rule 502.1.
                 self.time_goes_by(); // Rule 502.2.
                 self.agenda.push(Task::EndStep);
                 let ids = self.permanents_to_untap(p);
@@ -2152,7 +2162,9 @@ impl Game {
             self.add_counters(id, kind, *n, you);
         }
         if base.is_a("Saga") {
-            self.add_counters(id, counters::LORE, 1, you); // Rule 715.3a.
+            // Rules 715.3a, 715.3b. Only read ahead asks a Saga for a number.
+            let first = self.objects[&id].choices().and_then(|c| c.number);
+            self.add_counters(id, counters::LORE, first.unwrap_or(1), you);
         }
         let own = base.abilities.iter().filter_map(|a| match &**a {
             Ability::EntersWith(how) => Some(how),
@@ -2192,6 +2204,14 @@ impl Game {
                 self.add_counters(id, &k, n, you);
             }
         }
+    }
+
+    /// What this player's effects say until this moment is over.
+    fn ends_for(&mut self, p: PlayerId, now: Duration) {
+        self.floating.retain(|f| !(f.until == now && f.controller == p));
+        self.permissions.retain(|x| !(x.until == now && x.player == p));
+        self.delayed.retain(|d| !(d.until == now && d.waiting.controller == p));
+        self.dirty = true;
     }
 
     /// Whether something gives others an ability about how they enter.

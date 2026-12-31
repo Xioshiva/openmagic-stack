@@ -103,8 +103,8 @@ def a_investigate(m, c, p):
 
 # ---- What something becomes ----
 
-DUR = r"(?: (?P<until>until end of turn|until your next turn|until the end of your next turn))?"
-UNTIL = {"until end of turn": None, "until your next turn": "your_next_turn", "until the end of your next turn": "end_of_your_next_turn", None: FOREVER}
+DUR = r"(?: (?P<until>until end of turn|until your next turn|until your next upkeep|until the end of your next turn))?"
+UNTIL = {"until end of turn": None, "until your next upkeep": "your_next_upkeep", "until your next turn": "your_next_turn", "until the end of your next turn": "end_of_your_next_turn", None: FOREVER}
 
 
 @rule(r"(?P<who>~|it|that \w+|enchanted \w+|equipped \w+|target [^\"]+?|up to (?:one|two|three|x) (?:other )?target [^\"]+?|each [^\"]+?|all [^\"]+?|[^\"]+? you control)"
@@ -193,13 +193,13 @@ class Reader:
         self.quoted = quoted
 
 
-@rule(r"(.+) until your next turn")
+@rule(r"(.+) until your next (turn|upkeep)")
 def a_next_turn(m, c, p):
     out = one(m[1] + " until end of turn", c, p)
     for e in out:
         if set(e) != {"modify"} or "until" in e["modify"]:
             fail("until your next turn", m[0])
-        e["modify"]["until"] = "your_next_turn"
+        e["modify"]["until"] = "your_next_" + m[2].lower()
     return out
 
 

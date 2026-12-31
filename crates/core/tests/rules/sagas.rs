@@ -68,6 +68,76 @@ fn two_chapters_at_once() {
     assert_eq!((lore(&t), t.life(A)), (2, 31));
 }
 
+/// Rules 702.155, 715.3b: its controller chooses where it starts, and the
+/// chapters before that don't trigger, whatever happens later that turn.
+#[test]
+fn reading_ahead() {
+    let more = instant(
+        "More",
+        &[json!({"permanent": "any"})],
+        json!([{"put_counters": {"on": {"target": 0}, "kind": "lore"}}]),
+    );
+    let mut t = game(vec![keywords(saga(), &["read_ahead"]), more])
+        .hand(A, &["Tale", "Tale", "More"])
+        .start();
+    t.cast(A, "Tale", &[]);
+    t.pass();
+    t.pass();
+    assert_eq!(t.options().len(), 3);
+    t.submit(Choice::Number(2));
+    assert_eq!((lore(&t), t.game.stack().len()), (2, 1));
+    let first = t.object("Tale").id;
+    t.resolve_all();
+    assert_eq!(t.life(A), 30, "only the second chapter");
+    t.cast(A, "More", &[Target::Object(first)]);
+    t.resolve();
+    t.resolve_all();
+    assert_eq!(t.life(A), 130);
+    assert!(t.in_graveyard(A, "Tale"));
+
+    t.cast(A, "Tale", &[]);
+    t.pass();
+    t.pass();
+    t.submit(Choice::Number(3));
+    assert_eq!(lore(&t), 3);
+    t.resolve_all();
+    assert_eq!(t.life(A), 230);
+}
+
+/// Something else can give it, also to a token that is a copy.
+#[test]
+fn others_read_ahead() {
+    let teacher = card(
+        "Teacher",
+        json!({"types": ["enchantment"], "abilities": [
+            {"static": {"affects": {"all": [{"subtype": "Saga"}, {"controller": "you"}]}, "gives": [{"add_keyword": "read_ahead"}]}}
+        ]}),
+    );
+    let twin = instant(
+        "Twin",
+        &[json!({"permanent": "any"})],
+        json!([{"create_copy": {"of": {"target": 0}}}]),
+    );
+    let mut t = game(vec![saga(), teacher, twin])
+        .field(A, &["Teacher"])
+        .hand(A, &["Tale", "Twin"])
+        .start();
+    t.cast(A, "Tale", &[]);
+    t.pass();
+    t.pass();
+    t.submit(Choice::Number(1));
+    t.resolve_all();
+    assert_eq!(t.life(A), 21);
+    let first = t.object("Tale").id;
+    t.cast(A, "Twin", &[Target::Object(first)]);
+    t.pass();
+    t.pass();
+    t.submit(Choice::Number(3));
+    t.resolve_all();
+    assert_eq!(t.life(A), 121);
+    assert!(t.lives("Tale"), "the card itself");
+}
+
 /// Rule 715.4: a Saga without chapters stays. A last chapter that is countered
 /// is over too.
 #[test]

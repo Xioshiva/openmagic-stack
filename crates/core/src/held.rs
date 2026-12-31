@@ -44,6 +44,7 @@ impl Game {
     /// Something left the battlefield. What it held comes back as soon as the
     /// current event is over.
     pub(crate) fn let_go(&mut self, by: ObjectId) {
+        self.free_the_phased(by);
         let (free, held) = std::mem::take(&mut self.held).into_iter().partition(|h| h.by == by);
         self.held = held;
         self.returning.extend::<Vec<Held>>(free);

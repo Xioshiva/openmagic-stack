@@ -587,6 +587,7 @@ def restrictions(t, c):
         "attacks this combat if able": ["must_attack"], "attack this turn if able": ["must_attack"],
         "don't untap during their controllers' untap steps": ["doesnt_untap"],
         "don't untap during your untap step": ["doesnt_untap"],
+        "can't phase in": ["cant_phase_in"], "can't phase out": ["cant_phase_out"],
     }
     if t in table:
         return [{"rule": r} for r in table[t]]
@@ -601,6 +602,9 @@ def restrictions(t, c):
         return [{"block_more": number(m[1] or "one")}]
     if t == "can't be countered":
         return [{"rule": "cant_be_countered"}]
+    m = re.fullmatch(r"(.+?),? and (?:its|their) activated abilities with \{t\} in their costs can't be activated", t)
+    if m:
+        return restrictions(m[1], c) + [{"rule": "cant_activate_with_tap"}]
     m = re.fullmatch(r"(?:(.+?),? and )?(?:its|their) activated abilities can't be activated( unless they're mana abilities)?", t)
     if m:
         return (restrictions(m[1], c) if m[1] else []) + [{"rule": "cant_activate_but_mana" if m[2] else "cant_activate"}]
@@ -677,13 +681,13 @@ def r_until_first(m, c, p):
     return one(m[1] + " until end of turn", c, p)
 
 
-@rule(r"until your next turn, (.+)")
+@rule(r"until your next (turn|upkeep), (.+)")
 def r_next_turn(m, c, p):
-    out = one(m[1] + " until end of turn", c, p)
+    out = one(m[2] + " until end of turn", c, p)
     for e in out:
         if not set(e) <= {"modify", "rules_for", "become_copy"}:
             fail("until your next turn", m[0])
-        next(iter(e.values()))["until"] = "your_next_turn"
+        next(iter(e.values()))["until"] = "your_next_" + m[1].lower()
     return out
 
 

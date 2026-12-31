@@ -177,7 +177,7 @@ def keyword(k, elsewhere=False):
     m = re.fullmatch(r"protection from (creatures|artifacts|enchantments|multicolored|monocolored|colorless|everything|[a-z]+)", k)
     if m:
         f = "any" if m[1] == "everything" else word_filter(m[1]) or type_filter(m[1])
-        if f and m[1] != "everything":
+        if f:
             return {"protection": f}
     if k == "protection from the chosen color":
         return {"protection": words.chosen("color")}
@@ -187,6 +187,8 @@ def keyword(k, elsewhere=False):
     m = re.fullmatch(r"(foretell|plot)" + keywords.COST, k)
     if m and elsewhere:
         return {m[1]: keywords.cost_of(m, 2)}
+    if k in ("landwalk of the chosen type", "landwalk of the chosen land type"):
+        return {"landwalk": words.chosen("land_type")}
     if k == "vanishing":
         return {"vanishing": 0}
     m = re.fullmatch(r"toxic (\d+)", k)

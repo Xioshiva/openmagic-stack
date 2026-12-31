@@ -168,7 +168,9 @@ impl Look<'_> {
                 },
             ) if pov.source == Some(*o) && kind == counters::LORE => {
                 let now = self.object(*o)?.counters.get(kind).copied().unwrap_or(0);
-                let reached = numbers.iter().filter(|n| **n <= now && **n + count > now);
+                // Rule 702.155a.
+                let skips = self.shared_chars(*o)?.has_named("read_ahead") && self.g.entered_this_turn(*o);
+                let reached = (numbers.iter()).filter(|n| **n <= now && **n + count > now && (!skips || **n == now));
                 let amount = reached.count() as u32;
                 (amount > 0).then(|| About {
                     amount,

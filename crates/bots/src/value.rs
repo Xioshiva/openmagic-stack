@@ -23,7 +23,7 @@ fn player_rule(r: &PlayerRule) -> f32 {
     use PlayerRule::*;
     match r {
         CantPlayLands | CantCast { .. } | CastAsSorcery(_) | CantActivate { .. } | SkipStep(_) => -1.5,
-        CantGainLife | CantWin | CantGetCounters | DrawLimit(_) | CantSearch | SearchesTop(_) => -0.5,
+        CantGainLife | CantWin | CantGetCounters | CantPhaseIn | DrawLimit(_) | CantSearch | SearchesTop(_) => -0.5,
         InsteadOfDraw(i) if i.effects.is_empty() => -1.5,
         CantLose | CantLoseLife | SurviveDamage | NoLossFromLife => 3.0,
         MaxHandSize(_) | ChangeHandSize(_) | CantPreventDamage(_) | MayLookAt(_) | NoMaxHandSize => 0.3,
@@ -989,6 +989,11 @@ impl<'a> Eval<'a> {
                 let mut cards = self.cards(s);
                 cards.retain(|c| !c.now.has(&Keyword::Indestructible));
                 self.lose(&cards, 1.0)
+            }
+            Effect::PhaseOut(p) => {
+                let gone = |c: &&CardView| self.sign(c.now.controller) * self.permanent(c);
+                let share = if p.until_this_leaves { 0.9 } else { 0.3 };
+                -share * self.cards(&p.what).iter().map(gone).sum::<f32>()
             }
             Effect::Exile(s) | Effect::ExileUntilLeaves(s) => {
                 let cards = self.cards(s);

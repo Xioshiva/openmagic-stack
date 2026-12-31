@@ -234,6 +234,7 @@
 {"id":"Horror 2/2 B enchantment creature","name":"Horror","types":["enchantment","creature"],"subtypes":["Horror"],"colors":["B"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Horror 4/4 B","name":"Horror","types":["creature"],"subtypes":["Horror"],"colors":["B"],"power":4,"toughness":4,"token":true,"text":"No abilities."}
 {"id":"Horse 5/5 W","name":"Horse","types":["creature"],"subtypes":["Horse"],"colors":["W"],"power":5,"toughness":5,"token":true,"text":"No abilities."}
+{"id":"Human 0/1 W #1","name":"Human","types":["creature"],"subtypes":["Human"],"colors":["W"],"power":0,"toughness":1,"abilities":[{"rules_for":{"who":"each_player","rules":["cant_phase_in"]}}],"token":true,"text":"For each player: can't have permanents phase in."}
 {"id":"Human 1/1 R","name":"Human","types":["creature"],"subtypes":["Human"],"colors":["R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Human 1/1 R haste","name":"Human","types":["creature"],"subtypes":["Human"],"colors":["R"],"power":1,"toughness":1,"keywords":["haste"],"token":true,"text":"Haste."}
 {"id":"Human 1/1 W","name":"Human","types":["creature"],"subtypes":["Human"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
@@ -345,6 +346,7 @@
 {"id":"Pest 1/1 BG","name":"Pest","types":["creature"],"subtypes":["Pest"],"colors":["B","G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Pest 1/1 BG #1","name":"Pest","types":["creature"],"subtypes":["Pest"],"colors":["B","G"],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"dies":"this"},"do":{"effects":[{"gain_life":{"amount":1}}]}}}],"token":true,"text":"When this dies: gain 1 life."}
 {"id":"Pest 1/1 BG #2","name":"Pest","types":["creature"],"subtypes":["Pest"],"colors":["B","G"],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"attacks":"this"},"do":{"effects":[{"gain_life":{"amount":1}}]}}}],"token":true,"text":"When this attacks: gain 1 life."}
+{"id":"Phyrexian 2/2 B","name":"Phyrexian","types":["creature"],"subtypes":["Phyrexian"],"colors":["B"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Phyrexian Germ 0/0 B","name":"Phyrexian Germ","types":["creature"],"subtypes":["Phyrexian","Germ"],"colors":["B"],"power":0,"toughness":0,"token":true,"text":"No abilities."}
 {"id":"Phyrexian Goblin 1/1 R","name":"Phyrexian Goblin","types":["creature"],"subtypes":["Phyrexian","Goblin"],"colors":["R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Phyrexian Golem 3/3 C artifact creature","name":"Phyrexian Golem","types":["artifact","creature"],"subtypes":["Phyrexian","Golem"],"colors":[],"power":3,"toughness":3,"token":true,"text":"No abilities."}

@@ -40,7 +40,7 @@ const ENCHANTMENT: &[&str] = &[
     "Shard",
     "Shrine",
 ];
-const LAND: &[&str] = &[
+pub(crate) const LAND: &[&str] = &[
     "Cave",
     "Cloud",
     "Desert",

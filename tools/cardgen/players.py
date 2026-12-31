@@ -51,6 +51,7 @@ def read(t, c):
     """ "You can't lose the game and your opponents can't win the game" as a list
     of (who, rules, condition)."""
     why = None
+    t = re.sub(r"\byou gain (?=hexproof|shroud|protection)", "you have ", t, flags=re.I)
     if re.search(r"play lands or cast spells from", t, re.I):
         fail("rule for a player", t)
     for rx, f in CLAUSES:

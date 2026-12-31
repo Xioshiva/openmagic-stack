@@ -70,6 +70,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   it is drawn, such as miracle (702.94)
 - Vehicles and mounts: crew and saddle with any number of creatures (702.122, 702.171)
 - Sagas (714), also when several chapters come at once
+- Phasing (702.26, 502.1), and Sagas with read ahead (702.155)
 - Mutate and merged permanents (702.140, 731), meld cards (701.42, 713)
 - Layers 1, 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
   abilities that define characteristics in every zone (604.3), keyword counters (122.1b),
@@ -106,4 +107,4 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Text changes (layer 3)
 - Abilities that work from the command zone
 - Classes, battles and other special layouts (716 to 719)
-- Phasing, teams and limited range of influence (801, 805 to 811)
+- Teams and limited range of influence (801, 805 to 811)

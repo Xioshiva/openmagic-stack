@@ -156,6 +156,8 @@ def only_abilities(k):
     e = next((e for e in NAMED.values() if e["name"] == name), None)
     if e is None:
         return True
+    if name in ("phasing",):
+        return True
     parts = e.get("is", {})
     def works(a):
         kind, v = next(iter(a.items()))

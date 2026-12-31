@@ -33,6 +33,8 @@ def keyword(k):
         return f"{say(name)}{' for' * (name == 'affinity')} {noun(v)}"
     if name == "number_in_deck":
         return f"a deck can have {v} of these"
+    if name == "landwalk" and v == {"chosen": "land_type"}:
+        return "landwalk of the chosen type"
     if name == "landwalk":
         return v["subtype"] + "walk" if set(v) == {"subtype"} else f"{noun(v)}walk"
     if name == "devour":
@@ -417,7 +419,8 @@ class Say:
                             "cant_be_countered": "can't be countered", "cant_be_regenerated": "can't be regenerated",
                             "may_stay_tapped": "may stay tapped in the untap step", "loyalty_twice": "can use loyalty abilities twice each turn", "exiled_instead_of_dying": "is exiled if it would go to the graveyard",
                             "cant_activate_but_mana": "can't use activated abilities except mana abilities",
-                            "cant_activate": "can't use activated abilities", "exiled_instead_of_leaving": "is exiled if it would leave the battlefield"}.get(v) or say(v))
+                            "cant_activate": "can't use activated abilities", "cant_activate_with_tap": "can't use activated abilities with {T} in the cost",
+                            "cant_phase_in": "can't phase in", "cant_phase_out": "can't phase out", "exiled_instead_of_leaving": "is exiled if it would leave the battlefield"}.get(v) or say(v))
             elif k == "block_more":
                 out.append(f"can block {v} more")
             elif k == "blocked_only_by":
@@ -479,7 +482,7 @@ class Say:
             if k == "while":
                 return f" for as long as {self.cond(v)}"
             return f" for as long as {'this' if k == 'while_this' else 'it'} is {noun(v)}"
-        return {"forever": "", "end_of_combat": " this combat", "your_next_turn": " until your next turn", "end_of_your_next_turn": " until the end of your next turn"}.get(u, " this turn")
+        return {"forever": "", "end_of_combat": " this combat", "your_next_upkeep": " until your next upkeep", "your_next_turn": " until your next turn", "end_of_your_next_turn": " until the end of your next turn"}.get(u, " this turn")
 
     def effect(self, e):
         if isinstance(e, str):
@@ -543,6 +546,10 @@ class Say:
             return player_rules(v) + self.until(v.get("until"))
         if k == "set_life":
             return f"the life total of {s(v.get('who', 'you'))} becomes {val(v['to'])}"
+        if k == "phase_out":
+            t = f"{s(v['what'])} phases out" + (" until this leaves the battlefield" if v.get("until_this_leaves") else "")
+            t += ", tapped as it phases in" if v.get("tapped") else ""
+            return t + (f" while each phased-out {noun(v['back'])} phases in" if "back" in v else "")
         if k == "exchange_control":
             return "exchange control of " + " and ".join(s(x) for x in v)
         if k == "exchange_life":
@@ -985,7 +992,7 @@ STEP = {"begin_combat": "combat phase"}
 RULE = {"no_max_hand_size": "no maximum hand size", "any_number_of_lands": "may play any number of lands", "cant_play_lands": "can't play lands",
         "cant_gain_life": "can't gain life", "cant_lose_life": "can't lose life", "survive_damage": "keep at least 1 life when dealt damage",
         "no_loss_from_life": "don't lose for having no life left", "cant_lose": "can't lose the game", "cant_win": "can't win the game",
-        "cant_get_counters": "can't get counters", "cant_search": "can't search libraries"}
+        "cant_get_counters": "can't get counters", "cant_search": "can't search libraries", "cant_phase_in": "can't have permanents phase in"}
 
 
 def player_rule(r):

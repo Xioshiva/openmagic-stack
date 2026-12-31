@@ -91,6 +91,7 @@ impl Game {
             o.owner != p && o.controller == p && self.cache[id].controller == p
         };
         stray.extend(self.battlefield.iter().filter(theirs));
+        self.phased_leave(p);
         for id in owned {
             self.remove_from_combat(id);
             self.let_go(id);
@@ -175,7 +176,13 @@ impl Game {
     /// Rule 800.4m: effects that last until a turn of this player end when
     /// that turn would have begun.
     pub(crate) fn skip_turn_of(&mut self, p: PlayerId) {
-        let turn = |d: &Duration| matches!(d, Duration::YourNextTurn | Duration::EndOfYourNextTurn);
+        self.no_turn_to_phase_in(p);
+        let turn = |d: &Duration| {
+            matches!(
+                d,
+                Duration::YourNextTurn | Duration::YourNextUpkeep | Duration::EndOfYourNextTurn
+            )
+        };
         self.floating
             .retain(|f: &FloatingEffect| !(f.controller == p && turn(&f.until)));
         self.dirty = true;

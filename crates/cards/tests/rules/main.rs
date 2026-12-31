@@ -20,6 +20,7 @@ mod keywords;
 mod merging;
 mod permissions;
 mod permissions_more;
+mod phasing;
 mod real;
 mod results;
 mod rooms;

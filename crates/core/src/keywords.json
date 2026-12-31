@@ -830,6 +830,10 @@
     }
   },
   {
+    "name": "phasing",
+    "text": "Before its controller untaps, this phases out if it is there, and phases in if it is not. While it is phased out, it is treated as though it didn't exist."
+  },
+  {
     "name": "plot",
     "takes": ["cost"],
     "text": "You may pay this cost and exile this card from your hand, whenever you could cast a sorcery. Cast it for free on a later turn, as a sorcery.",
@@ -879,6 +883,15 @@
       "abilities": [
         {"enters_with": {"counters": [["+1/+1", "x"]]}},
         {"triggered": {"when": {"enters": "this"}, "if": {"at_least": ["x", 5]}, "do": {"effects": [{"draw": {}}]}}}
+      ]
+    }
+  },
+  {
+    "name": "read_ahead",
+    "text": "As this Saga enters, choose one of its chapters. It enters with that many lore counters, and the chapters before that one don't happen.",
+    "is": {
+      "abilities": [
+        {"as_enters": [{"choose": {"what": {"number": [1, "that_much"]}}}]}
       ]
     }
   },

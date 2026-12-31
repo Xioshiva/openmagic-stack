@@ -560,6 +560,12 @@ and `{"change_targets": {"of": SELECTOR, "to": SELECTOR, "only": KIND}}` changes
 impossible, and with `"one": true` only one of them: to these, or to
 something of this kind. A copy of a permanent spell becomes a token.
 
+**Phasing**: `{"phase_out": {"what": SELECTOR}}`. More fields: `until_this_leaves` (it stays away until the source
+leaves), `tapped` (it phases in tapped), and `back` (a filter: phased-out permanents like this phase in at the same time).
+What phased out is `last`, and `{"modify": {"what": "last", "gives": [{"rule": "cant_phase_in"}], "until": ...}}` keeps it
+away. The rule for players `cant_phase_in` keeps everything away, and the restriction `cant_phase_out` keeps a permanent
+here. The keyword is `"phasing"`; the triggers are `{"does": {"what": FILTER, "word": "phases out"}}` and `"phases in"`.
+
 **Exchanges**: `{"exchange_control": [SELECTOR, SELECTOR]}`, of permanents or spells, or `[{"target": 0}]` with both as its
 targets. What changed hands is `last`; that is nothing if the exchange is impossible.
 
@@ -754,8 +760,8 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `{"mark": "monstrous"}` gives one, usually with `"until": "forever"`, and the filter `{"marked": "monstrous"}` asks for it.
   `saddle` marks as `saddled`.
 - **Counters** named like `+1/+1` or like a keyword (`flying`, `trample` ...) have their effect by themselves.
-- **How long** a `modify` lasts, in `until`: `"end_of_turn"` (if left out), `"your_next_turn"` (until it begins),
-  `"end_of_your_next_turn"`, `"forever"`, `{"while_this": FILTER}` ("for as long as you control this" is
+- **How long** a `modify` lasts, in `until`: `"end_of_turn"` (if left out), `"your_next_turn"` and
+  `"your_next_upkeep"` (until it begins), `"end_of_your_next_turn"`, `"forever"`, `{"while_this": FILTER}` ("for as long as you control this" is
   `{"while_this": {"controller": "you"}}`), `{"while_it": FILTER}` ("for as long as it has a flood counter on it") and
   `{"while": CONDITION}`, and `"end_of_combat"`. Once it is over, it does not come back.
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,

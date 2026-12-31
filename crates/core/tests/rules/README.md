@@ -71,6 +71,7 @@ Some files mix two or more rules on purpose:
 - `asking_more.rs`: the questions of `asking.rs` with extra turns, copies, doubled tokens and several players
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 - `rooms.rs`: Rooms with doors that are unlocked and locked, in every zone, and copies of them
+- `phasing.rs`: permanents that phase out and in, with what is attached to them, and players who leave
 - `merging.rs`: mutate and meld, with tokens, copies, face-down and double-faced parts, commanders and saved games
 - `trading.rs`: control that is exchanged, also of spells, and one or all targets that change
 - `windows.rs`: "cast this spell only ...", abilities that others may use, mana "only as an instant"

@@ -42,6 +42,7 @@ import hidden  # noqa: F401
 import howcast  # noqa: F401
 import landed  # noqa: F401
 import piles  # noqa: F401
+import phasing  # noqa: F401
 import rooms  # noqa: F401
 import merging
 import either  # noqa: F401 the last one

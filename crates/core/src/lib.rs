@@ -46,6 +46,7 @@ mod mana;
 mod merging;
 mod pay;
 mod payment;
+mod phasing;
 mod picking;
 mod players;
 mod prepared;

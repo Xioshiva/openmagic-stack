@@ -91,11 +91,13 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"partner"` | Two cards with this can be the commanders of one deck. |
 | `{"partner_with": FILTER}` | When this enters, target player may put a card with that name from their library into their hand. Both can be commanders of one deck. |
 | `"persist"` | When this dies without a -1/-1 counter, it comes back with one. |
+| `"phasing"` | Before its controller untaps, this phases out if it is there, and phases in if it is not. While it is phased out, it is treated as though it didn't exist. |
 | `{"plot": COST}` | You may pay this cost and exile this card from your hand, whenever you could cast a sorcery. Cast it for free on a later turn, as a sorcery. |
 | `{"poisonous": N}` | Whenever this deals combat damage to a player, that player gets so many poison counters. |
 | `{"prowl": COST}` | You may cast this for its prowl cost if a creature of yours that shares a creature type with it dealt combat damage to a player this turn. |
 | `{"rampage": N}` | Whenever this becomes blocked, it gets so much power and toughness until end of turn for each blocker after the first. |
 | `"ravenous"` | This enters with X +1/+1 counters. If X is 5 or more, draw a card when it enters. |
+| `"read_ahead"` | As this Saga enters, choose one of its chapters. It enters with that many lore counters, and the chapters before that one don't happen. |
 | `"rebound"` | If you cast this from your hand, it is exiled as it resolves, and at your next upkeep you may cast it from there for free. |
 | `{"recover": COST}` | When a creature goes to your graveyard from the battlefield, you may pay this to return this card from your graveyard to your hand. Otherwise it is exiled. |
 | `{"reinforce": {"number": N, "cost": COST}}` | Discard this card: put this many +1/+1 counters on a creature. |

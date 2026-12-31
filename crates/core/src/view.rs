@@ -180,6 +180,10 @@ pub struct PlayerView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sideboard: Vec<CardView>,
     pub battlefield: Vec<CardView>,
+    /// Permanents that are phased out, as they were then. They don't exist for
+    /// the game.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub phased_out: Vec<CardView>,
     pub exile: Vec<CardView>,
     pub stack: Vec<StackView>,
     /// Set while a player chooses modes, targets or payment.
@@ -228,6 +232,7 @@ impl PlayerView {
         let others = self.players.iter().flat_map(|p| p.graveyard.iter().chain(&p.command));
         self.battlefield
             .iter()
+            .chain(&self.phased_out)
             .chain(&self.hand)
             .chain(&self.looking_at)
             .chain(&self.exile)
@@ -242,7 +247,16 @@ impl PlayerView {
 
 impl Game {
     fn card_view(&self, id: ObjectId, viewer: PlayerId) -> CardView {
-        let o = &self.objects[&id];
+        let mut now = self.look().shared_chars(id).unwrap();
+        let controller = self.look().controller(id).unwrap();
+        if now.controller != controller {
+            Arc::make_mut(&mut now).controller = controller;
+        }
+        self.view_of(&self.objects[&id], now, viewer)
+    }
+
+    fn view_of(&self, o: &Object, now: Arc<Characteristics>, viewer: PlayerId) -> CardView {
+        let id = o.id;
         let def = self.db.card(o.face());
         let secret = (o.face_down.is_some() && self.knows(viewer, id)).then(|| o.true_face());
         let known_as = secret.map(|card| {
@@ -250,11 +264,6 @@ impl Game {
             let cost = real.cost.as_ref().map(|c| format!(" {c}")).unwrap_or_default();
             format!("{}{cost}: {}", real.name, real.text)
         });
-        let mut now = self.look().shared_chars(id).unwrap();
-        let controller = self.look().controller(id).unwrap();
-        if now.controller != controller {
-            Arc::make_mut(&mut now).controller = controller;
-        }
         let mut text = if o.note.is_empty() { &def.text } else { &o.note }.clone();
         for card in o.below().filter(|c| !c.is_built_in() && o.face_down.is_none()) {
             let card = self.db.card(card);
@@ -379,6 +388,9 @@ impl Game {
             hand: cards(&self.player(viewer).hand),
             sideboard: cards(&self.player(viewer).outside),
             battlefield: cards(&self.battlefield),
+            phased_out: (self.phased.iter())
+                .map(|x| self.view_of(&x.object, x.chars.clone(), viewer))
+                .collect(),
             exile: cards(&self.exile),
             stack: self
                 .stack

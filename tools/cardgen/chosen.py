@@ -36,6 +36,8 @@ def what(t):
         return "creature_type", "creature_type", 1
     if t == "a basic land type":
         return "basic_land_type", "land_type", 1
+    if t == "a land type":
+        return "land_type", "land_type", 1
     if t == "a card type":
         return {"card_type": sorted(TYPES)}, "card_type", 1
     if types(t):

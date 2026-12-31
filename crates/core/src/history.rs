@@ -141,6 +141,11 @@ impl Game {
         }
     }
 
+    pub(crate) fn entered_this_turn(&self, id: ObjectId) -> bool {
+        let entered = |e: &Event| matches!(e, Event::Moved { new, to: Zone::Battlefield, .. } if *new == Some(id));
+        self.this_turn.iter().any(|past| entered(&past.event))
+    }
+
     /// How many cards the player has drawn this turn.
     pub(crate) fn cards_drawn(&self, p: PlayerId) -> usize {
         let drew = |e: &&Arc<Past>| matches!(e.event, Event::Drew { player, .. } if player == p);
@@ -289,7 +294,11 @@ impl Game {
     /// "Activate only if ..." (rule 602.5b).
     pub(crate) fn may_activate(&self, a: &Activated, id: ObjectId, p: PlayerId) -> bool {
         let stopped = |r| self.cache.get(&id).is_some_and(|c| c.restricted(r));
-        if stopped(Restriction::CantActivate) || stopped(Restriction::CantActivateButMana) && !a.is_mana_ability() {
+        let tap = || a.cost.iter().any(|c| matches!(c, Cost::Tap));
+        if stopped(Restriction::CantActivate)
+            || stopped(Restriction::CantActivateButMana) && !a.is_mana_ability()
+            || stopped(Restriction::CantActivateWithTap) && tap()
+        {
             return false;
         }
         let owner = self.cache.get(&id).map_or(self.objects[&id].owner, |c| c.controller);

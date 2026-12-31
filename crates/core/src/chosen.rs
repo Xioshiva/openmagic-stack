@@ -6,7 +6,8 @@ use crate::chars::{Look, Pov};
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
-use crate::subtypes::CREATURE;
+use crate::keywords::NamedKeyword;
+use crate::subtypes::{CREATURE, LAND};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -99,6 +100,10 @@ impl Game {
             ChooseWhat::CreatureTypes(w) => (Topic::CreatureType, words(w)),
             ChooseWhat::BasicLandType => {
                 let all = BASIC_LAND_TYPES.iter().map(|(w, _)| Choice::Word(w.to_string()));
+                (Topic::LandType, all.collect())
+            }
+            ChooseWhat::LandType => {
+                let all = LAND.iter().map(|w| Choice::Word(w.to_string()));
                 (Topic::LandType, all.collect())
             }
             ChooseWhat::CardType(t) => {
@@ -316,6 +321,14 @@ impl Look<'_> {
                     Filter::AnyOf(v) if v.is_empty() => vec![],
                     f => vec![Cow::Owned(AddKeyword(Keyword::Protection(Box::new(f))))],
                 }
+            }
+            // "Landwalk of the chosen type".
+            AddKeyword(Keyword::Named(k)) if k.filter.as_ref().is_some_and(chooses) => {
+                let f = k.filter.as_ref().map(|f| self.settled_filter(f, pov));
+                let new = NamedKeyword::new(&k.name, k.number.clone(), k.cost.clone(), f);
+                new.into_iter()
+                    .map(|k| Cow::Owned(AddKeyword(Keyword::Named(Box::new(k)))))
+                    .collect()
             }
             BlockedOnlyBy(f) if chooses(f) => vec![Cow::Owned(BlockedOnlyBy(self.settled_filter(f, pov)))],
             Combat(CombatRule::MustBeBlocked(f)) if chooses(f) => {

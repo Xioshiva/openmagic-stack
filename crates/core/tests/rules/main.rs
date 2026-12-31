@@ -57,6 +57,7 @@ mod named_more;
 mod nights;
 mod outside;
 mod paying;
+mod phasing;
 mod picking;
 mod picking_more;
 mod players;

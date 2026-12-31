@@ -695,6 +695,7 @@ pub enum ChooseWhat {
     CreatureType,
     CreatureTypes(Vec<String>),
     BasicLandType,
+    LandType,
     CardType(Vec<CardType>),
     /// The name of a card that matches. Looks at types and supertypes only.
     Name(Filter),
@@ -1384,6 +1385,8 @@ pub enum PlayerRule {
     /// "If you would draw a card, ... instead" (rule 614.11).
     InsteadOfDraw(Arc<InsteadOfDraw>),
     CantSearch,
+    /// Permanents that phased out under their control stay phased out.
+    CantPhaseIn,
     /// When they search a library, they only see this many cards from its top.
     SearchesTop(u32),
     /// This step does not happen. `begin_combat` stands for the whole phase.
@@ -2313,12 +2316,17 @@ pub enum Restriction {
     DoesntUntap,
     CantBeCountered,
     CantBeRegenerated,
+    CantPhaseOut,
+    /// It can be given to a permanent that is phased out.
+    CantPhaseIn,
     /// You may choose not to untap it during your untap step.
     MayStayTapped,
     /// Its activated abilities can't be activated.
     CantActivate,
     /// The same without its mana abilities.
     CantActivateButMana,
+    /// Only its abilities with {T} in their cost can't be activated.
+    CantActivateWithTap,
     /// Its loyalty abilities can be used twice each turn, not only once.
     LoyaltyTwice,
     /// If it would die, it is exiled instead.
@@ -2336,6 +2344,8 @@ pub enum Duration {
     EndOfCombat,
     /// Until your next turn begins.
     YourNextTurn,
+    /// Until your next upkeep begins.
+    YourNextUpkeep,
     EndOfYourNextTurn,
     Forever,
     /// "For as long as ..." It ends for good once that is not true (rule 611.2b).
@@ -2397,6 +2407,23 @@ pub enum PickLimit {
     Different(Quality),
     /// "That share a creature type." All of them have one in common.
     Same(Quality),
+}
+
+/// `{"phase_out": {"what": SELECTOR}}`
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhaseOut {
+    pub what: Sel,
+    /// They phase in as this leaves the battlefield instead of before their
+    /// controller untaps.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub until_this_leaves: bool,
+    /// They are tapped as they phase in.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub tapped: bool,
+    /// At the same time phased-out permanents that match phase in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<Filter>,
 }
 
 /// What [`Effect::RollDice`] rolls.
@@ -2522,6 +2549,8 @@ pub enum Effect {
     /// were, under their owners' control. Nothing happens if it is gone already
     /// (rule 610.3).
     ExileUntilLeaves(Sel),
+    /// Phases permanents out (rule 702.26). They are `last` then.
+    PhaseOut(PhaseOut),
     ReturnToHand(Sel),
     PutIntoGraveyard(Sel),
     /// The owner arranges two or more cards (rule 401.4).

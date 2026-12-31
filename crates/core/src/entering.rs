@@ -286,6 +286,8 @@ impl Game {
                     cast: o.cast.clone(),
                     paid: o.cast.with.clone(),
                     ability: Some(x.clone()),
+                    // For a Saga with read ahead (rule 715.3b).
+                    amount: base.last_chapter().unwrap_or(0) as i32,
                     ..EffectCtx::new(a.object, a.controller)
                 },
                 queue: effects.clone().into(),

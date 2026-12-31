@@ -905,6 +905,7 @@ impl Game {
                 });
             }
             Effect::ExileUntilLeaves(s) => self.exile_until_leaves(&s, &ctx),
+            Effect::PhaseOut(how) => self.effect_phase_out(&how, &ctx),
             Effect::ReturnToHand(s) => {
                 let ids = self.live(&s, &ctx);
                 self.move_and_remember(ids, |id| Move::new(id, Zone::Hand));
@@ -1507,7 +1508,11 @@ impl Game {
                     return;
                 }
                 // Also cards in the graveyard and the like, and spells.
-                let objects = self.live(&what, &ctx);
+                let mut objects = self.live(&what, &ctx);
+                if gives.contains(&Modification::Rule(Restriction::CantPhaseIn)) {
+                    let away = self.look().objects(&what, &ctx);
+                    objects.extend(away.into_iter().filter(|id| self.is_phased_out(*id)));
+                }
                 // Restrictions on a whole group are a separate, open-ended part (rule 611.2c).
                 let group = match what {
                     Sel::Each(f) => Some(self.look().settled_filter(&f, ctx.pov())),
