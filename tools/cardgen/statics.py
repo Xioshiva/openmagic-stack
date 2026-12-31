@@ -81,6 +81,8 @@ def as_rule(a):
     name, e = next(iter(a.items()))
     if name == "see_top_card":
         return {"rules_for": {"rules": [{"sees_top_card": e}]}}
+    if name == "attack_cost":
+        return {"rules_for": {"rules": [a]}}
     if name == "play_from":
         return {"rules_for": {"rules": [{"may_play": {"from": e["zone"], **({"what": e["what"]} if e["what"] != "any" else {})}}]}}
     return a
@@ -105,15 +107,6 @@ def s_play_from(m, c, p):
 @rule(r"you may cast (.*?spells) as though (?:they|it) had flash")
 def s_flash(m, c, p):
     return [{"cast_as_instant": exact_noun(m[1], "stack", c=c)}]
-
-
-@rule(r"creatures can't attack you( or planeswalkers you control)? unless their controller pays (" + MANA + r") for each "
-      r"(?:creature they control that's attacking you(?: or a planeswalker you control)?|of those creatures)")
-def s_attack_cost(m, c, p):
-    e = {"cost": m[2]}
-    if m[1]:
-        e["planeswalkers"] = True
-    return [{"attack_cost": e}]
 
 
 # ---- What something is ----

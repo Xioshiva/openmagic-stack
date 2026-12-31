@@ -251,6 +251,30 @@ impl Game {
         self.agenda.extend(tasks);
     }
 
+    /// The two of each pair fight each other, all at the same time (rule
+    /// 701.14).
+    pub(crate) fn fight(&mut self, pairs: &[(ObjectId, ObjectId)]) {
+        let creatures = |(a, b): &&(_, _)| self.cache[a].is_creature() && self.cache[b].is_creature();
+        let pairs: Vec<_> = pairs.iter().filter(creatures).copied().collect();
+        let hit = |(source, target): (ObjectId, ObjectId)| DamageSpec {
+            source,
+            target: Target::Object(target),
+            amount: self.cache[&source].pow().max(0) as u32,
+            combat: false,
+            for_sure: false,
+        };
+        let specs: Vec<_> = pairs.iter().flat_map(|&(a, b)| [hit((a, b)), hit((b, a))]).collect();
+        if specs.is_empty() {
+            return;
+        }
+        self.deal_damage(specs);
+        self.begin_batch();
+        for object in pairs.iter().flat_map(|&(a, b)| [a, b]) {
+            let word = "fights".into();
+            self.emit(Event::Did { object, word, to: None });
+        }
+    }
+
     /// The next damage to each of these is prevented, up to so much this turn.
     pub(crate) fn prevent_next(&mut self, shares: Vec<(Target, u32)>, ctx: &EffectCtx) {
         for (to, amount) in shares {
@@ -499,6 +523,12 @@ impl Game {
             }
         }
         out
+    }
+
+    /// How much of this would be excess damage, if it was all.
+    pub(crate) fn over_the_top(&self, d: &DamageSpec) -> u32 {
+        let all = self.excess(std::slice::from_ref(d));
+        all.first().map_or(0, |(_, n)| *n)
     }
 
     fn finish_damage(&mut self, dealt: Vec<DamageSpec>) {

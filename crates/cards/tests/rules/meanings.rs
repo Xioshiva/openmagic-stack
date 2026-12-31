@@ -28,7 +28,6 @@ fn can_be_chosen(t: &Table, p: PlayerId, name: &str) -> bool {
 
 /// "Transform it": the enchantment, not the creature that it exiled.
 #[test]
-#[ignore = "card: it is never transformed"]
 fn profane_procession() {
     let field = ["Profane Procession"];
     let theirs = ["Craw Wurm", "Grizzly Bears", "Serra Angel"];
@@ -52,7 +51,6 @@ fn profane_procession() {
 
 /// "Each other creature": all but the one that deals the damage.
 #[test]
-#[ignore = "card: the creature deals damage to itself too"]
 fn arcbond() {
     let mut t = duel(
         (&["Craw Wurm", "Serra Angel"], &["Arcbond", "Shock"]),
@@ -70,7 +68,6 @@ fn arcbond() {
 /// "From your graveyard" is not from the graveyard of the player who owns it, when somebody
 /// else puts it onto the battlefield.
 #[test]
-#[ignore = "card: also from a graveyard that isn't yours"]
 fn phyrexian_dragon_engine() {
     for by in [A, B] {
         let hand = ["Reanimate", "Shock"];
@@ -87,7 +84,6 @@ fn phyrexian_dragon_engine() {
 
 /// "Vampire or Wizard creature card": also the Vampire has to be a creature card.
 #[test]
-#[ignore = "card: also cards that are no creatures"]
 fn bloodline_necromancer() {
     let dead = ["Nameless Inversion", "Vampire Nighthawk"];
     let mut t = setup_and((&[], &["Bloodline Necromancer"]), (&[], &[]), &dead);
@@ -101,7 +97,6 @@ fn bloodline_necromancer() {
 
 /// The same for the other cards that name several types.
 #[test]
-#[ignore = "card: also cards that are no creatures"]
 fn thwart_the_grave() {
     let dead = ["Notorious Throng", "Vampire Nighthawk", "Grizzly Bears"];
     let mut t = setup_and((&[], &["Thwart the Grave"]), (&[], &[]), &dead);
@@ -118,7 +113,6 @@ fn thwart_the_grave() {
 
 /// Only permanent spells are copied, and only creature spells.
 #[test]
-#[ignore = "card: also spells that are no creatures or permanents"]
 fn spells_of_two_types() {
     for (field, spell) in [
         ("Archmage of Echoes", "Peppersmoke"),

@@ -147,11 +147,8 @@ impl Game {
     pub(crate) fn special_choices(&self, p: PlayerId) -> Vec<Choice> {
         let all = self.all_special_actions(p).into_iter();
         let payable = |s: &Special| {
-            let bill = Bill {
-                look: self.look(),
-                ctx: &s.ctx(p),
-                what: Purpose::Action(s.action),
-            };
+            let ctx = s.ctx(p);
+            let bill = Bill::new(self.look(), &ctx, Purpose::Action(s.action));
             self.payable(&bill, &s.cost.mana().with_x(least_x(&s.cost.0)), &s.cost.0, &[])
         };
         all.filter(payable).map(|s| s.choice()).collect()

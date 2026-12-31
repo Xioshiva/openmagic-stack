@@ -10,7 +10,7 @@ use crate::doors::copied_rooms;
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
-use crate::layers::{fixed_numbers, is_defining, subtypes_last};
+use crate::layers::{added, fixed_numbers, is_defining, subtypes_last};
 use crate::targets::TargetSet;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -157,7 +157,11 @@ impl Game {
         let gives: Vec<Modification> = gives.map(|m| m.into_owned()).collect();
         let fix = |v: &Value| Value::N(look.value(v, ctx));
         let settle = |m| match m {
-            Modification::AddPt(p, t) => Some(Modification::AddPt(fix(&p), fix(&t))),
+            Modification::AddPt(p, t) => {
+                let is = |c: &Condition| look.condition(c, ctx);
+                let fix = |v: &Value| Value::N(added(v, &|v| look.value(v, ctx), &is));
+                Some(Modification::AddPt(fix(&p), fix(&t)))
+            }
             Modification::SetPt(p, t) => Some(Modification::SetPt(p.as_ref().map(fix), t.as_ref().map(fix))),
             Modification::ThisAbility => ctx.ability.clone().map(Modification::AddAbility),
             Modification::LoseThisAbility => ctx.ability.clone().map(Modification::LoseAbility),
@@ -470,6 +474,7 @@ impl Game {
                 // It was not cast: from nowhere, and nothing was true "as you cast
                 // this spell".
                 c.from = None;
+                c.off_time = false;
                 c.as_cast.clear();
             };
             o.cast = old.cast;

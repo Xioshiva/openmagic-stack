@@ -165,6 +165,9 @@ SUFFIXES.append((re.compile(r"that (crewed|saddled) (?:it|~) this turn(?=$|[ ,.]
                  lambda m, c: {"this_turn": {"does": {"what": "any", "word": DOES[m[1]], "to": the_ride(c)}}}))
 
 
+SUFFIXES.append((re.compile(r"that convoked (?:it|~)(?=$|[ ,.])"), lambda m, c: {"is": "convoked"}))
+
+
 def the_ride(c):
     if c is None or c.it != "this":
         fail("noun", "crewed it")

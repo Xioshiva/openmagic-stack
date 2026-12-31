@@ -103,7 +103,9 @@ def multiplied(effects, n):
             out.append({name: {**v, "count": times(n, v.get("count", 1))}})
         elif name == "discard" and "random" not in v:
             out.append({name: {**v, "count": times(n, v.get("count", 1))}})
-        elif name in ("extra_turn", "damage"):
+        elif name == "damage":
+            out.append({name: {**v, "amount": times(n, v["amount"])}})  # All of it at once.
+        elif name == "extra_turn":
             out.append({"repeat": {"times": n, "do": [e]}})
         elif name in ("gain_life", "lose_life"):
             out.append({name: {**v, "amount": times(n, v["amount"])}})

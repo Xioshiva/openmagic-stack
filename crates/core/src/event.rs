@@ -217,6 +217,8 @@ pub enum Event {
         player: PlayerId,
         kind: String,
         count: u32,
+        /// Who put them there.
+        by: PlayerId,
     },
     PlayerLostCounters {
         player: PlayerId,

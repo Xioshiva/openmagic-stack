@@ -268,6 +268,9 @@ def p_remove(m, c):
 
 @trigger(r"you put (one or more|an?) (?:" + KIND + r" )?counters? on (.+)")
 def t_you_put(m):
+    if m[3] == "a permanent or player" and not m[2]:
+        return [event({"gets_counters": {"what": "any", "by": "you"}}, {"it": None, "amount": True}, one_or_more=True),
+                event({"player_gets_counters": {"who": "any", "by": "you"}}, {"it": None, "amount": True}, one_or_more=True)]
     f = subject(m[3])
     e = {"what": f, "by": "you"}
     if m[2]:

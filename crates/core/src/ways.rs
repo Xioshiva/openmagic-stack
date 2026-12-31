@@ -13,7 +13,7 @@ use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
 use crate::payment::{Bill, Purpose};
 use crate::prepared::PREPARED;
-use crate::pricing::Priced;
+use crate::pricing::{Price, Priced};
 use crate::types::*;
 use crate::view::CastOption;
 use std::sync::Arc;
@@ -724,10 +724,11 @@ impl Game {
             let look = self.as_cast(d.whose(), id, w);
             let mut ctx = EffectCtx::new(id, d.whose());
             ctx.cast.way = w.name.clone();
-            let mana = self.adjusted_cost(look, &ctx, w.mana.clone(), Priced::Spell, &|| {
+            let Price { mana, plus } = self.adjusted_cost(look, &ctx, w.mana.clone(), Priced::Spell, &|| {
                 look.open_aims(&w.body, &ctx)
             });
-            let mut price = w.costs.clone();
+            let costs: Vec<Cost> = w.costs.iter().chain(&plus).cloned().collect();
+            let mut price = costs.clone();
             if price.is_empty() || mana != ManaCost::default() {
                 price.insert(0, Cost::Mana(mana.clone()));
             }
@@ -739,7 +740,7 @@ impl Game {
                 by: w.name.clone(),
                 face_down: w.face_down,
                 mana,
-                costs: Costs(w.costs.clone()),
+                costs: Costs(costs),
                 price: Costs(price).to_string(),
                 body: w.body.clone(),
             });
@@ -789,7 +790,7 @@ impl Game {
         self.look_as(p, id, &w.chars)
     }
 
-    fn look_as<'a>(&'a self, you: PlayerId, id: ObjectId, chars: &'a Characteristics) -> Look<'a> {
+    pub(crate) fn look_as<'a>(&'a self, you: PlayerId, id: ObjectId, chars: &'a Characteristics) -> Look<'a> {
         Look {
             guise: Some(Guise {
                 id,
@@ -868,11 +869,7 @@ impl Game {
         ctx.cast.any_mana = w.any_mana;
         ctx.cast.way = w.name.clone();
         ctx.cast.costs_x = w.mana.x > 0 || uses_x(&w.costs);
-        let bill = Bill {
-            look,
-            ctx: &ctx,
-            what: Purpose::Spell,
-        };
+        let bill = Bill::new(look, &ctx, Purpose::Spell);
         let possible = look.body_possible(&w.body, &ctx);
         // "If the gift was promised, instead ..." can have other targets.
         if !possible && w.extras.is_empty() {
@@ -883,7 +880,7 @@ impl Game {
             let aims = || look.open_aims(&w.body, ctx);
             self.adjusted_cost(look, ctx, w.mana.with_x(least), Priced::Spell, &aims)
         };
-        let mana = price(&ctx);
+        let Price { mana, plus } = price(&ctx);
         // Paying something else can make it cheaper.
         let extras = w.extras.iter().filter(|e| e.any_number);
         let cheaper = |costs: &[Cost], more: &Costs| {
@@ -892,7 +889,7 @@ impl Game {
                 for n in 1..1000 {
                     costs.extend(extra.cost.rest().cloned());
                     ctx.cast.paid = vec![(extra.name.clone(), n)];
-                    let now = price(&ctx);
+                    let now = price(&ctx).mana;
                     let bill = Bill { ctx: &ctx, ..bill };
                     if !self.payable(&bill, &ManaCost::default(), &costs, &[]) {
                         return false;
@@ -916,11 +913,11 @@ impl Game {
             if !possible && !look.body_possible(&w.body, &ctx) {
                 return false;
             }
-            let mana = price(&ctx).plus(&extra.cost.mana()).plus(&more.mana());
+            let mana = price(&ctx).mana.plus(&extra.cost.mana()).plus(&more.mana());
             self.payable(&Bill { ctx: &ctx, ..bill }, &mana.with_x(0), &costs, &[])
         };
         let payable = |more: &Costs| {
-            let costs: Vec<Cost> = w.costs.iter().chain(more.rest()).cloned().collect();
+            let costs: Vec<Cost> = w.costs.iter().chain(&plus).chain(more.rest()).cloned().collect();
             possible && (self.payable(&bill, &mana.plus(&more.mana()), &costs, &[]) || cheaper(&costs, more))
                 || w.extras.iter().any(|extra| with_extra(extra, &costs, more))
         };

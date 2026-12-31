@@ -28,7 +28,8 @@ def tidy(t):
     # "... a creature of their choice. ... Then repeat this process for an enchantment and a planeswalker."
     m = re.fullmatch(r"(.+? )(an? \w+)( .+?\.) Then repeat this process for (an? \w+) and (an? \w+)\.", t)
     if m:
-        t = " ".join(m[1] + x + m[3] for x in (m[2], m[4], m[5]))
+        again = re.sub(r"^target (?:player|opponent)\b", "that player", m[1], flags=re.I)
+        t = " ".join(a + x + m[3] for a, x in ((m[1], m[2]), (again, m[4]), (again, m[5])))
     # "It's a Zombie in addition to its other types."
     t = re.sub(r"\b(?:It's|Each of those (?:creatures|permanents|cards) is|Each of them is) (?=an? [^.\"]+? in addition to its other )", "It is ", t)
     t = re.sub(r"\bit's (?=an? [^.\"]+? in addition to its other )", "it is ", t)

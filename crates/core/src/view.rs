@@ -719,7 +719,9 @@ impl Game {
             Event::Marked { object, word } => format!("{} becomes {word}", self.name(*object)),
             Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
-            Event::PlayerGotCounters { player, kind, count } => format!("{player} gets {count} {kind} counters"),
+            Event::PlayerGotCounters {
+                player, kind, count, ..
+            } => format!("{player} gets {count} {kind} counters"),
             Event::Proliferated { player } => format!("{player} proliferates"),
             Event::TitleGained { player, title } => match title {
                 Title::Monarch => format!("{player} becomes the monarch"),
@@ -777,7 +779,12 @@ impl Game {
 
 impl std::fmt::Display for Costs {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let real = self.0.iter().filter(|c| !matches!(c, Cost::Named(_) | Cost::NonzeroX));
+        let real = self.0.iter().filter(|c| {
+            !matches!(
+                c,
+                Cost::Named(_) | Cost::NonzeroX | Cost::XOf(_) | Cost::OnlyChosenColor
+            )
+        });
         let parts: Vec<String> = real.map(|c| c.to_string()).collect();
         write!(f, "{}", parts.join(", "))
     }
@@ -854,6 +861,8 @@ impl std::fmt::Display for Cost {
             Cost::Named(word) => write!(f, "{word}"),
             Cost::Waterbend(m) => write!(f, "waterbend {m}"),
             Cost::NonzeroX => write!(f, "X is not 0"),
+            Cost::XOf(colors) => write!(f, "X only with mana of these colors: {colors:?}"),
+            Cost::OnlyChosenColor => write!(f, "only with mana of the chosen color"),
             Cost::ManaXTimes(m) => write!(f, "{m} any number of times"),
             Cost::LessForIt(Value::ManaValueOf(_)) => write!(f, "its mana value less to pay"),
             Cost::LessForIt(Value::PowerOf(_)) => write!(f, "its power less to pay"),

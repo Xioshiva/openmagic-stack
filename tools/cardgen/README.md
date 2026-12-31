@@ -24,6 +24,9 @@ Attractions need every print: `attraction_versions` of a card is the list of all
 - `missing.py` ranks what is missing by the number of cards it blocks.
 - The descriptions in the pack come from the definitions (`describe.py`), never from the printed text.
 
+- **Cards by hand**: what only one card says stands in `hand_cards.py`, line by line under the name of the card. The key is a
+  checksum of the printed line (`by_hand.key`), so nothing is used for other words than it was written for. Short parts can
+  be left in words, which are converted as usual.
 - Cards with two faces keep the name of each face, as Scryfall gives it. Split cards also have the
   full name, "Fire // Ice".
 
@@ -94,5 +97,16 @@ Attractions need every print: `attraction_versions` of a card is the list of all
 | `permissions.py` | "you may cast creature spells from the top of your library", "you may pay {0} rather than pay the mana cost" |
 | `hidden.py` | "exile the top card of your library face down", "you may look at that card", "put the exiled card into your hand" |
 | `attractions.py` | "open an Attraction", "visit", prizes, and dice until which something lasts |
+| `tolls.py` | what it costs to attack and to block, and how many creatures can |
+| `turns.py` | extra turns and combat phases, and what is different during them |
+| `defending.py` | "defending player" and "attacking player" where no trigger says who that is |
+| `battles.py`, `bands.py`, `rooms.py` | Battles, banding and attackers that become blocked, Rooms with their doors |
+| `drawing.py` | "if you would draw a card, ... instead", "as you draw it" |
+| `given.py`, `later.py` | what something gives to cards in the hand, graveyard or exile; suspend, foretell and plot |
+| `decks.py`, `outside.py` | companions, cards from outside the game |
+| `either.py`, `shown.py` | "put a counter on it or remove one from it", cards that somebody looks at or shows |
+| `payments.py` | costs that are rarer than those in `costs.py` |
+| `rare.py`, `odds.py`, `staples.py` | words of a single set, small groups that fit nowhere else, and cards that are played a lot |
+| `by_hand.py`, `hand_cards.py` | lines that are written by hand |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |

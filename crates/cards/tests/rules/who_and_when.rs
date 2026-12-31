@@ -22,7 +22,6 @@ fn named(t: &Table, p: PlayerId, name: &str) -> Vec<ObjectId> {
 
 /// One creature phases out for each kicker that was paid.
 #[test]
-#[ignore = "card: it never counts as kicked"]
 fn temporal_firestorm() {
     let bears = ["Grizzly Bears", "Grizzly Bears", "Grizzly Bears"];
     for paid in 0..=2 {
@@ -127,7 +126,6 @@ fn emberwilde_captain() {
 
 /// The cards of the enchanted player, whoever's turn it is.
 #[test]
-#[ignore = "card: it counts the cards of the active player"]
 fn fraying_sanity() {
     let mut t = duel((&[], &["Fraying Sanity", "Tome Scour"]), (&[], &[]));
     t.cast_and_resolve(A, "Fraying Sanity", &[Target::Player(B)]);
@@ -140,7 +138,6 @@ fn fraying_sanity() {
 
 /// The creature isn't face down any more when it was turned face up.
 #[test]
-#[ignore = "card: it never triggers"]
 fn sumala_sentry() {
     let mut t = duel((&["Sumala Sentry"], &["Battering Craghorn"]), (&[], &[]));
     t.cast_by(A, "Battering Craghorn", "morph");
@@ -255,7 +252,6 @@ fn athreos() {
 
 /// One counter for each creature that would have dealt damage (ruling on Nine Lives).
 #[test]
-#[ignore = "card: one counter for all creatures"]
 fn ironscale_hydra() {
     let hydra = "Ironscale Hydra";
     let mut t = duel((&[hydra], &[]), (&["Hill Giant", "Grizzly Bears"], &[]));
@@ -267,7 +263,6 @@ fn ironscale_hydra() {
 
 /// One counter for each source (ruling).
 #[test]
-#[ignore = "card: one counter for all sources"]
 fn nine_lives() {
     let mut t = duel((&["Nine Lives"], &[]), (&["Hill Giant", "Grizzly Bears"], &[]));
     t.until(|t| t.game.turn() == 2 && *t.kind() == DecisionKind::DeclareAttackers);
@@ -315,7 +310,6 @@ fn rigo() {
 
 /// "It deals that much damage" is the result of the die, not the damage that it dealt.
 #[test]
-#[ignore = "card: it deals the damage of the attack again"]
 fn captain_rex_nebula() {
     let of_each = [
         "Sol Ring",

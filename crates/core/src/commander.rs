@@ -125,11 +125,42 @@ impl Game {
             Effect::PutOnLibrary { what, .. } | Effect::ShuffleIntoLibrary(what) => (what, Zone::Library),
             _ => return None,
         };
-        let moving = self.live(what, ctx).into_iter().find(|id| {
-            let o = &self.objects[id];
-            o.commander.is_some() && o.zone != to && !self.diverted.iter().any(|(d, _)| d == id)
-        });
+        let moving = self.live(what, ctx).into_iter().find(|id| self.may_go_home(*id, to));
         moving.map(|id| (id, to))
+    }
+
+    /// Whether this is a commander whose owner has not been asked yet.
+    fn may_go_home(&self, id: ObjectId, to: Zone) -> bool {
+        let asked = self.diverted.iter().any(|(d, _)| *d == id);
+        let o = self.objects.get(&id);
+        !asked && o.is_some_and(|o| o.commander.is_some() && o.zone != to)
+    }
+
+    /// The same for what is about to be paid.
+    pub(crate) fn commander_in_costs(
+        &self,
+        source: ObjectId,
+        costs: &[Cost],
+        chosen: &[Vec<ObjectId>],
+    ) -> Option<(ObjectId, Zone)> {
+        if self.commanders.is_empty() {
+            return None;
+        }
+        costs.iter().enumerate().find_map(|(i, c)| {
+            let to = match c {
+                Cost::Return { .. } | Cost::ReturnThis => Zone::Hand,
+                Cost::Put { to, .. } if matches!(to, Zone::Hand | Zone::Library) => *to,
+                Cost::ThisToBottom => Zone::Library,
+                _ => return None,
+            };
+            let this = [source];
+            let moving = match c {
+                Cost::ReturnThis | Cost::ThisToBottom => &this[..],
+                _ => chosen.get(i).map_or(&[][..], |c| c),
+            };
+            let id = moving.iter().copied().find(|id| self.may_go_home(*id, to))?;
+            Some((id, to))
+        })
     }
 
     pub(crate) fn command_zone(&mut self, object: ObjectId, to: Zone, instead: bool, answer: Option<Choice>) {

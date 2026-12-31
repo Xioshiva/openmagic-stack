@@ -17,6 +17,7 @@ import amounts  # noqa: F401
 import alike  # noqa: F401
 import bands  # noqa: F401
 import battles  # noqa: F401
+import by_hand
 import casting  # noqa: F401
 import chance
 import chosen
@@ -68,6 +69,9 @@ import foreach  # noqa: F401
 import friends
 import settled
 import spread  # noqa: F401
+import staples  # noqa: F401
+import tolls  # noqa: F401 (after players)
+import turns  # noqa: F401
 import permissions  # noqa: F401 (after statics)
 import hidden  # noqa: F401
 import howcast  # noqa: F401
@@ -98,6 +102,7 @@ from words import (COLORS, KEYWORDS, OTHER_TYPES, SUBTYPES, SUPER, TYPES, Unsupp
 
 MANA = fx.MANA
 ABILITY_WORD = re.compile(r"^(?:(?:~'s )?[A-Z][A-Za-z'!,-]*(?: (?:[a-zA-Z'!-]+|\d+)){0,4}) \u2014 (?=[A-Z~{])")
+CHAPTER_NAME = re.compile(r"^[A-Z][A-Za-z' ]* \u2014 (?=[A-Z~{])")
 # Words before a dash that change the rules, unlike ability words.
 RULE_WORD = re.compile(r"^(Boast|Exhaust|Forecast|Power-up|Max speed|To solve|Solved|Harness|Station|\u221e|[IVX, ]+) \u2014 ")
 NAMED = ("artifact|aura|battle|card|case|class|creature|enchantment|equipment|land|permanent|planeswalker|room|saga|siege|spacecraft|"
@@ -396,7 +401,7 @@ class Converter:
         m = re.match(r"([IVX]+(?:, [IVX]+)*) \u2014 (.+)", t, re.S)
         if m and "Saga" in d.get("subtypes", []):
             c = self.ctx(it="this")
-            b = self.do(m[2], c)
+            b = self.do(CHAPTER_NAME.sub("", m[2]), c)
             if c.has_x:
                 raise Unsupported("X in a trigger: " + t)
             ab.append({"triggered": {"when": {"chapter": [ROMAN.index(x) for x in m[1].split(", ")]}, "do": b}})
@@ -490,6 +495,8 @@ class Converter:
             frm = "hand"
         elif re.search(r"return ~ from your graveyard|put ~ from your graveyard", limits.text, re.I):
             frm = "graveyard"
+        elif re.match(r"put ~ from (?:your hand|exile) onto the battlefield", limits.text, re.I):
+            frm = "exile" if "from exile" in limits.text.lower() else "hand"
         found = [x for x in limits.found if re.fullmatch(r"activate only if (?:~|this card) is in your graveyard", x)]
         if found:
             limits.found = [x for x in limits.found if x not in found]
@@ -564,6 +571,7 @@ class Converter:
     def trigger(self, a, about, text, whole):
         c = self.ctx(**about)
         c.when = a["when"]
+        c.those = "one_or_more" in a or "attack_with" in a["when"]
         # An ability about the card in the graveyard works there (rule 113.6k).
         buried = re.match(r"if ~ is in your graveyard(?: and (.+?))?, ", text, re.I)
         if buried:
@@ -609,6 +617,8 @@ class Converter:
 
     def static(self, t):
         t = t.strip().rstrip(".")
+        # "~ has first strike during your turn."
+        t = re.sub(r"^([^\",]+? (?:has|have|gets?) [^\",]+) during your turn$", r"during your turn, \1", t, flags=re.I)
         out = same.line(self, t) or players.elsewhere(self, t) or players.searchers(t) or drawing.line(self, t) or drawing.shown(self, t) \
             or defending.line(self, t) or soulbond.line(self, t)
         if out:
@@ -843,8 +853,12 @@ class Converter:
         else:
             for x in levels.read(self, lines, card, d, types[0], problems):
                 self.links(x, lines)
+                hand = by_hand.find(d["name"], x)
                 try:
-                    self.line(x, d, types[0])
+                    if hand is not None:
+                        by_hand.abilities(self, hand, d, types[0])
+                    else:
+                        self.line(x, d, types[0])
                 except Unsupported as e:
                     problems.append(e)
         if problems:
@@ -861,9 +875,16 @@ class Converter:
 
     def spell(self, lines, d, problems):
         """What an instant or sorcery does."""
-        rest = []
+        rest, given = [], []
         for x in lines:
             try:
+                hand = by_hand.find(d["name"], x)
+                if isinstance(hand, list):
+                    by_hand.abilities(self, hand, d, "spell")
+                    continue
+                if hand is not None:
+                    given.append(hand)
+                    continue
                 if self.keyword_line(x, d) or self.special(x, d, "spell"):
                     continue
                 if re.fullmatch(r"~ can't be countered\.?", x):
@@ -893,6 +914,10 @@ class Converter:
         def text(change=None):
             c = self.ctx(spell=True)
             costs.given(d.get("additional_costs", []), c)
+            if given:
+                if rest:
+                    raise Unsupported("by hand: not all of the text")
+                return by_hand.body(self, given)
             if not rest:
                 raise Unsupported("effect: none")
             b = self.paragraphs([change(x) for x in rest] if change else rest, c)

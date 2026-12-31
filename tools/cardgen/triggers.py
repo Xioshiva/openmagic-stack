@@ -220,6 +220,8 @@ FIXED = {"~ enters or is put into a graveyard from the battlefield": "~ enters o
 
 @rule(r"(.+?) ((?:" + VERB + r")(?: or (?:" + VERB + r"))?)")
 def e_object(m):
+    if m[2] == "is turned face up":
+        m = [m[0], re.sub(r"\bface-down ", "", m[1]), m[2]]  # It isn't any more.
     f = subject(m[1])
     out = []
     for v in m[2].split(" or "):
@@ -272,9 +274,8 @@ GROUP = {"enter": "enters", "die": "dies", "attack": "attacks", "leave the battl
 def e_group(m):
     if m[2] == "attack":
         f = exact_noun(m[1])
-        if "'controller': 'you'" not in str(f):
-            fail("trigger", m[0])
-        return event({"attack_with": {"what": f}}, {"it": None, "amount": True})
+        who = {} if "'controller': 'you'" in str(f) else {"who": "any"}
+        return event({"attack_with": {**who, "what": f}}, {"it": None, "amount": True})
     return event({GROUP[m[2]]: exact_noun(m[1])}, {"it": None, "amount": True}, one_or_more=True)
 
 
@@ -317,6 +318,19 @@ def e_attacks_player(m):
         return event({"attacks_player": w}, {"it": None, "they": "that_player" if whom != "you" else None, "amount": True}, one_or_more=True)
     a = about(f, they="that_player" if whom != "you" else None)
     return event({"attacks_player": w}, {**a, "event_word": "attacks"} if f == "this" else a)
+
+
+@rule(r"(you|a player|an opponent) attacks? (you|a player|an opponent|one of your opponents|another one of your opponents)( with one or more .+)?")
+def e_player_attacks(m):
+    """Once for each player who is attacked, and only for players (rule 508.3e)."""
+    who = {"you": {"controller": "you"}, "an opponent": {"controller": "opponent"}, "a player": "any"}[m[1]]
+    what = exact_noun(m[3][len(" with one or more "):]) if m[3] else "any"
+    if m[2] == "you" or (m[1], m[2]) == ("an opponent", "one of your opponents"):
+        fail("trigger", m[0])
+    f = all_of([x for x in (who, what) if x != "any"])
+    # In both roles there is a player: only "that player" for the attacked one is clear.
+    they = "that_player" if m[1] == "you" else None
+    return event({"attacks_player": {"what": f, "whom": TO[m[2].replace("another one", "one")][0]}}, {"it": None, "they": they, "amount": False}, one_or_more=True)
 
 
 @rule(r"(.+?) (blocks|becomes blocked by|blocks or becomes blocked by) (an? .*creature.*|a wall|a .+ or .+)")
@@ -376,7 +390,7 @@ def e_you_hit(m):
     w = {"source": "any", "to": "you"}
     if m[1]:
         w[m[1].strip() + "_only"] = True
-    return event({"deals_damage": w}, {"it": None, "amount": True})
+    return event({"deals_damage": w}, {"it": None, "amount": True}, one_or_more=True)  # Not for each source.
 
 
 @rule(r"(an opponent|a player) is dealt (combat |noncombat )?damage")
@@ -384,13 +398,14 @@ def e_player_hit(m):
     w = {"source": "any", "to": {"an opponent": "opponent", "a player": "player"}[m[1]]}
     if m[2]:
         w[m[2].strip() + "_only"] = True
-    return event({"deals_damage": w}, {"it": None, "they": "that_player", "amount": True})
+    return event({"deals_damage": w}, {"it": None, "they": "that_player", "amount": True}, one_or_more=True)
 
 
 # ---- Spells ----
 
 FROM = {"your hand": ["hand"], "your graveyard": ["graveyard"], "a graveyard": ["graveyard"], "exile": ["exile"],
         "anywhere other than your hand": ["library", "graveyard", "exile", "command"]}
+THEIR = {"their hand": "your hand", "anywhere other than their hand": "anywhere other than your hand", "their graveyard": "your graveyard"}
 
 
 @rule(P + r" casts? (or copy |or copies )?(an?|your|their|another) (?:(first|second|third|fourth|fifth) )?(.*?spell(?: .+?)??)( each turn| during each opponent's turn)?")
@@ -419,6 +434,9 @@ def e_cast(m):
     where = None
     if q and who == "you":
         what, where = q[1], FROM[q[2]]
+    q = re.fullmatch(r"(.+?) from (" + "|".join(THEIR) + ")", what)
+    if q and who != "you":
+        what, where = q[1], FROM[THEIR[q[2]]]
     if re.search(r"\byou\b|\btheir\b|\{|during|\bfrom\b|turn|\bx\b", re.sub(r"you (?:control|own)", "", what)):
         fail("trigger", m[0])
     f = exact_noun(what, "stack")

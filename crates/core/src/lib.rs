@@ -71,6 +71,7 @@ mod tally;
 mod tapped;
 mod targets;
 mod titles;
+mod tolls;
 mod triggers;
 mod types;
 mod view;

@@ -149,15 +149,21 @@ def second(t, c):
 MOST = re.compile(r"the player (?:with the most (life|cards in hand)|who (?:has the most (cards in hand|life)|controls the most (.+)))")
 
 
-@theirs.PEOPLE_RULES.append
-def the_most(t, c):
-    """Only after "if a player has more life than each other player", so that there is one."""
-    m = MOST.fullmatch(t)
+@fx.SENTENCES.append
+def the_most(t, c, p, before):
+    """Only after "if a player has more life than each other player", so that
+    there is one. The effect goes through all players, because the condition
+    compares each of them, `that_player`, with the others, `whom`."""
+    m = re.fullmatch(MOST.pattern + r" (gains control of ~)", t, re.I)
     if not m:
         return None
     what = m[1] or m[2]
     said = f"a player has more {what} than each other player" if what else f"a player controls more {m[3]} than each other player"
-    if said not in ((c.words or "").lower(), (c.asked or "").lower()):
+    if said.lower() not in ((c.words or "").lower(), (c.asked or "").lower()):
         fail("player", t)
-    with theirs.own(c, "each_player"):
-        return {"players_who": ["each_player", conditions.condition("that player" + said[8:], c)]}
+    they, c.they = c.they, "that_player"
+    try:
+        cond = conditions.condition("that player" + said[8:], c)
+        return [{"for_each": {"of": "each_player", "do": [{"if": {"is": cond, "then": fx.sentence("that player " + m[4], c, p, before)}}]}}]
+    finally:
+        c.they = they

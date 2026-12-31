@@ -45,6 +45,18 @@ impl Pip {
             1
         }
     }
+    /// The same, but 2 life pay for this colour, too.
+    pub(crate) fn or_life(self, color: Color) -> Pip {
+        let as_color = |t: ManaType| Color::ALL.into_iter().find(|c| ManaType::from(*c) == t);
+        match self {
+            Pip::One(t) if t == color.into() => Pip::Phyrexian(color),
+            Pip::Hybrid(a, b) if a == color.into() || b == color.into() => match (as_color(a), as_color(b)) {
+                (Some(a), Some(b)) => Pip::PhyrexianHybrid(a, b),
+                _ => self,
+            },
+            _ => self,
+        }
+    }
     /// Whether 2 life can pay for it.
     pub fn takes_life(self) -> bool {
         matches!(self, Pip::Phyrexian(_) | Pip::PhyrexianHybrid(..))

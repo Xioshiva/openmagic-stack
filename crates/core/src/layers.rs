@@ -3,6 +3,7 @@
 
 use crate::card::*;
 use crate::chars::*;
+use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
 use crate::keywords::plain_keyword;
 use crate::prepared::PREPARED;
@@ -133,8 +134,11 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Odd(_)
         | Filter::OddAsChosen(_)
         | Filter::BaseToughness(_) => about::POWER | about::TYPES,
-        Filter::HasActivated => about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN,
-        Filter::RepeatsManaSymbol => 0,
+        Filter::HasActivated | Filter::HasManaAbility => {
+            about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN
+        }
+        Filter::RepeatsManaSymbol | Filter::ManaCosts(_) => 0,
+        Filter::Where(c) => condition_reads(c),
         Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => value_reads(v),
         Filter::All(v) | Filter::AnyOf(v) => v.iter().fold(0, |r, f| r | filter_reads(f)),
         Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) | Filter::Keeps(f) => filter_reads(f),
@@ -223,6 +227,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::This
         | Sel::Target(_)
         | Sel::That
+        | Sel::Those
         | Sel::ThatPlayer
         | Sel::Last
         | Sel::Damaged
@@ -310,6 +315,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::CountersRemoved
         | Value::PlayerCounters { .. }
         | Value::SnowSpent
+        | Value::PaidWithLife
         | Value::StartingLife
         | Value::IdentityColors
         | Value::CastThisGame(_)
@@ -324,7 +330,7 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::AtLeast(a, b) => value_reads(a) | value_reads(b),
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::AreAmong(a, b) => sel_reads(a) | sel_reads(b),
-        Condition::YourTurn | Condition::StartingPlayer | Condition::PoolUsed => about::CONTROL,
+        Condition::YourTurn | Condition::ExtraTurn | Condition::StartingPlayer | Condition::PoolUsed => about::CONTROL,
         Condition::FirstUpkeep(s) => sel_reads(s),
         Condition::TurnOf(s) => sel_reads(s),
         Condition::CameSinceUpkeep(s) => about::CONTROL | sel_reads(s),
@@ -353,6 +359,21 @@ pub(crate) fn numbers(m: &Modification) -> [Option<&Value>; 2] {
         Modification::DefinePt(p, t) | Modification::SetPt(p, t) => [p.as_ref(), t.as_ref()],
         Modification::AddPt(p, t) => [Some(p), Some(t)],
         _ => [None, None],
+    }
+}
+
+/// What +X/+X or -X/-X comes to, where X is 0 if it would be negative (rule
+/// 107.1b). A minus sign in front of it is a factor of -1.
+pub(crate) fn added(v: &Value, number: &dyn Fn(&Value) -> i32, is: &dyn Fn(&Condition) -> bool) -> i32 {
+    match v {
+        Value::N(n) => *n,
+        Value::Times(all) => all.iter().map(|v| added(v, number, is)).fold(1, i32::saturating_mul),
+        Value::If {
+            condition,
+            then,
+            otherwise,
+        } => added(if is(condition) { then } else { otherwise }, number, is),
+        v => number(v).max(0),
     }
 }
 
@@ -892,7 +913,19 @@ impl Work<'_> {
         for g in subtypes_last(gives.iter().map(|g| &**g)) {
             // Values are read before anything changes.
             let look = Look::new(self.g, m);
-            let each = |id: ObjectId| numbers(g).map(|v| v.map(|v| look.value_for(v, pov, id)));
+            let number = |v: &Value, id: ObjectId| match g {
+                Modification::AddPt(..) => {
+                    let ctx = || {
+                        let ctx = pov.ctx.cloned().unwrap_or_else(|| look.plain_ctx(pov));
+                        let that = ctx.that.or(Some(id));
+                        EffectCtx { that, ..ctx }
+                    };
+                    let is = |c: &Condition| look.condition(c, &ctx());
+                    added(v, &|v| look.value_for(v, pov, id), &is)
+                }
+                _ => look.value_for(v, pov, id),
+            };
+            let each = |id: ObjectId| numbers(g).map(|v| v.map(|v| number(v, id)));
             let pts: Vec<_> = objects.iter().map(|id| each(*id)).collect();
             for (id, pt) in objects.iter().zip(pts) {
                 let Some(c) = m.get_mut(id) else { continue };

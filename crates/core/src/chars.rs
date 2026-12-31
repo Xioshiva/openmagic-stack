@@ -595,9 +595,27 @@ impl<'a> Look<'a> {
                 c.is(CardType::Land) && BASIC_LAND_TYPES.iter().any(basic)
                     || c.abilities.iter().any(|a| matches!(**a, Ability::Activated(_)))
             }
+            Filter::HasManaAbility => {
+                let basic = |t: &(&str, Color)| c.subtypes.contains(t.0);
+                c.is(CardType::Land) && BASIC_LAND_TYPES.iter().any(basic)
+                    || c.abilities.iter().any(|a| match &**a {
+                        Ability::Activated(a) => a.is_mana_ability(),
+                        Ability::Triggered(t) => t.is_mana_ability(),
+                        _ => false,
+                    })
+            }
             Filter::RepeatsManaSymbol => {
-                let cost = &self.g.db.card(o.card.on_side(o.side)).cost;
+                let cost = &self.g.db.card(o.face()).cost;
                 cost.as_ref().is_some_and(ManaCost::repeats)
+            }
+            Filter::ManaCosts(these) => {
+                let cost = &self.g.db.card(o.face()).cost;
+                cost.as_ref().is_some_and(|c| these.contains(c))
+            }
+            Filter::Where(is) => {
+                let of_its_own = || EffectCtx::new(pov.source.unwrap_or(id), pov.you);
+                let ctx = pov.ctx.cloned().unwrap_or_else(of_its_own);
+                self.condition(is, &ctx.whose(Target::Object(id)))
             }
             Filter::OddAsChosen(_) => self.matches(id, &self.settled_filter(f, pov), pov),
             Filter::ManaValueAtLeast(n) => self.mana_value(id) as i32 >= self.simple_value(n, pov),
