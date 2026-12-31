@@ -202,7 +202,7 @@ fn records_that_do_not_fit_are_refused() {
         change(&mut r);
         Session::from_record(db.clone(), &r).unwrap_err()
     };
-    assert!(fails(|r| r.cards += 1).contains("card data"));
+    assert!(fails(|r| r.cards += 1).contains("other definitions"));
     assert!(fails(|r| r.engine = "0.0.1".into()).contains("engine 0.0.1"));
     assert!(fails(|r| r.version = 9).contains("layout"));
     assert!(fails(|r| r.actions[10] = Action::Choose(5000)).starts_with("action 11"));

@@ -2,6 +2,9 @@
 //! [`CardSource`] to load them from a file, a database or a web service.
 
 use rules_core::{CardDb, CardDef};
+use serde::Deserialize;
+use std::borrow::Cow;
+use std::ops::Range;
 use std::sync::Arc;
 
 mod list;
@@ -10,6 +13,14 @@ pub use list::card_list;
 /// Somewhere card definitions come from.
 pub trait CardSource {
     fn load(&self) -> Result<Vec<CardDef>, String>;
+
+    /// Adds the cards to a database.
+    fn add_to(&self, db: &mut CardDb) -> Result<(), String> {
+        for def in self.load()? {
+            db.add(def)?;
+        }
+        Ok(())
+    }
 }
 
 /// Definitions in a JSON text: a list of cards. See `docs/CARD_FORMAT.md`.
@@ -18,6 +29,56 @@ pub struct JsonCards<'a>(pub &'a str);
 impl CardSource for JsonCards<'_> {
     fn load(&self) -> Result<Vec<CardDef>, String> {
         serde_json::from_str(self.0).map_err(|e| e.to_string())
+    }
+}
+
+/// A large set: a text with one card per line, each in the format of
+/// `docs/CARD_FORMAT.md`. Loading it only reads the names. A definition is read
+/// when a game or a deck needs the card, so tens of thousands of cards cost
+/// little time and memory.
+#[derive(Clone)]
+pub struct CardPack(Arc<Cow<'static, str>>);
+
+impl CardPack {
+    pub fn new(text: impl Into<Cow<'static, str>>) -> Self {
+        CardPack(Arc::new(text.into()))
+    }
+
+    fn lines(&self) -> impl Iterator<Item = Range<usize>> + '_ {
+        let mut at = 0;
+        let ranges = self.0.split_inclusive('\n').map(move |l| {
+            at += l.len();
+            at - l.len()..at
+        });
+        ranges.filter(|r| !self.0[r.clone()].trim().is_empty())
+    }
+}
+
+fn read<'a, T: Deserialize<'a>>(line: &'a str) -> Result<T, String> {
+    serde_json::from_str(line.trim()).map_err(|e| e.to_string())
+}
+
+impl CardSource for CardPack {
+    fn load(&self) -> Result<Vec<CardDef>, String> {
+        let one = |(i, r): (usize, Range<usize>)| read(&self.0[r]).map_err(|e| format!("card {}: {e}", i + 1));
+        self.lines().enumerate().map(one).collect()
+    }
+
+    fn add_to(&self, db: &mut CardDb) -> Result<(), String> {
+        #[derive(Deserialize)]
+        struct Head {
+            name: String,
+            id: Option<String>,
+            #[serde(default)]
+            token: bool,
+        }
+        for (i, range) in self.lines().enumerate() {
+            let head: Head = read(&self.0[range.clone()]).map_err(|e| format!("card {}: {e}", i + 1))?;
+            let pack = self.0.clone();
+            let key = head.id.unwrap_or(head.name);
+            db.add_later(&key, head.token, move || read(&pack[range.clone()]))?;
+        }
+        Ok(())
     }
 }
 
@@ -40,9 +101,7 @@ impl CardSource for StarterSet {
 pub fn build_db(sources: &[&dyn CardSource]) -> Result<CardDb, String> {
     let mut db = CardDb::new();
     for s in sources {
-        for def in s.load()? {
-            db.add(def)?;
-        }
+        s.add_to(&mut db)?;
     }
     Ok(db)
 }

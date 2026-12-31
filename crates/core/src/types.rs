@@ -24,10 +24,16 @@ id_type!(
     u8
 );
 id_type!(
-    /// Index of a card definition inside a [`crate::CardDb`].
+    /// The position of a card definition inside a [`crate::CardDb`].
     CardId,
     u32
 );
+
+impl CardId {
+    pub(crate) fn index(self) -> usize {
+        self.0 as usize
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 pub enum Color {

@@ -4,6 +4,10 @@ A set is a JSON file in `crates/cards/data/` with a list of cards. New files are
 picked up without code changes. The exact model is `crates/core/src/card.rs`;
 names there are written in `snake_case` here. Unknown fields are errors.
 
+Large sets are better written with one card per line and loaded with
+`rules_cards::CardPack`: it reads a definition only when a game or a deck needs
+it, so 35,000 cards load in about a tenth of a second.
+
 ```json
 {
   "name": "Grave Chorus",
@@ -25,6 +29,7 @@ names there are written in `snake_case` here. Unknown fields are errors.
 
 | Field | Meaning |
 |---|---|
+| `id` | Only when the name is not unique, as for tokens of different sizes. Decks and effects then use the `id` |
 | `name`, `cost`, `types`, `supertypes`, `subtypes` | `cost` like `{X}{2}{U}{W/B}`; leave it out for lands and tokens |
 | `power`, `toughness`, `loyalty` | |
 | `colors` | Only when different from the cost, as for tokens: `["W"]` |

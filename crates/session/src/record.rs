@@ -11,7 +11,7 @@ pub struct Record {
     pub version: u32,
     /// Version of the engine that played the game.
     pub engine: String,
-    /// [`CardDb::fingerprint`] of the cards it was played with.
+    /// [`Game::cards_fingerprint`]: the cards it was played with.
     #[serde(with = "text_number")]
     pub cards: u64,
     pub setup: Setup,
@@ -89,7 +89,7 @@ impl Session {
         Record {
             version: VERSION,
             engine: ENGINE.into(),
-            cards: self.game.db().fingerprint(),
+            cards: self.game.cards_fingerprint(),
             setup: self.setup.clone(),
             actions: self.actions.clone(),
             summary: Some(self.summary()),
@@ -108,10 +108,10 @@ impl Session {
                 record.engine
             ));
         }
-        if record.cards != db.fingerprint() {
-            return Err("this game was played with different card data".into());
-        }
         let mut s = Self::from_setup(db, record.setup.clone())?;
+        if record.cards != s.game.cards_fingerprint() {
+            return Err("this game was played with other definitions of its cards".into());
+        }
         for (i, a) in record.actions.iter().enumerate() {
             let done = match (a, s.waiting_for()) {
                 (Action::Concede(p), _) => s.concede(*p),

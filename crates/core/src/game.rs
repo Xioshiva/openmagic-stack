@@ -249,7 +249,9 @@ pub(crate) struct Permission {
 pub struct Game {
     #[serde(skip)]
     pub(crate) db: Arc<CardDb>,
-    db_fingerprint: u64,
+    /// Every card of the decks and the tokens they can create.
+    used: Vec<CardId>,
+    fingerprint: u64,
     pub(crate) config: GameConfig,
     pub(crate) rng: Rng,
     pub(crate) players: Vec<Player>,
@@ -365,9 +367,14 @@ impl Game {
         if decks.len() < 2 || decks.len() > 8 {
             return Err("a game needs 2 to 8 players".into());
         }
-        db.check()?;
+        let mut used = vec![];
+        for name in decks.iter().flatten().map(|c| &c.0).chain(commanders.iter().flatten()) {
+            used.push(db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?);
+        }
+        let used = db.with_tokens(&used)?;
         let mut g = Game {
-            db_fingerprint: db.fingerprint(),
+            fingerprint: db.fingerprint(&used),
+            used,
             db,
             rng: Rng::new(seed),
             players: vec![],
@@ -465,7 +472,15 @@ impl Game {
             first_player: Some(PlayerId(0)),
             ..config
         };
+        let zones =
+            |s: &SeatSetup| [&s.hand, &s.battlefield, &s.graveyard, &s.library, &s.commanders].map(|z| z.clone());
+        let mut used = vec![];
+        for name in seats.iter().flat_map(zones).flatten() {
+            used.push(db.find(&name).ok_or_else(|| format!("unknown card {name:?}"))?);
+        }
         let mut g = Game::new(db, config, &empty, seed)?;
+        g.used = g.db.with_tokens(&used)?;
+        g.fingerprint = g.db.fingerprint(&g.used);
         g.events.clear();
         g.pending = None;
         g.agenda.clear();
@@ -619,7 +634,8 @@ impl Game {
 
     /// Reconnects a loaded game to its card data.
     pub fn attach_db(&mut self, db: Arc<CardDb>) -> Result<(), String> {
-        if db.fingerprint() != self.db_fingerprint {
+        let same = self.used.iter().all(|c| c.index() < db.len()) && db.fingerprint(&self.used) == self.fingerprint;
+        if !same {
             return Err("this game was saved with different card data".into());
         }
         if let Some(s) = &mut self.snapshot {
@@ -668,6 +684,11 @@ impl Game {
 
     pub fn db(&self) -> &Arc<CardDb> {
         &self.db
+    }
+    /// Identifies the definitions of all cards in this game. The same decks
+    /// give the same number until one of their cards is changed.
+    pub fn cards_fingerprint(&self) -> u64 {
+        self.fingerprint
     }
     pub fn players(&self) -> &[Player] {
         &self.players
