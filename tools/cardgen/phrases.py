@@ -4,9 +4,10 @@ import json
 import re
 
 import words
+from samegroup import mention
 from words import KEYWORDS, KIND, Unsupported, all_of, counter_kind, exact_noun, number
 
-N = r"(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fifteen|twenty|\d+)"
+N = r"(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|twenty-five|twenty|thirty|forty|fifty|\d+)"
 KW = "|".join(sorted(KEYWORDS, key=len, reverse=True))
 PT = r"([+-](?:\d+|x))/([+-](?:\d+|x))"
 MANA = r"(?:\{[^{}]+\})+"
@@ -75,6 +76,8 @@ class Ctx:
         self.elsewhere = False  # the text gives something to cards in the hand or graveyard or to spells
         self.acts = []        # every instruction so far, see thisway.py
         self.rounding = None  # "Round up each time."
+        self.again = []       # groups that the text comes back to, see samegroup.py
+        self.notes = None     # what the spell remembers from the moment that it was cast, for `as_cast`
         self.cost = None      # what a cost did: "sacrificed", "discarded" ...
         self.buried = False   # "if ~ is in your graveyard, ..."
 
@@ -369,7 +372,8 @@ def known(t, c):
         return "this"
     if t == "that giver":
         return "giver"
-    if t == "that spell" and c.about_spell and c.event == "that" and c.it in ("picked", "last"):
+    if t == "that spell" and c.about_spell and c.event == "that" and (
+            c.it in ("picked", "last", "this") or isinstance(c.it, dict) and "target" in c.it and "spell" not in str(c.targets[c.it["target"]]["what"])):
         return "that"
     if t in HOST or t == "the creature" and c.event == "host":
         return "host"
@@ -410,7 +414,9 @@ def known(t, c):
             types = re.findall(r'"type": "(\w+)"', json.dumps(c.targets[c.it["target"]]))
             if types and w[1] not in types:
                 return "that" if c.event == "that" else fail("unclear", t)
-        return c.it
+        if w and isinstance(c.it, dict) and "each" in c.it and c.event == "that" and w[0].startswith("that "):
+            return "that"
+        return mention(c.it, c)
     fail("object", t)
 
 

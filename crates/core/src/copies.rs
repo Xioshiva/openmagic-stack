@@ -242,8 +242,10 @@ impl Game {
             o.face_down = old.face_down;
             // No mana was spent on a copy (rule 707.10).
             let unpaid = |c: &mut CastInfo| {
-                (c.spent, c.snow_spent) = Default::default();
+                (c.spent, c.snow_spent, c.treasure_spent, c.creature_spent) = Default::default();
                 c.gained.clear();
+                // It was not cast, so nothing was true "as you cast this spell".
+                c.as_cast.clear();
             };
             o.cast = old.cast;
             unpaid(&mut o.cast);

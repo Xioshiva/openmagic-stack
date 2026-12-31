@@ -13,7 +13,7 @@ use crate::elsewhere::own_cost;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
-use crate::mana::ManaPool;
+use crate::mana::{ManaFrom, ManaPool};
 use crate::pay::Paying;
 use crate::titles::Venturing;
 use crate::triggers::{Delayed, Waiting};
@@ -484,9 +484,22 @@ impl Look<'_> {
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
+            Value::SpentOf { what, on: None } => ctx.cast.spent_of(*what) as i32,
+            Value::SpentOf { what, on: Some(s) } => {
+                let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                of.map(|o| self.cast_info(o).spent_of(*what) as i32).sum()
+            }
+            Value::CastThisGame(name) => {
+                let all = self.g.player(ctx.controller).has_cast.iter();
+                let named = |c: &&CardId| name.as_ref().is_none_or(|n| self.g.db.card(**c).name == *n);
+                all.filter(named).count() as i32
+            }
+            Value::StartingLife => self.g.config.starting_life,
+            Value::Party(s) => self.players(s, ctx).into_iter().map(|p| self.party(p) as i32).sum(),
+            Value::AttackPower => self.g.combat.as_ref().map_or(0, |c| c.attack_power),
             Value::ManaSpentOn(s) => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
-                of.map(|o| o.cast.spent.total() as i32).sum()
+                of.map(|o| self.cast_info(o).spent.total() as i32).sum()
             }
             Value::Rolled => ctx.rolled.iter().sum::<u32>() as i32,
             Value::HighestRoll => ctx.rolled.iter().max().copied().unwrap_or(0) as i32,
@@ -501,6 +514,7 @@ impl Look<'_> {
                     let s = &self.g.player(p).status;
                     match of {
                         Tally::Speed => s.speed,
+                        Tally::Turns => self.g.player(p).turns,
                         Tally::SpellsCast => self.g.spells_cast(p, &Filter::Any, ctx.pov()) as u32,
                         Tally::RingTemptations => s.temptations,
                         Tally::Dungeons => s.completed.len() as u32,
@@ -558,6 +572,12 @@ impl Look<'_> {
                 players.any(|p| self.g.player(p).has_title(*title))
             }
             Condition::Time(t) => self.g.time == Some(*t),
+            Condition::LastTurn { of, is } => self
+                .last_turn(of.as_ref().map(|s| self.players(s, ctx)))
+                .condition(is, ctx),
+            Condition::ThisCombat(c) => self.since(true).condition(c, ctx),
+            Condition::ThisStep(c) => self.since(false).condition(c, ctx),
+            Condition::AsCast(n) => ctx.cast.as_cast.get(*n) == Some(&true),
             Condition::CompletedDungeon(name) => {
                 let mut done = self.g.player(ctx.controller).status.completed.iter();
                 done.any(|c| self.g.db.card(*c).name == *name)
@@ -1037,13 +1057,15 @@ impl Game {
             }
             Effect::Counter(s) => {
                 let spells = self.look().objects(&s, &ctx);
-                let new = spells.into_iter().flat_map(|id| self.counter(id, None)).collect();
+                let new = spells.iter().flat_map(|id| self.counter(*id, None)).collect();
                 self.set_last(new);
+                self.set_moved(spells);
             }
             Effect::CounterInto { what, zone } => {
                 let spells = self.look().objects(&what, &ctx);
-                let new = spells.into_iter().flat_map(|id| self.counter(id, Some(zone))).collect();
+                let new = spells.iter().flat_map(|id| self.counter(*id, Some(zone))).collect();
                 self.set_last(new);
+                self.set_moved(spells);
             }
             Effect::CounterUnlessPays { what, cost } => {
                 for item in self.look().objects(&what, &ctx) {
@@ -2243,9 +2265,9 @@ impl Game {
             }
         };
         let source = self.look().chars(ctx.source);
-        let snow = source.is_some_and(|c| c.supertypes.contains(&Supertype::Snow));
+        let from = source.map(ManaFrom::of).unwrap_or_default();
         let rule = self.look().settled_mana(&rule, ctx.pov());
-        self.add_mana(ctx.controller, ctx.source, mana.times(times), snow, rule);
+        self.add_mana(ctx.controller, ctx.source, mana.times(times), from, rule);
     }
 
     /// The first player in turn order who controls some of these chooses one

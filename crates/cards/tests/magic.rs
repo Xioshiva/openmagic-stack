@@ -107,6 +107,10 @@ fn play(db: std::sync::Arc<CardDb>, lands: &[String], others: &[String], seed: u
         if d.options.len() > 1 && d.options[i] == Choice::Pass {
             i = rng.below(d.options.len());
         }
+        // A free ability would be activated again and again, and each time takes longer.
+        if g.stack().len() > 40 {
+            i = d.options.iter().position(|c| *c == Choice::Pass).unwrap_or(i);
+        }
         log.push(i);
         g.choose(i).unwrap();
     }

@@ -59,12 +59,20 @@ pub struct CastInfo {
     /// How much of it was from snow permanents.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub snow_spent: u32,
+    /// The same for Treasures and for creatures.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub treasure_spent: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub creature_spent: u32,
     /// Mana could be spent on it as though it were something else.
     #[serde(default, skip_serializing_if = "crate::card::is_no")]
     pub any_mana: AnyMana,
     /// What the spell and the permanent it becomes got from the mana.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gained: Vec<(Vec<Modification>, Duration)>,
+    /// Which of the conditions in `as_cast` of the card were true.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub as_cast: Vec<bool>,
     /// It is exiled instead of going anywhere else from the stack.
     pub exile_after: bool,
     /// What happens right after the permanent entered, see [`Way::then`].
@@ -108,6 +116,21 @@ pub(crate) fn is_zero(n: &u32) -> bool {
 impl CastInfo {
     pub fn times_paid(&self, name: &str) -> u32 {
         self.paid.iter().find(|p| p.0 == name).map_or(0, |p| p.1)
+    }
+    /// How much of this kind of mana was spent on it.
+    pub(crate) fn spent_of(&self, what: SpentKind) -> u32 {
+        let of = |kind: ManaType| self.spent.0[kind as usize];
+        match what {
+            SpentKind::W => of(ManaType::W),
+            SpentKind::U => of(ManaType::U),
+            SpentKind::B => of(ManaType::B),
+            SpentKind::R => of(ManaType::R),
+            SpentKind::G => of(ManaType::G),
+            SpentKind::C => of(ManaType::C),
+            SpentKind::Snow => self.snow_spent,
+            SpentKind::Treasure => self.treasure_spent,
+            SpentKind::Creature => self.creature_spent,
+        }
     }
     pub fn kicked(&self) -> bool {
         self.times_paid("kicker") > 0
@@ -933,6 +956,8 @@ impl Game {
         }
         ctx.cast.spent = spent.mana;
         ctx.cast.snow_spent = spent.snow;
+        ctx.cast.treasure_spent = spent.treasure;
+        ctx.cast.creature_spent = spent.creature;
     }
 
     /// Something cannot be put on the stack after all. A trigger is removed
@@ -1099,6 +1124,9 @@ impl Game {
         let p = c.ctx.controller;
         if c.kind == CastKind::Spell {
             c.ctx.cast.with = c.ctx.paid.clone();
+            let face = self.objects[&c.ctx.source].face();
+            let ask = |x: &Condition| self.look().condition(x, &c.ctx);
+            c.ctx.cast.as_cast = self.db.card(face).as_cast.iter().map(ask).collect();
         }
         let targets: Vec<Target> = c
             .parts
@@ -1175,6 +1203,7 @@ impl Game {
         match c.kind {
             CastKind::Spell => {
                 let card = self.objects[&id].face();
+                self.players[p.0 as usize].has_cast.push(card);
                 self.emit(Event::SpellCast {
                     player: p,
                     spell: id,

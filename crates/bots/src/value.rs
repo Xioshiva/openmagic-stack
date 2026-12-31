@@ -753,6 +753,7 @@ impl<'a> Eval<'a> {
             Value::Tally { who, of: what } => of(who, &|p| {
                 let n = match what {
                     Tally::Speed => p.status.speed,
+                    Tally::Turns => self.view.turn.div_ceil(self.view.players.len() as u32),
                     Tally::SpellsCast => 1,
                     Tally::RingTemptations => p.status.temptations,
                     Tally::Dungeons => p.status.completed.len() as u32,
@@ -761,6 +762,16 @@ impl<'a> Eval<'a> {
                 n as i32
             }),
             Value::SnowSpent => self.cast.snow_spent as i32,
+            // Before it is cast, any mana will do.
+            Value::SpentOf { .. } => match self.cast.spent.total() {
+                0 => 1,
+                _ => 0,
+            },
+            Value::StartingLife => 20,
+            Value::CastThisGame(_) => 1,
+            Value::Party(_) => 2,
+            // What pack tactics asks for.
+            Value::AttackPower => 6,
             Value::ManaSpentOn(s) => sum(s, &|c| c.now.mana_value as i32),
             Value::ColorsSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
@@ -797,6 +808,9 @@ impl<'a> Eval<'a> {
                 self.players(who).into_iter().any(has)
             }
             Condition::Time(t) => self.view.time == Some(*t),
+            Condition::LastTurn { .. } => true,
+            Condition::ThisCombat(c) | Condition::ThisStep(c) => self.condition(c),
+            Condition::AsCast(n) => self.cast.as_cast.get(*n) == Some(&true),
             Condition::CompletedDungeon(name) => {
                 let mut done = self.view.players[self.you.0 as usize].status.completed.iter();
                 done.any(|c| self.db.card(*c).name == *name)
@@ -896,6 +910,11 @@ impl<'a> Eval<'a> {
         };
         let mut open = self.cards(&how.from);
         open.retain(|c| self.matches(c, &how.what));
+        // Permanents are known to be there or not.
+        if how.all && (!open.is_empty() || matches!(how.from, Sel::Each(_) | Sel::Except(..))) {
+            let all = open.iter().map(|c| Target::Object(c.id)).collect();
+            return self.picked(all, vec![]).effects(then);
+        }
         if open.is_empty() {
             // Cards that nobody knows yet.
             let good = |s: &Sel| matches!(s, Sel::Last | Sel::Picked | Sel::Rest);

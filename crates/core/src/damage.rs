@@ -252,7 +252,8 @@ impl Game {
 
     fn finish_damage(&mut self, dealt: Vec<DamageSpec>) {
         let amounts: Vec<_> = dealt.iter().map(|d| (d.target, d.amount)).collect();
-        self.set_damaged(&amounts, self.excess(&dealt));
+        let excess = self.excess(&dealt);
+        self.set_damaged(&amounts, excess.clone());
         // Results first, for everything, then what they trigger.
         let mut lost = vec![0; dealt.len()];
         for (at, d) in dealt.iter().enumerate() {
@@ -305,12 +306,16 @@ impl Game {
         }
         self.dirty = true;
         self.begin_batch();
-        for (d, amount) in dealt.iter().zip(lost) {
+        for (at, (d, amount)) in dealt.iter().zip(lost).enumerate() {
+            // Once for everything that hit the same permanent.
+            let last = !dealt[at + 1..].iter().any(|x| x.target == d.target);
+            let over = excess.iter().find(|(t, _)| last && *t == d.target);
             self.emit(Event::Damage {
                 source: d.source,
                 to: d.target,
                 amount: d.amount,
                 combat: d.combat,
+                excess: over.map_or(0, |(_, n)| *n),
             });
             if let (Target::Player(player), true) = (d.target, amount > 0) {
                 self.emit(Event::LifeLost { player, amount });

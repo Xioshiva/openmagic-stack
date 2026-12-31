@@ -209,7 +209,8 @@ fn value_reads(v: &Value) -> u8 {
         Value::HappenedTo { who, .. } => about::CONTROL | sel_reads(who),
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),
-        Value::ManaSpentOn(s) => sel_reads(s),
+        Value::ManaSpentOn(s) | Value::SpentOf { on: Some(s), .. } => sel_reads(s),
+        Value::Party(s) => about::TYPES | about::CONTROL | sel_reads(s),
         Value::Tally { who, .. } => sel_reads(who),
         Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),
         Value::Half { of, .. } => value_reads(of),
@@ -230,7 +231,11 @@ fn value_reads(v: &Value) -> u8 {
         | Value::LowestRoll
         | Value::CountersRemoved
         | Value::PlayerCounters { .. }
-        | Value::SnowSpent => 0,
+        | Value::SnowSpent
+        | Value::StartingLife
+        | Value::CastThisGame(_)
+        | Value::AttackPower
+        | Value::SpentOf { on: None, .. } => 0,
     }
 }
 
@@ -244,7 +249,8 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::HasTitle { who, .. } => sel_reads(who),
         Condition::CompletedDungeon(_) => about::CONTROL,
         Condition::AnyPlayer(s, c) => sel_reads(s) | condition_reads(c),
-        Condition::Not(c) => condition_reads(c),
+        Condition::Not(c) | Condition::LastTurn { is: c, .. } => condition_reads(c),
+        Condition::ThisCombat(c) | Condition::ThisStep(c) => condition_reads(c),
         Condition::All(v) | Condition::AnyOf(v) => v.iter().fold(0, |r, c| r | condition_reads(c)),
         Condition::During(_)
         | Condition::Time(_)
@@ -253,6 +259,7 @@ fn condition_reads(c: &Condition) -> u8 {
         | Condition::CastAs(_)
         | Condition::WasCast
         | Condition::Chose(_)
+        | Condition::AsCast(_)
         | Condition::CastFrom(_) => 0,
     }
 }

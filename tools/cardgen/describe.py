@@ -60,7 +60,8 @@ def noun(f, one=False):
             {"this": lambda: main.append("this"), "host": lambda: main.append("attached permanent"),
              "giver": lambda: main.append("giver of this ability"),
              "token": lambda: main.append("token"), "has_counters": lambda: post.append("with counters"),
-             "exiled_with_this": lambda: post.append("exiled with this")}.get(f, lambda: pre.append(f))()
+             "exiled_with_this": lambda: post.append("exiled with this"),
+             "on_battlefield": lambda: post.append("on the battlefield")}.get(f, lambda: pre.append(f))()
             return
         if f == OUTLAW:
             main.append("outlaw")
@@ -114,6 +115,8 @@ def noun(f, one=False):
             post.append(f"that shares a {say(v['what'])} with {'another of ' if v.get('another') else ''}{NOW.sel(v['with'])}")
         elif k == "in_zone":
             post.append(f"in {ZONE[v]}")
+        elif k in ("attacking_player", "attacking_near") and isinstance(v, dict):
+            post.append(f"{say(k)} {NOW.sel(v)}")
         elif k == "named":
             post.append(f"named {v}")
         elif k == "is":
@@ -256,7 +259,8 @@ class Say:
         if isinstance(v, str):
             return {"x": "X", "that_much": "that much", "chosen_number": "the chosen number", "mana_spent": "the mana spent on it",
                     "colors_spent": "the number of colours of mana spent on it", "rolled": "the result", "highest_roll": "the highest result",
-                    "lowest_roll": "the lowest result", "counters_removed": "the number of counters taken away"}[v]
+                    "lowest_roll": "the lowest result", "counters_removed": "the number of counters taken away",
+                    "starting_life": "the life total at the start of the game", "attack_power": "the total power of the attackers"}[v]
         k, w = only(v)
         if k == "count":
             return f"the number of {noun(w)}"
@@ -301,8 +305,18 @@ class Say:
             return f"the greatest {say(w['what'])} among {self.sel(w['of'])}"
         if k == "tally":
             what = {"dungeons": "how many dungeons {} completed", "commander_casts": "how often {} cast a commander from the command zone",
-                    "spells_cast": "how many spells {} cast this turn", "ring_temptations": "how often the Ring tempted {}", "speed": "the speed of {}"}[w["of"]]
+                    "spells_cast": "how many spells {} cast this turn", "ring_temptations": "how often the Ring tempted {}", "speed": "the speed of {}",
+                    "turns": "how many turns {} had this game"}[w["of"]]
             return what.format(self.sel(w.get("who", "you")))
+        if k == "spent_of":
+            what = COLOR.get(w["what"], {"C": "colourless", "creature": "creatures'"}.get(w["what"], w["what"]))
+            return f"how much {what} mana was spent on {self.sel(w['on']) if 'on' in w else 'it'}"
+        if k == "mana_spent_on":
+            return f"how much mana was spent on {self.sel(w)}"
+        if k == "cast_this_game":
+            return f"how many {w + ' ' if w else ''}spells you cast this game"
+        if k == "party":
+            return f"the size of the party of {self.sel(w)}"
         if k == "times_paid":
             return f"how often {w} was paid"
         if k == "if":
@@ -331,6 +345,12 @@ class Say:
             return f"it was cast with {v}"
         if k == "cast_from":
             return f"it was cast from {ZONE[v]}"
+        if k == "last_turn":
+            return f"(in the last turn{' of ' + self.sel(v['of']) if 'of' in v else ''}: {self.cond(v['is'])})"
+        if k in ("this_combat", "this_step"):
+            return self.cond(v).replace("this turn", say(k))
+        if k == "as_cast":
+            return f"({self.cond(NOTES[v])} when it was cast)"
         if k == "turn_of":
             return f"it is the turn of {self.sel(v)}"
         if k == "has_title":
@@ -838,6 +858,10 @@ def when(t):
     if k == "rolls_dice":
         more = f" with {v['at_least']} or more" if "at_least" in v else " with the highest number" if v.get("highest") else ""
         return f"when {WHO[v.get('who', 'you')]} rolls a die{more}"
+    if k == "is_dealt_excess":
+        return f"when {noun(v['what'])} is dealt excess {'noncombat ' if v.get('noncombat_only') else ''}damage"
+    if k == "creates":
+        return f"when {WHO[v.get('who', 'you')]} creates {noun(v.get('what', 'any')).replace('anything', 'a token')}"
     if k in ("sacrifices", "discards_one", "cycles", "plays_land"):
         what = noun(v.get("what", "any")).replace("anything", "land" if k == "plays_land" else "a card")
         verb = {"discards_one": "discards", "plays_land": "plays"}.get(k, k)
@@ -845,6 +869,10 @@ def when(t):
     if isinstance(v, str) and v in WHO and k in ("gains_life", "loses_life", "draws", "discards", "commits_crime", "scries", "surveils", "searches_library", "proliferates"):
         return f"when {WHO[v]} {say(k)}"
     return f"when {noun(v)} {say(k)}"
+
+
+# The conditions that the card being described remembers from when it was cast.
+NOTES = []
 
 
 def part(c):
@@ -1153,6 +1181,7 @@ def whole(d):
 
 
 def face(d):
+    NOTES[:] = d.get("as_cast", [])
     out = []
     if d.get("colors") == [] and d.get("cost"):
         out.append("colourless")

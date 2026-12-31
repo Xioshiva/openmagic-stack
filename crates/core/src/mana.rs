@@ -290,14 +290,24 @@ impl fmt::Display for ManaPool {
     }
 }
 
+/// What kind of permanent mana came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManaFrom {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub snow: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub treasure: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub creature: bool,
+}
+
 /// One mana with something special about it. Its amount is in the
 /// [`ManaPool`] of the player as well.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mana {
     pub kind: ManaType,
-    /// It came from a snow permanent.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub snow: bool,
+    #[serde(flatten)]
+    pub from: ManaFrom,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<Arc<ManaRule>>,
 }
