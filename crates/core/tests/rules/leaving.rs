@@ -78,6 +78,24 @@ fn odd_cards() -> Vec<(&'static str, Json)> {
             })),
         ),
         (
+            "choose_cost",
+            spell(json!({
+                "additional_costs": [{"one_of": [[{"pay_life": 1}], [{"sacrifice": {"what": {"type": "creature"}}}]]}],
+                "spell": {"effects": [{"draw": {}}]}
+            })),
+        ),
+        (
+            "pay_with",
+            spell(json!({
+                "additional_costs": [{"tap_others": {"what": {"type": "creature"}}}],
+                "spell": {"effects": [{"draw": {}}]}
+            })),
+        ),
+        (
+            "may_pay",
+            effects(json!([{"pay": {"cost": {"pay_life": 1}, "do": [{"draw": {}}]}}])),
+        ),
+        (
             "pay_mana",
             spell(json!({"cost": "{1}", "spell": {"effects": [{"draw": {}}]}})),
         ),

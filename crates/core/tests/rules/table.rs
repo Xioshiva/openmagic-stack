@@ -293,6 +293,11 @@ impl Table {
     /// Starts casting this face of a card from anywhere: `by` is "flashback"
     /// or another way, or empty.
     pub fn cast_by(&mut self, p: PlayerId, face: &str, by: &str) {
+        self.cast_by_at(p, face, by, &[]);
+    }
+
+    /// The same with targets.
+    pub fn cast_by_at(&mut self, p: PlayerId, face: &str, by: &str, targets: &[Target]) {
         self.give_priority(p);
         let view = self.game.view(p);
         let found = view.casting.iter().find(|w| w.by == by && self.face(w) == face);
@@ -304,7 +309,12 @@ impl Table {
         };
         let choice = self.options().iter().find(this).unwrap().clone();
         self.submit(choice);
-        self.announce(&[]);
+        self.announce(targets);
+    }
+
+    /// Whether this card can be cast now from anywhere, in any way.
+    pub fn castable(&self, name: &str) -> bool {
+        !self.ways(name).is_empty()
     }
 
     /// Passes until the top of the stack has left it.

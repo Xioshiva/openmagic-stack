@@ -15,9 +15,15 @@ cargo test -p rules-core --test rules -- --ignored   # known engine bugs
   Remove the mark together with the fix. Never change what it expects without
   checking the rule.
 
-`leaving.rs`, `copies.rs`, `together.rs` and `combinations.rs` mix two or more rules: players who
-leave in the middle of a choice, copies of copies, things that leave together, and Commander with combat and
-replacement effects.
+Some files mix two or more rules on purpose:
+
+- `leaving.rs`: players who leave in the middle of a choice
+- `copies.rs`, `together.rs`: copies of copies, and things that leave together
+- `combinations.rs`: Commander with combat and replacement effects
+- `faces.rs`: cards with several faces, with copies, commanders and other zones
+- `paying.rs`: costs and ways to cast that cannot be carried out, or that change the target
+- `memory.rs`: what counts for a turn, when things change controller or abilities
+- `becoming.rs`: permanents that become something else, in combat, attached or entering
 
 Scenarios R4 and R5 (two effects that change damage) are in `../effects.rs`. Random games with
 everything mixed are in `../engine.rs` and `../commander.rs`. What the engine cannot express

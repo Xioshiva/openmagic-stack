@@ -4,6 +4,7 @@
 //! Comprehensive Rules of November 6, 2026. The ids in the comments (T1, B4,
 //! ...) number the scenarios.
 
+mod becoming;
 mod casting;
 mod combat;
 mod combinations;
@@ -12,12 +13,15 @@ mod copies;
 mod costs;
 mod counting;
 mod face_down;
+mod faces;
 mod groups;
 mod history;
 mod layers;
 mod leaving;
+mod memory;
 mod multiplayer;
 mod sagas;
+mod paying;
 mod state_based;
 mod table;
 mod together;
