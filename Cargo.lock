@@ -50,6 +50,7 @@ version = "0.1.0"
 dependencies = [
  "rules-cards",
  "rules-core",
+ "rules-formats",
  "serde_json",
 ]
 

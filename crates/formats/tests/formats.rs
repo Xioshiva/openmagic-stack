@@ -111,3 +111,12 @@ fn commanders_in_text_lists() {
     assert_eq!(deck.to_string().parse::<Deck>().unwrap(), deck);
     assert!("Commander\n2 Sister Oriane, Lifekeeper".parse::<Deck>().is_err());
 }
+
+#[test]
+fn bundled_commander_decks_are_legal() {
+    let f = DeckRules::commander();
+    assert!(rules_cards::DECKS.len() >= 2);
+    for (name, list) in rules_cards::DECKS {
+        assert!(problems(&f, list).is_empty(), "{name}: {:?}", problems(&f, list));
+    }
+}

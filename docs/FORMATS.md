@@ -48,3 +48,13 @@ Deck
 50 Forest
 ...
 ```
+
+## Ready-made decks
+
+`crates/cards/decks` holds text lists that come with the cards, at the moment four
+Commander decks. A new `.txt` file there is picked up without code changes: every program
+finds it in `rules_cards::DECKS` as name and text, and a test checks that it is legal.
+
+```sh
+cargo run -p rules-cli -- --deck commander-life --against commander-rot --players 4
+```

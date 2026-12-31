@@ -54,5 +54,21 @@
    "text": "{B}: regenerate this."},
   {"name": "Debt to Tomorrow", "cost": "{B}", "types": ["sorcery"],
    "spell": {"effects": [{"draw": {"count": 2}}, {"later": {"when": {"step_begins": {"step": "upkeep", "whose": "you"}}, "do": [{"lose_life": {"who": "you", "amount": 3}}]}}]},
-   "text": "Draw two cards. At the beginning of your next upkeep, you lose 3 life."}
+   "text": "Draw two cards. At the beginning of your next upkeep, you lose 3 life."},
+  {"name": "Festermaw Viper", "cost": "{1}{B}", "types": ["creature"], "subtypes": ["Snake"], "power": 1, "toughness": 1, "keywords": ["infect"],
+   "text": "Infect."},
+  {"name": "Blightblade Ghoul", "cost": "{2}{B}", "types": ["creature"], "subtypes": ["Zombie", "Warrior"], "power": 3, "toughness": 2, "keywords": ["wither"],
+   "text": "Wither."},
+  {"name": "Tainted Libation", "cost": "{2}{B}", "types": ["sorcery"],
+   "spell": {"effects": [{"poison": {"who": "each_opponent", "count": 2}}, {"draw": {"count": 1}}]},
+   "text": "Each opponent gets two poison counters. You draw a card."},
+  {"name": "Bargaining Fiend", "cost": "{3}{B}", "types": ["creature"], "subtypes": ["Demon"], "power": 3, "toughness": 3,
+   "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"if": {"is": {"at_least": [{"count": {"all": ["other", {"type": "creature"}, {"controller": "you"}]}}, 1]}, "then": [{"may": {"do": [{"sacrifice": {"what": {"all": ["other", {"type": "creature"}]}}}, {"when_you_do": {"targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}}]}}]}}]}}}],
+   "text": "When this enters, you may sacrifice another creature. When you do, destroy target creature."},
+  {"name": "Mourner's Ledger", "cost": "{1}{B}", "types": ["enchantment"],
+   "abilities": [{"triggered": {"when": {"dies": {"all": [{"type": "creature"}, {"controller": "you"}]}}, "do": {"effects": [{"gain_life": {"amount": 1}}, {"scry": 1}]}}}],
+   "text": "Whenever a creature you control dies, gain 1 life and scry 1."},
+  {"name": "Night Without Stars", "cost": "{3}{B}{B}", "types": ["sorcery"],
+   "spell": {"effects": [{"destroy": {"each": {"type": "creature"}}}, {"lose_life": {"who": "you", "amount": 2}}]},
+   "text": "Destroy all creatures. You lose 2 life."}
 ]

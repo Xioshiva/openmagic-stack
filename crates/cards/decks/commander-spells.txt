@@ -1,0 +1,74 @@
+// Blue and red: instants, sorceries and burn
+Commander
+1 Zephrine Voltweaver
+
+Deck
+1 Apprentice's Focus
+1 Archive Owl
+1 Arsonist's Choice
+1 Borrow an Hour
+1 Brass Sentinel
+1 Cinder Apprentice
+1 Cindermaw Berserker
+1 Clockwork Hive
+1 Cloudreef Ray
+1 Coil of Embers
+1 Coup by Firelight
+1 Crashing Breakers
+1 Crown of Wildfire
+1 Deep Study
+1 Deny
+1 Dragha, Ash Tyrant
+1 Dreamless Frost
+1 Eager Archivist
+1 Ember Bolt
+1 Faceless Wayfarer
+1 Flickering Double
+1 Flood of Insight
+1 Forge Duelist
+1 Furnace Wyrm
+1 Harborfog Smuggler
+1 Inverted Reflection
+1 Iron Blade
+1 Kiln Gambler
+1 Lash of Sparks
+1 Misdirected Fate
+1 Mist Drake
+1 Molten Upheaval
+1 Orsolen, Tide Scholar
+1 Pathlight Lantern
+1 Patient Cartographer
+1 Prospector's Cache
+1 Pull of the Tide
+1 Rain of Cinders
+1 Reckless Prospecting
+1 Rimefrost Sprite
+1 Riot at the Gates
+1 Runed Tablet
+1 Runic Interference
+1 Rushing Raider
+1 Scattered Embers
+1 Scrapyard Gremlin
+1 Scrying Basin
+1 Shatter the Quarry
+1 Slagfur Hound
+1 Slumbering Automaton
+1 Spiteful Cinderling
+1 Sunken Leviathan
+1 Tidepool Adept
+1 Tinplate Scout
+1 Travelling Lodestone
+1 Turned Allegiance
+1 Twinstone Obelisk
+1 Twofold Lesson
+1 Undertow Stalker
+1 Unstable Rift
+1 Warcamp Drummer
+1 Wildfire Burst
+1 Windrider Boots
+1 Crossroads Shrine
+1 Fallow Terrace
+1 Pilgrim's Waystation
+1 Stormglass Spire
+16 Island
+16 Mountain

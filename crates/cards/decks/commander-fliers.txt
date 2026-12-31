@@ -1,0 +1,74 @@
+// White and blue: fliers that draw cards
+Commander
+1 Aurelin, Warden of Winds
+
+Deck
+1 Apprentice's Focus
+1 Archive Owl
+1 Banner Captain
+1 Banner of Allies
+1 Borrow an Hour
+1 Brass Sentinel
+1 Call the Militia
+1 Cast Beyond the Veil
+1 Chapel Bellringer
+1 Clockwork Hive
+1 Cloudreef Ray
+1 Crashing Breakers
+1 Deep Study
+1 Deny
+1 Dreamless Frost
+1 Drillmaster's Creed
+1 Eager Archivist
+1 Faceless Wayfarer
+1 Flood of Insight
+1 Gilded Lancer
+1 Harborfog Smuggler
+1 Hearthlight Priest
+1 Hold the Causeway
+1 Humble the Mighty
+1 Humbling Drizzle
+1 Iron Blade
+1 Lantern Seraph
+1 Lifebinder Acolyte
+1 Mirelle, Dawn Marshal
+1 Mist Drake
+1 Oathkept Paladin
+1 Orsolen, Tide Scholar
+1 Pathlight Lantern
+1 Patient Cartographer
+1 Prospector's Cache
+1 Pull of the Tide
+1 Radiant Judgment
+1 Radiant Mantle
+1 Rampart Keeper
+1 Rimefrost Sprite
+1 Rouse the Fallen
+1 Runic Interference
+1 Scrying Basin
+1 Shackles of Truce
+1 Shieldring Giant
+1 Shieldwall Veteran
+1 Skyguard Tactician
+1 Skyward Gryphon
+1 Slumbering Automaton
+1 Stride Through Absence
+1 Sunken Leviathan
+1 Sunspear Squire
+1 Tidepool Adept
+1 Tinplate Scout
+1 Tithe of Passage
+1 Toll Warden
+1 Travelling Lodestone
+1 Turned Allegiance
+1 Twinstone Obelisk
+1 Twofold Lesson
+1 Undertow Stalker
+1 Wellspring of Grace
+1 Windrider Boots
+1 Crossroads Shrine
+1 Fallow Terrace
+1 Mistfield Causeway
+1 Pilgrim's Waystation
+16 Plains
+16 Island

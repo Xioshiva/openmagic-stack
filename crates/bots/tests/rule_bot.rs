@@ -250,6 +250,29 @@ fn plays_commander_with_four_players() {
     assert!(casts > 6 * 4, "commanders were only cast {casts} times");
 }
 
+/// The Commander decks that come with the cards, all at one table.
+#[test]
+fn plays_the_bundled_commander_decks() {
+    let db = rules_cards::starter_db();
+    let decks: Vec<rules_formats::Deck> = rules_cards::DECKS.iter().map(|d| d.1.parse().unwrap()).collect();
+    assert_eq!(decks.len(), 4);
+    let commanders: Vec<_> = decks.iter().map(|d| d.commanders.clone()).collect();
+    let cards: Vec<_> = decks.into_iter().map(|d| d.main).collect();
+    let mut cast = [0; 4];
+    for seed in 0..4 {
+        let mut g = Game::with_commanders(db.clone(), GameConfig::commander(), &cards, &commanders, seed).unwrap();
+        let mut bots: Vec<Box<dyn Agent>> = (0..4)
+            .map(|_| Box::new(RuleBot::new(db.clone())) as Box<dyn Agent>)
+            .collect();
+        let result = play(&mut g, &mut bots, 40_000, |_, _| {});
+        assert!(result.is_some(), "seed {seed} did not end");
+        for c in g.commanders() {
+            cast[c.owner.0 as usize] += c.casts;
+        }
+    }
+    assert!(cast.iter().all(|n| *n > 0), "a commander was never cast: {cast:?}");
+}
+
 /// Bots written in Rust can sit behind a network, so views must survive JSON.
 #[test]
 fn decides_the_same_from_a_copy_sent_as_json() {
