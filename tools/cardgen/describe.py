@@ -128,6 +128,8 @@ def noun(f, one=False):
             main.append(v)
         elif k == "supertype":
             pre.append(v)
+        elif k == "stickered":
+            post.append("with a" + ("n" if (v or "")[:1] == "a" else "") + f" {v.replace('_', ' ') + ' ' if v else ''}sticker")
         elif k == "card_type":
             main.append(v + " card itself")
         elif k == "color":
@@ -384,6 +386,19 @@ class Say:
             t += self.limit(k, x)
         return t + (" that nobody has chosen" if v.get("apart") else "") + (" and reveal it" if v.get("reveal") else "")
 
+    def stickers(self, v):
+        """How many there are, or what is on them."""
+        kind = v["kind"].replace("_", " ") + " " if "kind" in v else ""
+        those = f"the {kind}sticker" if v.get("newest") else f"{kind}stickers"
+        those += "" if v["on"] == "last" else f" on {self.sel(v['on'])}"
+        those += f" with {v['at_least']} letters or more" if "at_least" in v else ""
+        those += f" with {v['at_most']} letters or less" if "at_most" in v else ""
+        those += " that begin with the chosen letter" if v.get("begins_as_chosen") else ""
+        count = v.get("count", "stickers")
+        if isinstance(count, dict):
+            return f"how often {count['letter']} is on {those}"
+        return {"stickers": "the number of ", "vowels": "the number of different vowels on "}.get(count, f"the total {count} of ") + those
+
     def val(self, v):
         if isinstance(v, int):
             return str(v)
@@ -427,6 +442,10 @@ class Say:
             return " times ".join(self.val(x) for x in w)
         if k == "happened":
             return f"how often this turn \"{when(w)}\""
+        if k == "generic_of":
+            return f"the generic mana in the mana cost of {self.sel(w)}"
+        if k == "stickers":
+            return self.stickers(w)
         if k == "unlocked_doors":
             return f"the number of unlocked doors of {noun(w)}"
         if k == "objects_of":
@@ -578,6 +597,8 @@ class Say:
                 out.append(f"is a {' '.join(v)}")
             elif k == "enchants":
                 out.append(f"can be attached to {noun(v)}")
+            elif k == "add_sticker_abilities":
+                out.append(f"has the abilities of all stickers on {self.sel(v)}")
             elif k == "add_abilities_of":
                 out.append(f"has all {v['only'].replace('_', ' ')} abilities of {self.sel(v['of'])}")
             elif k == "add_keywords_of":
@@ -904,6 +925,8 @@ class Say:
             does = body({"effects": v["do"], "targets": v["targets"]}) if "targets" in v else self.all(v["do"])
             return f"{t}, {does}"
         if k == "get_counters":
+            if v["kind"] == "ticket":
+                return f"{who}get {n} ticket{'' if n == '1' else 's'}"
             return f"{who}get {n} {v['kind']} counters"
         if k == "lose_counters":
             return f"{s(v.get('who', 'you'))} loses {n if 'count' in v else 'all'} {v['kind']} counters"
@@ -911,6 +934,11 @@ class Say:
             t = f"{who}flip " + ("coins until one is lost" if v.get("until_lose") else f"{n} coins")
             t += f"; for each one won, {self.all(v['win'])}" if v.get("win") else ""
             return t + (f"; for each one lost, {self.all(v['lose'])}" if v.get("lose") else "")
+        if k == "put_sticker":
+            many = v.get("up_to", 1)
+            what = join([x.replace("_", " ") for x in v.get("kinds", [])], "or")
+            t = f"you may put {'a' if many == 1 else 'up to ' + val(many)} {what + ' ' if what else ''}sticker{'' if many == 1 else 's'} on {s(v['on'])}"
+            return t + (f", for free if it costs at most {val(v['free_up_to'])} tickets" if "free_up_to" in v else "")
         if k == "open_attraction":
             return f"{who}open {'an Attraction' if n == '1' else n + ' Attractions'}"
         if k == "note_objects":
@@ -958,6 +986,8 @@ class Say:
             return f"{s(v['what'])} {self.mods(v['gives'])}{self.until(v.get('until'))}"
         if k == "for_each_kind":
             return f"for each kind of counter on {self.sel(v['on'])} (the chosen one): {self.all(v['do'])}"
+        if k == "choose" and v["what"] == {"word": list("abcdefghijklmnopqrstuvwxyz")}:
+            return "choose a letter"
         if k == "choose":
             t = f"{'' if v.get('who', 'you') == 'you' else s(v['who']) + ' '}choose {offer(v['what'])}"
             t += ", next to those chosen before" if v.get("adds") else ""
@@ -1229,6 +1259,8 @@ def when(t):
         return f"when {noun(v['what'])} is put" + t + (f" into {join([ZONE[z] for z in to], 'or')}" if to else " anywhere else")
     if k in ("does", "becomes"):
         what = "" if v.get("what", "any") == "any" and "who" in v else noun(v.get("what", "any"))
+        if v["word"].endswith(" sticker"):
+            what = "on " + (what or "something")
         who = f"{WHO[v['who']]} {plain_verb(v['word']) if v['who'] == 'you' else v['word']}" if "who" in v else ""
         return f"when {who} {what if 'who' in v else what + ' ' + ('becomes ' if k == 'becomes' else '') + v['word']}".replace("  ", " ").strip()
     if k == "chapter":
@@ -1258,6 +1290,7 @@ def when(t):
         low, high = v.get("at_least"), v.get("at_most")
         more = f" with a {low}" if low and low == high else f" with {low} or more" if low else f" with {high} or less" if high else ""
         more += " with the highest number" if v.get("highest") else ""
+        more += f" that shows {v['natural']}" if "natural" in v else ""
         return f"when {WHO[v.get('who', 'you')]} rolls a die{more}{' to visit their Attractions' if v.get('to_visit') else ''}"
     if k == "taps_for_mana":
         what, mana = noun(v.get("what", "any")), mana_of(v["mana"]).replace("one mana", "mana") if "mana" in v else "mana"

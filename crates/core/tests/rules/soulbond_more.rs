@@ -70,7 +70,6 @@ fn pair(t: &mut Table, second: &str, first: &str) {
 /// Rule 702.95e: "another player gains control of it". That both of them go to
 /// the same player at the same time doesn't keep them together.
 #[test]
-#[ignore = "engine: they stay paired, because both have the same controller again"]
 fn both_change_hands_at_once() {
     let mut t = table()
         .field(A, &["Bear"])
@@ -267,7 +266,6 @@ fn a_copy_of_it() {
 /// Rules 702.26b and 702.26f: phased-out creatures aren't there, so it's over,
 /// even if both go and come back together.
 #[test]
-#[ignore = "engine: they are still paired when both phase in"]
 fn phased_out_together() {
     let mut t = table().field(A, &["Bear"]).hand(A, &["Twin", "Vanish"]).start();
     pair(&mut t, "Twin", "Bear");

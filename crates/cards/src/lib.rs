@@ -75,11 +75,12 @@ impl CardSource for CardPack {
             #[serde(default)]
             token: bool,
             rooms: Option<IgnoredAny>,
+            stickers: Option<IgnoredAny>,
         }
         for (i, range) in self.lines().enumerate() {
             let head: Head = read(&self.0[range.clone()]).map_err(|e| format!("card {}: {e}", i + 1))?;
-            if head.rooms.is_some() {
-                db.add(read(&self.0[range])?)?; // Dungeons have to be known.
+            if head.rooms.is_some() || head.stickers.is_some() {
+                db.add(read(&self.0[range])?)?; // Dungeons and sheets have to be known.
                 continue;
             }
             let pack = self.0.clone();
@@ -128,6 +129,7 @@ pub fn magic_cards() -> Vec<CardPack> {
     vec![
         CardPack::new(include_str!("../data/magic/tokens.jsonl")),
         CardPack::new(include_str!("../data/magic/cards.jsonl")),
+        CardPack::new(include_str!("../data/magic/stickers.jsonl")),
     ]
 }
 

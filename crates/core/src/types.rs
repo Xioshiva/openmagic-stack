@@ -264,6 +264,8 @@ pub mod counters {
     /// On players. Energy, experience and others need no name here.
     pub const POISON: &str = "poison";
     pub const RAD: &str = "rad";
+    /// Players pay with them for stickers (rule 107.17).
+    pub const TICKET: &str = "ticket";
     /// It loses one of these instead of untapping (rule 122.1d).
     pub const STUN: &str = "stun";
     /// It loses one of these instead of being destroyed by an effect or dealt

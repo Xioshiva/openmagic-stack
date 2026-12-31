@@ -163,6 +163,7 @@ impl Game {
                 true
             }
             Task::Hands(h) => h.player != p,
+            Task::Sticking(t) => t.player != p,
             Task::OpenAttraction(player) | Task::Opened { player, .. } => *player != p,
             Task::Companions(waiting) | Task::Conspiracies(waiting) => {
                 waiting.retain(|q| *q != p);

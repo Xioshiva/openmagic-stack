@@ -16,6 +16,9 @@ pub struct Deck {
     /// on which these numbers are lit up.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attractions: Vec<(String, u32)>,
+    /// Sheets of stickers, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stickers: Vec<String>,
 }
 
 impl Deck {
@@ -26,7 +29,8 @@ impl Deck {
 
 /// Reads the usual text form: one `4 Card Name` (or `4x Card Name`) per line
 /// and the sideboard after a line that says `Sideboard`, a commander after
-/// `Commander`, and Attractions after `Attractions`. `//` and `#` start comment lines.
+/// `Commander`, Attractions after `Attractions` and sheets of stickers after
+/// `Stickers`. `//` and `#` start comment lines.
 impl FromStr for Deck {
     type Err = String;
 
@@ -51,6 +55,10 @@ impl FromStr for Deck {
                     part = "attraction";
                     continue;
                 }
+                "sticker" | "stickers" => {
+                    part = "sticker";
+                    continue;
+                }
                 "commander" | "commanders" => {
                     part = "commander";
                     continue;
@@ -66,6 +74,9 @@ impl FromStr for Deck {
                 "main" => deck.main.push(entry),
                 "side" => deck.sideboard.push(entry),
                 "attraction" => deck.attractions.push(entry),
+                "sticker" => deck
+                    .stickers
+                    .extend(std::iter::repeat_n(entry.0, entry.1.min(100) as usize)),
                 _ if entry.1 == 1 => deck.commanders.push(entry.0),
                 _ => return Err(format!("line {}: a deck has one of each commander", i + 1)),
             }
@@ -93,6 +104,12 @@ impl fmt::Display for Deck {
             for (name, n) in cards {
                 writeln!(f, "{n} {name}")?;
             }
+        }
+        if !self.stickers.is_empty() {
+            writeln!(f, "\nStickers")?;
+        }
+        for name in &self.stickers {
+            writeln!(f, "1 {name}")?;
         }
         Ok(())
     }

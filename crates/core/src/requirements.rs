@@ -116,10 +116,10 @@ impl Game {
             .any(|id| self.cache[&id].restricted(Restriction::MustAttack) || !self.cache[&id].combat.is_empty())
     }
 
-    /// Whether enough others in `set` attack, or block, with this creature.
-    fn has_company(&self, id: ObjectId, set: &[ObjectId], attacking: bool) -> bool {
+    /// Whether enough others in `set` attack with this creature.
+    fn has_company(&self, id: ObjectId, set: &[ObjectId]) -> bool {
         self.cache[&id].combat.iter().all(|d| match &d.rule {
-            CombatRule::AttacksOnlyWith(c) if attacking => {
+            CombatRule::AttacksOnlyWith(c) => {
                 let ctx = duty_ctx(d);
                 let fits = |o: &&ObjectId| **o != id && self.look().matches(**o, &c.what, ctx.pov());
                 set.iter().filter(fits).count() >= c.count as usize
@@ -128,41 +128,86 @@ impl Game {
         })
     }
 
-    fn attacks_alone(&self, id: ObjectId) -> bool {
+    pub(crate) fn attacks_alone(&self, id: ObjectId) -> bool {
         let c = &self.cache[&id];
         c.combat.iter().any(|d| d.rule == CombatRule::AttacksOnlyAlone)
     }
 
-    /// The most requirements that can be met if `declared` attack, and some of
-    /// the others with them. `None` if that can't be legal.
-    pub(crate) fn best_attack(&self, declared: &[(ObjectId, u32)], ready: &[&Ready]) -> Option<u32> {
-        let score: u32 = declared.iter().map(|(_, n)| n).sum();
-        let ids: Vec<ObjectId> = declared.iter().map(|(id, _)| *id).collect();
-        if ids.iter().any(|id| self.attacks_alone(*id)) {
-            return (ids.len() == 1 && self.has_company(ids[0], &[], true)).then_some(score);
-        }
-        let others = ready.iter().filter(|r| !r.at.is_empty() && !self.attacks_alone(r.id));
-        let mut others: Vec<(ObjectId, u32)> = others.map(|r| (r.id, r.best())).collect();
-        // More attackers never hurt, so it is enough to take out those that
-        // don't have enough company.
-        loop {
-            let set: Vec<ObjectId> = ids.iter().copied().chain(others.iter().map(|o| o.0)).collect();
-            if !ids.iter().all(|id| self.has_company(*id, &set, true)) {
-                return None;
-            }
-            let before = others.len();
-            others.retain(|(id, _)| self.has_company(*id, &set, true));
-            if others.len() == before {
-                break;
+    /// The attacks that these creatures and more could make. Those that only
+    /// attack alone take no part in it.
+    pub(crate) fn raid(&self, attackers: &[Attacker], ready: &[Ready]) -> Raid {
+        let mut defenders: Vec<Target> = vec![];
+        let new = ready.iter().flat_map(|r| r.at.iter().map(|a| a.0));
+        for d in attackers.iter().map(|a| a.defender).chain(new) {
+            if !defenders.contains(&d) {
+                defenders.push(d);
             }
         }
-        let together = score + others.iter().map(|o| o.1).sum::<u32>();
-        if !ids.is_empty() {
-            return Some(together);
+        let mut ids: Vec<ObjectId> = ready.iter().map(|r| r.id).collect();
+        ids.extend(attackers.iter().map(|a| a.id));
+        let mut guards = vec![];
+        for (i, &id) in ids.iter().enumerate() {
+            let alone = i < ready.len() && self.attacks_alone(id);
+            let at = |d: &Target| {
+                ready
+                    .get(i)
+                    .filter(|_| !alone)
+                    .and_then(|r| r.at.iter().find(|a| a.0 == *d))
+            };
+            let declared = attackers.iter().find(|a| i >= ready.len() && a.id == id);
+            let now = |d: &Target| declared.is_some_and(|a| a.defender == *d);
+            let can = |d: &Target| match now(d) {
+                true => Some(self.met_by_attack(id, *d)),
+                false => at(d).map(|a| a.1),
+            };
+            let with = self.cache[&id].combat.iter().filter_map(|d| match &d.rule {
+                CombatRule::AttacksOnlyWith(c) => {
+                    let ctx = duty_ctx(d);
+                    let fits = |o: &ObjectId| *o != id && self.look().matches(*o, &c.what, ctx.pov());
+                    Some((ids.iter().map(fits).collect(), c.count as usize))
+                }
+                _ => None,
+            });
+            guards.push(Guard {
+                left: usize::from(i < ready.len()),
+                must: 0,
+                can: defenders.iter().map(can).collect(),
+                pays: defenders.iter().map(|d| at(d).is_some_and(|a| a.2)).collect(),
+                now: defenders.iter().map(now).collect(),
+                company: with.collect(),
+            });
         }
-        let alone = ready.iter().filter(|r| self.attacks_alone(r.id));
-        let alone = alone.filter(|r| self.has_company(r.id, &[], true));
-        Some(alone.map(|r| r.best()).fold(together, u32::max))
+        let line = |d: &Target| Line {
+            min: 1,
+            max: self.most_attackers(*d),
+            musts: vec![],
+        };
+        let all = Wall {
+            lines: defenders.iter().map(line).collect(),
+            guards,
+            room: self.room_for_attackers(attackers),
+            purse: usize::MAX,
+        };
+        let mut best = all.free().best();
+        let lone = ready
+            .iter()
+            .filter(|r| attackers.is_empty() && self.attacks_alone(r.id));
+        for r in lone.filter(|r| self.has_company(r.id, &[])) {
+            best = best.max(Some(r.best()));
+        }
+        Raid { defenders, all, best }
+    }
+
+    /// Whether enough requirements can still be met after this attack, by one of
+    /// those that are ready.
+    pub(crate) fn fits_in(&self, r: &Raid, ready: &[Ready], i: usize, what: (Target, u32)) -> bool {
+        if self.attacks_alone(ready[i].id) {
+            let first = r.all.guards.iter().all(|g| !g.now.contains(&true));
+            return first && self.has_company(ready[i].id, &[]) && Some(what.1) >= r.best;
+        }
+        let at = r.defenders.iter().position(|d| *d == what.0);
+        let then = at.and_then(|at| r.all.with(i, at).best());
+        then.is_some() && then >= r.best
     }
 
     // ---- Blockers ----
@@ -196,9 +241,16 @@ impl Game {
     }
 
     /// The blocks that this player could make. `able` says which attackers
-    /// each creature can block, and how many more of them. `None` if there is
-    /// no requirement, so that any legal block will do.
-    pub(crate) fn wall(&self, attackers: &[&Attacker], able: &[(ObjectId, usize, Vec<ObjectId>)]) -> Option<Wall> {
+    /// each creature can block, and how many more of them. `room` is how many
+    /// more creatures can block, and `purse` how many blocks can still be paid
+    /// for. `None` if any block will do, one by one.
+    pub(crate) fn wall(
+        &self,
+        attackers: &[&Attacker],
+        able: &[(ObjectId, usize, Vec<ObjectId>)],
+        room: usize,
+        purse: usize,
+    ) -> Option<Wall> {
         let mut bound = false;
         let mut guards: Vec<Guard> = vec![];
         let mut ids: Vec<ObjectId> = able.iter().map(|x| x.0).collect();
@@ -215,15 +267,11 @@ impl Game {
                 left,
                 must: u32::from(c.restricted(Restriction::MustBlock)),
                 can: vec![None; attackers.len()],
+                pays: vec![false; attackers.len()],
                 now: attackers.iter().map(|a| a.blockers.contains(&id)).collect(),
                 company: vec![],
             };
             bound |= g.must > 0;
-            // Nobody has to pay for a block (rule 509.1c).
-            let pays = |a: &&&Attacker| !self.block_due(id, &[a.id]).is_free();
-            if !can.is_empty() && attackers.iter().filter(|a| can.contains(&a.id)).all(|a| pays(&a)) {
-                g.must = 0;
-            }
             for (k, a) in attackers.iter().enumerate() {
                 let blocks = |d: &&CombatDuty| match &d.rule {
                     CombatRule::MustBlock(s) => self.look().has_object(s, a.id, &duty_ctx(d)),
@@ -233,10 +281,9 @@ impl Game {
                     CombatRule::Lures(f) => self.look().matches(id, f, duty_ctx(d).pov()),
                     _ => false,
                 };
-                let n = match !g.now[k] && pays(&a) {
-                    true => 0,
-                    false => c.combat.iter().filter(blocks).count() + self.duties(a.id).filter(lured).count(),
-                };
+                let n = c.combat.iter().filter(blocks).count() + self.duties(a.id).filter(lured).count();
+                g.pays[k] = !g.now[k] && can.contains(&a.id) && !self.block_due(id, &[a.id]).is_free();
+                bound |= g.pays[k];
                 if can.contains(&a.id) || g.now[k] {
                     bound |= n > 0;
                     g.can[k] = Some(n as u32);
@@ -258,8 +305,7 @@ impl Game {
             let musts = self.duties(a.id).filter_map(|d| match &d.rule {
                 CombatRule::MustBeBlocked(f) => {
                     let ctx = duty_ctx(d);
-                    let free = |o: &ObjectId| a.blockers.contains(o) || self.block_due(*o, &[a.id]).is_free();
-                    let fits = |o: &ObjectId| self.look().matches(*o, f, ctx.pov()) && free(o);
+                    let fits = |o: &ObjectId| self.look().matches(*o, f, ctx.pov());
                     Some(ids.iter().map(fits).collect())
                 }
                 _ => None,
@@ -268,7 +314,12 @@ impl Game {
             bound |= !musts.is_empty();
             lines.push(Line { min, max, musts });
         }
-        bound.then_some(Wall { lines, guards })
+        bound.then_some(Wall {
+            lines,
+            guards,
+            room,
+            purse,
+        })
     }
 
     /// The rules for an attacker, also if it is gone.
@@ -277,7 +328,22 @@ impl Game {
     }
 }
 
-/// An attacker, for whoever blocks it.
+/// All attacks that could be declared.
+pub(crate) struct Raid {
+    defenders: Vec<Target>,
+    all: Wall,
+    /// How many requirements have to be met.
+    best: Option<u32>,
+}
+
+impl Raid {
+    /// Whether this is enough if nobody else attacks.
+    pub fn may_end(&self) -> bool {
+        self.all.done().best() >= self.best
+    }
+}
+
+/// An attacker, for whoever blocks it, or what can be attacked.
 #[derive(Clone)]
 struct Line {
     min: usize,
@@ -286,7 +352,7 @@ struct Line {
     musts: Vec<Vec<bool>>,
 }
 
-/// A creature that blocks or could block.
+/// A creature that blocks or could block, or the same for an attack.
 #[derive(Clone)]
 struct Guard {
     /// How many more attackers it can block.
@@ -296,6 +362,8 @@ struct Guard {
     /// For each attacker: the requirements that blocking it meets, or `None`
     /// if it can't block it.
     can: Vec<Option<u32>>,
+    /// Whether its controller has to pay for that.
+    pays: Vec<bool>,
     now: Vec<bool>,
     /// Which others have to block too, and how many of them.
     company: Vec<(Vec<bool>, usize)>,
@@ -306,6 +374,10 @@ struct Guard {
 pub(crate) struct Wall {
     lines: Vec<Line>,
     guards: Vec<Guard>,
+    /// How many more creatures can take part.
+    room: usize,
+    /// How many more blocks the player can pay for.
+    purse: usize,
 }
 
 impl Wall {
@@ -313,6 +385,12 @@ impl Wall {
     pub fn with(&self, guard: usize, line: usize) -> Wall {
         let mut w = self.clone();
         let g = &mut w.guards[guard];
+        if !g.now.contains(&true) {
+            w.room = w.room.saturating_sub(1);
+        }
+        if std::mem::take(&mut g.pays[line]) {
+            w.purse = w.purse.saturating_sub(1);
+        }
         g.now[line] = true;
         g.left = g.left.saturating_sub(1);
         w
@@ -325,19 +403,29 @@ impl Wall {
         w
     }
 
+    /// The same without what has to be paid for. Nobody has to do that, even if
+    /// it would meet more requirements (rules 508.1d, 509.1c).
+    pub fn free(&self) -> Wall {
+        Wall {
+            purse: 0,
+            ..self.clone()
+        }
+    }
+
     /// The most requirements that can be met with these blocks and more.
     /// `None` if nothing legal comes of it.
     pub fn best(&self) -> Option<u32> {
         let count = |l: usize| self.guards.iter().filter(|g| g.now[l]).count();
         let anything = self.guards.iter().any(|g| g.must > 0 || !g.company.is_empty());
-        let pays = |l: usize| self.guards.iter().any(|g| g.can[l].is_some_and(|n| n > 0));
+        let wanted = |l: usize| self.guards.iter().any(|g| g.can[l].is_some_and(|n| n > 0));
         // Attackers that nobody needs to think about are left out, except for
         // one that a creature can block just to block something.
         let plain = |l: usize| self.lines[l].min <= 1 && self.lines[l].max == usize::MAX;
-        let matters = |l: &usize| !self.lines[*l].musts.is_empty() || pays(*l) || count(*l) > 0 || anything;
+        let matters = |l: &usize| !self.lines[*l].musts.is_empty() || wanted(*l) || count(*l) > 0 || anything;
         let all: Vec<usize> = (0..self.lines.len()).filter(matters).collect();
         // The state: how many block each attacker, as far as that matters,
-        // which attackers are blocked as they must be, and what company there is.
+        // which attackers are blocked as they must be, what company there is, how
+        // many more creatures took part, and how many blocks were paid for.
         let cap = |l: usize| match self.lines[l].max {
             _ if plain(l) => 0,
             usize::MAX => self.lines[l].min,
@@ -350,7 +438,8 @@ impl Wall {
             .flat_map(|(i, g)| g.company.iter().map(move |c| (i, c)))
             .collect();
         let (at_musts, at_company) = (all.len(), all.len() + musts.len());
-        let mut start = vec![0u8; at_company + 2 * company.len()];
+        let at_room = at_company + 2 * company.len();
+        let mut start = vec![0u8; at_room + 2];
         let mut score = 0;
         // What one more block changes.
         let block = |s: &mut Vec<u8>, g: usize, k: usize| -> u32 {
@@ -390,23 +479,27 @@ impl Wall {
         let mut states = BTreeMap::from([(start, score)]);
         for (g, guard) in self.guards.iter().enumerate().filter(|(_, g)| g.left > 0) {
             let blocks = guard.now.contains(&true);
-            let mut now: BTreeMap<(Vec<u8>, usize), u32> = states.into_iter().map(|(s, n)| ((s, 0), n)).collect();
+            let full = |s: &[u8]| !blocks && s[at_room] as usize >= self.room;
+            let (stay, go): (BTreeMap<Vec<u8>, u32>, _) = states.into_iter().partition(|(s, _)| full(s));
+            let mut now: BTreeMap<(Vec<u8>, usize), u32> = go.into_iter().map(|(s, n)| ((s, 0), n)).collect();
             let mut idle = false;
             for (k, &l) in all.iter().enumerate() {
                 if guard.now[l] || guard.can[l].is_none() {
                     continue;
                 }
                 // One attacker is enough to block just anything.
-                let dull = plain(l) && guard.can[l] == Some(0) && self.lines[l].musts.is_empty();
+                let dull = plain(l) && guard.can[l] == Some(0) && self.lines[l].musts.is_empty() && !guard.pays[l];
                 if dull && std::mem::replace(&mut idle, true) {
                     continue;
                 }
                 let mut more = vec![];
                 for ((s, used), n) in &now {
                     let full = self.lines[l].max != usize::MAX && s[k] as usize >= self.lines[l].max;
-                    if *used < guard.left && !full {
+                    let broke = guard.pays[l] && s[at_room + 1] as usize >= self.purse;
+                    if *used < guard.left && !full && !broke {
                         let mut s = s.clone();
                         let n = n + block(&mut s, g, k);
+                        s[at_room + 1] += u8::from(guard.pays[l] && self.purse != usize::MAX);
                         more.push(((s, used + 1), n));
                     }
                 }
@@ -415,10 +508,11 @@ impl Wall {
                     *old = n.max(*old);
                 }
             }
-            states = BTreeMap::new();
+            states = stay;
             for ((mut s, used), mut n) in now {
                 if used > 0 && !blocks {
                     n += joins(&mut s, g);
+                    s[at_room] += u8::from(self.room != usize::MAX);
                 }
                 let old = states.entry(s).or_insert(n);
                 *old = n.max(*old);
@@ -472,6 +566,7 @@ mod tests {
             can: (0..lines)
                 .map(|_| (!d.chance(4)).then_some([0, 0, 0, 1, 2][d.below(5)]))
                 .collect(),
+            pays: (0..lines).map(|_| d.chance(5)).collect(),
             now: vec![false; lines],
             company: match d.chance(5) {
                 true => vec![(of(d), 1 + d.below(2))],
@@ -482,6 +577,8 @@ mod tests {
         let mut w = Wall {
             lines: lines_,
             guards: (0..guards).map(|_| guard(d)).collect(),
+            room: [usize::MAX, usize::MAX, 1, 2][d.below(4)],
+            purse: [usize::MAX, 0, 1, 2][d.below(4)],
         };
         for (i, g) in w.guards.iter_mut().enumerate() {
             g.company.iter_mut().for_each(|c| c.0[i] = false);
@@ -527,7 +624,10 @@ mod tests {
         if g == w.guards.len() {
             return score(w);
         }
-        let open = |l: &usize| w.guards[g].left > 0 && !w.guards[g].now[*l] && w.guards[g].can[*l].is_some();
+        let guard = &w.guards[g];
+        let room = w.room > 0 || guard.now.contains(&true);
+        let paid = |l: usize| w.purse > 0 || !guard.pays[l];
+        let open = |l: &usize| guard.left > 0 && room && paid(*l) && !guard.now[*l] && guard.can[*l].is_some();
         let more = (0..w.lines.len()).filter(open).map(|l| all_ways(&w.with(g, l), g));
         more.chain([all_ways(w, g + 1)]).max().flatten()
     }

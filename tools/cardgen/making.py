@@ -130,7 +130,7 @@ def about(head, d, e, c, whole):
 def tail(t, d, e, c, p, whole):
     """What stands after the word "token"."""
     while t:
-        m = re.match(r"named ((?:(?! with | that's | that is | that are | attached to )[^\".])+)", t)
+        m = re.match(r"named ((?:(?! with |, then | that's | that is | that are | attached to )[^\".])+)", t)
         if m:
             d["name"] = m[1].replace(HIDE, "").strip()
             t = t[m.end():].strip()

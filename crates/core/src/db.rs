@@ -216,6 +216,7 @@ pub struct CardDb {
     by_name: BTreeMap<String, CardId>,
     scripts: BTreeMap<String, Script>,
     dungeons: Vec<CardId>,
+    sheets: Vec<CardId>,
     /// See [`CardDb::names_like`].
     names: Arc<Mutex<BTreeMap<String, Arc<Vec<String>>>>>,
 }
@@ -226,7 +227,8 @@ impl CardDb {
     }
 
     pub fn add(&mut self, def: CardDef) -> Result<CardId, String> {
-        let (key, token, dungeon) = (def.key().to_string(), def.token, def.is(CardType::Dungeon));
+        let (key, token) = (def.key().to_string(), def.token);
+        let (dungeon, sheet) = (def.is(CardType::Dungeon), def.stickers.is_some());
         let ready = prepare(def)?;
         let id = self.insert(Entry {
             key,
@@ -235,13 +237,15 @@ impl CardDb {
             ready: OnceLock::from(Ok(ready)),
         })?;
         self.dungeons.extend(dungeon.then_some(id));
+        self.sheets.extend(sheet.then_some(id));
         Ok(id)
     }
 
     /// Adds a card whose definition is only read when it is needed. `key` is
     /// its [`CardDef::key`]. Mistakes in the definition show up in
     /// [`CardDb::check`] and when a game with the card starts. Dungeons need
-    /// [`CardDb::add`], for nobody asks for them by name.
+    /// [`CardDb::add`], for nobody asks for them by name. Sheets of stickers
+    /// need it to be in [`CardDb::sheets`].
     pub fn add_later(
         &mut self,
         key: &str,
@@ -372,6 +376,11 @@ impl CardDb {
     }
     pub(crate) fn script(&self, name: &str) -> Option<&Script> {
         self.scripts.get(name)
+    }
+
+    /// Sheets of stickers that players can bring along (rule 123).
+    pub fn sheets(&self) -> &[CardId] {
+        &self.sheets
     }
 
     /// Dungeons that players can venture into (rule 309).

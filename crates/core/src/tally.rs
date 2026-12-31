@@ -122,6 +122,8 @@ impl Look<'_> {
                 let types = c.types.iter().filter(|t| !other.contains(t));
                 types.map(|t| format!("{t:?}")).collect()
             }
+            Quality::Supertype => c.supertypes.iter().map(|t| format!("{t:?}")).collect(),
+            Quality::Subtype => c.subtypes.iter().cloned().collect(),
             Quality::Color => c.colors.iter().map(|t| format!("{t:?}")).collect(),
             Quality::CreatureType => c.subtypes.iter().filter(creature).cloned().collect(),
             Quality::BasicLandType => c.subtypes.iter().filter(basic).cloned().collect(),

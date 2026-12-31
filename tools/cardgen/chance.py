@@ -176,9 +176,10 @@ def t_roll(m):
         if not m["more"]:
             e["at_most"] = int(m["n"])
     elif "natural" in m[2]:
-        if m["top"] and m["top"] != "20":
-            fail("trigger", m[0])
-        e["highest"] = True
+        if m["top"]:
+            e["natural"] = int(m["top"])
+        else:
+            e["highest"] = True
     elif "one or more" in m[2]:
         more["one_or_more"] = True
     return event({"rolls_dice": e}, dict(it="this", they=they(m[1]), amount=not more), **more)

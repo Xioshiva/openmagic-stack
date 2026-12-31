@@ -55,9 +55,8 @@ fn begin_with(cards: Vec<Json>, deck: &[(&str, u32)], side: &[&str], players: us
         let own = if p == 0 { side } else { &[] };
         seats.push(SeatCards {
             deck: deck.clone(),
-            commanders: vec![],
             sideboard: own.iter().map(|n| (n.to_string(), 1)).collect(),
-            ..SeatCards::default()
+            ..Default::default()
         });
     }
     let config = GameConfig {

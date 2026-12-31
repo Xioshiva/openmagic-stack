@@ -352,7 +352,6 @@ fn another_combat_phase() {
 /// Rule 702.111b with 509.1d: with mana for one blocker only, a creature with
 /// menace can't be blocked at all, and one blocker never stays alone.
 #[test]
-#[ignore = "engine: one creature can block, and then nobody pays for the second"]
 fn menace_and_mana_for_one() {
     for (rocks, possible) in [(1, false), (2, true)] {
         let thief = with(creature("Thief", 2, 2), json!({"keywords": ["menace"]}));
@@ -410,7 +409,6 @@ fn menace_and_one_blocker_at_most() {
 /// Rule 508.1d: as many as the limit allows attack, and which of them is up to
 /// their controller.
 #[test]
-#[ignore = "engine: the Bear can attack instead of the two that must"]
 fn two_that_must_and_one_that_may() {
     let bull = |name: &str| given(creature(name, 2, 2), json!({"rule": "must_attack"}));
     let lone = enchantment("Lone", json!({"rules_for": {"rules": [{"max_attackers": 1}]}}));
@@ -435,7 +433,6 @@ fn two_that_must_and_one_that_may() {
 
 /// Rule 509.1c: the same for creatures that have to block.
 #[test]
-#[ignore = "engine: the Wall can block instead of the one that must"]
 fn one_blocker_that_must() {
     let guard = given(creature("Guard", 0, 4), json!({"rule": "must_block"}));
     let lone = enchantment(

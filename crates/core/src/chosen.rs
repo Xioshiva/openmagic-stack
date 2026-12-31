@@ -162,8 +162,10 @@ impl Game {
             ChooseWhat::Name(f) => (Topic::Name, words(&self.db.names_like(f))),
             ChooseWhat::NameOf(s) => {
                 let these = look.objects(s, ctx).into_iter().filter_map(|id| look.chars(id));
-                let names: BTreeSet<&String> = these.map(|c| &c.name).filter(|n| !n.is_empty()).collect();
-                (Topic::Name, names.into_iter().cloned().map(Choice::Word).collect())
+                // Of a split card one of its two names (rule 201.4b).
+                let names: BTreeSet<&str> = these.flat_map(|c| c.name.split(" // ")).collect();
+                let names = names.into_iter().filter(|n| !n.is_empty());
+                (Topic::Name, names.map(|n| Choice::Word(n.into())).collect())
             }
             ChooseWhat::Player(s) => {
                 let players = look.players(s, ctx).into_iter();
@@ -480,6 +482,10 @@ impl Look<'_> {
                     .into_iter()
                     .map(|a| Cow::Owned(AddAbility(a)))
                     .collect()
+            }
+            AddStickerAbilities(of) => {
+                let all = self.sticker_abilities(of, pov).into_iter();
+                all.map(Cow::Owned).collect()
             }
             AddKeywordsOf { of, named } => {
                 let mut all: Vec<Keyword> = vec![];

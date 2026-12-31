@@ -88,6 +88,7 @@ impl Session {
             commanders: s.deck.commanders.clone(),
             sideboard: s.deck.sideboard.clone(),
             attractions: s.deck.attractions.clone(),
+            stickers: s.deck.stickers.clone(),
         };
         let seats: Vec<_> = setup.seats.iter().map(seat).collect();
         let mut game = Game::with_seats(db, setup.config.clone(), &seats, setup.seed)?;

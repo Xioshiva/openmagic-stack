@@ -9,6 +9,7 @@ use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
 use crate::history::counts_events;
+use crate::stickers::same_deed;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -316,6 +317,7 @@ impl Look<'_> {
                     at_least,
                     at_most,
                     highest,
+                    natural: shows,
                     to_visit,
                 },
                 Event::DiceRolled {
@@ -329,6 +331,7 @@ impl Look<'_> {
                 && at_least.is_none_or(|n| *result >= n)
                 && at_most.is_none_or(|n| *result <= n)
                 && (!highest || natural == sides)
+                && shows.is_none_or(|n| *natural == n)
                 && (!to_visit || *visit) =>
             {
                 about(None, Some(*player), *result)
@@ -490,7 +493,7 @@ impl Look<'_> {
                     object: o,
                     amount,
                 },
-            ) if word == w && who.is(*player, you) => {
+            ) if same_deed(word, w) && who.is(*player, you) => {
                 let fits = |f: &Filter| o.is_some_and(|o| self.matches(o, f, pov));
                 (*what == Filter::Any || fits(what)).then_some(About {
                     that: *o,

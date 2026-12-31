@@ -348,18 +348,16 @@ impl Game {
         if !self.attack_is_bound(ids) {
             return std::iter::once(Choice::Done).chain(each.map(attack)).collect();
         }
-        let met = |a: &Attacker| (a.id, self.met_by_attack(a.id, a.defender));
-        let declared: Vec<(ObjectId, u32)> = attackers.iter().map(met).collect();
-        let all: Vec<&Ready> = ready.iter().collect();
-        let best = self.best_attack(&declared, &all);
-        let reaches = |(id, _, n): &(ObjectId, Target, u32)| {
-            let declared: Vec<(ObjectId, u32)> = declared.iter().copied().chain([(*id, *n)]).collect();
-            let rest: Vec<&Ready> = ready.iter().filter(|r| r.id != *id).collect();
-            let then = self.best_attack(&declared, &rest);
-            then.is_some() && then >= best
-        };
-        let done = (self.best_attack(&declared, &[]) >= best).then_some(Choice::Done);
-        done.into_iter().chain(each.filter(reaches).map(attack)).collect()
+        if attackers.iter().any(|a| self.attacks_alone(a.id)) {
+            return vec![Choice::Done];
+        }
+        let raid = self.raid(attackers, ready);
+        let mut options: Vec<Choice> = raid.may_end().then_some(Choice::Done).into_iter().collect();
+        for (i, r) in ready.iter().enumerate() {
+            let fits = r.at.iter().filter(|a| self.fits_in(&raid, ready, i, (a.0, a.1)));
+            options.extend(fits.map(|a| attack((r.id, a.0, a.1))));
+        }
+        options
     }
 
     pub(crate) fn attackers_declared(&mut self) {
@@ -638,6 +636,7 @@ impl Game {
             .collect();
         let blocking = |id: &ObjectId| here.iter().filter(|a| a.blockers.contains(id)).count();
         let mut able: Vec<(ObjectId, usize, Vec<ObjectId>)> = vec![];
+        let mut dues = vec![];
         let room = self.room_to_block(p);
         let so_far = self.all_block_due(p, &here);
         for id in self.controlled_by(p) {
@@ -652,6 +651,11 @@ impl Game {
                 due.is_free() || self.can_pay_due(p, &so_far.clone().and(due), &[])
             };
             let can: Vec<ObjectId> = here.iter().filter(ok).filter(paid).map(|a| a.id).collect();
+            dues.extend(
+                can.iter()
+                    .map(|a| self.block_due(id, &[*a]))
+                    .filter(|due| !due.is_free()),
+            );
             if !can.is_empty() {
                 able.push((id, left, can));
             }
@@ -659,8 +663,9 @@ impl Game {
         // An attacker with too few blockers has to get another one right away.
         let short = |a: &&&Attacker| !a.blockers.is_empty() && a.blockers.len() < self.blockers_needed(a.id).0;
         let unfinished = here.iter().find(short);
-        let wall = self.wall(&here, &able);
-        let best = wall.as_ref().and_then(|w| w.best());
+        let purse = self.payable_together(p, &so_far, dues);
+        let wall = self.wall(&here, &able, room, purse);
+        let best = wall.as_ref().and_then(|w| w.free().best());
         let mut options = vec![];
         if unfinished.is_none() && wall.as_ref().is_none_or(|w| w.done().best() >= best) {
             options.push(Choice::Done);

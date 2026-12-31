@@ -89,7 +89,6 @@ fn the_other_half() {
 /// Rule 201.4b with "choose the name of a nonland card revealed this way": one of
 /// the two names of a split card, and that one counts.
 #[test]
-#[ignore = "engine: it offers \"Left // Right\" as one name, and then nothing has it"]
 fn a_name_from_a_revealed_hand() {
     let hand = json!({"cards_in": {"zone": "hand", "who": "each_opponent"}});
     let revealed = json!({"name_of": {"among": {"those": "last", "what": {"not": {"type": "land"}}}}});

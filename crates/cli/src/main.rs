@@ -151,6 +151,7 @@ fn one_game(o: &Options, person: bool) -> Result<(), String> {
         commanders: d.commanders,
         sideboard: d.sideboard,
         attractions: d.attractions,
+        stickers: d.stickers,
     };
     let seats: Vec<_> = decks.into_iter().map(seat).collect();
     let mut game = Game::with_seats(db.clone(), config, &seats, seed)?;

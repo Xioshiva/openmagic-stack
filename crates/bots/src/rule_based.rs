@@ -884,9 +884,38 @@ impl Agent for RuleBot {
                     }
                 }
             }
+            // The most expensive ones are the best, but a size should be a gain.
+            DecisionKind::ChooseSticker { .. } => {
+                let mine = |c: &&CardView| c.owner == e.you && c.now.is_creature();
+                let mine: Vec<&CardView> = view.battlefield.iter().filter(mine).collect();
+                best(options, |c| match c {
+                    Choice::Sticker(s) if s.kind == StickerKind::PowerAndToughness => {
+                        let gains = mine.iter().map(|c| larger(s, c));
+                        gains.fold(-1.0, f32::max) - 0.5 * s.cost as f32
+                    }
+                    Choice::Sticker(s) => 0.1 + s.cost as f32 / 3.0,
+                    _ => 0.0,
+                })
+            }
+            DecisionKind::StickOn { sticker } => best(options, |c| match c {
+                Choice::Object(o) => view.card(*o).map_or(0.0, |c| match sticker.kind {
+                    StickerKind::PowerAndToughness => larger(sticker, c),
+                    _ => e.permanent(c),
+                }),
+                _ => 0.0,
+            }),
             // The first option of anything else is always legal.
             _ => 0,
         }
+    }
+}
+
+/// How much larger this creature is with a power and toughness sticker.
+fn larger(s: &StickerView, c: &CardView) -> f32 {
+    let size: i32 = s.text.split('/').filter_map(|n| n.parse::<i32>().ok()).sum();
+    match c.now.is_creature() {
+        true => (size - c.now.pow() - c.now.tough()) as f32,
+        false => -1.0,
     }
 }
 

@@ -134,6 +134,7 @@ mod staples;
 mod staples_more;
 mod state_based;
 mod states;
+mod stickers;
 mod stories;
 mod table;
 mod tapped;

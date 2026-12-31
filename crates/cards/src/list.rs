@@ -138,7 +138,10 @@ pub fn keyword_list() -> String {
 /// Markdown with the names of all cards, for sets that are too big for a table.
 #[cfg(feature = "magic")]
 pub fn name_list(db: &CardDb, total: usize) -> String {
-    let count = |token| db.iter().filter(|(_, c)| c.token == token).count();
+    let count = |token| {
+        let same = |c: &CardDef| c.token == token && c.stickers.is_none();
+        db.iter().filter(|(_, c)| same(c)).count()
+    };
     let mut out = String::from("# Real Magic cards that the engine can play\n\n");
     let _ = writeln!(
         out,
@@ -170,6 +173,10 @@ pub fn name_list(db: &CardDb, total: usize) -> String {
         for part in names.chunk_by(|a, b| a.chars().next() == b.chars().next()) {
             let _ = writeln!(out, "- {}", part.join(" \u{b7} "));
         }
+    }
+    let _ = writeln!(out, "\n## Sheets of stickers: {}\n", db.sheets().len());
+    for id in db.sheets() {
+        let _ = writeln!(out, "- {}", db.card(*id).name);
     }
     out
 }

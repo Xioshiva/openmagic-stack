@@ -133,6 +133,7 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `{"one_of": [COST, COST]}` | The player chooses |
 | `{"waterbend": "{5}"}` | Mana, for which the player may tap artifacts and creatures: each pays for {1}. `{"does": {"who": "you", "word": "waterbends"}}` triggers on it |
 | `{"less_for_it": VALUE}` | So much generic mana less for what is given up in the part before it, such as `{"power_of": "paid"}` |
+| `{"do": [EFFECTS]}` | Not a cost: this happens right after the others are paid, before anyone can respond |
 | `"promise_opponent"` | An opponent whom the player chooses, who is `"promised"` afterwards |
 
 Numbers in costs are values, so `"x"` works everywhere. Effects can use what was given up with the
@@ -517,7 +518,7 @@ Examples:
 - `{"roll_dice": {"sides": 20, "count": 1, "plus": 0, "results": [{"from": 1, "to": 9, "do": [...]}, {"from": 20, "do": [...]}]}}`:
   a row without `to` has no upper limit. `"rolled"` is the result in a row, and the total afterwards; `"highest_roll"` and
   `"lowest_roll"` are single dice. With `"choose": true` the player keeps one of the results
-- The triggers `{"flips_coin": {"who": "you", "won": true}}` and `{"rolls_dice": {"at_least": 5, "highest": false}}`
+- The triggers `{"flips_coin": {"who": "you", "won": true}}` and `{"rolls_dice": {"at_least": 5, "highest": false, "natural": 20}}`
   ("one or more dice" with `one_or_more`), and `{"roll_extra": "dice"}` or `"coins"`: one more, ignoring the worst
 - `{"get_counters": {"who": "you", "kind": "energy", "count": 2}}`, `lose_counters` (all without `count`), the cost
   `{"pay_counters": {"kind": "energy", "count": 2}}`, the value `{"player_counters": {"of": "you", "kind": "experience"}}`, the
@@ -773,6 +774,32 @@ one of them. Instead of into a hand, a library or a graveyard it goes to the com
 - "Visit" is `{"triggered": {"when": {"does": {"who": "you", "word": "visits an Attraction", "what": "this"}}, "do": ...}}`. The
   other words are `"opens an Attraction"` and `"claims a prize"`; the last one is up to the card, as an effect of the same form
 - `{"rolls_dice": {"at_least": 6, "at_most": 6, "to_visit": true}}` triggers when a 6 decides what is visited
+
+## Stickers
+
+A sheet of stickers is a card of its own that is never in a deck (`"token": true`), only among the `stickers` of a seat:
+
+```json
+{"name": "Loud Purple Goose", "token": true, "stickers": {
+  "names": ["Loud", "Purple", "Goose"], "art": 3,
+  "abilities": [{"cost": 3, "gives": [{"add_keyword": "flying"}], "text": "Flying."}],
+  "sizes": [{"cost": 2, "power": 1, "toughness": 4}]}}
+```
+
+`cost` is in tickets, which are counters on a player: `{"get_counters": {"kind": "ticket", "count": 2}}`. An ability sticker
+only has `add_ability` and `add_keyword`. The engine asks where a word goes in the name.
+
+- `{"put_sticker": {"on": SELECTOR, "kinds": ["name"], "up_to": 1, "free_up_to": "x"}}`: the player may put one of their stickers
+  on something of these that they own. The kinds are `name`, `ability`, `power_and_toughness` and `art`; without `kinds` it is
+  any of them. With `free_up_to` it costs no tickets, but the cost has to be at most that. `"last"` is where it went
+- The filter `{"stickered": "name"}`, or `{"stickered": null}` for any kind
+- `{"stickers": {"on": SELECTOR, "kind": "name", "count": "stickers"}}` is a number: how many stickers there are, or with another
+  `count` the `"power"`, `"toughness"`, `"vowels"` or `{"letter": "e"}` on them. `"newest": true` is only about the last one,
+  `at_least` and `at_most` about the letters in a word, and `"begins_as_chosen": true` about the letter from `choose`
+- `{"does": {"who": "you", "word": "puts a sticker", "what": FILTER}}`, or `"puts a name sticker"` and so on
+- The modifications `{"add_sticker_abilities": SELECTOR}` (all that ability stickers on these say) and
+  `{"add_word": {"word": "Loud", "after": 0}}`
+- The keyword `{"sticker_kicker": "{1}"}` does everything by itself, and counts as a kicker
 
 ## Face-down cards
 

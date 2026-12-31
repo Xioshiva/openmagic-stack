@@ -97,7 +97,6 @@ fn kai_winn_and_a_mana_ability() {
 
 /// Rule 201.4b: the name of one half of a split card.
 #[test]
-#[ignore = "engine: it offers \"Fire // Ice\" as one name, and then nothing has it"]
 fn alhammarret_sees_a_split_card() {
     let mut t = duel((&[], &["Alhammarret, High Arbiter"]), (&[], &["Fire // Ice", "Shock"]));
     t.cast(A, "Alhammarret, High Arbiter", &[]);

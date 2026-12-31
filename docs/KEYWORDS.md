@@ -128,6 +128,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"split_second"` | As long as this is on the stack, nobody can cast spells or activate abilities, except for mana. |
 | `{"squad": COST}` | You may pay this any number of times on top of the other costs. For each time, a token copy comes along when the creature enters. |
 | `"station"` | Tap another untapped creature of yours: put as many charge counters on this as it has power. Only as a sorcery. |
+| `{"sticker_kicker": COST}` | You may pay this on top of the other costs. If you do, you get a ticket and may put a sticker on the spell. |
 | `"storm"` | When you cast this spell, copy it for each spell that was cast before it this turn. You may choose new targets for the copies. |
 | `"sunburst"` | This enters with a +1/+1 counter for each colour of mana that was spent on it, or with charge counters if it is not a creature. |
 | `{"surge": COST}` | You may cast this for its surge cost if you or a teammate cast another spell this turn. |

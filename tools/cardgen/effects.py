@@ -378,7 +378,7 @@ def r_discard(m, c, p):
     return [{"discard": e}]
 
 
-@rule(r"(?:" + PL + r" )?mills? (?:(" + N + r"|x|that many) cards?|cards equal to (.+)|(half (?:their|your|that player's) library(?:, rounded (?:up|down))?))")
+@rule(r"(?:" + PL + r" )?mills? (?:(" + N + r"|x|that many|twice (?:that many|x)) cards?|cards equal to (.+)|(half (?:their|your|that player's) library(?:, rounded (?:up|down))?))")
 def r_mill(m, c, p):
     who = player(m[1], c) if m[1] else "you"
     with own(c, who):
@@ -599,7 +599,8 @@ def gives(t, c, p):
         if q and '"' not in body[q.start():]:
             rest, body = q[1] or q[2], body[:q.start()]
         import same
-        copied = same.abilities_of(body, c)
+        import stickers
+        copied = same.abilities_of(body, c) or stickers.abilities_of(body, c)
         kws, abil = granted(body, c, p) if copied is None else ([], [])
         out += [{"add_keyword": k} for k in kws] + [{"add_ability": a} for a in abil] + (copied or [])
         t = rest or ""
@@ -1030,7 +1031,7 @@ def joined(t, c, p):
                 raise Unsupported("joint: " + t)
             subject = None
             if re.match(r"(?:draws?|gains?|loses?|discards?|mills?|creates?|sacrifices?|reveals?|exiles?|puts?|shuffles?|returns?|chooses?|searches|"
-                        r"gets (?=\{E\}|.+ (?:poison|rad) counter)) ?", b) and not re.match(
+                        r"gets (?=\{E\}|.+ (?:poison|rad|ticket) counter)) ?", b) and not re.match(
                     r"(?:draw|gain|lose|discard|mill|create|sacrifice|reveal|exile|put|shuffle|return|choose)\b", b):
                 # "Target player draws two cards and loses 2 life."
                 s = re.match(PL + " ", a, re.I) or re.match(r"(the owner of (?=target ).+?|target .+?'s owner) (?=shuffles )", a, re.I)
@@ -1042,7 +1043,7 @@ def joined(t, c, p):
             elif re.match(r"(?:draw|gain|lose|discard|mill|create|sacrifice) ", b) and re.match(PL + " ", a, re.I) \
                     and not re.match(r"you ", a, re.I):
                 raise Unsupported("joint: " + t)
-            elif re.match(r"(gains?|gets?|deals?) (?!\S+ life|\{E\}|\S+ (?:energy|experience|poison|rad) counter)", b, re.I):
+            elif re.match(r"(gains?|gets?|deals?) (?!\S+ life|\{E\}|\S+ (?:energy|experience|poison|rad|ticket) counter)", b, re.I):
                 raise Unsupported("joint: " + t)
             if subject:
                 low = subject.lower()
