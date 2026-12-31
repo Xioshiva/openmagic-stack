@@ -14,5 +14,6 @@ mod searching;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]
 mod table;
+mod this_way;
 mod waiting;
 mod wordings;
