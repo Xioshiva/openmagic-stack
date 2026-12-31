@@ -25,7 +25,7 @@ impl Pip {
         let fits = |t: &ManaType| colors.iter().any(|c| ManaType::from(*c) == *t);
         self.options().iter().flatten().any(fits)
     }
-    fn options(self) -> [Option<ManaType>; 2] {
+    pub(crate) fn options(self) -> [Option<ManaType>; 2] {
         match self {
             Pip::One(a) => [Some(a), None],
             Pip::Hybrid(a, b) => [Some(a), Some(b)],
@@ -35,7 +35,7 @@ impl Pip {
         }
     }
     /// Rules 202.3f, 202.3g.
-    fn mana_value(self) -> u32 {
+    pub(crate) fn mana_value(self) -> u32 {
         if let Pip::TwoOr(_) = self {
             2
         } else {

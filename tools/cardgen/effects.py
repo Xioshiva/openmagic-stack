@@ -705,14 +705,17 @@ def r_lose(m, c, p):
     return [{"lose_game": player(m[1], c)}]
 
 
-@rule(r"copy (target .+? spell.*?|that spell|it)")
+@rule(r"copy (target .+? spell.*?|that spell|it|~)(?: for each (.+))?")
 def r_copy(m, c, p):
     s = objects(m[1], c)
     if "target" in m[1] and not re.fullmatch(r"target (?:instant|sorcery|instant or sorcery) spell.*", m[1], re.I):
         fail("copy of a permanent spell", m[0])
     if "target" not in m[1] and not c.instants:
         fail("copy of a permanent spell", m[0])
-    return [{"copy_spell": {"what": s, "new_targets": False}}]
+    e = {"what": s, "new_targets": False}
+    if m[2]:
+        e["count"] = count(m[2], c)
+    return [{"copy_spell": e}]
 
 
 @rule(r"attach (?:~|(it)) to (.+)")

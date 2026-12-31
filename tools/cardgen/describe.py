@@ -211,6 +211,10 @@ class Say:
             return f"the number of different {say(w['what'])}s among {self.sel(w['of'])}"
         if k == "greatest":
             return f"the greatest {say(w['what'])} among {self.sel(w['of'])}"
+        if k == "tally":
+            what = {"dungeons": "how many dungeons {} completed", "commander_casts": "how often {} cast a commander from the command zone",
+                    "ring_temptations": "how often the Ring tempted {}", "speed": "the speed of {}"}[w["of"]]
+            return what.format(self.sel(w.get("who", "you")))
         if k == "times_paid":
             return f"how often {w} was paid"
         if k == "if":
@@ -237,6 +241,10 @@ class Say:
             return f"it was cast from {ZONE[v]}"
         if k == "turn_of":
             return f"it is the turn of {self.sel(v)}"
+        if k == "has_title":
+            return f"{self.sel(v.get('who', 'you')).replace('each', 'any')} has {TITLE[v['title']]}".replace('you has', 'you have')
+        if k == "time":
+            return f"it is {v}"
         if k == "chose":
             return f"{v} was chosen"
         if k == "during":
@@ -436,7 +444,7 @@ class Say:
         if k == "exile_face_down":
             return f"exile {s(v['what'])} face down, {s(v.get('seen_by', 'you'))} may look at it"
         if k == "copy_spell":
-            return f"copy {s(v['what'])}"
+            return f"copy {s(v['what'])}" + (f", {n} times" if v.get("count", 1) != 1 else "")
         if k == "may_play":
             until = {"end_of_your_next_turn": " until the end of your next turn", "your_next_turn": " until your next turn", "forever": ""}
             t = f"{s(v['who']) if 'who' in v else 'you'} may {'cast' if v.get('only_cast') else 'play'} {s(v['what'])}"
@@ -467,6 +475,14 @@ class Say:
             return t
         if k == "double_counters":
             return f"double the {v.get('kind') or 'kinds of'} counters on {s(v['on'])}"
+        if k == "gain_title":
+            return f"{s(v.get('who', 'you'))} gets {TITLE[v['title']]}".replace("you gets", "you get")
+        if k == "venture":
+            return f"{who}venture into {v.get('into', 'the dungeon')}"
+        if k == "the_ring_tempts":
+            return f"the Ring tempts {s(v)}"
+        if k == "set_time":
+            return f"it becomes {v}"
         if k == "remove_all_counters":
             return f"remove all {v.get('kind', '')} counters from {s(v['from'])}".replace("  ", " ")
         if k == "move_counters":
@@ -551,6 +567,8 @@ def mana_of(of):
 
 
 def spend_on(on):
+    if on == "anything_else":
+        return "pay for anything else that is not a spell"
     k, v = only(on)
     if k == "any_of":
         return join([spend_on(x) for x in v], "or")
@@ -587,7 +605,12 @@ TO = {"player": "a player", "you": "you", "opponent": "an opponent", "creature":
       "player_or_battle": "a player or battle"}
 
 
+TITLE = {"monarch": "the title of monarch", "initiative": "the initiative", "citys_blessing": "the blessing of the city"}
+
+
 def when(t):
+    if t == "time_changes":
+        return "when day turns into night or night into day"
     if isinstance(t, str):
         return say(t)
     k, v = only(t)
@@ -625,6 +648,11 @@ def when(t):
         return t.replace("  ", " ") + (f" and has {v['reaches']} then" if "reaches" in v else "")
     if k == "player_gets_counters":
         return f"when {WHO[v.get('who', 'you')]} gets {v.get('kind', '')} counters".replace("  ", " ")
+    if k == "gains_title":
+        return f"when {WHO[v.get('who', 'you')]} gets {TITLE[v['title']]}".replace("you gets", "you get")
+    if k in ("ring_tempts", "ventures", "completes_dungeon"):
+        t = {"ring_tempts": "the Ring tempts {}", "ventures": "{} venture into a dungeon", "completes_dungeon": "{} complete a dungeon"}[k]
+        return "when " + t.format(WHO[v])
     if k == "flips_coin":
         return f"when {WHO[v.get('who', 'you')]} " + {None: "flips a coin", True: "wins a coin flip", False: "loses a coin flip"}[v.get("won")]
     if k == "rolls_dice":

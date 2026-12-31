@@ -12,10 +12,12 @@ use crate::game::*;
 use crate::mana::{AnyMana, ManaCost, ManaPool};
 use crate::pay::Paying;
 use crate::payment::{simple_mana, Bill, Paid, Purpose, Spent};
+use crate::pricing::{Aims, Priced};
 use crate::types::*;
 use crate::view::Announcement;
 use crate::ways::CastWay;
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum CastKind {
@@ -334,7 +336,11 @@ impl Game {
             }
             let ctx = &EffectCtx::new(id, p);
             let what = Purpose::Ability;
-            let payable = || self.payable(&Bill { look, ctx, what }, &a.mana_cost().with_x(0), &a.cost, &[]);
+            let payable = || {
+                let aims = || look.open_aims(&a.body, ctx);
+                let mana = self.adjusted_cost(look, ctx, a.mana_cost().with_x(0), Priced::Ability(a), &aims);
+                self.payable(&Bill { look, ctx, what }, &mana, &a.cost, &[])
+            };
             if look.body_possible(&a.body, ctx) && payable() {
                 out.push(i);
             }
@@ -834,15 +840,55 @@ impl Game {
     }
 
     fn final_mana(&self, c: &Casting, x: u32) -> ManaCost {
+        self.priced(c, x, &|ctx| self.aims(c, ctx))
+    }
+
+    fn priced(&self, c: &Casting, x: u32, aims: &dyn Fn(&EffectCtx) -> Aims) -> ManaCost {
         let cost = c.mana.with_x(x);
-        match c.kind {
-            CastKind::Spell => {
-                let mut ctx = c.ctx.clone();
-                ctx.x = x;
-                self.adjusted_cost(self.look(), &ctx, cost)
-            }
-            _ => cost,
+        let what = match (c.kind, c.ctx.ability.as_deref()) {
+            (CastKind::Spell, _) => Priced::Spell,
+            (CastKind::Ability { .. }, Some(Ability::Activated(a))) => Priced::Ability(a),
+            _ => return cost,
+        };
+        let mut ctx = c.ctx.clone();
+        ctx.x = x;
+        self.adjusted_cost(self.look(), &ctx, cost, what, &|| aims(&ctx))
+    }
+
+    /// Whether the cost depends on the targets.
+    fn targets_matter(&self, c: &Casting) -> bool {
+        let asked = Cell::new(false);
+        self.priced(c, c.ctx.x, &|_| {
+            asked.set(true);
+            Aims::default()
+        });
+        asked.get()
+    }
+
+    /// The targets so far, and what is possible for the rest.
+    fn aims(&self, c: &Casting, ctx: &EffectCtx) -> Aims {
+        let look = self.look();
+        if matches!(c.stage, Stage::Agree | Stage::Extras | Stage::OneOf | Stage::Modes) {
+            return look.open_aims(&c.body, ctx);
         }
+        let mut out = Aims::default();
+        if c.parts.is_empty() {
+            for m in c.body.parts(&c.modes) {
+                let specs = look.settled(c.body.part(m).0, ctx);
+                let open = specs.iter().map(|s| (number(&s.min), look.legal_targets(&s.what, ctx)));
+                out.open.extend(open);
+            }
+            return out;
+        }
+        let slots = c.parts.iter().flat_map(|p| p.specs.iter().zip(&p.targets));
+        for (i, (s, chosen)) in slots.enumerate() {
+            out.chosen.extend(chosen);
+            if i >= c.slots && chosen.len() < number(&s.max) as usize {
+                let needs = number(&s.min).saturating_sub(chosen.len() as u32);
+                out.open.push((needs, look.legal_targets(&s.what, ctx)));
+            }
+        }
+        out
     }
 
     /// Returns false if a decision is pending, or the trigger was dropped.
@@ -850,6 +896,7 @@ impl Game {
         let p = c.ctx.controller;
         let mut answer = answer;
         let mut finished = false;
+        let matters = self.targets_matter(c);
         // Find the first open slot. `Done` closes the one that was asked about.
         let mut entries = 0;
         for part in 0..c.parts.len() {
@@ -884,12 +931,22 @@ impl Game {
                             return false;
                         }
                         trial[i].push(**t);
-                        fits(&specs, &lists, (i, 0), &mut trial)
+                        let affordable = || {
+                            let mut with = c.clone();
+                            with.parts[part].targets[i].push(**t);
+                            self.can_go_on(&with, c.ctx.x)
+                        };
+                        fits(&specs, &lists, (i, 0), &mut trial) && (!matters || affordable())
                     });
                     options.extend(open.map(|t| Choice::Target(*t)));
                 }
                 if !options.is_empty() {
-                    if n >= number(&s.min) {
+                    let affordable = || {
+                        let mut with = c.clone();
+                        with.slots += 1;
+                        self.can_go_on(&with, c.ctx.x)
+                    };
+                    if n >= number(&s.min) && (!matters || affordable()) {
                         options.push(Choice::Done);
                     }
                     let kind = DecisionKind::ChooseTarget {
@@ -950,6 +1007,11 @@ impl Game {
             .flat_map(|p| p.targets.iter().flatten().copied())
             .collect();
         let mut cycled = None;
+        let called = match c.ctx.ability.as_deref() {
+            Some(Ability::Activated(a)) if a.is_loyalty() => "loyalty".into(),
+            Some(Ability::Activated(a)) => a.called.clone(),
+            _ => String::new(),
+        };
         let (id, kind) = match c.kind {
             CastKind::Spell => {
                 let o = self.objects.get_mut(&c.ctx.source).unwrap();
@@ -1008,6 +1070,7 @@ impl Game {
                 source,
                 item: id,
                 targets: targets.clone(),
+                called,
             }),
             CastKind::Trigger | CastKind::Payment => self.emit(Event::AbilityTriggered {
                 player: p,

@@ -4,6 +4,7 @@ An event is a pair: the fields of the triggered ability ("when" and its
 limits), and what "it", "that player" and "that much" mean in the effect."""
 import re
 
+import words
 from conditions import condition
 from phrases import HOST, N, Ctx, fail
 from words import KIND, Unsupported, all_of, any_of, counter_kind, exact_noun, number
@@ -139,6 +140,8 @@ def subject(t):
         return "this"
     if t in HOST:
         return "host"
+    if t == "your commander":
+        return {"all": ["commander", {"owner": "you"}]}
     m = re.fullmatch(r"~ or (another .+)", t)
     if m:
         return any_of(["this", exact_noun(m[1])])
@@ -374,7 +377,7 @@ def e_cast(m):
 
 @rule(r"you cast ~")
 def e_cast_this(m):
-    return event({"casts_spell": {"what": "this"}}, {"it": "this"}, **{"from": "stack"})
+    return event({"casts_spell": {"what": "this"}}, {"it": "this", "instants": words.INSTANT}, **{"from": "stack"})
 
 
 # ---- Players ----

@@ -381,6 +381,31 @@ impl Look<'_> {
                 }
                 None
             }
+            (
+                Trigger::Activates {
+                    who,
+                    of,
+                    called: name,
+                    targets,
+                },
+                Event::AbilityActivated {
+                    player,
+                    source,
+                    item,
+                    targets: chosen,
+                    called,
+                },
+            ) => {
+                let aimed = targets.as_ref().is_none_or(|f| {
+                    let mut objects = chosen.iter().filter_map(|t| t.object());
+                    objects.any(|o| self.matches(o, f, pov))
+                });
+                let fits = aimed && who.is(*player, you) && name.as_ref().is_none_or(|n| n == called);
+                match fits && self.matches(*source, of, pov) {
+                    true => about(Some(*item), Some(*player), 0),
+                    false => None,
+                }
+            }
             (Trigger::GainsLife(w), Event::LifeGained { player, amount })
             | (Trigger::LosesLife(w), Event::LifeLost { player, amount })
                 if w.is(*player, you) =>

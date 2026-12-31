@@ -425,6 +425,8 @@ pub enum Tally {
     RingTemptations,
     /// Dungeons that they completed.
     Dungeons,
+    /// How often they cast their commanders from the command zone.
+    CommanderCasts,
 }
 
 impl Keyword {
@@ -949,17 +951,8 @@ pub enum Ability {
         #[serde(default)]
         plus: u32,
     },
-    /// Matching spells cost this much more generic mana, or less if negative.
-    /// With `"spells": "this"` it works on the card itself while it is cast.
-    ChangeCost {
-        spells: Filter,
-        by: Value,
-        /// Whose spells.
-        #[serde(default = "yes_you")]
-        who: Who,
-        #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
-    },
+    /// Spells or abilities cost more or less.
+    ChangeCost(Box<CostChange>),
     /// You may play matching cards from this zone of yours. For the library,
     /// that is the top card.
     PlayFrom {
@@ -1111,6 +1104,98 @@ pub enum PlayerRule {
     NoLegendRule(Filter),
     /// Damage from matching sources can't be prevented, whoever it is dealt to.
     CantPreventDamage(Filter),
+    /// What they cast or activate costs more or less.
+    ChangeCost(Box<CostChange>),
+}
+
+/// How much more or less spells or abilities cost (rules 118.7, 601.2f).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CostChange {
+    /// Matching spells. `"this"` works on the card itself while it is cast.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spells: Option<Filter>,
+    /// Activated abilities of matching objects.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub abilities: Option<Filter>,
+    /// Only abilities with this name, such as "equip", or spells that are
+    /// cast in this way, such as "flashback".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub called: Option<String>,
+    /// Only spells that are cast from these zones, or abilities of objects
+    /// there. Without it that is the battlefield for abilities, unless
+    /// `called` says which ones.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub from: Vec<Zone>,
+    /// "Unless they're mana abilities."
+    #[serde(skip_serializing_if = "is_false")]
+    pub except_mana: bool,
+    /// Who casts or activates it.
+    pub who: Who,
+    #[serde(rename = "if", skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    /// Only if one of the targets matches.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub targets: Option<Filter>,
+    /// Once for each target beyond the first.
+    #[serde(skip_serializing_if = "is_false")]
+    pub each_target: bool,
+    /// This much more generic mana, or less if negative.
+    #[serde(skip_serializing_if = "is_nothing")]
+    pub by: Value,
+    /// This mana on top.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more: Option<ManaCost>,
+    /// Less by this mana. What is too much of a colour takes away generic mana.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub less: Option<ManaCost>,
+    /// `less` only takes away coloured mana.
+    #[serde(skip_serializing_if = "is_false")]
+    pub only_colored: bool,
+    /// Less by the mana costs of these objects.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub less_cost_of: Option<Sel>,
+    /// `more` and `less` count this many times.
+    #[serde(skip_serializing_if = "is_one")]
+    pub times: Value,
+    /// It can't reduce the mana to less than this much.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub keeps: u32,
+    /// In the end it costs at least this much mana.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub at_least: u32,
+}
+impl Default for CostChange {
+    fn default() -> Self {
+        CostChange {
+            spells: None,
+            abilities: None,
+            called: None,
+            from: vec![],
+            except_mana: false,
+            who: Who::You,
+            condition: None,
+            targets: None,
+            each_target: false,
+            by: Value::N(0),
+            more: None,
+            less: None,
+            only_colored: false,
+            less_cost_of: None,
+            times: Value::N(1),
+            keeps: 0,
+            at_least: 0,
+        }
+    }
+}
+fn is_nothing(v: &Value) -> bool {
+    *v == Value::N(0)
+}
+fn is_one(v: &Value) -> bool {
+    *v == Value::N(1)
+}
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// A phase that an effect adds.
@@ -1180,6 +1265,13 @@ pub struct Activated {
     /// Marks other kinds of cycling, such as landcycling.
     #[serde(default, skip_serializing_if = "is_false")]
     pub cycling: bool,
+    /// What other cards call it: "equip", "boast", "exhaust". Abilities of a
+    /// keyword have its name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub called: String,
+    /// "This ability costs {1} less to activate for each ..."
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub costs: Vec<CostChange>,
     /// "Activate only if ..."
     #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
@@ -1197,6 +1289,8 @@ impl Default for Activated {
             times_per_turn: None,
             only_once: false,
             cycling: false,
+            called: String::new(),
+            costs: vec![],
             condition: None,
             from: Zone::Battlefield,
         }
@@ -1243,6 +1337,8 @@ pub enum SpendOn {
     Spell(Filter),
     /// To activate an ability of a matching object.
     Ability(Filter),
+    /// For whatever is neither a spell nor an ability, such as ward.
+    AnythingElse,
     AnyOf(Vec<SpendOn>),
 }
 
@@ -1271,6 +1367,15 @@ impl Ability {
 }
 
 impl Activated {
+    /// Whether other cards can call it that.
+    pub fn is_called(&self, name: &str) -> bool {
+        match name {
+            "loyalty" => self.is_loyalty(),
+            "cycling" => self.cycling,
+            _ => self.called == name,
+        }
+    }
+
     /// Rule 605.1a: no target, could add mana, not a loyalty ability, and
     /// moves no card to or from a library.
     pub fn is_mana_ability(&self) -> bool {
@@ -1550,6 +1655,20 @@ pub enum Trigger {
         who: Who,
         #[serde(default = "any_filter")]
         what: Filter,
+    },
+    /// Activates an ability of a matching object, but no mana ability. `that`
+    /// is the ability on the stack.
+    Activates {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        of: Filter,
+        /// Only one with this name, such as "loyalty" or "exhaust".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        called: Option<String>,
+        /// Only if one of the targets matches.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        targets: Option<Filter>,
     },
     PlaysLand {
         #[serde(default = "yes_you")]

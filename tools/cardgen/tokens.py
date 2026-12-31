@@ -33,7 +33,10 @@ ORDINARY_TOKENS = {
         {"activated": {"cost": [{"mana": "{2}"}], "do": {"effects": [{"transform": "this"}]}}}], "layout": "transform", "faces": [
             {"name": "Phyrexian", "types": ["artifact", "creature"], "subtypes": ["Phyrexian"], "colors": [], "power": 0, "toughness": 0,
              "token": True}]},
-    "map": None, "powerstone": None,
+    "powerstone": {"name": "Powerstone", "types": ["artifact"], "subtypes": ["Powerstone"], "colors": [], "abilities": [
+        {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{C}"], "rule": {"only": {"any_of": [
+            {"spell": {"type": "artifact"}}, {"ability": "any"}, "anything_else"]}}}}]}}}]},
+    "map": None,
 }
 
 

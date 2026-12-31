@@ -679,6 +679,7 @@ impl<'a> Eval<'a> {
                     Tally::Speed => p.status.speed,
                     Tally::RingTemptations => p.status.temptations,
                     Tally::Dungeons => p.status.completed.len() as u32,
+                    Tally::CommanderCasts => p.commanders.iter().map(|c| c.casts).sum(),
                 };
                 n as i32
             }),

@@ -203,6 +203,10 @@ def chosen(topic):
     return {"chosen": topic} if topic in TOPICS else unsupported("the chosen " + topic)
 
 
+# Whether the card is an instant or a sorcery.
+INSTANT = False
+
+
 def the_chosen(w):
     w = w.replace(" ", "_")
     return chosen(the_type()) if w == "type" else chosen({"basic_land_type": "land_type"}.get(w, w))
@@ -278,7 +282,7 @@ def word_filter(w):
         return {"color": COLORS[w]}
     if w in SUPER:
         return {"supertype": w}
-    if w in ("tapped", "attacking", "blocking", "colorless", "token", "goaded"):
+    if w in ("tapped", "attacking", "blocking", "colorless", "token", "goaded", "commander"):
         return w
     if w == "untapped":
         return {"not": "tapped"}
@@ -309,6 +313,12 @@ def type_filter(w):
     if w in SUBTYPES:
         return {"subtype": SUBTYPES[w]}
     return None
+
+
+def commander_of(rest):
+    """Whether the word after "commander" is what it describes."""
+    w = re.match(r"[a-z-]+", rest)
+    return bool(w and (type_filter(w[0]) or w[0] in ("permanent", "permanents", "spell", "spells")))
 
 
 # "Artifacts and enchantments" is a group of both kinds. "Artifact and creature" could be anything else.
@@ -349,7 +359,7 @@ def noun_phrase(text, zone="battlefield", c=None):
             continue
         m = re.compile(r"([a-z'-]+)(?= [a-z~])").match(low, i)
         f = word_filter(m[1]) if m else None
-        if f is None or (m[1] == "token"):
+        if f is None or (m[1] == "token") or m[1] == "commander" and not commander_of(low[m.end() + 1:]):
             break
         pre.append(f)
         i = m.end() + 1
@@ -380,6 +390,10 @@ def noun_phrase(text, zone="battlefield", c=None):
             break
         elif w in ("token", "tokens"):
             here = "token"
+        elif w in ("commander", "commanders") and zone == "battlefield":
+            here = "commander"
+        elif w in ("ring-bearer", "ring-bearers"):
+            here = "ring_bearer"
         else:
             here = type_filter(w)
         if here is None:

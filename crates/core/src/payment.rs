@@ -413,6 +413,7 @@ impl Game {
         match on {
             SpendOn::Spell(f) => b.what == Purpose::Spell && is(f),
             SpendOn::Ability(f) => b.what == Purpose::Ability && is(f),
+            SpendOn::AnythingElse => b.what == Purpose::Other,
             SpendOn::AnyOf(all) => all.iter().any(|on| self.may_spend(b, on)),
         }
     }

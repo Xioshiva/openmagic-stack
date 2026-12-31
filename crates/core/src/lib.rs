@@ -42,6 +42,7 @@ mod mana;
 mod pay;
 mod payment;
 mod players;
+mod pricing;
 mod question;
 mod random;
 mod requirements;

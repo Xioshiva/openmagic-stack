@@ -281,6 +281,7 @@ impl Look<'_> {
         match on {
             SpendOn::Spell(f) => SpendOn::Spell(self.settled_filter(f, pov)),
             SpendOn::Ability(f) => SpendOn::Ability(self.settled_filter(f, pov)),
+            SpendOn::AnythingElse => SpendOn::AnythingElse,
             SpendOn::AnyOf(all) => SpendOn::AnyOf(all.iter().map(|on| self.settled_purpose(on, pov)).collect()),
         }
     }
@@ -334,6 +335,7 @@ impl Look<'_> {
 fn depends(on: &SpendOn) -> bool {
     match on {
         SpendOn::Spell(f) | SpendOn::Ability(f) => chooses(f),
+        SpendOn::AnythingElse => false,
         SpendOn::AnyOf(all) => all.iter().any(depends),
     }
 }

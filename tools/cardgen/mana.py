@@ -19,7 +19,7 @@ def spell(t, c):
     t = re.sub(r"^(?:an?|the) ", "", t)
     t = re.sub(r",? and/or |, and (?=[a-z]+ spells)", " or ", t)
     if t == "your commander":
-        fail("mana rule", t)
+        return {"all": ["commander", {"owner": "you"}]}
     if not re.search(r"\bspells?\b", t) or re.search(r"\bfrom\b|\bmana costs?\b|\babilit", t):
         fail("mana rule", t)
     try:

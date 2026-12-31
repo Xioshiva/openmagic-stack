@@ -34,6 +34,7 @@ mod nights;
 mod paying;
 mod players;
 mod pools;
+mod prices;
 mod requirements;
 mod sagas;
 mod secrets;

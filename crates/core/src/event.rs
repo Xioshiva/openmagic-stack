@@ -94,6 +94,9 @@ pub enum Event {
         source: ObjectId,
         item: ObjectId,
         targets: Vec<Target>,
+        /// "equip", "loyalty", "boast"... Empty if it has no name.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        called: String,
     },
     AbilityTriggered {
         player: PlayerId,

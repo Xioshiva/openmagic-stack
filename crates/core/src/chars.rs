@@ -210,6 +210,7 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 ..Default::default()
             },
             sorcery_speed: true,
+            called: k.name().into(),
             ..Default::default()
         }),
         Keyword::Crew(n) | Keyword::Saddle(n) => {
@@ -237,6 +238,7 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                     ..Default::default()
                 },
                 sorcery_speed: !crew,
+                called: k.name().into(),
                 ..Default::default()
             })
         }

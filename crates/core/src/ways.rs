@@ -9,6 +9,7 @@ use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::mana::{AnyMana, ManaCost};
 use crate::payment::{Bill, Purpose};
+use crate::pricing::Priced;
 use crate::types::*;
 use crate::view::CastOption;
 
@@ -343,7 +344,11 @@ impl Game {
                 continue;
             };
             let look = self.as_cast(id, w);
-            let mana = self.adjusted_cost(look, &EffectCtx::new(id, d.player), w.mana.clone());
+            let mut ctx = EffectCtx::new(id, d.player);
+            ctx.cast.way = w.name.clone();
+            let mana = self.adjusted_cost(look, &ctx, w.mana.clone(), Priced::Spell, &|| {
+                look.open_aims(&w.body, &ctx)
+            });
             let mut price = w.costs.clone();
             if price.is_empty() || mana != ManaCost::default() {
                 price.insert(0, Cost::Mana(mana.clone()));
@@ -416,12 +421,14 @@ impl Game {
         let look = self.as_cast(id, w);
         let mut ctx = EffectCtx::new(id, p);
         ctx.cast.any_mana = w.any_mana;
+        ctx.cast.way = w.name.clone();
         let bill = Bill {
             look,
             ctx: &ctx,
             what: Purpose::Spell,
         };
-        let mana = self.adjusted_cost(look, &ctx, w.mana.with_x(0));
+        let aims = || look.open_aims(&w.body, &ctx);
+        let mana = self.adjusted_cost(look, &ctx, w.mana.with_x(0), Priced::Spell, &aims);
         if !look.body_possible(&w.body, &ctx) {
             return false;
         }
@@ -438,40 +445,6 @@ impl Game {
                 .any(|m| look.targets_possible(&m.targets, &ctx) && payable(m.cost.as_ref().unwrap_or(&no_cost))),
             false => payable(&no_cost),
         }
-    }
-
-    /// Cost after static increases and reductions (rule 601.2f).
-    pub(crate) fn adjusted_cost(&self, look: Look, ctx: &EffectCtx, mut cost: ManaCost) -> ManaCost {
-        let (p, spell) = (ctx.controller, ctx.source);
-        let mut by = 0;
-        let mut apply = |a: &Ability, you: PlayerId, source: ObjectId, itself: bool| {
-            let Ability::ChangeCost {
-                spells,
-                by: n,
-                who,
-                condition,
-            } = a
-            else {
-                return;
-            };
-            let own = EffectCtx::new(source, you);
-            let ctx = if itself { ctx } else { &own };
-            if (itself || *spells != Filter::This)
-                && who.is(p, you)
-                && look.matches(spell, spells, ctx.pov())
-                && condition.as_ref().is_none_or(|c| look.condition(c, ctx))
-            {
-                by += look.value(n, ctx);
-            }
-        };
-        for (id, c) in self.acting() {
-            c.abilities.iter().for_each(|a| apply(a, c.controller, id, false));
-        }
-        if let Some(c) = look.chars(spell) {
-            c.abilities.iter().for_each(|a| apply(a, p, spell, true));
-        }
-        cost.generic = (cost.generic as i32 + by).max(0) as u32;
-        cost
     }
 
     /// Lands that can be played now: from the hand, or from elsewhere if

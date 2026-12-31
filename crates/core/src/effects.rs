@@ -368,6 +368,10 @@ impl Look<'_> {
                         Tally::Speed => s.speed,
                         Tally::RingTemptations => s.temptations,
                         Tally::Dungeons => s.completed.len() as u32,
+                        Tally::CommanderCasts => {
+                            let mine = self.g.commanders().iter().filter(|c| c.owner == p);
+                            mine.map(|c| c.casts).sum()
+                        }
                     }
                 };
                 self.players(who, ctx).into_iter().map(|p| one(p) as i32).sum()

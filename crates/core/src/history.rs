@@ -293,6 +293,7 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::DiscardsOne { .. }
             | Trigger::Cycles { .. }
             | Trigger::PlaysLand { .. }
+            | Trigger::Activates { .. }
             | Trigger::Sacrifices { .. }
             | Trigger::AttackWith { .. }
     )

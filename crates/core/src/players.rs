@@ -27,6 +27,14 @@ impl Ruled {
 }
 
 impl<'a> Look<'a> {
+    /// What changes the costs of this player's spells and abilities.
+    pub(crate) fn cost_rules(&self, p: PlayerId) -> impl Iterator<Item = (&'a CostChange, EffectCtx)> + 'a {
+        self.rules_of(p).filter_map(|r| match &r.rule {
+            PlayerRule::ChangeCost(c) => Some((&**c, EffectCtx::new(r.source, r.you))),
+            _ => None,
+        })
+    }
+
     fn rules_of(&self, p: PlayerId) -> impl Iterator<Item = &'a Ruled> + 'a {
         self.g.rules.iter().filter(move |r| r.player == p)
     }
@@ -349,6 +357,14 @@ impl Look<'_> {
             },
             PlayerRule::NoLegendRule(x) => PlayerRule::NoLegendRule(f(x)),
             PlayerRule::CantPreventDamage(x) => PlayerRule::CantPreventDamage(f(x)),
+            PlayerRule::ChangeCost(c) => PlayerRule::ChangeCost(Box::new(CostChange {
+                spells: c.spells.as_ref().map(f),
+                abilities: c.abilities.as_ref().map(f),
+                targets: c.targets.as_ref().map(f),
+                by: v(&c.by),
+                times: v(&c.times),
+                ..(**c).clone()
+            })),
             r => r.clone(),
         }
     }

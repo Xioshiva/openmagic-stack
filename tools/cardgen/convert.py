@@ -24,6 +24,7 @@ import keywords
 import mana  # noqa: F401
 import players
 import statics
+import titles
 import triggers
 import words
 from words import (COLORS, KEYWORDS, SUBTYPES, SUPER, TYPES, Unsupported, all_of, any_of, exact_noun, learn_subtypes,
@@ -310,7 +311,7 @@ class Converter:
         if buried:
             a["from"] = "graveyard"
             text = (f"if {buried[1]}, " if buried[1] else "") + text[buried.end():]
-        elif re.search(r"~ from your graveyard", text, re.I) and next(iter(a["when"].values())) != "this" and "from" not in a:
+        elif re.search(r"~ from your graveyard", text, re.I) and "this" not in dict(a["when"] if isinstance(a["when"], dict) else {}).values() and "from" not in a:
             a["from"] = "graveyard"
         if re.match(r"if (?!you do|able)", text, re.I):
             parts = text[3:].split(", ")
@@ -509,6 +510,7 @@ class Converter:
                 raise Unsupported("loyalty: X")
             d["loyalty"] = int(card["loyalty"])
         d["keywords"], d["abilities"] = [], []
+        words.INSTANT = "instant" in types or "sorcery" in types
         # Modes belong to the line before them.
         lines = []
         for x in clean(card):
@@ -551,6 +553,12 @@ class Converter:
             if RULE_WORD.match(x):
                 problems.append(Unsupported("keyword: " + x))
                 continue
+            if re.match(r"when you cast ~", x, re.I):
+                try:
+                    d["abilities"] += self.triggered(x)
+                except Unsupported as e:
+                    problems.append(e)
+                continue
             rest.append(ABILITY_WORD.sub("", x))
 
         def text(change=None):
@@ -564,6 +572,9 @@ class Converter:
             return b
         try:
             d["spell"] = text(lambda t: re.sub(r"[\[\]]", "", t))
+            if "ascend" in d["keywords"]:
+                d["keywords"].remove("ascend")
+                d["spell"]["effects"].insert(0, titles.ASCEND)
             for name, cost, change in self.other_texts:
                 keywords.way(d, name, cost, spell=text(change))
         except Unsupported as e:

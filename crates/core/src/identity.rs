@@ -63,12 +63,18 @@ impl Symbols {
         }
     }
 
+    fn cost_change(&mut self, c: &CostChange) {
+        c.more.iter().chain(&c.less).for_each(|m| self.mana(m));
+    }
+
     fn ability(&mut self, a: &Ability) {
         match a {
             Ability::Activated(a) => {
                 a.cost.iter().for_each(|c| self.cost(c));
+                a.costs.iter().for_each(|c| self.cost_change(c));
                 self.body(&a.body);
             }
+            Ability::ChangeCost(c) => self.cost_change(c),
             Ability::Triggered(t) => self.body(&t.body),
             Ability::Static(s) => {
                 self.modifications(&s.gives);

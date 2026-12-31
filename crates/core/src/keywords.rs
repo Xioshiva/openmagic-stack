@@ -132,10 +132,15 @@ impl NamedKeyword {
         if let Some(f) = &filter {
             with.insert("filter", json(serde_json::to_value(f))?);
         }
-        let parts = match &e.is {
+        let mut parts: Parts = match &e.is {
             Json::Null => Parts::default(),
             is => serde_json::from_value(fill(is, &with)).map_err(|e| format!("{name}: {e}"))?,
         };
+        for a in &mut parts.abilities {
+            if let Ability::Activated(a) = Arc::make_mut(a) {
+                a.called = name.into();
+            }
+        }
         Ok(NamedKeyword {
             name: name.into(),
             number,
