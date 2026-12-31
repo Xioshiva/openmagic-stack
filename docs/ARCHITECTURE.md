@@ -11,7 +11,7 @@
 | `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session |
 | `crates/cli` (`rules-cli`) | Command line program | core, cards, bots, formats |
 
-Outside the engine: `web` is an example interface, `tools/cardgen` writes the real cards, and
+Outside the engine: `web` is an example interface, `table3d` a 3D table in Godot, `tools/cardgen` writes the real cards, and
 `addons` holds optional parts, such as [an AI agent](../addons/agent/README.md) that plays in a seat.
 
 ## What you can replace
