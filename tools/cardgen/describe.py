@@ -146,7 +146,8 @@ class Say:
     def sel(self, s):
         if isinstance(s, str):
             return {"this": "this", "that": "that object", "that_player": "that player", "last": "it", "host": "the attached permanent",
-                    "you": "you", "each_opponent": "each opponent", "each_player": "each player", "paid": "what was given up"}[s]
+                    "you": "you", "each_opponent": "each opponent", "each_player": "each player", "paid": "what was given up",
+                    "damaged": "what was dealt damage this way"}[s]
         k, v = only(s)
         if k == "target":
             return self.target(v) if v < len(self.targets) else "that target"
@@ -205,6 +206,8 @@ class Say:
         if k == "not":
             return f"not ({self.cond(v)})"
         if k == "matches":
+            if v[0] == {"each": "this"}:
+                return "this is still there" + (f" as {noun(v[1])}" if v[1] != "any" else "")
             return f"{self.sel(v[0])} is {noun(v[1])}"
         if k == "paid":
             return f"{v} was paid"
@@ -248,7 +251,10 @@ class Say:
             elif k == "rule":
                 out.append({"cant_attack": "can't attack", "cant_block": "can't block", "cant_be_blocked": "can't be blocked",
                             "must_attack": "must attack", "doesnt_untap": "doesn't untap in the untap step",
-                            "cant_be_countered": "can't be countered", "cant_be_regenerated": "can't be regenerated"}.get(v) or say(v))
+                            "cant_be_countered": "can't be countered", "cant_be_regenerated": "can't be regenerated",
+                            "may_stay_tapped": "may stay tapped in the untap step", "exiled_instead_of_dying": "is exiled if it would go to the graveyard",
+                            "cant_activate_but_mana": "can't use activated abilities except mana abilities",
+                            "cant_activate": "can't use activated abilities", "exiled_instead_of_leaving": "is exiled if it would leave the battlefield"}.get(v) or say(v))
             elif k == "block_more":
                 out.append(f"can block {v} more")
             elif k == "blocked_only_by":
@@ -297,7 +303,12 @@ class Say:
         if k == "put_onto_battlefield":
             return f"put {s(v['what'])} onto the battlefield" + "".join(
                 t for x, t in (("tapped", " tapped"), ("attacking", " attacking"), ("transformed", " with its back up"),
-                               ("yours", " under your control")) if v.get(x))
+                               ("yours", " under your control")) if v.get(x)) + (
+                " with " + join([f"{val(n)} {kind} counters" for kind, n in v["counters"]], "and") if v.get("counters") else "")
+        if k == "stays_tapped":
+            return f"{s(v)} doesn't untap in its next untap step"
+        if k == "exile_after":
+            return f"{s(v)} is exiled if it would go to the graveyard"
         if k == "draw":
             return f"{who}draw {n}"
         if k == "discard":
@@ -352,6 +363,7 @@ class Say:
             t = f"{s(v['who']) if 'who' in v else 'you'} may {'cast' if v.get('only_cast') else 'play'} {s(v['what'])}"
             t += f" for {cost(v['cost'])}" if "cost" in v else " without paying its mana cost" if v.get("free") else ""
             t += " at sorcery speed" if v.get("at_sorcery_speed") else ""
+            t += ", which is exiled instead of going to the graveyard" if v.get("exile_after") else ""
             return t + until.get(v.get("until"), " this turn") + (", not before the next turn" if v.get("later") else "")
         if k == "later":
             t = re.sub(r"^at (each|your) ", r"at \1 next ", when(v["when"])).replace("at each next", "at the next")
@@ -540,6 +552,11 @@ def ability(a):
         n = -by if isinstance(by, int) and less else by["times"][1] if less else by
         c = f" if {none.cond(v['if'])}" if "if" in v else ""
         return f"{what} {none.val(n)} generic mana {'less' if less else 'more'}{c}".strip()
+    if k == "instead_of_graveyard":
+        to = "shuffle it into the library" if v.get("to") == "library" else "exile it"
+        return f"if {noun(v['what'])} would go to a graveyard from anywhere, {to} instead"
+    if k == "untaps_each_turn":
+        return f"{noun(v)} untaps in the untap step of every other player too"
     if k == "exile_instead_of_dying":
         return f"{noun(v)} that would die is exiled instead"
     if k == "play_from":

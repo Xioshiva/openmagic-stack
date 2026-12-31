@@ -528,3 +528,30 @@ fn bonuses_for_fighting_come_before_triggers() {
     t.resolve_all();
     assert_eq!((t.pt("Guard"), t.life(B)), ((3, 1), 21));
 }
+
+/// Rule 506.4: a blocker that changes its controller leaves combat, and what
+/// is only true of blocking creatures ends with that at once.
+#[test]
+fn leaving_combat_ends_what_blocking_gave() {
+    let guard = with(
+        creature("Guard", 1, 1),
+        json!({"abilities": [
+            {"static": {"affects": "this", "gives": [{"add_pt": [2, 0]}], "if": {"matches": ["this", "blocking"]}}}
+        ]}),
+    );
+    let steal = instant(
+        "Steal",
+        &[json!({"permanent": {"type": "creature"}})],
+        json!([{"modify": {"what": {"target": 0}, "gives": ["gain_control"], "until": "forever"}}]),
+    );
+    let mut t = game(vec![creature("Bear", 2, 2), guard, steal])
+        .field(A, &["Bear"])
+        .field(B, &["Guard"])
+        .hand(A, &["Steal"])
+        .start();
+    t.attack(&["Bear"]);
+    t.block(&[("Guard", "Bear")]);
+    assert_eq!(t.pt("Guard"), (3, 1));
+    t.cast_and_resolve(A, "Steal", &[t.target("Guard")]);
+    assert_eq!(t.pt("Guard"), (1, 1));
+}

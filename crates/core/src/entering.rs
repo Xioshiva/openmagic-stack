@@ -99,6 +99,7 @@ impl Game {
         ids: Vec<ObjectId>,
         who: Option<PlayerId>,
         tapped: bool,
+        counters: Vec<(String, u32)>,
         side: u8,
         then: Then,
     ) {
@@ -106,6 +107,7 @@ impl Game {
         let ids = ids.into_iter().filter(permanent);
         let all = ids.map(|id| Arrival {
             tapped,
+            counters: counters.clone(),
             side,
             ..Arrival::new(id, who.unwrap_or(self.objects[&id].owner))
         });

@@ -96,6 +96,8 @@ pub enum DecisionKind {
     OrderTop,
     /// Legend rule: pick the one to keep.
     KeepLegend,
+    /// Pick permanents that you do not untap in your untap step.
+    LeaveTapped,
     /// What an Aura that was not cast attaches to.
     AttachTo {
         aura: ObjectId,

@@ -208,6 +208,13 @@ pub mod counters {
     pub const MINUS_ONE: &str = "-1/-1";
     pub const LOYALTY: &str = "loyalty";
     pub const LORE: &str = "lore";
+    /// It loses one of these instead of untapping (rule 122.1d).
+    pub const STUN: &str = "stun";
+    /// It loses one of these instead of being destroyed by an effect or dealt
+    /// damage (rule 122.1c).
+    pub const SHIELD: &str = "shield";
+    /// It is exiled instead of going to the graveyard (rule 122.1h).
+    pub const FINALITY: &str = "finality";
 }
 
 impl fmt::Display for PlayerId {

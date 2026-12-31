@@ -64,6 +64,9 @@ pub struct CastInfo {
     pub gained: Vec<(Vec<Modification>, Duration)>,
     /// It is exiled instead of going anywhere else from the stack.
     pub exile_after: bool,
+    /// It is exiled instead of going to the graveyard from the stack.
+    #[serde(default)]
+    pub exile_if_buried: bool,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -198,7 +201,7 @@ impl Look<'_> {
     pub(crate) fn targets_possible(&self, specs: &[TargetSpec], ctx: &EffectCtx) -> bool {
         let specs = self.settled(specs, ctx);
         let lists: Vec<Vec<Target>> = specs.iter().map(|s| self.legal_targets(&s.what, ctx)).collect();
-        fits(&specs, &lists, 0, &mut vec![vec![]; specs.len()])
+        fits(&specs, &lists, (0, 0), &mut vec![vec![]; specs.len()])
     }
 
     pub fn legal_targets(&self, kind: &TargetKind, ctx: &EffectCtx) -> Vec<Target> {
@@ -338,6 +341,7 @@ impl Game {
             way: way.name,
             exile_after: way.exile_after,
             any_mana: way.any_mana,
+            exile_if_buried: way.exile_if_buried,
             ..CastInfo::default()
         };
         let mut c = Casting::new(CastKind::Spell, way.body, None, ctx);
@@ -812,7 +816,7 @@ impl Game {
                             return false;
                         }
                         trial[i].push(**t);
-                        fits(&specs, &lists, i, &mut trial)
+                        fits(&specs, &lists, (i, 0), &mut trial)
                     });
                     options.extend(open.map(|t| Choice::Target(*t)));
                 }
@@ -1058,6 +1062,7 @@ impl Game {
                     at_sorcery_speed: false,
                     only_cast: true,
                     any_mana: AnyMana::No,
+                    exile_after: false,
                 });
             }
         } else if side == 1 && layout == Layout::Omen {
@@ -1083,21 +1088,34 @@ fn number(v: &Value) -> u32 {
 }
 
 /// Whether slots `from..` can still reach their minimum with different targets
-/// where that is needed.
-fn fits(specs: &[TargetSpec], lists: &[Vec<Target>], from: usize, chosen: &mut Vec<Vec<Target>>) -> bool {
-    let Some(i) = (from..specs.len()).find(|&i| (chosen[i].len() as u32) < number(&specs[i].min)) else {
+/// where that is needed. The order inside a slot does not matter, so slot
+/// `from` only looks at its list from `next` on.
+fn fits(
+    specs: &[TargetSpec],
+    lists: &[Vec<Target>],
+    (from, next): (usize, usize),
+    chosen: &mut Vec<Vec<Target>>,
+) -> bool {
+    let missing = |i: usize| (number(&specs[i].min) as usize).saturating_sub(chosen[i].len());
+    let Some(i) = (from..specs.len()).find(|&i| missing(i) > 0) else {
         return true;
     };
-    for t in &lists[i] {
-        if chosen[i].contains(t) || (specs[i].another && chosen[..i].iter().flatten().any(|x| x == t)) {
-            continue;
-        }
-        chosen[i].push(*t);
-        let ok = fits(specs, lists, i, chosen);
-        chosen[i].pop();
-        if ok {
-            return true;
-        }
+    let need = missing(i);
+    let taken =
+        |t: &Target| chosen[i].contains(t) || (specs[i].another && chosen[..i].iter().flatten().any(|x| x == t));
+    let skip = if i == from { next } else { 0 };
+    let free: Vec<usize> = (skip..lists[i].len()).filter(|k| !taken(&lists[i][*k])).collect();
+    if free.len() < need {
+        return false;
     }
-    false
+    if !specs[i + 1..].iter().any(|s| s.another) {
+        // Nothing after it cares which ones it takes.
+        return fits(specs, lists, (i + 1, 0), chosen);
+    }
+    free[..=free.len() - need].iter().any(|k| {
+        chosen[i].push(lists[i][*k]);
+        let ok = fits(specs, lists, (i, k + 1), chosen);
+        chosen[i].pop();
+        ok
+    })
 }

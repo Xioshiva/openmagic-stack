@@ -12,6 +12,7 @@ mod combinations;
 mod commander;
 mod copies;
 mod costs;
+mod counters;
 mod counting;
 mod face_down;
 mod faces;

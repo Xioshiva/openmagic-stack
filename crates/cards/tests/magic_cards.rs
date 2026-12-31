@@ -297,3 +297,82 @@ fn becoming_something_else() {
     assert!(c.types.contains(&CardType::Artifact) && c.subtypes.contains("Dragon"));
     assert_eq!((t.size(ME, "Atarka Monument"), c.colors.len()), ((4, 4), 2));
 }
+
+fn exiled(t: &Table, name: &str) -> bool {
+    t.g.exile().iter().any(|id| t.g.name(*id) == name)
+}
+
+#[test]
+fn cards_that_come_back_once() {
+    // Unearth: hasty, and gone at the end of the turn or whenever it leaves.
+    for bounced in [false, true] {
+        let mut t = table_with(db(), &["Unsummon"], &[], &[BEAR], &["Shambling Remains"]);
+        t.activate_in_graveyard("Shambling Remains", &[]);
+        assert!(t.has(ME, "Shambling Remains", Keyword::Haste));
+        if bounced {
+            t.cast("Unsummon", &[Mine("Shambling Remains")]);
+        } else {
+            t.until(Step::End);
+            t.resolve();
+        }
+        assert_eq!(
+            (t.count(ME, "Shambling Remains"), t.hand(ME)),
+            (0, usize::from(!bounced))
+        );
+        assert!(exiled(&t, "Shambling Remains"));
+    }
+
+    // Disturb: the back face, here an Aura, that never goes to the graveyard.
+    let mut t = table_with(db(), &["Disenchant"], &[BEAR], &[], &["Drogskol Infantry"]);
+    t.cast_as("Drogskol Armaments", "disturb", &[Mine(BEAR)]);
+    assert_eq!(t.size(ME, BEAR), (4, 4));
+    t.cast("Disenchant", &[Mine("Drogskol Armaments")]);
+    assert!(exiled(&t, "Drogskol Infantry"));
+}
+
+#[test]
+fn exile_instead_of_the_graveyard() {
+    let mut t = table(&["Shock", "Assert Authority"], &[], &[]);
+    t.start("Shock", &[Player(FOE)]);
+    t.cast("Assert Authority", &[Mine("Shock")]);
+    assert_eq!((t.life(), exiled(&t, "Shock")), ((20, 20), true));
+    assert!(t.in_graveyard(ME, "Assert Authority"));
+
+    // Undying needs the creature to die.
+    let mut t = table(&["Murder"], &["Young Wolf", "Rest in Peace"], &[]);
+    t.cast("Murder", &[Mine("Young Wolf")]);
+    assert!(exiled(&t, "Young Wolf") && exiled(&t, "Murder"));
+}
+
+#[test]
+fn tapped_for_longer() {
+    let mut t = table(
+        &["Frost Breath", "Tranquilize"],
+        &["Linvala, Keeper of Silence"],
+        &[BEAR, "Prodigal Sorcerer"],
+    );
+    t.cast("Frost Breath", &[Theirs(BEAR), Done]);
+    t.cast("Tranquilize", &[Theirs("Prodigal Sorcerer")]);
+    let turn = t.g.turn();
+    while t.g.turn() < turn + 1 {
+        t.until(Step::End);
+        t.until(Step::Upkeep);
+    }
+    assert!(t.tapped(FOE, BEAR) && t.tapped(FOE, "Prodigal Sorcerer"));
+    let stunned = t.g.object(t.find(FOE, "Prodigal Sorcerer")).unwrap().counters["stun"];
+    assert_eq!(stunned, 2);
+}
+
+#[test]
+fn abilities_that_cannot_be_activated() {
+    let mut t = table(&[], &["Prodigal Sorcerer", "Llanowar Elves"], &[]);
+    assert!(t.can_activate("Prodigal Sorcerer", 0));
+    for (stopper, elves) in [("Cursed Totem", false), ("Damping Matrix", true)] {
+        t = table(&[], &["Prodigal Sorcerer", "Llanowar Elves", stopper], &[]);
+        assert!(!t.can_activate("Prodigal Sorcerer", 0));
+        let object = t.find(ME, "Llanowar Elves");
+        let options = &t.g.decision().unwrap().options;
+        let mana = |c: &Choice| matches!(c, Choice::TapForMana { object: o, .. } if *o == object);
+        assert_eq!(options.iter().any(mana), elves);
+    }
+}

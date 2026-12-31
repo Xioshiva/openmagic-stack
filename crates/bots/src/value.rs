@@ -467,7 +467,7 @@ impl<'a> Eval<'a> {
         match s {
             Sel::This => self.source.iter().map(|c| Target::Object(c.id)).collect(),
             Sel::Target(n) => self.targets.get(*n).cloned().unwrap_or_default(),
-            Sel::That | Sel::ThatPlayer | Sel::Last | Sel::Paid | Sel::TopCards { .. } => vec![],
+            Sel::That | Sel::ThatPlayer | Sel::Last | Sel::Damaged | Sel::Paid | Sel::TopCards { .. } => vec![],
             Sel::ChosenPlayer => match self.source.and_then(|s| s.chosen.as_ref()) {
                 Some(c) => players(c.players.clone()),
                 None => players(self.opponents().take(1).map(|p| p.id).collect()),
@@ -678,6 +678,13 @@ impl<'a> Eval<'a> {
                     .map(|c| self.sign(c.now.controller) * 0.2 * self.permanent(c))
                     .sum()
             }
+            Effect::StaysTapped(s) => {
+                let cards = self.cards(s);
+                cards
+                    .iter()
+                    .map(|c| -self.sign(c.now.controller) * 0.3 * self.permanent(c))
+                    .sum()
+            }
             Effect::Draw { who, count: n } => {
                 let n = count(n);
                 let each = |p: PlayerId| {
@@ -726,6 +733,9 @@ impl<'a> Eval<'a> {
                 let each = match kind.as_str() {
                     counters::PLUS_ONE => 1.5,
                     counters::MINUS_ONE => -1.5,
+                    counters::STUN => -1.2,
+                    counters::SHIELD => 2.0,
+                    counters::FINALITY => 0.0,
                     _ => 0.5,
                 };
                 let cards = self.cards(on);
@@ -832,6 +842,7 @@ impl<'a> Eval<'a> {
             },
             Effect::CopySpell { count: n, .. } => 2.5 * count(n),
             Effect::NewTargets(_) => 0.5,
+            Effect::ExileAfter(_) => 0.0,
             // Its targets are not known yet, so nothing can be worked out.
             Effect::WhenYouDo(_) => 1.5,
             Effect::Poison { who, count: n } => {

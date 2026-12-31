@@ -32,6 +32,8 @@ enum Changer {
     Ability(ObjectId, usize),
     /// Prevention shield, by index.
     Shield(usize),
+    /// Shield counter on what the damage is for (rule 122.1c).
+    ShieldCounter,
 }
 
 impl Look<'_> {
@@ -105,6 +107,7 @@ impl Game {
                             let source = match c {
                                 Changer::Ability(id, _) => *id,
                                 Changer::Shield(i) => self.shields[*i].source,
+                                Changer::ShieldCounter => d.target.object().unwrap_or(d.source),
                             };
                             Choice::Replacement { source, index }
                         })
@@ -126,6 +129,19 @@ impl Game {
                 Changer::Ability(id, i) => {
                     if let Ability::ChangeDamage { times, plus, .. } = &*self.cache[&id].abilities[i] {
                         *amount = amount.saturating_mul(*times).saturating_add(*plus);
+                    }
+                }
+                Changer::ShieldCounter => {
+                    // One counter stops everything that is dealt at the same time.
+                    for d in e.specs.iter_mut().filter(|x| x.target == d.target && x.amount > 0) {
+                        self.events.push(Event::DamagePrevented {
+                            to: d.target,
+                            amount: d.amount,
+                        });
+                        d.amount = 0;
+                    }
+                    if let Some(id) = d.target.object() {
+                        self.remove_counters(id, counters::SHIELD, 1);
                     }
                 }
                 Changer::Shield(i) => {
@@ -165,6 +181,8 @@ impl Game {
             .enumerate()
             .filter(|(_, s)| s.to == d.target && s.amount > 0);
         out.extend(shields.map(|(i, _)| Changer::Shield(i)));
+        let shield = d.target.object().filter(|id| self.has_counter(*id, counters::SHIELD));
+        out.extend(shield.map(|_| Changer::ShieldCounter));
         out.retain(|c| !used.contains(c));
         out
     }
@@ -173,6 +191,7 @@ impl Game {
     fn order_matters(&self, open: &[Changer]) -> bool {
         let kind = |c: &Changer| match c {
             Changer::Shield(_) => 0,
+            Changer::ShieldCounter => 4,
             Changer::Ability(id, i) => match &*self.cache[id].abilities[*i] {
                 Ability::ChangeDamage { plus: 0, .. } => 1,
                 Ability::ChangeDamage { times: 1, .. } => 2,
@@ -184,6 +203,7 @@ impl Game {
     }
 
     fn finish_damage(&mut self, dealt: Vec<DamageSpec>) {
+        self.set_damaged(dealt.iter().map(|d| d.target).collect());
         // Results first, for everything, then what they trigger.
         for d in &dealt {
             let source = self.look().chars(d.source).cloned();

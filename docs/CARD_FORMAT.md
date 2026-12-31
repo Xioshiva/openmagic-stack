@@ -174,7 +174,10 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
   `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION]}}`
 - `{"as_turned_face_up": [EFFECTS]}`: see [Face-down cards](#face-down-cards)
 - `{"change_damage": {"from": FILTER, "to": "opponent", "times": 2, "plus": 0}}`
-- `{"exile_instead_of_dying": FILTER}`
+- `{"exile_instead_of_dying": FILTER}`: matching permanents that would die are exiled
+- `{"instead_of_graveyard": {"what": FILTER, "to": "exile"}}`: from anywhere, also spells and cards that are
+  discarded or milled. `"to": "library"` shuffles them in. With `"what": "this"` it works wherever the card is
+- `{"untaps_each_turn": FILTER}`: they also untap during each other player's untap step
 - `{"change_cost": {"spells": FILTER, "by": VALUE, "who": "you", "if": CONDITION}}`: generic mana. With
   `"spells": "this"` it stands on the card itself and works while it is cast
 - `{"play_from": {"zone": "library", "what": FILTER}}`: you may play cards from there. Of a library that
@@ -214,6 +217,19 @@ says how it enters:
   `{"as_enters": [{"pay": {"cost": [{"pay_life": 2}], "else": [{"enter": {"tapped": true}}]}}]}`
 - "Enters with your choice of a +1/+1 counter or haste": a `may` with `enter` in it and
   `{"modify": {"what": "this", "gives": [{"add_keyword": "haste"}], "until": "forever"}}` in its `otherwise`
+
+## Tapped, exiled, protected by counters
+
+- Counters with rules of their own: `stun`, `shield`, `finality`, and keywords such as `flying`.
+- `{"stays_tapped": SELECTOR}`: it doesn't untap during its controller's next untap step. `{"rule": "doesnt_untap"}` is
+  for every untap step, `{"rule": "may_stay_tapped"}` asks each time.
+- `{"modify": {"what": SELECTOR, "gives": [{"rule": "exiled_instead_of_dying"}]}}`: "if it would die this turn, exile it
+  instead". `exiled_instead_of_leaving` is for "if it would leave the battlefield". `"damaged"` selects what the latest
+  damage of the same spell or ability was dealt to.
+- `{"rule": "cant_activate"}`: its activated abilities can't be activated; `cant_activate_but_mana` leaves mana abilities.
+- `{"exile_after": SELECTOR}`: if this spell would be put into a graveyard, exile it instead. `may_play` has a field of
+  the same name.
+- `{"put_onto_battlefield": {"what": SELECTOR, "counters": [["finality", 1]]}}`: it enters with these counters.
 
 ## Copies
 

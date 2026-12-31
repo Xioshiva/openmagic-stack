@@ -49,6 +49,10 @@ def trigger(when, effects, targets=None, cond=None):
     return {"triggered": t}
 
 
+# A permanent is still on the battlefield.
+STILL_THERE = {"matches": [{"each": "this"}, "any"]}
+
+
 @expanded(r"annihilator (\d+)")
 def x_annihilator(self, m, d):
     d["abilities"].append(trigger({"attacks": "this"}, [{"sacrifice": {"who": "that_player", "what": "any", "count": int(m[1])}}]))
@@ -70,9 +74,11 @@ def x_bushido(self, m, d):
 def x_fabricate(self, m, d):
     n = int(m[1])
     tok = fx.token("1/1 colorless Servo artifact creature token", self.ctx(), self.quoted)
-    d["abilities"].append(trigger({"enters": "this"}, [{"may": {
-        "do": [{"put_counters": {"on": "this", "kind": "+1/+1", "count": n}}],
-        "otherwise": [{"create_token": {"token": tok, "count": n}}]}}]))
+    servos = [{"create_token": {"token": tok, "count": n}}]
+    d["abilities"].append(trigger({"enters": "this"}, [{"if": {
+        "is": STILL_THERE,
+        "then": [{"may": {"do": [{"put_counters": {"on": "this", "kind": "+1/+1", "count": n}}], "otherwise": servos}}],
+        "else": servos}}]))
 
 
 @expanded(r"afterlife (\d+)")
@@ -143,7 +149,7 @@ def x_persist(self, m, d):
 
 
 def comes_back(kind):
-    return trigger({"dies": "this"}, [{"put_onto_battlefield": {"what": "this"}}, {"put_counters": {"on": "last", "kind": kind}}],
+    return trigger({"dies": "this"}, [{"put_onto_battlefield": {"what": "this", "counters": [[kind, 1]]}}],
                    cond={"not": {"at_least": [{"counters_on": {"on": "this", "kind": kind}}, 1]}})
 
 
@@ -248,6 +254,11 @@ def printed_cost(d):
 @expanded(r"retrace")
 def x_retrace(self, m, d):
     way(d, "retrace", [printed_cost(d), {"discard": {"what": {"type": "land"}}}], **{"from": "graveyard"})
+
+
+@expanded(r"disturb" + COST)
+def x_disturb(self, m, d):
+    way(d, "disturb", cost_of(m), **{"from": "graveyard", "side": 1})
 
 
 @expanded(r"jump-start")
@@ -365,7 +376,9 @@ def x_embalm(self, m, d):
 
 @expanded(r"unearth" + COST)
 def x_unearth(self, m, d):
-    raise Unsupported("line: Unearth")
+    there = {"what": "last", "gives": [{"add_keyword": "haste"}, {"rule": "exiled_instead_of_leaving"}], "until": "forever"}
+    from_zone(d, "graveyard", parts_of(m), [{"put_onto_battlefield": {"what": "this"}}, {"modify": there},
+                                            {"later": {"when": NEXT_END, "do": [{"exile": "last"}]}}], sorcery_speed=True)
 
 
 # ---- Copies of the spell itself ----
@@ -510,9 +523,10 @@ def x_soulshift(self, m, d):
 @expanded(r"graft (\d+)")
 def x_graft(self, m, d):
     have = {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 1]}
+    still = {"matches": [{"each": "this"}, {"has_counter": "+1/+1"}]}
     move = [{"remove_counters": {"from": "this", "kind": "+1/+1"}}, counters("that")]
     ability(d, {"enters_with": {"counters": [["+1/+1", int(m[1])]]}},
-            trigger({"enters": {"all": [{"type": "creature"}, "other"]}}, [{"may": {"do": move}}], cond=have))
+            trigger({"enters": {"all": [{"type": "creature"}, "other"]}}, [{"if": {"is": still, "then": [{"may": {"do": move}}]}}], cond=have))
 
 
 @expanded(r"extort")

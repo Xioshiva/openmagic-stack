@@ -13,6 +13,7 @@ import sys
 import actions  # noqa: F401 (adds its rules)
 import costs
 import effects as fx
+import instead  # noqa: F401
 import itself
 import keywords
 import statics
@@ -22,7 +23,7 @@ from words import (COLORS, KEYWORDS, SUBTYPES, SUPER, TYPES, Unsupported, all_of
                    noun_phrase, number)
 
 MANA = fx.MANA
-ABILITY_WORD = re.compile(r"^(?:[A-Z][A-Za-z'!,-]*(?: [a-zA-Z'!-]+){0,4}) \u2014 (?=[A-Z~{])")
+ABILITY_WORD = re.compile(r"^(?:[A-Z][A-Za-z'!,-]*(?: (?:[a-zA-Z'!-]+|\d+)){0,4}) \u2014 (?=[A-Z~{])")
 # Words before a dash that change the rules, unlike ability words.
 RULE_WORD = re.compile(r"^(Boast|Exhaust|Forecast|Power-up|Max speed|Companion|To solve|Solved|Harness|Station|[IVX, ]+) \u2014 ")
 NAMED = ("artifact|aura|battle|card|class|creature|enchantment|equipment|land|permanent|planeswalker|room|saga|siege|spacecraft|"
@@ -315,7 +316,7 @@ class Converter:
 
     def static(self, t):
         t = t.strip().rstrip(".")
-        if re.search(r"until end of turn|this turn", t):
+        if re.search(r"until end of turn|this turn", re.sub(r"dealt damage by ~ this turn", "", t)):
             raise Unsupported("line: " + t)
         cond = None
         whole = t
@@ -562,7 +563,7 @@ class Converter:
             if self.exploit is None or set(a["triggered"]) != {"when", "do"}:
                 raise Unsupported("trigger: exploits")
             d["abilities"].remove(a)
-            self.exploit.append({"when_you_do": a["triggered"]["do"]})
+            self.exploit.append({"if": {"is": keywords.STILL_THERE, "then": [{"when_you_do": a["triggered"]["do"]}]}})
         if any(o["name"] == "entwine" for o in d.get("optional_costs", [])):
             b = d["spell"]
             if "modes" not in b or b.get("choose", 1) != 1:
@@ -663,13 +664,18 @@ def convert(cards):
     return done, failed, conv.tokens.defs
 
 
+def melded(card):
+    """The big backs of two cards are in the list as if they were cards."""
+    return card["layout"] == "meld" and not card["mana_cost"] and "Land" not in card["type_line"]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("cards", help="JSON list of cards in Scryfall's format")
     ap.add_argument("--out", type=pathlib.Path, help="folder for the definitions")
     ap.add_argument("--failed", type=pathlib.Path, help="write what was not understood to this file")
     a = ap.parse_args()
-    cards = json.load(open(a.cards))
+    cards = [c for c in json.load(open(a.cards)) if not melded(c)]
     learn_subtypes(cards)
     done, failed, tokens = convert(cards)
     print(f"{len(done)} of {len(cards)} cards, {len(tokens)} tokens")

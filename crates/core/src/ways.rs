@@ -25,6 +25,7 @@ pub(crate) struct CastWay {
     pub flash: bool,
     pub at_sorcery_speed: bool,
     pub exile_after: bool,
+    pub exile_if_buried: bool,
     pub face_down: Option<FaceDown>,
     pub any_mana: AnyMana,
 }
@@ -44,6 +45,7 @@ pub(crate) struct Allowed {
     pub face_down: Option<bool>,
     pub name: String,
     pub exile_after: bool,
+    pub exile_if_buried: bool,
     pub at_sorcery_speed: bool,
     /// Lands cannot be played.
     pub only_cast: bool,
@@ -90,6 +92,7 @@ impl Game {
                 at_sorcery_speed: x.at_sorcery_speed,
                 only_cast: x.only_cast,
                 any_mana: x.any_mana,
+                exile_if_buried: x.exile_after,
                 ..Allowed::default()
             })
             .collect();
@@ -204,6 +207,7 @@ impl Game {
                 flash: w.is_some_and(|w| w.flash),
                 at_sorcery_speed: a.at_sorcery_speed,
                 exile_after: a.exile_after || w.is_some_and(|w| w.exile_after),
+                exile_if_buried: a.exile_if_buried,
                 face_down: None,
                 any_mana: a.any_mana,
             };
@@ -267,6 +271,7 @@ impl Game {
                     flash: false,
                     at_sorcery_speed: a.at_sorcery_speed,
                     exile_after: a.exile_after,
+                    exile_if_buried: a.exile_if_buried,
                     face_down: Some(how),
                     any_mana: a.any_mana,
                 });

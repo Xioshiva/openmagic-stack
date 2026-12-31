@@ -1,8 +1,8 @@
 """What stands after "if", "as long as" and "only if"."""
 import re
 
-from phrases import N, KW, EVERY_COLOR, count, fail, group, happened, known, total, value
-from words import (COLORS, KEYWORDS, PERMANENT_TYPES, Unsupported, all_of, any_of, exact_noun, noun_phrase, number, type_filter,
+from phrases import KIND, N, KW, EVERY_COLOR, count, fail, group, happened, known, total, value
+from words import (COLORS, KEYWORDS, PERMANENT_TYPES, Unsupported, all_of, any_of, counter_kind, exact_noun, noun_phrase, number, type_filter,
                    word_filter)
 
 RULES = []
@@ -404,7 +404,7 @@ def c_attached(m, c):
     return {"matches": ["host", exact_noun(m[1], c=c)]}
 
 
-@rule(THING + r" (?:has|had) (?P<kind>no|an?|" + N + r" or more|fewer than " + N + r") (?:(\S+) )?counters? on (?:it|him|her|~|them)")
+@rule(THING + r" (?:has|had) (?P<kind>no|an?|" + N + r" or more|fewer than " + N + r") (?:" + KIND + r" )?counters? on (?:it|him|her|~|them)")
 def c_counters(m, c):
     s = about(m, c)
     if m[3] is None:
@@ -412,7 +412,7 @@ def c_counters(m, c):
             r = {"matches": [s, "has_counters"]}
             return none(r) if m["kind"] == "no" else r
         fail("condition", m[0])
-    return compare({"counters_on": {"on": s, "kind": m[3]}}, *quantity(m["kind"]))
+    return compare({"counters_on": {"on": s, "kind": counter_kind(m[3], m[0])}}, *quantity(m["kind"]))
 
 
 @rule(THING + r" (?:has|had) counters on it")
@@ -420,11 +420,9 @@ def c_any_counters(m, c):
     return {"matches": [about(m, c), "has_counters"]}
 
 
-@rule(r"there (?:is|are) (an?|no|" + N + r" or more|exactly " + N + r") (\S+) counters? on (~|it)")
+@rule(r"there (?:is|are) (an?|no|" + N + r" or more|exactly " + N + r") " + KIND + r" counters? on (~|it)")
 def c_there_counters(m, c):
-    if m[2] == "or":
-        fail("condition", m[0])
-    return compare({"counters_on": {"on": known(m[3], c), "kind": m[2]}}, *quantity(m[1]))
+    return compare({"counters_on": {"on": known(m[3], c), "kind": counter_kind(m[2], m[0])}}, *quantity(m[1]))
 
 
 @rule(THING + r" (?:has|had) (" + KW + ")")

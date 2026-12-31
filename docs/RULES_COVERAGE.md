@@ -28,6 +28,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Dividing damage among targets (601.2d)
 - Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1)
 - More tokens, counters or life than an effect says (614)
+- Exile or the library instead of the graveyard, for permanents, spells and cards from anywhere (614.6)
+- Permanents that don't untap once or ever, that may stay tapped, or that untap in every untap step (502.3)
 - Commander (903): command zone, extra cost, colour identity, commander damage, going back to the command zone
 - More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
 - Choosing a colour, a type, a name, a player, a number or a word, for a spell or as a permanent enters (607.2d, 608.2d,
@@ -43,7 +45,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Vehicles and mounts: crew and saddle with any number of creatures (702.122, 702.171)
 - Sagas (714), also when several chapters come at once
 - Layers 1, 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
-  abilities that define characteristics in every zone (604.3), keyword counters (122.1b)
+  abilities that define characteristics in every zone (604.3), keyword counters (122.1b),
+  shield, stun and finality counters (122.1c, d, h)
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule
 - Keywords: deathtouch, defender, double strike, equip, first strike, flash, flashback, flying, haste, hexproof,
   indestructible, infect, kicker, lifelink, menace, protection, prowess, reach, shroud, toxic, trample, vigilance, ward,
@@ -63,6 +66,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Several players discarding or sacrificing at once do so one after the other in APNAP order (101.4)
 - Other replacement effects exist only as the ones above, those about how something enters, and exile instead of dying
 - "Choose a card name" offers the names of the cards that this copy of the engine knows
+- A regeneration shield is used before a shield counter; the player is not asked (616.1)
+- When a card could go to exile and to another zone instead of the graveyard, its own ability comes first (616.1)
 - When several sources hit at once, prevention shields stop damage in a fixed order (615.7)
 - Tokens stop existing as they leave the battlefield instead of at the next check (704.5d); triggers still see them
 - An endless loop without any choice is a draw. Loops that contain choices are not detected (733)

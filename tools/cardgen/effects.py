@@ -5,7 +5,7 @@ import re
 import costs
 from becomes import described, still
 from conditions import condition
-from phrases import (KW, MANA, N, PT, RULE_COUNTERS, Ctx, check_mana, count, fail, known, objects, player, recipient, signed,
+from phrases import (KIND, KW, MANA, N, PT, Ctx, check_mana, count, counter_kind, fail, known, objects, player, recipient, signed,
                      target_phrase, times, value)
 from tokens import Tokens, granted, keyword, token
 from words import COLORS, KEYWORDS, SUBTYPES, TYPES, Unsupported, all_of, any_of, exact_noun, noun_phrase, number, type_filter, word_filter
@@ -13,6 +13,10 @@ from words import COLORS, KEYWORDS, SUBTYPES, TYPES, Unsupported, all_of, any_of
 # ---- Sentences ----
 
 RULES = []
+
+
+# More kinds of whole sentences: functions of the text, the context and the effects so far.
+SENTENCES = []
 
 
 def rule(pattern):
@@ -404,32 +408,15 @@ def r_create(m, c, p):
     return [{name: e}]
 
 
-@rule(r"put (" + N + r"|x|that many) ([+-]\d/[+-]\d|[a-z]+) counters? on (.+?)( for each .+)?")
-def r_counters(m, c, p):
-    kind = m[2].lower()
-    if kind in RULE_COUNTERS or kind in ("additional", "of"):
-        fail(kind + " counter", m[0])
-    v = value(m[1], c)
-    if m[4]:
-        v = times(count(m[4][10:], c), v)
-    s = on_battlefield(objects(m[3], c), c, m[0])
-    e = {"on": s, "kind": kind}
-    if v != 1:
-        e["count"] = v
-    return [{"put_counters": e}]
-
-
 @rule(r"put a number of \+1/\+1 counters on (.+?) equal to (.+)")
 def r_counters_equal(m, c, p):
     s = objects(m[1], c)
     return [{"put_counters": {"on": s, "kind": "+1/+1", "count": value(m[2], c)}}]
 
 
-@rule(r"remove (" + N + r") ([+-]\d/[+-]\d|[a-z]+) counters? from (~|it|target .+)")
+@rule(r"remove (" + N + r") " + KIND + r" counters? from (~|it|target .+)")
 def r_uncounter(m, c, p):
-    e = {"from": objects(m[3], c), "kind": m[2].lower()}
-    if m[2].lower() in RULE_COUNTERS:
-        fail(m[2] + " counter", m[0])
+    e = {"from": objects(m[3], c), "kind": counter_kind(m[2], m[0])}
     if number(m[1]) != 1:
         e["count"] = number(m[1])
     return [{"remove_counters": e}]
@@ -472,7 +459,7 @@ def gives(t, c, p):
     if m:
         body = m[1]
         rest = None
-        q = re.search(r"(?:,? and )(can't .+|attacks? .+|gets? .+)$", body, re.I)
+        q = re.search(r"(?:,? and )(can't .+|attacks? .+|gets? .+|doesn't .+|(?:its|their) activated .+)$", body, re.I)
         if q and '"' not in body[q.start():]:
             rest, body = q[1], body[:q.start()]
         kws, abil = granted(body, c, p)
@@ -498,6 +485,7 @@ def restrictions(t, c):
         "doesn't untap during your untap step": ["doesnt_untap"], "attacks this turn if able": ["must_attack"],
         "attacks this combat if able": ["must_attack"], "attack this turn if able": ["must_attack"],
         "don't untap during their controllers' untap steps": ["doesnt_untap"],
+        "don't untap during your untap step": ["doesnt_untap"],
     }
     if t in table:
         return [{"rule": r} for r in table[t]]
@@ -512,6 +500,9 @@ def restrictions(t, c):
         return [{"block_more": number(m[1] or "one")}]
     if t == "can't be countered":
         return [{"rule": "cant_be_countered"}]
+    m = re.fullmatch(r"(?:(.+?),? and )?(?:its|their) activated abilities can't be activated( unless they're mana abilities)?", t)
+    if m:
+        return (restrictions(m[1], c) if m[1] else []) + [{"rule": "cant_activate_but_mana" if m[2] else "cant_activate"}]
     fail("restriction", t)
 
 
@@ -539,7 +530,7 @@ def r_modify(m, c, p):
     return [{"modify": {"what": s, "gives": g}}]
 
 
-@rule(r"(~|it|that \w+|they|those tokens|the tokens?) (gains? [a-z, ]+)")
+@rule(r"(~|it|that \w+|they|those tokens|the tokens?) (gains? (?:[a-z, ]+|(?:[a-z, ]+ and )?\"[^\"]+\"))")
 def r_grant_forever(m, c, p):
     """Without a time it lasts as long as the object: "Create a token. It gains haste." """
     s = on_battlefield(objects(m[1], c), c, m[0])
@@ -782,13 +773,12 @@ def one(t, c, p):
         m = rx.fullmatch(t)
         if not m:
             continue
-        saved = (list(c.targets), c.it, c.they, c.moved, c.last, c.group)
+        saved = c.save()
         try:
             return f(m, c, p)
         except Unsupported as e:
             why = why or e
-            c.targets[:] = saved[0]
-            c.it, c.they, c.moved, c.last, c.group = saved[1:]
+            c.load(saved)
     raise why or Unsupported("effect: " + t)
 
 
@@ -799,7 +789,7 @@ def joined(t, c, p):
     except Unsupported as e:
         first = e
     # Try to split at each joint; both sides have to be understood.
-    saved = (list(c.targets), c.it, c.they, c.moved, c.last, c.group)
+    saved = c.save()
     q = re.fullmatch(r"(.+?)(?:, then|,? and then|, and| and|,) shuffle(?: your library)?", t, re.I)
     if q and "search" in q[1].lower():
         try:
@@ -807,8 +797,7 @@ def joined(t, c, p):
             c.shuffles = False
             return out
         except Unsupported:
-            c.targets[:] = saved[0]
-            c.it, c.they, c.moved, c.last, c.group = saved[1:]
+            c.load(saved)
     for m in re.finditer(r", then |,? and then |, and |, | and ", t):
         if t[:m.start()].count('"') % 2:
             continue
@@ -840,8 +829,7 @@ def joined(t, c, p):
                 return left + joined(low + " " + b, c, p)
             return left + joined(b, c, p)
         except Unsupported:
-            c.targets[:] = saved[0]
-            c.it, c.they, c.moved, c.last, c.group = saved[1:]
+            c.load(saved)
     raise first
 
 
@@ -875,7 +863,7 @@ def filled(x, v):
 def where(text, meaning, c, p, before):
     """ "..., where X is ..." """
     old = c.x
-    saved = (list(c.targets), c.it, c.they, c.moved, c.last, c.group)
+    saved = c.save()
     try:
         try:
             c.x = value(meaning, c)
@@ -884,8 +872,7 @@ def where(text, meaning, c, p, before):
             # It may be about a target of this very sentence.
             if not re.search(r"\b(its|that (?:creature|permanent|spell|card|player|artifact|land)'?s?|the damaged)\b", meaning) or before:
                 raise
-            c.targets[:] = saved[0]
-            c.it, c.they, c.moved, c.last, c.group = saved[1:]
+            c.load(saved)
             c.x = "@x"
             out = sentence(text, c, p, before)
             v = value(meaning, c)
@@ -1100,6 +1087,10 @@ def sentence(t, c, p, before):
     out = after_choice(t, c, p, before)
     if out is not None:
         return out
+    for f in SENTENCES:
+        out = f(t, c, before)
+        if out is not None:
+            return out
     m = re.fullmatch(r"if (.+?), (.+?) instead", t, re.I) or None
     if m and before:
         cond = condition(m[1], c)

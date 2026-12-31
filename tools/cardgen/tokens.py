@@ -2,7 +2,7 @@
 import re
 
 from phrases import MANA, check_mana, fail
-from words import COLORS, KEYWORDS, SUBTYPES, type_filter, word_filter
+from words import COLORS, KEYWORDS, SUBTYPES, Unsupported, type_filter, word_filter
 
 ORDINARY_TOKENS = {
     "treasure": {"name": "Treasure", "types": ["artifact"], "subtypes": ["Treasure"], "colors": [], "abilities": [
@@ -122,8 +122,27 @@ def granted(t, c, parse_ability):
     for k in split_list(t.lower()):
         if k == "@":
             continue
-        kws.append(keyword(k))
+        try:
+            kws.append(keyword(k))
+        except Unsupported:
+            # "Persist" stands for an ability.
+            if not short_for_abilities(k):
+                raise
+            more, abil, extra = parse_ability(k)
+            if extra:
+                raise
+            kws += more
+            abilities += abil
     return kws + kwq, abilities
+
+
+# They change the rest of a card, which something that is given an ability does not have.
+WHOLE_CARD = re.compile(r"exploit|backup|rebound|awaken|overload|cleave|casualty|conspire|replicate|modular|sunburst")
+
+
+def short_for_abilities(k):
+    from keywords import EXPANDED
+    return not WHOLE_CARD.match(k) and any(rx.fullmatch(k) for rx, _ in EXPANDED)
 
 
 def keyword(k):

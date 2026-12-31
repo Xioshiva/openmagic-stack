@@ -188,9 +188,11 @@
 {"id":"Human Cleric 1/1 WB","name":"Human Cleric","types":["creature"],"subtypes":["Human","Cleric"],"colors":["W","B"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Human Knight 2/2 R trample haste","name":"Human Knight","types":["creature"],"subtypes":["Human","Knight"],"colors":["R"],"power":2,"toughness":2,"keywords":["trample","haste"],"token":true,"text":"Trample, haste."}
 {"id":"Human Monk 1/1 G #1","name":"Human Monk","types":["creature"],"subtypes":["Human","Monk"],"colors":["G"],"power":1,"toughness":1,"abilities":[{"activated":{"cost":["tap"],"do":{"effects":[{"add_mana":{"mana":["{G}"]}}]}}}],"token":true,"text":"Tap: add {G}."}
+{"id":"Human Soldier 1/1 GW #1","name":"Human Soldier","types":["creature"],"subtypes":["Human","Soldier"],"colors":["G","W"],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"attack_with":{"what":{"all":[{"type":"creature"},"other",{"power_at_least":{"plus":[{"power_of":"this"},1]}}]},"this":true}},"do":{"effects":[{"put_counters":{"on":"this","kind":"+1/+1"}}]}}}],"token":true,"text":"When you attack with 1 or more other creature with power the power of this plus 1 or more, this among them: put 1 +1/+1 counters on this."}
 {"id":"Human Soldier 1/1 W","name":"Human Soldier","types":["creature"],"subtypes":["Human","Soldier"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Human Warrior 1/1 W","name":"Human Warrior","types":["creature"],"subtypes":["Human","Warrior"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Human Wizard 1/1 U","name":"Human Wizard","types":["creature"],"subtypes":["Human","Wizard"],"colors":["U"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Illusion 0/2 U #1","name":"Illusion","types":["creature"],"subtypes":["Illusion"],"colors":["U"],"power":0,"toughness":2,"abilities":[{"triggered":{"when":{"blocks_one":{"who":"this","what":{"type":"creature"}}},"do":{"effects":[{"stays_tapped":"that"}]}}}],"token":true,"text":"When this blocks creature: that permanent doesn't untap in its next untap step."}
 {"id":"Illusion 1/1 U flying","name":"Illusion","types":["creature"],"subtypes":["Illusion"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Illusion 2/2 U","name":"Illusion","types":["creature"],"subtypes":["Illusion"],"colors":["U"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Illusion 3/3 C artifact creature","name":"Illusion","types":["artifact","creature"],"subtypes":["Illusion"],"colors":[],"power":3,"toughness":3,"token":true,"text":"No abilities."}
@@ -226,6 +228,7 @@
 {"id":"Kor Ally 1/1 W","name":"Kor Ally","types":["creature"],"subtypes":["Kor","Ally"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Kor Soldier 1/1 W","name":"Kor Soldier","types":["creature"],"subtypes":["Kor","Soldier"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Kraken 8/8 U","name":"Kraken","types":["creature"],"subtypes":["Kraken"],"colors":["U"],"power":8,"toughness":8,"token":true,"text":"No abilities."}
+{"id":"Kraken 8/8 U hexproof","name":"Kraken","types":["creature"],"subtypes":["Kraken"],"colors":["U"],"power":8,"toughness":8,"keywords":["hexproof"],"token":true,"text":"Hexproof."}
 {"id":"Kraken 9/9 U","name":"Kraken","types":["creature"],"subtypes":["Kraken"],"colors":["U"],"power":9,"toughness":9,"token":true,"text":"No abilities."}
 {"id":"Lander","name":"Lander","types":["artifact"],"subtypes":["Lander"],"colors":[],"abilities":[{"activated":{"cost":[{"mana":"{2}"},"tap","sacrifice_this"],"do":{"effects":[{"search":{"what":{"all":[{"type":"land"},{"supertype":"basic"}]},"to":"battlefield","tapped":true}}]}}}],"token":true,"text":"{2}, tap, sacrifice this: search your library for 1 basic land card, put it onto the battlefield tapped, shuffle."}
 {"id":"Lizard 8/8 R","name":"Lizard","types":["creature"],"subtypes":["Lizard"],"colors":["R"],"power":8,"toughness":8,"token":true,"text":"No abilities."}
@@ -288,6 +291,7 @@
 {"id":"Rat Rogue 1/1 B","name":"Rat Rogue","types":["creature"],"subtypes":["Rat","Rogue"],"colors":["B"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Rebel 2/2 R","name":"Rebel","types":["creature"],"subtypes":["Rebel"],"colors":["R"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Reflection 2/2 W","name":"Reflection","types":["creature"],"subtypes":["Reflection"],"colors":["W"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
+{"id":"Reflection 3/2 U","name":"Reflection","types":["creature"],"subtypes":["Reflection"],"colors":["U"],"power":3,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Rhino Warrior 4/4 G","name":"Rhino Warrior","types":["creature"],"subtypes":["Rhino","Warrior"],"colors":["G"],"power":4,"toughness":4,"token":true,"text":"No abilities."}
 {"id":"Robot 1/1 C artifact creature","name":"Robot","types":["artifact","creature"],"subtypes":["Robot"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Robot 1/1 C artifact creature flying","name":"Robot","types":["artifact","creature"],"subtypes":["Robot"],"colors":[],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
@@ -307,6 +311,9 @@
 {"id":"Scorpion Dragon 4/4 R flying haste","name":"Scorpion Dragon","types":["creature"],"subtypes":["Scorpion","Dragon"],"colors":["R"],"power":4,"toughness":4,"keywords":["flying","haste"],"token":true,"text":"Flying, haste."}
 {"id":"Serf 0/1 B","name":"Serf","types":["creature"],"subtypes":["Serf"],"colors":["B"],"power":0,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Servo 1/1 C artifact creature","name":"Servo","types":["artifact","creature"],"subtypes":["Servo"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Shapeshifter 1/1 C #1","name":"Shapeshifter","types":["creature"],"subtypes":["Shapeshifter"],"colors":[],"power":1,"toughness":1,"abilities":[{"static":{"affects":"this","gives":["every_creature_type"]}}],"token":true,"text":"This is every creature type."}
+{"id":"Shapeshifter 2/2 C #1","name":"Shapeshifter","types":["creature"],"subtypes":["Shapeshifter"],"colors":[],"power":2,"toughness":2,"abilities":[{"static":{"affects":"this","gives":["every_creature_type"]}}],"token":true,"text":"This is every creature type."}
+{"id":"Shapeshifter 3/2 C #1","name":"Shapeshifter","types":["creature"],"subtypes":["Shapeshifter"],"colors":[],"power":3,"toughness":2,"abilities":[{"static":{"affects":"this","gives":["every_creature_type"]}}],"token":true,"text":"This is every creature type."}
 {"id":"Sheep 0/1 G","name":"Sheep","types":["creature"],"subtypes":["Sheep"],"colors":["G"],"power":0,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Shrine 1/1 C enchantment creature","name":"Shrine","types":["enchantment","creature"],"subtypes":["Shrine"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Skeleton 1/1 B","name":"Skeleton","types":["creature"],"subtypes":["Skeleton"],"colors":["B"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
@@ -319,6 +326,7 @@
 {"id":"Snake 1/1 C artifact creature","name":"Snake","types":["artifact","creature"],"subtypes":["Snake"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Snake 1/1 C artifact creature #1","name":"Snake","types":["artifact","creature"],"subtypes":["Snake"],"colors":[],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"deals_damage":{"source":"this","to":"player"}},"do":{"effects":[{"poison":{"who":"that_player","count":1}}]}}}],"token":true,"text":"When this deals damage to a player: that player has to get 1 poison counters."}
 {"id":"Snake 1/1 G","name":"Snake","types":["creature"],"subtypes":["Snake"],"colors":["G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Snake 5/4 G","name":"Snake","types":["creature"],"subtypes":["Snake"],"colors":["G"],"power":5,"toughness":4,"token":true,"text":"No abilities."}
 {"id":"Soldier 1/1 C artifact creature","name":"Soldier","types":["artifact","creature"],"subtypes":["Soldier"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Soldier 1/1 R haste","name":"Soldier","types":["creature"],"subtypes":["Soldier"],"colors":["R"],"power":1,"toughness":1,"keywords":["haste"],"token":true,"text":"Haste."}
 {"id":"Soldier 1/1 RW haste","name":"Soldier","types":["creature"],"subtypes":["Soldier"],"colors":["R","W"],"power":1,"toughness":1,"keywords":["haste"],"token":true,"text":"Haste."}
@@ -346,6 +354,7 @@
 {"id":"Spirit 2/2 W flying","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["W"],"power":2,"toughness":2,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Spirit 3/2 RW","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["R","W"],"power":3,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Spirit 3/3 W flying","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["W"],"power":3,"toughness":3,"keywords":["flying"],"token":true,"text":"Flying."}
+{"id":"Spirit 4/4 W flying","name":"Spirit","types":["creature"],"subtypes":["Spirit"],"colors":["W"],"power":4,"toughness":4,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Squirrel 1/1 G","name":"Squirrel","types":["creature"],"subtypes":["Squirrel"],"colors":["G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Tentacle 1/1 U","name":"Tentacle","types":["creature"],"subtypes":["Tentacle"],"colors":["U"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Thopter 1/1 C artifact creature flying","name":"Thopter","types":["artifact","creature"],"subtypes":["Thopter"],"colors":[],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
@@ -367,6 +376,7 @@
 {"id":"Vampire Rogue 1/1 B lifelink","name":"Vampire Rogue","types":["creature"],"subtypes":["Vampire","Rogue"],"colors":["B"],"power":1,"toughness":1,"keywords":["lifelink"],"token":true,"text":"Lifelink."}
 {"id":"Varmint 2/1 G","name":"Varmint","types":["creature"],"subtypes":["Varmint"],"colors":["G"],"power":2,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Villain 2/1 B menace","name":"Villain","types":["creature"],"subtypes":["Villain"],"colors":["B"],"power":2,"toughness":1,"keywords":["menace"],"token":true,"text":"Menace."}
+{"id":"Wall 0/3 W defender","name":"Wall","types":["creature"],"subtypes":["Wall"],"colors":["W"],"power":0,"toughness":3,"keywords":["defender"],"token":true,"text":"Defender."}
 {"id":"Wall 0/4 C artifact creature defender","name":"Wall","types":["artifact","creature"],"subtypes":["Wall"],"colors":[],"power":0,"toughness":4,"keywords":["defender"],"token":true,"text":"Defender."}
 {"id":"Wall 0/4 C defender","name":"Wall","types":["creature"],"subtypes":["Wall"],"colors":[],"power":0,"toughness":4,"keywords":["defender"],"token":true,"text":"Defender."}
 {"id":"Wall 1/3 W defender","name":"Wall","types":["creature"],"subtypes":["Wall"],"colors":["W"],"power":1,"toughness":3,"keywords":["defender"],"token":true,"text":"Defender."}
@@ -386,6 +396,7 @@
 {"id":"Wurm 6/6 B trample","name":"Wurm","types":["creature"],"subtypes":["Wurm"],"colors":["B"],"power":6,"toughness":6,"keywords":["trample"],"token":true,"text":"Trample."}
 {"id":"Wurm 6/6 G","name":"Wurm","types":["creature"],"subtypes":["Wurm"],"colors":["G"],"power":6,"toughness":6,"token":true,"text":"No abilities."}
 {"id":"Zombie 2/2 B","name":"Zombie","types":["creature"],"subtypes":["Zombie"],"colors":["B"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
+{"id":"Zombie 2/2 B #1","name":"Zombie","types":["creature"],"subtypes":["Zombie"],"colors":["B"],"power":2,"toughness":2,"abilities":[{"static":{"affects":"this","gives":[{"rule":"cant_block"}]}},{"triggered":{"when":{"attacks":"this"},"do":{"effects":[{"later":{"when":{"step_begins":{"step":"end_combat","whose":"any"}},"do":[{"sacrifice_objects":"this"}]}}]}}}],"token":true,"text":"This can't block. When this attacks: at the next end combat, sacrifice this."}
 {"id":"Zombie 3/3 C artifact creature","name":"Zombie","types":["artifact","creature"],"subtypes":["Zombie"],"colors":[],"power":3,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Zombie Berserker 2/2 B","name":"Zombie Berserker","types":["creature"],"subtypes":["Zombie","Berserker"],"colors":["B"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Zombie Druid 2/2 B","name":"Zombie Druid","types":["creature"],"subtypes":["Zombie","Druid"],"colors":["B"],"power":2,"toughness":2,"token":true,"text":"No abilities."}

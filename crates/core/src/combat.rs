@@ -57,10 +57,14 @@ struct Split {
 impl Game {
     pub(crate) fn remove_from_combat(&mut self, id: ObjectId) {
         if let Some(c) = &mut self.combat {
+            let fighters = |c: &Combat| c.attackers.iter().map(|a| 1 + a.blockers.len()).sum::<usize>();
+            let before = fighters(c);
             c.attackers.retain(|a| a.id != id);
             for a in &mut c.attackers {
                 a.blockers.retain(|b| *b != id);
             }
+            // Some things are only true of attacking or blocking creatures.
+            self.dirty |= fighters(c) != before;
         }
     }
 
@@ -123,6 +127,7 @@ impl Game {
         if let (Some(Choice::Attack { attacker, defender }), Some(defending), Some(c)) =
             (&answer, defending, &mut self.combat)
         {
+            self.dirty = true;
             c.attackers.push(Attacker {
                 id: *attacker,
                 defender: *defender,
@@ -245,6 +250,7 @@ impl Game {
         };
         if let Some(c) = &mut self.combat {
             c.attacked = true;
+            self.dirty = true;
             c.attackers.push(Attacker {
                 id,
                 defender,
@@ -282,6 +288,7 @@ impl Game {
         if let (Some(Choice::Block { blocker, attacker }), Some(c)) = (&answer, &mut self.combat) {
             if let Some(a) = c.attackers.iter_mut().find(|a| a.id == *attacker) {
                 a.blockers.push(*blocker);
+                self.dirty = true;
             }
         }
         if answer == Some(Choice::Done) {
@@ -339,6 +346,7 @@ impl Game {
                     continue;
                 }
                 a.blocked = true;
+                self.dirty = true;
                 events.extend(a.blockers.iter().map(|b| Event::Blocked {
                     blocker: *b,
                     attacker: a.id,
