@@ -54,7 +54,8 @@ jobs:
           mkdir godot && cd godot
           curl -sSfLO "$GODOT_FILES/${{ matrix.archive }}"
           echo "${{ matrix.godot_sha512 }}  ${{ matrix.archive }}" | sha512sum --check
-          unzip -q "${{ matrix.archive }}"
+          7z e -y -bd "${{ matrix.archive }}" > /dev/null  # Windows has no unzip here
+          chmod +x "${{ matrix.godot }}"
           curl -sSfLO "$GODOT_FILES/Godot_v4.8-stable_export_templates.tpz"
           echo "$TEMPLATES_SHA512  Godot_v4.8-stable_export_templates.tpz" | sha512sum --check
           case "$RUNNER_OS" in
@@ -62,9 +63,9 @@ jobs:
             *) folder="$HOME/.local/share/godot/export_templates/4.8.stable" ;;
           esac
           mkdir -p "$folder"
-          unzip -q -j Godot_v4.8-stable_export_templates.tpz "templates/version.txt" "templates/${{ matrix.templates }}" -d "$folder"
+          7z e -y -bd Godot_v4.8-stable_export_templates.tpz "templates/version.txt" "templates/${{ matrix.templates }}" "-o$folder" > /dev/null
           rm Godot_v4.8-stable_export_templates.tpz
-          ls "$folder"
+          ls -l "$folder"
       - name: Make the program
         run: |
           godot="$PWD/godot/${{ matrix.godot }}"
