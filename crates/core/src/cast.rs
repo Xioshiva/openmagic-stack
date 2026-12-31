@@ -230,6 +230,7 @@ impl Game {
             source: c.ctx.source,
             name: self.name(c.ctx.source),
             card: self.objects.get(&c.ctx.source).filter(|_| spell).map(|o| o.face()),
+            text: self.text(c.ctx.source),
             triggered: c.kind == CastKind::Trigger,
             body: c.body.clone(),
             modes: c.modes.clone(),

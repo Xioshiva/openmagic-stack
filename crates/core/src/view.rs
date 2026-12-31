@@ -53,6 +53,8 @@ pub struct StackView {
     pub source: ObjectId,
     /// The card, for spells.
     pub card: Option<CardId>,
+    /// What the card says that it is or comes from.
+    pub text: String,
     pub targets: Vec<Target>,
     pub x: u32,
     /// How it was cast: which way, optional costs and so on.
@@ -70,6 +72,8 @@ pub struct Announcement {
     pub name: String,
     /// The card, for spells.
     pub card: Option<CardId>,
+    /// What the card says that it is or comes from.
+    pub text: String,
     pub triggered: bool,
     /// All targets, modes and effects as printed.
     pub body: Body,
@@ -282,6 +286,7 @@ impl Game {
                     controller: i.controller,
                     source: i.source,
                     card: self.objects.get(&i.id).filter(|_| i.is_spell()).map(|o| o.face()),
+                    text: self.text(i.source),
                     targets: i.targets().collect(),
                     x: i.ctx.x,
                     cast: i.ctx.cast.clone(),
@@ -326,6 +331,12 @@ impl Game {
             Some(i) => format!("ability of {}", self.name(i.source)),
             None => "something".into(),
         }
+    }
+
+    /// What the card says, also shortly after it is gone.
+    pub(crate) fn text(&self, id: ObjectId) -> String {
+        let object = self.look().object(id);
+        object.map_or(String::new(), |o| self.db.card(o.face()).text.clone())
     }
 
     fn target_name(&self, t: Target) -> String {
