@@ -79,6 +79,9 @@ pub struct CardDef {
     /// For Auras: what they can enchant.
     pub enchant: Option<Filter>,
     pub abilities: Vec<Arc<Ability>>,
+    /// For dungeons (rule 309). The first one is at the top.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rooms: Vec<Room>,
     /// How the card and its other `faces` belong together.
     pub layout: Layout,
     /// The back of a double-faced card, both halves of a split card, the
@@ -117,6 +120,21 @@ pub enum Layout {
     Flip,
     /// The face has the other cost, colour, power and toughness (rule 718).
     Prototype,
+}
+
+/// A room of a dungeon. What it does triggers when the player gets there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Room {
+    pub name: String,
+    /// The rooms that it leads to, by position. None means that this is the end.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub next: Vec<usize>,
+    #[serde(rename = "do")]
+    pub body: Body,
+    /// What it does, in the author's own words.
+    #[serde(default)]
+    pub text: String,
 }
 
 /// A cost with any number of parts. A plain mana cost can be written as text.
@@ -369,6 +387,37 @@ pub enum Keyword {
     Improvise,
     /// Cards that are exiled from your graveyard help to cast it (rule 702.66).
     Delve,
+    /// It turns over as night falls and enters turned over at night (rule 702.145).
+    Daybound,
+    /// The same for the other side.
+    Nightbound,
+    /// With ten permanents you get the city's blessing (rule 702.131).
+    Ascend,
+    /// Your speed is at least 1 (rule 702.179).
+    StartYourEngines,
+}
+
+/// Something that a player is or has (rules 702.131, 724, 725).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Title {
+    /// Only one player is the monarch.
+    Monarch,
+    /// Only one player has the initiative.
+    Initiative,
+    CitysBlessing,
+}
+
+/// What the rules count for each player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tally {
+    /// From 0 to 4 (rule 702.179).
+    Speed,
+    /// How often the Ring tempted them.
+    RingTemptations,
+    /// Dungeons that they completed.
+    Dungeons,
 }
 
 impl Who {
@@ -430,6 +479,8 @@ pub enum Filter {
     ControlledByPlayer(PlayerId),
     /// Exiled by an effect or a cost of the source (rule 607.2a).
     ExiledWithThis,
+    /// The Ring-bearer of whoever controls it (rule 701.54e).
+    RingBearer,
     /// What `that` is in an event of this turn, such as a creature that was
     /// dealt damage by the source.
     ThisTurn(Box<Trigger>),
@@ -526,6 +577,11 @@ pub enum Sel {
     OwnerOf(Box<Sel>),
     /// Chosen with [`Effect::Choose`].
     ChosenPlayer,
+    /// Those of these objects that match: "each creature card milled this way".
+    Among {
+        those: Box<Sel>,
+        what: Filter,
+    },
 }
 
 /// A number. Plain JSON numbers work, as do the computed forms.
@@ -577,6 +633,12 @@ pub enum Value {
     Rolled,
     HighestRoll,
     LowestRoll,
+    /// Speed and so on. The sum if there are several players.
+    Tally {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        of: Tally,
+    },
     /// Energy, experience, poison... of players.
     PlayerCounters {
         #[serde(default = "sel_you")]
@@ -633,6 +695,16 @@ pub enum Condition {
     AnyPlayer(Sel, Box<Condition>),
     /// This word was chosen.
     Chose(String),
+    /// One of these players has the title: "if you're the monarch".
+    HasTitle {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        title: Title,
+    },
+    /// It is day, or it is night.
+    Time(DayTime),
+    /// You completed the dungeon with this name.
+    CompletedDungeon(String),
     Not(Box<Condition>),
     All(Vec<Condition>),
     AnyOf(Vec<Condition>),
@@ -1215,6 +1287,21 @@ pub enum Trigger {
         kind: Option<String>,
     },
     Proliferates(Who),
+    /// Becomes the monarch, or takes the initiative, also when they had it.
+    GainsTitle {
+        #[serde(default = "yes_you")]
+        who: Who,
+        title: Title,
+    },
+    /// Ventures into a dungeon.
+    Ventures(Who),
+    CompletesDungeon(Who),
+    /// The Ring tempts this player. `that` is the Ring-bearer.
+    RingTempts(Who),
+    /// Day becomes night or night becomes day.
+    TimeChanges,
+    /// Written by `rooms`: the marker moves into this room of the dungeon.
+    EntersRoom(usize),
     FlipsCoin {
         #[serde(default = "yes_you")]
         who: Who,
@@ -1850,6 +1937,8 @@ pub enum Effect {
         count: Value,
     },
     SacrificeObjects(Sel),
+    /// "Its controller sacrifices it", whoever that is.
+    ControllerSacrifices(Sel),
     /// Search your library, then shuffle.
     Search {
         what: Filter,
@@ -1935,6 +2024,27 @@ pub enum Effect {
     },
     /// Two players exchange their life totals.
     ExchangeLife(Sel, Sel),
+    /// The monarch, the initiative or the city's blessing.
+    GainTitle {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        title: Title,
+    },
+    /// Goes on in a dungeon or begins one (rule 701.49).
+    Venture {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        /// Begins this one, as with "venture into Undercity". It is a subtype
+        /// of the dungeon, which cannot be entered in another way.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        into: Option<String>,
+    },
+    /// The Ring tempts these players (rule 701.54). `last` is the Ring-bearer.
+    TheRingTempts(Sel),
+    /// Their speed increases by 1 (rule 702.179).
+    SpeedUp(Sel),
+    /// It becomes day or night (rule 731).
+    SetTime(DayTime),
     /// An emblem with these abilities, which work from the command zone (rule 114).
     Emblem {
         #[serde(default = "sel_you", skip_serializing_if = "is_you")]
@@ -1957,7 +2067,8 @@ impl CardDef {
         self.types.contains(&t)
     }
     pub fn is_permanent(&self) -> bool {
-        !self.is(CardType::Instant) && !self.is(CardType::Sorcery)
+        let never = [CardType::Instant, CardType::Sorcery, CardType::Dungeon];
+        !never.iter().any(|t| self.is(*t))
     }
 
     /// Checks mistakes that the JSON shape alone does not catch.
@@ -2013,13 +2124,28 @@ impl CardDef {
         if self.is_permanent() && self.spell.is_some() {
             return bad("is a permanent, so it cannot have a `spell` part".into());
         }
-        if !self.is_permanent() && self.spell.is_none() {
+        let dungeon = self.is(CardType::Dungeon);
+        if dungeon == self.rooms.is_empty() {
+            return bad("`rooms` and the dungeon type must be used together".into());
+        }
+        for (i, r) in self.rooms.iter().enumerate() {
+            if r.next.iter().any(|n| *n <= i || *n >= self.rooms.len()) {
+                return bad(format!("{} leads to a room that is not below it", r.name));
+            }
+            if self.rooms[..i].iter().any(|o| o.name == r.name)
+                || i > 0 && self.rooms.iter().all(|o| !o.next.contains(&i))
+            {
+                return bad(format!("{} is there twice, or nothing leads to it", r.name));
+            }
+            r.body.validate().or_else(bad)?;
+        }
+        if !dungeon && !self.is_permanent() && self.spell.is_none() {
             return bad("is an instant or sorcery without a `spell` part".into());
         }
         if self.subtypes.iter().any(|s| s == "Aura") != self.enchant.is_some() {
             return bad("`enchant` and the Aura subtype must be used together".into());
         }
-        if self.cost.is_none() && self.colors.is_none() && !self.token && !self.is(CardType::Land) {
+        if self.cost.is_none() && self.colors.is_none() && !self.token && !self.is(CardType::Land) && !dungeon {
             return bad("has no mana cost; if that is right, write down its `colors`".into());
         }
         for w in &self.ways {

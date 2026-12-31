@@ -27,6 +27,7 @@ use crate::payment::{Purpose, Reserved};
 use crate::players::Ruled;
 use crate::random::{Proliferating, Rolled};
 use crate::rng::Rng;
+use crate::titles::{is_ordinary, Status, Venturing};
 use crate::triggers::Waiting;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -98,6 +99,9 @@ pub struct Player {
     pub(crate) skips: Vec<Step>,
     #[serde(default)]
     pub(crate) skip_turns: u32,
+    /// The monarch, dungeons, the Ring and so on.
+    #[serde(default, skip_serializing_if = "is_ordinary")]
+    pub status: Status,
 }
 
 /// A card or token in some zone. Printed values are in the card database and
@@ -259,6 +263,7 @@ pub(crate) enum Task {
     Choosing(Choosing),
     Rolled(Rolled),
     Proliferate(Proliferating),
+    Venture(Venturing),
     /// Permanents that enter once everything about them is known.
     Enter(Entering),
     Shuffle(PlayerId),
@@ -365,6 +370,12 @@ pub struct Game {
     pub(crate) extra_turns: Vec<PlayerId>,
     pub(crate) turn: u32,
     pub(crate) step: Step,
+    /// Empty until a card cares about it.
+    #[serde(default)]
+    pub(crate) time: Option<DayTime>,
+    /// Spells that the active player cast in the turn before this one.
+    #[serde(default)]
+    pub(crate) cast_last_turn: usize,
     /// Extra phases, by their first step. The last one comes next.
     #[serde(default)]
     pub(crate) extra_phases: Vec<Step>,
@@ -542,6 +553,8 @@ impl Game {
             extra_turns: vec![],
             turn: 0,
             step: Step::Untap,
+            time: None,
+            cast_last_turn: 0,
             extra_phases: vec![],
             resume: None,
             priority: PlayerId(0),
@@ -569,8 +582,8 @@ impl Game {
             let mut library = vec![];
             for (name, count) in deck {
                 let card = g.db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?;
-                if g.db.card(card).token {
-                    return Err(format!("{name} is a token and cannot be in a deck"));
+                if g.db.card(card).token || g.db.card(card).is(CardType::Dungeon) {
+                    return Err(format!("{name} is a token or a dungeon and cannot be in a deck"));
                 }
                 for _ in 0..*count {
                     library.push(g.new_object(card, id, Zone::Library));
@@ -592,6 +605,7 @@ impl Game {
                 drew_from_empty: false,
                 skips: vec![],
                 skip_turns: 0,
+                status: Status::default(),
             });
             for name in commanders.get(i).into_iter().flatten() {
                 g.add_commander(id, name, decks.len())?;
@@ -863,6 +877,10 @@ impl Game {
     pub fn step(&self) -> Step {
         self.step
     }
+    /// Day or night. Empty until a card cares about it.
+    pub fn time(&self) -> Option<DayTime> {
+        self.time
+    }
     pub fn commanders(&self) -> &[Commander] {
         &self.commanders
     }
@@ -951,6 +969,7 @@ impl Game {
             Task::Choosing(c) => self.go_on_choosing(c, answer),
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Proliferate(p) => self.proliferate(p, answer),
+            Task::Venture(v) => self.venture(v, answer),
             Task::Enter(e) => self.enter(e),
             Task::Shuffle(p) => self.shuffle(p),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
@@ -1068,6 +1087,8 @@ impl Game {
             self.agenda.push(Task::BeginTurn(next));
             return;
         }
+        let any = Pov::new(self.active, ObjectId(0));
+        self.cast_last_turn = self.spells_cast(self.active, &Filter::Any, any);
         let delayed = std::mem::take(&mut self.delayed);
         self.lki.retain(|id, _| {
             delayed
@@ -1128,6 +1149,7 @@ impl Game {
         self.emit(Event::StepBegan { step: s });
         match s {
             Step::Untap => {
+                self.time_goes_by(); // Rule 502.2.
                 self.agenda.push(Task::EndStep);
                 let ids = self.permanents_to_untap(p);
                 let may_stay = |id: &ObjectId| self.cache[id].restricted(Restriction::MayStayTapped);
@@ -1760,6 +1782,11 @@ impl Game {
     }
 
     fn enters_alone_with(&mut self, id: ObjectId, more: &[(String, u32)]) {
+        let o = &self.objects[&id];
+        let bound = self.db.base_of(o).has(&Keyword::Daybound);
+        if bound && self.time == Some(DayTime::Night) && o.zone == Zone::Battlefield {
+            self.turn_over(id); // Rule 702.145b.
+        }
         let o = &self.objects[&id];
         let loyalty = self.db.card(o.face()).loyalty;
         let ctx = EffectCtx {

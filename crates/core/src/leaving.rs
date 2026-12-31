@@ -108,6 +108,7 @@ impl Game {
         self.dirty = true;
         self.refresh();
         self.move_objects(stray.into_iter().map(|id| Move::new(id, Zone::Exile)).collect());
+        self.pass_titles_on(p);
         self.dirty = true;
         self.refresh();
     }
@@ -125,6 +126,7 @@ impl Game {
             Task::Choosing(c) => c.player != p,
             Task::Rolled(r) => r.player != p,
             Task::Proliferate(x) => x.player != p,
+            Task::Venture(v) => v.player != p,
             Task::Enter(e) => {
                 e.all.retain(|a| a.controller != p);
                 true

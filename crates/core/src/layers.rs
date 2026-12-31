@@ -118,6 +118,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::FaceDown
         | Filter::ExiledWithThis
         | Filter::Marked(_) => 0,
+        Filter::RingBearer => about::CONTROL,
     }
 }
 
@@ -126,6 +127,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::Each(f) => filter_reads(f),
         Sel::CardsIn { who, filter, .. } => sel_reads(who) | filter_reads(filter),
         Sel::TopCards { who, count } => sel_reads(who) | value_reads(count),
+        Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
         Sel::OwnerOf(s) => sel_reads(s),
         // They all look at who controls the source.
@@ -161,6 +163,7 @@ fn value_reads(v: &Value) -> u8 {
         }
         Value::PowerOf(s) | Value::ToughnessOf(s) => about::POWER | sel_reads(s),
         Value::CountersOn { on, .. } => sel_reads(on),
+        Value::Tally { who, .. } => sel_reads(who),
         Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),
         Value::If {
             condition,
@@ -188,10 +191,13 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::YourTurn => about::CONTROL,
         Condition::TurnOf(s) => sel_reads(s),
+        Condition::HasTitle { who, .. } => sel_reads(who),
+        Condition::CompletedDungeon(_) => about::CONTROL,
         Condition::AnyPlayer(s, c) => sel_reads(s) | condition_reads(c),
         Condition::Not(c) => condition_reads(c),
         Condition::All(v) | Condition::AnyOf(v) => v.iter().fold(0, |r, c| r | condition_reads(c)),
         Condition::During(_)
+        | Condition::Time(_)
         | Condition::Kicked
         | Condition::Paid(_)
         | Condition::CastAs(_)

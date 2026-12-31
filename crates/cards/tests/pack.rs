@@ -84,3 +84,25 @@ fn thirty_five_thousand_cards_load_quickly() {
     );
     assert!(ready.as_secs() < 5);
 }
+
+/// Dungeons are found although no card names them.
+#[test]
+fn dungeons_in_a_pack() {
+    let text = r#"
+{"name": "Old Cellar", "types": ["dungeon"], "rooms": [{"name": "Door", "do": {"effects": [{"draw": {}}]}}]}
+{"name": "Explorer", "cost": "{0}", "types": ["sorcery"], "spell": {"effects": [{"venture": {}}]}}
+"#;
+    let db = Arc::new(build_db(&[&CardPack::new(text)]).unwrap());
+    let seat = SeatSetup {
+        hand: vec!["Explorer".into()],
+        library: vec!["Explorer".into(); 2],
+        ..Default::default()
+    };
+    let mut g = Game::from_position(db, GameConfig::default(), &[seat.clone(), seat], 1).unwrap();
+    let explorer = g.player(PlayerId(0)).hand[0];
+    g.submit(&Choice::Cast(explorer)).unwrap();
+    while g.player(PlayerId(0)).status.completed.is_empty() {
+        g.submit(&Choice::Pass).unwrap();
+    }
+    assert_eq!(g.player(PlayerId(0)).hand.len(), 1);
+}

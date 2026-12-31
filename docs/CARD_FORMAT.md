@@ -291,6 +291,40 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 - `{"in": {"zone": "graveyard", "ability": ABILITY}}`: the ability works while the card is there, and only there. Triggers
   and activated abilities have a field `from` instead
 
+## The monarch, dungeons, the Ring and other things that rules keep track of
+
+The abilities that come with these are part of the engine, which shows them in the command zone.
+
+| Effect | Trigger | Condition or value |
+|---|---|---|
+| `{"gain_title": {"who": "you", "title": "monarch"}}`, also `"initiative"` and `"citys_blessing"` | `{"gains_title": {"who": "you", "title": "monarch"}}` | `{"has_title": {"who": "you", "title": "monarch"}}` |
+| `{"venture": {}}`, or `{"venture": {"into": "Undercity"}}` | `{"ventures": "you"}`, `{"completes_dungeon": "you"}` | `{"completed_dungeon": "NAME"}`, `{"tally": {"of": "dungeons"}}` (how many were completed) |
+| `{"the_ring_tempts": "you"}` | `{"ring_tempts": "you"}`; `"that"` is the Ring-bearer | the filter `"ring_bearer"`, `{"tally": {"of": "ring_temptations"}}` |
+| `{"speed_up": "you"}` | | `{"tally": {"of": "speed"}}`; "max speed" is `{"at_least": [{"tally": {"of": "speed"}}, 4]}` |
+| `{"set_time": "night"}` | `"time_changes"` (from day to night or back) | `{"time": "day"}` |
+
+- "Your Ring-bearer" is `{"all": ["ring_bearer", {"controller": "you"}]}`
+- The keywords `ascend`, `daybound`, `nightbound` and `start_your_engines` do everything by themselves on permanents. An
+  instant or sorcery with ascend starts with
+  `{"if": {"is": {"at_least": [{"count": {"controller": "you"}}, 10]}, "then": [{"gain_title": {"title": "citys_blessing"}}]}}`
+- Rad counters are `{"get_counters": {"kind": "rad"}}`
+- `{"among": {"those": SELECTOR, "what": FILTER}}` selects some of them: "for each nonland card milled this way" is
+  `{"count_sel": {"among": {"those": "last", "what": {"not": {"type": "land"}}}}}`
+- `{"controller_sacrifices": SELECTOR}`: "that creature's controller sacrifices it"
+
+A dungeon is a card that waits outside of the game. Rooms are numbered from 0, which is the top one, and `next` says
+where they lead. What a room does is an ordinary body with targets and effects. Dungeons with a subtype can only be
+entered by `into`:
+
+```json
+{"name": "Old Cellar", "types": ["dungeon"], "rooms": [
+  {"name": "Door", "next": [1, 2], "do": {"effects": [{"gain_life": {"amount": 1}}]}, "text": "You gain 1 life."},
+  {"name": "Pantry", "next": [3], "do": {"effects": [{"scry": 1}]}, "text": "Scry 1."},
+  {"name": "Well", "next": [3], "do": {"effects": [{"mill": {"count": 2}}]}, "text": "Mill two cards."},
+  {"name": "Vault", "do": {"effects": [{"draw": {"count": 2}}]}, "text": "Draw two cards."}
+]}
+```
+
 ## Copies
 
 `{"create_copy": {"of": SELECTOR, "count": 1, "except": [...]}}` makes tokens, and

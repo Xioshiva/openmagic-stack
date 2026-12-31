@@ -5,7 +5,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 ## Works
 
 - Setup, London mulligan (103), turn structure with every step (500 to 514), repeated cleanup steps (514.3a), extra turns
-- Priority and the stack (117, 405), state-based actions 704.5a to d, f to j, m, n, p, q
+- Priority and the stack (117, 405), state-based actions 704.5a to d, f to j, m, n, p, q, t
 - Casting and activating with modes, X, targets, additional, optional and alternative costs of any kind (601, 602, 118),
   taking back an unfinished action (734.1)
 - Paying while something resolves (118.12, 608.2f)
@@ -44,6 +44,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Rules for players: hexproof, shroud and protection (702.11, 702.16, 702.18), hand size (402.2), more lands (305.2), what
   they can't cast, activate, draw, search or be attacked by (101.2), life that can't change (119.7, 119.8)
 - Emblems (114), and abilities that work in other zones than the battlefield (113.6)
+- The monarch (724), the initiative (725), venturing into dungeons (309, 701.49), the Ring (701.54), rad counters (728),
+  the city's blessing (702.131), day and night (702.145, 731) and speed (702.179)
 - Extra phases (500.8), skipped steps, phases and turns (614.10), setting and exchanging life totals (119.5, 701.12)
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)

@@ -635,6 +635,26 @@ impl Agent for RuleBot {
                 _ => 0.0,
             }),
             DecisionKind::LeaveTapped => first(Choice::Done),
+            // It is hard to block with little power.
+            DecisionKind::RingBearer => best(options, |c| match c {
+                Choice::Object(o) => view.card(*o).map_or(0.0, |c| {
+                    let evades = c.now.has(&Keyword::Flying) || c.now.has(&Keyword::Menace);
+                    let stays = c.now.has(&Keyword::Defender);
+                    f32::from(evades) * 2.0 - f32::from(stays) * 5.0 - 0.5 * c.now.pow() as f32
+                }),
+                _ => 0.0,
+            }),
+            DecisionKind::Venture { .. } => {
+                let me = view.me();
+                let here = me.status.dungeon.and_then(|(id, _)| view.card(id));
+                best(options, |c| {
+                    let Choice::Word(name) = c else { return 0.0 };
+                    let card = here.map(|c| c.card).or_else(|| e.db.find(name));
+                    let rooms = card.map_or(&[][..], |c| &e.db.card(c).rooms);
+                    let at = rooms.iter().position(|r| r.name == *name).unwrap_or(0);
+                    way_down(&e, rooms, at)
+                })
+            }
             DecisionKind::ToBottom | DecisionKind::ToGraveyard => best(options, |c| match c {
                 Choice::Object(o) => 1.8 - wanted(o),
                 _ => 0.0,
@@ -716,6 +736,14 @@ impl Agent for RuleBot {
             _ => 0,
         }
     }
+}
+
+/// What it is worth to go into this room and on from there.
+fn way_down(e: &Eval, rooms: &[Room], at: usize) -> f32 {
+    let Some(r) = rooms.get(at) else { return 0.0 };
+    let here = pick_targets(e, &r.body.targets, &r.body.effects).0;
+    let on = r.next.iter().map(|n| way_down(e, rooms, *n)).reduce(f32::max);
+    here + 0.8 * on.unwrap_or(0.0)
 }
 
 fn find(options: &[Choice], c: &Choice) -> Option<usize> {

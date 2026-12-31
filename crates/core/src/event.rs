@@ -1,5 +1,6 @@
 //! What happened. Interfaces, sound and logs follow the game through these.
 
+use crate::card::Title;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -179,6 +180,35 @@ pub enum Event {
     },
     Proliferated {
         player: PlayerId,
+    },
+    /// Became the monarch, took the initiative or got the city's blessing.
+    TitleGained {
+        player: PlayerId,
+        title: Title,
+    },
+    /// The Ring tempted the player, who chose this creature if there is one.
+    RingTempted {
+        player: PlayerId,
+        bearer: Option<ObjectId>,
+    },
+    /// The player's marker is in this room of the dungeon now.
+    Ventured {
+        player: PlayerId,
+        dungeon: ObjectId,
+        room: usize,
+    },
+    DungeonCompleted {
+        player: PlayerId,
+        card: CardId,
+    },
+    SpeedChanged {
+        player: PlayerId,
+        speed: u32,
+    },
+    /// `was` is empty if it was neither day nor night so far.
+    TimeChanged {
+        now: DayTime,
+        was: Option<DayTime>,
     },
     CoinFlipped {
         player: PlayerId,

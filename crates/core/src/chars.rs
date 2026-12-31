@@ -79,6 +79,10 @@ impl Characteristics {
         };
         let kws: Vec<_> = c.keywords.iter().filter_map(keyword_ability).collect();
         c.abilities.extend(kws);
+        for (i, room) in def.rooms.iter().enumerate() {
+            let t = Triggered::new(Trigger::EntersRoom(i), room.body.clone());
+            c.abilities.push(Arc::new(t.into()));
+        }
         // Colours and types that an ability defines are there in every zone.
         // Power and toughness can change all the time, so the layers do those.
         for a in &def.abilities {
@@ -393,6 +397,10 @@ impl<'a> Look<'a> {
             Filter::ControlledByPlayer(p) => self.controller(id) == Some(*p),
             Filter::ExiledWithThis => o.zone == Zone::Exile && o.exiled_by.is_some() && o.exiled_by == pov.source,
             Filter::HasCounters => o.counters.values().any(|n| *n > 0),
+            Filter::RingBearer => {
+                let of = self.controller(id).map(|p| self.g.player(p).status.ring_bearer);
+                of == Some(Some(id))
+            }
             Filter::HasAttached(f) => self.g.battlefield.iter().any(|a| {
                 let on = |o: &Object| o.attached_to == Some(id);
                 self.g.objects.get(a).is_some_and(on) && self.matches(*a, f, pov)

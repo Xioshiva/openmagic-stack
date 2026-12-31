@@ -98,6 +98,13 @@ pub enum DecisionKind {
     OrderTop,
     /// Legend rule: pick the one to keep.
     KeepLegend,
+    /// The Ring tempts you: which creature is your Ring-bearer (rule 701.54a)?
+    RingBearer,
+    /// Which room comes next, or with `enter` which dungeon to begin
+    /// (rule 701.49). Options are their names.
+    Venture {
+        enter: bool,
+    },
     /// Pick permanents that you do not untap in your untap step.
     LeaveTapped,
     /// What an Aura that was not cast attaches to.
