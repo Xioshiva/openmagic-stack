@@ -1112,7 +1112,7 @@ impl Game {
             }
             Effect::CreateToken { .. } | Effect::CreateCopy { .. } => {
                 let orders = self.token_order(&e, &ctx);
-                self.create_tokens(orders.unwrap_or_default());
+                self.create_tokens(vec![(orders.unwrap_or_default(), ctx)], vec![]);
             }
             Effect::CopyCards { what, count } => {
                 let ids = self.live(&what, &ctx);
@@ -1660,10 +1660,10 @@ impl Game {
                 });
                 let each: Vec<_> = all.into_iter().map(about).collect();
                 // Tokens for all of them are created at the same time.
-                if let [Effect::CreateToken { .. } | Effect::CreateCopy { .. }] = &effects[..] {
-                    let orders = each.iter().filter_map(|ctx| self.token_order(&effects[0], ctx));
-                    let orders = orders.flatten().collect();
-                    return self.create_tokens(orders);
+                if let [first @ (Effect::CreateToken { .. } | Effect::CreateCopy { .. }), then @ ..] = &effects[..] {
+                    let group = |ctx: EffectCtx| (self.token_order(first, &ctx).unwrap_or_default(), ctx);
+                    let groups = each.into_iter().map(group).collect();
+                    return self.create_tokens(groups, then.to_vec());
                 }
                 for ctx in each.into_iter().rev() {
                     let queue = effects.clone().into();

@@ -59,7 +59,6 @@ fn x_values(t: &Table) -> Vec<u32> {
 
 /// Gisa and Geralf allow one Zombie each turn, whatever is paid for it.
 #[test]
-#[ignore = "engine: with another cost the rule is not used up, so it works again and again"]
 fn a_rooftop_storm_and_the_graveyard() {
     let s = setup((&["Gisa and Geralf", "Rooftop Storm"], &[]), (&[], &["Diregraf Ghoul"]));
     let mut t = buried(s, A, &["Diregraf Ghoul", "Diregraf Ghoul"]).start();
@@ -72,7 +71,6 @@ fn a_rooftop_storm_and_the_graveyard() {
 
 /// Three life and {W}{U}{B}{R}{G}, and the finality counter.
 #[test]
-#[ignore = "engine: no other cost can be paid if the rule has one in addition"]
 fn noctis_and_jodah() {
     let s = setup(
         (&["Noctis, Prince of Lucis", "Jodah, Archmage Eternal"], &[]),
@@ -91,7 +89,6 @@ fn noctis_and_jodah() {
 
 /// Free spells from the hand, and creatures as though they had flash.
 #[test]
-#[ignore = "engine: flash is lost with another cost"]
 fn omniscience_and_vernal_equinox() {
     for field in [["Omniscience", "Vernal Equinox"], ["Vernal Equinox", "Omniscience"]] {
         let mut t = real(&["Omniscience", "Vernal Equinox", "Grave Titan"])
@@ -106,7 +103,6 @@ fn omniscience_and_vernal_equinox() {
 
 /// The top card can be cast at any time, also for another cost.
 #[test]
-#[ignore = "engine: flash is lost with another cost"]
 fn elsha_and_jodah() {
     let mut t = real(&["Elsha of the Infinite", "Fist of Suns", "Omniscience"])
         .field(A, &lands_and(&["Elsha of the Infinite", "Fist of Suns"]))
@@ -120,7 +116,6 @@ fn elsha_and_jodah() {
 /// The monarch can cast the card that was just exiled for free this turn, and
 /// without that for its cost later.
 #[test]
-#[ignore = "engine: a card that an effect lets them play is not looked for in the rules"]
 fn court_of_locthwain() {
     let mut t = real(&["Court of Locthwain", "Grave Titan"])
         .field(A, &lands_and(&[]))
@@ -140,7 +135,6 @@ fn court_of_locthwain() {
 
 /// Nothing says what has to be paid, so it can be {W}{U}{B}{R}{G}.
 #[test]
-#[ignore = "engine: only the costs of the card itself are offered while something resolves"]
 fn harness_the_storm_and_jodah() {
     let field = ["Jodah, Archmage Eternal", "Harness the Storm"];
     let s = setup((&field, &["Divination"]), (&[], &[]));
@@ -156,7 +150,6 @@ fn harness_the_storm_and_jodah() {
 
 /// A ruling: a card with morph can be cast face down, whatever its power is.
 #[test]
-#[ignore = "engine: a card with morph is not looked at as a face-down spell"]
 fn assemble_the_players_and_morph() {
     let mut t = real(&["Assemble the Players", "Exalted Angel"])
         .field(A, &lands_and(&["Assemble the Players"]))
@@ -169,7 +162,6 @@ fn assemble_the_players_and_morph() {
 
 /// A ruling: X has to make the mana value 4 or more.
 #[test]
-#[ignore = "engine: only X = 0 is looked at"]
 fn glarb_and_blaze() {
     let field = ["Glarb, Calamity's Augur", "Blaze"];
     let mut t = real(&field)
@@ -184,7 +176,6 @@ fn glarb_and_blaze() {
 
 /// With two quest counters, X can only be 1 for a card that costs {X}{X}.
 #[test]
-#[ignore = "engine: only X = 0 is looked at, and any X can be chosen then"]
 fn arcade_gannon_and_hangarback_walker() {
     let s = setup((&["Arcade Gannon"], &[]), (&[], &["Hangarback Walker"]));
     let mut t = buried(s, A, &["Hangarback Walker"]).start();
@@ -203,7 +194,6 @@ fn arcade_gannon_and_hangarback_walker() {
 /// Jump-start and retrace cost something in addition to the mana cost, or to
 /// what is paid instead of it.
 #[test]
-#[ignore = "engine: retrace and jump-start are only there for the mana cost"]
 fn jump_start_and_retrace_with_jodah() {
     for name in ["Radical Idea", "Flame Jab"] {
         let s = setup((&["Jodah, Archmage Eternal"], &["Forest"]), (&[], &[name]));
@@ -215,7 +205,6 @@ fn jump_start_and_retrace_with_jodah() {
 
 /// Each time it is used it allows one more creature spell.
 #[test]
-#[ignore = "engine: once is counted for the permanent, not for the effect"]
 fn serpents_soul_jar_twice() {
     let elf = "Llanowar Elves";
     let mut t = duel(

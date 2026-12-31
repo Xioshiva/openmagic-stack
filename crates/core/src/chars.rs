@@ -556,6 +556,6 @@ impl<'a> Look<'a> {
             let face = self.object(id).map(|o| self.g.db.card(o.face()));
             face.and_then(|f| f.cost.as_ref()).map_or(0, |c| c.x * i.ctx.x)
         });
-        base + x
+        base + x + self.guise.filter(|g| g.id == id).map_or(0, |g| g.more)
     }
 }

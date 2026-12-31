@@ -2,6 +2,7 @@
 
 use crate::card::*;
 use crate::cast::Offer;
+use crate::costs::uses_x;
 use crate::chars::*;
 use crate::decision::*;
 use crate::effects::EffectCtx;
@@ -42,12 +43,22 @@ pub(crate) struct CastWay {
     pub chars: Arc<Characteristics>,
     /// What the spell gets for being cast like this.
     pub gives: Vec<Modification>,
-    /// What allows it, if that is once each turn.
-    pub once: Option<OnceEachTurn>,
+    /// What allows it, as far as that is once each turn.
+    pub once: Vec<OnceEachTurn>,
+    /// Numbers that X can be, see [`Game::what_fits`].
+    pub fits: u64,
+}
+
+/// One of the spells that a card could be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shape {
+    side: u8,
+    /// Face down.
+    hidden: bool,
 }
 
 /// What allows casting a card from where it is, apart from its own `ways`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Allowed {
     /// Without paying the mana cost (rule 118.9).
     pub free: bool,
@@ -70,31 +81,78 @@ pub(crate) struct Allowed {
     pub plus: Option<Costs>,
     pub flash: bool,
     pub gives: Vec<Modification>,
-    pub once: Option<OnceEachTurn>,
+    pub once: Vec<OnceEachTurn>,
+    /// Numbers that X can be, see [`Game::what_fits`].
+    pub fits: u64,
+}
+
+impl Default for Allowed {
+    fn default() -> Self {
+        Allowed {
+            free: false,
+            cost: None,
+            tax: 0,
+            side: None,
+            face_down: None,
+            name: String::new(),
+            exile_after: false,
+            exile_if_buried: false,
+            at_sorcery_speed: false,
+            only_cast: false,
+            any_mana: AnyMana::default(),
+            plus: None,
+            flash: false,
+            gives: vec![],
+            once: vec![],
+            fits: ANY_X,
+        }
+    }
 }
 
 impl Allowed {
-    /// The same with what a rule says about this face.
-    fn with(&self, rule: &Arc<MayPlay>, source: ObjectId, side: u8) -> Allowed {
-        let once = OnceEachTurn {
-            source,
-            rule: rule.clone(),
-        };
-        Allowed {
-            free: rule.free,
-            cost: rule.cost.clone(),
-            plus: rule.plus.clone(),
-            side: Some(side),
-            face_down: Some(false),
-            name: rule.by.clone(),
+    /// Whether the mana cost has to be paid.
+    fn is_usual(&self) -> bool {
+        !self.free && self.cost.is_none()
+    }
+
+    /// Casting it face down is another cost, too (rule 702.37c).
+    fn is_for(&self, s: &Shape) -> bool {
+        let face = self.face_down.unwrap_or(s.hidden) == s.hidden;
+        self.side.is_none_or(|x| x == s.side) && face && (self.is_usual() || !s.hidden)
+    }
+
+    /// The same with what a rule says about this spell, if it says anything.
+    fn with(&self, rule: &MayPlay, once: &Option<OnceEachTurn>, shape: Shape, fits: u64) -> Option<Allowed> {
+        let fits = self.fits & fits;
+        if fits == 0 || shape.hidden && rule.is_other_cost() {
+            return None;
+        }
+        let plus = [&self.plus, &rule.plus].into_iter().flatten().flat_map(|c| &c.0);
+        let plus: Vec<Cost> = plus.cloned().collect();
+        Some(Allowed {
+            free: self.free || rule.free,
+            cost: rule.cost.clone().or(self.cost.clone()),
+            plus: (!plus.is_empty()).then_some(Costs(plus)),
+            side: Some(shape.side),
+            face_down: Some(shape.hidden),
+            name: if rule.by.is_empty() { &self.name } else { &rule.by }.clone(),
             exile_if_buried: self.exile_if_buried || rule.exile_after,
             any_mana: self.any_mana.max(rule.any_mana),
-            flash: rule.flash,
-            gives: rule.gives.clone(),
-            once: rule.once.then_some(once),
+            flash: self.flash || rule.flash,
+            gives: self.gives.iter().chain(&rule.gives).cloned().collect(),
+            once: self.once.iter().chain(once).cloned().collect(),
+            fits,
             ..self.clone()
-        }
+        })
     }
+}
+
+/// Every number.
+pub(crate) const ANY_X: u64 = u64::MAX;
+
+/// Whether this number is one of them. The last bit is for all the big ones.
+pub(crate) fn x_fits(fits: u64, x: u32) -> bool {
+    fits >> x.min(63) & 1 == 1
 }
 
 /// Whether this is a way to cast a card that may be cast from `zone` anyway.
@@ -150,6 +208,16 @@ impl Game {
         out
     }
 
+    /// What this card could be cast as: one of its faces, or face down (rule 702.37c).
+    fn shapes(&self, id: ObjectId) -> Vec<Shape> {
+        let sides = self.spell_sides(id).into_iter();
+        let mut out: Vec<Shape> = sides.map(|side| Shape { side, hidden: false }).collect();
+        if self.db.card(self.objects[&id].card.front()).cast_face_down().is_some() {
+            out.push(Shape { side: 0, hidden: true });
+        }
+        out
+    }
+
     /// What lets `p` play this card from where it is, the cheapest way first.
     fn allowed(&self, p: PlayerId, id: ObjectId) -> Vec<Allowed> {
         let o = &self.objects[&id];
@@ -170,52 +238,70 @@ impl Game {
             })
             .collect();
         out.sort_by_key(|a| !a.free);
-        if out.is_empty() {
-            match o.zone {
-                Zone::Hand if o.owner == p => out.push(Allowed::default()),
-                Zone::Command if o.owner == p && o.commander.is_some() => out.push(Allowed {
-                    tax: self.commander_tax(id),
-                    ..Allowed::default()
-                }),
-                Zone::Exile if self.prepared_spells(p).any(|x| x == id) => out.push(Allowed {
-                    name: PREPARED.into(),
-                    ..Allowed::default()
-                }),
-                Zone::Graveyard | Zone::Library | Zone::Exile => {
-                    out.extend(self.may_play_from(p, id));
+        match o.zone {
+            Zone::Hand if o.owner == p && out.is_empty() => out.push(Allowed::default()),
+            Zone::Command if o.owner == p && o.commander.is_some() && out.is_empty() => out.push(Allowed {
+                tax: self.commander_tax(id),
+                ..Allowed::default()
+            }),
+            Zone::Exile if out.is_empty() && self.prepared_spells(p).any(|x| x == id) => out.push(Allowed {
+                name: PREPARED.into(),
+                ..Allowed::default()
+            }),
+            Zone::Graveyard | Zone::Library | Zone::Exile => {
+                let more = self.may_play_from(p, id);
+                out.extend(more);
+            }
+            _ => {}
+        }
+        self.with_rules(p, id, out)
+    }
+
+    /// The same with what the rules say that are about any card a player casts:
+    /// other costs, "as though they had flash".
+    fn with_rules(&self, p: PlayerId, id: ObjectId, mut out: Vec<Allowed>) -> Vec<Allowed> {
+        let zone = self.objects[&id].zone;
+        let general = |r: &&(&Arc<MayPlay>, _, _)| r.0.from.is_none_or(|z| (z, zone) == (Zone::Hand, Zone::Hand));
+        let rules: Vec<_> = self.may_play(p).collect();
+        let rules: Vec<_> = rules.iter().filter(general).collect();
+        if rules.is_empty() || out.is_empty() {
+            return out;
+        }
+        let shapes = self.shapes(id);
+        let fits = |shape: &Shape, rule: &MayPlay, pov: Pov| self.what_fits(p, id, *shape, &rule.what, pov);
+        // Only one alternative cost at a time (rule 118.9a), but as many
+        // additional ones as there are (rule 118.9d).
+        let mut more: Vec<Allowed> = vec![];
+        let mut dearer: Vec<Allowed> = vec![];
+        for (rule, once, pov) in rules.iter().filter(|r| !r.0.only_better()) {
+            for a in out.iter().filter(|a| a.is_usual()) {
+                for shape in shapes.iter().filter(|s| a.is_for(s)) {
+                    let new = a.with(rule, once, *shape, fits(shape, rule, *pov));
+                    if !rule.is_other_cost() {
+                        dearer.extend(new.clone());
+                    }
+                    more.extend(new);
                 }
-                _ => {}
             }
         }
-        // Only one alternative cost at a time (rule 118.9a).
-        let usual = |a: &&Allowed| !a.free && a.cost.is_none() && a.plus.is_none() && a.face_down != Some(true);
-        let mut more = vec![];
-        for (rule, source, pov) in self.may_play(p) {
-            if rule.from.is_some_and(|z| (z, o.zone) != (Zone::Hand, Zone::Hand)) {
-                continue;
+        for (rule, once, pov) in rules.iter().filter(|r| r.0.is_other_cost()) {
+            for a in &dearer {
+                for shape in shapes.iter().filter(|s| a.is_for(s)) {
+                    more.extend(a.with(rule, once, *shape, fits(shape, rule, *pov)));
+                }
             }
+        }
+        out.extend(more);
+        // What costs nothing is just better, not another way.
+        for (rule, _, pov) in rules.iter().filter(|r| r.0.only_better()) {
+            let improve = |a: &mut Allowed| {
+                a.flash |= rule.flash;
+                a.any_mana = a.any_mana.max(rule.any_mana);
+            };
             let mut better = vec![];
             for mut a in out {
-                if !usual(&&a) {
-                    better.push(a);
-                    continue;
-                }
-                let sides = a.side.map_or_else(|| self.spell_sides(id), |s| vec![s]);
-                let about: Vec<bool> = sides
-                    .iter()
-                    .map(|s| self.is_about(p, id, *s, &rule.what, pov))
-                    .collect();
-                if !rule.only_better() {
-                    let fit = sides.into_iter().zip(about).filter(|(_, about)| *about);
-                    more.extend(fit.map(|(side, _)| a.with(rule, source, side)));
-                    better.push(a);
-                    continue;
-                }
-                // What costs nothing is just better, not another way.
-                let improve = |a: &mut Allowed| {
-                    a.flash |= rule.flash;
-                    a.any_mana = a.any_mana.max(rule.any_mana);
-                };
+                let mine: Vec<Shape> = shapes.iter().copied().filter(|s| a.is_for(s)).collect();
+                let about: Vec<bool> = mine.iter().map(|s| fits(s, rule, *pov) != 0).collect();
                 if about.iter().all(|x| *x) {
                     improve(&mut a);
                 }
@@ -223,9 +309,10 @@ impl Game {
                     better.push(a);
                     continue;
                 }
-                for (side, about) in sides.into_iter().zip(about) {
+                for (shape, about) in mine.into_iter().zip(about) {
                     let mut a = Allowed {
-                        side: Some(side),
+                        side: Some(shape.side),
+                        face_down: Some(shape.hidden),
                         ..a.clone()
                     };
                     if about {
@@ -236,40 +323,63 @@ impl Game {
             }
             out = better;
         }
-        out.extend(more);
         out
     }
 
-    /// The rules that let `p` play cards, unless they were used this turn.
-    fn may_play(&self, p: PlayerId) -> impl Iterator<Item = (&Arc<MayPlay>, ObjectId, Pov<'_>)> {
-        self.look()
-            .rules_of(p)
-            .filter_map(|r| match &r.rule {
-                PlayerRule::MayPlay(rule) => Some((rule, r.source, r.pov())),
-                _ => None,
-            })
-            .filter(|(rule, source, _)| {
-                let used = |x: &OnceEachTurn| x.source == *source && x.rule == **rule;
-                !rule.once || !self.once_each_turn.iter().any(used)
-            })
+    /// The rules that let `p` play cards, unless they were used this turn, and
+    /// what is used up with them.
+    #[allow(clippy::type_complexity)]
+    fn may_play(&self, p: PlayerId) -> impl Iterator<Item = (&Arc<MayPlay>, Option<OnceEachTurn>, Pov<'_>)> {
+        let all = self.look().rules_of(p).filter_map(|r| match &r.rule {
+            PlayerRule::MayPlay(rule) => Some((rule, r)),
+            _ => None,
+        });
+        all.filter_map(|(rule, r)| {
+            let once = rule.once.then(|| OnceEachTurn {
+                source: r.source,
+                lasting: r.lasting,
+                rule: rule.clone(),
+            });
+            let used = once.as_ref().is_some_and(|x| self.once_each_turn.contains(x));
+            (!used).then_some((rule, once, r.pov()))
+        })
     }
 
-    /// Whether the spell or land that this face would be matches.
-    fn is_about(&self, p: PlayerId, id: ObjectId, side: u8, what: &Filter, pov: Pov) -> bool {
-        let chars = self.spell_chars(p, id, self.objects[&id].card.on_side(side));
-        self.look_as(p, id, &chars).matches(id, what, pov)
+    /// Whether the spell or land that this would be matches, as the numbers that
+    /// X can be then: bit 3 is for X = 3. All numbers if it has no X and
+    /// matches (rule 601.3a).
+    fn what_fits(&self, p: PlayerId, id: ObjectId, shape: Shape, what: &Filter, pov: Pov) -> u64 {
+        let front = self.objects[&id].card.front();
+        let card = match self.db.card(front).cast_face_down() {
+            Some((how, _)) if shape.hidden => how.card(),
+            _ => front.on_side(shape.side),
+        };
+        if *what == Filter::Any {
+            return ANY_X;
+        }
+        let chars = self.spell_chars(p, id, card);
+        let mut look = self.look_as(p, id, &chars);
+        let each = self.db.card(card).cost.as_ref().map_or(0, |c| c.x);
+        if each == 0 {
+            return if look.matches(id, what, pov) { ANY_X } else { 0 };
+        }
+        let mut fits = |x: u32| {
+            look.guise = look.guise.map(|g| Guise { more: each * x, ..g });
+            look.matches(id, what, pov)
+        };
+        (0..64).filter(|x| fits(*x)).fold(0, |all, x| all | 1 << x)
     }
 
     /// The rule that is used up if `p` plays this land.
-    pub(crate) fn used_for_land(&self, p: PlayerId, id: ObjectId, side: u8) -> Option<OnceEachTurn> {
+    pub(crate) fn used_for_land(&self, p: PlayerId, id: ObjectId, side: u8) -> Vec<OnceEachTurn> {
         if self.objects[&id].zone == Zone::Hand {
-            return None;
+            return vec![];
         }
         let mut all = self.allowed(p, id);
         all.retain(|a| !a.only_cast && a.side.is_none_or(|s| s == side));
-        match all.iter().any(|a| a.once.is_none()) {
-            true => None,
-            false => all.pop()?.once,
+        match all.iter().any(|a| a.once.is_empty()) {
+            true => vec![],
+            false => all.pop().map_or(vec![], |a| a.once),
         }
     }
 
@@ -306,45 +416,31 @@ impl Game {
                 }
             }
         }
-        let mut special = vec![];
-        for (rule, source, pov) in self.may_play(p) {
-            if rule.from != Some(o.zone) || !(o.owner == p || rule.anyones || o.exiled_by == Some(source)) {
+        let shapes = self.shapes(id);
+        // Any one of these is enough.
+        let mut out = vec![];
+        for shape in shapes.iter().filter(|_| !open.is_empty()) {
+            let each = open.iter().map(|(what, pov)| self.what_fits(p, id, *shape, what, *pov));
+            let fits = each.fold(0, |all, fits| all | fits);
+            if fits != 0 {
+                out.push(Allowed {
+                    side: Some(shape.side),
+                    face_down: Some(shape.hidden),
+                    fits,
+                    ..Allowed::default()
+                });
+            }
+        }
+        for (rule, once, pov) in self.may_play(p) {
+            let its_own = o.exiled_by.is_some() && o.exiled_by == pov.source;
+            if rule.from != Some(o.zone) || !(o.owner == p || rule.anyones || its_own) {
                 continue;
             }
-            let mut sides = self.spell_sides(id);
-            sides.retain(|s| self.is_about(p, id, *s, &rule.what, pov));
-            special.extend(
-                sides
-                    .into_iter()
-                    .map(|side| Allowed::default().with(rule, source, side)),
-            );
+            for shape in &shapes {
+                let fits = self.what_fits(p, id, *shape, &rule.what, pov);
+                out.extend(Allowed::default().with(rule, &once, *shape, fits));
+            }
         }
-        if open.is_empty() {
-            return special;
-        }
-        let allows = |card: CardId| {
-            let chars = self.spell_chars(p, id, card);
-            let look = self.look_as(p, id, &chars);
-            open.iter().any(|(what, pov)| look.matches(id, what, *pov))
-        };
-        let mut sides = self.spell_sides(id);
-        sides.retain(|side| allows(o.card.on_side(*side)));
-        let mut out: Vec<Allowed> = sides
-            .into_iter()
-            .map(|side| Allowed {
-                side: Some(side),
-                face_down: Some(false),
-                ..Allowed::default()
-            })
-            .collect();
-        let hidden = self.db.card(o.card.front()).cast_face_down();
-        if hidden.is_some_and(|(how, _)| allows(how.card())) {
-            out.push(Allowed {
-                face_down: Some(true),
-                ..Allowed::default()
-            });
-        }
-        out.extend(special);
         out
     }
 
@@ -403,6 +499,10 @@ impl Game {
             if !w.and_then(|w| w.condition.as_ref()).is_none_or(there) {
                 return;
             }
+            // Without {X} in what is paid, X is 0 (rule 107.3b).
+            if a.fits & 1 == 0 && base.mana().x == 0 && !uses_x(&base.0) {
+                return;
+            }
             let given = given_keywords(self.db.base(card.on_side(side)), &chars).filter_map(|k| match k {
                 Keyword::Named(k) => Some(&k.parts().optional_costs),
                 _ => None,
@@ -433,6 +533,7 @@ impl Game {
                 chars: chars.clone(),
                 gives: a.gives.clone(),
                 once: a.once.clone(),
+                fits: a.fits,
             };
             if !out.contains(&new) {
                 out.push(new);
@@ -472,6 +573,7 @@ impl Game {
                 }
             }
         }
+        let no_cost = Costs::default();
         if o.owner == p && o.zone != Zone::Hand {
             let faces = 0..=self.db.card(card).faces.len() as u8;
             let castable = self.playable_sides(o);
@@ -485,8 +587,24 @@ impl Game {
                 for w in ways.filter(|w| w.from == Some(o.zone)) {
                     let side = if w.side > 0 { w.side } else { side };
                     let usual = self.db.card(card.on_side(side)).cost.clone().map(Costs::from);
-                    if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
-                        add(side, cost, Some(w), &Allowed::default());
+                    let own = Allowed {
+                        side: Some(side),
+                        face_down: Some(false),
+                        ..Allowed::default()
+                    };
+                    for a in self.with_rules(p, id, vec![own]) {
+                        // Retrace costs something in addition, so another cost
+                        // can be paid instead of the mana cost (rule 702.81a).
+                        let other = !a.is_usual();
+                        let cost = match &a.cost {
+                            _ if other && w.cost.is_some() => continue,
+                            _ if a.free => Some(&no_cost),
+                            Some(c) => Some(c),
+                            None => w.cost.as_ref().or(usual.as_ref()),
+                        };
+                        if let Some(cost) = cost {
+                            add(side, cost, Some(w), &a);
+                        }
                     }
                 }
             }
@@ -498,10 +616,10 @@ impl Game {
                 out.push(CastWay {
                     side: 0,
                     name: name.into(),
-                    mana: ManaCost::generic(3 + a.tax),
-                    costs: vec![],
+                    mana: ManaCost::generic(3 + a.tax).plus(&a.plus.iter().map(|c| c.mana()).fold(ManaCost::default(), |x, y| x.plus(&y))),
+                    costs: a.plus.iter().flat_map(|c| c.rest()).cloned().collect(),
                     body: Body::default(),
-                    flash: false,
+                    flash: a.flash,
                     at_sorcery_speed: a.at_sorcery_speed,
                     exile_after: a.exile_after,
                     exile_if_buried: a.exile_if_buried,
@@ -510,8 +628,9 @@ impl Game {
                     then: vec![],
                     extras: vec![],
                     chars: self.spell_chars(p, id, how.card()),
-                    gives: vec![],
-                    once: None,
+                    gives: a.gives.clone(),
+                    once: a.once.clone(),
+                    fits: a.fits,
                 });
             }
         }
@@ -607,7 +726,7 @@ impl Game {
             exile_if_buried: o.exile_after,
             ..Allowed::default()
         };
-        let mut ways = self.cast_ways_if(o.player, id, &[allowed]);
+        let mut ways = self.cast_ways_if(o.player, id, &self.with_rules(o.player, id, vec![allowed]));
         if let Some(f) = &o.spell {
             let pov = Pov {
                 you: o.player,
@@ -625,7 +744,12 @@ impl Game {
 
     fn look_as<'a>(&'a self, you: PlayerId, id: ObjectId, chars: &'a Characteristics) -> Look<'a> {
         Look {
-            guise: Some(Guise { id, you, chars }),
+            guise: Some(Guise {
+                id,
+                you,
+                chars,
+                more: 0,
+            }),
             ..self.look()
         }
     }
@@ -704,9 +828,10 @@ impl Game {
         if !look.body_possible(&w.body, &ctx) {
             return false;
         }
+        let least = w.fits.trailing_zeros();
         let price = |ctx: &EffectCtx| {
             let aims = || look.open_aims(&w.body, ctx);
-            self.adjusted_cost(look, ctx, w.mana.with_x(0), Priced::Spell, &aims)
+            self.adjusted_cost(look, ctx, w.mana.with_x(least), Priced::Spell, &aims)
         };
         let mana = price(&ctx);
         // Paying something else can make it cheaper.

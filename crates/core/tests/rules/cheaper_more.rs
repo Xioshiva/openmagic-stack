@@ -292,7 +292,6 @@ fn encore(t: &mut Table, p: PlayerId) {
 
 /// The tokens enter at the same time, so each sees the other one.
 #[test]
-#[ignore = "engine: they enter one after the other"]
 fn encore_tokens_enter_together() {
     let see = trigger(json!({"enters": {"all": [{"type": "creature"}, "other"]}}), gain());
     let s = game(vec![ghost(json!([see]))]).players(3);

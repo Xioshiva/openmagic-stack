@@ -120,7 +120,11 @@ fn check(g: &Game, cards: usize) {
         let (o, name) = (g.object(id).unwrap(), g.name(id));
         assert_eq!(o.zone, zone, "{name}");
         assert!(owner.is_none_or(|p| p == o.owner), "{name} is with another player");
-        let may_be = !o.token || matches!(zone, Zone::Battlefield | Zone::Stack);
+        // Copies of cards are in exile for prepared permanents (rule 723.3a), and
+        // anywhere until an effect has let a player cast them (rule 707.12a).
+        let copy = d.kind != DecisionKind::Priority
+            || g.battlefield().iter().any(|x| g.object(*x).unwrap().prepared == Some(id));
+        let may_be = !o.token || matches!(zone, Zone::Battlefield | Zone::Stack) || copy;
         assert!(may_be, "the token {name} is in {zone:?}");
         if o.token {
             return;

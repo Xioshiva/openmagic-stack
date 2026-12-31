@@ -1404,6 +1404,11 @@ pub struct MayPlay {
 }
 
 impl MayPlay {
+    /// Something else is paid instead of the mana cost (rule 118.9).
+    pub(crate) fn is_other_cost(&self) -> bool {
+        self.free || self.cost.is_some()
+    }
+
     /// "You may cast spells as though they had flash": nobody would say no.
     pub(crate) fn only_better(&self) -> bool {
         !self.free

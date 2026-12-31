@@ -441,11 +441,16 @@ impl Game {
         Some(who.iter().flat_map(|p| each.iter().map(|c| one(*p, c))).collect())
     }
 
-    /// All of these are created at the same time.
-    pub(crate) fn create_tokens(&mut self, orders: Vec<TokenOrder>) {
+    /// All of these are created at the same time. With `then`, these effects
+    /// happen for the tokens of each group afterwards.
+    pub(crate) fn create_tokens(&mut self, groups: Vec<(Vec<TokenOrder>, EffectCtx)>, then: Vec<Effect>) {
         let mut all = vec![];
+        let mut made: Vec<Vec<Target>> = vec![vec![]; groups.len()];
+        let (orders, each): (Vec<_>, Vec<_>) = groups.into_iter().unzip();
+        let orders = orders.into_iter().enumerate();
+        let orders = orders.flat_map(|(i, group)| group.into_iter().map(move |o| (i, o)));
         let mut seen = vec![];
-        for o in orders.into_iter().filter(|o| o.n > 0) {
+        for (i, o) in orders.filter(|(_, o)| o.n > 0) {
             // "Those tokens plus one more" is one more for all of them.
             let first = !seen.contains(&o.player);
             seen.push(o.player);
@@ -458,6 +463,7 @@ impl Game {
                 let id = self.new_object(o.copied.card, o.player, Zone::Command);
                 let new = self.objects.get_mut(&id).unwrap();
                 new.token = true;
+                made[i].push(Target::Object(id));
                 new.copies = special.clone();
                 all.push(Arrival {
                     tapped: o.tapped,
@@ -467,10 +473,18 @@ impl Game {
                 });
             }
         }
-        self.enter(Entering {
-            all,
-            then: Then::Nothing,
-        });
+        if then.is_empty() {
+            let then = Then::Nothing;
+            return self.enter(Entering { all, then });
+        }
+        self.set_last(made.concat());
+        for (last, ctx) in made.into_iter().zip(each).rev() {
+            let ctx = EffectCtx { last, ..ctx };
+            let queue = then.clone().into();
+            self.agenda.push(Task::Effects { ctx, queue });
+        }
+        let then = Then::Quietly;
+        self.enter(Entering { all, then });
     }
 
     fn tokens_arrive(&mut self, all: &[Arrival]) -> Vec<Option<ObjectId>> {

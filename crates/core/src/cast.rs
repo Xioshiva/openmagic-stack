@@ -17,7 +17,7 @@ use crate::pricing::{Aims, Priced};
 use crate::targets::{number, TargetSet};
 use crate::types::*;
 use crate::view::Announcement;
-use crate::ways::CastWay;
+use crate::ways::{x_fits, CastWay, ANY_X};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 
@@ -161,6 +161,13 @@ pub(crate) struct Casting {
     paying: Option<Paying>,
     /// A chapter ability of a Saga.
     chapter: bool,
+    /// Numbers that X can be, see [`Game::what_fits`].
+    #[serde(default = "any_x")]
+    fits: u64,
+}
+
+fn any_x() -> u64 {
+    ANY_X
 }
 
 impl Casting {
@@ -188,6 +195,7 @@ impl Casting {
             ready: 0,
             paying: None,
             chapter: false,
+            fits: ANY_X,
         }
     }
     pub fn payment(ctx: EffectCtx, cost: &Costs, paying: Paying) -> Self {
@@ -445,6 +453,7 @@ impl Game {
         c.mana = way.mana;
         c.costs = way.costs;
         c.extras = way.extras;
+        c.fits = way.fits;
         self.agenda.push(Task::Cast(Box::new(c)));
         new
     }
@@ -677,6 +686,9 @@ impl Game {
                             for x in least_x(&c.costs)..1000 {
                                 if !self.can_go_on(&c, x) {
                                     break;
+                                }
+                                if !x_fits(c.fits, x) {
+                                    continue;
                                 }
                                 // X targets need as many legal ones.
                                 let mut ctx = c.ctx.clone();

@@ -359,6 +359,9 @@ pub(crate) struct Permission {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct OnceEachTurn {
     pub source: ObjectId,
+    /// The effect that it is from, if it is not a permanent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lasting: Option<u64>,
     pub rule: Arc<MayPlay>,
 }
 

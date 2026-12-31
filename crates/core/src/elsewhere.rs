@@ -19,6 +19,8 @@ pub(crate) struct Guise<'a> {
     pub id: ObjectId,
     pub you: PlayerId,
     pub chars: &'a Characteristics,
+    /// What X adds to the mana value.
+    pub more: u32,
 }
 
 /// How the objects are looked at whose characteristics are worked out.
@@ -175,6 +177,7 @@ impl Game {
                 id,
                 you,
                 chars: &out[&id],
+                more: 0,
             };
             Look {
                 beside: if spell.is_some() { &g.defined } else { out },

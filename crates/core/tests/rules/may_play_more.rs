@@ -51,7 +51,6 @@ fn by(t: &Table, name: &str, by: &str) -> usize {
 /// Rule 118.9: a card that may be cast once from the graveyard is still only
 /// one, whatever is paid for it.
 #[test]
-#[ignore = "engine: with another cost the rule is not used up, so it works again and again"]
 fn once_for_another_cost() {
     let s = game(vec![graves("Leave", json!({"once": true})), free(), bear("{4}")]);
     let mut t = grave(s, A, &["Bear", "Bear"]).field(A, &["Leave", "Free"]).start();
@@ -65,7 +64,6 @@ fn once_for_another_cost() {
 
 /// What the spell gets for being cast from there does not depend on the cost.
 #[test]
-#[ignore = "engine: with another cost the spell does not get what the rule gives"]
 fn a_counter_for_another_cost() {
     let gives = json!([{"enters_with": {"counters": [["finality", 1]]}}]);
     let s = game(vec![graves("Leave", json!({ "gives": gives })), free(), bear("{4}")]);
@@ -77,7 +75,6 @@ fn a_counter_for_another_cost() {
 
 /// Rule 118.9d: what has to be paid in addition is added to the other cost.
 #[test]
-#[ignore = "engine: no other cost can be paid if the rule has one in addition"]
 fn in_addition_to_another_cost() {
     let s = game(vec![
         graves("Leave", json!({"plus": [{"pay_life": 2}]})),
@@ -107,7 +104,6 @@ fn exiled_after_another_cost() {
 /// "As though they had flash" is about the spell, whatever is paid for it, and
 /// the order of the permanents does not matter.
 #[test]
-#[ignore = "engine: flash is lost with another cost"]
 fn flash_and_another_cost() {
     let quick = allows("Quick", json!({"what": {"type": "creature"}, "flash": true}));
     for field in [["Quick", "Free"], ["Free", "Quick"]] {
@@ -124,7 +120,6 @@ fn flash_and_another_cost() {
 
 /// The same for a permission that has flash itself.
 #[test]
-#[ignore = "engine: flash is lost with another cost"]
 fn flash_from_the_library() {
     let top = allows("Top", json!({"from": "library", "flash": true}));
     let mut t = game(vec![top, free(), bear("{4}")])
@@ -139,7 +134,6 @@ fn flash_from_the_library() {
 /// Mana of any colour helps with every cost of the spell (ruling for Fist of
 /// Suns).
 #[test]
-#[ignore = "engine: it depends on the order of the permanents"]
 fn any_mana_for_another_cost() {
     let any = allows("Any", json!({"any_mana": "color"}));
     for field in [["Any", "Suns"], ["Suns", "Any"]] {
@@ -157,7 +151,6 @@ fn any_mana_for_another_cost() {
 /// A card that an effect lets a player play, and a rule of a permanent for the
 /// same card: both work.
 #[test]
-#[ignore = "engine: a card that an effect lets them play is not looked for in the rules"]
 fn an_effect_and_a_rule_for_one_card() {
     let source = card(
         "Court",
@@ -189,7 +182,6 @@ fn an_effect_and_a_rule_for_one_card() {
 /// The other cost is also there while something else resolves: "you may cast
 /// target instant card from your graveyard".
 #[test]
-#[ignore = "engine: only the costs of the card itself are offered while something resolves"]
 fn another_cost_while_something_resolves() {
     let target = json!({"card_in": {"zone": "graveyard", "filter": {"type": "instant"}}});
     let again = instant(
@@ -206,7 +198,9 @@ fn another_cost_while_something_resolves() {
     t.cast(A, "Again", &[Target::Object(song)]);
     t.resolve();
     assert_eq!(t.asked(), "may_cast");
-    t.cast_by(A, "Song", "suns");
+    // It cannot be paid in any other way.
+    assert_eq!(t.options().len(), 2);
+    t.submit(t.options()[0].clone());
     t.whatever();
     t.resolve_all();
     assert_eq!(t.life(A), 21);
@@ -214,7 +208,6 @@ fn another_cost_while_something_resolves() {
 
 /// Rule 702.37c, and rulings for Assemble the Players: a card with morph is a 2/2 creature without a mana value.
 #[test]
-#[ignore = "engine: a card with morph is not looked at as a face-down spell"]
 fn face_down_from_the_graveyard() {
     let angel = with(
         costs(creature("Angel", 4, 5), "{9}"),
@@ -246,7 +239,6 @@ fn face_down_from_the_graveyard() {
 /// Rule 702.81a, 702.133a: retrace and jump-start are additional costs, so
 /// another cost can be paid instead of the mana cost.
 #[test]
-#[ignore = "engine: retrace and jump-start are only there for the mana cost"]
 fn jump_start_and_another_cost() {
     for (keyword, by) in [("jump_start", "jump-start"), ("retrace", "retrace")] {
         let song = with(song("{9}"), json!({ "keywords": [keyword] }));
@@ -357,21 +349,18 @@ fn numbers(what: Json) -> Vec<u32> {
 
 /// Rule 601.3a, and a ruling for Glarb: X can make the mana value big enough.
 #[test]
-#[ignore = "engine: only X = 0 is looked at"]
 fn x_makes_it_fit() {
     assert_eq!(numbers(json!({"mana_value_at_least": 4})), [3, 4, 5]);
 }
 
 /// A ruling for Lurrus: X must not make the mana value too big.
 #[test]
-#[ignore = "engine: only X = 0 is looked at, and any X can be chosen then"]
 fn x_makes_it_too_big() {
     assert_eq!(numbers(json!({"mana_value_at_most": 2})), [0, 1]);
 }
 
 /// An ability that allows one spell, used twice, allows two.
 #[test]
-#[ignore = "engine: once is counted for the permanent, not for the effect"]
 fn the_same_ability_twice() {
     let rule = json!({"may_play": {"from": "graveyard", "once": true}});
     let jar = card(
