@@ -4,6 +4,7 @@
 use crate::card::*;
 use crate::chars::*;
 use crate::game::{Game, Object};
+use crate::keywords::plain_keyword;
 use crate::prepared::PREPARED;
 use crate::subtypes::subtype_of;
 use crate::types::*;
@@ -368,9 +369,12 @@ struct Work<'a> {
     started: Vec<(Standing, Vec<ObjectId>)>,
 }
 
-/// What a counter does by itself (rules 122.1a, 122.1b).
+/// What a counter does by itself (rules 122.1a, 122.1b, 122.1j).
 pub(crate) fn counter_effect(kind: &str, count: u32) -> Option<Modification> {
     let n = count as i32;
+    if kind == counters::HONE {
+        return Some(Modification::AddPt(Value::N(n), Value::N(0)));
+    }
     if let Some((p, t)) = kind.split_once('/') {
         let read = |s: &str| s.parse::<i32>().ok().map(|x| Value::N(x * n));
         return Some(Modification::AddPt(read(p)?, read(t)?));
@@ -389,6 +393,7 @@ pub(crate) fn counter_effect(kind: &str, count: u32) -> Option<Modification> {
         "reach" => Reach,
         "trample" => Trample,
         "vigilance" => Vigilance,
+        "decayed" | "exalted" | "shadow" => plain_keyword(kind)?,
         _ => return None,
     };
     Some(Modification::AddKeyword(k))
@@ -714,6 +719,12 @@ impl Work<'_> {
                 f => matching(f),
             },
             Source::Continuing(i) => self.started[*i].1.clone(),
+            Source::Counters(id, kind, _) if kind == counters::HONE => {
+                let it = &self.g.objects[id];
+                let host = it.attached_to.filter(|h| m.contains_key(h));
+                let equips = m[id].subtypes.contains("Equipment");
+                host.filter(|_| equips).into_iter().collect()
+            }
             Source::Counters(id, ..) => vec![*id],
         }
     }

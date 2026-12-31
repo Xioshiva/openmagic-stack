@@ -314,6 +314,18 @@ pub(crate) fn looks_back(card: &CardDef) -> bool {
     .any(|w| text.contains(w))
 }
 
+/// Whether this only asks what happened.
+pub(crate) fn about_the_past(c: &Condition) -> bool {
+    let happened = |v: &Value| matches!(v, Value::HappenedTo { .. });
+    let number = |v: &Value| matches!(v, Value::N(_));
+    match c {
+        Condition::AtLeast(a, b) => happened(a) && (number(b) || happened(b)) || number(a) && happened(b),
+        Condition::All(all) | Condition::AnyOf(all) => all.iter().all(about_the_past),
+        Condition::LastTurn { is, .. } => about_the_past(is),
+        _ => false,
+    }
+}
+
 /// Whether something in it triggers when mana abilities are used.
 pub(crate) fn watches_mana(card: &CardDef) -> bool {
     format!("{card:?}").contains("not_mana: false")

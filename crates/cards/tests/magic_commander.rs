@@ -293,7 +293,9 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
     let commanders = |p: &Player| p.command.iter().filter(real).count();
     let own = |p: &Player| [&p.library, &p.hand, &p.graveyard, &p.outside].map(|z| z.len());
     let zones = |p: &Player| own(p).iter().sum::<usize>() + commanders(p);
-    let cards = g.players().iter().map(zones).sum::<usize>() + g.battlefield().len() + g.exile().len();
+    // A permanent that is prepared from the start has a copy in exile.
+    let exiled = g.exile().iter().filter(|id| !g.object(**id).unwrap().token).count();
+    let cards = g.players().iter().map(zones).sum::<usize>() + g.battlefield().len() + exiled;
     let mut announced: Option<Game> = None;
     for _ in 0..2500 {
         // Copies of copies can get out of hand.

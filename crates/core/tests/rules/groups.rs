@@ -53,10 +53,24 @@ fn one_or_more_triggers_once_for_everything_at_the_same_time() {
 /// Each player who is dealt damage counts for itself.
 #[test]
 fn one_or_more_creatures_deal_damage_to_a_player() {
+    assert_eq!(raids(json!({"one_or_more": true})), 2);
+}
+
+/// "... to one or more players": all of them together (rule 603.2c). For "whenever a
+/// creature" that is once for each creature.
+#[test]
+fn damage_to_one_or_more_players() {
+    assert_eq!(raids(json!({"one_or_more": true, "players_too": true})), 1);
+    assert_eq!(raids(json!({"players_too": true})), 3);
+}
+
+/// How often this triggers for two creatures that deal damage to one player and one
+/// creature that deals damage to another.
+fn raids(more: Json) -> usize {
     let raid = when(
         "Raid",
         json!({"deals_damage": {"source": {"type": "creature"}, "to": "player", "combat_only": true}}),
-        json!({"one_or_more": true}),
+        more,
         json!([{"draw": {}}]),
     );
     let mut t = game(vec![
@@ -75,7 +89,7 @@ fn one_or_more_creatures_deal_damage_to_a_player() {
     }
     let hand = t.hand_size(A);
     t.to(Step::PostcombatMain);
-    assert_eq!(t.hand_size(A), hand + 2);
+    t.hand_size(A) - hand
 }
 
 /// Rule 603.10a: the card is looked at as it was in the graveyard.

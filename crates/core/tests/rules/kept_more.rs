@@ -234,7 +234,6 @@ fn nothing_shows_what_it_is() {
 /// Rule 406.4: nobody can look at them, so one of them is chosen at random, and
 /// nobody learns what the others are.
 #[test]
-#[ignore = "engine: the player sees them all and picks one"]
 fn one_of_them_at_random() {
     let give = json!({"activated": {"cost": ["tap"], "do": {"effects": [
         {"pick": {"from": exiled(json!("exiled_with_this"))}},
@@ -520,7 +519,6 @@ fn it_is_stolen() {
 /// Rule 702.75a: it is the exiled card that says who may look at it, so it does not
 /// matter whether the permanent still has its abilities.
 #[test]
-#[ignore = "engine: only the abilities of the permanent let a player look"]
 fn it_has_lost_its_abilities() {
     let mut t = setup(vec![den(json!({}))])
         .hand(A, &["Den", "Silence"])

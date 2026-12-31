@@ -13,6 +13,7 @@ use crate::elsewhere::own_cost;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
+use crate::history::about_the_past;
 use crate::mana::{ManaFrom, ManaPool};
 use crate::pay::Paying;
 use crate::titles::Venturing;
@@ -294,6 +295,17 @@ impl Look<'_> {
         })
     }
 
+    /// The same players, for a question about them. If that is about what they
+    /// did, those who left the game count, too (rule 800.4i).
+    fn players_ever(&self, who: &Sel, is: &Condition, ctx: &EffectCtx) -> Vec<PlayerId> {
+        let mut all = self.players(who, ctx);
+        if matches!(who, Sel::EachOpponent | Sel::EachPlayer) && about_the_past(is) {
+            let left = self.g.players.iter().filter(|p| p.lost).map(|p| p.id);
+            all.extend(left.filter(|p| *who == Sel::EachPlayer || *p != ctx.controller));
+        }
+        all
+    }
+
     pub fn select(&self, s: &Sel, ctx: &EffectCtx) -> Vec<Target> {
         let g = self.g;
         let obj = |o: Option<ObjectId>| o.map(Target::Object).into_iter().collect::<Vec<_>>();
@@ -443,6 +455,11 @@ impl Look<'_> {
             Value::X => ctx.x as i32,
             Value::ThatMuch => ctx.amount,
             Value::Count(f) => self.map.keys().filter(|id| self.matches(**id, f, ctx.pov())).count() as i32,
+            Value::CountSel(Sel::PlayersWho(who, is)) => {
+                let mut all = self.players_ever(who, is, ctx);
+                all.retain(|p| self.condition(is, &ctx.whose(Target::Player(*p))));
+                all.len() as i32
+            }
             Value::CountSel(s) => self.select(s, ctx).len() as i32,
             Value::DoneTo(s) => amount_to(&ctx.done, self.select(s, ctx)),
             Value::ExcessOn(s) => amount_to(&ctx.excess, self.select(s, ctx)),
@@ -490,7 +507,8 @@ impl Look<'_> {
             }
             Value::TotalOf(t) => self.happened(t, ctx.pov()).map(|a| a.amount as i32).sum(),
             Value::HappenedTo { what, who, total } => {
-                let who = self.players(who, ctx);
+                // Also those who left the game (rule 800.4i).
+                let who: Vec<_> = self.select(who, ctx).into_iter().filter_map(Target::player).collect();
                 let all = self.happened(what, ctx.pov());
                 let all = all.filter(|a| a.player.is_some_and(|p| who.contains(&p)));
                 all.map(|a| if *total { a.amount as i32 } else { 1 }).sum()
@@ -574,7 +592,7 @@ impl Look<'_> {
                 let o = self.objects(s, ctx);
                 !o.is_empty() && o.into_iter().all(|o| self.matches(o, f, ctx.pov()))
             }
-            Condition::AnyPlayer(who, c) => self.players(who, ctx).into_iter().any(|p| {
+            Condition::AnyPlayer(who, c) => self.players_ever(who, c, ctx).into_iter().any(|p| {
                 let ctx = EffectCtx {
                     that_player: Some(p),
                     ..ctx.clone()
@@ -1359,12 +1377,17 @@ impl Game {
                 self.set_last(new);
             }
             Effect::ManifestDread => self.manifest_dread(ctx.controller),
-            Effect::ExileFaceDown { what, seen_by } => {
+            Effect::ExileFaceDown {
+                what,
+                seen_by,
+                by_controller,
+            } => {
                 let seen_by = seen_by.map_or(vec![], |s| self.look().players(&s, &ctx));
                 let cards = self.live(&what, &ctx);
                 self.move_and_remember(cards, |id| Move {
                     face_down: Some(FaceDown::Exiled),
                     seen_by: seen_by.clone(),
+                    seen_with: by_controller,
                     by: Some(ctx.source),
                     ..Move::new(id, Zone::Exile)
                 });

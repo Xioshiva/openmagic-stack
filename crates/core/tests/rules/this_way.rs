@@ -305,8 +305,8 @@ fn half_of_little() {
     assert!(t.game.player(C).lost);
 }
 
-/// Rule 800.4: who left the game is no opponent any more, whatever happened to
-/// them this turn.
+/// Rule 800.4i: what is asked about this turn can be about somebody who left the
+/// game after that (also a ruling for Spinerock Knoll). Nothing happens to them.
 #[test]
 fn somebody_left() {
     let what = json!({"loses_life": "any"});
@@ -323,7 +323,7 @@ fn somebody_left() {
     t.cast_and_resolve(A, "Sting", &[]);
     t.leave(C);
     t.cast_and_resolve(A, "Echo", &[]);
-    assert_eq!((t.life(A), t.life(B), t.life(D)), (22, 16, 16));
+    assert_eq!((t.life(A), t.life(B), t.life(D)), (23, 16, 16));
 }
 
 /// Damage in combat is damage "this turn", but only what was really dealt.

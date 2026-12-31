@@ -324,6 +324,9 @@ def e_damage(m):
          "they": "that_player" if player and to != "you" else None}
     if to == "creature":
         a = {"it": "that", "pair": f if single else "?", "amount": True}
+    if m[4] and m[4].startswith("one or more "):
+        more = {"one_or_more": True} if m[1] else {}
+        return event({"deals_damage": w}, {**a, "they": None}, **more, players_too=True)
     return event({"deals_damage": w}, a, **({"one_or_more": True} if m[1] else {}))
 
 

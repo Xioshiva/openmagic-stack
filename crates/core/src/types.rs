@@ -266,6 +266,9 @@ pub mod counters {
     pub const SHIELD: &str = "shield";
     /// It is exiled instead of going to the graveyard (rule 122.1h).
     pub const FINALITY: &str = "finality";
+    /// On an Equipment: the creature that it is attached to gets +1/+0 for each
+    /// (rule 122.1j).
+    pub const HONE: &str = "hone";
 }
 
 impl fmt::Display for PlayerId {

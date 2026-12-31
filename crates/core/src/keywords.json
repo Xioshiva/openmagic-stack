@@ -573,10 +573,9 @@
       "abilities": [
         {"triggered": {"when": {"enters": "this"}, "do": {"effects": [
           {"pick": {"from": {"top_cards": {"count": "$number"}}}},
-          {"exile_face_down": {"what": "last", "seen_by": "you"}},
+          {"exile_face_down": {"what": "last", "seen_by": "you", "by_controller": true}},
           {"put_on_library": {"what": "rest", "bottom": true, "random": true}}
-        ]}}},
-        {"rules_for": {"rules": [{"may_look_at": "exiled_with_this"}]}}
+        ]}}}
       ]
     }
   },

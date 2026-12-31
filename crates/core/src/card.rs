@@ -1776,6 +1776,10 @@ pub struct Triggered {
     /// time. `that_much` is how many there were, or the damage.
     #[serde(default, skip_serializing_if = "is_false")]
     pub one_or_more: bool,
+    /// "To one or more players": also only once if it happens to several players.
+    /// Without `one_or_more` that is once for each object that does it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub players_too: bool,
     /// Triggers once for each counter, and not once for all that are put on or
     /// taken away together.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -1806,6 +1810,7 @@ impl Triggered {
             condition: None,
             only_while: None,
             one_or_more: false,
+            players_too: false,
             each_counter: false,
             nth: None,
             once_per_turn: false,
@@ -2642,6 +2647,9 @@ pub enum Effect {
         what: Sel,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seen_by: Option<Sel>,
+        /// Whoever controls the permanent that exiled them may, too.
+        #[serde(default, skip_serializing_if = "is_false")]
+        by_controller: bool,
     },
     /// Copies cards outside the battlefield, for you to cast (rule 707.12).
     /// `last` are the copies. Those that are not cast now are gone.

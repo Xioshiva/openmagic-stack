@@ -454,7 +454,7 @@ class Converter:
                  or self.x_cycling and a["when"] == {"cycles": {"what": "this"}})
         if c.has_x and not known:
             raise Unsupported("X in a trigger: " + whole)
-        order = ("when", "while", "one_or_more", "each_counter", "nth", "once_per_turn", "from", "if", "do")
+        order = ("when", "while", "one_or_more", "players_too", "each_counter", "nth", "once_per_turn", "from", "if", "do")
         return {"triggered": {k: a[k] for k in order if k in a}}
 
     # ---- Static abilities ----

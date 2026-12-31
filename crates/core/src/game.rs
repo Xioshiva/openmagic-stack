@@ -141,6 +141,9 @@ pub struct Object {
     pub face_down: Option<FaceDown>,
     /// Players who may look at it, apart from the controller of a permanent.
     pub(crate) seen_by: Vec<PlayerId>,
+    /// So may whoever controls the permanent that exiled it (rule 702.75a).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) seen_with: bool,
     pub zone: Zone,
     pub timestamp: u64,
     pub tapped: bool,
@@ -530,6 +533,7 @@ pub(crate) struct Move {
     pub face_down: Option<FaceDown>,
     /// Who may look at it in exile.
     pub seen_by: Vec<PlayerId>,
+    pub seen_with: bool,
     pub chosen: Option<Arc<Chosen>>,
     /// Counters it enters with, on top of what its abilities say.
     pub counters: Vec<(String, u32)>,
@@ -552,6 +556,7 @@ impl Move {
             side: 0,
             face_down: None,
             seen_by: vec![],
+            seen_with: false,
             chosen: None,
             counters: vec![],
             with: None,
@@ -1764,6 +1769,7 @@ impl Game {
                 becomes: None,
                 face_down: None,
                 seen_by: vec![],
+                seen_with: false,
                 zone,
                 timestamp,
                 tapped: false,
@@ -1893,6 +1899,7 @@ impl Game {
                 }
                 o.face_down = m.face_down;
                 o.seen_by = m.seen_by;
+                o.seen_with = m.seen_with;
                 o.exiled_by = m.by.filter(|_| m.to == Zone::Exile);
                 if m.to == Zone::Battlefield {
                     o.copies = m.copies.clone();

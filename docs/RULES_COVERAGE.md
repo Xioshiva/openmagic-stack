@@ -72,7 +72,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Sagas (714), also when several chapters come at once
 - Layers 1, 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
   abilities that define characteristics in every zone (604.3), keyword counters (122.1b),
-  shield, stun and finality counters (122.1c, d, h)
+  shield, stun, finality and hone counters (122.1c, d, h, j)
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule
 - Keywords: deathtouch, defender, double strike, equip, first strike, flash, flashback, flying, haste, hexproof,
   indestructible, infect, kicker, lifelink, menace, protection, prowess, reach, shroud, toxic, trample, vigilance, ward,

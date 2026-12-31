@@ -530,7 +530,9 @@ may cast a copy of the spell in `faces` in the way `"prepared"`. The filter `{"m
 The keywords `morph`, `megamorph` and `disguise` do everything by themselves: casting the card face down for {3}
 and turning it up. Effects: `{"manifest": {"what": SELECTOR, "cloak": false}}` for cards from anywhere,
 `"manifest_dread"`, `{"turn_face_up": SELECTOR}`, `{"turn_face_down": SELECTOR}` and
-`{"exile_face_down": {"what": SELECTOR, "seen_by": "you"}}`. Without `seen_by` nobody may look at them. The trigger `{"turned_face_up": "this"}`, the ability
+`{"exile_face_down": {"what": SELECTOR, "seen_by": "you", "by_controller": true}}`. Without `seen_by` nobody may look
+at them, with `by_controller` whoever controls the permanent that exiled them may. A player who picks a card that they
+may not look at gets one of those at random (406.4). The trigger `{"turned_face_up": "this"}`, the ability
 `{"as_turned_face_up": [EFFECTS]}` (before anyone can respond) and the filter `"face_down"` belong to them.
 
 The rule `{"may_look_at": FILTER}` lets players look at face-down cards: `{"rules_for": {"rules": [{"may_look_at":
@@ -580,6 +582,7 @@ More fields of a triggered ability:
 | `if` | "If" right after the event: checked as it triggers and again as it resolves |
 | `while` | Checked only as it triggers: "whenever this attacks while you control a Dragon" |
 | `one_or_more` | Once for everything that happens at the same time. `"that_much"` is how many there were, or the damage |
+| `players_too` | "To one or more players": only once, however many players there are. Without `one_or_more` once for each source |
 | `each_counter` | Once for each counter that is put on something or taken away, and not once for all of them |
 | `nth` | Only for the n-th such event of the turn, by the same player or about the same object: "your second spell each turn" |
 | `once_per_turn` | "This ability triggers only once each turn" |

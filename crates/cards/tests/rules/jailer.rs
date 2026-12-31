@@ -51,7 +51,6 @@ fn it_still_has_all_creature_types() {
 
 /// Power and toughness come after abilities, so a card with * has 0 (ruling).
 #[test]
-#[ignore = "engine: a card in the graveyard still defines its own power"]
 fn its_power_is_zero() {
     let bears = ["Mortivore", "Grizzly Bears", "Hill Giant", "Craw Wurm"];
     for jailer in [false, true] {

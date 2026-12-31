@@ -121,7 +121,7 @@ MODIFIED = {"any_of": ["has_counters", EQUIPPED, {"has_attached": {"all": [{"sub
 # The only kinds of counters with two words.
 KIND = r"([+-]\d/[+-]\d|first strike|double strike|[a-z]+)"
 # Counters that come with rules which the engine does not have, and words that are not a kind.
-NOT_COUNTERS = set("decayed hone defense rad poison energy experience ticket defender flash prowess shroud wither infect additional of or the one".split())
+NOT_COUNTERS = set("defense rad poison energy experience ticket defender flash prowess shroud wither infect additional of or the one".split())
 
 
 def counter_kind(t, whole):

@@ -75,8 +75,14 @@ impl Game {
         }
     }
 
-    /// Whether a rule says so, such as "you may look at cards exiled with this".
+    /// Whether the card or a rule says so, such as "you may look at cards exiled
+    /// with this".
     fn may_look_at(&self, p: PlayerId, id: ObjectId) -> bool {
+        let o = &self.objects[&id];
+        let with = o.exiled_by.filter(|_| o.seen_with).and_then(|x| self.objects.get(&x));
+        if with.is_some_and(|x| x.zone == Zone::Battlefield && self.look().controller(x.id) == Some(p)) {
+            return true;
+        }
         self.look().rules_of(p).any(|r| match &r.rule {
             PlayerRule::MayLookAt(what) => self.look().matches(id, what, r.pov()),
             _ => false,
@@ -85,7 +91,8 @@ impl Game {
 
     /// Who may look at a card in exile once may go on (rule 406.3).
     pub(crate) fn note_seen(&mut self) {
-        if !self.rules.iter().any(|r| matches!(r.rule, PlayerRule::MayLookAt(_))) {
+        let by_rule = self.rules.iter().any(|r| matches!(r.rule, PlayerRule::MayLookAt(_)));
+        if !by_rule && !self.exile.iter().any(|id| self.objects[id].seen_with) {
             return;
         }
         for id in self.exile.clone() {

@@ -136,6 +136,7 @@ impl Game {
                 .copied()
                 .filter(|id| look.matches(*id, &how.what, ctx.pov()))
                 .collect();
+            let (secret, open): (Vec<_>, Vec<_>) = open.into_iter().partition(|id| self.secret(p, *id));
             let n = look.value(&how.count, &ctx).max(0) as u32;
             let (min, max) = match &how {
                 h if h.all => (u32::MAX, u32::MAX),
@@ -158,6 +159,9 @@ impl Game {
                 ask: how.library_optional && !search.is_empty(),
                 search,
             };
+            let mut secret = secret;
+            self.rng.shuffle(&mut secret);
+            s.open.extend(secret);
             if how.random {
                 self.rng.shuffle(&mut s.open);
                 s.picked = s.open.iter().copied().take(s.max as usize).collect();
@@ -175,7 +179,23 @@ impl Game {
             let all = || Vec::from_iter(s.picked.iter().chain([id]).copied());
             s.limit.as_ref().is_none_or(|l| look.within(l, &all(), &s.ctx))
         });
+        // Only one of those that nobody can tell apart. It is a random one.
+        let mut one = false;
+        open.retain(|id| !self.secret(s.player, *id) || !std::mem::replace(&mut one, true));
         open
+    }
+
+    /// Whether this is an exiled card that the player may not look at. If they
+    /// choose it, it is one of those at random (rule 406.4).
+    fn secret(&self, p: PlayerId, id: ObjectId) -> bool {
+        self.objects.get(&id).is_some_and(|o| o.zone == Zone::Exile) && self.unseen(p, id)
+    }
+
+    /// Shows what the player picks from.
+    fn show_all_of(&mut self, s: &Selecting) -> bool {
+        let mut all = s.all.clone();
+        all.retain(|id| !self.secret(s.player, *id));
+        self.show(s.player, &all)
     }
 
     pub(crate) fn select_some(&mut self, mut s: Selecting, mut answer: Option<Choice>) {
@@ -205,13 +225,23 @@ impl Game {
             Some(_) => done = true,
             None => {}
         }
-        let left = s.max.saturating_sub(s.picked.len() as u32);
-        let open = if done || left == 0 { vec![] } else { self.pickable(&s) };
+        let (mut left, mut open);
+        loop {
+            left = s.max.saturating_sub(s.picked.len() as u32);
+            open = if done || left == 0 { vec![] } else { self.pickable(&s) };
+            match open[..] {
+                [id] if s.picked.len() < s.min as usize && self.secret(s.player, id) => {
+                    s.open.retain(|o| *o != id);
+                    s.picked.push(id);
+                }
+                _ => break,
+            }
+        }
         if s.limit.is_none() && s.picked.len() + open.len() <= s.min as usize {
             // No choice left.
             s.picked.extend(&open);
         } else if !open.is_empty() {
-            self.show(s.player, &s.all.clone());
+            self.show_all_of(&s);
             let mut options: Vec<Choice> = open.iter().map(|o| Choice::Object(*o)).collect();
             if s.picked.len() as u32 >= s.min {
                 options.push(Choice::Done);
@@ -224,7 +254,7 @@ impl Game {
             return self.ask(s.player, kind, options, Task::Select(s));
         }
         // Whoever looks at cards sees them even if none of them can be chosen.
-        if first && s.max > 0 && s.picked.is_empty() && self.show(s.player, &s.all.clone()) {
+        if first && s.max > 0 && s.picked.is_empty() && self.show_all_of(&s) {
             let (player, kind) = (s.player, DecisionKind::Look { source: s.ctx.source });
             s.max = 0;
             return self.ask(player, kind, vec![Choice::Done], Task::Select(s));

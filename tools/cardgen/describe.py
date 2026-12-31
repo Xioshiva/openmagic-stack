@@ -1120,6 +1120,7 @@ def ability(a):
         c = f", if {none.cond(v['if'])}" if "if" in v else ""
         c += f", while {none.cond(v['while'])}" if "while" in v else ""
         c += ", once for all of them" if v.get("one_or_more") else ""
+        c += " and all players" if v.get("players_too") else ""
         c += ", for each counter" if v.get("each_counter") else ""
         c += f", number {v['nth']} each turn" if v.get("nth") else ""
         c += ", once each turn" if v.get("once_per_turn") else ""

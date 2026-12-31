@@ -345,7 +345,6 @@ fn fabricate() {
 
 /// Rules 122.1b, 702.147a: a decayed counter gives the ability.
 #[test]
-#[ignore = "engine: the counter does nothing"]
 fn decayed() {
     let mut t = duel((&["Hill Giant"], &["Rot-Curse Rakshasa", "Murder"]), (&[], &[]));
     t.cast_and_resolve(A, "Rot-Curse Rakshasa", &[]);
@@ -701,7 +700,6 @@ fn multikicker() {
 
 /// Rule 122.1j: a hone counter on an Equipment gives the creature +1/+0.
 #[test]
-#[ignore = "engine: the counter does nothing"]
 fn hone_counters() {
     let mut t = duel((&["Memnite"], &["Flayer Husk", "Dwalin, Weaponmaster"]), (&[], &[]));
     t.cast_and_resolve(A, "Flayer Husk", &[]);

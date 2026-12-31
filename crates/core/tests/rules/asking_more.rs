@@ -148,7 +148,6 @@ fn a_player_who_left() {
 
 /// The same for "if an opponent cast two spells this turn".
 #[test]
-#[ignore = "engine: a player who left is no opponent who did something this turn"]
 fn an_opponent_who_left() {
     let casts = json!({"casts_spell": {"who": "opponent"}});
     let two = json!({"at_least": [{"happened_to": {"what": casts, "who": "that_player"}}, 2]});

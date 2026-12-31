@@ -106,6 +106,18 @@ pub fn keyword_table() -> impl Iterator<Item = KeywordInfo> {
     })
 }
 
+/// A keyword that needs nothing else. It is always the same one, so that its
+/// abilities can be told from others.
+pub(crate) fn plain_keyword(name: &str) -> Option<Keyword> {
+    static CELL: OnceLock<BTreeMap<&'static str, NamedKeyword>> = OnceLock::new();
+    let all = CELL.get_or_init(|| {
+        let plain = table().iter().filter(|(_, e)| e.takes.is_empty());
+        let new = |name: &str| NamedKeyword::new(name, None, None, None).expect("checked by a test");
+        plain.map(|(name, _)| (name.as_str(), new(name))).collect()
+    });
+    all.get(name).map(|k| Keyword::Named(Box::new(k.clone())))
+}
+
 fn fill(json: &Json, with: &BTreeMap<&str, Json>) -> Json {
     match json {
         Json::String(s) => match s.strip_prefix('$') {

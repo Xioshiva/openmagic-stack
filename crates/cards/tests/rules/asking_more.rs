@@ -96,7 +96,6 @@ fn scourge_of_the_throne_later() {
 /// "Whenever one or more creatures you control deal combat damage to one or more
 /// players": once for all of them (rule 603.2c).
 #[test]
-#[ignore = "engine: it triggers once for each player, as for \"to a player\""]
 fn the_destined_thief() {
     for (all, both) in [(false, false), (true, false), (true, true)] {
         let mut t = setup((&["The Destined Thief", "Storm Crow"], &[]), (&[], &[]))

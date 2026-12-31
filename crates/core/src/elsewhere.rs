@@ -246,7 +246,10 @@ impl Game {
     fn define_power(&self, id: ObjectId, out: &mut CharMap) {
         let o = &self.objects[&id];
         let base = self.db.base_of(o);
-        for a in &base.abilities {
+        // It may have lost them (rule 613.1f).
+        let now = out.get(&id).map(|c| c.abilities.clone());
+        let still = |a: &&Arc<Ability>| now.as_ref().is_none_or(|all| all.iter().any(|b| Arc::ptr_eq(a, b)));
+        for a in base.abilities.iter().filter(still) {
             let Ability::Static(s) = &**a else { continue };
             for g in s.gives.iter().filter(|_| is_defining(s)) {
                 if let Modification::DefinePt(p, t) = g {

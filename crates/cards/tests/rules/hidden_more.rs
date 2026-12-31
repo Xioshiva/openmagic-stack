@@ -115,7 +115,6 @@ fn windbrisk_heights() {
 /// "If an opponent was dealt 7 or more damage this turn": also one who has left the
 /// game by then (ruling).
 #[test]
-#[ignore = "engine: what happened to a player who left the game is forgotten"]
 fn spinerock_knoll() {
     for (life, left) in [(20, false), (8, true)] {
         let names = ["Spinerock Knoll", "Serra Angel", "Shock", "Lava Axe"];
@@ -147,7 +146,6 @@ fn spinerock_knoll() {
 /// One card for each opponent. Nobody looks at them, and one at random goes to the hand
 /// (ruling).
 #[test]
-#[ignore = "engine: the player sees them all and picks one"]
 fn wall_of_mourning() {
     let creatures = ["Memnite", "Grizzly Bears", "Hill Giant"];
     let deck = ["Serra Angel", "Shivan Dragon", "Craw Wurm"];

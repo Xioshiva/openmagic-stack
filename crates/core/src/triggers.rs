@@ -559,6 +559,8 @@ impl Game {
                 // Each player who is attacked or dealt damage counts on their
                 // own, and so does each permanent or player with new counters.
                 let group = match t.when {
+                    _ if t.players_too && t.one_or_more => None,
+                    _ if t.players_too => about.that.map(Target::Object),
                     Trigger::DealsDamage { .. }
                     | Trigger::AttacksPlayer { .. }
                     | Trigger::PlayerGetsCounters { .. } => about.player.map(Target::Player),
@@ -566,7 +568,8 @@ impl Game {
                     _ => None,
                 };
                 let key = (id, index, group);
-                if let (true, Some(at)) = (t.one_or_more, self.batch.waiting(key)) {
+                let together = t.one_or_more || t.players_too;
+                if let (true, Some(at)) = (together, self.batch.waiting(key)) {
                     again.push((at, about.amount.max(1)));
                     continue;
                 }
@@ -574,11 +577,7 @@ impl Game {
                 let mut ctx = EffectCtx {
                     that: about.that,
                     that_player: about.player,
-                    amount: if t.one_or_more {
-                        about.amount.max(1)
-                    } else {
-                        about.amount
-                    } as i32,
+                    amount: if together { about.amount.max(1) } else { about.amount } as i32,
                     follow: about.follow,
                     ability: Some(a.clone()),
                     giver: chars.giver(index),
@@ -605,7 +604,7 @@ impl Game {
                     }
                     used.push((id, chars.limited(index)));
                 }
-                if t.one_or_more {
+                if together {
                     first.push((key, self.waiting.len() + found.len()));
                 }
                 // Once for each chapter that was reached.
