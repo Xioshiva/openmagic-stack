@@ -20,11 +20,13 @@ cargo run --release -p rules-cli -- selfplay   # let bots play many games, with 
 cargo test
 ```
 
-In the browser, with cards you can click: see the [example interface](web/README.md).
+## Built on it
 
-On a 3D table, with characters around it: see the [3D table](table3d/README.md), made with Godot.
+These have repositories of their own. Each names the commit of the engine that it works with.
 
-Against Claude or another AI agent: see the [AI agent addon](addons/agent/README.md).
+- [openmagic-stack-web](https://github.com/Xioshiva/openmagic-stack-web): play in the browser, with cards you can click
+- [openmagic-stack-3d-table](https://github.com/Xioshiva/openmagic-stack-3d-table): play on a 3D table with characters around it, made with Godot
+- [openmagic-stack-agent](https://github.com/Xioshiva/openmagic-stack-agent): play against Claude or another AI agent
 
 ## Use it in your project
 

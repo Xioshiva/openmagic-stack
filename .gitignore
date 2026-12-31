@@ -1,4 +1,3 @@
 /target
 /crates/wasm/pkg
 __pycache__/
-node_modules/

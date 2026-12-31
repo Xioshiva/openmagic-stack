@@ -79,4 +79,4 @@ save what it learned. `selfplay --json` scores it.
 
 ## Language models
 
-[`addons/agent`](../addons/agent/README.md) lets Claude and other AI agents play, here and in the browser.
+[openmagic-stack-agent](https://github.com/Xioshiva/openmagic-stack-agent) lets Claude and other AI agents play, in the terminal program and in the browser.
