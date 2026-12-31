@@ -11,6 +11,7 @@ mod keyword_actions;
 mod keyword_costs;
 mod keywords;
 mod permissions;
+mod permissions_more;
 mod real;
 mod results;
 mod searching;

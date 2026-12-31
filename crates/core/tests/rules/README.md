@@ -56,6 +56,8 @@ Some files mix two or more rules on purpose:
 - `drawing_more.rs`: those together, with triggers, limits, thieves, empty libraries, copies of the same effect and
   players who leave
 - `cheaper.rs`, `may_play.rs`: emerge, harmonize, encore and ripple; cards from unusual places or for another cost
+- `cheaper_more.rs`, `may_play_more.rs`: those together, with taxes, X, convoke, copies, commanders, morph and several
+  such rules for one card
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
