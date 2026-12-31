@@ -236,6 +236,8 @@ pub(crate) enum Task {
         free: bool,
         cast: Vec<Target>,
     },
+    /// Tells everybody about it once what was in between is done.
+    Emit(Event),
     NewTargets(Retarget),
     Attackers,
     PayToAttack(crate::mana::ManaCost),
@@ -844,6 +846,7 @@ impl Game {
                 free,
                 cast,
             } => self.may_cast(player, objects, free, cast, answer),
+            Task::Emit(event) => self.emit(event),
             Task::NewTargets(t) => self.new_targets(t, answer),
             Task::Attackers => self.declare_attackers(answer),
             Task::PayToAttack(cost) => {
@@ -1014,8 +1017,11 @@ impl Game {
             }
             Step::Draw => self.draw(p, 1),
             Step::PrecombatMain => {
-                // Rule 714.3b.
-                let sagas: Vec<ObjectId> = self.controlled_by(p).filter(|id| self.cache[id].is_a("Saga")).collect();
+                // Rule 715.3c.
+                let sagas: Vec<ObjectId> = self
+                    .controlled_by(p)
+                    .filter(|id| self.cache[id].last_chapter().is_some())
+                    .collect();
                 for id in sagas {
                     self.add_counters(id, counters::LORE, 1);
                 }
@@ -1515,7 +1521,7 @@ impl Game {
             self.add_counters(id, counters::LOYALTY, n);
         }
         if base.is_a("Saga") {
-            self.add_counters(id, counters::LORE, 1); // Rule 714.3a.
+            self.add_counters(id, counters::LORE, 1); // Rule 715.3a.
         }
         for a in &base.abilities {
             let Ability::EntersWith {
@@ -1546,13 +1552,18 @@ impl Game {
     /// Whether something gives others an ability about how they enter.
     fn gives_ways_to_enter(&self) -> bool {
         let gives = |m: &Modification| matches!(m, Modification::AddAbility(a) if a.about_entering());
+        self.all_gives().any(gives)
+    }
+
+    /// Everything that continuous effects do now.
+    pub(crate) fn all_gives(&self) -> impl Iterator<Item = &Modification> {
         let floating = self.floating.iter().flat_map(|f| &f.gives);
         let all = self.cache.values().flat_map(|c| &c.abilities);
         let standing = all.filter_map(|a| match &**a {
             Ability::Static(s) => Some(&s.gives),
             _ => None,
         });
-        floating.chain(standing.flatten()).any(gives)
+        floating.chain(standing.flatten())
     }
 
     fn exiled_instead(&self, id: ObjectId) -> bool {

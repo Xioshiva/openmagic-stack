@@ -87,6 +87,15 @@ impl Characteristics {
     pub fn is_a(&self, subtype: &str) -> bool {
         self.subtypes.contains(subtype) || (self.every_creature_type && subtype_of(subtype) == CardType::Creature)
     }
+    /// The number of the last chapter of a Saga.
+    pub(crate) fn last_chapter(&self) -> Option<u32> {
+        let numbers = |a: &Arc<Ability>| match &**a {
+            Ability::Triggered(t) => t.when.chapters().iter().max().copied(),
+            _ => None,
+        };
+        let all = self.abilities.iter().filter_map(numbers);
+        all.max().filter(|_| self.is_a("Saga"))
+    }
     pub fn has(&self, k: &Keyword) -> bool {
         self.keywords.contains(k)
     }

@@ -21,7 +21,7 @@ fn lore(t: &Table) -> u32 {
     counters.get(counters::LORE).copied().unwrap_or(0)
 }
 
-/// Rules 714.3, 714.4: one chapter as it enters and one at each of its
+/// Rules 715.3, 715.4: one chapter as it enters and one at each of its
 /// controller's main phases. It is sacrificed once the last one is told.
 #[test]
 fn telling_a_saga() {
@@ -52,7 +52,7 @@ fn telling_a_saga() {
     assert_eq!(t.life(A), 132, "with the trigger for the sacrifice");
 }
 
-/// Rules 714.2c, 614.16: with two counters at once two chapters trigger.
+/// Rules 715.2c, 614.16: with two counters at once two chapters trigger.
 #[test]
 fn two_chapters_at_once() {
     let double = card(
@@ -68,7 +68,7 @@ fn two_chapters_at_once() {
     assert_eq!((lore(&t), t.life(A)), (2, 31));
 }
 
-/// Rule 714.4: a Saga without chapters stays. A last chapter that is countered
+/// Rule 715.4: a Saga without chapters stays. A last chapter that is countered
 /// is over too.
 #[test]
 fn sagas_that_lose_their_story() {
@@ -103,7 +103,7 @@ fn sagas_that_lose_their_story() {
     assert_eq!(t.life(A), 31);
 }
 
-/// Rule 714.4: chapters that are gone do not end it.
+/// Rule 715.4: chapters that are gone do not end it.
 #[test]
 fn a_saga_without_chapters() {
     let hush = instant(

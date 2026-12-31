@@ -13,6 +13,8 @@ use std::sync::Arc;
 enum Layer {
     /// Worked out before, by [`Game::note_copies`].
     Copy,
+    /// "Saddled" and the like, which everything else can ask about.
+    Marks,
     Control,
     Type,
     Color,
@@ -23,7 +25,8 @@ enum Layer {
     PtSwitch,
     Rules,
 }
-const LAYERS: [Layer; 9] = [
+const LAYERS: [Layer; 10] = [
+    Layer::Marks,
     Layer::Control,
     Layer::Type,
     Layer::Color,
@@ -48,7 +51,8 @@ fn layer_of(m: &Modification) -> Layer {
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
-        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) | Mark(_) => Layer::Rules,
+        Rule(_) | BlockMore(_) | BlockedOnlyBy(_) => Layer::Rules,
+        Mark(_) => Layer::Marks,
     }
 }
 
@@ -74,7 +78,7 @@ fn changes(m: &Modification) -> u8 {
             Layer::Control => about::CONTROL,
             Layer::Type => about::TYPES,
             Layer::Color => about::COLORS,
-            Layer::Copy | Layer::Ability | Layer::Rules => 0,
+            Layer::Copy | Layer::Marks | Layer::Ability | Layer::Rules => 0,
             Layer::PtDefine | Layer::PtSet | Layer::PtModify | Layer::PtSwitch => about::POWER,
         },
     }

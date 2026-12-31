@@ -8,7 +8,6 @@ use crate::game::*;
 use crate::triggers::Waiting;
 use crate::types::*;
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 impl Game {
     /// Performs everything that applies right now as one event. `None` means
@@ -92,7 +91,8 @@ impl Game {
             if pairs > 0 {
                 cancel.push((id, pairs));
             }
-            if c.supertypes.contains(&Supertype::Legendary) {
+            // Without a name they do not have the same one (rule 201.2a).
+            if c.supertypes.contains(&Supertype::Legendary) && !c.name.is_empty() {
                 legends.entry((c.controller, c.name.clone())).or_default().push(id);
             }
         }
@@ -161,23 +161,15 @@ impl Game {
         Some(picks)
     }
 
-    /// Whether a Saga has told its last chapter (rule 714.4).
+    /// Whether a Saga has told its last chapter (rule 715.4).
     fn story_over(&self, id: ObjectId) -> bool {
         let Some(&lore) = self.objects[&id].counters.get(counters::LORE) else {
             return false;
         };
-        let numbers = |a: &Arc<Ability>| match &**a {
-            Ability::Triggered(t) => t.when.chapters().iter().max().copied(),
-            _ => None,
-        };
-        let c = &self.cache[&id];
-        let Some(last) = c.abilities.iter().filter_map(numbers).max() else {
+        let Some(last) = self.cache[&id].last_chapter() else {
             return false;
         };
         let waits = |w: &Waiting| w.ctx.source == id && w.is_chapter();
-        lore >= last
-            && c.is_a("Saga")
-            && !self.waiting.iter().any(waits)
-            && !self.stack.iter().any(|i| i.source == id && i.chapter)
+        lore >= last && !self.waiting.iter().any(waits) && !self.stack.iter().any(|i| i.source == id && i.chapter)
     }
 }

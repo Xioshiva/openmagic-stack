@@ -116,7 +116,6 @@ fn stealing_a_face_down_creature() {
 /// turned up that way. A manifested creature card can, for its mana cost is
 /// what counts (rule 701.40b).
 #[test]
-#[ignore = "engine: the printed morph always works"]
 fn no_morph_among_creatures_without_abilities() {
     let hush = law("Hush", json!({"type": "creature"}), json!(["lose_all_abilities"]));
     let mut t = game(vec![owl(), mask(), hush, show(), creature("Ogre", 3, 3)])
@@ -136,7 +135,6 @@ fn no_morph_among_creatures_without_abilities() {
 /// Rules 701.40b, 708.10: whether a manifested permanent can be turned up, and
 /// for what, depends on the card, also when it is a copy of something else.
 #[test]
-#[ignore = "engine: takes the mana cost of what it copies"]
 fn a_manifested_card_that_becomes_a_copy() {
     let shape = instant(
         "Shape",
@@ -167,7 +165,6 @@ fn a_manifested_card_that_becomes_a_copy() {
 /// Rule 701.40g: a permanent whose card is an instant stays face down, even if
 /// it has become a copy of a creature.
 #[test]
-#[ignore = "engine: only what it copies is looked at"]
 fn a_manifested_instant_that_becomes_a_copy() {
     let shape = instant(
         "Shape",
@@ -198,7 +195,6 @@ fn a_manifested_instant_that_becomes_a_copy() {
 /// Rules 201.2a, 704.5j: creatures without a name do not have the same name,
 /// so the legend rule does not care about them.
 #[test]
-#[ignore = "engine: no name counts as the same name"]
 fn nameless_legends() {
     let fame = law(
         "Fame",
@@ -371,7 +367,6 @@ fn turning_up_is_newer() {
 /// Rule 708.11: what happens "as it is turned face up" comes first. If it
 /// becomes a copy, "when this is turned face up" of the copy triggers.
 #[test]
-#[ignore = "engine: triggers are collected before \"as it is turned face up\" happens"]
 fn turned_up_as_a_copy() {
     let actor = with(
         creature("Actor", 0, 1),
@@ -413,7 +408,6 @@ fn turning_a_transforming_card_down() {
 
 /// Rule 712.13: the same for modal double-faced cards.
 #[test]
-#[ignore = "engine: only transforming cards are safe"]
 fn turning_a_modal_card_down() {
     let two = with(
         creature("Clerk", 1, 1),
@@ -453,7 +447,6 @@ fn a_manifested_double_faced_card() {
 /// Rules 702.37c, 708.4: what may be cast from somewhere is asked about the
 /// face-down 2/2, not about the card.
 #[test]
-#[ignore = "engine: only the face-up card is looked at"]
 fn casting_face_down_from_the_graveyard() {
     let tomb = |what: Json| {
         card(

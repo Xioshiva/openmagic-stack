@@ -384,6 +384,7 @@ impl Game {
         let Ability::Activated(a) = &*ability else { return };
         let mut ctx = EffectCtx::new(id, p);
         ctx.cast = self.objects[&id].cast.clone();
+        ctx.ability = Some(ability.clone());
         let mut c = Casting::new(CastKind::Ability { index }, a.body.clone(), None, ctx);
         c.mana = a.mana_cost();
         c.costs = a.cost.iter().filter(|c| !matches!(c, Cost::Mana(_))).cloned().collect();

@@ -35,6 +35,8 @@ pub struct EffectCtx {
     pub that: Option<ObjectId>,
     pub that_player: Option<PlayerId>,
     pub amount: i32,
+    /// The ability that this comes from, if it is not a spell.
+    pub ability: Option<Arc<Ability>>,
     /// Result of the previous effect.
     pub last: Vec<Target>,
     /// Whether the previous effect did anything, for "when you do".
@@ -58,6 +60,7 @@ impl EffectCtx {
             that: None,
             that_player: None,
             amount: 0,
+            ability: None,
             last: vec![],
             did: true,
             follow: false,
@@ -1080,8 +1083,9 @@ impl Game {
     /// puts the object onto the battlefield. Returns false if this is not one.
     pub(crate) fn ask_what_to_copy(&mut self, id: ObjectId, controller: PlayerId, tapped: bool) -> bool {
         let base = self.db.base_of(&self.objects[&id]).clone();
-        let Some(copy) = base.abilities.iter().find_map(|a| match &**a {
-            Ability::EntersAsCopy(c) => Some(c),
+        let mut all = base.abilities.iter();
+        let Some((ability, copy)) = all.find_map(|a| match &**a {
+            Ability::EntersAsCopy(c) => Some((a, c)),
             _ => None,
         }) else {
             return false;
@@ -1095,6 +1099,7 @@ impl Game {
             .collect();
         let ctx = EffectCtx {
             x: self.objects[&id].cast.x,
+            ability: Some(ability.clone()),
             ..EffectCtx::new(id, controller)
         };
         let then = PickThen::EnterAsCopy {

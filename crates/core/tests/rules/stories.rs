@@ -90,7 +90,6 @@ fn other(t: &Table, name: &str, than: ObjectId) -> ObjectId {
 /// Rule 715.3c: only a Saga with chapter abilities gets a lore counter in the
 /// main phase.
 #[test]
-#[ignore = "engine: every Saga gets a counter"]
 fn a_saga_without_abilities_gets_no_counter() {
     let hush = law("Hush", json!({"subtype": "Saga"}), json!(["lose_all_abilities"]));
     let mut t = game(vec![saga("Tale", 3), hush]).hand(A, &["Tale", "Hush"]).start();
@@ -299,7 +298,6 @@ fn a_new_vehicle_stays_at_home() {
 /// Rules 702.171b, 611.3a: "as long as this is saddled" and "as long as this is
 /// monstrous" work for the rest of the turn, or of the game.
 #[test]
-#[ignore = "engine: static abilities do not see marks, which come after the layers"]
 fn abilities_that_ask_for_a_mark() {
     let marked = |word: &str, add: [i32; 2]| {
         json!({"static": {"affects": "this", "gives": [{"add_pt": add}],

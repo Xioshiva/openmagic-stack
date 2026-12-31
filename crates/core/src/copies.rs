@@ -8,7 +8,7 @@ use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
-use crate::layers::{fixed_numbers, subtypes_last};
+use crate::layers::{fixed_numbers, is_defining, subtypes_last};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -37,12 +37,27 @@ impl Copied {
         Copied { card, except, base }
     }
 
+    /// Whether the exceptions set one of the things that these define.
+    fn sets(&self, defined: &[Modification]) -> bool {
+        use Modification::*;
+        let sets = |e: &Modification, d: &Modification| {
+            matches!(
+                (e, d),
+                (SetPt(..), DefinePt(..)) | (SetCreatureTypes(_), EveryCreatureType) | (SetColors(_), SetColors(_))
+            )
+        };
+        self.except.iter().any(|e| defined.iter().any(|d| sets(e, d)))
+    }
+
     pub(crate) fn base<'a>(&'a self, db: &'a CardDb) -> &'a Arc<Characteristics> {
         if self.except.is_empty() {
             return db.base(self.card);
         }
         self.base.get_or_init(|| {
             let mut c = (**db.base(self.card)).clone();
+            // What an exception sets is not defined by an ability (rule 707.9d).
+            c.abilities
+                .retain(|a| !matches!(&**a, Ability::Static(s) if is_defining(s) && self.sets(&s.gives)));
             for m in subtypes_last(self.except.iter()) {
                 c.modify(m, PlayerId(0), fixed_numbers(m));
             }
@@ -86,14 +101,10 @@ impl Game {
     pub(crate) fn settled(&self, gives: Vec<Modification>, ctx: &EffectCtx) -> Vec<Modification> {
         let look = self.look();
         let fix = |v: &Value| Value::N(look.value(v, ctx));
-        let this_ability = || {
-            let says_so = |a: &&Arc<Ability>| format!("{a:?}").contains("ThisAbility");
-            look.chars(ctx.source)?.abilities.iter().find(says_so).cloned()
-        };
         let settle = |m| match m {
             Modification::AddPt(p, t) => Some(Modification::AddPt(fix(&p), fix(&t))),
             Modification::SetPt(p, t) => Some(Modification::SetPt(p.as_ref().map(fix), t.as_ref().map(fix))),
-            Modification::ThisAbility => this_ability().map(Modification::AddAbility),
+            Modification::ThisAbility => ctx.ability.clone().map(Modification::AddAbility),
             m => Some(m),
         };
         gives.into_iter().filter_map(settle).collect()
