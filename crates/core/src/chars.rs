@@ -77,7 +77,7 @@ impl Characteristics {
             blocked_only_by: vec![],
             marks: BTreeSet::new(),
         };
-        let kws: Vec<_> = c.keywords.iter().filter_map(keyword_ability).collect();
+        let kws: Vec<_> = c.keywords.iter().flat_map(keyword_abilities).collect();
         c.abilities.extend(kws);
         for (i, room) in def.rooms.iter().enumerate() {
             let t = Triggered::new(Trigger::EntersRoom(i), room.body.clone());
@@ -85,7 +85,7 @@ impl Characteristics {
         }
         // Colours and types that an ability defines are there in every zone.
         // Power and toughness can change all the time, so the layers do those.
-        for a in &def.abilities {
+        for a in def.all_abilities() {
             let Ability::Static(s) = &**a else { continue };
             for m in s.gives.iter().filter(|_| is_defining(s)) {
                 if !matches!(m, Modification::DefinePt(..)) {
@@ -128,8 +128,15 @@ impl Characteristics {
     }
 }
 
-/// Keywords that stand for an activated or triggered ability.
-pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
+/// The abilities that a keyword stands for.
+pub(crate) fn keyword_abilities(k: &Keyword) -> Vec<Arc<Ability>> {
+    match k {
+        Keyword::Named(k) => k.abilities().to_vec(),
+        k => Vec::from_iter(keyword_ability(k)),
+    }
+}
+
+fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
     let your_creature = Filter::All(vec![Filter::Type(CardType::Creature), Filter::Controller(Who::You)]);
     let a = match k {
         Keyword::Prowess => Ability::from(Triggered::new(

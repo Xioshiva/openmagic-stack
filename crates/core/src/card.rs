@@ -2,6 +2,7 @@
 //! written as JSON; see `docs/CARD_FORMAT.md`.
 
 use crate::copies::Copied;
+use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -335,8 +336,10 @@ pub enum Who {
     Any,
 }
 
+/// Read by hand, so that keywords from the table look like the others; see
+/// `keywords.rs`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum Keyword {
     Deathtouch,
     Defender,
@@ -395,6 +398,10 @@ pub enum Keyword {
     Ascend,
     /// Your speed is at least 1 (rule 702.179).
     StartYourEngines,
+    /// Any other keyword that is only short for something: `"exalted"`,
+    /// `{"bushido": 1}`, `{"echo": "{2}{R}"}`.
+    #[serde(skip)]
+    Named(Box<NamedKeyword>),
 }
 
 /// Something that a player is or has (rules 702.131, 724, 725).
@@ -2059,6 +2066,13 @@ pub enum Effect {
 }
 
 impl CardDef {
+    /// Its abilities, and those that its keywords from the table stand for.
+    pub(crate) fn all_abilities(&self) -> impl Iterator<Item = &Arc<Ability>> {
+        self.abilities.iter().chain(self.keywords.iter().flat_map(|k| match k {
+            Keyword::Named(k) => k.abilities(),
+            _ => &[],
+        }))
+    }
     /// What it is found by: the `id`, or else the name.
     pub fn key(&self) -> &str {
         self.id.as_deref().unwrap_or(&self.name)

@@ -72,6 +72,8 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Convoke | Keyword::Improvise | Keyword::Delve => 0.0,
             Keyword::Daybound | Keyword::Nightbound | Keyword::Ascend => 0.0,
             Keyword::StartYourEngines => 0.5,
+            // What it stands for is counted with the abilities.
+            Keyword::Named(_) => 0.0,
         };
     }
     v

@@ -65,8 +65,15 @@ fn prepare(def: CardDef) -> Result<Ready, String> {
     Ok(out)
 }
 
-/// Turns the short forms of kicker and flashback into the general ones.
+/// Turns the short forms of kicker and flashback into the general ones, and
+/// writes down what keywords say about casting the card.
 fn write_out(d: &mut CardDef) {
+    for k in &d.keywords {
+        if let Keyword::Named(k) = k {
+            d.optional_costs.extend(k.parts().optional_costs.iter().cloned());
+            d.ways.extend(k.parts().ways.iter().cloned());
+        }
+    }
     if let Some(cost) = d.kicker.take() {
         let kicker = OptionalCost {
             name: "kicker".into(),

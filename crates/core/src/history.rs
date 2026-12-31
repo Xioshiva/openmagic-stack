@@ -250,12 +250,12 @@ pub(crate) fn looks_back(card: &CardDef) -> bool {
 /// Whether a card has triggers that work outside the battlefield.
 pub(crate) fn works_outside(card: &CardDef) -> bool {
     let outside = |a: &Arc<Ability>| matches!(&**a, Ability::Triggered(t) if t.from != Zone::Battlefield);
-    card.abilities.iter().any(outside)
+    card.all_abilities().any(outside)
 }
 
 /// Whether a card has other abilities that do.
 pub(crate) fn reaches_out(card: &CardDef) -> bool {
-    card.abilities.iter().any(|a| matches!(&**a, Ability::In { .. }))
+    card.all_abilities().any(|a| matches!(&**a, Ability::In { .. }))
 }
 
 fn about_an_object(t: &Trigger) -> bool {

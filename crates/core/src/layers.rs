@@ -341,7 +341,7 @@ pub(crate) fn is_defining(s: &Static) -> bool {
 
 /// Whether a card defines its own power or toughness.
 pub(crate) fn defines_power(card: &CardDef) -> bool {
-    card.abilities.iter().any(|a| match &**a {
+    card.all_abilities().any(|a| match &**a {
         Ability::Static(s) => is_defining(s) && s.gives.iter().any(|m| matches!(m, Modification::DefinePt(..))),
         _ => false,
     })
@@ -701,11 +701,9 @@ impl Work<'_> {
         let new: Vec<Arc<Ability>> = self
             .gives(c)
             .iter()
-            .filter(|g| grants_static(g))
-            .filter_map(|g| match g {
-                Modification::AddAbility(a) => Some(a.clone()),
-                _ => None,
-            })
+            .flat_map(granted)
+            .filter(|a| matches!(***a, Ability::Static(_)))
+            .cloned()
             .collect();
         for (i, a) in new.iter().enumerate() {
             let ptr = Arc::as_ptr(a) as *const u8 as usize;
@@ -761,7 +759,16 @@ pub(crate) fn subtypes_last<'a>(
 }
 
 fn grants_static(m: &Modification) -> bool {
-    matches!(m, Modification::AddAbility(a) if matches!(**a, Ability::Static(_)))
+    granted(m).iter().any(|a| matches!(**a, Ability::Static(_)))
+}
+
+/// The abilities that this gives, as far as they can be static ones.
+fn granted(m: &Modification) -> &[Arc<Ability>] {
+    match m {
+        Modification::AddAbility(a) => std::slice::from_ref(a),
+        Modification::AddKeyword(Keyword::Named(k)) => k.abilities(),
+        _ => &[],
+    }
 }
 
 /// When the counters of this kind were last added to (rule 613.7c).
@@ -819,11 +826,11 @@ impl Characteristics {
             SetColors(x) => self.colors = x.iter().copied().collect(),
             AddKeyword(k) => {
                 self.keywords.push(k.clone());
-                self.abilities.extend(keyword_ability(k));
+                self.abilities.extend(keyword_abilities(k));
             }
             RemoveKeyword(k) => {
                 self.keywords.retain(|x| x != k);
-                if let Some(a) = keyword_ability(k) {
+                for a in keyword_abilities(k) {
                     for (i, _) in &mut self.given {
                         *i -= self.abilities[..*i].iter().filter(|x| **x == a).count();
                     }

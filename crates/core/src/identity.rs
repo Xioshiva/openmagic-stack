@@ -54,6 +54,10 @@ impl Symbols {
 
     fn keyword(&mut self, k: &Keyword) {
         use Keyword::*;
+        if let Named(k) = k {
+            // Not what it stands for: extort has no colours of its own.
+            k.cost.iter().for_each(|c| self.costs(c));
+        }
         if let Ward(c) | Equip(c) | Cycling(c) | Morph(c) | Megamorph(c) | Disguise(c) | Foretell(c) | Plot(c) = k {
             self.costs(c);
         }
