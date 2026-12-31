@@ -509,6 +509,9 @@ pub(crate) struct Permission {
     /// them can still be played.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offer: Option<(u64, u32)>,
+    /// Only while this is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
     pub until: Duration,
     pub source: ObjectId,
     /// The turn it began.
@@ -532,6 +535,7 @@ impl Permission {
             any_mana: AnyMana::No,
             exile_after: false,
             offer: None,
+            condition: None,
             until: Duration::Forever,
             source,
             since,
@@ -648,6 +652,8 @@ pub struct Game {
     /// A combat phase has ended this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) first_combat_over: bool,
+    #[serde(default)]
+    pub(crate) second_main_over: bool,
     /// What triggers as the next step begins, because the phase is such a one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     phase_begins: Option<(EffectCtx, Vec<Effect>)>,
@@ -866,6 +872,9 @@ pub(crate) struct ExtraPhase {
     /// It comes after the first combat phase of the turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub after_first: bool,
+    /// It comes after the second main phase of the turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_second_main: bool,
     /// What triggers as it begins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub begins: Option<(EffectCtx, Vec<Effect>)>,
@@ -879,6 +888,7 @@ impl ExtraPhase {
             step,
             alone,
             after_first: false,
+            after_second_main: false,
             begins: None,
             only: None,
         }
@@ -1005,6 +1015,7 @@ impl Game {
             extra_phases: vec![],
             only_attackers: None,
             first_combat_over: false,
+            second_main_over: false,
             phase_begins: None,
             extra_steps: vec![],
             after_extra: None,
@@ -1623,14 +1634,18 @@ impl Game {
                 // Rule 514.2.
                 let away = self.phased.iter_mut().map(|x| &mut x.object);
                 for o in self.objects.values_mut().chain(away) {
-                    o.damage = 0;
-                    o.deathtouched = false;
                     o.regeneration = 0;
+                    let c = self.cache.get(&o.id);
+                    if !c.is_some_and(|c| c.restricted(Restriction::KeepsDamage)) {
+                        o.damage = 0;
+                        o.deathtouched = false;
+                    }
                 }
                 let (turn, active) = (self.turn, self.active);
                 let over = |until: &Duration, who: PlayerId, since: u32| match until {
                     Duration::EndOfTurn | Duration::EndOfTurnOr(_) => true,
                     Duration::EndOfYourNextTurn => who == active && since < turn,
+                    Duration::NextTurnOf(p) => **p == Sel::These(vec![Target::Player(active)]) && since < turn,
                     _ => false,
                 };
                 self.floating.retain(|f| !over(&f.until, f.controller, f.since));
@@ -1740,6 +1755,7 @@ impl Game {
         self.held.retain(|h| self.objects.contains_key(&h.card));
         self.extra_phases.clear();
         self.first_combat_over = false;
+        self.second_main_over = false;
         self.extra_steps.clear();
         self.after_extra = None;
         self.resume = None;
@@ -1846,8 +1862,7 @@ impl Game {
                 let may_stay = |id: &ObjectId| self.cache[id].restricted(Restriction::MayStayTapped);
                 let choice: Vec<ObjectId> = ids.iter().copied().filter(may_stay).collect();
                 if choice.is_empty() {
-                    ids.into_iter().for_each(|id| self.untap(id));
-                    return;
+                    return self.untap_these(p, ids);
                 }
                 let n = choice.len() as u32;
                 self.agenda.push(Task::Pick(Pick::new(
@@ -1998,7 +2013,11 @@ impl Game {
             self.first_combat_over = true;
             self.extra_phases.iter_mut().for_each(|x| x.after_first = false);
         }
-        let at = self.extra_phases.iter().rposition(|x| !x.after_first);
+        if step == Step::PostcombatMain {
+            self.second_main_over = true;
+            self.extra_phases.iter_mut().for_each(|x| x.after_second_main = false);
+        }
+        let at = (self.extra_phases.iter()).rposition(|x| !x.after_first && !x.after_second_main);
         match at.map(|i| self.extra_phases.remove(i)) {
             Some(extra) => {
                 self.resume = Some(next);
@@ -3131,6 +3150,36 @@ impl Game {
         out
     }
 
+    /// They all untap at the same time, once the player has chosen among those
+    /// of which only so many can (rule 502.3).
+    pub(crate) fn untap_these(&mut self, p: PlayerId, ids: Vec<ObjectId>) {
+        let look = self.look();
+        let limits = look.rules_of(p).filter_map(|r| {
+            let PlayerRule::UntapsAtMost { what, count } = &r.rule else {
+                return None;
+            };
+            let most = look.simple_value(count, r.pov()).max(0) as usize;
+            let like = |id: &ObjectId| self.controller(*id) == Some(p) && look.matches(*id, what, r.pov());
+            let among: Vec<ObjectId> = ids.iter().copied().filter(like).collect();
+            (among.len() > most).then_some((among, most, r.source))
+        });
+        // The narrowest limit first: what is chosen for it counts for the others too.
+        let Some((among, most, source)) = limits.min_by_key(|(among, ..)| among.len()) else {
+            return ids.into_iter().for_each(|id| self.untap(id));
+        };
+        let kind = DecisionKind::Pick {
+            source,
+            left: most as u32,
+            then: vec![Effect::Untap(Sel::Last)],
+        };
+        let then = PickThen::UntapOnly {
+            ids,
+            among: among.clone(),
+        };
+        let n = most as u32;
+        self.agenda.push(Task::Pick(Pick::new(p, kind, among, n, n, then)));
+    }
+
     pub(crate) fn has_counter(&self, id: ObjectId, kind: &str) -> bool {
         self.objects
             .get(&id)
@@ -3158,6 +3207,20 @@ impl Game {
                 Some(change.clone())
             }
             _ => None,
+        })
+    }
+
+    /// Whether something says that it can't get counters of this kind.
+    pub(crate) fn never_gets(&self, id: ObjectId, kind: &str) -> bool {
+        let look = self.look();
+        self.acting().any(|(source, c)| {
+            let pov = Pov::new(c.controller, source);
+            c.abilities.iter().any(|a| match &**a {
+                Ability::ChangeCounters { on, kind: only, change } => {
+                    change.times == 0 && only.as_ref().is_none_or(|k| k == kind) && look.matches(id, on, pov)
+                }
+                _ => false,
+            })
         })
     }
 
@@ -3250,6 +3313,9 @@ impl Game {
 
     pub(crate) fn untap(&mut self, id: ObjectId) {
         if self.has_counter(id, counters::STUN) && self.objects[&id].tapped {
+            if self.cache[&id].restricted(Restriction::KeepsStunCounters) {
+                return;
+            }
             self.remove_counters(id, counters::STUN, 1);
             return;
         }
@@ -3288,12 +3354,22 @@ impl Game {
         }
     }
 
-    /// Gives back how much it was in the end.
-    pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) -> u32 {
-        let n = self.changed_amount(n, true, |a, pov| match a {
+    /// How much life a player gains who would gain this much.
+    fn life_to_gain(&self, p: PlayerId, n: u32) -> u32 {
+        self.changed_amount(n, true, |a, pov| match a {
             Ability::ChangeLifeGain { who, change, .. } if who.is(p, pov.you) => Some(change.clone()),
             _ => None,
-        });
+        })
+    }
+
+    /// Whether nothing says that they can't gain life (rule 119.7).
+    pub(crate) fn can_gain_life(&self, p: PlayerId) -> bool {
+        !self.has_rule(p, &PlayerRule::CantGainLife) && self.life_to_gain(p, 1) > 0
+    }
+
+    /// Gives back how much it was in the end.
+    pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) -> u32 {
+        let n = self.life_to_gain(p, n);
         if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantGainLife) {
             return 0;
         }
@@ -3374,11 +3450,14 @@ impl Game {
                 .is_some_and(|(t, you, source)| now(t, *you, *source))
         };
         let back: Vec<ObjectId> = self.phased.iter().filter(waits).map(|x| x.object.id).collect();
+        let held = |h: &&Held| h.until.as_ref().is_some_and(|(t, you)| now(t, *you, h.by));
+        let free: Vec<ObjectId> = self.held.iter().filter(held).map(|h| h.card).collect();
         if !over.is_empty() {
             self.floating.retain(|f| !over.contains(&f.timestamp));
             self.dirty = true;
         }
         self.event_frees(&back);
+        self.set_free(&free);
     }
 
     // ---- Ending ----

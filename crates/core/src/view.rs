@@ -505,7 +505,7 @@ impl Game {
                 .collect(),
             may_play: {
                 let mine = self.permissions.iter().filter(|x| x.player == viewer);
-                let there = mine.filter(|x| self.objects.contains_key(&x.object));
+                let there = mine.filter(|x| self.objects.contains_key(&x.object) && self.permitted(x));
                 there.map(|x| (x.object, x.free)).collect()
             },
             casting: decision.iter().flat_map(|d| self.casting_options(d)).collect(),

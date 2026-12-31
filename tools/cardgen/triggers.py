@@ -127,6 +127,8 @@ AT = {"it": "this", "they": "that_player"}
 
 
 def step(name, whose="you", **more):
+    if name == "second main phase":
+        more["nth"] = 1  # Not the third one of a turn (rule 505.1b).
     w = {"step": STEP.get(name, name)}
     if whose != "you":
         w["whose"] = whose
@@ -160,7 +162,7 @@ def steps(low):
         if whose:
             return [step(m[2], whose)]
     if low == "the beginning of each of your main phases":
-        return [step("first main phase"), step("second main phase")]
+        return [step("first main phase"), step("postcombat main phase")]
     if low == "the beginning of combat on your turn":
         return [step("combat")]
     if low == "the beginning of combat on each opponent's turn":
@@ -168,7 +170,8 @@ def steps(low):
     m = re.fullmatch(r"the beginning of (?:the (upkeep|end step|draw step) of enchanted (?:creature|permanent|land|artifact|enchantment)'s controller|"
                      r"enchanted (?:creature|permanent|land|artifact|enchantment)'s controller's (upkeep|end step|draw step))", low)
     if m:
-        return [step(m[1] or m[2], "any", **{"while": {"turn_of": {"controller_of": "host"}}})]
+        what, about = step(m[1] or m[2], "any", **{"while": {"turn_of": {"controller_of": "host"}}})
+        return [(what, {**about, "it": "host"})]
     raise Unsupported("trigger: at " + low)
 
 
@@ -320,6 +323,14 @@ def e_attacks_player(m):
     return event({"attacks_player": w}, {**a, "event_word": "attacks"} if f == "this" else a)
 
 
+@rule(r"(two|three|four) or more (creatures you control) attack a player")
+def e_many_attack_one(m):
+    f = exact_noun(m[2])
+    near = {"count": all_of([f, {"attacking_player": "that_player"}])}
+    return event({"attacks_player": {"what": f, "whom": "any"}}, {"it": None, "they": "that_player"},
+                 **{"one_or_more": True, "while": {"at_least": [near, number(m[1])]}})
+
+
 @rule(r"(you|a player|an opponent) attacks? (you|a player|an opponent|one of your opponents|another one of your opponents)( with one or more .+)?")
 def e_player_attacks(m):
     """Once for each player who is attacked, and only for players (rule 508.3e)."""
@@ -437,7 +448,7 @@ def e_cast(m):
     q = re.fullmatch(r"(.+?) from (" + "|".join(THEIR) + ")", what)
     if q and who != "you":
         what, where = q[1], FROM[THEIR[q[2]]]
-    if re.search(r"\byou\b|\btheir\b|\{|during|\bfrom\b|turn|\bx\b", re.sub(r"you (?:control|own)", "", what)):
+    if re.search(r"\byou\b|\btheir\b|\{|during|\bfrom\b|turn|\bx\b", re.sub(r"you (?:control|own|don't own)", "", what)):
         fail("trigger", m[0])
     f = exact_noun(what, "stack")
     if x:

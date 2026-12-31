@@ -37,6 +37,18 @@ pub(crate) struct DamageEvent {
     /// What effects changed about it, for what they do afterwards.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     changed: Vec<Changed>,
+    /// What was prevented so far, for each player and permanent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    prevented: Vec<(Target, u32)>,
+}
+
+impl DamageEvent {
+    fn prevented(&mut self, to: Target, amount: u32) {
+        match self.prevented.iter_mut().find(|x| x.0 == to) {
+            Some(x) => x.1 += amount,
+            None => self.prevented.push((to, amount)),
+        }
+    }
 }
 
 /// Damage that an effect changed.
@@ -128,6 +140,7 @@ impl Game {
             used: vec![],
             rest: vec![],
             shielded: vec![],
+            prevented: vec![],
             changed: vec![],
         }));
     }
@@ -160,10 +173,7 @@ impl Game {
             };
             let stoppable = !d.for_sure && !self.cannot_be_prevented(d.source, d.combat);
             if stoppable && (protected || (d.combat && self.prevent_combat_damage)) {
-                self.events.push(Event::DamagePrevented {
-                    to: d.target,
-                    amount: d.amount,
-                });
+                e.prevented(d.target, d.amount);
                 e.specs[e.at].amount = 0;
                 continue;
             }
@@ -212,16 +222,13 @@ impl Game {
                     // One counter stops everything that is dealt at the same
                     // time, but not what cannot be prevented (rule 615.12).
                     e.shielded.push(d.target);
+                    let mut stopped = 0;
                     for d in e.specs.iter_mut().filter(|x| x.target == d.target && x.amount > 0) {
-                        if d.for_sure || self.cannot_be_prevented(d.source, d.combat) {
-                            continue;
+                        if !d.for_sure && !self.cannot_be_prevented(d.source, d.combat) {
+                            stopped += std::mem::take(&mut d.amount);
                         }
-                        self.events.push(Event::DamagePrevented {
-                            to: d.target,
-                            amount: d.amount,
-                        });
-                        d.amount = 0;
                     }
+                    e.prevented(d.target, stopped);
                     if let Some(id) = d.target.object() {
                         self.remove_counters(id, counters::SHIELD, 1);
                     }
@@ -247,6 +254,12 @@ impl Game {
             !(s.next && spent(at - 1) || s.left == Some(0))
         });
         e.specs.retain(|d| d.amount > 0);
+        if !e.prevented.is_empty() {
+            self.begin_batch();
+            for (to, amount) in e.prevented {
+                self.emit(Event::DamagePrevented { to, amount });
+            }
+        }
         self.finish_damage(e.specs);
         self.agenda.extend(tasks);
     }
@@ -365,10 +378,7 @@ impl Game {
             }
         }
         if prevented > 0 {
-            self.events.push(Event::DamagePrevented {
-                to: d.target,
-                amount: prevented,
-            });
+            e.prevented(d.target, prevented);
         }
         let target = onto.unwrap_or(d.target);
         e.specs[e.at] = DamageSpec { amount, target, ..d };

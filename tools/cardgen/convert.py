@@ -75,6 +75,7 @@ import staples  # noqa: F401
 import tolls  # noqa: F401 (after players)
 import turns  # noqa: F401
 import permissions  # noqa: F401 (after statics)
+import limits  # noqa: F401 (after casting, players and statics)
 import hidden  # noqa: F401
 import howcast  # noqa: F401
 import landed  # noqa: F401
@@ -374,6 +375,10 @@ class Converter:
         if m:
             if m[1] in ("player", "opponent"):
                 d["enchant_player"] = "any" if m[1] == "player" else "opponent"
+                return True
+            q = re.fullmatch(r"(\w+ card) in a graveyard", m[1])
+            if q:
+                d["enchant_card"] = exact_noun(q[1], "graveyard")
                 return True
             if re.search(r"player|opponent$|graveyard|without|card", m[1]):
                 raise Unsupported("enchant: " + t)
@@ -886,7 +891,7 @@ class Converter:
         self.finish(d)
         if self.notes:
             d["as_cast"] = self.notes
-        if ("Aura" in d.get("subtypes", [])) != ("enchant" in d or "enchant_player" in d):
+        if ("Aura" in d.get("subtypes", [])) != any(k in d for k in ("enchant", "enchant_player", "enchant_card")):
             raise Unsupported("enchant: missing")
         for k in ("keywords", "abilities"):
             if not d[k]:

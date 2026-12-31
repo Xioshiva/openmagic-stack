@@ -266,7 +266,12 @@ impl Game {
                     ..c
                 })
             }
-            Cost::AddCounters { on: Some(what), .. } => found(mine(what), &Value::N(1), Use::Kept),
+            Cost::AddCounters {
+                on: Some(what), kind, ..
+            } => {
+                let ids = mine(what).into_iter().filter(|id| !self.never_gets(*id, kind));
+                found(ids.collect(), &Value::N(1), Use::Kept)
+            }
             Cost::RemoveCounters {
                 kind,
                 count,
@@ -342,6 +347,20 @@ impl Game {
         }
     }
 
+    /// Whether players can gain the life that a cost gives them. Without a
+    /// chosen opponent one of them has to be able to.
+    pub(crate) fn can_do(&self, effects: &[Effect], ctx: &EffectCtx) -> bool {
+        let look = self.look();
+        let gains = |p: PlayerId| self.can_gain_life(p);
+        effects.iter().all(|e| match e {
+            Effect::GainLife { who: Sel::Promised, .. } if ctx.cast.promised.is_none() => {
+                look.players(&Sel::EachOpponent, ctx).into_iter().any(gains)
+            }
+            Effect::GainLife { who, .. } => look.players(who, ctx).into_iter().all(gains),
+            _ => true,
+        })
+    }
+
     fn payable_alone(&self, bill: &Bill, mana: &ManaCost, costs: &[Cost], chosen: &[Vec<ObjectId>]) -> bool {
         let ctx = bill.ctx;
         // Each choice has to lead to a cost that can be paid.
@@ -411,11 +430,15 @@ impl Game {
                 Cost::Mill(v) | Cost::ExileTop(v) => pl.library.len() >= n(v) as usize,
                 Cost::RemoveCounters { kind, count, .. } => o.map_or(0, |o| counters_of(o, kind)) >= n(count),
                 Cost::PayCounters { kind, count } => pl.counter(kind) >= n(count),
-                Cost::Loyalty(n) => *n >= 0 || own(counters::LOYALTY) as i32 >= -n,
+                Cost::Loyalty(n) if *n > 0 => !self.never_gets(source, counters::LOYALTY),
+                Cost::Loyalty(n) => own(counters::LOYALTY) as i32 >= -n,
+                Cost::AddCounters { kind, .. } => !self.never_gets(source, kind),
                 Cost::LoyaltyMinusX => {
                     let more = costs.iter().map(|c| if let Cost::Loyalty(n) = c { *n } else { 0 });
                     own(counters::LOYALTY) as i32 + more.sum::<i32>() >= ctx.x as i32
                 }
+                // "Rather than pay this spell's mana cost, you may have an opponent gain 3 life."
+                Cost::Do(effects) => self.can_do(effects, ctx),
                 _ => true,
             };
             if !ok {

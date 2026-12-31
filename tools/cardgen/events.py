@@ -280,6 +280,12 @@ def e_is_dealt(m):
     return event({"is_dealt": w}, {**about(f), "amount": True})
 
 
+@rule(r"damage that would be dealt to (you|an opponent|a player|a creature) is prevented")
+def e_prevented(m):
+    to = {"you": "you", "an opponent": "opponent"}.get(m[1].lower(), m[1].lower()[2:])
+    return event({"damage_prevented": {"to": to}}, {"it": None, "amount": True})
+
+
 @rule(r"(.+?) (?:is|are) dealt excess (noncombat )?damage")
 def e_excess(m):
     f, group = things(m[1])

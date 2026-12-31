@@ -53,7 +53,9 @@ impl Game {
         self.begin_batch();
         for id in from.into_iter().rev() {
             let mut there = self.objects[&id].counters.clone();
-            there.retain(|k, _| kind.is_none_or(|kind| kind == k));
+            let c = self.cache.get(&id);
+            let stuck = c.is_some_and(|c| c.restricted(Restriction::KeepsStunCounters));
+            there.retain(|k, _| kind.is_none_or(|kind| kind == k) && !(stuck && k == counters::STUN));
             self.agenda.push(Task::Taking(Taking {
                 player: ctx.controller,
                 source: ctx.source,

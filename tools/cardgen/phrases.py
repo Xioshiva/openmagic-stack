@@ -248,7 +248,8 @@ def value(t, c):
     m = re.fullmatch(r"(~|it|that creature|that card|that spell|that permanent|the amassed army|the sacrificed (?:creature|permanent|artifact)|"
                      r"the discarded card|the exiled card|the revealed card|enchanted creature|equipped creature)(?:'s|s) (power|toughness|mana value)", t)
     if m:
-        return {m[2].replace(" ", "_") + "_of": gone(m[1], c) or known(m[1], c)}
+        what = gone(m[1], c) or known(m[1], c)
+        return {m[2].replace(" ", "_") + "_of": as_it_was(what, c) if m[2] == "mana value" else what}
     if t in ("your life total",):
         return {"life_of": "you"}
     if t == "the chosen number" and "number" in words.TOPICS:
@@ -521,6 +522,15 @@ def known(t, c):
     fail("object", t)
 
 
+def as_it_was(what, c):
+    """The mana value of "that card" after it was put onto the battlefield is
+    the one it had in the graveyard: a Clone may have become something else."""
+    put = c.acts[-1].get("put_onto_battlefield") if what == "last" and c.acts and isinstance(c.acts[-1], dict) else None
+    if put and isinstance(put["what"], dict) and "target" in put["what"] and "card_in" in c.targets[put["what"]["target"]]["what"]:
+        return put["what"]
+    return what
+
+
 def gone(t, c):
     """What went into a library: its last power, its controller and so on are still known."""
     if t in ("it", "that card", "that creature", "that permanent") and c.it is None and c.away and c.away[0] == "library":
@@ -641,7 +651,8 @@ def kinds(what, c):
         return [{"ability": "any"}, {"spell": exact_noun(m[1], "stack", c=c)}]
     m = re.fullmatch(r"(spell|[a-z ]+ spell) or ((?!.*\bspell).+)", what)
     if m:
-        return [{"spell": exact_noun(m[1], "stack", c=c)}, {"permanent": exact_noun(m[2], c=c)}]
+        whose = re.search(" " + words.WHOSE + "$", m[2])
+        return [{"spell": exact_noun(m[1] + (whose[0] if whose else ""), "stack", c=c)}, {"permanent": exact_noun(m[2], c=c)}]
     return None
 
 

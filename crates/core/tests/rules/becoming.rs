@@ -697,3 +697,34 @@ fn losing_a_bonus_that_depended_on_a_type() {
     t.cast_and_resolve(A, "Croak", &[t.target("Elf")]);
     assert!(!t.lives("Elf"));
 }
+
+/// "{0}: This becomes a 2/2 creature until end of turn", and later a 5/5 from
+/// something else: the last one counts, also when an earlier one is repeated.
+#[test]
+fn becoming_a_creature_again_and_again() {
+    let mill = land(
+        "Mill",
+        &[],
+        json!([{"activated": {"cost": [{"mana": "{0}"}], "do": {"effects": [
+            {"modify": {"what": "this", "gives": [{"add_type": "creature"}, {"set_pt": [2, 2]}, {"add_keyword": "flying"}]}}]}}}]),
+    );
+    let mut t = game(vec![mill, animate(5)])
+        .field(A, &["Mill"])
+        .hand(A, &["Animate"])
+        .start();
+    for _ in 0..60 {
+        t.activate(A, "Mill", &[]);
+        t.resolve();
+    }
+    assert_eq!(t.pt("Mill"), (2, 2));
+    let mill = t.target("Mill");
+    t.cast_and_resolve(A, "Animate", &[mill]);
+    assert_eq!(t.pt("Mill"), (5, 5));
+    t.activate(A, "Mill", &[]);
+    t.resolve();
+    assert_eq!(t.pt("Mill"), (2, 2));
+    assert!(t.now("Mill").has(&Keyword::Flying));
+    t.go_to_turn(2, Step::Upkeep);
+    assert!(!t.now("Mill").types.contains(&CardType::Creature));
+    assert!(!t.now("Mill").has(&Keyword::Flying));
+}

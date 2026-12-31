@@ -81,7 +81,7 @@ def not_cast(t, c, p, before):
 
 def this_way(t, c, p, before):
     """ "You may play it ... Mana of any type can be spent to cast spells this way." """
-    m = (re.fullmatch(r"mana of any (type|color) can be spent to cast (?:a spell|spells) this way", t, re.I)
+    m = (re.fullmatch(r"mana of any (type|color) can be spent to cast (?:(?:a spell|spells) this way|those spells|them)", t, re.I)
          or re.fullmatch(r"if you cast a spell this way, you may spend mana as though it were mana of any (type|color) to cast it", t, re.I))
     if not m:
         return None

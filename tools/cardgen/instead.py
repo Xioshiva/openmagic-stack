@@ -57,7 +57,7 @@ def s_enters_and_stays(m, c, p):
 @statics.rule(r"(~|enchanted \w+|equipped creature) doesn't untap during (?:its controller's|your) untap step (if|unless) (.+)")
 def s_stays_if(m, c, p):
     f = "this" if m[1] == "~" else "host"
-    cond = condition(m[3], c)
+    cond = condition(re.sub(r"^it\b", m[1], m[3]) if f == "host" else m[3], c)
     return [{"static": {"affects": f, "gives": [{"rule": "doesnt_untap"}], "if": {"not": cond} if m[2].lower() == "unless" else cond}}]
 
 

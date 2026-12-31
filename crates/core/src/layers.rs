@@ -47,9 +47,9 @@ pub(crate) const LAYERS: [Layer; 11] = [
 pub(crate) fn layer_of(m: &Modification) -> Layer {
     use Modification::*;
     match m {
-        SetName(_) | NoManaCost | ThisAbility | Become(_) => Layer::Copy,
+        NoManaCost | ThisAbility | Become(_) => Layer::Copy,
         GainControl => Layer::Control,
-        AddWord { .. } => Layer::Text,
+        SetName(_) | AddWord { .. } => Layer::Text,
         AddType(_) | RemoveType(_) | SetTypes(_) | AddSubtype(_) | SetCreatureTypes(_) | SetSubtypes(_)
         | SetLandTypes(_) | EveryCreatureType | AddSupertype(_) | RemoveSupertype(_) => Layer::Type,
         AddColor(_) | SetColors(_) | Chosen(ChosenAs::AddColor | ChosenAs::SetColor) => Layer::Color,
@@ -309,8 +309,9 @@ fn value_reads(v: &Value) -> u8 {
         Value::Party(s) => about::TYPES | about::CONTROL | sel_reads(s),
         Value::Tally { who, .. } => sel_reads(who),
         Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),
-        Value::Half { of, .. } | Value::Share { of, .. } => value_reads(of),
-        Value::AddedUp(s) | Value::UnspentMana(s) => sel_reads(s),
+        Value::Half { of, .. } | Value::PowerOfTwo(of) => value_reads(of),
+        Value::Share { of, parts, .. } => value_reads(of) | value_reads(parts),
+        Value::AddedUp(s) | Value::UnspentMana(s) | Value::UnspentManaOf { who: s, .. } => sel_reads(s),
         Value::Highest { among, value } | Value::Lowest { among, value } => sel_reads(among) | value_reads(value),
         Value::If {
             condition,

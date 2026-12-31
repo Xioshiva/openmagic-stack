@@ -9,8 +9,8 @@ from phrases import counter_kind, fail, known, objects, player
 from players import in_exile
 from words import NUM, exact_noun
 
-TIME = r"(?:until end of turn|this turn|until the end of your next turn|until your next turn|until your next end step|for as long as [^,]+?)"
-CARDS = r"(?:one|up to two|up to three) of (?:those cards|them)|a spell from among (?:those cards|them)|~|it|them|that card|those cards|the exiled cards?|(?:the )?cards exiled this way|those exiled cards|the milled card|the discarded card"
+TIME = r"(?:until you exile another card with ~|until end of turn|this turn|until the end of your next turn|until your next turn|until your next end step|for as long as [^,]+?)"
+CARDS = r"(?:lands and cast )?spells from among (?:those cards|them)|(?:one|up to two|up to three) of (?:those cards|them)|a spell from among (?:those cards|them)|~|it|them|that card|those cards|the exiled cards?|(?:the )?cards exiled this way|those exiled cards|the milled card|the discarded card"
 PAY = (r"(?:(?:you|they|that player) may spend mana as though it were mana of any (color|type)|(mana of any type) can be spent) "
        r"to (?:cast|play) (?:it|them|that spell|those spells|that card)")
 MAY = re.compile(r"(?:(" + TIME + r"), )?(you|its owner|that player|they|its controller) may (play|cast) (" + CARDS + r")(?: from exile| from your graveyard)?"
@@ -27,6 +27,8 @@ def long(t, c):
         return "end_of_your_next_turn"
     if low == "until your next turn":
         return "your_next_turn"
+    if low.startswith("until you exile another"):
+        return "until_another"
     if low == "until your next end step":
         return "your_next_end_step"
     if REMAINS.fullmatch(low):
@@ -53,7 +55,6 @@ def r_remaining(m, c, p):
     return fx.body(m[1], c, p)
 
 
-@fx.SENTENCES.append
 def allowed(t, c, p, before):
     """ "You may play that card this turn." None if it is something else."""
     m = MAY.fullmatch(re.sub(r"^then,? ", "", t, flags=re.I))
@@ -73,17 +74,23 @@ def allowed(t, c, p, before):
             fail("unclear", t)
         what = "this"
     else:
-        what = exiled(these, c)
+        what = exiled(re.sub(r"^(?:lands and cast )?spells from among ", "", these, flags=re.I), c)
     times = [x for x in (m[1], m[5], m[7], m[10]) if x]
     if len(times) > 1:
         fail("may play", t)
     mana = m[8] or m[9] and "type"
     cast = m[3].lower() == "cast"
+    if " and cast " in these.lower() and (cast or not times):
+        fail("may play", t)
+    if not times and "from among" in these.lower():
+        return None  # Now, see below.
     if not times:
-        if fx.is_group(who) or not cast or mana:
+        if fx.is_group(who) or not cast:
             fail("may play", t)
         c.moved, c.it, c.last = None, None, "cast"
         e = {"what": what} if m[6] else {"what": what, "free": False}
+        if mana:
+            e["any_mana"] = mana.lower()
         return [{"cast": e if who == "you" else {"who": who, **e}}]
     e = {"what": what}
     if most:
@@ -102,21 +109,27 @@ def allowed(t, c, p, before):
     return [{"may_play": e}]
 
 
+fx.SENTENCES.append(allowed)
+
+
 # ---- Now, while the effect goes on ----
 
 HOW_MANY = r"(?:(?P<one>an?|one of)|up to (?P<most>two|three|four|five)|(?P<any>any number of))"
 HERE = (r"(?P<where>your hand|your graveyard|among (?:them|those(?: exiled| nonland)? cards|the (?:exiled|revealed|milled) cards|(?:the )?(?:nonland )?cards (?:exiled|revealed|milled) this way|"
         r"(?:the )?cards (?:you own )?exiled with ~|cards you own in exile with [a-z ]+ counters on them))")
 QUALITY = r"(?P<%s> (?:with|that shares?) .+?)?"
+MANA = r"(?P<mana>,? and mana of any (?P<kind>type|color) can be spent to cast (?:that spell|it))?"
 NOW = re.compile(r"(?:then,? )?you may cast (?:" + HOW_MANY + r" )?(?P<what>(?:[a-z, /-]+ )?spells?)" + QUALITY % "q1" + " from " + HERE + QUALITY % "q2" +
-                 r"(?P<free> without paying (?:its|their) mana costs?)?", re.I)
-TARGET = re.compile(r"(?:then,? )?you may (?P<how>cast|play) (?P<what>(?:up to one )?target [^.]*?\bcards?\b(?: (?:with|from|in) [^.]+?)?)(?P<free> without paying (?:its|their) mana costs?)?", re.I)
-KEPT = re.compile(r"you may (?P<how>play|cast) the exiled card(?P<free> without paying its mana cost)?(?: if (?P<if>.+))?", re.I)
+                 r"(?P<free> without paying (?:its|their) mana costs?)?" + MANA, re.I)
+TARGET = re.compile(r"(?:then,? )?you may (?P<how>cast|play) (?P<what>(?:up to one )?target [^.]*?\bcards?\b(?: (?:with|from|in) [^.]+?)?)(?P<free> without paying (?:its|their) mana costs?)?" + MANA, re.I)
+KEPT = re.compile(r"you may (?P<how>play|cast) the exiled card(?P<free> without paying its mana cost)?" + MANA + r"(?: if (?P<if>.+))?", re.I)
 
 
 def is_free(m, e):
     if not m["free"]:
         e["free"] = False
+    if m["mana"]:
+        e["any_mana"] = m["kind"].lower()
     return e
 
 

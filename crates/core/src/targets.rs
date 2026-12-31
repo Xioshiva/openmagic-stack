@@ -314,8 +314,9 @@ impl Value {
             | Value::Greatest { of: s, .. }
             | Value::Alike { of: s, .. } => s.about(like),
             Value::Plus(v) | Value::Times(v) => v.iter().any(|v| v.about(like)),
-            Value::Half { of, .. } | Value::Share { of, .. } => of.about(like),
-            Value::AddedUp(s) | Value::UnspentMana(s) => s.about(like),
+            Value::Half { of, .. } | Value::PowerOfTwo(of) => of.about(like),
+            Value::Share { of, parts, .. } => of.about(like) || parts.about(like),
+            Value::AddedUp(s) | Value::UnspentMana(s) | Value::UnspentManaOf { who: s, .. } => s.about(like),
             Value::Highest { among, value } | Value::Lowest { among, value } => among.about(like) || value.about(like),
             Value::If { then, otherwise, .. } => then.about(like) || otherwise.about(like),
             Value::Stickers(v) => v.on.about(like),

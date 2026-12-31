@@ -5,6 +5,9 @@ use crate::table::*;
 use rules_core::*;
 use serde_json::{json, Value as Json};
 
+fn enchantment(name: &str, abilities: Json) -> Json {
+    card(name, json!({"types": ["enchantment"], "abilities": abilities}))
+}
 fn rule(name: &str, who: &str, r: Json) -> Json {
     card(
         name,
@@ -429,4 +432,112 @@ fn more_of_them_than_of_those() {
     damage.sort();
     assert_eq!((t.object("Giant").damage, t.lives("Elf")), (4, false));
     assert_eq!(damage, [0, 0, 1, 3]);
+}
+
+/// Several limits on what untaps hold together, and there is no choice to
+/// untap fewer (rule 502.3).
+#[test]
+fn only_so_many_untap() {
+    let limit = |what: Json, n: u32| json!({"rules_for": {"who": "each_player", "rules": [{"untaps_at_most": {"what": what, "count": n}}]}});
+    let orbs = enchantment(
+        "Orbs",
+        json!([limit(json!({"type": "land"}), 1), limit(json!({"type": "creature"}), 2)]),
+    );
+    let nap = instant("Nap", &[], json!([{"tap": {"each": {"controller": "you"}}}]));
+    let mut t = game(vec![orbs, nap, creature("Bear", 2, 2)])
+        .field(A, &["Orbs", "Bear", "Bear", "Bear", "Pebble", "Pebble", "Pebble"])
+        .hand(A, &["Nap"])
+        .start();
+    t.cast_and_resolve(A, "Nap", &[]);
+    t.go_to_turn(3, Step::Upkeep);
+    let awake = |n: &str| {
+        let all = t.all_on_field(n).into_iter();
+        all.filter(|id| !t.game.object(*id).unwrap().tapped).count()
+    };
+    assert_eq!((awake("Bear"), awake("Pebble"), awake("Orbs")), (2, 1, 1));
+}
+
+/// Each deals its own damage, all at once, and "whom" is the one that does.
+#[test]
+fn several_deal_damage() {
+    let charge = instant(
+        "Charge",
+        &[a_creature()],
+        json!([{"damage": {"amount": {"power_of": "whom"}, "each": true, "to": {"target": 0},
+            "from": {"each": {"all": [{"type": "creature"}, {"controller": "you"}]}}}}]),
+    );
+    let watch = creature("Ox", 9, 9);
+    let counter = trigger(
+        json!({"is_dealt": {"what": "this", "source": true}}),
+        json!([{"gain_life": {"amount": "that_much"}}]),
+    );
+    let ox = with(watch, json!({"abilities": [counter]}));
+    let mut t = game(vec![charge, ox, creature("Bear", 2, 2), creature("Cat", 3, 1)])
+        .field(A, &["Bear", "Cat"])
+        .hand(A, &["Charge"])
+        .field(B, &["Ox"])
+        .start();
+    let ox = t.target("Ox");
+    t.cast_and_resolve(A, "Charge", &[ox]);
+    assert_eq!((t.object("Ox").damage, t.life(B)), (5, 25));
+    assert_eq!(t.damage_by(t.on_field("Cat")), [(ox, 3)]);
+}
+
+/// All damage to you that is prevented at the same time is one event, whatever
+/// prevents it (rule 615.13).
+#[test]
+fn damage_that_was_prevented() {
+    let ward = enchantment(
+        "Ward",
+        json!([
+            {"change_damage": {"from": {"type": "creature"}, "to": "you", "prevent": "that_much"}},
+            trigger(json!({"damage_prevented": {}}), json!([{"draw": {}}, {"gain_life": {"amount": "that_much"}}])),
+        ]),
+    );
+    let mut t = game(vec![ward, creature("Bear", 2, 2), creature("Cat", 3, 1)])
+        .field(A, &["Bear", "Cat"])
+        .field(B, &["Ward"])
+        .start();
+    t.go_to_attackers();
+    t.attack(&["Bear", "Cat"]);
+    t.to(Step::PostcombatMain);
+    assert_eq!((t.life(B), t.hand_size(B)), (25, 1));
+}
+
+/// X divided evenly among as many as there are.
+#[test]
+fn an_even_share() {
+    let some = json!([{"what": "any_target", "min": 0, "max": 9}]);
+    let share = json!({"share": {"of": 7, "parts": {"count_sel": {"target": 0}}}});
+    let effects = json!([{"damage": {"amount": share, "to": {"target": 0}}}]);
+    let storm = card(
+        "Storm",
+        json!({"types": ["instant"], "spell": {"effects": effects, "targets": some}}),
+    );
+    let mut t = game(vec![storm, creature("Ox", 9, 9)])
+        .field(B, &["Ox"])
+        .hand(A, &["Storm", "Storm"])
+        .start();
+    let ox = t.target("Ox");
+    t.cast_and_resolve(A, "Storm", &[ox, Target::Player(B)]);
+    assert_eq!((t.object("Ox").damage, t.life(B)), (3, 17));
+    t.cast_and_resolve(A, "Storm", &[]);
+    assert_eq!((t.object("Ox").damage, t.life(B)), (3, 17));
+}
+
+/// A cost that gives life to an opponent needs one who can gain it.
+#[test]
+fn life_for_an_opponent_as_a_cost() {
+    let way = json!([{"name": "other", "cost": ["promise_opponent", {"do": [{"gain_life": {"who": "promised", "amount": 3}}]}]}]);
+    let gift = card(
+        "Gift",
+        json!({"cost": "{9}", "types": ["instant"], "ways": way, "spell": {"effects": [{"draw": {}}]}}),
+    );
+    let vow = enchantment("Vow", json!([{"change_life_gain": {"who": "opponent", "times": 0}}]));
+    let mut t = game(vec![gift.clone(), vow.clone()]).hand(A, &["Gift"]).start();
+    t.cast_by(A, "Gift", "other");
+    t.resolve_all();
+    assert_eq!((t.life(B), t.hand_size(A)), (23, 1));
+    let t = game(vec![gift, vow]).field(A, &["Vow"]).hand(A, &["Gift"]).start();
+    assert!(!t.castable("Gift"));
 }

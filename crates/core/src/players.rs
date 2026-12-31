@@ -193,7 +193,11 @@ impl Game {
                 self.rules_from(a, c.controller, source, &mut out);
             }
         }
-        for f in &self.floating {
+        let now = |f: &&FloatingEffect| match &f.until {
+            Duration::NextTurnOf(p) => f.since < self.turn && **p == Sel::These(vec![Target::Player(self.active)]),
+            _ => true,
+        };
+        for f in self.floating.iter().filter(now) {
             for &player in &f.players {
                 out.extend(f.rules.iter().map(|rule| Ruled {
                     player,
@@ -375,8 +379,15 @@ impl Game {
             return true;
         };
         self.any_rule(p, |r| match &r.rule {
-            PlayerRule::CantBeAttacked { by, planeswalkers } => {
-                let near = *planeswalkers && self.look().is_player_or_walker(defender);
+            PlayerRule::CantBeAttacked {
+                by,
+                planeswalkers,
+                battles,
+            } => {
+                let near = match self.look().is_player_or_walker(defender) {
+                    true => *planeswalkers,
+                    false => *battles,
+                };
                 (near || defender.player().is_some()) && self.look().matches(attacker, by, r.pov())
             }
             _ => false,
@@ -465,7 +476,7 @@ impl Game {
         match to.cmp(&self.player(p).life) {
             std::cmp::Ordering::Less => !self.has_rule(p, &PlayerRule::CantLoseLife),
             std::cmp::Ordering::Equal => true,
-            std::cmp::Ordering::Greater => !self.has_rule(p, &PlayerRule::CantGainLife),
+            std::cmp::Ordering::Greater => self.can_gain_life(p),
         }
     }
 
@@ -519,6 +530,10 @@ impl Look<'_> {
             },
             PlayerRule::CantPlay(x) => PlayerRule::CantPlay(f(x)),
             PlayerRule::CastAsSorcery(x) => PlayerRule::CastAsSorcery(f(x)),
+            PlayerRule::UntapsAtMost { what, count } => PlayerRule::UntapsAtMost {
+                what: f(what),
+                count: v(count),
+            },
             PlayerRule::CantActivate {
                 what,
                 mana,
@@ -540,9 +555,14 @@ impl Look<'_> {
                     ..x.clone()
                 }),
             },
-            PlayerRule::CantBeAttacked { by, planeswalkers } => PlayerRule::CantBeAttacked {
+            PlayerRule::CantBeAttacked {
+                by,
+                planeswalkers,
+                battles,
+            } => PlayerRule::CantBeAttacked {
                 by: f(by),
                 planeswalkers: *planeswalkers,
+                battles: *battles,
             },
             PlayerRule::AttackCost(a) => PlayerRule::AttackCost(Box::new(AttackToll {
                 toll: self.settled_toll(&a.toll, ctx),

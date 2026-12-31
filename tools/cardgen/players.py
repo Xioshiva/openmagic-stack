@@ -324,6 +324,11 @@ def p_mana(m, c):
     return who_is(m[1], c), [{"keeps_mana": kinds}], None
 
 
+@clause(SUBJECT + r" can't untap more than (" + N + r") (.+) during (?:your|their) untap steps?")
+def p_untap_most(m, c):
+    return who_is(m[1], c), [{"untaps_at_most": {"what": words.exact_noun(m[3], c=c), "count": number(m[2])}}], None
+
+
 @clause(r"(?:" + SUBJECT + r" )?skips? (?:your|their|that player's) (untap|upkeep|draw|combat) (?:steps?|phases?)(?: this turn)?")
 def p_skip(m, c):
     return who_is(m[1] or "you", c), [{"skip_step": STEPS[m[2].lower()]}], None
@@ -332,7 +337,7 @@ def p_skip(m, c):
 # ---- As abilities and as effects ----
 
 # Other lines that begin with "creatures" or "you" have rules of their own.
-HINT = (r"(?=.*(?:can't (?:enter the battlefield|cast|be cast|activate|play|gain life|lose life|lose the game|win|search|get counters|draw|attack you|be prevented|change|cause)\b|"
+HINT = (r"(?=.*(?:can't (?:enter the battlefield|cast|be cast|activate|play|gain life|lose life|lose the game|win|search|get counters|draw|attack you|be prevented|change|cause|untap more than)\b|"
         r"maximum hand size|may play (?:an|any|up|one|two|three)|\"legend rule\"|lose the game for|unspent|skips? (?:your|their)|reduces it to 1|"
         r"spells?\b.* can't be countered|cast .*spells only|(?:you|players?|opponents?) (?:have|has) (?:hexproof|shroud|protection)))")
 

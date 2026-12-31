@@ -107,6 +107,7 @@ Attractions need every print: `attraction_versions` of a card is the list of all
 | `decks.py`, `outside.py` | companions, cards from outside the game |
 | `either.py`, `shown.py` | "put a counter on it or remove one from it", cards that somebody looks at or shows |
 | `payments.py` | costs that are rarer than those in `costs.py` |
+| `limits.py` | what can't happen to players and permanents for a while: a player's next turn, counters that can't be put on it, face-down permanents |
 | `rare.py`, `odds.py`, `staples.py` | words of a single set, small groups that fit nowhere else, and cards that are played a lot |
 | `by_hand.py`, `hand_cards.py` | lines that are written by hand |
 | `convert.py` | whole cards and their faces |

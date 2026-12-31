@@ -83,7 +83,10 @@ def quality(t, c):
     m = re.fullmatch(r"((?:that|the) (?:[a-z]+ )?(?:card|spell|creature|permanent|land|artifact|enchantment|planeswalker|token)|the sacrificed [a-z]+)'s "
                      r"(power|toughness|mana value)", t)
     if m:
-        return {m[2].replace(" ", "_") + "_of": phrases.gone(m[1], c) or known(m[1], c)}
+        what = phrases.gone(m[1], c) or known(m[1], c)
+        if m[2] == "mana value" and re.search(" card$", m[1]):
+            what = phrases.as_it_was(what, c)
+        return {m[2].replace(" ", "_") + "_of": what}
     m = re.fullmatch(r"their total (power|toughness|mana value)|the total (power|toughness|mana value) of (those (?:creatures|permanents|cards|artifacts)|"
                      r"the (?:discarded|exiled|sacrificed|milled|chosen) (?:creatures|permanents|cards|artifacts))", t)
     if m:
@@ -107,6 +110,11 @@ def quality(t, c):
         f = exact_noun(m[1], c=c)
         return {"alike": {"of": {"each": f if m[2] == "a player" else {"all": [f, {"controller": "opponent"}]}}, "what": "controller"}}
     return None
+
+
+@phrases.NUMBERS.append
+def loyalty(t, c):
+    return {"counters_on": {"on": "this", "kind": "loyalty"}} if t == "~'s loyalty" else None
 
 
 DAMAGE = re.compile(r"the (?:amount of )?damage (?:(?:~|it|that creature|those creatures) )?dealt(?: to (?:that player|you|them|it|~|that creature))?")

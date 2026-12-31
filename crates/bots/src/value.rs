@@ -28,6 +28,8 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | CastAsSorcery(_)
         | CantActivate { .. }
         | SkipStep(_)
+        | UntapsAtMost { .. }
+        | SpecialAction { .. }
         | AttacksWithAtMost(_)
         | BlocksWithAtMost(_)
         | BlocksInAll(_)
@@ -1043,7 +1045,7 @@ impl<'a> Eval<'a> {
                 otherwise,
             } => self.number(if self.condition(condition) { then } else { otherwise }),
             Value::Share { of, parts, rounded_up } => {
-                let (n, parts) = (self.number(of), (*parts).max(1) as i32);
+                let (n, parts) = (self.number(of), self.number(parts).max(1));
                 (n + if *rounded_up { parts - 1 } else { 0 }).div_euclid(parts)
             }
             // Somebody pays something, mostly.
@@ -1051,6 +1053,13 @@ impl<'a> Eval<'a> {
                 let who = self.players(who);
                 let there = self.view.players.iter().filter(|p| who.contains(&p.id));
                 there.map(|p| p.mana.total() as i32).sum()
+            }
+            Value::PowerOfTwo(n) => 1 << self.number(n).clamp(0, 30),
+            Value::UnspentManaOf { who, kinds } => {
+                let who = self.players(who);
+                let there = self.view.players.iter().filter(|p| who.contains(&p.id));
+                let of = there.flat_map(|p| kinds.iter().map(|k| p.mana.0[*k as usize] as i32));
+                of.sum()
             }
             Value::AddedUp(who) => self.players(who).len() as i32,
             Value::Highest { value, .. } | Value::Lowest { value, .. } => self.number(value),
@@ -1239,6 +1248,17 @@ impl<'a> Eval<'a> {
     fn effect(&self, e: &Effect) -> f32 {
         let count = |v: &Value| self.number(v).max(0) as f32;
         match e {
+            Effect::Damage {
+                amount,
+                to,
+                from: Some(from),
+                each: true,
+                ..
+            } => {
+                let one = |c: &&CardView| self.number_for(amount, Target::Object(c.id)).max(0);
+                let n = self.cards(from).iter().map(one).sum();
+                self.select(to).into_iter().map(|t| self.hit(t, n)).sum()
+            }
             Effect::Damage { amount, to, .. } => {
                 let to = self.select(to).into_iter();
                 to.map(|t| self.hit(t, self.number_for(amount, t).max(0))).sum()
@@ -1258,7 +1278,7 @@ impl<'a> Eval<'a> {
                 let share = if p.until_this_leaves { 0.9 } else { 0.3 };
                 -share * self.cards(&p.what).iter().map(gone).sum::<f32>()
             }
-            Effect::Exile(s) | Effect::ExileUntilLeaves(s) => {
+            Effect::Exile(s) | Effect::ExileUntilLeaves(s) | Effect::ExileUntil { what: s, .. } => {
                 let cards = self.cards(s);
                 let graves = cards.iter().filter(|c| c.zone == Zone::Graveyard);
                 self.lose(&cards, 1.05) - graves.map(|c| 0.3 * self.sign(c.owner)).sum::<f32>()
@@ -1456,7 +1476,10 @@ impl<'a> Eval<'a> {
                 self.players(who).into_iter().map(each).sum()
             }
             Effect::LoseCounters { who, kind, .. } => {
-                let each = |p: PlayerId| -self.sign(p) * player_counter_worth(kind);
+                let there = |p: PlayerId| self.view.players[p.0 as usize].counters.keys().cloned().collect();
+                let kinds = |p| kind.as_ref().map_or_else(|| there(p), |k| vec![k.clone()]);
+                let worth = |p| kinds(p).iter().map(|k| player_counter_worth(k)).sum::<f32>();
+                let each = |p: PlayerId| -self.sign(p) * worth(p);
                 self.players(who).into_iter().map(each).sum()
             }
             Effect::FlipCoins { coins, .. } => {

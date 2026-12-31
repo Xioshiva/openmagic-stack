@@ -165,6 +165,7 @@ impl Game {
     /// the ability that they are a part of instead of "this ability".
     pub(crate) fn settled(&self, gives: Vec<Modification>, ctx: &EffectCtx) -> Vec<Modification> {
         let look = self.look();
+        let gives: Vec<Modification> = gives.into_iter().map(|m| self.settled_host(m, ctx)).collect();
         let gives = gives.iter().flat_map(|m| look.settled_choice(m, ctx.pov()));
         let gives: Vec<Modification> = gives.map(|m| m.into_owned()).collect();
         let fix = |v: &Value| Value::N(look.value(v, ctx));
@@ -185,6 +186,20 @@ impl Game {
             m => Some(m),
         };
         gives.into_iter().filter_map(settle).collect()
+    }
+
+    /// "Enchant creature put onto the battlefield with this" is about that one.
+    fn settled_host(&self, m: Modification, ctx: &EffectCtx) -> Modification {
+        let these = |f: Filter| match f {
+            Filter::Is(s) => Filter::Is(Box::new(Sel::These(self.look().select(&s, ctx)))),
+            f => f,
+        };
+        match m {
+            Modification::Enchants(Filter::All(v)) => {
+                Modification::Enchants(Filter::All(v.into_iter().map(these).collect()))
+            }
+            m => m,
+        }
     }
 
     /// Sets something that others can copy, of a permanent or of something that

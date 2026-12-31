@@ -662,6 +662,12 @@ impl Look<'_> {
                     ..
                 },
             ) if !(*combat && *noncombat_only) => object(*o, what).map(|a| About { amount: *n, ..a }),
+            (Trigger::DamagePrevented { to }, Event::DamagePrevented { to: hit, amount }) => {
+                self.hits(*to, *hit, you).then(|| About {
+                    amount: *amount,
+                    ..About::default()
+                })
+            }
             (Trigger::StepBegins { step, whose }, Event::StepBegan { step: s }) => {
                 (step == s && whose.is(self.g.active, you)).then(|| About {
                     player: Some(self.g.active),
@@ -915,6 +921,10 @@ impl Game {
                     those: about.all(),
                     those_players: about.player.into_iter().collect(),
                     aimed: about.aimed,
+                    damaged: match ev {
+                        Event::Damage { to, .. } => vec![*to],
+                        _ => vec![],
+                    },
                     amount: if together { about.amount.max(1) } else { about.amount } as i32,
                     follow: about.follow,
                     rolled: die.into_iter().collect(),

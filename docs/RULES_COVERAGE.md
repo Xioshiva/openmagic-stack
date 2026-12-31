@@ -28,7 +28,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Things given up that make a spell cheaper: emerge (702.119) and harmonize (702.180)
 - Life instead of mana of a colour (107.4f), "spend only black mana on X", compleated (702.150)
 - Creatures that leave combat (506.4), and several fights at the same time (701.14)
-- What happens as an extra turn or an extra combat phase begins (500.7, 500.8)
+- What happens as an extra turn or an extra combat phase begins (500.7, 500.8), and a combat phase after the second main phase
 - Controlling another player for a turn, for a combat phase or while they search (724), with everything that they can see
 - Ending the turn (725.1) or the combat phase (725.2), detain (701.35), provoke (702.39), and effects that last until a player pays
 - Splice onto other spells (702.47), cipher (702.99), umbra armor (702.89) with a choice of what
@@ -42,18 +42,22 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   in a graveyard (603.6e)
 - What happened this turn, with objects as they were then: "if a creature died this turn", "your second spell each turn"
 - Limits on activating abilities (602.5b), devotion (700.5), crimes (701.65), cycling triggers (702.29c)
-- Dividing damage among targets (601.2d)
+- Dividing damage among targets (601.2d), several objects that deal damage at once, and triggers on
+  damage that is prevented (615.13)
 - Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1)
 - More tokens, counters or life than an effect says (614)
 - Cards that can't enter the battlefield from some zones, such as graveyards and libraries (614.17d)
 - Exile or the library instead of the graveyard, for permanents, spells and cards from anywhere (614.6)
 - Excess damage that is dealt to somebody else (120.10), permanents that can't be sacrificed (701.21)
-- Permanents that don't untap once or ever, that may stay tapped, or that untap in every untap step (502.3)
+- Permanents that don't untap once or ever, that may stay tapped, or that untap in every untap step, and players who can't
+  untap more than so many of a kind (502.3)
 - Commander (903): command zone, extra cost, colour identity, commander damage, going back to the command zone
 - More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
 - Choosing a colour, a type, a name, a player, a number or a word, for a spell or as a permanent enters (607.2d, 608.2d,
-  614.12). Until it is there, what enters is still counted where it comes from. Permanents that enter together all choose first. Copies choose for themselves (707.6)
-- Auras put onto the battlefield without casting them (303.4f, 303.4g), and Auras on players (303.4, 702.5)
+  614.12). Until it is there, what enters is still counted where it comes from. Permanents that enter together all choose
+  first. Copies choose for themselves (707.6)
+- Auras put onto the battlefield without casting them (303.4f, 303.4g), Auras on players and on cards in graveyards (303.4,
+  702.5)
 - Classes (717), leveler cards (711), Spacecraft and Planets with station (722, 702.184), Cases (720), and abilities that
   only work once something is harnessed (701.64)
 - Modes that were not chosen before, that cost more each time (702.120), that are worth more than one (700.2i), or that
@@ -99,7 +103,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)
 - Face-down spells and permanents (708): morph, megamorph, disguise, manifest, cloak, manifest dread, and cards exiled
   face down (406.3), with hideaway. Each player only sees what they may look at, and only that can be played
-- Special actions (116): turning a permanent face up, foretell, plot, suspend
+- Special actions (116): turning a permanent face up, foretell, plot, suspend, unlock, and what makes them cheaper
 - Keywords and abilities given to cards in the hand, in the graveyard and in exile, and to spells (113.6, 611.3), with
   the mana cost of the card as their cost
 - Madness (702.35), split second (702.61), suspend (702.62) with time counters on cards in exile (122.1), rebound (702.88)

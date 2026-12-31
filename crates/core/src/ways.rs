@@ -169,6 +169,10 @@ fn works_from(w: &Way, zone: Zone) -> bool {
 
 /// What a spell does as far as targets are concerned. Auras target.
 fn spell_body(def: &CardDef) -> Body {
+    let card = |f: &Filter| TargetKind::CardIn {
+        zone: Zone::Graveyard,
+        filter: f.clone(),
+    };
     match (&def.spell, &def.enchant) {
         (Some(b), _) => b.clone(),
         (None, Some(f)) => Body {
@@ -176,8 +180,9 @@ fn spell_body(def: &CardDef) -> Body {
             ..Body::default()
         },
         _ => Body {
-            targets: (def.enchant_player.into_iter())
-                .map(|who| TargetSpec::one(TargetKind::Player(who)))
+            targets: (def.enchant_player.into_iter().map(TargetKind::Player))
+                .chain(def.enchant_card.iter().map(card))
+                .map(TargetSpec::one)
                 .collect(),
             ..Body::default()
         },
@@ -236,6 +241,12 @@ impl Game {
         out
     }
 
+    /// Whether this is now one of the times that it is about.
+    pub(crate) fn permitted(&self, x: &Permission) -> bool {
+        let ctx = EffectCtx::new(x.source, x.player);
+        (x.condition.as_ref()).is_none_or(|c| self.look().condition(c, &ctx))
+    }
+
     /// What lets `p` play this card from where it is, the cheapest way first.
     fn allowed(&self, p: PlayerId, id: ObjectId) -> Vec<Allowed> {
         let o = &self.objects[&id];
@@ -243,6 +254,7 @@ impl Game {
             .permissions
             .iter()
             .filter(|x| x.object == id && x.player == p && !(x.later && x.since == self.turn))
+            .filter(|x| self.permitted(x))
             .flat_map(|x| {
                 let a = Allowed {
                     free: x.free,
@@ -827,6 +839,7 @@ impl Game {
             exile_if_buried: o.exile_after,
             side: o.transformed.then_some(1),
             transformed: o.transformed,
+            any_mana: o.any_mana,
             ..Allowed::default()
         };
         let mut ways = self.cast_ways_if(o.player, id, &self.with_rules(o.player, id, vec![allowed]));
