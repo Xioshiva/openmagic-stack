@@ -105,6 +105,12 @@ pub struct Player {
     /// When their last two upkeeps began.
     #[serde(default)]
     pub(crate) upkeeps: [u64; 2],
+    /// How many turns they have begun.
+    #[serde(default)]
+    pub turns: u32,
+    /// Every spell that they have cast.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) has_cast: Vec<CardId>,
     /// Steps and turns that they skip the next time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) skips: Vec<Step>,
@@ -428,6 +434,9 @@ pub struct Game {
     history: Vec<u32>,
     /// See [`crate::history`].
     pub(crate) this_turn: Vec<Arc<Past>>,
+    /// The same for the last turn of each player, the latest one at the end.
+    #[serde(default)]
+    pub(crate) last_turns: Vec<(PlayerId, Arc<Vec<Arc<Past>>>)>,
     /// Whether some static ability may depend on it.
     pub(crate) looks_back: bool,
     /// Whether any card triggers when mana abilities are used.
@@ -643,6 +652,7 @@ impl Game {
             events: vec![],
             history: vec![],
             this_turn: vec![],
+            last_turns: vec![],
             batch: Default::default(),
             snapshot: None,
             cache: Default::default(),
@@ -691,6 +701,8 @@ impl Game {
                 upkeeps: [0; 2],
                 skips: vec![],
                 skip_turns: 0,
+                turns: 0,
+                has_cast: vec![],
                 status: Status::default(),
             });
             for name in &seat.commanders {
@@ -755,6 +767,7 @@ impl Game {
         g.pending = None;
         g.agenda.clear();
         g.turn = 1;
+        g.players[0].turns = 1;
         for (i, seat) in seats.iter().enumerate() {
             let p = PlayerId(i as u8);
             for (zone, names) in [
@@ -1202,9 +1215,6 @@ impl Game {
         let any = Pov::new(self.active, ObjectId(0));
         self.cast_last_turn = self.spells_cast(self.active, &Filter::Any, any);
         let delayed = std::mem::take(&mut self.delayed);
-        self.lki
-            .retain(|id, _| delayed.iter().any(|d| d.waiting.ctx.knows_of(*id)));
-        self.delayed = delayed;
         self.floating.retain(|f| {
             f.matching.is_some() || !f.rules.is_empty() || f.objects.iter().any(|o| self.objects.contains_key(o))
         });
@@ -1212,10 +1222,20 @@ impl Game {
         self.extra_phases.clear();
         self.resume = None;
         self.past.clear();
-        self.this_turn.clear();
+        let ended = (self.active, Arc::new(std::mem::take(&mut self.this_turn)));
+        self.last_turns.retain(|(p, _)| *p != ended.0);
+        self.last_turns.push(ended);
+        let turns = self.last_turns.iter().filter(|_| self.looks_back);
+        let seen: BTreeSet<ObjectId> = turns
+            .flat_map(|(_, all)| all.iter().flat_map(|e| e.chars.keys().copied()))
+            .collect();
+        self.lki
+            .retain(|id, _| seen.contains(id) || delayed.iter().any(|d| d.waiting.ctx.knows_of(*id)));
+        self.delayed = delayed;
         self.dirty = true;
         self.active = p;
         self.turn += 1;
+        self.players[p.0 as usize].turns += 1;
         for pl in &mut self.players {
             pl.lands_played = 0;
             pl.draws = Draws::default();
@@ -1291,7 +1311,7 @@ impl Game {
             }
             Step::Draw => {
                 self.agenda.push(Task::Priority);
-                self.start_drawing(p, 1, vec![]);
+                self.start_drawing(p, 1);
                 return;
             }
             Step::PrecombatMain => {
@@ -1568,7 +1588,9 @@ impl Game {
     }
 
     pub(crate) fn sorcery_timing(&self, p: PlayerId) -> bool {
-        p == self.active && self.step.is_main() && self.stack.is_empty()
+        // An ability is on the stack until it has resolved (rule 608.2n).
+        let resolves = |t: &Task| matches!(t, Task::Effects { .. });
+        p == self.active && self.step.is_main() && self.stack.is_empty() && !self.agenda.iter().any(resolves)
     }
 
     // ---- State changes that everything else is built from ----
@@ -1626,7 +1648,11 @@ impl Game {
     /// Brings characteristics up to date if anything changed.
     pub(crate) fn refresh(&mut self) {
         if !self.dirty {
-            debug_assert_eq!(self.beyond, self.acting_elsewhere(), "a change was not reported");
+            debug_assert_eq!(
+                self.beyond,
+                self.kept(self.acting_elsewhere()),
+                "a change was not reported"
+            );
             debug_assert_eq!(*self.cache, self.compute_characteristics(), "a change was not reported");
             debug_assert_eq!(self.rules, self.rules_for_players(), "a change was not reported");
             debug_assert_eq!(self.defined, self.work_out_elsewhere().0, "a change was not reported");
@@ -1637,6 +1663,7 @@ impl Game {
         while self.end_what_is_over() {
             self.work_out();
         }
+        self.note_seen();
         self.dirty = false;
         // A change of control makes a creature summoning sick and removes it from combat.
         let changed: Vec<ObjectId> = self
@@ -1671,6 +1698,16 @@ impl Game {
     fn work_out(&mut self) {
         self.note_copies();
         self.beyond = self.acting_elsewhere();
+        self.work_out_all();
+        // "Cards in graveyards lose all abilities."
+        let left = self.kept(self.beyond.clone());
+        if left != self.beyond {
+            self.beyond = left;
+            self.work_out_all();
+        }
+    }
+
+    fn work_out_all(&mut self) {
         self.cache = Arc::new(self.compute_characteristics());
         self.rules = self.rules_for_players();
         (self.defined, self.spells_change) = self.work_out_elsewhere();

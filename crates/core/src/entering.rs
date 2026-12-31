@@ -490,11 +490,13 @@ impl Game {
         for id in &made {
             let o = &self.objects[id];
             let (card, owner) = (o.face(), o.owner);
-            self.events.push(Event::TokenCreated {
+            let created = Event::TokenCreated {
                 token: *id,
                 card,
                 controller: owner,
-            });
+            };
+            self.collect_triggers(&created, &now, false);
+            self.events.push(created);
             let entered = Event::Moved {
                 old: *id,
                 new: Some(*id),

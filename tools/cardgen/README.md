@@ -47,6 +47,10 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `alike.py` | "with the same name as that card", "that share a creature type", "controlled by different players" |
 | `digging.py` | "until you reveal a land card", searches of hand, graveyard and library, "then sacrifices the rest" |
 | `thisway.py` | "destroyed this way", "the life lost this way": what the words before did |
+| `landed.py` | "if you put it onto the battlefield this way", "if you don't cast it" |
+| `samegroup.py` | nothing: it picks a group once when the text comes back to it ("destroy all creatures. They can't be regenerated") |
+| `thisturn.py` | "if a creature died this turn", "last turn", "this combat", "the second time this turn" |
+| `howcast.py` | "if {W} was spent to cast it", "if it was kicked", "as you cast this spell" |
 | `foreach.py` | "for each creature you control, create ...", "for each opponent who doesn't ..." |
 | `theirs.py` | "each player who controls a creature", "half their life", "cards in their hand" for each of several players |
 | `piles.py` | "all creature cards from your graveyard", "that were put there this turn", "discard any number of cards" |
@@ -55,5 +59,6 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `prices.py` | "costs {1} less", "equip abilities cost ..." |
 | `casting.py` | "you may play that card this turn", "you may cast a spell from among them without paying its mana cost" |
 | `permissions.py` | "you may cast creature spells from the top of your library", "you may pay {0} rather than pay the mana cost" |
+| `hidden.py` | "exile the top card of your library face down", "you may look at that card", "put the exiled card into your hand" |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |

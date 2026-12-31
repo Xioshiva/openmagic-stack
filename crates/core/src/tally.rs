@@ -38,6 +38,27 @@ impl Look<'_> {
         mine.map(symbols).sum()
     }
 
+    /// The size of a player's party: up to one each of these creature types
+    /// (rule 700.8). A creature with several of them counts for only one.
+    pub(crate) fn party(&self, p: PlayerId) -> u32 {
+        let roles = ["Cleric", "Rogue", "Warrior", "Wizard"];
+        let of = |c: &Characteristics| (0..4).filter(|i| c.is_a(roles[*i])).collect::<Vec<_>>();
+        // Which sets of roles can be filled, a bit for each set.
+        let mut filled: u16 = 1;
+        for c in self.map.values().filter(|c| c.controller == p && c.is_creature()) {
+            let before = filled;
+            for role in of(c) {
+                let without = (0..16).filter(|set| before >> set & 1 == 1 && set >> role & 1 == 0);
+                filled |= without.fold(0, |all, set: u16| all | 1 << (set | 1 << role));
+            }
+        }
+        (0..16u32)
+            .filter(|set| filled >> set & 1 == 1)
+            .map(u32::count_ones)
+            .max()
+            .unwrap_or(0)
+    }
+
     pub(crate) fn greatest(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> i32 {
         self.numbers(of, what, ctx).into_iter().max().unwrap_or(0)
     }

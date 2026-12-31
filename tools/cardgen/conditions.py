@@ -1,7 +1,7 @@
 """What stands after "if", "as long as" and "only if"."""
 import re
 
-from phrases import KIND, N, EVERY_COLOR, count, fail, group, happened, known, total, value
+from phrases import KIND, N, EVERY_COLOR, count, fail, group, happened, known, player, total, value
 from words import (COLORS, KW_OR_NAME, PERMANENT_TYPES, Unsupported, all_of, any_of, counter_kind, exact_noun, noun_phrase, number, type_filter,
                    with_keyword, word_filter)
 
@@ -56,7 +56,7 @@ def condition(t, c):
             c.targets[:] = saved[0]
             c.it, c.they, c.moved = saved[1:]
     # "A and B", "A or B": both sides have to be understood.
-    for word, how in ((" or ", "any_of"), (" and ", "all")):
+    for word, how in ((" or if ", "any_of"), (" and if ", "all"), (" or ", "any_of"), (" and ", "all")):
         for m in re.finditer(word, t):
             try:
                 a, b = condition(t[:m.start()], c), condition(t[m.end():], c)
@@ -68,7 +68,7 @@ def condition(t, c):
 
 # ---- Numbers of things ----
 
-QUANTITY = (r"(?P<q>an?|another|no|at least " + N + r"|exactly " + N + r"|" + N + r" or (?:more|fewer|less)|fewer than " + N + r"|" + N + r") ")
+QUANTITY = (r"(?P<q>an?|another|no|at least " + N + r"|exactly " + N + r"|" + N + r" or (?:more|fewer|less)|(?:fewer|more) than " + N + r"|" + N + r") ")
 
 
 def quantity(q):
@@ -84,18 +84,22 @@ def quantity(q):
         return "==", number(w[1])
     if w[0] == "fewer":
         return "<=", number(w[2]) - 1
+    if w[0] == "more":
+        return ">=", number(w[2]) + 1
     if len(w) == 1:
         return "==", number(q)
     return ">=" if w[2] == "more" else "<=", number(w[0])
 
 
-PLAYER = r"(?P<who>you|your team|an opponent|any opponent|a player|any player|no opponent|no player|each opponent|each player|that player|they|defending player|that opponent|the active player)"
+PLAYER = r"(?P<who>you|target opponent|target player|your team|an opponent|any opponent|a player|any player|no opponent|no player|each opponent|each player|that player|they|defending player|that opponent|the active player)"
 
 
 def players(who, c, f):
     """`f` of a player selector for "you", "an opponent" ..."""
     if who in ("you", "your team"):
         return f("you")
+    if who.startswith("target "):
+        return f(player(who, c))
     group = "each_player" if who.endswith(" player") and who.split()[0] in ("a", "any", "no", "each") else "each_opponent"
     if who.split()[0] in ("an", "a", "any"):
         return {"any_player": [group, f("that_player")]}
@@ -144,6 +148,9 @@ def c_controls(m, c):
     if q:
         f, by = exact_noun(q[4], c=c), number(q[1] or q[3] or "one")
         if q[2] == "fewer":
+            if m["who"] == "you" and q[5] in ("an opponent", "each opponent"):
+                r = at_least(has("that_player", f), plus(has("you", f), by))
+                return {"any_player": ["each_opponent", r]} if q[5][:2] == "an" else none({"any_player": ["each_opponent", none(r)]})
             if q[5] != "you":
                 fail("condition", m[0])
             return players(m["who"], c, lambda s: at_least(has("you", f), plus(has(s, f), by)))
@@ -168,7 +175,7 @@ def c_controls(m, c):
 
 def more(v, a, other, c, by=1):
     """Whether the number `v` of player `a` is higher than that of `other`."""
-    if other in ("you", "that player"):
+    if other in ("you", "that player") and a != "you":
         b = "you" if other == "you" else c.they or fail("player", other)
         if a == b:
             # "No opponent has more life than that player", who is attacked.
@@ -188,7 +195,7 @@ def c_opponents_control(m, c):
 
 
 @rule(PLAYER + r" (?:has|have|had) " + QUANTITY + r"(?P<what>life|cards? in (?:your |their )?hand|poison counters?|cards? in (?:your|their) library|"
-      r"opponents|(?:.+ )?cards? in (?:your|their) graveyard)")
+      r"opponents|(?:.+ )?cards? in (?:your|their) graveyard|.+ cards? in hand)")
 def c_has(m, c):
     what, (op, n) = m["what"], quantity(m["q"])
     if what == "opponents":
@@ -199,13 +206,20 @@ def c_has(m, c):
 def amount(what, s, c):
     if what == "life":
         return {"life_of": s}
-    if "hand" in what:
+    if re.fullmatch(r"cards? in (?:your |their )?hand", what):
         return {"hand_size_of": s}
+    if "hand" in what:
+        return {"count_sel": {"cards_in": {"zone": "hand", "who": s, "filter": exact_noun(re.sub(r" in hand$", "", what), "graveyard", c=c)}}}
     if "poison" in what:
         return {"poison_of": s}
     zone = "library" if "library" in what else "graveyard"
     f = exact_noun(re.sub(r" in (?:your|their) \w+$", "", what), "graveyard", c=c)
     return {"count_sel": {"cards_in": {"zone": zone, "who": s, "filter": f}}}
+
+
+@rule(PLAYER + r" (?:has|have) exactly (" + N + ") or (" + N + ") cards in hand")
+def c_exactly_or(m, c):
+    return players(m["who"], c, lambda s: {"any_of": [compare({"hand_size_of": s}, "==", number(n)) for n in (m[2], m[3])]})
 
 
 @rule(r"(?:(your|a) library has " + QUANTITY + r"cards? in it|there are no cards in your library)")
@@ -214,7 +228,7 @@ def c_library(m, c):
     return players("you" if m[1] != "a" else "a player", c, lambda s: compare(many(s), *quantity(m["q"] or "no")))
 
 
-@rule(PLAYER + r" (?:has|have) (?:(" + N + r") or )?more (life|cards in hand|cards in (?:your|their) graveyard) than (you|each opponent|any opponent|each other player|an opponent|that player)")
+@rule(PLAYER + r" (?:has|have) (?:(?:at least )?(" + N + r")(?: or)? )?more (life|cards in hand|cards in (?:your|their) graveyard) than (you|each opponent|any opponent|each other player|an opponent|that player)")
 def c_has_more(m, c):
     return players(m["who"], c, lambda s: more(lambda p: amount(m[3], p, c), s, m[4], c, number(m[2]) if m[2] else 1))
 
@@ -224,13 +238,47 @@ def c_life(m, c):
     return compare({"life_of": "you"}, "<=" if m[1 + 1] == "less" else ">=", number(m[1]))
 
 
+@rule(r"your life total is (less than(?: or equal to)?|greater than(?: or equal to)?|equal to) (.+)")
+def c_life_total(m, c):
+    op, n = THAN[m[1]]
+    return compare({"life_of": "you"}, op, plus(value(m[2], c), n))
+
+
+@rule(r"you have at least (" + N + r") life more than your starting life total")
+def c_more_than_at_first(m, c):
+    return at_least({"life_of": "you"}, {"plus": ["starting_life", number(m[1])]})
+
+
+@rule(PLAYER + r" (?:has|have) less life than (you|that player|an opponent|each opponent)")
+def c_less_life(m, c):
+    if m[2].endswith(" opponent"):
+        # Somebody has more, or everybody has.
+        if m["who"] != "you":
+            fail("condition", m[0])
+        more_of = at_least({"life_of": "that_player"}, plus({"life_of": "you"}, 1))
+        return {"any_player": ["each_opponent", more_of]} if m[2][:2] == "an" else none({"any_player": ["each_opponent", none(more_of)]})
+    other = "you" if m[2] == "you" else c.they or fail("player", m[0])
+    return players(m["who"], c, lambda s: at_least({"life_of": other}, plus({"life_of": s}, 1)))
+
+
+@rule(PLAYER + r" (?:is|are) poisoned")
+def c_poisoned(m, c):
+    return players(m["who"], c, lambda s: at_least({"poison_of": s}, 1))
+
+
+@rule(r"(?:an opponent's|(a)|(your)) (graveyard|library) has " + QUANTITY + r"cards? in it")
+def c_zone_has(m, c):
+    in_it = lambda s: compare({"count_sel": {"cards_in": {"zone": m[3], "who": s}}}, *quantity(m["q"]))
+    return in_it("you") if m[2] else {"any_player": ["each_player" if m[1] else "each_opponent", in_it("that_player")]}
+
+
 @rule(r"there(?: is|'s| are) " + QUANTITY + r"(.+?) on the battlefield|" + QUANTITY.replace("<q>", "<p>") + r"(.+?) (?:is|are) on the battlefield")
 def c_on_battlefield(m, c):
     q, what = (m["q"], m[2]) if m["q"] else (m["p"], m[4])
     return compare({"count": exact_noun(("another " if q == "another" else "") + what, c=c)}, *quantity(q))
 
 
-@rule(QUANTITY + r"(.+?) are attacking")
+@rule(QUANTITY + r"(.+?) (?:is|are) attacking")
 def c_attacking(m, c):
     return compare({"count": all_of([exact_noun(m[2], c=c), "attacking"])}, *quantity(m["q"]))
 
@@ -244,10 +292,21 @@ def c_in_graveyard(m, c):
     return compare({"count_sel": {"cards_in": {"zone": "graveyard", "who": who, "filter": f}}}, *quantity(m["q"]))
 
 
-@rule(r"there are (" + N + r") or more (card types|colors|basic land types|mana values|different mana values|different powers) among (.+)")
+@rule(r"you have a full party")
+def c_party(m, c):
+    return at_least({"party": "you"}, 4)
+
+
+@rule(r"there are (five) (colors|basic land types) among (.+)|there are (" + N + r") or more (card types|colors|basic land types|mana values|different mana values|different powers) among (.+)")
 def c_kinds(m, c):
-    what = m[2].replace("different ", "")[:-1].replace(" ", "_")
-    return at_least({"kinds": {"of": group(m[3], c), "what": what}}, number(m[1]))
+    n, kind, of = m[1] or m[4], m[2] or m[5], m[3] or m[6]
+    what = kind.replace("different ", "")[:-1].replace(" ", "_")
+    return at_least({"kinds": {"of": group(of, c), "what": what}}, number(n))
+
+
+@rule(r"your devotion to (.+?) is (" + N + r") or greater")
+def c_devoted(m, c):
+    return at_least(value("your devotion to " + m[1], c), number(m[2]))
 
 
 @rule(r"your devotion to (.+?) is (less than|greater than or equal to|greater than) (" + N + ")")
@@ -261,9 +320,75 @@ def c_total(m, c):
     return at_least({m[2] + "_of": group(m[1], c)}, number(m[3]))
 
 
-@rule(r"the top card of your library is an? (.+)")
+@rule(r"the top card of your library is (?:an? (.+)|(\w+))")
 def c_top(m, c):
-    return {"matches": [{"top_cards": {}}, exact_noun(m[1], "library", c=c)]}
+    if m[2] and m[2] not in COLORS:
+        fail("condition", m[0])
+    return {"matches": [{"top_cards": {}}, {"color": COLORS[m[2]]} if m[2] else exact_noun(m[1], "library", c=c)]}
+
+
+@rule(r"(?:there are|you control) (.+?) with total (power|toughness|mana value) (" + N + r") or greater")
+def c_together(m, c):
+    f = exact_noun(m[1], c=c)
+    if m[0].startswith("you"):
+        f = all_of([f, {"controller": "you"}])
+    return at_least({m[2].replace(" ", "_") + "_of": {"each": f}}, number(m[3]))
+
+
+@rule(r"(you|that player|defending player) controls? the (.+?) with the (?:greatest|highest) (power|toughness|mana value)(?: or tied for the (?:greatest|highest) (?:power|toughness|mana value))?")
+def c_controls_greatest(m, c):
+    f, what = exact_noun(m[2], c=c), m[3].replace(" ", "_")
+    most = lambda s: {"greatest": {"of": s, "what": what}}
+
+    def has_it(s):
+        theirs = all_of([f, {"controller": "you"} if s == "you" else {"controlled_by": s}])
+        return both(at_least({"count": theirs}, 1), at_least(most({"each": theirs}), most({"each": f})))
+    return players(m[1], c, has_it)
+
+
+@rule(r"it has the greatest (power|toughness) or is tied for greatest (?:power|toughness) among creatures on the battlefield")
+def c_is_greatest(m, c):
+    return at_least({m[1] + "_of": known("it", c)}, {"greatest": {"of": {"each": {"type": "creature"}}, "what": m[1]}})
+
+
+@rule(r"it's attacking the player with the most life or tied for most life")
+def c_attacks_leader(m, c):
+    if c.it != "this":
+        fail("condition", m[0])
+    # Not if it attacks a planeswalker of that player.
+    most = {"players_who": ["each_player", at_least({"life_of": "whom"}, {"greatest": {"of": "each_player", "what": "life"}})]}
+    return {"matches": ["this", {"attacking_player": most}]}
+
+
+@rule(r"you're the defending player")
+def c_defending(m, c):
+    if c.event_word != "attacks" or c.event != "that":
+        fail("condition", m[0])
+    return {"matches": ["that", {"attacking_near": "you"}]}
+
+
+@rule(PLAYER + r" owns? " + QUANTITY + r"(.*?cards?) in exile( that has an adventure)?")
+def c_owns_exiled(m, c):
+    f = exact_noun(m[3], "exile", c=c)
+    if m[4]:
+        fail("condition", m[0])
+    return players(m["who"], c, lambda s: compare({"count_sel": {"cards_in": {"zone": "exile", "who": s, "filter": f}}}, *quantity(m["q"])))
+
+
+@rule(r"((?:the|your) .+) is (" + N + r") or (greater|less|more|fewer)")
+def c_number_is(m, c):
+    return compare(value(m[1], c), ">=" if m[3] in ("greater", "more") else "<=", number(m[2]))
+
+
+@rule(r"x is (" + N + ")")
+def c_x_is(m, c):
+    return compare(value("x", c), "==", number(m[1]))
+
+
+@rule(r"x is (less than(?: or equal to)?|greater than(?: or equal to)?) (.+)")
+def c_x_than(m, c):
+    op, n = THAN[m[1]]
+    return compare(value("x", c), op, plus(value(m[2], c), n))
 
 
 @rule(r"x is (" + N + r") or (more|less|greater)")
@@ -289,13 +414,57 @@ def c_turn(m, c):
 
 
 MAIN = {"during": ["precombat_main", "postcombat_main"]}
+COMBAT = {"during": ["begin_combat", "declare_attackers", "declare_blockers", "first_strike_damage", "combat_damage", "end_combat"]}
 
 
-@rule(r"it(?:'s| is) your main phase|you cast (?:~|it|this spell) during your main phase")
+@rule(r"it(?:'s| is) (?:(your )combat phase|combat)")
+def c_combat_phase(m, c):
+    return {"all": ["your_turn", COMBAT]} if m[1] else COMBAT
+
+
+@rule(r"it(?:'s| is) the first (combat phase|end step) of (the|your) turn")
+def c_first_phase(m, c):
+    so_far = happened({"step_begins": {"step": "begin_combat" if "combat" in m[1] else "end", "whose": "any"}})
+    r = compare(so_far, "<=", 1)
+    return both("your_turn", r) if m[2] == "your" else r
+
+
+@rule(r"it(?:'s| is) your (first|first or second|first, second, or third) turns? of the game")
+def c_early_turn(m, c):
+    n = {"first": 1, "first or second": 2}.get(m[1], 3)
+    return {"all": ["your_turn", compare({"tally": {"of": "turns"}}, "<=", n)]}
+
+
+@rule(r"it(?:'s| is) your main phase|it isn't (your) main phase|you cast (?:~|it|this spell) during your main phase")
 def c_main_phase(m, c):
+    r = {"all": ["your_turn", MAIN]}
     if "cast" in m[0] and not c.spell:
+        return as_cast(r, c)
+    return none(r) if m[1] else r
+
+
+def as_cast(cond, c):
+    """What the spell has to remember from the moment when it was cast."""
+    if c.notes is None or c.it not in (None, "this") and not c.spell:
+        fail("as cast", str(cond))
+    if cond not in c.notes:
+        c.notes.append(cond)
+    return {"as_cast": c.notes.index(cond)}
+
+
+@rule(r"(?:you revealed (an? .+? card) or )?(?:you )?controlled (.+?) as you cast ~")
+def c_as_cast(m, c):
+    r = as_cast(condition("you control " + m[2], c), c)
+    # The card was shown as an additional cost.
+    return {"any_of": [{"paid": "additional"}, r]} if m[1] else r
+
+
+@rule(r"it was the (first|second|third) spell you cast this turn")
+def c_was_nth(m, c):
+    if c.it != "this" or c.about_spell:
         fail("condition", m[0])
-    return {"all": ["your_turn", MAIN]}
+    n = {"first": 0, "second": 1, "third": 2}[m[1]]
+    return as_cast(compare(happened({"casts_spell": {}}), "==", n), c)
 
 
 # ---- How it was cast ----
@@ -372,24 +541,14 @@ def c_cast_from(m, c):
     return {"cast_from": m[1].split()[-1]}
 
 
-@rule(r"(?:at least )?(" + N + r")(?: or more)? mana was spent to cast (?:it|~|this spell)|no mana was spent to cast (?:it|~)")
-def c_mana_spent(m, c):
-    itself(c, m[0])
-    if not m[1]:
-        return none(at_least("mana_spent", 1))
-    if "least" not in m[0] and "more" not in m[0]:
-        fail("condition", m[0])
-    return at_least("mana_spent", number(m[1]))
-
-
 # ---- Objects ----
 
 THING = (r"(?P<it>~|it|he|she|that (?:creature|permanent|card|land|spell|artifact|enchantment|token)|enchanted (?:creature|permanent|land|artifact)|equipped creature|"
-         r"the sacrificed (?:creature|permanent|artifact)|the discarded card|the exiled card)")
+         r"the sacrificed (?:creature|permanent|artifact)|the discarded card|the exiled card|the (?:creature|card|spell|permanent|token)|that target)")
 
 
 def about(m, c):
-    s = known({"he": "it", "she": "it"}.get(m["it"], m["it"]), c)
+    s = known({"he": "it", "she": "it", "that target": "it", "the spell": "that spell"}.get(m["it"], m["it"]), c)
     if s in ("this", "host") and s != c.it:
         c.it, c.moved = s, None
     return s
@@ -398,9 +557,21 @@ def about(m, c):
 def quality(p, c):
     """ "tapped", "a Human", "red or green" -> filter """
     if p in ("tapped", "untapped", "attacking", "blocking", "legendary", "colorless", "multicolored", "monocolored", "equipped", "enchanted",
-             "modified", "historic", "nonbasic", "a token") or p in COLORS:
+             "modified", "historic", "nonbasic", "a token", "goaded", "snow") or p in COLORS:
         return word_filter(p.replace("a token", "token"))
-    m = re.fullmatch(r"(\w+) or (\w+)", p)
+    if p in ("saddled", "monstrous", "renowned", "suspected"):
+        return {"marked": p}
+    if p in ("face down", "face up"):
+        return "face_down" if "down" in p else none("face_down")
+    if p == "on the battlefield":
+        return "on_battlefield"
+    if p in ("all colors", "all five colors"):
+        return {"all": [{"color": x} for x in COLORS.values()]}
+    if p == "attacking alone":
+        return "attacking"
+    if p == "exiled with ~":
+        return "exiled_with_this"
+    m = re.fullmatch(r"(\w+) (?:or|and/or) (\w+)", p)
     if m and word_filter(m[1]) and word_filter(m[2]):
         return any_of([word_filter(m[1]), word_filter(m[2])])
     if re.match(r"an? ", p):
@@ -411,7 +582,7 @@ def quality(p, c):
 
 @rule(THING + r"(?: is|'s|'re| was|( isn't| wasn't)) (not )?(.+)")
 def c_is(m, c):
-    if m[4] in ("on the battlefield", "cast"):
+    if m[4] == "cast" or m[4] == "on the battlefield" and m["it"] != "~":
         fail("condition", m[0])
     if c.pool and "card" in m[4] and m["it"] in ("it", "that card") and c.it in ("last", None) and not c.targets \
             and c.pool["zone"] == "library" and "each_" not in str(c.pool["who"]) and not c.pool["rest"] and c.last is not c.pool["mark"]:
@@ -419,7 +590,57 @@ def c_is(m, c):
         c.it, c.moved = "picked", None
     f = quality(m[4], c)
     r = {"matches": [about(m, c), f]}
+    if m[4] == "attacking alone":
+        r = both(r, compare({"count": "attacking"}, "==", 1))
     return none(r) if m[2] or m[3] else r
+
+
+@rule(r"they(?:'re| were| are) (not )?(.+)")
+def c_they_are(m, c):
+    """About a card with several persons in its name."""
+    if c.it != "this":
+        fail("condition", m[0])
+    r = {"matches": ["this", quality(m[2], c)]}
+    return none(r) if m[1] else r
+
+
+@rule(r"you controlled (it|that (?:creature|permanent|artifact|enchantment|land|spell))")
+def c_you_controlled(m, c):
+    s = known(m[1], c)
+    if s == "last" and c.targets:
+        fail("unclear", m[0])
+    return {"matches": [s, {"controller": "you"}]}
+
+
+@rule(r"another player controls (enchanted (?:creature|permanent)|it|that (?:creature|permanent))")
+def c_another_controls(m, c):
+    return {"matches": [known(m[1], c), {"controller": "opponent"}]}
+
+
+@rule(r"tribute wasn't paid")
+def c_tribute(m, c):
+    return none({"matches": ["this", {"marked": "tribute"}]})
+
+
+@rule(r"(?:there (?:is|are) )?(" + N + r" or more |an? )?(.*?cards?) (?:(?:is|are) )?exiled with (?:~|it)|there are cards exiled with ~")
+def c_exiled_with(m, c):
+    if m[0].endswith("it") and c.it != "this":
+        fail("unclear", m[0])
+    f = all_of([exact_noun(m[2] or "card", "exile", c=c), "exiled_with_this"])
+    return compare({"count_sel": {"cards_in": {"zone": "exile", "who": "each_player", "filter": f}}}, *quantity((m[1] or "one or more").strip()))
+
+
+@rule(r"(an?) (card exiled with ~|creature card in your graveyard|creature you control) (?:has|is) (.+)")
+def c_one_of_them(m, c):
+    kw = re.fullmatch(KW_OR_NAME, m[3])
+    f = with_keyword(m[3]) if kw else quality(m[3], c)
+    if "exiled" in m[2]:
+        s = {"cards_in": {"zone": "exile", "who": "each_player", "filter": all_of([f, "exiled_with_this"])}}
+    elif "graveyard" in m[2]:
+        s = {"cards_in": {"zone": "graveyard", "who": "you", "filter": all_of([{"type": "creature"}, f])}}
+    else:
+        s = {"each": all_of([{"type": "creature"}, {"controller": "you"}, f])}
+    return at_least({"count_sel": s}, 1)
 
 
 @rule(r"~ is attached to an? (.+)")
@@ -438,9 +659,16 @@ def c_counters(m, c):
     return compare({"counters_on": {"on": s, "kind": counter_kind(m[3], m[0])}}, *quantity(m["kind"]))
 
 
-@rule(THING + r" (?:has|had) counters on it")
+@rule(THING + r" (?:has|had) (?:" + KIND + r" )?counters on it")
 def c_any_counters(m, c):
+    if m[2]:
+        return at_least({"counters_on": {"on": about(m, c), "kind": counter_kind(m[2], m[0])}}, 1)
     return {"matches": [about(m, c), "has_counters"]}
+
+
+@rule(r"an? (.+?) has an? " + KIND + r" counter on it")
+def c_someone_has(m, c):
+    return at_least({"count": all_of([exact_noun(m[1], c=c), {"has_counter": counter_kind(m[2], m[0])}])}, 1)
 
 
 @rule(r"there (?:is|are) (an?|no|" + N + r" or more|exactly " + N + r") " + KIND + r" counters? on (~|it)")
@@ -464,8 +692,15 @@ def c_its_stat(m, c):
     return compare({m[1].replace(" ", "_") + "_of": known("it", c)}, "<=" if m[3] == "less" else ">=", number(m[2]))
 
 
+@rule(r"its (power|toughness|mana value) is (odd|even)")
+def c_odd(m, c):
+    v = {m[1].replace(" ", "_") + "_of": known("it", c)}
+    odd = at_least({"half": {"of": v, "rounded_up": True}}, plus({"half": {"of": v}}, 1))
+    return odd if m[2] == "odd" else none(odd)
+
+
 SIZE = (r"(?P<s1>power|toughness|mana value)(?: or (?P<s2>toughness))?")
-THAN = {"less than": ("<=", -1), "greater than": (">=", 1), "less than or equal to": ("<=", 0), "greater than or equal to": (">=", 0),
+THAN = {"less than": ("<=", -1), "equal to or less than": ("<=", 0), "equal to or greater than": (">=", 0), "greater than": (">=", 1), "less than or equal to": ("<=", 0), "greater than or equal to": (">=", 0),
         "equal to": ("==", 0)}
 
 
@@ -475,7 +710,7 @@ def sizes(m, s, c, op, v):
     return r[0] if len(r) == 1 else {"any_of": r}
 
 
-@rule(r"(?:its|(?P<it>" + THING[7:-1] + r")'s) " + SIZE + r" (?:is|was) (less than(?: or equal to)?|greater than(?: or equal to)?|equal to) (?P<v>.+)")
+@rule(r"(?:its|(?P<it>" + THING[7:-1] + r")'s) " + SIZE + r" (?:is|was) (less than(?: or equal to)?|greater than(?: or equal to)?|equal to(?: or (?:less|greater) than)?) (?P<v>.+)")
 def c_size(m, c):
     s = known(m["it"] or "it", c)
     op, n = THAN[m[4]]
@@ -517,135 +752,3 @@ def c_you(m, c):
 @rule(r"(?:you control (it|that creature|that permanent)|(it|that creature|that permanent) entered under your control)")
 def c_you_control_it(m, c):
     return {"matches": [known(m[1] or m[2], c), {"controller": "you"}]}
-
-
-# ---- What happened this turn ----
-
-TURN = r"(?: the battlefield)?"
-
-
-def often(t, q):
-    return compare(happened(t), *quantity(q))
-
-
-@rule(QUANTITY + r"(.+?) (died|entered|entered the battlefield|left the battlefield|attacked|(?:was|were) put into (?:a graveyard|graveyards) from the battlefield)"
-      r"( under your control)? this turn")
-def c_happened(m, c):
-    if "spell" in m[2]:
-        fail("condition", m[0])
-    f = exact_noun(("another " if m["q"] == "another" else "") + m[2].replace("you controlled", "you control"), c=c)
-    if m[4]:
-        f = all_of([f, {"controller": "you"}])
-    name = {"died": "dies", "attacked": "attacks", "left the battlefield": "leaves"}.get(m[3], "enters" if "entered" in m[3] else "dies")
-    if "other" in str(f) and name in ("dies", "leaves") and c.it != "this":
-        fail("condition", m[0])
-    return often({name: f}, m["q"])
-
-
-@rule(r"you had " + QUANTITY + r"(.+?) enter(?: the battlefield)? under your control this turn")
-def c_had_enter(m, c):
-    f = exact_noun(("another " if m["q"] == "another" else "") + m[2], c=c)
-    return often({"enters": all_of([f, {"controller": "you"}])}, m["q"])
-
-
-@rule(r"(?:you attacked|you(?:'ve| have) attacked)(?: with " + QUANTITY + r"(.+?))? this turn|you (didn't attack|haven't attacked)(?: with a creature)? this turn")
-def c_attacked(m, c):
-    if m["q"]:
-        return often({"attacks": all_of([exact_noun(m[2], c=c), {"controller": "you"}])}, m["q"])
-    r = at_least(happened({"attack_with": {}}), 1)
-    return none(r) if m[3] else r
-
-
-@rule(r"(you|an opponent|a player)(?:'ve|'s| have| has)? (?:cast|(haven't cast|didn't cast|hasn't cast)) (?:both )?" + QUANTITY + r"(.*?spells?) this turn")
-def c_cast_this_turn(m, c):
-    who = {"you": "you", "an opponent": "opponent", "a player": "any"}[m[1]]
-    q = quantity(m["q"])
-    if who != "you" and q != (">=", 1):
-        fail("condition", m[0])
-    other = m["q"] == "another"
-    if other and not c.spell or " and " in m[4]:
-        fail("condition", m[0])
-    f = all_of([exact_noun(m[4], "stack", c=c)] + (["other"] if other else []))
-    w = {"who": who} if who != "you" else {}
-    if f != "any":
-        w["what"] = f
-    r = compare(happened({"casts_spell": w}), *q)
-    return none(r) if m[2] else r
-
-
-@rule(r"you(?:'ve| have)? (gained|lost|gained or lost) (?:(" + N + r") or more )?life this turn")
-def c_life_changed(m, c):
-    names = [{"gained": "gains_life", "lost": "loses_life"}[w] for w in m[1].split(" or ")]
-    if m[2] and len(names) > 1:
-        fail("condition", m[0])
-    cs = [at_least(total({n: "you"}), number(m[2] or "one")) for n in names]
-    return cs[0] if len(cs) == 1 else {"any_of": cs}
-
-
-@rule(r"an opponent (?:has )?lost life this turn")
-def c_opponent_lost(m, c):
-    return at_least(happened({"loses_life": "opponent"}), 1)
-
-
-@rule(r"(an opponent|you|a player) (?:was|were|has been|have been) dealt (combat )?damage this turn")
-def c_was_hit(m, c):
-    w = {"source": "any", "to": {"an opponent": "opponent", "you": "you", "a player": "player"}[m[1]]}
-    if m[2]:
-        w["combat_only"] = True
-    return at_least(happened({"deals_damage": w}), 1)
-
-
-@rule(r"you(?:'ve| have)? (drew|drawn|discarded) " + QUANTITY + r"cards? this turn")
-def c_drew(m, c):
-    return often({"discards" if m[1] == "discarded" else "draws": "you"}, m["q"])
-
-
-@rule(r"you(?:'ve| have)? sacrificed " + QUANTITY + r"(.+?) this turn")
-def c_sacrificed(m, c):
-    f = exact_noun(m[2], c=c)
-    return often({"sacrifices": {"what": f} if f != "any" else {}}, m["q"])
-
-
-@rule(r"an opponent searched their library this turn")
-def c_they_searched(m, c):
-    return at_least(happened({"searches_library": "opponent"}), 1)
-
-
-@rule(r"you(?:'ve| have)? (committed a crime|surveilled|scried|descended|played a land) this turn")
-def c_did(m, c):
-    t = {"committed a crime": {"commits_crime": "you"}, "surveilled": {"surveils": "you"}, "scried": {"scries": "you"}, "played a land": {"plays_land": {}},
-         "descended": {"moves": {"what": {"all": [PERMANENT_TYPES, {"not": "token"}, {"owner": "you"}]}, "to": "graveyard"}}}[m[1]]
-    return at_least(happened(t), 1)
-
-
-@rule(QUANTITY + r"(.*?cards?) (left your graveyard|(?:was|were) put into your graveyard(?: from anywhere)?) this turn")
-def c_graveyard_moved(m, c):
-    f = all_of([exact_noun(m[2], "graveyard", c=c), {"not": "token"}, {"owner": "you"}])
-    return often({"moves": {"what": f, **({"from": "graveyard"} if "left" in m[3] else {"to": "graveyard"})}}, m["q"])
-
-
-@rule(QUANTITY + r"(.+?) (?:is|are) (attacking (?:you|one of your opponents|an opponent|that player)(?: or (?:a )?planeswalkers? (?:you|they) controls?)?)")
-def c_attacking(m, c):
-    f = exact_noun(("another " if m["q"] == "another" else "") + m[2] + " " + m[3], c=c)
-    return compare({"count": f}, *quantity(m["q"]))
-
-
-DID = {"attacked": {"attacks": "this"}, "blocked": {"blocks": "this"}, "attack": {"attacks": "this"}, "block": {"blocks": "this"},
-       "entered": {"enters": "this"}, "entered the battlefield": {"enters": "this"}, "enter the battlefield": {"enters": "this"},
-       "was dealt damage": {"is_dealt_damage": "this"}, "dealt damage to an opponent": {"deals_damage": {"source": "this", "to": "opponent"}},
-       "dealt combat damage to a player": {"deals_damage": {"source": "this", "to": "player", "combat_only": True}},
-       "deal damage to an opponent": {"deals_damage": {"source": "this", "to": "opponent"}}}
-
-
-@rule(r"(?:~|it) (didn't )?(.+?)(?: or (attacked|blocked|block))? this turn")
-def c_this_did(m, c):
-    if m[0].startswith("it") and c.it != "this" or m[2] not in DID or m[2] == "attack" and not m[1]:
-        fail("condition", m[0])
-    cs = [at_least(happened(DID[w]), 1) for w in (m[2], m[3]) if w]
-    r = cs[0] if len(cs) == 1 else {"any_of": cs}
-    return none(r) if m[1] else r
-
-
-@rule(r"it entered this turn")
-def c_it_entered(m, c):
-    return {"matches": [known("it", c), {"this_turn": {"enters": "any"}}]}

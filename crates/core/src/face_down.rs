@@ -70,8 +70,32 @@ impl Game {
         let Some(o) = self.objects.get(&id) else { return false };
         match (o.face_down, o.zone) {
             (None, _) => true,
-            (_, Zone::Exile) => o.seen_by.contains(&p),
-            _ => o.seen_by.contains(&p) || self.look().controller(id) == Some(p),
+            (_, Zone::Exile) => o.seen_by.contains(&p) || self.may_look_at(p, id),
+            _ => o.seen_by.contains(&p) || self.look().controller(id) == Some(p) || self.may_look_at(p, id),
+        }
+    }
+
+    /// Whether a rule says so, such as "you may look at cards exiled with this".
+    fn may_look_at(&self, p: PlayerId, id: ObjectId) -> bool {
+        self.look().rules_of(p).any(|r| match &r.rule {
+            PlayerRule::MayLookAt(what) => self.look().matches(id, what, r.pov()),
+            _ => false,
+        })
+    }
+
+    /// Who may look at a card in exile once may go on (rule 406.3).
+    pub(crate) fn note_seen(&mut self) {
+        if !self.rules.iter().any(|r| matches!(r.rule, PlayerRule::MayLookAt(_))) {
+            return;
+        }
+        for id in self.exile.clone() {
+            for p in 0..self.players.len() {
+                let p = self.players[p].id;
+                let o = &self.objects[&id];
+                if o.face_down.is_some() && !o.seen_by.contains(&p) && self.may_look_at(p, id) {
+                    self.objects.get_mut(&id).unwrap().seen_by.push(p);
+                }
+            }
         }
     }
 

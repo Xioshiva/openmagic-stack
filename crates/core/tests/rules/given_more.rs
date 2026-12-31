@@ -133,7 +133,6 @@ fn cascade_twice() {
 
 /// Rule 702.40a: a spell that got storm counts the spells before it.
 #[test]
-#[ignore = "engine: a copy of a spell does not get what all spells get"]
 fn storm_as_a_gift() {
     let wind = lord("Wind", &["stack"], yours(an_instant()), keyword(json!("storm")));
     let mut t = game(vec![wind, song("Song", "{0}"), creature("Bear", 2, 2)])
@@ -153,7 +152,6 @@ fn storm_as_a_gift() {
 /// Rule 611.3a: "spells you control can't be countered" ends with the
 /// enchantment, but what triggered already stays on the stack (rule 603.3).
 #[test]
-#[ignore = "engine: a copy of a spell does not get what all spells get"]
 fn the_giver_is_destroyed() {
     let shield = lord(
         "Shield",
@@ -192,7 +190,6 @@ fn the_giver_is_destroyed() {
 /// Rule 707.2: what an effect gave to a spell is not copied. An ability that
 /// is there for all spells is there for the copy too.
 #[test]
-#[ignore = "engine: a copy of a spell does not get what all spells get"]
 fn copies_of_spells_with_gifts() {
     let bolt = instant(
         "Bolt",
@@ -308,7 +305,6 @@ fn warp_as_a_gift() {
 /// Rule 702.74a: evoke that was given to a card in the hand. It was cast for
 /// the evoke cost, so it is sacrificed (rule 400.7g).
 #[test]
-#[ignore = "engine: evoke given to a card in the hand is forgotten, so it is not sacrificed"]
 fn evoke_as_a_gift() {
     let mage = lord(
         "Mage",
@@ -492,7 +488,6 @@ fn cycling_as_a_gift() {
 /// Rule 709.4: in the hand, a split card has the qualities of both halves, and
 /// its mana value is that of both.
 #[test]
-#[ignore = "engine: a copy of a spell does not get what all spells get"]
 fn gifts_for_split_cards() {
     let half = |name: &str, cost: &str, color: &str| with(song(name, cost), json!({"colors": [color]}));
     let two = json!({"name": "Two", "layout": "split", "faces": [half("Left", "{1}", "R"), half("Right", "{3}", "G")]});

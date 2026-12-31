@@ -51,6 +51,8 @@ LIMITS = [
     (r"(.+?) during your turn", lambda m: {"while": "your_turn"}),
     (r"(.+?) during (?:an opponent's|another player's|each opponent's) turn", lambda m: {"while": {"not": "your_turn"}}),
     (r"(.+?) during your main phase", lambda m: {"while": condition("it's your main phase", Ctx(None))}),
+    (r"(.+?) while saddled", lambda m: {"while": {"matches": ["this", {"marked": "saddled"}]}}),
+    (r"(.+?) while (?:~|this card) is in your graveyard", lambda m: {"from": "graveyard"}),
     (r"(.+?) while (.+)", lambda m: {"while": condition(m[2], Ctx(None, it="this"))}),
 ]
 
@@ -448,7 +450,7 @@ def e_player(m):
             "scri": "scries", "surv": "surveils"}[m[2][:4]]
     a = {"it": None, "they": "that_player" if m[1] != "you" else None, "amount": "life" in m[2]}
     if name == "discards":
-        a["it"] = "that"
+        a["it"], a["event_word"] = "that", name
     return event({name: WHO[m[1]]}, a)
 
 
@@ -487,7 +489,7 @@ def e_cycle(m):
     what = {"what": "other"} if m[3] == "another" else {"what": exact_noun(m[5], "graveyard")} if m[5] else {}
     if m[2]:  # Cycling a card is discarding it.
         if not what:
-            return event({"discards": WHO[m[1]]}, {"it": "that"})
+            return event({"discards": WHO[m[1]]}, {"it": "that", "event_word": "discards"})
         return event({"discards_one": {**who, **what}}, {"it": "that"})
     return event({"cycles": {**who, **what}}, {"it": "that"})
 

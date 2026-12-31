@@ -159,3 +159,43 @@ fn lifelink_for_a_spell() {
     assert!(!t.lives("Colossal Dreadmaw"));
     assert_eq!(t.life(A), 23);
 }
+
+/// Yixlid Jailer: no flashback, no ability to come back, and nothing triggers from the
+/// graveyard. What dies is still looked at as it was on the battlefield.
+#[test]
+fn yixlid_jailer() {
+    let buried = ["Think Twice", "Reassembling Skeleton", "Bloodghast"];
+    for jailer in [false, true] {
+        let field: &[&str] = if jailer { &["Yixlid Jailer"] } else { &[] };
+        let more = ["Yixlid Jailer", "Festering Goblin", "Shock"];
+        let mut s = real(&[&buried[..], &more].concat())
+            .field(A, &lands_and(field))
+            .hand(A, &["Forest", "Festering Goblin", "Shock"])
+            .field(B, &lands_and(&[]));
+        s.seat(A).graveyard = buried.map(String::from).into();
+        let mut t = s.start();
+        t.to(Step::PrecombatMain);
+        assert_eq!(t.castable("Think Twice"), !jailer);
+        let Target::Object(skeleton) = in_grave(&t, A, "Reassembling Skeleton") else {
+            unreachable!()
+        };
+        assert_eq!(t.activations_of(skeleton).is_empty(), jailer);
+        let forest = t.in_hand(A, "Forest");
+        t.submit(Choice::PlayLand(forest));
+        assert_eq!(t.game.stack().is_empty(), jailer);
+        t.whatever();
+        if !jailer {
+            t.resolve();
+            t.yes();
+            assert!(t.lives("Bloodghast"));
+        }
+        t.cast_and_resolve(A, "Festering Goblin", &[]);
+        let goblin = t.target("Festering Goblin");
+        t.cast_and_resolve(A, "Shock", &[goblin]);
+        assert!(
+            t.asked() == "choose_target" || t.game.stack().len() == 1,
+            "{}",
+            t.asked()
+        );
+    }
+}

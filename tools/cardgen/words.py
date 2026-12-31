@@ -12,7 +12,7 @@ class Unsupported(Exception):
 NUM = {w: i for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
     "sixteen seventeen eighteen nineteen twenty".split())}
-NUM.update({"a": 1, "an": 1})
+NUM.update({"a": 1, "an": 1, "twenty-five": 25, "thirty": 30, "forty": 40, "fifty": 50})
 COLORS = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
 TYPES = {"artifact", "battle", "creature", "enchantment", "instant", "kindred", "land", "planeswalker", "sorcery"}
 SUPER = {"basic", "legendary", "snow", "world"}

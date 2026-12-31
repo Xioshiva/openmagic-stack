@@ -18,7 +18,7 @@ DEST = re.compile(
     r"(?:into (?P<owner>your|their|that player's|its owner's|their owners?'s?) (?P<zone>hand|graveyard)s?"
     r"|onto the battlefield(?P<tapped> tapped)?(?P<attacking> and attacking)?(?P<yours> under your control)?(?P<tapped2> tapped)?"
     r"(?: with (?P<counters>.+? counters?) on (?:it|them))?"
-    r"|(?:back )?on (?:the )?(?P<end>top|bottom)(?: of (?P<library>your|their|that player's|its owner's|the) library)?" + ORDER.replace("(any", "(?P<order>any") +
+    r"|(?:back )?on (?:the )?(?P<end>top|bottom)(?: of (?P<library>your|their|that player's|its owner's|the|that) library)?" + ORDER.replace("(any", "(?P<order>any") +
     r"|back" + ORDER.replace("(any", "(?P<back>any") + r")$")
 REST = re.compile(r"(?:the rest|the others?|the (?:other|remaining) cards?|(?:the rest|all) of the other cards|the rest of (?:them|those cards|the (?:revealed )?cards|the cards revealed this way)|"
                   r"(?:all|the) (?:other )?(?:revealed |exiled )?(?:instant and sorcery )?cards (?:(?:revealed|exiled) this way )?(?:that weren't|not|that you didn't)(?: put| cast)?(?: onto the battlefield| into your hand)?(?: this way)?|"
@@ -356,6 +356,7 @@ def shuffled(t, c):
 
 def exiled(c):
     c.moved, c.it, c.last = None, "last", "moved"
+    c.pool = {**c.pool, "exiled": True}
     return [{"exile": "last"}]
 
 
@@ -434,6 +435,8 @@ def may_choose(t, c, p, before):
 def p_put_it(m, c, p):
     """The same without anything to choose from: "exile it, then put it into your hand"."""
     d = DEST.fullmatch(m[2].lower()) or fail("put", m[0])
+    if m[0].lower() == "put that card into your hand" and c.last == "moved" and not c.pool:
+        return [{"return_to_hand": known(m[1], c)}]
     if d["back"] or "battlefield" in d[0] or not c.pool:
         fail("put", m[0])
     s = known(m[1], c)
@@ -491,6 +494,12 @@ def c_picked(m, c):
     if not c.pool or c.last == c.pool["mark"]:
         fail("condition", m[0])
     r = at_least({"count_sel": "picked"}, 1)
+    if "pick" not in str(c.acts):
+        # Without a choice "picked" is what was looked at.
+        if "onto the battlefield" not in m[0]:
+            fail("condition", m[0])
+        import landed
+        r = at_least(landed.arrived("permanent", c), 1)
     return conditions.none(r) if m[1] else r
 
 

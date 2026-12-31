@@ -170,6 +170,10 @@ pub enum Event {
         to: Target,
         amount: u32,
         combat: bool,
+        /// How much more than lethal damage it was, together with what else
+        /// hit the same permanent at that time.
+        #[serde(default, skip_serializing_if = "nothing")]
+        excess: u32,
     },
     DamagePrevented {
         to: Target,
@@ -321,4 +325,8 @@ pub enum LossReason {
 pub enum GameResult {
     Won(PlayerId),
     Draw,
+}
+
+fn nothing(n: &u32) -> bool {
+    *n == 0
 }

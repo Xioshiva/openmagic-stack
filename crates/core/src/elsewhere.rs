@@ -6,9 +6,11 @@ use crate::card::*;
 use crate::chars::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
+use crate::keywords::NamedKeyword;
 use crate::layers::{is_defining, layer_of, numbers, subtypes_last, Layer, LAYERS};
 use crate::mana::ManaCost;
 use crate::types::*;
+use crate::ways::CastWay;
 use std::sync::Arc;
 
 /// A card that is looked at as the spell that somebody could cast it as (rule 601.3e).
@@ -17,6 +19,16 @@ pub(crate) struct Guise<'a> {
     pub id: ObjectId,
     pub you: PlayerId,
     pub chars: &'a Characteristics,
+}
+
+/// How the objects are looked at whose characteristics are worked out.
+#[derive(Clone, Copy)]
+enum Seen {
+    AsItIs,
+    /// The only one of them, as if this player cast it.
+    AsSpell(PlayerId),
+    /// The only one of them, as if it only had one of its other faces.
+    WithFace(PlayerId),
 }
 
 /// An effect on objects outside the battlefield.
@@ -127,7 +139,7 @@ impl Game {
         if !changes.is_empty() || self.defines {
             let there = self.objects.values().filter(|o| o.zone != Zone::Battlefield);
             let there: Vec<ObjectId> = there.map(|o| o.id).collect();
-            self.change_elsewhere(&changes, &mut out, &there, None);
+            self.change_elsewhere(&changes, &mut out, &there, Seen::AsItIs);
         }
         (out, spells)
     }
@@ -142,12 +154,22 @@ impl Game {
         let mut out = CharMap::from([(id, base)]);
         let mut changes = self.changes_elsewhere();
         changes.retain(|c| c.to.spells());
-        self.change_elsewhere(&changes, &mut out, &[id], Some(p));
+        self.change_elsewhere(&changes, &mut out, &[id], Seen::AsSpell(p));
         out.remove(&id).unwrap()
     }
 
-    /// Applies the changes to `objects`, or to the only one of them as if `caster` cast it.
-    fn change_elsewhere(&self, changes: &[Change], out: &mut CharMap, objects: &[ObjectId], caster: Option<PlayerId>) {
+    /// What this card would be where it is if it only had this face: "each sorcery
+    /// card in your graveyard has flashback" is also for an adventure (rule 716.3a).
+    pub(crate) fn card_chars(&self, p: PlayerId, id: ObjectId, card: CardId) -> Arc<Characteristics> {
+        let mut base = self.db.base(card).clone();
+        Arc::make_mut(&mut base).controller = p;
+        let mut out = CharMap::from([(id, base)]);
+        self.change_elsewhere(&self.changes_elsewhere(), &mut out, &[id], Seen::WithFace(p));
+        out.remove(&id).unwrap()
+    }
+
+    /// Applies the changes to `objects`.
+    fn change_elsewhere(&self, changes: &[Change], out: &mut CharMap, objects: &[ObjectId], seen: Seen) {
         fn look<'a>(g: &'a Game, out: &'a CharMap, spell: Option<(ObjectId, PlayerId)>) -> Look<'a> {
             let guise = |(id, you)| Guise {
                 id,
@@ -160,7 +182,11 @@ impl Game {
                 ..g.look()
             }
         }
-        let spell = caster.map(|p| (objects[0], p));
+        let as_spell = matches!(seen, Seen::AsSpell(_));
+        let spell = match seen {
+            Seen::AsItIs => None,
+            Seen::AsSpell(p) | Seen::WithFace(p) => Some((objects[0], p)),
+        };
         // An effect that began in an earlier layer keeps its objects (rule 613.6).
         let mut begun: Vec<Option<Vec<ObjectId>>> = changes.iter().map(|_| None).collect();
         for layer in LAYERS {
@@ -173,12 +199,15 @@ impl Game {
                     continue;
                 }
                 let now = look(self, out, spell);
-                let zone = |id: &ObjectId| spell.map_or(self.objects[id].zone, |_| Zone::Stack);
+                let zone = |id: &ObjectId| match as_spell {
+                    true => Zone::Stack,
+                    false => self.objects[id].zone,
+                };
                 let fits = |id: &&ObjectId| match &c.to {
                     To::These(all) => all.contains(id),
                     To::Zones(zones, f) => zones.contains(&zone(id)) && now.matches(**id, f, c.pov),
                     To::Casting(p, f) => {
-                        let cast = spell.is_some() || self.being_cast(**id);
+                        let cast = as_spell || self.being_cast(**id);
                         cast && now.controller(**id) == Some(*p) && now.matches(**id, f, c.pov)
                     }
                 };
@@ -233,6 +262,23 @@ impl Game {
         }
     }
 
+    /// What stays of a keyword that was given to a card and lets `p` cast it this
+    /// way: "creature cards in your hand have evoke" (rule 400.7g).
+    pub(crate) fn gave_the_way(&self, p: PlayerId, id: ObjectId, way: &CastWay) -> Vec<Modification> {
+        let Some(now) = self.defined.get(&id) else {
+            return vec![];
+        };
+        let o = &self.objects[&id];
+        let spell = self.spell_chars(p, id, o.card.on_side(way.side));
+        let gave = given_keywords(self.db.base_of(o), now).find_map(|k| match k {
+            Keyword::Named(n) if n.parts().ways.iter().any(|w| w.name == way.name) => Some((k, n)),
+            _ => None,
+        });
+        // The others are found once the spell is on the stack.
+        gave.filter(|(k, _)| !spell.keywords.contains(k))
+            .map_or(vec![], |(_, n)| what_stays(n))
+    }
+
     /// What a spell got as it was cast stays, also with the permanent that it
     /// becomes: "the next spell you cast this turn has cascade".
     pub(crate) fn keep_what_it_got(&mut self, ctx: &EffectCtx) {
@@ -265,14 +311,7 @@ impl Game {
                     .iter()
                     .any(|c| ctx.cast.times_paid(&c.name) > 0)
             {
-                let there = |a: &&Arc<Ability>| match &***a {
-                    Ability::Triggered(t) => t.from == Zone::Battlefield,
-                    Ability::Activated(a) => a.from == Zone::Battlefield,
-                    Ability::ChangeCost(_) => false,
-                    _ => true,
-                };
-                let stay = k.abilities().iter().filter(there).cloned();
-                new.push(stay.map(Modification::AddAbility).collect());
+                new.push(what_stays(k));
             }
         }
         let used = |f: &FloatingEffect| {
@@ -290,6 +329,18 @@ impl Game {
         }
         self.dirty = true;
     }
+}
+
+/// The abilities of a keyword that work on the battlefield.
+fn what_stays(k: &NamedKeyword) -> Vec<Modification> {
+    let there = |a: &&Arc<Ability>| match &***a {
+        Ability::Triggered(t) => t.from == Zone::Battlefield,
+        Ability::Activated(a) => a.from == Zone::Battlefield,
+        Ability::ChangeCost(_) => false,
+        _ => true,
+    };
+    let stay = k.abilities().iter().filter(there).cloned();
+    stay.map(Modification::AddAbility).collect()
 }
 
 /// The keywords that something has and that are not printed on it.

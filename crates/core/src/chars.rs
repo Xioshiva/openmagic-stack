@@ -5,6 +5,7 @@ use crate::cast::CastInfo;
 use crate::effects::EffectCtx;
 use crate::elsewhere::Guise;
 use crate::game::{Game, Object};
+use crate::history::Past;
 use crate::layers::is_defining;
 use crate::mana::ManaCost;
 use crate::subtypes::subtype_of;
@@ -345,6 +346,8 @@ impl Pov<'_> {
 pub(crate) struct Look<'a> {
     pub g: &'a Game,
     pub map: &'a CharMap,
+    /// What happened in another turn, when that is asked for instead of this one.
+    pub past: Option<&'a [Arc<Past>]>,
     /// What is not as printed outside the battlefield.
     pub beside: &'a CharMap,
     /// A card that is looked at as a spell.
@@ -356,6 +359,7 @@ impl<'a> Look<'a> {
         Look {
             g,
             map,
+            past: None,
             beside: &g.defined,
             guise: None,
         }
@@ -527,7 +531,7 @@ impl<'a> Look<'a> {
     }
 
     /// How a spell or permanent was cast, also while it is still being cast.
-    fn cast_info(&self, o: &'a Object) -> &'a CastInfo {
+    pub(crate) fn cast_info(&self, o: &'a Object) -> &'a CastInfo {
         let item = self.g.stack.iter().find(|i| i.is_spell() && i.id == o.id);
         item.map_or(&o.cast, |i| &i.ctx.cast)
     }

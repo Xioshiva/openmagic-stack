@@ -65,6 +65,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"graft": N}` | This enters with so many +1/+1 counters. Whenever another creature enters, you may move one of them onto it. |
 | `"gravestorm"` | When you cast this spell, copy it for each permanent that was put into a graveyard this turn. You may choose new targets for the copies. |
 | `{"harmonize": COST}` | You may cast this card from your graveyard for its harmonize cost. You may tap a creature to take its power off the generic mana. Then exile the card. |
+| `{"hideaway": N}` | When this enters, look at that many cards from the top of your library, exile one of them face down, and put the rest on the bottom in a random order. You may look at the exiled card. |
 | `"horsemanship"` | Only creatures with horsemanship can block this. |
 | `{"impending": {"number": N, "cost": COST}}` | You may cast this for its impending cost. Then it enters with this many time counters, loses one at each of your end steps, and is not a creature until all are gone. |
 | `"increment"` | Whenever you cast a spell with more mana than this creature has power or toughness, put a +1/+1 counter on this. |

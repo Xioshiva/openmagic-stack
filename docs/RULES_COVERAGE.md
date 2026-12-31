@@ -58,7 +58,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)
 - Face-down spells and permanents (708): morph, megamorph, disguise, manifest, cloak, manifest dread, and cards exiled
-  face down. Each player only sees what they may look at
+  face down (406.3), with hideaway. Each player only sees what they may look at, and only that can be played
 - Special actions (116): turning a permanent face up, foretell, plot, suspend
 - Keywords and abilities given to cards in the hand, in the graveyard and in exile, and to spells (113.6, 611.3), with
   the mana cost of the card as their cost

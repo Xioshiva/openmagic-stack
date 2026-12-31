@@ -8,6 +8,7 @@ from conditions import condition
 from phrases import each as group_of
 from phrases import (KIND, KW, MANA, N, PT, Ctx, begin, check_mana, count, counter_kind, fail, known, objects, player, recipient, signed,
                      target_phrase, times, value)
+from samegroup import mention, settle
 from theirs import half, is_group, own
 from tokens import Tokens, granted, keyword, token
 from words import COLORS, KEYWORDS, SUBTYPES, TYPES, Unsupported, all_of, any_of, exact_noun, noun_phrase, number, type_filter, word_filter
@@ -66,6 +67,8 @@ def r_damage(m, c, p):
     to = re.sub(r"\bitself\b", "~", to) if source is None else to
     if "itself" in to:
         fail("unclear", m[0])
+    if source == "host":
+        c.it, c.moved = "host", None  # "enchanted creature deals 1 damage to its owner"
     rs = recipient(to, c)
     out = []
     for r in rs:
@@ -175,6 +178,9 @@ def r_exile(m, c, p):
         n = value(t[1] or "one", c)
         begin(c, who, "exile", "moved")
         return [{"exile": {"top_cards": {"who": who, "count": n}}}]
+    if low == "that card from your graveyard" and c.it == "that" and c.event_word == "discards":
+        low = "that card"
+        return [{"exile": known(low, c)}]
     if " until " in low or "graveyard" in low and "target" not in low:
         g = re.fullmatch(r"all (?:cards from (?:all graveyards|target player's graveyard)|graveyards)", low)
         if g:
@@ -884,10 +890,16 @@ def r_later(m, c, p):
     return later(when, e)
 
 
+def then_(t, c, p):
+    """What happens later, also "sacrifice it unless you pay {2}"."""
+    e = unless(t, c, p)
+    return joined(t, c, p) if e is None else e
+
+
 @rule(r"at the beginning of the next end step, (.+)")
 def r_later2(m, c, p):
     n = len(c.targets)
-    e = one(m[1], c, p)
+    e = then_(m[1], c, p)
     if len(c.targets) != n:
         fail("later", m[0])
     return later({"step_begins": {"step": "end", "whose": "any"}}, e)
@@ -932,6 +944,8 @@ def joined(t, c, p):
         return one(t, c, p)
     except Unsupported as e:
         first = e
+    if re.match("at the beginning of ", t, re.I):
+        raise first  # Everything after it happens then.
     # Try to split at each joint; both sides have to be understood.
     saved = c.save()
     q = re.fullmatch(r"(.+?)(?:, then|,? and then|, and| and|,) shuffles?(?: (?:your|their) library)?", t, re.I)
@@ -1140,9 +1154,10 @@ def unless(t, c, p):
     """ "Sacrifice this unless you pay {2}." """
     t = re.sub(r"^then,? ", "", t, flags=re.I)
     m = re.fullmatch(r"(.+) unless " + ASKED + r" (pays?|sacrifices?|discards?|exiles?|returns?|taps?|removes?|puts?|mills?|reveals?) (.+)", t, re.I)
-    if not m or '"' in m[0] or re.match(r"for each ", t, re.I):
-        return None
+    if not m or '"' in m[0] or re.match(r"for each |at the beginning of ", t, re.I):
+        return None  # What is paid later is asked later.
     spell = re.fullmatch(r"counter (.+)", m[1], re.I)
+    before = len(c.acts)
     main = joined(m[1], c, p)
     low = m[2].lower()
     keep = c.it
@@ -1152,7 +1167,10 @@ def unless(t, c, p):
     if '"that_player"' in json.dumps(main) and who != "that_player":
         if who != "you":
             fail("payment", t)
+    # What is paid comes first: "for each card discarded this way" is not about `main`.
+    later, c.acts[before:] = c.acts[before:], []
     parts, n = payment(m[3] + " " + m[4], c)
+    c.acts += later
     c.it = keep
     if spell and len(main) == 1 and n == 1:
         return [{"counter_unless_pays": {"what": main[0]["counter"], "cost": costs.short(parts)}}]
@@ -1289,7 +1307,7 @@ def after_choice(t, c, p, before):
         paid(parts, c)
         before[-1] = pay("you", parts, n, c)
         name, e = "pay", before[-1]["pay"]
-    if no:
+    if no and name != "cast":
         if m[1].lower() == "when":
             fail("if you do", t)
         keep, c.x = c.x, None
@@ -1328,6 +1346,8 @@ def after_choice(t, c, p, before):
         out = [reflexive(m[4], c, p)] if m[1].lower() == "when" else sentence(m[4], c, p, [])
         e["then"] = e.get("then", []) + out
         return []
+    if name == "cast":
+        return cast_or_not(e, no, m[1].lower() == "when", m[4], c, p)
     if picked_before(before) != 1:
         fail("if you do", t)
     if name == "sacrifice_objects" and e == "this":
@@ -1339,6 +1359,16 @@ def after_choice(t, c, p, before):
             fail("when you do", t)
         return checked([before[-1]], [reflexive(m[4], c, p)])
     return checked([before[-1]], sentence(m[4], c, p, []))
+
+
+def cast_or_not(e, no, reflex, t, c, p):
+    """ "You may cast it. If you do, ..." """
+    was = {"at_least": [{"count_sel": "last"}, 1]}
+    if no:
+        if e["what"] in ("last", "picked"):
+            c.moved, c.it, c.last = None, "picked", "moved"
+        return [{"if": {"is": {"not": was}, "then": sentence(t, c, p, [])}}]
+    return [{"if": {"is": was, "then": [reflexive(t, c, p)] if reflex else sentence(t, c, p, [])}}]
 
 
 def reflexive(t, c, p):
@@ -1443,7 +1473,7 @@ def one_sentence(t, c, p, before):
     if NO_REGENERATION.fullmatch(t):
         for home, i in places(before):
             if "destroy" in home[i]:
-                home.insert(i, {"modify": {"what": home[i]["destroy"], "gives": [{"rule": "cant_be_regenerated"}]}})
+                home.insert(i, {"modify": {"what": mention(home[i]["destroy"], c), "gives": [{"rule": "cant_be_regenerated"}]}})
                 return []
         fail("effect", t)
     if re.fullmatch(r"you may choose new targets for (?:the copy|the copies|that copy|those copies)", t, re.I):
@@ -1473,6 +1503,11 @@ def one_sentence(t, c, p, before):
         return []
     if t.lower() == "shuffle" and before and "search" in str(before[-1]):
         return shuffling(c)
+    m = re.fullmatch(r"([^\"]+? if [^\",]+), and ([^\"]+ if [^\"]+)", t, re.I)
+    if m:
+        # "These get -1/-0 if {U} was spent, and those get +1/+0 if {R} was spent."
+        out = sentence(m[1], c, p, [])
+        return out + sentence(m[2], c, p, out)
     saved = c.save()
     try:
         return joined(t, c, p)
@@ -1503,7 +1538,7 @@ def only_if(t, cond, c, p, no=False):
     if then:
         return joined(a, c, p) + only_if(b, cond, c, p, no)
     keep, n = c.branch, len(c.targets)
-    if re.search(r"\btarget ", t) and re.match(r"(?:it|its|it's|that \w+)\b", cond):
+    if re.search(r"\b(?:target|enchanted|equipped) ", t) and re.match(r"(?:it|its|it's|that \w+)\b", cond):
         # "Counter target spell if it's blue": it is the target.
         then = joined(t, c, p)
         after = c.it, c.moved, c.last, c.pool
@@ -1547,6 +1582,13 @@ def in_place(cond, t, c, p, before, whole=False):
     """ "If it was kicked, put two of those cards into your hand instead." With
     `whole` the text says that another sentence stands there instead. """
     start = c.prior[1] if c.prior and c.prior[0] is before else len(before) - 1
+    if start == len(before):
+        # "You may pay {2}. If you do, draw a card. If ..., draw two cards instead": only if they paid.
+        home = innermost(before)
+        if home is None or whole or re.match(r"you may ", t, re.I):
+            fail("instead", t)
+        home += in_place(cond, t, c, p, home)
+        return []
     old = [e for e in before[start:] if isinstance(e, dict)]
     if whole and not any("pick" in e and not e["pick"].get("search") for e in old):
         if not old or c.inside is not None:
@@ -1572,10 +1614,14 @@ def in_place(cond, t, c, p, before, whole=False):
     else:
         unmoved(c)
         cond = condition(cond, c)
+        last = before[start:]
+        if len(last) > 1 and not all("damage" in e for e in last) and "choose" not in last[0]:
+            fail("instead", t)
         c.branch = True
         then = instead(t, c, p, before[-1])
         c.branch = False
-        last = before[-1:]
+        if "damage" in last[0] and len(then) != len(last):
+            fail("instead", t)
     del before[-len(last):]
     return [{"if": {"is": cond, "then": then, "else": last}}]
 
@@ -1595,6 +1641,9 @@ def instead(t, c, p, old):
         return [{"damage": {**old["damage"], "amount": value(m[1], c)}}]
     if not isinstance(old, dict):
         fail("instead", t)
+    if "damage" in old and "source" not in old["damage"]:
+        # "~ deals 1 damage to each opponent. If ..., it deals 3 damage to each opponent instead."
+        t = re.sub(r"^it deals ", "~ deals ", t, flags=re.I)
     if "search" in old:
         m = re.fullmatch(r"put (?:it|them|that card|those cards) onto the battlefield( tapped)?(?:, then shuffle)?", t, re.I)
         if not m or old["search"].get("to") != "hand":
@@ -1689,12 +1738,14 @@ def body(t, c, p):
             else:
                 more, c.targets[:] = filled(more, c.meant, "x"), filled(c.targets, c.meant, "x")
         text = json.dumps(more)
-        home = innermost(effects) if RESULTS.search(text) and '"agreed"' not in text or '"shuffle"' in text and '"search"' in json.dumps(effects[-1:]) else None
+        # "If you didn't put a card onto the battlefield this way" is also true if they said no.
+        never = re.match(r"(?:then )?if (?:you|they|that player|no|nobody) (?:didn't|don't|doesn't|cards?|creatures?|lands?|permanents?)\b.* this way, ", s, re.I)
+        home = innermost(effects) if RESULTS.search(text) and '"agreed"' not in text and not never or '"shuffle"' in text and '"search"' in json.dumps(effects[-1:]) else None
         if home is None:
             effects += more
         else:
             home += more
-    effects = without_nothing(effects)
+    effects = settle(without_nothing(effects), c)
     for f in FINISH:
         effects = f(effects)
     if c.shuffles:

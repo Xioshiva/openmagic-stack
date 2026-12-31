@@ -45,15 +45,38 @@ fn only_draws(change: &InsteadOfDraw) -> bool {
 }
 
 impl Game {
-    pub(crate) fn start_drawing(&mut self, player: PlayerId, n: u32, applied: Vec<Applied>) {
+    pub(crate) fn start_drawing(&mut self, player: PlayerId, n: u32) {
         self.agenda.push(Task::Drawing(Drawing {
             player,
             left: n,
             drawn: 0,
             whole: true,
             counted: false,
-            applied,
+            applied: vec![],
         }));
+    }
+
+    /// The resolving effect lets these players draw, the first one first.
+    pub(crate) fn let_them_draw(&mut self, each: Vec<(PlayerId, u32)>, applied: Vec<Applied>) {
+        let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() else {
+            return;
+        };
+        ctx.done = vec![];
+        // The first card takes the place of the one that is not drawn (rule 616.1f).
+        let counted = ctx.instead_of.filter(|p| each.iter().any(|(q, n)| p == q && *n > 0));
+        if counted.is_some() {
+            ctx.instead_of = None;
+        }
+        for (player, left) in each.into_iter().rev() {
+            self.agenda.push(Task::Drawing(Drawing {
+                player,
+                left,
+                drawn: 0,
+                whole: true,
+                counted: counted == Some(player),
+                applied: applied.clone(),
+            }));
+        }
     }
 
     /// Nothing is counted for a new turn or step.
@@ -119,7 +142,7 @@ impl Game {
     pub(crate) fn go_on_drawing(&mut self, mut d: Drawing, mut answer: Option<Choice>) {
         let p = d.player;
         while d.left > 0 && !self.player(p).lost && self.can_draw(p) {
-            if !std::mem::replace(&mut d.counted, true) && d.applied.is_empty() {
+            if !std::mem::replace(&mut d.counted, true) {
                 let apart = u32::from(!self.first_of_draw_step(p));
                 let draws = &mut self.players[p.0 as usize].draws;
                 draws.turn += 1;
@@ -130,17 +153,28 @@ impl Game {
                 PlayerRule::InsteadOfDraw(i) => i.clone(),
                 _ => unreachable!(),
             };
+            // What each of them is called: the same permanent can have several.
+            let options: Vec<Choice> = (0..open.len())
+                .map(|index| {
+                    let source = open[index].source;
+                    match open.iter().filter(|r| r.source == source).count() {
+                        1 => Choice::Object(source),
+                        _ => Choice::Replacement { source, index },
+                    }
+                })
+                .collect();
             let chosen = match answer.take() {
-                Some(Choice::Object(id)) => open.iter().position(|r| r.source == id),
-                Some(_) => None,
+                Some(c) => options.iter().position(|o| *o == c),
                 None if open.is_empty() => None,
                 None => {
                     let one = what(&open[0]);
-                    // The order does not matter for several of the same.
-                    let same = open.len() == 1 || only_draws(&one) && open.iter().all(|r| what(r) == one);
+                    // The order does not matter for several of the same, unless
+                    // other players draw for them.
+                    let alike = |r: &Ruled| what(r) == one && r.pov().you == open[0].pov().you;
+                    let same = open.len() == 1 || only_draws(&one) && open.iter().all(alike);
                     if one.optional || !same {
                         let instead = open.iter().map(|r| what(r).effects.clone()).collect();
-                        let mut options: Vec<_> = open.iter().map(|r| Choice::Object(r.source)).collect();
+                        let mut options = options;
                         if open.iter().all(|r| what(r).optional) {
                             options.push(Choice::Done);
                         }
@@ -166,9 +200,21 @@ impl Game {
                 return;
             }
         }
-        let resolving = |t: &&mut Task| matches!(t, Task::Effects { .. });
-        if let Some(Task::Effects { ctx, .. }) = self.agenda.iter_mut().rev().find(resolving) {
+        // "Cards drawn this way" are also those that something else added, and those
+        // of an offer to somebody else (rule 614.6).
+        let mut inner: Option<(ObjectId, ObjectId)> = None;
+        for t in self.agenda.iter_mut().rev() {
+            let Task::Effects { ctx, .. } = t else { continue };
+            let here = (ctx.source, ctx.item);
+            if inner.is_some_and(|x| x != here) {
+                break;
+            }
             add_to(&mut ctx.done, Target::Player(p), d.drawn);
+            inner = ctx.applied.is_empty().then_some(here);
+            // What a thief has drawn was not drawn by whoever it is about.
+            if inner.is_none() && ctx.that_player != Some(p) {
+                break;
+            }
         }
     }
 
@@ -185,6 +231,7 @@ impl Game {
             that_player: Some(d.player),
             amount: n as i32,
             applied,
+            instead_of: Some(d.player),
             ..r.ctx()
         };
         let queue = change.effects.clone().into();

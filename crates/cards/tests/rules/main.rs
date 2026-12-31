@@ -2,11 +2,13 @@
 //! `crates/core/tests/rules`. Each test names the rule it checks.
 #![cfg(feature = "magic")]
 
+mod asking;
 mod commander;
 mod drawing;
 mod drawing_more;
 mod elsewhere;
 mod given;
+mod hidden;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;

@@ -7,6 +7,7 @@
 mod actions;
 mod actions_more;
 mod arrivals;
+mod asking;
 mod bans;
 mod becoming;
 mod bestow;
@@ -35,6 +36,7 @@ mod giver;
 mod groups;
 mod guarded;
 mod history;
+mod kept;
 mod lasting;
 mod later;
 mod layers;

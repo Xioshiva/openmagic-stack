@@ -89,7 +89,6 @@ fn quiet(t: &Table) -> bool {
 /// Rule 614.11: a card that is drawn in place of one of an opponent is the first
 /// one that this player would draw this turn.
 #[test]
-#[ignore = "engine: a card drawn instead of one of an opponent is not counted as the first time"]
 fn the_first_time_is_a_stolen_card() {
     let mut t = game(vec![thief("Thief"), reed(), draw("Peek", 1)])
         .library_size(A, 20)
@@ -106,7 +105,6 @@ fn the_first_time_is_a_stolen_card() {
 /// "The first time you would draw a card each turn" is only one of the two cards
 /// that another effect made out of one.
 #[test]
-#[ignore = "engine: both cards count as the first time"]
 fn the_first_time_after_doubling() {
     for (first, cards) in [("Mind", 4 + 1), ("Reed", 4 * 2)] {
         let mut t = game(vec![mind(), reed(), draw("Peek", 1)])
@@ -137,7 +135,6 @@ fn the_first_of_three() {
 /// Rule 616.1: the player who draws chooses which "next time" is used up, also
 /// when both are from the same permanent.
 #[test]
-#[ignore = "engine: both choices stand for the older one, as they name only the permanent"]
 fn which_next_time() {
     let word = json!([{"activated": {"cost": [], "do": {
         "targets": [{"what": "any_target"}],
@@ -270,7 +267,6 @@ fn one_of_two_collectors() {
 /// Two thieves and a third player: that one chooses a thief, and then the card
 /// goes on to the other thief, but not back.
 #[test]
-#[ignore = "engine: effects of several players that look the same are not asked about"]
 fn stolen_from_the_thief() {
     let mut t = game(vec![thief("Thief"), draw("Peek", 1)])
         .players(3)
@@ -398,7 +394,6 @@ fn toll() -> Json {
 
 /// Rule 614.6: four cards are drawn, so there are four cards drawn this way.
 #[test]
-#[ignore = "engine: cards that another effect added are not counted"]
 fn cards_drawn_this_way() {
     let mut t = game(vec![toll(), mind()])
         .library_size(A, 20)
@@ -557,7 +552,6 @@ fn if_you_do_with_a_dredge() {
 /// Rule 121.3: who can't draw can't choose to, not even for what comes with it.
 /// An empty library is no reason to refuse.
 #[test]
-#[ignore = "engine: the offer can be taken, and the rest of it happens"]
 fn an_offer_to_draw() {
     let offer = instant(
         "Offer",
@@ -588,7 +582,6 @@ fn an_offer_to_draw() {
 
 /// Rule 121.2b: with a limit of one card nobody can choose to draw two.
 #[test]
-#[ignore = "engine: the offer can be taken, and the rest of it happens"]
 fn an_offer_of_two_cards() {
     let offer = instant(
         "Offer",
@@ -680,7 +673,6 @@ fn who_wins_first() {
 /// Rule 113.6: a card in the graveyard that has lost its abilities can't be
 /// dredged.
 #[test]
-#[ignore = "engine: a static ability that works in the graveyard is not lost there"]
 fn dredge_without_abilities() {
     let jailer = enchantment(
         "Jailer",

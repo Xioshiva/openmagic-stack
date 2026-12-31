@@ -14,7 +14,7 @@ use std::sync::Arc;
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Past {
     event: Event,
-    chars: CharMap,
+    pub(crate) chars: CharMap,
     looking_back: bool,
 }
 
@@ -37,6 +37,7 @@ impl Event {
                 objects.chain([*spell]).collect()
             }
             Event::Sacrificed { object, .. } | Event::TurnedFaceUp { object, .. } => vec![*object],
+            Event::TokenCreated { token, .. } => vec![*token],
             Event::Blocked { blocker, attacker, .. } => vec![*blocker, *attacker],
             Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
             Event::CountersAdded { object, .. }
@@ -62,6 +63,7 @@ impl Event {
             | Event::DungeonCompleted { .. }
             | Event::TimeChanged { .. }
             | Event::CoinFlipped { .. }
+            | Event::StepBegan { .. }
             | Event::DiceRolled { .. } => vec![],
             _ => return None,
         })
@@ -216,7 +218,7 @@ impl Object {
     }
 }
 
-impl Look<'_> {
+impl<'a> Look<'a> {
     /// How many such events there were this turn, for the same player or about
     /// the same object. The current one is among them.
     pub(crate) fn how_many_so_far(&self, t: &Trigger, now: &About, pov: Pov) -> usize {
@@ -232,10 +234,42 @@ impl Look<'_> {
         self.happened(t, pov).filter(same).count()
     }
 
+    /// The same game, but "this turn" is the one before it, or the last turn of
+    /// one of these players.
+    pub(crate) fn last_turn(&self, of: Option<Vec<PlayerId>>) -> Look<'a> {
+        let turns = &self.g.last_turns;
+        let turn = turns
+            .iter()
+            .rev()
+            .find(|(p, _)| of.as_ref().is_none_or(|of| of.contains(p)));
+        Look {
+            past: Some(turn.map_or(&[], |(_, all)| all)),
+            ..*self
+        }
+    }
+
+    /// The same game, but "this turn" is only what happened since the last
+    /// combat began, or the last step.
+    pub(crate) fn since(&self, combat: bool) -> Look<'a> {
+        let all = self.past.unwrap_or(&self.g.this_turn);
+        let begins = |e: &Arc<Past>| match e.event {
+            Event::StepBegan { step } => !combat || step == Step::BeginCombat,
+            _ => false,
+        };
+        Look {
+            past: Some(all.iter().rposition(begins).map_or(&[], |at| &all[at..])),
+            ..*self
+        }
+    }
+
     /// Everything this turn that would have set off this trigger.
-    pub(crate) fn happened<'a>(&'a self, t: &'a Trigger, pov: Pov<'a>) -> impl Iterator<Item = About> + 'a {
-        self.g.this_turn.iter().filter_map(move |p| {
-            let then = Look::new(self.g, &p.chars);
+    pub(crate) fn happened<'b>(&'b self, t: &'b Trigger, pov: Pov<'b>) -> impl Iterator<Item = About> + 'b {
+        let of = self.past.unwrap_or(&self.g.this_turn);
+        of.iter().filter_map(move |p| {
+            let then = Look {
+                past: self.past,
+                ..Look::new(self.g, &p.chars)
+            };
             then.triggers(t, &p.event, pov, p.looking_back)
         })
     }
@@ -273,6 +307,7 @@ pub(crate) fn looks_back(card: &CardDef) -> bool {
         "PlayersOf(",
         "ThisTurn(",
         "SpellsCast",
+        "LastTurn",
         "FirstEachTurn(",
     ]
     .iter()
@@ -324,6 +359,7 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::PlaysLand { .. }
             | Trigger::Activates { .. }
             | Trigger::Sacrifices { .. }
+            | Trigger::Creates { .. }
             | Trigger::AttackWith { .. }
     )
 }

@@ -13,7 +13,7 @@ use crate::elsewhere::own_cost;
 use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
-use crate::mana::ManaPool;
+use crate::mana::{ManaFrom, ManaPool};
 use crate::pay::Paying;
 use crate::titles::Venturing;
 use crate::triggers::{Delayed, Waiting};
@@ -93,6 +93,9 @@ pub struct EffectCtx {
     /// For what happens instead of a draw: what has changed that draw.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) applied: Vec<Applied>,
+    /// Who would have drawn that card, until somebody draws in its place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) instead_of: Option<PlayerId>,
     /// Who searched a library so far.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub searched: Vec<PlayerId>,
@@ -134,6 +137,7 @@ impl EffectCtx {
             chosen: None,
             again: None,
             applied: vec![],
+            instead_of: None,
             searched: vec![],
             agreed: vec![],
         }
@@ -484,9 +488,22 @@ impl Look<'_> {
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
+            Value::SpentOf { what, on: None } => ctx.cast.spent_of(*what) as i32,
+            Value::SpentOf { what, on: Some(s) } => {
+                let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                of.map(|o| self.cast_info(o).spent_of(*what) as i32).sum()
+            }
+            Value::CastThisGame(name) => {
+                let all = self.g.player(ctx.controller).has_cast.iter();
+                let named = |c: &&CardId| name.as_ref().is_none_or(|n| self.g.db.card(**c).name == *n);
+                all.filter(named).count() as i32
+            }
+            Value::StartingLife => self.g.config.starting_life,
+            Value::Party(s) => self.players(s, ctx).into_iter().map(|p| self.party(p) as i32).sum(),
+            Value::AttackPower => self.g.combat.as_ref().map_or(0, |c| c.attack_power),
             Value::ManaSpentOn(s) => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
-                of.map(|o| o.cast.spent.total() as i32).sum()
+                of.map(|o| self.cast_info(o).spent.total() as i32).sum()
             }
             Value::Rolled => ctx.rolled.iter().sum::<u32>() as i32,
             Value::HighestRoll => ctx.rolled.iter().max().copied().unwrap_or(0) as i32,
@@ -501,6 +518,7 @@ impl Look<'_> {
                     let s = &self.g.player(p).status;
                     match of {
                         Tally::Speed => s.speed,
+                        Tally::Turns => self.g.player(p).turns,
                         Tally::SpellsCast => self.g.spells_cast(p, &Filter::Any, ctx.pov()) as u32,
                         Tally::RingTemptations => s.temptations,
                         Tally::Dungeons => s.completed.len() as u32,
@@ -558,6 +576,12 @@ impl Look<'_> {
                 players.any(|p| self.g.player(p).has_title(*title))
             }
             Condition::Time(t) => self.g.time == Some(*t),
+            Condition::LastTurn { of, is } => self
+                .last_turn(of.as_ref().map(|s| self.players(s, ctx)))
+                .condition(is, ctx),
+            Condition::ThisCombat(c) => self.since(true).condition(c, ctx),
+            Condition::ThisStep(c) => self.since(false).condition(c, ctx),
+            Condition::AsCast(n) => ctx.cast.as_cast.get(*n) == Some(&true),
             Condition::CompletedDungeon(name) => {
                 let mut done = self.g.player(ctx.controller).status.completed.iter();
                 done.any(|c| self.g.db.card(*c).name == *name)
@@ -953,12 +977,8 @@ impl Game {
                 }
             }
             Effect::Draw { who, count } => {
-                if let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() {
-                    ctx.done = vec![];
-                }
-                for (p, n) in self.amounts(&who, &count, &ctx).into_iter().rev() {
-                    self.start_drawing(p, n, ctx.applied.clone());
-                }
+                let each = self.amounts(&who, &count, &ctx);
+                self.let_them_draw(each, ctx.applied);
             }
             Effect::Discard { who, count, random } => {
                 let players = self.amounts(&who, &count, &ctx);
@@ -1037,13 +1057,15 @@ impl Game {
             }
             Effect::Counter(s) => {
                 let spells = self.look().objects(&s, &ctx);
-                let new = spells.into_iter().flat_map(|id| self.counter(id, None)).collect();
+                let new = spells.iter().flat_map(|id| self.counter(*id, None)).collect();
                 self.set_last(new);
+                self.set_moved(spells);
             }
             Effect::CounterInto { what, zone } => {
                 let spells = self.look().objects(&what, &ctx);
-                let new = spells.into_iter().flat_map(|id| self.counter(id, Some(zone))).collect();
+                let new = spells.iter().flat_map(|id| self.counter(*id, Some(zone))).collect();
                 self.set_last(new);
+                self.set_moved(spells);
             }
             Effect::CounterUnlessPays { what, cost } => {
                 for item in self.look().objects(&what, &ctx) {
@@ -1271,6 +1293,12 @@ impl Game {
                     let x = if id == ctx.source { ctx.x } else { 0 };
                     self.turn_face_up(id, x);
                 }
+                for id in self.live(&s, &ctx) {
+                    if let Some(o) = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Exile) {
+                        o.face_down = None;
+                        self.dirty = true;
+                    }
+                }
             }
             Effect::TurnFaceDown(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
@@ -1285,7 +1313,7 @@ impl Game {
             }
             Effect::ManifestDread => self.manifest_dread(ctx.controller),
             Effect::ExileFaceDown { what, seen_by } => {
-                let seen_by = self.look().players(&seen_by, &ctx);
+                let seen_by = seen_by.map_or(vec![], |s| self.look().players(&s, &ctx));
                 let cards = self.live(&what, &ctx);
                 self.move_and_remember(cards, |id| Move {
                     face_down: Some(FaceDown::Exiled),
@@ -1801,8 +1829,28 @@ impl Game {
         }
         let new = self.move_objects(ids.iter().copied().map(f).collect());
         self.set_last(objs(new.clone()));
+        self.follow_the_chosen(&ids, &new);
         self.set_moved(ids);
         new
+    }
+
+    /// The rest of the effect can still find the cards that were chosen for it
+    /// (rule 400.7j). What was a permanent or a spell is remembered as it was.
+    fn follow_the_chosen(&mut self, old: &[ObjectId], new: &[Option<ObjectId>]) {
+        let was_card = |id: &ObjectId| {
+            let zone = self.lki.get(id).map(|l| l.object.zone);
+            zone.is_some_and(|z| !matches!(z, Zone::Battlefield | Zone::Stack))
+        };
+        let moved: Vec<_> = old.iter().zip(new).filter_map(|(o, n)| Some((*o, (*n)?))).collect();
+        let moved: Vec<_> = moved.into_iter().filter(|(o, _)| was_card(o)).collect();
+        let mut tasks = self.agenda.iter_mut().rev();
+        if let Some(Task::Effects { ctx, .. }) = tasks.find(|t| matches!(t, Task::Effects { .. })) {
+            for t in ctx.picked.iter_mut().chain(&mut ctx.rest) {
+                if let Some((_, new)) = moved.iter().find(|(o, _)| *t == Target::Object(*o)) {
+                    *t = Target::Object(*new);
+                }
+            }
+        }
     }
 
     /// Two or more cards go into a library in the order that their owner likes
@@ -2159,6 +2207,8 @@ impl Game {
                 let pov = Pov::new(p, ctx.source);
                 self.controlled_by(p).filter(|id| look.matches(*id, what, pov)).count()
             }),
+            // Rules 121.2b and 121.3. An empty library does not matter.
+            Some(Effect::Draw { who, count }) => enough(who, count, &|p| self.may_draw(p)),
             _ => true,
         }
     }
@@ -2217,9 +2267,9 @@ impl Game {
             }
         };
         let source = self.look().chars(ctx.source);
-        let snow = source.is_some_and(|c| c.supertypes.contains(&Supertype::Snow));
+        let from = source.map(ManaFrom::of).unwrap_or_default();
         let rule = self.look().settled_mana(&rule, ctx.pov());
-        self.add_mana(ctx.controller, ctx.source, mana.times(times), snow, rule);
+        self.add_mana(ctx.controller, ctx.source, mana.times(times), from, rule);
     }
 
     /// The first player in turn order who controls some of these chooses one

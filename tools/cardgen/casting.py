@@ -4,7 +4,8 @@ import re
 import effects as fx
 import picking
 from chosen import while_
-from phrases import fail, known, objects, player
+from conditions import condition
+from phrases import counter_kind, fail, known, objects, player
 from players import in_exile
 from words import NUM, exact_noun
 
@@ -34,6 +35,8 @@ def long(t, c):
 def exiled(t, c):
     """The cards that were just exiled, milled, discarded ..."""
     low = t.lower()
+    if c.it is None and c.last == "moved" and c.pool and c.pool.get("exiled") and c.pool["rest"] is None:
+        return "picked"  # "Exile one of them, then put the rest into your graveyard. You may play that card ..."
     if "exiled" in low and (c.last != "moved" or c.it == "that"):
         fail("unclear", t)
     s = known("it" if low.endswith("way") or low == "those exiled cards" or low.startswith("the exiled") else low, c)
@@ -48,6 +51,8 @@ def allowed(t, c, p, before):
     m = MAY.fullmatch(re.sub(r"^then,? ", "", t, flags=re.I))
     if not m:
         return None
+    if m[4].lower() == "the exiled card" and (c.last not in ("moved", "exiled") or m[6] and not (m[1] or m[5] or m[7] or m[10])):
+        return None  # See `kept_card`.
     who = "you" if m[2].lower() == "you" else player(m[2], c)
     if "from your graveyard" in t.lower():
         if m[4] != "~" and not (m[4].lower() == "it" and c.buried):
@@ -84,7 +89,7 @@ def allowed(t, c, p, before):
 
 HOW_MANY = r"(?:(?P<one>an?|one of)|up to (?P<most>two|three|four|five)|(?P<any>any number of))"
 HERE = (r"(?P<where>your hand|your graveyard|among (?:them|those(?: exiled)? cards|the (?:exiled|revealed|milled) cards|(?:the )?cards (?:exiled|revealed|milled) this way|"
-        r"(?:the )?cards (?:you own )?exiled with ~))")
+        r"(?:the )?cards (?:you own )?exiled with ~|cards you own in exile with [a-z ]+ counters on them))")
 QUALITY = r"(?P<%s> (?:with|that shares?) .+?)?"
 NOW = re.compile(r"(?:then,? )?you may cast (?:" + HOW_MANY + r" )?(?P<what>(?:[a-z, /-]+ )?spells?)" + QUALITY % "q1" + " from " + HERE + QUALITY % "q2" +
                  r"(?P<free> without paying (?:its|their) mana costs?)?", re.I)
@@ -117,6 +122,9 @@ def from_there(t, c, p, before):
         if "you own" in where:
             what["who"] = "you"
         what = {"cards_in": what}
+    elif "own in exile" in where:
+        kind = counter_kind(re.search(r"with (?:an? )?(.+) counters", where)[1], t)
+        what = {"cards_in": {"zone": "exile", "who": "you", "filter": {"has_counter": kind}}}
     elif picking.live(c):
         what = "last"
         c.pool = {**c.pool, "rest": True}
@@ -154,9 +162,17 @@ def kept_card(t, c, p, before):
     """ "You may play the exiled card without paying its mana cost": what a
     permanent exiled earlier."""
     m = KEPT.fullmatch(t)
-    if not m or before or c.moved is not None or m["if"]:
+    if not m:
         return None
-    e = is_free(m, {"what": in_exile("cards", c)})
+    e, cond = is_free(m, {"what": exiled("the exiled card", c) if c.last in ("moved", "exiled") else in_exile("cards", c)}), None
+    if m["if"]:
+        q = re.fullmatch(r"(?:it's an? (.*spell.*)|that (spell)'s (mana value .+))", m["if"], re.I)
+        if q:
+            q = re.sub(r" is (?=\d)", " ", q[1] or f"{q[2]} with {q[3]}")
+            e["spell"] = exact_noun(q.lower(), "stack", c=c)
+        else:
+            cond = condition(m["if"], c)
     if m["how"].lower() == "play":
         e["play"] = True
-    return cast(c, e)
+    out = cast(c, e)
+    return [{"if": {"is": cond, "then": out}}] if cond else out

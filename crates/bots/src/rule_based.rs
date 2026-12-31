@@ -737,7 +737,9 @@ impl Agent for RuleBot {
             DecisionKind::WhichNext { .. } => 0,
             DecisionKind::InsteadOfDraw { instead } => {
                 let worth = |c: &Choice| {
-                    let Choice::Object(o) = c else { return CARD };
+                    let (Choice::Object(o) | Choice::Replacement { source: o, .. }) = c else {
+                        return CARD;
+                    };
                     let i = options.iter().position(|x| x == c).unwrap_or(0);
                     e.clone().with_source(view.card(*o)).effects(&instead[i])
                 };
