@@ -862,12 +862,15 @@ impl Game {
         let mut ctx = EffectCtx::new(id, p);
         ctx.cast.any_mana = w.any_mana;
         ctx.cast.way = w.name.clone();
+        ctx.cast.costs_x = w.mana.x > 0 || uses_x(&w.costs);
         let bill = Bill {
             look,
             ctx: &ctx,
             what: Purpose::Spell,
         };
-        if !look.body_possible(&w.body, &ctx) {
+        let possible = look.body_possible(&w.body, &ctx);
+        // "If the gift was promised, instead ..." can have other targets.
+        if !possible && w.extras.is_empty() {
             return false;
         }
         let least = w.fits.trailing_zeros();
@@ -897,9 +900,24 @@ impl Game {
                 false
             })
         };
+        // "Spend this mana only to cast kicked spells."
+        let with_extra = |extra: &OptionalCost, costs: &[Cost], more: &Costs| {
+            if extra.any_number || possible && !self.mana_asks_for(p, &extra.name) {
+                return false;
+            }
+            let (mut ctx, mut costs) = (ctx.clone(), costs.to_vec());
+            costs.extend(extra.cost.rest().cloned());
+            ctx.cast.paid = vec![(extra.name.clone(), 1)];
+            if !possible && !look.body_possible(&w.body, &ctx) {
+                return false;
+            }
+            let mana = price(&ctx).plus(&extra.cost.mana()).plus(&more.mana());
+            self.payable(&Bill { ctx: &ctx, ..bill }, &mana.with_x(0), &costs, &[])
+        };
         let payable = |more: &Costs| {
             let costs: Vec<Cost> = w.costs.iter().chain(more.rest()).cloned().collect();
-            self.payable(&bill, &mana.plus(&more.mana()), &costs, &[]) || cheaper(&costs, more)
+            possible && (self.payable(&bill, &mana.plus(&more.mana()), &costs, &[]) || cheaper(&costs, more))
+                || w.extras.iter().any(|extra| with_extra(extra, &costs, more))
         };
         // At least one mode has to be paid for (rule 702.172a).
         let modes = &w.body.modes;

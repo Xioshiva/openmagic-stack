@@ -183,7 +183,11 @@ impl Game {
         }
         self.refresh();
         let word = "mutates".into();
-        self.emit(Event::Did { object: with, word });
+        self.emit(Event::Did {
+            object: with,
+            word,
+            to: None,
+        });
     }
 
     // ---- Meld ----

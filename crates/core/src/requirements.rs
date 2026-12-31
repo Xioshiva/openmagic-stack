@@ -42,6 +42,7 @@ impl Look<'_> {
         match rule {
             CombatRule::MustAttack(a) => CombatRule::MustAttack(of(a)),
             CombatRule::CantAttack(a) => CombatRule::CantAttack(of(a)),
+            CombatRule::HasteAgainst(a) => CombatRule::HasteAgainst(of(a)),
             CombatRule::MustBlock(s) => CombatRule::MustBlock(these(s)),
             CombatRule::CantBlock(s) => CombatRule::CantBlock(these(s)),
             r => r,
@@ -78,7 +79,9 @@ impl Game {
 
     /// Whether no rule for this creature forbids attacking this.
     pub(crate) fn may_attack(&self, id: ObjectId, what: Target) -> bool {
+        let quick = |d: &CombatDuty| matches!(&d.rule, CombatRule::HasteAgainst(of) if self.is_attack_of(what, of, d));
         !self.attack_forbidden(id, what)
+            && (!self.too_new(id) || self.cache[&id].combat.iter().any(quick))
             && self.cache[&id].combat.iter().all(|d| match &d.rule {
                 CombatRule::CantAttack(of) => !self.is_attack_of(what, of, d),
                 CombatRule::AttacksOnlyIf(c) => {

@@ -16,7 +16,7 @@ STAT = r"(name|mana value|power|toughness)"
 KIND = r"(color|creature type|card type|permanent type|land type|basic land type)"
 CARD = r"(?:card|creature|permanent|land|spell|artifact|enchantment|token)"
 REF = (r"((?:it|~|that " + CARD + r"|the (?:exiled|sacrificed|discarded|chosen|revealed) " + CARD + r"|enchanted (?:creature|permanent|land|artifact)|"
-       r"equipped creature)(?=$|[ ,.])|(?:an?|another) (?:(?!,).)+)")
+       r"equipped creature|your commander)(?=$|[ ,.])|(?:an?|another) (?:(?!,).)+)")
 
 
 def quality(word, text):
@@ -29,6 +29,8 @@ def same_as(t, c):
     """What "it" or "another creature you control or a creature card in your
     graveyard" is, and whether it has to be another one than the thing itself."""
     t = t.strip()
+    if t == "your commander":
+        return "your_commanders", False
     if not re.match(r"an? |another ", t):
         if c is None:
             return {"~": "this"}.get(t) or ("host" if t.split()[0] in ("enchanted", "equipped") else fail("noun", t)), False

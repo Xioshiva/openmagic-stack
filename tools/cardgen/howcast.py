@@ -96,10 +96,24 @@ def c_was_warped(m, c):
     return {"matches": [known(m[1], c), {"cast_as": "warp"} if m[2] else {"paid": "kicker"}]}
 
 
-SOURCE = {"a treasure": "treasure", "treasures": "treasure", "creatures": "creature", "a creature": "creature", "snow sources": "snow"}
+SOURCE = {"a treasure": "treasure", "treasures": "treasure", "creatures": "creature", "a creature": "creature", "snow sources": "snow",
+          "a cave": "cave", "a desert": "desert", "an artifact": "artifact", "an artifact source": "artifact"}
+FROM_A = "|".join(sorted(SOURCE, key=len, reverse=True))
+THIS_ABILITY = r" (?:was|were) spent to activate this ability"
 
 
-@rule(r"(?:(?P<n>" + N + r") or more )?mana from (?P<of>a treasure|treasures|creatures|a creature|snow sources) was spent to cast " + IT)
+@rule(r"mana from (?P<of>" + FROM_A + r")" + THIS_ABILITY)
+def c_from_ability(m, c):
+    return at_least({"spent_of": {"what": SOURCE[m["of"]]}}, 1)
+
+
+@rule(r"exactly (?P<n>" + N + r") colors of mana" + THIS_ABILITY)
+def c_colors_ability(m, c):
+    n = number(m["n"])
+    return {"all": [at_least("colors_spent", n), none(at_least("colors_spent", n + 1))]}
+
+
+@rule(r"(?:(?P<n>" + N + r") or more )?mana from (?P<of>" + FROM_A + r") was spent to cast " + IT)
 def c_from(m, c):
     return at_least(spent(SOURCE[m["of"]], m, c), number(m["n"] or "one"))
 
@@ -115,7 +129,7 @@ def n_spent(t, c):
     m = re.fullmatch(r"(?:the amount of )?mana spent to cast " + IT, t)
     if m:
         return spent(None, m, c)
-    m = re.fullmatch(r"(?:the amount of )?mana from (?P<of>a treasure|treasures|creatures|snow sources) (?:that was )?spent to cast " + IT, t)
+    m = re.fullmatch(r"(?:the amount of )?mana from (?P<of>" + FROM_A + r") (?:that was )?spent to cast " + IT, t)
     if m:
         return spent(SOURCE[m["of"]], m, c)
     m = re.fullmatch(r"(?:the amount of )?(?P<color>\{[wubrgcs]\}|white mana|blue mana|black mana|red mana|green mana) (?:that was )?spent to cast " + IT, t)

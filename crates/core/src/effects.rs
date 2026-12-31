@@ -24,6 +24,7 @@ use crate::tapped::Yield;
 use crate::titles::Venturing;
 use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
+use crate::voting::{count_votes, opponents_who_voted, voted, Votes};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -58,6 +59,10 @@ pub struct EffectCtx {
     /// The permanent whose static ability gave the source this ability.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub giver: Option<ObjectId>,
+    /// What it is exiled with, if that is not the source: a spell that
+    /// something else exiles as it resolves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exiler: Option<ObjectId>,
     /// Result of the previous effect.
     pub last: Vec<Target>,
     /// The latest things that were moved, as they were before.
@@ -114,9 +119,23 @@ pub struct EffectCtx {
     /// The types of mana that something was tapped for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub produced: Vec<ManaType>,
+    /// The latest votes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub votes: Votes,
+    /// What the effect added up for players.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sums: Vec<(PlayerId, u32)>,
 }
 
 impl EffectCtx {
+    /// "chosen" is the kind of counter that was chosen, if there is one.
+    fn counter_kind(&self, kind: String) -> Option<String> {
+        if kind != "chosen" {
+            return Some(kind);
+        }
+        self.chosen.as_ref()?.words.first().cloned()
+    }
+
     pub fn new(source: ObjectId, controller: PlayerId) -> Self {
         EffectCtx {
             source,
@@ -134,6 +153,7 @@ impl EffectCtx {
             amount: 0,
             ability: None,
             giver: None,
+            exiler: None,
             last: vec![],
             moved: vec![],
             picked: vec![],
@@ -154,6 +174,8 @@ impl EffectCtx {
             searched: vec![],
             agreed: vec![],
             produced: vec![],
+            votes: vec![],
+            sums: vec![],
         }
     }
     /// For what one of the players that `who` names does. Unless that is "you",
@@ -378,10 +400,27 @@ impl Look<'_> {
                 let there = |id: &&ObjectId| g.lki.get(id).is_some_and(|l| l.went == Some(*zone));
                 ctx.moved.iter().filter(there).map(|id| Target::Object(*id)).collect()
             }
+            Sel::Convoked => ctx.cast.convoked.iter().map(|o| Target::Object(*o)).collect(),
+            Sel::Voters(w) => {
+                let all = ctx.votes.iter().filter(|(_, v)| matches!(v, Choice::Word(x) if x == w));
+                let mut all: Vec<_> = all.map(|(p, _)| *p).collect();
+                let order = g.apnap();
+                all.sort_by_key(|p| order.iter().position(|q| q == p));
+                all.into_iter().map(Target::Player).collect()
+            }
+            Sel::Voted => voted(&ctx.votes, false),
+            Sel::MostVoted => voted(&ctx.votes, true),
+            Sel::VotedAsYou => opponents_who_voted(&ctx.votes, ctx.controller, true),
+            Sel::VotedDifferently => opponents_who_voted(&ctx.votes, ctx.controller, false),
+            Sel::Promised => ctx.cast.promised.map(Target::Player).into_iter().collect(),
             Sel::Paid => ctx.paid.iter().map(|o| Target::Object(*o)).collect(),
             Sel::Giver => obj(ctx.giver),
             Sel::Aimed => obj(ctx.aimed),
             Sel::Host => obj(self.object(ctx.source).and_then(|o| o.attached_to)),
+            Sel::YourCommanders => {
+                let mine = self.g.commanders().iter().filter(|c| c.owner == ctx.controller);
+                mine.map(|c| Target::Object(c.object)).collect()
+            }
             Sel::EnchantedPlayer => {
                 let on = self.object(ctx.source).and_then(|o| o.on_player);
                 on.map(Target::Player).into_iter().collect()
@@ -427,6 +466,24 @@ impl Look<'_> {
                 .map(Target::Player)
                 .collect(),
             Sel::EachPlayer => g.apnap().into_iter().map(Target::Player).collect(),
+            Sel::StartingWith(first) => {
+                let first = self.players(first, ctx).first().copied();
+                let all = first.map_or(vec![], |p| g.seats_from(p));
+                all.into_iter().map(Target::Player).collect()
+            }
+            Sel::LeftOf(who) | Sel::RightOf(who) => {
+                let Some(p) = self.players(who, ctx).first().copied() else {
+                    return vec![];
+                };
+                let mut others = g.seats_from(p);
+                others.retain(|q| *q != p);
+                let next = if matches!(s, Sel::LeftOf(_)) {
+                    others.first()
+                } else {
+                    others.last()
+                };
+                next.map(|p| Target::Player(*p)).into_iter().collect()
+            }
             Sel::ControllerOf(s) => self
                 .select(s, ctx)
                 .into_iter()
@@ -553,15 +610,30 @@ impl Look<'_> {
             Value::Devotion(colors) => self.devotion(colors, ctx.controller),
             Value::Kinds { of, what } => self.kinds(of, *what, ctx),
             Value::Alike { of, what } => self.alike(&self.objects(of, ctx), *what) as i32,
+            Value::Share { of, parts, rounded_up } => {
+                let (n, parts) = (self.value(of, ctx), (*parts).max(1) as i32);
+                (n + if *rounded_up { parts - 1 } else { 0 }).div_euclid(parts)
+            }
+            Value::AddedUp(who) => {
+                let who = self.players(who, ctx);
+                let all = ctx.sums.iter().filter(|(p, _)| who.contains(p));
+                all.map(|(_, n)| *n as i32).sum()
+            }
             Value::Half { of, rounded_up } => (self.value(of, ctx) + *rounded_up as i32).div_euclid(2),
+            Value::UnspentMana(who) => {
+                let who = self.players(who, ctx).into_iter();
+                who.map(|p| self.g.player(p).mana.total() as i32).sum()
+            }
+            Value::Highest { among, value } => self.for_each_of(among, value, ctx).max().unwrap_or(0),
+            Value::Lowest { among, value } => self.for_each_of(among, value, ctx).min().unwrap_or(0),
             Value::Greatest { of, what } => self.greatest(of, *what, ctx),
             Value::Least { of, what } => self.least(of, *what, ctx),
             Value::CountersOn { on, kind } => self
                 .objects(on, ctx)
                 .into_iter()
                 .filter_map(|o| self.object(o))
-                .map(|o| match kind {
-                    Some(kind) => counters_on(o, kind) as i32,
+                .map(|o| match kind.clone().map(|k| ctx.counter_kind(k)) {
+                    Some(kind) => kind.map_or(0, |k| counters_on(o, &k) as i32),
                     None => o.counters.values().sum::<u32>() as i32,
                 })
                 .sum(),
@@ -612,6 +684,22 @@ impl Look<'_> {
             }
             Value::Party(s) => self.players(s, ctx).into_iter().map(|p| self.party(p) as i32).sum(),
             Value::AttackPower => self.g.combat.as_ref().map_or(0, |c| c.attack_power),
+            Value::CommandZoneCasts(s) => {
+                let of = self
+                    .objects(s, ctx)
+                    .into_iter()
+                    .filter_map(|id| self.object(id)?.commander);
+                of.map(|i| self.g.commanders()[i as usize].casts as i32).sum()
+            }
+            Value::Votes(w) => count_votes(&ctx.votes, &Choice::Word(w.clone())),
+            Value::VotesFor(s) => {
+                let vote = |t: Target| match t {
+                    Target::Object(id) => Choice::Object(id),
+                    Target::Player(p) => Choice::Player(p),
+                };
+                let all = self.select(s, ctx).into_iter();
+                all.map(|t| count_votes(&ctx.votes, &vote(t))).sum()
+            }
             Value::ManaSpentOn(s) => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 of.map(|o| self.cast_info(o).spent.total() as i32).sum()
@@ -670,6 +758,7 @@ impl Look<'_> {
             Condition::WasCast => ctx.cast.from.is_some(),
             Condition::CastFrom(zone) => ctx.cast.from == Some(*zone),
             Condition::YourTurn => self.g.active == ctx.controller,
+            Condition::StartingPlayer => self.g.first == ctx.controller,
             Condition::TurnOf(s) => self.select(s, ctx).contains(&Target::Player(self.g.active)),
             Condition::During(steps) => steps.contains(&self.g.step),
             Condition::AreAmong(some, all) => {
@@ -884,6 +973,16 @@ impl Game {
         }
     }
 
+    /// What was picked for the resolving spell or ability up to now.
+    pub(crate) fn picked_so_far(&self) -> Vec<ObjectId> {
+        let mut tasks = self.agenda.iter().rev();
+        let ctx = tasks.find_map(|t| match t {
+            Task::Effects { ctx, .. } => Some(ctx),
+            _ => None,
+        });
+        ctx.map_or(vec![], |c| c.picked.iter().filter_map(|t| t.object()).collect())
+    }
+
     /// A new offer is made, or this player took it.
     pub(crate) fn note_agreed(&mut self, player: Option<PlayerId>) {
         let mut tasks = self.agenda.iter_mut().rev();
@@ -1006,7 +1105,7 @@ impl Game {
             Effect::Exile(s) => {
                 let ids = self.live(&s, &ctx);
                 self.move_and_remember(ids, |id| Move {
-                    by: Some(ctx.source),
+                    by: ctx.exiler.or(Some(ctx.source)),
                     ..Move::new(id, Zone::Exile)
                 });
             }
@@ -1555,6 +1654,13 @@ impl Game {
                 self.take_from_permanents(from, to, kind.as_ref(), count, up_to, &ctx);
             }
             Effect::DoubleCounters { on, kind } => {
+                for p in self.look().players(&on, &ctx) {
+                    let there = self.player(p).counters.clone();
+                    let those = there
+                        .into_iter()
+                        .filter(|(k, _)| kind.as_ref().is_none_or(|kind| kind == k));
+                    those.for_each(|(k, n)| self.give_counters(p, &k, n, ctx.controller));
+                }
                 for id in self.on_battlefield(&on, &ctx) {
                     let there = self.objects[&id].counters.clone();
                     for (k, n) in there
@@ -1655,7 +1761,20 @@ impl Game {
                     every,
                 });
             }
+            Effect::ForEachKind { on, effects } => {
+                for kind in self.counter_kinds(&on, &ctx).into_iter().rev() {
+                    let mut ctx = ctx.clone();
+                    Arc::make_mut(ctx.chosen.get_or_insert_default()).words = vec![kind];
+                    let queue = effects.clone().into();
+                    self.agenda.push(Task::Effects { ctx, queue });
+                }
+            }
             Effect::PutCounters { on, kind, count } => {
+                let Some(kind) = ctx.counter_kind(kind) else { return };
+                let players = self.look().players(&on, &ctx).into_iter().map(Target::Player).collect();
+                for (t, n) in self.each_amount(&count, players, &ctx) {
+                    self.give_counters(t.player().unwrap(), &kind, n, ctx.controller);
+                }
                 let on = objs(self.with_counters(&on, &ctx).into_iter().map(Some).collect());
                 for (t, n) in self.each_amount(&count, on, &ctx) {
                     self.add_counters(t.object().unwrap(), &kind, n, ctx.controller);
@@ -1667,6 +1786,11 @@ impl Game {
                 count,
                 up_to,
             } => {
+                let any = kind.is_none();
+                let kind = kind.and_then(|k| ctx.counter_kind(k));
+                if kind.is_none() && !any {
+                    return;
+                }
                 let n = num(self, &count);
                 let from = self.with_counters(&from, &ctx);
                 self.take_from_permanents(from, None, kind.as_ref(), Some(n), up_to, &ctx);
@@ -1826,22 +1950,24 @@ impl Game {
                 }
             }
             Effect::Scry(n) | Effect::Surveil(n) if num(self, &n) == 0 => {}
-            Effect::Scry(ref n) | Effect::Surveil(ref n) => {
-                let graveyard = matches!(e, Effect::Surveil(_));
-                let p = ctx.controller;
-                let n = num(self, n) as usize;
-                let cards: Vec<ObjectId> = self.player(p).library.iter().rev().take(n).copied().collect();
-                let kind = if graveyard {
-                    DecisionKind::ToGraveyard
-                } else {
-                    DecisionKind::ToBottom
-                };
-                let max = cards.len() as u32;
-                let then = PickThen::LookedAt {
-                    cards: cards.clone(),
-                    graveyard,
-                };
-                self.agenda.push(Task::Pick(Pick::new(p, kind, cards, 0, max, then)));
+            Effect::Scry(ref n) => self.scry(ctx.controller, num(self, n), false),
+            Effect::Surveil(ref n) => self.scry(ctx.controller, num(self, n), true),
+            Effect::TheyScry { who, count, surveil } => {
+                let players = self.look().players(&who, &ctx);
+                if let [p] = players[..] {
+                    return self.scry(p, self.look().value(&count, &ctx.about(&who, p)).max(0) as u32, surveil);
+                }
+                for p in players.into_iter().rev() {
+                    let one = Effect::TheyScry {
+                        who: Sel::ThatPlayer,
+                        count: count.clone(),
+                        surveil,
+                    };
+                    let mut ctx = ctx.clone();
+                    ctx.that_player = Some(p);
+                    let queue = vec![one].into();
+                    self.agenda.push(Task::Effects { ctx, queue });
+                }
             }
             Effect::BecomeBlocked(s) => {
                 let all = self.on_battlefield(&s, &ctx);
@@ -1867,7 +1993,7 @@ impl Game {
                 self.begin_batch();
                 for object in [a, b] {
                     let word = "fights".into();
-                    self.emit(Event::Did { object, word });
+                    self.emit(Event::Did { object, word, to: None });
                 }
             }
             Effect::Encode { what, on } => {
@@ -1921,7 +2047,7 @@ impl Game {
                 ids.retain(|id| self.lki[id].became.is_none_or(|new| !moved.contains(&new)));
                 for object in moved.into_iter().chain(ids) {
                     let word = word.clone();
-                    self.emit(Event::Did { object, word });
+                    self.emit(Event::Did { object, word, to: None });
                 }
             }
             Effect::Does {
@@ -1983,6 +2109,7 @@ impl Game {
                     self.agenda.push(Task::Effects { ctx, queue });
                 }
             }
+            Effect::Vote { what, secret, optional } => self.begin_voting(what, secret, optional, ctx),
             Effect::Repeat { times, effects } => {
                 let again = Some(Arc::new(effects.clone()));
                 let ctx = EffectCtx { again, ..ctx.clone() };
@@ -1990,6 +2117,17 @@ impl Game {
                 let one = Task::Effects { ctx, queue };
                 let times = num(self, &times) as usize;
                 self.agenda.extend(std::iter::repeat_n(one, times));
+            }
+            Effect::Note(word) => self.note(ctx.item, word),
+            Effect::LoseMana(who) => {
+                for p in self.look().players(&who, &ctx) {
+                    self.lose_mana(p, |_| false, &[]);
+                }
+            }
+            Effect::AddUp(n) => {
+                let p = ctx.that_player.unwrap_or(ctx.controller);
+                let n = num(self, &n);
+                self.add_up(ctx.item, p, n);
             }
             Effect::Again => {
                 let all = ctx.again.as_ref().map(|a| a.to_vec());
@@ -2124,8 +2262,10 @@ impl Game {
                 });
             }
             Effect::SetLife { who, to } => {
-                let to = self.look().value(&to, &ctx);
-                for p in self.look().players(&who, &ctx) {
+                let look = self.look();
+                let to = |p| (p, look.value(&to, &ctx.whose(Target::Player(p))));
+                let all: Vec<_> = look.players(&who, &ctx).into_iter().map(to).collect();
+                for (p, to) in all {
                     self.set_life(p, to);
                 }
             }

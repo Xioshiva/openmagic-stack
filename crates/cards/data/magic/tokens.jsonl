@@ -18,6 +18,7 @@
 {"id":"Assassin 1/1 B menace","colors":["B"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Assassin"],"keywords":["menace"],"name":"Assassin","token":true,"text":"Menace."}
 {"id":"Assembly-Worker 2/2 C artifact creature","colors":[],"power":2,"toughness":2,"types":["artifact","creature"],"subtypes":["Assembly-Worker"],"name":"Assembly-Worker","token":true,"text":"No abilities."}
 {"id":"Astartes Warrior 2/2 W vigilance","colors":["W"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Astartes","Warrior"],"keywords":["vigilance"],"name":"Astartes Warrior","token":true,"text":"Vigilance."}
+{"id":"Avacyn 8/8 W legendary Angel flying vigilance indestructible","name":"Avacyn","supertypes":["legendary"],"colors":["W"],"power":8,"toughness":8,"types":["creature"],"subtypes":["Angel"],"keywords":["flying","vigilance","indestructible"],"token":true,"text":"Flying, vigilance, indestructible."}
 {"id":"Avatar 0/0 W #1","colors":["W"],"types":["creature"],"subtypes":["Avatar"],"abilities":[{"static":{"affects":"this","gives":[{"define_pt":[{"life_of":"you"},{"life_of":"you"}]}]}}],"power":0,"toughness":0,"name":"Avatar","token":true,"text":"This is your life total/your life total."}
 {"id":"Avatar 3/6 BR haste #1","colors":["B","R"],"power":3,"toughness":6,"types":["creature"],"subtypes":["Avatar"],"keywords":["haste"],"abilities":[{"triggered":{"when":{"attacks":"this"},"do":{"effects":[{"damage":{"amount":3,"to":"each_opponent"}}]}}}],"name":"Avatar","token":true,"text":"Haste. When this attacks: 3 damage to each opponent."}
 {"id":"Avatar 4/4 W flying","colors":["W"],"power":4,"toughness":4,"types":["creature"],"subtypes":["Avatar"],"keywords":["flying"],"name":"Avatar","token":true,"text":"Flying."}
@@ -27,6 +28,7 @@
 {"id":"Bat 2/1 B flying","colors":["B"],"power":2,"toughness":1,"types":["creature"],"subtypes":["Bat"],"keywords":["flying"],"name":"Bat","token":true,"text":"Flying."}
 {"id":"Bear 2/2 G","colors":["G"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Bear"],"name":"Bear","token":true,"text":"No abilities."}
 {"id":"Bear 4/4 G","colors":["G"],"power":4,"toughness":4,"types":["creature"],"subtypes":["Bear"],"name":"Bear","token":true,"text":"No abilities."}
+{"id":"Beast 2/2 G","colors":["G"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Beast"],"name":"Beast","token":true,"text":"No abilities."}
 {"id":"Beast 3/3 B deathtouch","colors":["B"],"power":3,"toughness":3,"types":["creature"],"subtypes":["Beast"],"keywords":["deathtouch"],"name":"Beast","token":true,"text":"Deathtouch."}
 {"id":"Beast 3/3 G","colors":["G"],"power":3,"toughness":3,"types":["creature"],"subtypes":["Beast"],"name":"Beast","token":true,"text":"No abilities."}
 {"id":"Beast 4/2 G","colors":["G"],"power":4,"toughness":2,"types":["creature"],"subtypes":["Beast"],"name":"Beast","token":true,"text":"No abilities."}
@@ -382,6 +384,7 @@
 {"id":"Nymph 2/2 W enchantment creature","colors":["W"],"power":2,"toughness":2,"types":["enchantment","creature"],"subtypes":["Nymph"],"name":"Nymph","token":true,"text":"No abilities."}
 {"id":"Octopus 8/8 U","colors":["U"],"power":8,"toughness":8,"types":["creature"],"subtypes":["Octopus"],"name":"Octopus","token":true,"text":"No abilities."}
 {"id":"Officer 1/1 R","colors":["R"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Officer"],"name":"Officer","token":true,"text":"No abilities."}
+{"id":"Ogre 4/4 R","colors":["R"],"power":4,"toughness":4,"types":["creature"],"subtypes":["Ogre"],"name":"Ogre","token":true,"text":"No abilities."}
 {"id":"Ogre Warrior 4/3 B","colors":["B"],"power":4,"toughness":3,"types":["creature"],"subtypes":["Ogre","Warrior"],"name":"Ogre Warrior","token":true,"text":"No abilities."}
 {"id":"Ooze 0/0 G","colors":["G"],"power":0,"toughness":0,"types":["creature"],"subtypes":["Ooze"],"name":"Ooze","token":true,"text":"No abilities."}
 {"id":"Ooze 0/0 G trample","colors":["G"],"power":0,"toughness":0,"types":["creature"],"subtypes":["Ooze"],"keywords":["trample"],"name":"Ooze","token":true,"text":"Trample."}
@@ -406,6 +409,7 @@
 {"id":"Phyrexian 2/2 B","colors":["B"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Phyrexian"],"name":"Phyrexian","token":true,"text":"No abilities."}
 {"id":"Phyrexian Germ 0/0 B","colors":["B"],"power":0,"toughness":0,"types":["creature"],"subtypes":["Phyrexian","Germ"],"name":"Phyrexian Germ","token":true,"text":"No abilities."}
 {"id":"Phyrexian Goblin 1/1 R","colors":["R"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Phyrexian","Goblin"],"name":"Phyrexian Goblin","token":true,"text":"No abilities."}
+{"id":"Phyrexian Goblin 1/1 R haste","colors":["R"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Phyrexian","Goblin"],"keywords":["haste"],"name":"Phyrexian Goblin","token":true,"text":"Haste."}
 {"id":"Phyrexian Golem 3/3 C artifact creature","colors":[],"power":3,"toughness":3,"types":["artifact","creature"],"subtypes":["Phyrexian","Golem"],"name":"Phyrexian Golem","token":true,"text":"No abilities."}
 {"id":"Phyrexian Horror 0/0 R trample haste","colors":["R"],"power":0,"toughness":0,"types":["creature"],"subtypes":["Phyrexian","Horror"],"keywords":["trample","haste"],"name":"Phyrexian Horror","token":true,"text":"Trample, haste."}
 {"id":"Phyrexian Hydra 3/3 GW lifelink","colors":["G","W"],"power":3,"toughness":3,"types":["creature"],"subtypes":["Phyrexian","Hydra"],"keywords":["lifelink"],"name":"Phyrexian Hydra","token":true,"text":"Lifelink."}

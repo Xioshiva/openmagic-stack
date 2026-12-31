@@ -72,6 +72,16 @@ pub enum DecisionKind {
         source: ObjectId,
         topic: Topic,
     },
+    /// What `player` votes for; that is somebody else if you choose how they
+    /// vote. [`Choice::Done`] is no vote, or not another one.
+    Vote {
+        source: ObjectId,
+        player: PlayerId,
+        /// The votes that are known already.
+        votes: Vec<(PlayerId, Choice)>,
+        /// What happens once everybody has voted.
+        then: Vec<Effect>,
+    },
     /// Which counters of `object` go away, or to `moved`: a kind for one
     /// counter, or a number if there is only one kind left. When a cost is
     /// paid, `object` is the source, whatever the counters are taken from.

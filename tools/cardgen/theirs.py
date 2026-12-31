@@ -38,7 +38,7 @@ PEOPLE_RULES = []
 
 def people(t, c):
     """The players that these words are about, or None."""
-    t = t.strip().lower()
+    t = re.sub(r"^((?:each )?(?:other )?(?:players?|opponents?)) with ", r"\1 who has ", t.strip().lower())
     for f in PEOPLE_RULES:
         s = f(t, c)
         if s:

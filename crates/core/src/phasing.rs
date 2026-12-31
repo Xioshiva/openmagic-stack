@@ -88,6 +88,7 @@ impl Game {
             self.emit(Event::Did {
                 object: *object,
                 word: "phases out".into(),
+                to: None,
             });
         }
         let known: Vec<_> = all.iter().filter_map(|(id, _)| self.last_known(*id)).collect();
@@ -151,6 +152,7 @@ impl Game {
             self.emit(Event::Did {
                 object,
                 word: "phases in".into(),
+                to: None,
             });
         }
     }

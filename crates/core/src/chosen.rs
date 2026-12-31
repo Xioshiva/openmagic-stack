@@ -39,18 +39,29 @@ pub struct Chosen {
 impl Chosen {
     /// The later choices replace the earlier ones of the same kind.
     fn update(&mut self, new: &Chosen) {
-        fn list<T: Clone>(old: &mut Vec<T>, new: &[T]) {
-            if !new.is_empty() {
+        self.take_in(new, false);
+    }
+
+    /// With `adds` they join them: every player chooses a colour.
+    fn take_in(&mut self, new: &Chosen, adds: bool) {
+        fn list<T: Clone + PartialEq>(old: &mut Vec<T>, new: &[T], adds: bool) {
+            if adds {
+                new.iter().for_each(|x| {
+                    if !old.contains(x) {
+                        old.push(x.clone());
+                    }
+                });
+            } else if !new.is_empty() {
                 *old = new.to_vec();
             }
         }
-        list(&mut self.colors, &new.colors);
-        list(&mut self.creature_types, &new.creature_types);
-        list(&mut self.land_types, &new.land_types);
-        list(&mut self.card_types, &new.card_types);
-        list(&mut self.names, &new.names);
-        list(&mut self.players, &new.players);
-        list(&mut self.words, &new.words);
+        list(&mut self.colors, &new.colors, adds);
+        list(&mut self.creature_types, &new.creature_types, adds);
+        list(&mut self.land_types, &new.land_types, adds);
+        list(&mut self.card_types, &new.card_types, adds);
+        list(&mut self.names, &new.names, adds);
+        list(&mut self.players, &new.players, adds);
+        list(&mut self.words, &new.words, adds);
         self.number = new.number.or(self.number);
     }
 
@@ -82,6 +93,9 @@ pub(crate) struct Choosing {
     count: u32,
     #[serde(default)]
     or_more: bool,
+    /// Somebody chose before for the same effect.
+    #[serde(default)]
+    adds: bool,
     chosen: Chosen,
 }
 
@@ -94,10 +108,21 @@ impl Game {
         random: bool,
         ctx: &EffectCtx,
     ) {
+        let players = self.look().players(who, ctx);
+        for (i, p) in players.into_iter().enumerate().rev() {
+            self.one_chooses(p, what.clone(), (count, or_more), (random, i > 0), ctx);
+        }
+    }
+
+    fn one_chooses(
+        &mut self,
+        player: PlayerId,
+        what: ChooseWhat,
+        (count, or_more): (u32, bool),
+        (random, adds): (bool, bool),
+        ctx: &EffectCtx,
+    ) {
         let look = self.look();
-        let Some(player) = look.players(who, ctx).first().copied() else {
-            return;
-        };
         let words = |w: &[String]| w.iter().cloned().map(Choice::Word).collect();
         let (topic, mut options): (Topic, Vec<Choice>) = match &what {
             ChooseWhat::Color => (Topic::Color, Color::ALL.map(Choice::Color).into()),
@@ -133,7 +158,27 @@ impl Game {
                 (Topic::Number, (n(a)..=n(b)).map(Choice::Number).collect())
             }
             ChooseWhat::Word(w) => (Topic::Word, words(w)),
+            ChooseWhat::CounterKind(s) => (Topic::Word, words(&self.counter_kinds(s, ctx))),
+            ChooseWhat::NewCounterKind { kinds, without } => {
+                let there = self.counter_kinds(without, ctx);
+                let new: Vec<_> = kinds.iter().filter(|k| !there.contains(k)).cloned().collect();
+                (Topic::Word, words(&new))
+            }
         };
+        if options.is_empty() && matches!(what, ChooseWhat::CounterKind(_) | ChooseWhat::NewCounterKind { .. }) {
+            // Not a kind that was chosen for something else.
+            for t in &mut self.agenda {
+                match t {
+                    Task::Effects { ctx: c, .. } if c.item == ctx.item => {
+                        c.chosen
+                            .as_mut()
+                            .into_iter()
+                            .for_each(|c| Arc::make_mut(c).words.clear());
+                    }
+                    _ => {}
+                }
+            }
+        }
         let count = count.min(options.len() as u32);
         if options.is_empty() || count == 0 && !or_more {
             return;
@@ -152,9 +197,22 @@ impl Game {
             options,
             count: if random { 0 } else { count },
             or_more,
+            adds,
             chosen,
         };
         self.agenda.push(Task::Choosing(choosing));
+    }
+
+    /// The kinds of counters on these permanents and players.
+    pub(crate) fn counter_kinds(&self, on: &Sel, ctx: &EffectCtx) -> Vec<String> {
+        let look = self.look();
+        let counters = |t: Target| match t {
+            Target::Object(id) => look.object(id).map(|o| &o.counters),
+            Target::Player(p) => Some(&self.player(p).counters),
+        };
+        let all = look.select(on, ctx).into_iter().filter_map(counters);
+        let there = all.flat_map(|c| c.iter().filter(|(_, n)| **n > 0).map(|(k, _)| k.to_string()));
+        there.collect::<std::collections::BTreeSet<_>>().into_iter().collect()
     }
 
     pub(crate) fn go_on_choosing(&mut self, mut c: Choosing, answer: Option<Choice>) {
@@ -180,10 +238,32 @@ impl Game {
         self.ask(c.player, kind, options, Task::Choosing(c));
     }
 
+    /// The effect remembers a word, which [`Condition::Chose`] asks for.
+    pub(crate) fn note(&mut self, item: ObjectId, word: String) {
+        for t in &mut self.agenda {
+            match t {
+                Task::Effects { ctx, .. } if ctx.item == item => {
+                    Arc::make_mut(ctx.chosen.get_or_insert_default()).words = vec![word.clone()];
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The effect adds this much for a player, see [`Value::AddedUp`].
+    pub(crate) fn add_up(&mut self, item: ObjectId, p: PlayerId, n: u32) {
+        for t in &mut self.agenda {
+            match t {
+                Task::Effects { ctx, .. } if ctx.item == item => ctx.sums.push((p, n)),
+                _ => {}
+            }
+        }
+    }
+
     /// The rest of the effect knows it, and so does the permanent.
     fn keep_choice(&mut self, c: &Choosing) {
         let update = |old: &mut Option<Arc<Chosen>>| {
-            Arc::make_mut(old.get_or_insert_default()).update(&c.chosen);
+            Arc::make_mut(old.get_or_insert_default()).take_in(&c.chosen, c.adds);
         };
         for t in &mut self.agenda {
             match t {
@@ -328,12 +408,13 @@ impl Look<'_> {
     /// of view of the spell or ability that it is spent on.
     pub(crate) fn settled_mana(&self, rule: &Option<Arc<ManaRule>>, pov: Pov) -> Option<Arc<ManaRule>> {
         let r = rule.as_ref()?;
-        if !r.only.as_ref().is_some_and(depends) && !chooses(&r.to) {
+        if !r.only.as_ref().is_some_and(depends) && !chooses(&r.to) && r.when_spent.is_none() {
             return Some(r.clone());
         }
         Some(Arc::new(ManaRule {
             only: r.only.as_ref().map(|on| self.settled_purpose(on, pov)),
             to: self.settled_filter(&r.to, pov),
+            source: r.when_spent.as_ref().and(pov.source),
             ..(**r).clone()
         }))
     }
@@ -341,7 +422,12 @@ impl Look<'_> {
         match on {
             SpendOn::Spell(f) => SpendOn::Spell(self.settled_filter(f, pov)),
             SpendOn::Ability(f) => SpendOn::Ability(self.settled_filter(f, pov)),
-            SpendOn::AnythingElse | SpendOn::Unlock | SpendOn::TurnFaceUp => on.clone(),
+            SpendOn::AbilityCalled(_)
+            | SpendOn::CostsWithX
+            | SpendOn::Foretell
+            | SpendOn::AnythingElse
+            | SpendOn::Unlock
+            | SpendOn::TurnFaceUp => on.clone(),
             SpendOn::AnyOf(all) => SpendOn::AnyOf(all.iter().map(|on| self.settled_purpose(on, pov)).collect()),
         }
     }
@@ -459,8 +545,8 @@ impl Look<'_> {
 fn depends(on: &SpendOn) -> bool {
     match on {
         SpendOn::Spell(f) | SpendOn::Ability(f) => chooses(f),
-        SpendOn::AnythingElse | SpendOn::Unlock | SpendOn::TurnFaceUp => false,
         SpendOn::AnyOf(all) => all.iter().any(depends),
+        _ => false,
     }
 }
 

@@ -693,7 +693,10 @@ impl Game {
             Event::TurnedFaceDown { .. } => "A creature is turned face down".into(),
             Event::BecameCopy { card, .. } => format!("It becomes a copy of {}", self.card_name(*card)),
             Event::Transformed { object, .. } => format!("It turns into {}", self.name(*object)),
-            Event::Did { object, word } => format!("{} {word}", self.name(*object)),
+            Event::Did { object, word, to } => {
+                let to = to.map(|o| format!(" {}", self.name(o)));
+                format!("{} {word}{}", self.name(*object), to.unwrap_or_default())
+            }
             // Every mana that is spent on a spell tells this.
             Event::PlayerDid { word, .. } if word.starts_with("expends ") => return None,
             Event::PlayerDid { player, word, .. } => format!("{player} {word}"),
@@ -784,6 +787,7 @@ impl std::fmt::Display for Cost {
             }
             Cost::DiscardHand => write!(f, "discard your hand"),
             Cost::RevealThis => write!(f, "reveal it"),
+            Cost::PromiseOpponent => write!(f, "promise it to an opponent"),
             Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
             Cost::Exile {
                 mana_value: Some(v),

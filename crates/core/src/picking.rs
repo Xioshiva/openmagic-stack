@@ -4,7 +4,7 @@
 
 use crate::card::*;
 use crate::decision::*;
-use crate::effects::EffectCtx;
+use crate::effects::{EffectCtx, Pick, PickThen};
 use crate::game::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,8 @@ pub(crate) struct Selecting {
     min: u32,
     max: u32,
     limit: Option<PickLimit>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    apart: bool,
     reveal: bool,
     /// The libraries that are searched.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -48,6 +50,26 @@ fn targets(ids: &[ObjectId]) -> Vec<Target> {
 }
 
 impl Game {
+    /// Rules 701.22 and 701.25. For 0 cards nothing happens at all.
+    pub(crate) fn scry(&mut self, p: PlayerId, n: u32, graveyard: bool) {
+        if n == 0 {
+            return;
+        }
+        let library = self.player(p).library.iter().rev();
+        let cards: Vec<ObjectId> = library.take(n as usize).copied().collect();
+        let kind = if graveyard {
+            DecisionKind::ToGraveyard
+        } else {
+            DecisionKind::ToBottom
+        };
+        let max = cards.len() as u32;
+        let then = PickThen::LookedAt {
+            cards: cards.clone(),
+            graveyard,
+        };
+        self.agenda.push(Task::Pick(Pick::new(p, kind, cards, 0, max, then)));
+    }
+
     /// Whether the player can't see this card by the rules of its zone.
     fn unseen(&self, p: PlayerId, id: ObjectId) -> bool {
         !self.shown.contains(&(p, id))
@@ -148,13 +170,15 @@ impl Game {
             let (min, max) = match &how {
                 h if h.all => (u32::MAX, u32::MAX),
                 h if h.any_number => (0, u32::MAX),
+                h if !h.up_to && matches!(h.limit, Some(PickLimit::EachOf(_))) => (1, u32::MAX),
                 h if h.up_to => (0, n),
                 // Nobody has to find a card with a quality (rule 701.23b).
                 h if h.search && (h.what != Filter::Any || h.limit.is_some()) => (0, n),
                 _ => (n, n),
             };
+            let chooser = how.chosen_by.as_ref().map(|by| self.look().players(by, &ctx));
             let mut s = Selecting {
-                player: p,
+                player: chooser.and_then(|by| by.first().copied()).unwrap_or(p),
                 searching: false,
                 ctx,
                 all,
@@ -163,6 +187,7 @@ impl Game {
                 min,
                 max,
                 limit: how.limit.clone(),
+                apart: how.apart,
                 reveal: how.reveal,
                 ask: how.library_optional && !search.is_empty(),
                 search,
@@ -177,6 +202,16 @@ impl Game {
             }
             self.agenda.push(Task::Select(s));
         }
+    }
+
+    /// Whether the player may stop here.
+    fn may_stop(&self, s: &Selecting) -> bool {
+        let Some(PickLimit::EachOf(kinds)) = &s.limit else {
+            return s.picked.len() >= s.min as usize;
+        };
+        let look = self.look();
+        let has = |ids: &[ObjectId], k: &Filter| ids.iter().any(|id| look.matches(*id, k, s.ctx.pov()));
+        s.min == 0 || kinds.iter().all(|k| has(&s.picked, k) || !has(&s.open, k))
     }
 
     /// What can still be picked within the limit.
@@ -225,6 +260,10 @@ impl Game {
             s.searching |= whose == s.player;
         }
         let first = answer.is_none();
+        if first && s.apart {
+            let taken = self.picked_so_far();
+            s.open.retain(|id| !taken.contains(id));
+        }
         let mut done = false;
         match answer {
             Some(Choice::Object(id)) => {
@@ -252,7 +291,7 @@ impl Game {
         } else if !open.is_empty() {
             self.show_all_of(&s);
             let mut options: Vec<Choice> = open.iter().map(|o| Choice::Object(*o)).collect();
-            if s.picked.len() as u32 >= s.min {
+            if self.may_stop(&s) {
                 options.push(Choice::Done);
             }
             let kind = DecisionKind::Pick {

@@ -67,7 +67,7 @@ def what(t):
 def topics(text):
     """What the text of a card chooses."""
     out = set()
-    for m in re.finditer(r"\bchoose ([a-z ,]+?)(?=[.,]| and |$)|\b(?:becomes?|from|of) the ([a-z ]+?)(?: or colors)? of (?:your|its controller's) choice", text.lower()):
+    for m in re.finditer(r"\bchooses? ([a-z ,]+?)(?=[.,]| and |$)|\b(?:becomes?|from|of) the ([a-z ]+?)(?: or colors)? of (?:your|its controller's) choice", text.lower()):
         if m[2]:
             out.add(TOPIC.get(m[2]))
             continue

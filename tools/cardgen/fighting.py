@@ -31,6 +31,10 @@ SIMPLE = {
     "can block any number of creatures": [{"block_more": 99}],
     "can attack as though it didn't have defender": [{"rule": "ignores_defender"}],
     "can attack as though they didn't have defender": [{"rule": "ignores_defender"}],
+    "can attack as though it had haste": [{"rule": "attacks_with_haste"}],
+    "can attack as though they had haste": [{"rule": "attacks_with_haste"}],
+    "can attack your opponents and planeswalkers your opponents control as though those creatures had haste":
+        [combat("haste_against", {"near": "each_opponent"})],
     "assigns no combat damage": [{"rule": "no_combat_damage"}],
     "is goaded": [combat("goaded")], "are goaded": [combat("goaded")],
     "can't attack you": [combat("cant_attack", {"player": "you"})],

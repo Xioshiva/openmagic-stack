@@ -12,6 +12,7 @@ from conditions import rule as when
 from effects import rule
 from phrases import N, all_of, exact_noun, fail, objects, value
 from statics import rule as static
+from theirs import own
 from words import KIND, KW, KEYWORDS, Unsupported, number
 
 GROUPS = {"you": "you", "your": "you", "players": "each_player", "each player": "each_player", "your opponents": "each_opponent",
@@ -450,9 +451,11 @@ def searchers(t):
 @rule(OWNER + r" life total becomes (.+)")
 def r_set_life(m, c, p):
     who = who_is(m[1], c)
-    if re.search(r"\b(their|they|that player)\b", m[2], re.I) and who in GROUPS.values():
-        fail("life total", m[0])
-    e = {"to": value(m[2], c)}
+    if who in ("each_player", "each_opponent"):
+        with own(c, who):
+            e = {"to": value(m[2], c)}
+    else:
+        e = {"to": value(m[2], c)}
     return [{"set_life": {**({} if who == "you" else {"who": who}), **e}}]
 
 

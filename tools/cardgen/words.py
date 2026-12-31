@@ -131,7 +131,7 @@ STAT = {"power": "power", "toughness": "toughness", "mana value": "mana_value"}
 EQUIPPED = {"has_attached": {"subtype": "Equipment"}}
 ENCHANTED = {"has_attached": {"subtype": "Aura"}}
 # "Modified" (rule 700.9): counters, an Equipment or an Aura of its controller.
-MODIFIED = {"any_of": ["has_counters", EQUIPPED, {"has_attached": {"all": [{"subtype": "Aura"}, {"controller": "you"}]}}]}
+MODIFIED = {"any_of": ["has_counters", EQUIPPED, {"has_attached": {"all": [{"subtype": "Aura"}, "attached_to_own"]}}]}
 
 
 # The only kinds of counters with two words.
@@ -212,7 +212,10 @@ def attached(m, c):
     import phrases
     if c is None:
         return {"attached_to": "this" if m[1] == "~" else unsupported(m[0])}
-    return {"attached_to": phrases.known(m[1], c)}
+    s = phrases.known(m[1], c)
+    if isinstance(s, dict) and "each" in s and m[1].startswith("that "):
+        s = "whom"  # "2 damage to each creature for each Aura attached to that creature"
+    return {"attached_to": s}
 
 
 def in_the_way(m, c):
@@ -257,7 +260,9 @@ def odd_or_even(stat):
 INSTANT = False
 
 
-def the_chosen(w):
+def the_chosen(w, c=None):
+    if c is not None and c.own_types:
+        unsupported("the chosen " + w)
     w = w.replace(" ", "_")
     return chosen(the_type()) if w == "type" else chosen({"basic_land_type": "land_type"}.get(w, w))
 
@@ -268,8 +273,8 @@ def attacks(m, c):
 
 
 SUFFIXES = [
-    (r"(?:of|that's|that are) (?:the chosen|that) (color|type|creature type|card type|land type|basic land type)", lambda m, c: the_chosen(m[1])),
-    (r"(?:that aren't|that isn't|that's not) (?:of )?(?:the chosen|that) (color|type|creature type)", lambda m, c: {"not": the_chosen(m[1])}),
+    (r"(?:of|that's|that are) (?:the chosen|that) (color|type|creature type|card type|land type|basic land type)", lambda m, c: the_chosen(m[1], c)),
+    (r"(?:that aren't|that isn't|that's not) (?:of )?(?:the chosen|that) (color|type|creature type)", lambda m, c: {"not": the_chosen(m[1], c)}),
     (r"with (?:the chosen|that) name", lambda m, c: chosen("name")),
     (r"the chosen player controls", lambda m, c: chosen("player")),
     (r"with (mana value|power|toughness) of (?:the chosen|that) quality", lambda m, c: odd_or_even(m[1])),
@@ -282,7 +287,9 @@ SUFFIXES = [
     (r"you own", lambda m, c: {"owner": "you"}),
     (r"you don't control", lambda m, c: {"controller": "opponent"}),
     (r"you don't own", lambda m, c: {"owner": "opponent"}),
-    (r"(?:an opponent controls|your opponents control|opponents control|controlled by your opponents)", lambda m, c: {"controller": "opponent"}),
+    (r"of a (color|type|creature type) chosen this way", lambda m, c: the_chosen(m[1])),
+    (r"that aren't of a (color|type|creature type) chosen this way", lambda m, c: {"not": the_chosen(m[1])}),
+    (r"(?:an opponent controls|each opponent controls|your opponents control|opponents control|controlled by your opponents|that one of your opponents controls)", lambda m, c: {"controller": "opponent"}),
     (r"(?:that's |that are )?attacking (you|one of your opponents|your opponents|an opponent|that player)( or (?:a )?planeswalkers? (?:you|they) controls?)?", attacks),
     (r"(that player|defending player|they|that opponent|target player|target opponent) controls?", players_things),
     (r"(?:each )?with toughness greater than (?:its|their) power", lambda m, c: "more_toughness_than_power"),
@@ -336,6 +343,10 @@ SUFFIXES = [
     (r"other than that giver", lambda m, c: {"not": "giver"}),
     (r"named ~", lambda m, c: {"named": SELF}),
     (r"on the battlefield", lambda m, c: "any"),
+    (r"that ha(?:s|ve) an adventure", lambda m, c: "has_adventure"),
+    (r"with no abilities", lambda m, c: "no_abilities"),
+    (r"with abilities", lambda m, c: {"not": "no_abilities"}),
+    (r"with(out)? \{x\} in (?:its|their) mana costs?", lambda m, c: {"not": "x_in_cost"} if m[1] else "x_in_cost"),
     # What happened this turn.
     (r"(?:that was |that were )?dealt damage by ~ this turn", lambda m, c: this_turn({"deals_damage": {"source": "this", "to": "creature"}})),
     (r"(?:that was |that were |that's been |that have been )?dealt damage this turn", lambda m, c: this_turn({"is_dealt_damage": "any"})),
@@ -384,6 +395,8 @@ def word_filter(w):
         return MULTI
     if w == "monocolored":
         return {"not": {"any_of": [MULTI, "colorless"]}}
+    if w == "kicked":
+        return {"paid": "kicker"}
     if w == "historic":
         return any_of([{"type": "artifact"}, {"supertype": "legendary"}, {"subtype": "Saga"}])
     if w.startswith("non"):

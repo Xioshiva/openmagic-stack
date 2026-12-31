@@ -121,12 +121,19 @@ impl Game {
 
     // ---- Attackers ----
 
+    /// Whether it came under control of its controller too recently to attack
+    /// everybody (rule 302.6).
+    pub(crate) fn too_new(&self, id: ObjectId) -> bool {
+        let c = &self.cache[&id];
+        self.objects[&id].sick && !c.has(&Keyword::Haste) && !c.restricted(Restriction::AttacksWithHaste)
+    }
+
     fn can_attack(&self, id: ObjectId) -> bool {
         let (o, c) = (&self.objects[&id], &self.cache[&id]);
         c.can_fight()
             && c.controller == self.active
             && !o.tapped
-            && (!o.sick || c.has(&Keyword::Haste))
+            && (!self.too_new(id) || c.combat.iter().any(|d| matches!(d.rule, CombatRule::HasteAgainst(_))))
             && (!c.has(&Keyword::Defender) || c.restricted(Restriction::IgnoresDefender))
             && !c.restricted(Restriction::CantAttack)
     }
@@ -340,7 +347,11 @@ impl Game {
                 o.exerted_by.push(by);
             }
             let word = "is exerted".into();
-            self.emit(Event::Did { object: id, word });
+            self.emit(Event::Did {
+                object: id,
+                word,
+                to: None,
+            });
         }
     }
 

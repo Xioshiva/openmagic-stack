@@ -93,6 +93,15 @@ values, such as `"x"`. `KIND` is `"any_target"`, `{"permanent": FILTER}`, `{"pla
 targets and `"activated_ability"` or `"triggered_ability"`), `{"card_in": {"zone": "graveyard", "filter": FILTER}}`, or several of them: `{"any_of": [KIND, KIND]}`.
 Effects refer to targets by position: `{"target": 0}`.
 
+More about a target:
+
+- `"chosen_by": SELECTOR`: another player chooses it, "target creature of an opponent's choice". Of several players, you say
+  who chooses, and that one is `"chosen_player"` from then on: `{"controlled_by": "chosen_player"}`
+- `{"player_who": {"one_of": SELECTOR}}` is a `KIND` for "target opponent who has more cards in hand than you". With
+  `"at_first": true` it only matters as the target is chosen ("as you activate this ability")
+- `"as_many_as_possible": true`, next to a `limit`: "for each opponent, destroy target artifact that player controls"
+- `min` and `max` can depend on an optional cost: `{"if": {"is": {"paid": "gift"}, "then": 1, "else": 0}}`
+
 To divide damage while casting, add `"divide": 3` to the target and use the effect
 `{"damage_divided": 0}`, or `{"prevent_divided": 0}` for "prevent the next 3 damage ..., divided as you choose".
 
@@ -116,6 +125,7 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `{"one_of": [COST, COST]}` | The player chooses |
 | `{"waterbend": "{5}"}` | Mana, for which the player may tap artifacts and creatures: each pays for {1}. `{"does": {"who": "you", "word": "waterbends"}}` triggers on it |
 | `{"less_for_it": VALUE}` | So much generic mana less for what is given up in the part before it, such as `{"power_of": "paid"}` |
+| `"promise_opponent"` | An opponent whom the player chooses, who is `"promised"` afterwards |
 
 Numbers in costs are values, so `"x"` works everywhere. Effects can use what was given up with the
 selector `"paid"`: `{"power_of": "paid"}`.
@@ -131,6 +141,10 @@ With `"any_number": true` the player says at once how often it is paid. A spell 
 any number of creatures. This spell costs {2} less for each" is `{"name": "fuel", "cost": [{"sacrifice": {"what":
 {"type": "creature"}}}], "any_number": true}` with the ability
 `{"change_cost": {"spells": "this", "by": {"times": [-2, {"times_paid": "fuel"}]}}}`.
+
+"Gift a card" is `{"name": "gift", "cost": ["promise_opponent"]}`. A spell gives it before anything else:
+`{"if": {"is": {"paid": "gift"}, "then": [{"draw": {"who": "promised"}}, {"does": {"who": "you", "word": "gives a gift"}}]}}`.
+A permanent does it with an ability that triggers as it enters.
 
 ### Other ways to cast
 
@@ -178,9 +192,12 @@ such as those that cost mana, work too, but players have to activate them before
 
 | Field | Meaning |
 |---|---|
-| `only` | It can only be spent on `{"spell": FILTER}`, `{"ability": FILTER}` (of matching objects), `"anything_else"` or `{"any_of": [...]}` of those |
+| `only` | It can only be spent on `{"spell": FILTER}`, `{"ability": FILTER}` (of matching objects), `{"ability_called": "equip"}`, `"costs_with_x"`, `"foretell"`, `"anything_else"` or `{"any_of": [...]}` of those |
+| `not_generic` | `true`: it can't pay for generic mana |
 | `gives` | Modifications for the spell that it is spent on, which the permanent keeps: `[{"rule": "cant_be_countered"}]`, `[{"add_keyword": "haste"}]` |
-| `to` | Only spells that match get `gives` |
+| `to` | Only spells that match get `gives` and set off `when_spent` |
+| `when_spent` | A body: "when you spend this mana to cast a creature spell, scry 1". `"that"` is the spell. It triggers once for each such mana |
+| `to_abilities` | `when_spent` is for abilities of matching objects as well, and `"that"` is the ability then |
 | `until` | How long the permanent keeps it; forever if left out |
 | `keeps` | `true`: it does not go away until the end of the turn |
 | `in_combat` | `true`: it stays until the end of combat |
@@ -188,8 +205,11 @@ such as those that cost mana, work too, but players have to activate them before
 "You may spend mana as though it were mana of any colour" is the ability `{"any_mana": {"any": "color"}}`, or `"type"`
 for any type. `on` limits it like `only` above. `may_play` has a field `any_mana` for the cards that it is about.
 The values `"mana_spent"`, `"colors_spent"` and `"snow_spent"` ask what a spell was paid with, and
-`{"spent_of": {"what": "W"}}` how much of it was of this kind: a colour, `"C"`, `"snow"`, `"treasure"` or `"creature"`. With
+`{"spent_of": {"what": "W"}}` how much of it was of this kind: a colour, `"C"`, `"snow"`, `"treasure"`, `"creature"`, `"artifact"`, `"desert"` or `"cave"`. With
 `on`, it is about other spells: `{"spent_of": {"what": "creature", "on": "that"}}`. Nothing was spent on a copy.
+
+`{"unspent_mana": SELECTOR}` is how much mana these players have now, and the effect `{"lose_mana": SELECTOR}` takes it
+away. For what happens to it as steps end, see [Rules for players](#rules-for-players).
 
 ## Cards with several faces
 
@@ -294,6 +314,9 @@ in the definition. What belongs to it:
   `triggers_again` and `stops_triggers`: also in [What happens instead](#what-happens-instead)
 
 - `{"as_enters": [EFFECTS]}`: see [Choices](#choices)
+- `{"opening_hand": {"do": [EFFECTS], "if": CONDITION}}`: while this card is in your opening hand, you may do this before the
+  first turn (rule 103.6). "You may begin the game with this on the battlefield" is `{"put_onto_battlefield": {"what": "this"}}`
+  in it. The condition `"starting_player"` asks whether you take the first turn
 
 `"called": "exhaust"` gives an activated ability a name that other cards can ask for. Equip, loyalty abilities and the
 [keywords](KEYWORDS.md) have theirs already.
@@ -386,10 +409,15 @@ Targets are chosen before a cost is paid, so the engine only offers those for wh
 | `{"number": [VALUE, VALUE]}` | `{"chosen": "number"}` (mana value), the value `"chosen_number"` |
 | `{"word": ["Dawn", "Dusk"]}` | the condition `{"chose": "Dawn"}` |
 | `{"word": ["odd", "even"]}` | the filter `{"odd_as_chosen": "mana_value"}` |
+| `{"counter_kind": SELECTOR}`: a kind of counter that is on one of these permanents or players | the kind `"chosen"` in `put_counters` and `counters_on` |
+| `{"new_counter_kind": {"of": ["flying", "reach"], "without": SELECTOR}}`: one that these don't have yet | the same |
 
 `"or_more": true` lets the player choose `count` of them or more: "the color or colors of your choice". "For each player,
 choose friend or foe" is `{"choose": {"what": {"player": "each_player"}, "count": 0, "or_more": true}}`: those are the
 friends, and `{"players_who": ["each_player", {"are_among": ["whom", "chosen_player"]}]}` asks for them.
+
+With several players as `who`, everybody chooses, and `{"chosen": ...}` matches what any of them said. In a `for_each` it is
+only what that player said.
 
 `{"chosen": ...}` is a filter. As a modification it is `{"chosen": "add_color"}`, `set_color`, `add_creature_type`,
 `set_creature_type`, `add_land_type` or `set_land_type`. The rest of the spell or ability knows the choice, and if it
@@ -418,6 +446,10 @@ or move something. More fields:
 - `"more": true`: `"last"` keeps what it was, as in "a creature card and a land card"
 - `"limit": {"total": {"of": "mana_value", "at_most": 4}}`, `{"different": "name"}` or `{"same": "creature_type"}` ("that
   share a creature type")
+- `"limit": {"each_of": [FILTER, FILTER]}`: "an artifact, a creature, and a land". One that matches several of these can stand
+  for all of them, and nobody can leave something out that they have. With `"up_to": true` they can, and `count` is the most
+- `"chosen_by": SELECTOR`: this player chooses instead of `who`: "for each player, you choose a creature that player controls"
+- `"apart": true`: nothing that somebody else has chosen for this before
 - `"search": true` when `from` is a library, alone or with other zones: it counts as searching it, and nobody has to find
   a card with a quality. The effect doesn't shuffle, so `{"shuffle": SELECTOR}` has to come later
 - `"library_optional": true` for "search your graveyard and/or library". Afterwards `"searched"` is who searched a library
@@ -473,6 +505,8 @@ Examples:
   as above, and all of them without `count`
 - `"counters_removed"` is the number that the last of these effects or the cost took away
 - `{"put_counters_of": {"of": SELECTOR, "on": SELECTOR}}`: as many of each kind as `of` has, or had when it left
+- `{"for_each_kind": {"on": SELECTOR, "do": [EFFECTS]}}` does it once for each kind of counter on these permanents and players,
+  with `"chosen"` as the kind: "for each kind of counter on target permanent, put another counter of that kind on it"
 - The trigger `{"gets_counters": {"what": FILTER, "kind": "+1/+1", "by": "you", "reaches": 3}}`: `by` is who puts them,
   `reaches` is for "when the third ... counter is put on it". `"that_much"` is how many
 
@@ -527,6 +561,8 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"controlled_while_searching"`, `"exiles_what_they_find"` | You make their decisions while they search their own library; what they find there is exiled, and you may play it with mana of any color |
 | `{"skip_step": "untap"}` | `"begin_combat"` stands for the whole combat phase |
 | `{"keeps_mana": ["G"]}` | Unspent mana of these types stays |
+| `{"mana_becomes": "C"}`, `"mana_burns"` | What happens to unspent mana that they would lose: it becomes mana of this type, or they lose that much life |
+| `{"extra_vote": {"optional": true}}`, `"votes_chosen_by_you"` | See [Votes](#votes) |
 | `{"change_cost": {...}}` | See [What costs more or less](#what-costs-more-or-less) |
 | `{"sees_top_card": {"everyone": false}}`, `{"cant_target": FILTER}` | They may look at the top card of their library at any time, or everyone may; what they can't target |
 | `{"may_play": {...}}` | Cards from unusual places, or for another cost, see below |
@@ -773,7 +809,7 @@ More fields of a triggered ability:
 
 Marks and names tell abilities about each other. `{"becomes": {"what": FILTER, "word": "monstrous"}}` triggers when
 something gets that mark. `{"any_of": [TRIGGER, TRIGGER]}` is one ability with several events. `{"does": {"what": FILTER, "word": "exploits"}}` triggers when the effect
-`{"does": {"word": "exploits"}}` says so. With `who`, it is about what a player does: `{"does": {"who": "you", "word": "wins a clash"}}`. `"expends 4"` is the fourth mana that a player spends in a turn. `{"loses_counters": {"what": FILTER, "kind": "time", "last": true}}` is for
+`{"does": {"word": "exploits"}}` says so. With `who`, it is about what a player does: `{"does": {"who": "you", "word": "wins a clash"}}`. `{"does": {"what": FILTER, "word": "crews", "to": "this"}}` says what it was done to. `"expends 4"` is the fourth mana that a player spends in a turn. `{"loses_counters": {"what": FILTER, "kind": "time", "last": true}}` is for
 "when the last is removed".
 
 ### What happened this turn
@@ -843,6 +879,38 @@ they control" is `{"lose_life": {"who": "each_player", "amount": {"count": {"all
 
 Nobody can say yes to a `may` that starts with discarding or sacrificing more than there is (rule 608.2d).
 
+More for "each player ...":
+
+- `{"lowest": {"among": "each_player", "value": VALUE}}` and `highest`: with `"that_player"` in the value, "the number of lands
+  controlled by the player who controls the fewest"
+- `{"share": {"of": VALUE, "parts": 3, "rounded_up": true}}` is a third of a number
+- `{"add_up": VALUE}` adds to a sum for `"that_player"`, and `{"added_up": SELECTOR}` is the sum for these players. "Each player
+  may pay any amount of mana. Then each player searches for up to X cards, where X is the total amount paid this way" is a
+  `pay` with `"then": [{"add_up": "x"}]` and `{"added_up": "each_player"}` after it
+- `{"note": "one"}` makes `{"chose": "one"}` true until the next note: "repeat this process until no one does"
+- `{"starting_with": SELECTOR}` is everybody in turn order from this player on, and `{"left_of": SELECTOR}` and
+  `{"right_of": SELECTOR}` are the next and the last player in turn order
+- `{"set_life": {"who": "each_player", "to": VALUE}}` can be another number for each `"whom"`
+- `{"they_scry": {"who": SELECTOR, "count": 1}}`, with `"surveil": true` for that
+
+Everybody finishes a step before anybody begins the next one, so "each player sacrifices all permanents they control, then
+draws that many cards" are two effects, and not a `for_each`.
+
+### Votes
+
+`{"vote": {"for": {"words": ["death", "taxes"]}}}`: you vote first and then the others in turn order (rule 701.38). With
+`{"objects": SELECTOR}`, `"players"` or `"other_players"` they vote for permanents, cards or players. `"secret": true` keeps the votes
+hidden until all of them are there, and with `"optional": true` they can vote for nothing. For the effects after it:
+
+| | |
+|---|---|
+| `{"votes": "death"}`, `{"votes_for": SELECTOR}` | Values: how many there were for a word, or for these players or objects |
+| `"voted"`, `"most_voted"` | What got votes, or the most of them or tied |
+| `{"voters": "death"}` | Who voted for it, once for each vote |
+| `"voted_as_you"`, `"voted_differently"` | The opponents who voted for something that you voted for, or did not vote for |
+
+The trigger `"players_finish_voting"` knows the same.
+
 ## Building blocks
 
 - **Filters** test one object: `"any"`, `"this"`, `"other"`, `"host"`, `{"type": "creature"}`,
@@ -851,13 +919,14 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ..., and with `"another": true` it is one of them itself),
   for spells and abilities on the stack `"single_target"`, `{"targets": KIND}` (at least one), `{"targets_only": KIND}` (nothing else), `"activated_ability"` and `"triggered_ability"`,
   `"more_toughness_than_power"`, `"more_than_base_power"`, `{"base_power": 1}`, `{"base_toughness": 1}`, `{"odd": "mana_value"}` (or `power`, `toughness`; `not` is even),
-  `"has_counters"`, `{"is": SELECTOR}`, `"on_battlefield"`, `"summoning_sick"`, `{"in_zone": "graveyard"}`, `{"owner": "you"}`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`, `{"attached_to": SELECTOR}`,
+  `"has_counters"`, `{"is": SELECTOR}`, `"no_abilities"`, `"x_in_cost"`, `"has_adventure"`, `"on_battlefield"`, `"summoning_sick"`, `{"in_zone": "graveyard"}`, `{"owner": "you"}`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`, `{"attached_to": SELECTOR}`, `"attached_to_own"` (to a permanent of its own controller),
   `"outside_identity"` (a colour that is not in the colour identity of your commanders), combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
   `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`, `{"targets_of": SELECTOR}` (what a spell targets),
   `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`, `{"top_cards": {"count": 2}}`.
-  On the battlefield, `cards_in` are the permanents that `who` controls. `{"except": [SELECTOR, SELECTOR]}` takes some
+  On the battlefield, `cards_in` are the permanents that `who` controls. `"your_commanders"` are those that you own, wherever they
+  are, and `"convoked"` the creatures that were tapped for the spell. `{"except": [SELECTOR, SELECTOR]}` takes some
   away, `"attacked_players"` are those that were attacked this combat, and `{"defending": SELECTOR}` those that these attack. `{"attacked_by": SELECTOR}` is
   what they attack: "the player or planeswalker it's attacking".
 - **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"base_power_of": SELECTOR}`, `{"times": [2, "x"]}`,
@@ -865,7 +934,7 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   ones: `color`, `name`, `basic_land_type`, `permanent_type`, `controller`, `power`, `mana_value`, or kinds of `counter`s),
   `{"alike": {"of": SELECTOR, "what": "name"}}` (the most that have one in common: "three with the same name"),
   `{"counters_on": {"on": SELECTOR, "kind": "+1/+1"}}` (without `kind` all counters),
-  `{"devotion": ["B"]}`, `"identity_colors"` (how many colours your commanders' identity has), `{"party": "you"}`, `"starting_life"`, `"attack_power"` (the total power of the creatures that were
+  `{"devotion": ["B"]}`, `"identity_colors"` (how many colours your commanders' identity has), `{"command_zone_casts": SELECTOR}` (how often these commanders were cast from there), `{"party": "you"}`, `"starting_life"`, `"attack_power"` (the total power of the creatures that were
   declared as attackers this combat, as they were then),
   `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
   In a static ability, `"that"` in a value is what gets it: "+1/+1 for each other creature that shares a type with it".
@@ -897,6 +966,8 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   `min_blockers` and `max_blockers`. `{"crew_power": 2}` and `{"saddle_power": 2}` count when it crews or saddles,
   and the rules `crews_by_toughness` and `saddles_by_toughness` use its toughness. `damage_by_toughness` and
   `no_combat_damage` are rules for the damage it deals
+- **As though it had haste**, but without having it: `{"rule": "attacks_with_haste"}`, `{"rule": "abilities_with_haste"}` for its
+  abilities with {T}, and `{"combat": {"haste_against": {"near": SELECTOR}}}` for attacking only these players
 - **What can't target it**: `{"cant_be_target_of": {"only": "spells", "from": {"color": "U"}, "by": "opponent"}}`, where every
   part can be left out. For players it is the rule `{"cant_target": FILTER}`: what they can't target
 - **Abilities that define** power, toughness, colour or creature types work in every zone. They affect `"this"`, have no
