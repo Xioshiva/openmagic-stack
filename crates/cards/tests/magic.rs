@@ -47,6 +47,7 @@ fn random_games_with_random_cards() {
     let mut lands = vec![];
     let mut others = vec![];
     let mut conspiracies = vec![];
+    let mut attractions = vec![];
     for (id, _) in db.iter() {
         let c = db.card(id);
         if !c.token {
@@ -54,6 +55,8 @@ fn random_games_with_random_cards() {
                 &mut lands
             } else if c.types.contains(&CardType::Conspiracy) {
                 &mut conspiracies
+            } else if c.is_attraction() {
+                &mut attractions
             } else {
                 &mut others
             };
@@ -71,7 +74,7 @@ fn random_games_with_random_cards() {
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get()) as u64;
     std::thread::scope(|s| {
         for t in 0..threads {
-            let (db, from) = (&db, [&lands[..], &others, &conspiracies]);
+            let (db, from) = (&db, [&lands[..], &others, &conspiracies, &attractions]);
             s.spawn(move || {
                 for seed in (first..first + games).filter(|g| g % threads == t) {
                     play(db.clone(), from, seed);
@@ -81,7 +84,8 @@ fn random_games_with_random_cards() {
     });
 }
 
-fn play(db: std::sync::Arc<CardDb>, [lands, others, conspiracies]: [&[String]; 3], seed: u64) {
+fn play(db: std::sync::Arc<CardDb>, from: [&[String]; 4], seed: u64) {
+    let [lands, others, conspiracies, attractions] = from;
     let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let mut any = |of: &[String], n: usize| -> Vec<(String, u32)> {
         (0..n).map(|_| (of[rng.below(of.len())].clone(), 1)).collect()
@@ -98,6 +102,7 @@ fn play(db: std::sync::Arc<CardDb>, [lands, others, conspiracies]: [&[String]; 3
             SeatCards {
                 deck: d,
                 sideboard: any(conspiracies, (seed % 3) as usize),
+                attractions: any(attractions, (seed % 5) as usize),
                 ..SeatCards::default()
             }
         })
