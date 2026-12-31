@@ -12,7 +12,7 @@ from phrases import N, fail, player, value
 from words import exact_noun
 
 ZONES = r"(?P<whose>your|all|each player's|each opponent's|your opponents'|target player's|target opponent's|that player's|their) (?P<zone>graveyard|hand|library|librarie)s?"
-THERE = r"that (?:was|were) put there from (?:the battlefield|anywhere|your library|a library|anywhere other than the battlefield) this turn"
+THERE = r"that (?:was|were) put there(?: from (?:the battlefield|anywhere|your library|a library|anywhere other than the battlefield))? this turn"
 EVERYBODY = {"all": "each_player", "each player's": "each_player", "each opponent's": "each_opponent", "your opponents'": "each_opponent", "your": "you"}
 
 
@@ -20,6 +20,8 @@ def tidy(t):
     """The same words in the usual order."""
     # "all creature cards in your graveyard that were put there from anywhere this turn"
     t = re.sub(r"(cards?) (in|from) ((?:your|an?|all|their|an opponent's|your opponents'|that player's) graveyards?|graveyards) (" + THERE + ")", r"\1 \4 \2 \3", t)
+    # "target card in a graveyard other than a basic land card"
+    t = re.sub(r"\b(card) ((?:in|from) (?:a|your|an opponent's|that player's) graveyard) (other than a basic land card)\b", r"\1 \3 \2", t)
     # "return to your hand all ...", "put onto the battlefield under your control all ..."
     t = re.sub(r"\b(return|put)(s?) ((?:to your hand|(?:to|onto) the battlefield)(?: tapped)?(?: under your control)?) ((?:all|target|up to \w+ target) [^.,]+?)(?=$|[.,])",
                r"\1\2 \4 \3", t, flags=re.I)
@@ -56,14 +58,15 @@ def came_there(m, c):
     """Cards that were put into the graveyard this turn."""
     where = re.search(r"from (?:the |your |an? )?(battlefield|library|anywhere)( other than)?", m[0])
     e = {"what": "any", "to": "graveyard"}
-    if where[1] != "anywhere":
+    if where and where[1] != "anywhere":
         e["from"] = where[1]
     there = {"this_turn": {"moves": e}}
-    if where[2]:
+    if where and where[2]:
         return words.all_of([there, {"not": {"this_turn": {"moves": {**e, "from": "battlefield"}}}}])
     return there
 
 
+words.SUFFIXES.append((re.compile(r"other than a basic land card(?=$|[ ,.])"), lambda m, c: {"not": {"all": [{"type": "land"}, {"supertype": "basic"}]}}))
 words.SUFFIXES.append((re.compile(THERE + r"(?=$|[ ,.])"), came_there))
 
 

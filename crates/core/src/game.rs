@@ -395,6 +395,8 @@ pub(crate) enum Task {
         ctx: EffectCtx,
         yes: Vec<Effect>,
         no: Vec<Effect>,
+        #[serde(default)]
+        villainous: bool,
     },
     ChooseMana {
         ctx: EffectCtx,
@@ -483,6 +485,10 @@ pub(crate) struct Permission {
     /// Exiled instead of going to the graveyard from the stack.
     #[serde(default)]
     pub exile_after: bool,
+    /// "You may play one of those cards": which offer this is, and how many of
+    /// them can still be played.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<(u64, u32)>,
     pub until: Duration,
     pub source: ObjectId,
     /// The turn it began.
@@ -504,11 +510,20 @@ impl Permission {
             only_cast: false,
             any_mana: AnyMana::No,
             exile_after: false,
+            offer: None,
             until: Duration::Forever,
             source,
             since,
         }
     }
+}
+
+/// What allows playing a card and is used up by that.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum UsedUp {
+    Rule(OnceEachTurn),
+    /// See [`Permission::offer`].
+    Offer(u64),
 }
 
 /// A rule that lets a player play one card each turn, and where it is from.
@@ -596,6 +611,9 @@ pub struct Game {
     /// The last one comes next.
     #[serde(default)]
     pub(crate) extra_phases: Vec<ExtraPhase>,
+    /// The only creatures that can attack in this phase, if it is such a one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) only_attackers: Option<(EffectCtx, Filter)>,
     /// A combat phase has ended this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) first_combat_over: bool,
@@ -809,6 +827,9 @@ pub(crate) struct ExtraPhase {
     /// What triggers as it begins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub begins: Option<(EffectCtx, Vec<Effect>)>,
+    /// The only creatures that can attack in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<(EffectCtx, Filter)>,
 }
 impl ExtraPhase {
     pub fn new(step: Step, alone: bool) -> Self {
@@ -817,6 +838,7 @@ impl ExtraPhase {
             alone,
             after_first: false,
             begins: None,
+            only: None,
         }
     }
 }
@@ -939,6 +961,7 @@ impl Game {
             time: None,
             cast_last_turn: 0,
             extra_phases: vec![],
+            only_attackers: None,
             first_combat_over: false,
             phase_begins: None,
             extra_steps: vec![],
@@ -1441,7 +1464,13 @@ impl Game {
                     self.diverted.clear();
                 }
             }
-            Task::May { player, ctx, yes, no } => self.may(player, ctx, yes, no, answer),
+            Task::May {
+                player,
+                ctx,
+                yes,
+                no,
+                villainous,
+            } => self.may(player, ctx, (yes, no), villainous, answer),
             Task::ChooseMana {
                 ctx,
                 who,
@@ -1682,6 +1711,9 @@ impl Game {
             *last = [last[1], now];
             self.ends_for(p, Duration::YourNextUpkeep);
         }
+        if s == Step::End {
+            self.ends_for(p, Duration::YourNextEndStep);
+        }
         self.emit(Event::StepBegan { step: s });
         if let Some((ctx, effects)) = begins {
             let body = Body {
@@ -1851,6 +1883,7 @@ impl Game {
             return next;
         }
         let next = self.resume.take().unwrap_or(next);
+        self.only_attackers = None;
         if step == Step::EndCombat {
             self.first_combat_over = true;
             self.extra_phases.iter_mut().for_each(|x| x.after_first = false);
@@ -1861,6 +1894,7 @@ impl Game {
                 self.resume = Some(next);
                 self.after_extra = extra.alone.then_some((next, true));
                 self.phase_begins = extra.begins;
+                self.only_attackers = extra.only;
                 extra.step
             }
             None => next,
@@ -2049,16 +2083,20 @@ impl Game {
     }
 
     fn play_land(&mut self, p: PlayerId, id: ObjectId, side: u8) {
-        let used = self.used_for_land(p, id, side);
-        self.once_each_turn.extend(used);
-        self.put_land(p, id, side);
+        let (used, gives) = self.used_for_land(p, id, side);
+        self.use_up(used);
+        self.put_land(p, id, side, gives);
     }
 
-    pub(crate) fn put_land(&mut self, p: PlayerId, id: ObjectId, side: u8) {
+    pub(crate) fn put_land(&mut self, p: PlayerId, id: ObjectId, side: u8, gives: Vec<Modification>) {
         self.players[p.0 as usize].lands_played += 1;
         self.enter(Entering {
             all: vec![Arrival {
                 side,
+                gives: match gives.is_empty() {
+                    true => vec![],
+                    false => vec![(gives, Duration::Forever)],
+                },
                 ..Arrival::new(id, p)
             }],
             then: Then::LandPlayed(p),
@@ -2405,6 +2443,7 @@ impl Game {
         // Where the cards in a token go if that is somewhere else (rule 731.3e).
         let mut cards_in_it: BTreeMap<ObjectId, Zone> = BTreeMap::new();
         let mut also = vec![];
+        plan.retain(|m| m.to != Zone::Battlefield || !self.cant_enter(m.id));
         for m in &mut plan {
             let exiled = before.contains_key(&m.id).then(|| self.exiled_instead(m.id, m.to));
             if let Some((by, more)) = exiled.flatten() {

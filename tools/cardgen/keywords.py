@@ -211,6 +211,11 @@ def x_kicker(self, m, d):
     d["kicker"] = cost_of(m)
 
 
+@expanded(r"kicker \{x\}\. x can't be 0")
+def x_kicker_x(self, m, d):
+    d["kicker"] = [{"mana": "{X}"}, "nonzero_x"]
+
+
 @expanded(r"kicker (" + MANA + ") and/or (" + MANA + ")")
 def x_two_kickers(self, m, d):
     for c in (m[1].upper(), m[2].upper()):

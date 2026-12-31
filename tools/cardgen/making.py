@@ -63,6 +63,7 @@ def outside_quotes(t, pattern):
 def make(t, c, p):
     """ "a 1/1 white Cat creature token with lifelink" -> what `create_token` needs. """
     t = re.sub(r"\btokens\b", "token", t.strip(), count=1)
+    t = re.sub(r"^colorless snow ", "snow colorless ", t)
     m = outside_quotes(t, r"\btoken\b")
     if not m:
         fail("token", t)

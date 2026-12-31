@@ -55,8 +55,9 @@ def d_everywhere(m, c, p):
     n = number(m[3]) if m[3] else 1
     c.they = who if who != "you" else c.they
     c.moved, c.it, c.last = None, "last", "moved"
-    # Nobody has to find a card in a hidden zone.
-    return first + [pick({"together": zones}, f, count=n, up_to=bool(m[3]), any_number=bool(m[4])), {"exile": "last"}]
+    # Nobody has to find a card in a hidden zone, but everybody sees the graveyard.
+    n = {"all": {"all": True}, "": {"count": n, "up_to": bool(m[3])}}.get((m[4] or "").lower(), {"any_number": True})
+    return first + [pick({"together": zones}, f, search=True, **n), {"exile": "last"}]
 
 
 @fx.rule(r"put (" + N + r") cards? (?:an opponent owns|your opponents own) from exile into (?:that player's|their owners'|its owner's) graveyards?")

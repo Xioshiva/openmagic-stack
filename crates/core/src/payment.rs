@@ -470,7 +470,7 @@ impl Game {
                 if stays || (s.taps && !self.can_tap(id)) || o.used_up(c, ability) || !self.may_activate(a, id, p) {
                     continue;
                 }
-                if self.use_forbidden(p, id, true) {
+                if self.use_forbidden(p, id, a) {
                     continue;
                 }
                 let mut ctx = EffectCtx::new(id, p);
@@ -614,7 +614,11 @@ impl Game {
             Ability::AnyMana { on, any } if on.as_ref().is_none_or(|on| self.may_spend(b, on)) => Some(*any),
             _ => None,
         });
-        given.max().unwrap_or_default().max(b.ctx.cast.any_mana)
+        let own = match b.ctx.ability.as_deref() {
+            Some(Ability::Activated(a)) if b.what == Purpose::Ability => a.any_mana,
+            _ => AnyMana::No,
+        };
+        given.max().unwrap_or(own).max(own).max(b.ctx.cast.any_mana)
     }
 
     /// The mana in the pool that can be spent on this.

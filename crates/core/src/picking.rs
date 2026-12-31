@@ -155,7 +155,7 @@ impl Game {
             if how.search {
                 let mut seen = vec![];
                 for whose in look.libraries(&how.from, &ctx) {
-                    if let Some(cards) = self.searchable(p, whose) {
+                    if let Some(cards) = self.searchable(p, whose, ctx.controller) {
                         search.push(whose);
                         seen.extend(cards);
                     }
@@ -167,9 +167,14 @@ impl Game {
                 .copied()
                 .filter(|id| look.matches(*id, &how.what, ctx.pov()))
                 .collect();
+            // Everybody sees what is not hidden, so that is always found.
+            let hidden = |id: &ObjectId| matches!(self.objects[id].zone, Zone::Library | Zone::Hand);
+            let (open, picked): (Vec<_>, Vec<_>) =
+                open.into_iter().partition(|id| !(how.all && how.search) || hidden(id));
             let (secret, open): (Vec<_>, Vec<_>) = open.into_iter().partition(|id| self.secret(p, *id));
             let n = look.value(&how.count, &ctx).max(0) as u32;
             let (min, max) = match &how {
+                h if h.all && h.search => (0, u32::MAX),
                 h if h.all => (u32::MAX, u32::MAX),
                 h if h.any_number => (0, u32::MAX),
                 h if !h.up_to && matches!(h.limit, Some(PickLimit::EachOf(_))) => (1, u32::MAX),
@@ -185,7 +190,7 @@ impl Game {
                 ctx,
                 all,
                 open,
-                picked: vec![],
+                picked,
                 min,
                 max,
                 limit: how.limit.clone(),
@@ -258,7 +263,7 @@ impl Game {
             }
         }
         for whose in std::mem::take(&mut s.search) {
-            self.search(s.player, whose);
+            self.search(s.player, whose, s.ctx.controller);
             s.searching |= whose == s.player;
         }
         let first = answer.is_none();
@@ -304,7 +309,7 @@ impl Game {
             return self.ask(s.player, kind, options, Task::Select(s));
         }
         // Whoever looks at cards sees them even if none of them can be chosen.
-        if first && s.max > 0 && s.picked.is_empty() && self.show_all_of(&s) {
+        if first && s.max > 0 && (s.min == 0 || s.picked.is_empty()) && self.show_all_of(&s) {
             let (player, kind) = (s.player, DecisionKind::Look { source: s.ctx.source });
             s.max = 0;
             return self.ask(player, kind, vec![Choice::Done], Task::Select(s));
