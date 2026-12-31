@@ -62,6 +62,7 @@ function startScreen() {
   async function begin(data) {
     form.querySelector('.problem').textContent = ''
     start.disabled = true
+    const guests = {}
     start.textContent = 'Loading cards…'
     try {
       const seed = data.get('seed').trim() || String(crypto.getRandomValues(new Uint32Array(1))[0])
@@ -91,10 +92,10 @@ function startScreen() {
       const me = data.get('who') === 'bot' ? { name: called, bot } : { name: data.get('name').trim() || 'Player' }
       const others = Array.from({ length: count }, (_, i) => ({ name: count > 1 || me.bot ? `${called} ${i + 1}` : called, deck: theirs, bot }))
       const seats = [{ ...me, deck: mine }, ...others]
-      const guests = {}
       for (const [i, seat] of seats.entries()) if (player && seat.bot) guests[i] = await player.join({ seat: i, deck: seat.deck })
       play({ format, seed, seats }, await findLooks(pack, [mine, theirs]), guests)
     } catch (e) {
+      for (const guest of Object.values(guests)) guest.close?.()
       form.querySelector('.problem').textContent = e.message
       start.disabled = false
       start.textContent = 'Start game'

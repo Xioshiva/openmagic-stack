@@ -187,7 +187,11 @@ export class Table {
     const update = send({ type: 'look', seen: this.guestSeen[seat] ?? 0 })
     this.guestSeen[seat] = update.seen
     // Quick answers are not worth a word on the page.
-    const slow = setTimeout(() => { this.thinking = seat; this.onChange(this) }, 200)
+    const slow = setTimeout(() => {
+      if (this.closed) return
+      this.thinking = seat
+      this.onChange(this)
+    }, 200)
     let late
     let answer
     try {
