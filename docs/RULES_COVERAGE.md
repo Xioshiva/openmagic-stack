@@ -45,6 +45,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Dividing damage among targets (601.2d)
 - Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1)
 - More tokens, counters or life than an effect says (614)
+- Cards that can't enter the battlefield from some zones, such as graveyards and libraries (614.17d)
 - Exile or the library instead of the graveyard, for permanents, spells and cards from anywhere (614.6)
 - Excess damage that is dealt to somebody else (120.10), permanents that can't be sacrificed (701.21)
 - Permanents that don't untap once or ever, that may stay tapped, or that untap in every untap step (502.3)
@@ -55,7 +56,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Auras put onto the battlefield without casting them (303.4f, 303.4g), and Auras on players (303.4, 702.5)
 - Classes (717), leveler cards (711), Spacecraft and Planets with station (722, 702.184), Cases (720), and abilities that
   only work once something is harnessed (701.64)
-- Modes that were not chosen before, that cost more each time (702.120), or that are worth more than one (700.2i)
+- Modes that were not chosen before, that cost more each time (702.120), that are worth more than one (700.2i), or that
+  each need another player as their target
+- X that a target depends on ("with mana value X"), limits for X (107.3), and all of that before X is announced (601.2e)
 - Abilities that trigger while something is true (603.8), and on what a spell or ability causes, not a cost
 - Combat damage by toughness (510.1a), base power and toughness (208.4b)
 - Effects that last "for as long as" something is true (611.2b)
@@ -63,13 +66,15 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Coins (705) and dice (706) with tables of results, changes to a roll and extra dice. Calling heads or tails is left out,
   for it does not change the chances
 - Energy, experience and other counters on players (122.1), moving counters (122.5), proliferate (701.34)
+- Villainous choices (701.55), also of what is impossible
+- Spells and abilities that can't be countered, or only not by some (701.6), and abilities that resolve without their target
 - Cards exiled until something leaves the battlefield (610.3), "cards exiled with this" (607.2a)
 - Rules for players: hexproof, shroud and protection (702.11, 702.16, 702.18), hand size (402.2), more lands (305.2), what
   they can't cast, activate, draw, search or be attacked by (101.2), life that can't change (119.7, 119.8)
 - Emblems (114), and abilities that work in other zones than the battlefield (113.6)
 - The monarch (726), the initiative (727), venturing into dungeons (309, 701.49), the Ring (701.54), rad counters (729),
   the city's blessing (702.131), day and night (702.145, 732) and speed (702.179)
-- Extra phases and steps (500.8, 500.9), skipped steps, phases and turns (614.10), setting and exchanging life totals (119.5, 701.12)
+- Extra phases and steps (500.8, 500.9), skipped steps, phases and turns (614.10), setting and exchanging life totals, also with a creature's power or toughness (119.5, 701.12)
 - Keyword actions as data (701): amass, airbend, blight, bolster, clash, connive, discover, earthbend, endure, exert,
   explore, learn, populate, recruit and [others](KEYWORDS.md)
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)

@@ -43,8 +43,8 @@ pub(crate) struct CastWay {
     pub chars: Arc<Characteristics>,
     /// What the spell gets for being cast like this.
     pub gives: Vec<Modification>,
-    /// What allows it, as far as that is once each turn.
-    pub once: Vec<OnceEachTurn>,
+    /// What allows it, as far as that is used up.
+    pub once: Vec<UsedUp>,
     /// Numbers that X can be, see [`Game::what_fits`].
     pub fits: u64,
 }
@@ -83,7 +83,7 @@ pub(crate) struct Allowed {
     pub plus: Option<Costs>,
     pub flash: bool,
     pub gives: Vec<Modification>,
-    pub once: Vec<OnceEachTurn>,
+    pub once: Vec<UsedUp>,
     /// Numbers that X can be, see [`Game::what_fits`].
     pub fits: u64,
 }
@@ -144,7 +144,9 @@ impl Allowed {
             any_mana: self.any_mana.max(rule.any_mana),
             flash: self.flash || rule.flash,
             gives: self.gives.iter().chain(&rule.gives).cloned().collect(),
-            once: self.once.iter().chain(once).cloned().collect(),
+            once: (self.once.iter().cloned())
+                .chain(once.clone().map(UsedUp::Rule))
+                .collect(),
             fits,
             ..self.clone()
         })
@@ -249,6 +251,7 @@ impl Game {
                 only_cast: x.only_cast,
                 any_mana: x.any_mana,
                 exile_if_buried: x.exile_after,
+                once: x.offer.map(|(id, _)| UsedUp::Offer(id)).into_iter().collect(),
                 ..Allowed::default()
             })
             .collect();
@@ -385,17 +388,34 @@ impl Game {
         (0..64).filter(|x| fits(*x)).fold(0, |all, x| all | 1 << x)
     }
 
-    /// The rule that is used up if `p` plays this land.
-    pub(crate) fn used_for_land(&self, p: PlayerId, id: ObjectId, side: u8) -> Vec<OnceEachTurn> {
+    /// Notes that a card was played because of this.
+    pub(crate) fn use_up(&mut self, used: Vec<UsedUp>) {
+        for u in used {
+            match u {
+                UsedUp::Rule(r) => self.once_each_turn.push(r),
+                UsedUp::Offer(id) => self.permissions.retain_mut(|x| match &mut x.offer {
+                    Some((offer, left)) if *offer == id => {
+                        *left -= 1;
+                        *left > 0
+                    }
+                    _ => true,
+                }),
+            }
+        }
+    }
+
+    /// What is used up if `p` plays this land.
+    pub(crate) fn used_for_land(&self, p: PlayerId, id: ObjectId, side: u8) -> (Vec<UsedUp>, Vec<Modification>) {
         if self.objects[&id].zone == Zone::Hand {
-            return vec![];
+            return Default::default();
         }
         let mut all = self.allowed(p, id);
         all.retain(|a| !a.only_cast && a.side.is_none_or(|s| s == side));
-        match all.iter().any(|a| a.once.is_empty()) {
-            true => vec![],
-            false => all.pop().map_or(vec![], |a| a.once),
-        }
+        // The one that costs them nothing.
+        let best = all
+            .into_iter()
+            .min_by_key(|a| (!a.once.is_empty(), !a.gives.is_empty()));
+        best.map(|a| (a.once, a.gives)).unwrap_or_default()
     }
 
     /// The faces of this card that permanents of `p` let them play from where
@@ -724,7 +744,7 @@ impl Game {
             let look = self.as_cast(d.whose(), id, w);
             let mut ctx = EffectCtx::new(id, d.whose());
             ctx.cast.way = w.name.clone();
-            let Price { mana, plus } = self.adjusted_cost(look, &ctx, w.mana.clone(), Priced::Spell, &|| {
+            let Price { mana, plus, .. } = self.adjusted_cost(look, &ctx, w.mana.clone(), Priced::Spell, &|| {
                 look.open_aims(&w.body, &ctx)
             });
             let costs: Vec<Cost> = w.costs.iter().chain(&plus).cloned().collect();
@@ -889,7 +909,7 @@ impl Game {
             let aims = || look.open_aims(&w.body, ctx);
             self.adjusted_cost(look, ctx, w.mana.with_x(ctx.x), Priced::Spell, &aims)
         };
-        let Price { mana, plus } = price(ctx);
+        let Price { mana, plus, .. } = price(ctx);
         // Paying something else can make it cheaper.
         let extras = w.extras.iter().filter(|e| e.any_number);
         let cheaper = |costs: &[Cost], more: &Costs| {

@@ -99,7 +99,7 @@ impl Look<'_> {
     /// is about permanents, not about creature cards elsewhere (rule 109.2).
     fn has_ability_like(&self, source: ObjectId, of: &Filter, pov: Pov) -> bool {
         let there = || self.object(source).is_some_and(|o| o.zone == Zone::Battlefield);
-        self.matches(source, of, pov) && (matches!(of, Filter::Any | Filter::This) || there())
+        *of == Filter::Any || self.matches(source, of, pov) && (*of == Filter::This || there())
     }
 
     pub(crate) fn triggers(&self, t: &Trigger, ev: &Event, pov: Pov, looking_back: bool) -> Option<About> {
@@ -889,7 +889,7 @@ impl Game {
                 let key = (id, index, group);
                 let together = t.one_or_more || t.players_too || once.is_some();
                 if let (true, Some(at)) = (together, self.batch.waiting(key)) {
-                    again.push((at, about.amount.max(1), about.all()));
+                    again.push((at, about.amount.max(1), about.all(), about.player));
                     continue;
                 }
                 let o = look.object(id);
@@ -897,6 +897,7 @@ impl Game {
                     that: about.that,
                     that_player: about.player,
                     those: about.all(),
+                    those_players: about.player.into_iter().collect(),
                     aimed: about.aimed,
                     amount: if together { about.amount.max(1) } else { about.amount } as i32,
                     follow: about.follow,
@@ -985,7 +986,7 @@ impl Game {
             let once = hit_at_once(&t.when, ev);
             let key = once.map(|what| (now.ctx.source, Arc::as_ptr(&d.waiting.ability) as usize, Some(what)));
             if let Some(at) = key.and_then(|key| self.batch.waiting(key)) {
-                return Some(Err((at, about.amount, about.all())));
+                return Some(Err((at, about.amount, about.all(), about.player)));
             }
             if !about.those.is_empty() || about.that.is_some() {
                 now.ctx.those = about.all();
@@ -1015,10 +1016,13 @@ impl Game {
         self.waiting.extend(found);
         self.batch.seen.extend(seen);
         self.batch.unsure = unsure;
-        for (at, more, others) in again {
+        for (at, more, others, player) in again {
             for w in &mut self.waiting[at] {
                 w.ctx.amount += more as i32;
                 w.ctx.those.extend(&others);
+                w.ctx
+                    .those_players
+                    .extend(player.filter(|p| !w.ctx.those_players.contains(p)));
             }
         }
         for (id, ability) in used {

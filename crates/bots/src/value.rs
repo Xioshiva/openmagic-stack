@@ -38,11 +38,15 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | CantPhaseIn
         | DrawLimit(_)
         | CantSearch
+        | CantMakeThemselvesSearch
+        | FacesChoicesAgain
         | SearchesTop(_)
         | ControlledWhileSearching
         | ExilesWhatTheyFind
         | SkipsExtraTurns
+        | LoyaltyOnceMore
         | ExiledUnlessCast(_)
+        | CantEnter { .. }
         | ChangeMill { .. } => -0.5,
         InsteadOfDraw(i) if i.effects.is_empty() => -1.5,
         CantLose | CantLoseLife | SurviveDamage | NoLossFromLife => 3.0,
@@ -315,7 +319,7 @@ impl<'a> Eval<'a> {
             Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
             Filter::FaceDown => c.face_down.is_some(),
             // Only asked about the cards of a deck, before the game.
-            Filter::HasActivated | Filter::HasManaAbility | Filter::RepeatsManaSymbol => true,
+            Filter::HasActivated | Filter::HasTapAbility | Filter::HasManaAbility | Filter::RepeatsManaSymbol => true,
             Filter::ManaCosts(these) => {
                 c.now.mana_value as i32 <= these.iter().map(|m| m.mana_value() as i32).max().unwrap_or(0)
             }
@@ -753,7 +757,7 @@ impl<'a> Eval<'a> {
             Sel::Last | Sel::Picked => self.last.clone(),
             Sel::Rest => self.rest.clone(),
             Sel::That | Sel::Those => self.that.into_iter().filter(|t| t.object().is_some()).collect(),
-            Sel::ThatPlayer => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
+            Sel::ThatPlayer | Sel::ThosePlayers => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
             Sel::Moved | Sel::MovedTo(_) => self.moved.clone(),
             Sel::Affected | Sel::Damaged => self.done.iter().map(|(t, _)| *t).collect(),
             Sel::Paid | Sel::Convoked | Sel::Dug | Sel::Giver | Sel::Aimed | Sel::TopCards { .. } => vec![],
@@ -1135,6 +1139,7 @@ impl<'a> Eval<'a> {
             Effect::Exile(s)
             | Effect::ReturnToHand(s)
             | Effect::PutIntoGraveyard(s)
+            | Effect::PutIntoCommandZone(s)
             | Effect::SacrificeObjects(s)
             | Effect::ControllerSacrifices(s)
             | Effect::DiscardCards(s) => moved(self.select(s)),
@@ -1260,6 +1265,7 @@ impl<'a> Eval<'a> {
                 self.lose(&cards, 0.5) + back.sum::<f32>()
             }
             Effect::PutIntoGraveyard(what) => self.lose(&self.cards(what), 1.0),
+            Effect::PutIntoCommandZone(what) => self.lose(&self.cards(what), 0.5),
             Effect::PutOnLibrary { what, .. } => self.lose(&self.cards(what), 0.8),
             Effect::DigUntil { count: n, .. } => CARD * count(n),
             Effect::ShuffleIntoLibrary(what) => self.lose(&self.cards(what), 0.9),
@@ -1564,6 +1570,7 @@ impl<'a> Eval<'a> {
                 who,
                 effects,
                 otherwise,
+                ..
             } => {
                 let each = self.players(who).into_iter().map(|p| {
                     let (yes, no) = (self.effects(effects), self.effects(otherwise));
@@ -1676,6 +1683,15 @@ impl<'a> Eval<'a> {
                 let life = |p: PlayerId| self.view.players[p.0 as usize].life;
                 self.life(a, life(b) - life(a)) + self.life(b, life(a) - life(b))
             }
+            Effect::ExchangeLifeWith { who, what, toughness } => {
+                let life = |p: PlayerId| self.view.players[p.0 as usize].life;
+                let (Some(p), Some(o)) = (self.players(who).first().copied(), self.cards(what).first().copied()) else {
+                    return 0.0;
+                };
+                let now = if *toughness { o.now.tough() } else { o.now.pow() };
+                let more = (life(p) - now) as f32;
+                self.life(p, now - life(p)) + 0.5 * more * self.sign(o.now.controller)
+            }
             // An upkeep is worth something only with cards that care about it.
             Effect::ExtraSteps { .. } => 0.2,
             Effect::ExtraCombat { .. } => 3.0,
@@ -1787,6 +1803,7 @@ impl<'a> Eval<'a> {
             Cost::Named(_)
             | Cost::Waterbend(_)
             | Cost::NonzeroX
+            | Cost::XAtMost(_)
             | Cost::ManaXTimes(_)
             | Cost::XOf(_)
             | Cost::OnlyChosenColor
@@ -1803,6 +1820,7 @@ impl<'a> Eval<'a> {
                 what: what.clone(),
                 count: count.clone(),
                 any_number: false,
+                among: None,
             }),
             Cost::DiscardThis => -CARD,
             Cost::Discard { count: n, .. } => -1.6 * count(n),

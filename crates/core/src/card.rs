@@ -465,6 +465,9 @@ pub struct Body {
     /// The fewest modes to choose, if that is not `choose`: 1 for "one or both".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at_least: Option<Value>,
+    /// "You may choose two": so many or none.
+    #[serde(skip_serializing_if = "is_false")]
+    pub or_none: bool,
     /// The same mode can be chosen again.
     pub repeat: bool,
     /// The text of cards that were spliced onto this spell. No card has it.
@@ -495,6 +498,7 @@ impl Default for Body {
             modes: vec![],
             choose: Value::N(1),
             at_least: None,
+            or_none: false,
             repeat: false,
             spliced: vec![],
             escalate: None,
@@ -538,6 +542,13 @@ pub struct TargetSpec {
     /// "Another target": must differ from everything targeted earlier.
     #[serde(default)]
     pub another: bool,
+    /// "Each mode must target a different player": nothing that another mode
+    /// of this spell or ability targets.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub apart: bool,
+    /// "This ability still resolves if its target becomes illegal."
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub resolves_without: bool,
     /// What they must have in common, or how much they can be together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<PickLimit>,
@@ -595,6 +606,8 @@ impl TargetSpec {
             min: Value::N(1),
             max: Value::N(1),
             another: false,
+            apart: false,
+            resolves_without: false,
             limit: None,
             divide: None,
             as_many_as_possible: false,
@@ -837,6 +850,8 @@ pub enum Filter {
     Odd(Quality),
     /// It has an activated ability, wherever that works.
     HasActivated,
+    /// It has an activated ability with {T} in its cost.
+    HasTapAbility,
     /// One of its abilities is a mana ability.
     HasManaAbility,
     /// A mana symbol is more than once in its mana cost.
@@ -1023,6 +1038,9 @@ pub enum Sel {
     Those,
     /// The player involved in the trigger.
     ThatPlayer,
+    /// All of them, for "one or more" that asks nothing about the players: "each
+    /// opponent dealt damage".
+    ThosePlayers,
     /// What the previous effect created, moved or chose.
     Last,
     /// What the latest damage of this spell or ability was dealt to.
@@ -1146,7 +1164,8 @@ pub enum Value {
     Count(Filter),
     CountSel(Sel),
     /// How much damage these were dealt, life they lost or gained or cards they
-    /// drew because of the latest effect that did such a thing.
+    /// drew because of the latest effect that did such a thing. If life totals
+    /// were exchanged, only the life that was lost.
     DoneTo(Sel),
     /// How much of the latest damage to these permanents was excess damage
     /// (rule 120.10).
@@ -1580,6 +1599,8 @@ pub enum Cost {
     Named(String),
     /// Not a cost itself: X is at least 1.
     NonzeroX,
+    /// Not a cost itself: X can't be greater than this.
+    XAtMost(Value),
     /// Not a cost itself: X is only paid with mana of these colours.
     XOf(Vec<Color>),
     /// Not a cost itself: only mana of the chosen colour pays for it.
@@ -1853,6 +1874,9 @@ pub enum PlayerRule {
     CantActivate {
         #[serde(default = "any_filter")]
         what: Filter,
+        /// Only abilities with this name, such as "loyalty".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        called: Option<String>,
         #[serde(default, skip_serializing_if = "is_false")]
         mana: bool,
         #[serde(default, skip_serializing_if = "is_false")]
@@ -1867,11 +1891,27 @@ pub enum PlayerRule {
     },
     /// Matching spells of theirs can't be countered.
     SpellsCantBeCountered(Filter),
+    /// The same for abilities of theirs as well, or only by something of a kind:
+    /// "can't be countered by blue or black spells".
+    CantBeCountered {
+        what: TargetKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Untargetable>,
+    },
     /// "If they would begin an extra turn, they skip that turn instead."
     SkipsExtraTurns,
+    /// A loyalty ability of each planeswalker once more each turn, for each
+    /// such rule.
+    LoyaltyOnceMore,
     /// Matching permanents that would enter under their control without being
     /// cast are exiled instead. For the filter they are what they would be.
     ExiledUnlessCast(Filter),
+    /// Matching cards of theirs can't enter the battlefield from these zones.
+    CantEnter {
+        #[serde(default = "any_filter", skip_serializing_if = "is_any")]
+        what: Filter,
+        from: Vec<Zone>,
+    },
     /// They mill so many times as many cards, and then so many more.
     ChangeMill {
         #[serde(default = "one")]
@@ -1915,6 +1955,8 @@ pub enum PlayerRule {
     /// "If you would draw a card, ... instead" (rule 614.11).
     InsteadOfDraw(Arc<InsteadOfDraw>),
     CantSearch,
+    /// What they control can't make them search their own library.
+    CantMakeThemselvesSearch,
     /// They vote once more each time, or only if they want to.
     ExtraVote {
         #[serde(default, skip_serializing_if = "is_false")]
@@ -1922,6 +1964,9 @@ pub enum PlayerRule {
     },
     /// You choose how they vote.
     VotesChosenByYou,
+    /// "If an opponent would face a villainous choice, they face that choice an
+    /// additional time."
+    FacesChoicesAgain,
     /// Whoever this rule is from makes the decisions while this player
     /// searches their library (rule 724.2).
     ControlledWhileSearching,
@@ -2300,7 +2345,9 @@ pub struct CostChange {
     /// Once for each target beyond the first.
     #[serde(skip_serializing_if = "is_false")]
     pub each_target: bool,
-    /// This is paid instead of the usual mana, before everything else.
+    /// This is paid instead of the usual mana, before everything else. For
+    /// abilities also instead of what else they cost: "you may pay {0} rather
+    /// than pay the equip cost".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instead: Option<ManaCost>,
     /// This much more generic mana, or less if negative.
@@ -2454,6 +2501,10 @@ pub struct Activated {
     /// "Activate no more than twice each turn."
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub times_per_turn: Option<u32>,
+    /// "You may spend mana as though it were mana of any color to activate this
+    /// ability."
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub any_mana: AnyMana,
     /// "Activate only once", as long as it stays where it is.
     #[serde(default, skip_serializing_if = "is_false")]
     pub only_once: bool,
@@ -2487,6 +2538,7 @@ impl Default for Activated {
             instant_speed: false,
             once_per_turn: false,
             times_per_turn: None,
+            any_mana: AnyMana::No,
             only_once: false,
             cycling: false,
             called: String::new(),
@@ -3209,6 +3261,10 @@ pub enum Modification {
     AddAbilitiesOf {
         of: Sel,
         only: AbilityKind,
+        /// "You may spend mana as though it were mana of any color to activate
+        /// those abilities."
+        #[serde(default, skip_serializing_if = "is_no")]
+        any_mana: AnyMana,
     },
     /// "It has all abilities of ability stickers on this Equipment."
     AddStickerAbilities(Sel),
@@ -3439,6 +3495,8 @@ pub enum Duration {
     YourNextTurn,
     /// Until your next upkeep begins.
     YourNextUpkeep,
+    /// Until your next end step begins.
+    YourNextEndStep,
     EndOfYourNextTurn,
     Forever,
     /// Until its controller pays this, any time they have priority (rule 116.2d).
@@ -3502,7 +3560,8 @@ pub struct PickSome {
     /// As many as they like, instead of `count`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub any_number: bool,
-    /// Every one of them, instead of `count`. Nobody decides anything then.
+    /// Every one of them, instead of `count`. Nobody decides anything then. But
+    /// whoever searches does not have to find them where they are hidden.
     #[serde(default, skip_serializing_if = "is_false")]
     pub all: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3733,6 +3792,8 @@ pub enum Effect {
     PhaseOut(PhaseOut),
     ReturnToHand(Sel),
     PutIntoGraveyard(Sel),
+    /// Back into the command zone, whoever controls them.
+    PutIntoCommandZone(Sel),
     /// The owner arranges two or more cards (rule 401.4).
     PutOnLibrary {
         what: Sel,
@@ -4126,6 +4187,9 @@ pub enum Effect {
         /// If the spell would be put into a graveyard, it is exiled instead.
         #[serde(default, skip_serializing_if = "is_false")]
         exile_after: bool,
+        /// Not more than so many of them: "you may play one of those cards".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        count: Option<Value>,
     },
     /// If this spell would be put into a graveyard, it is exiled instead.
     ExileAfter(Sel),
@@ -4290,6 +4354,9 @@ pub enum Effect {
         /// As many as they like, instead of `count`.
         #[serde(default, skip_serializing_if = "is_false")]
         any_number: bool,
+        /// Only these, where "you" is you and not the player who sacrifices.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        among: Option<Sel>,
     },
     SacrificeObjects(Sel),
     /// "Its controller sacrifices it", whoever that is.
@@ -4367,6 +4434,10 @@ pub enum Effect {
         effects: Vec<Effect>,
         #[serde(default)]
         otherwise: Vec<Effect>,
+        /// A villainous choice (rule 701.55): this or `otherwise`, and also what
+        /// is impossible can be chosen.
+        #[serde(default, skip_serializing_if = "is_false")]
+        villainous: bool,
     },
     If {
         #[serde(rename = "is")]
@@ -4502,7 +4573,11 @@ pub enum Effect {
     ExtraPhases(Vec<Phase>),
     /// An extra combat phase, and what triggers at the beginning of it.
     ExtraCombat {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         begins: Vec<Effect>,
+        /// "Only land creatures can attack during that combat phase."
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        only: Option<Filter>,
         /// Not after this phase but after the first combat phase of this turn.
         /// If that is over, there is no extra one.
         #[serde(default, skip_serializing_if = "is_false")]
@@ -4534,6 +4609,15 @@ pub enum Effect {
     },
     /// Two players exchange their life totals.
     ExchangeLife(Sel, Sel),
+    /// A player's life total becomes the power or toughness of a permanent, and
+    /// that becomes the life total (rule 701.12g).
+    ExchangeLifeWith {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        what: Sel,
+        #[serde(default, skip_serializing_if = "is_false")]
+        toughness: bool,
+    },
     /// The monarch, the initiative or the city's blessing.
     GainTitle {
         #[serde(default = "sel_you", skip_serializing_if = "is_you")]

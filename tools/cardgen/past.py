@@ -165,7 +165,20 @@ SUFFIXES.append((re.compile(r"that (crewed|saddled) (?:it|~) this turn(?=$|[ ,.]
                  lambda m, c: {"this_turn": {"does": {"what": "any", "word": DOES[m[1]], "to": the_ride(c)}}}))
 
 
-SUFFIXES.append((re.compile(r"that convoked (?:it|~)(?=$|[ ,.])"), lambda m, c: {"is": "convoked"}))
+CONVOKED = {"is": "convoked"}
+SUFFIXES.append((re.compile(r"that convoked (?:it|~)(?=$|[ ,.])"), lambda m, c: CONVOKED))
+
+
+def those_that_convoked(x):
+    """All of them, also the ones that are gone by now."""
+    all_of_them = {"all": [{"type": "creature"}, CONVOKED]}
+    if x == {"each": all_of_them}:
+        return "convoked"
+    if x == {"count": all_of_them}:
+        return {"count_sel": "convoked"}
+    if isinstance(x, dict):
+        return {k: those_that_convoked(v) for k, v in x.items()}
+    return [those_that_convoked(v) for v in x] if isinstance(x, list) else x
 
 
 def the_ride(c):

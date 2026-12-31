@@ -49,6 +49,7 @@ def aim(t, c=None):
 
 words.SUFFIXES.append((re.compile(r"with a single target(?=$|[ ,.])"), lambda m, c: "single_target"))
 words.SUFFIXES.append((re.compile(r"that targets only (~|a (?:single )?[^,.]+)$"), lambda m, c: {"targets_only": aim(m[1], c)}))
+words.SUFFIXES.append((re.compile(r"that wasn't cast from its owner's hand$"), lambda m, c: {"not": {"cast_from": ["hand"]}}))
 words.SUFFIXES.append((re.compile(r"that wasn't cast(?=$|[ ,.])"),
                        lambda m, c: {"not": {"cast_from": ["hand", "library", "graveyard", "exile", "command"]}}))
 

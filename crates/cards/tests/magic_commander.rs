@@ -118,6 +118,7 @@ impl Pool {
 fn check(g: &Game, cards: usize) {
     let Some(d) = g.decision() else { return };
     let mut seen = BTreeSet::new();
+    let mut under = 0;
     let mut place = |id: ObjectId, zone: Zone, owner: Option<PlayerId>| {
         let (o, name) = (g.object(id).unwrap(), g.name(id));
         assert_eq!(o.zone, zone, "{name}");
@@ -130,6 +131,7 @@ fn check(g: &Game, cards: usize) {
                 .any(|x| g.object(*x).unwrap().prepared == Some(id));
         let may_be = !o.token || matches!(zone, Zone::Battlefield | Zone::Stack) || copy;
         assert!(may_be, "the token {name} is in {zone:?}");
+        under += o.cards().saturating_sub((!o.token).into());
         if o.token {
             return;
         }
@@ -163,8 +165,9 @@ fn check(g: &Game, cards: usize) {
     }
     if g.players().iter().all(|p| !p.lost) {
         // A spell that is being announced is not on the stack yet.
-        let all = seen.len() == cards || (g.can_take_back() && seen.len() + 1 == cards);
-        assert!(all, "{} of {cards} cards", seen.len());
+        let there = seen.len() + under;
+        let all = there == cards || (g.can_take_back() && there + 1 == cards);
+        assert!(all, "{there} of {cards} cards");
     }
 
     assert!(!g.player(d.player).lost, "{} left and has to choose", d.player);

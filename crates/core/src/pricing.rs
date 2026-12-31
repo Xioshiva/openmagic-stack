@@ -22,18 +22,27 @@ pub(crate) struct Price {
     pub mana: ManaCost,
     /// What the changes ask for on top, apart from mana.
     pub plus: Vec<Cost>,
+    /// Something is paid instead of the whole cost of a keyword ability, such
+    /// as the equip cost.
+    pub replaced: bool,
 }
 impl From<ManaCost> for Price {
     fn from(mana: ManaCost) -> Self {
-        Price { mana, plus: vec![] }
+        Price {
+            mana,
+            plus: vec![],
+            replaced: false,
+        }
     }
 }
 impl Price {
     /// All costs apart from mana, if these are its own.
     pub fn with<'a>(&self, own: &'a [Cost]) -> Cow<'a, [Cost]> {
-        match self.plus.is_empty() {
+        // Cycling a card discards it, whatever the cycling cost is.
+        let stays = |c: &&Cost| !self.replaced || matches!(c, Cost::Mana(_) | Cost::DiscardThis | Cost::Named(_));
+        match self.plus.is_empty() && !self.replaced {
             true => Cow::Borrowed(own),
-            false => own.iter().chain(&self.plus).cloned().collect(),
+            false => own.iter().filter(stays).chain(&self.plus).cloned().collect(),
         }
     }
 }
@@ -328,6 +337,7 @@ impl Game {
             }
             Priced::Ability(a) => a.costs.iter().for_each(|c| apply(c, ctx)),
         }
+        let replaced = instead.is_some() && matches!(what, Priced::Ability(_));
         cost = instead.unwrap_or(cost);
         for s in &steps {
             cost.generic += s.by.max(0) as u32;
@@ -349,6 +359,10 @@ impl Game {
         {
             cost.least = at_least;
         }
-        Price { mana: cost, plus }
+        Price {
+            mana: cost,
+            plus,
+            replaced,
+        }
     }
 }

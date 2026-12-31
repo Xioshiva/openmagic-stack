@@ -476,12 +476,17 @@ impl Look<'_> {
                 true => vec![],
                 false => vec![SetLandTypes(c.land_types.clone())],
             }),
-            AddAbilitiesOf { of, only } => {
+            AddAbilitiesOf { of, only, any_mana } => {
                 let of = self.simple_objects(of, pov);
-                self.abilities_of(&of, *only)
-                    .into_iter()
-                    .map(|a| Cow::Owned(AddAbility(a)))
-                    .collect()
+                let paid_with_any = |a: Arc<Ability>| match &*a {
+                    Ability::Activated(x) if !is_no(any_mana) => Arc::new(Ability::Activated(Box::new(Activated {
+                        any_mana: *any_mana,
+                        ..(**x).clone()
+                    }))),
+                    _ => a,
+                };
+                let all = self.abilities_of(&of, *only).into_iter();
+                all.map(|a| Cow::Owned(AddAbility(paid_with_any(a)))).collect()
             }
             AddStickerAbilities(of) => {
                 let all = self.sticker_abilities(of, pov).into_iter();

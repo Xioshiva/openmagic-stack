@@ -206,7 +206,10 @@ impl Game {
         let turn = |d: &Duration| {
             matches!(
                 d,
-                Duration::YourNextTurn | Duration::YourNextUpkeep | Duration::EndOfYourNextTurn
+                Duration::YourNextTurn
+                    | Duration::YourNextUpkeep
+                    | Duration::YourNextEndStep
+                    | Duration::EndOfYourNextTurn
             )
         };
         self.floating

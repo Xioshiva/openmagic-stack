@@ -130,6 +130,7 @@ mod spell_copies;
 mod spell_copies_more;
 mod splicing;
 mod staples;
+mod staples_more;
 mod state_based;
 mod states;
 mod stickers;

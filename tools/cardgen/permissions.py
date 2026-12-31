@@ -113,7 +113,7 @@ def permission(t, c):
         if g.get("hand") == "exile":
             what = all_of([what, {"in_zone": "exile"}])  # Only cards that may be cast from there anyway.
         elif g.get("hand"):
-            e["from"] = "hand"
+            e["from"], what = "hand", all_of([x for x in ({"not": {"type": "land"}}, what) if x != "any"])
         if what != "any":
             e["what"] = what
         if paid == [{"mana": "{0}"}] or paid == ["{0}"]:

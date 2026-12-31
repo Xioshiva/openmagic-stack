@@ -74,7 +74,7 @@ def c_attack_you(m, c):
     if not isinstance(c.when, dict) or "attack_with" not in c.when:
         fail("condition", m[0])
     f = {"attacking_near" if m[2] else "attacking_player": "you"}
-    return {"at_least": [{"count": f}, number(m[1])]}
+    return {"at_least": [{"count_sel": {"among": {"those": "those", "what": f}}}, number(m[1])]}
 
 
 # ---- Choices ----

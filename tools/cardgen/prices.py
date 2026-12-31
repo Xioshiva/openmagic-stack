@@ -248,6 +248,10 @@ WHO = r"(?: (?P<who>you|your opponents|opponents|players) activate)?"
 ACTS = {"you": "you", "your opponents": "opponent", "opponents": "opponent", "players": "any", None: "any"}
 
 
+# Also cards that have abilities elsewhere, such as cycling.
+ANYWHERE = ["battlefield", "hand", "graveyard", "exile", "command"]
+
+
 def sources(t, c):
     """Whose abilities: a filter, and the zones if it is not the battlefield."""
     t = re.sub(r"^an? ", "", t.lower())
@@ -260,7 +264,7 @@ def sources(t, c):
         f = exact_noun(m[1], "graveyard", c=c)
         return {"all": [f, {"owner": "you"}]} if f != "any" else {"owner": "you"}, ["graveyard"]
     if t == "sources with the chosen name":
-        return exact_noun("permanents with the chosen name", c=c), None
+        return exact_noun("permanents with the chosen name", c=c), ANYWHERE
     return exact_noun(t, c=c), None
 
 
@@ -285,7 +289,7 @@ def acted(e, m, c):
 @static(r"(?:(?:activated )?abilities" + WHO + r"(?P<not> that aren't mana abilities)?(?: that target (?P<at>.+?))?|(?P<host>enchanted (?:creature|artifact|permanent)|equipped creature)'s activated abilities) cost "
         + MANA + " " + WAY + r" to activate(?P<rest>[^\"]*)")
 def s_abilities(m, c, p):
-    e = {"abilities": "host" if m["host"] else "any"}
+    e = {"abilities": "host"} if m["host"] else {"abilities": "any", "from": ANYWHERE}
     if m["not"]:
         e["except_mana"] = True
     return [{"change_cost": acted(e, m, c)}]
@@ -314,6 +318,16 @@ def s_costs(m, c, p):
     if m["who"].lower() != "you":
         e["who"] = "opponent"
     return [{"change_cost": change(e, m, m["rest"], c)}]
+
+
+@static(r"you may pay (?P<cost>\{0\}) rather than pay the (?:(?P<equip>equip) cost of the first equip ability you activate|cycling cost of the first card you cycle) "
+        r"(?P<when>each turn|during each of your turns)")
+def s_first_for_nothing(m, c, p):
+    word = "equip" if m["equip"] else "cycling"
+    did = {"activates": {"who": "you", "of": "any", "called": word}} if m["equip"] else {"cycles": {}}
+    first = {"not": {"at_least": [{"happened": did}, 1]}}
+    cond = first if m["when"].lower() == "each turn" else {"all": ["your_turn", first]}
+    return [{"change_cost": {"abilities": "any", "called": word, "instead": m["cost"], "if": cond}}]
 
 
 # ---- For a while ----

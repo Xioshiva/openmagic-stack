@@ -801,7 +801,7 @@ impl std::fmt::Display for Costs {
         let real = self.0.iter().filter(|c| {
             !matches!(
                 c,
-                Cost::Named(_) | Cost::Do(_) | Cost::NonzeroX | Cost::XOf(_) | Cost::OnlyChosenColor
+                Cost::Named(_) | Cost::Do(_) | Cost::NonzeroX | Cost::XAtMost(_) | Cost::XOf(_) | Cost::OnlyChosenColor
             )
         });
         let parts: Vec<String> = real.map(|c| c.to_string()).collect();
@@ -881,6 +881,7 @@ impl std::fmt::Display for Cost {
             Cost::Named(word) => write!(f, "{word}"),
             Cost::Waterbend(m) => write!(f, "waterbend {m}"),
             Cost::NonzeroX => write!(f, "X is not 0"),
+            Cost::XAtMost(_) => write!(f, "X has a limit"),
             Cost::XOf(colors) => write!(f, "X only with mana of these colors: {colors:?}"),
             Cost::OnlyChosenColor => write!(f, "only with mana of the chosen color"),
             Cost::ManaXTimes(m) => write!(f, "{m} any number of times"),
