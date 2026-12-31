@@ -22,6 +22,7 @@ mod counters;
 mod counting;
 mod crowns;
 mod drawing;
+mod drawing_more;
 mod each_of_them;
 mod elsewhere;
 mod face_down;
