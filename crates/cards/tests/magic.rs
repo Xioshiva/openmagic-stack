@@ -46,11 +46,14 @@ fn random_games_with_random_cards() {
     let db = full_db();
     let mut lands = vec![];
     let mut others = vec![];
+    let mut conspiracies = vec![];
     for (id, _) in db.iter() {
         let c = db.card(id);
         if !c.token {
             let list = if c.types.contains(&CardType::Land) {
                 &mut lands
+            } else if c.types.contains(&CardType::Conspiracy) {
+                &mut conspiracies
             } else {
                 &mut others
             };
@@ -68,28 +71,35 @@ fn random_games_with_random_cards() {
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get()) as u64;
     std::thread::scope(|s| {
         for t in 0..threads {
-            let (db, lands, others) = (&db, &lands, &others);
+            let (db, from) = (&db, [&lands[..], &others, &conspiracies]);
             s.spawn(move || {
                 for seed in (first..first + games).filter(|g| g % threads == t) {
-                    play(db.clone(), lands, others, seed);
+                    play(db.clone(), from, seed);
                 }
             });
         }
     });
 }
 
-fn play(db: std::sync::Arc<CardDb>, lands: &[String], others: &[String], seed: u64) {
+fn play(db: std::sync::Arc<CardDb>, [lands, others, conspiracies]: [&[String]; 3], seed: u64) {
     let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-    let decks: Vec<Vec<(String, u32)>> = (0..2)
+    let mut any = |of: &[String], n: usize| -> Vec<(String, u32)> {
+        (0..n).map(|_| (of[rng.below(of.len())].clone(), 1)).collect()
+    };
+    let seats: Vec<SeatCards> = (0..2)
         .map(|_| {
             // Lands for all colours, so that most cards can be cast.
             let mut d: Vec<(String, u32)> = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
                 .iter()
                 .map(|l| (l.to_string(), 5))
                 .collect();
-            d.extend((0..4).map(|_| (lands[rng.below(lands.len())].clone(), 1)));
-            d.extend((0..36).map(|_| (others[rng.below(others.len())].clone(), 1)));
-            d
+            d.extend(any(lands, 4));
+            d.extend(any(others, 36));
+            SeatCards {
+                deck: d,
+                sideboard: any(conspiracies, (seed % 3) as usize),
+                ..SeatCards::default()
+            }
         })
         .collect();
     let config = GameConfig {
@@ -97,8 +107,8 @@ fn play(db: std::sync::Arc<CardDb>, lands: &[String], others: &[String], seed: u
         ..Default::default()
     };
     let mut log = vec![];
-    let guard = Report(seed, format!("{decks:?}"));
-    let mut g = Game::new(db, config, &decks, seed).unwrap();
+    let guard = Report(seed, format!("{seats:?}"));
+    let mut g = Game::with_seats(db, config, &seats, seed).unwrap();
     for _ in 0..6000 {
         let Some(d) = g.decision() else { break };
         assert!(!d.options.is_empty(), "seed {seed}: no options for {:?}", d.kind);

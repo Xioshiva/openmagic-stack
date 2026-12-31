@@ -35,7 +35,8 @@ impl Pool {
             lands: vec![],
             lessons: vec![],
         };
-        for (id, card) in db.iter().filter(|(_, c)| !c.token) {
+        let fits = |c: &CardDef| !c.token && !c.is(CardType::Conspiracy);
+        for (id, card) in db.iter().filter(|(_, c)| fits(c)) {
             if card.is(CardType::Land) {
                 pool.lands.push(id);
                 continue;
