@@ -65,6 +65,8 @@ impl Game {
                 };
                 format!("Choose for {}{more}.", name(source))
             }
+            DecisionKind::Vote { source, player, .. } if *player == d.player => format!("Vote for {}.", name(source)),
+            DecisionKind::Vote { source, player, .. } => format!("How does {player} vote for {}?", name(source)),
             DecisionKind::WhichNext { source, .. } => format!("Which one is next for {}?", name(source)),
             DecisionKind::InsteadOfDraw { .. } => "You would draw a card. What do you do instead?".into(),
             DecisionKind::ChoosePile { source, piles, .. } => {

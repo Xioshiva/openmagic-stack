@@ -65,7 +65,7 @@ def inside(e):
 
 
 @fx.rule(r"exile (?P<what>it|that (?:card|spell))(?: with (?P<n>" + N + r") (?P<k>" + KIND[1:-1] + r") counters? on it)?"
-         r" instead of putting it into (?:your|its owner's) graveyard as it resolves")
+         r" instead of putting it into (?:your|its owner's|a) graveyard as it resolves")
 def e_as_resolves(m, c, p):
     if c.it != "that" or not c.about_spell:
         fail("as it resolves", m[0])

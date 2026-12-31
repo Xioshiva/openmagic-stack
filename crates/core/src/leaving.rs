@@ -4,6 +4,7 @@ use crate::card::*;
 use crate::chars::FloatingEffect;
 use crate::event::*;
 use crate::game::*;
+use crate::opening::Opening;
 use crate::types::*;
 
 impl Game {
@@ -169,6 +170,19 @@ impl Game {
             Task::Mulligans { waiting, again } => {
                 waiting.retain(|q| *q != p);
                 again.retain(|q| *q != p);
+                true
+            }
+            Task::Voting(v) => {
+                v.leaves(p);
+                true
+            }
+            Task::Opening(o) => {
+                let waiting = o.waiting.iter().copied().filter(|q| *q != p).collect();
+                if o.waiting.first() == Some(&p) {
+                    *o = Opening::new(waiting);
+                } else {
+                    o.waiting = waiting;
+                }
                 true
             }
             Task::Damage(_) => {

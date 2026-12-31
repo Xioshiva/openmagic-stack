@@ -344,6 +344,12 @@ pub struct ManaFrom {
     pub treasure: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub creature: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub artifact: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub desert: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cave: bool,
 }
 
 /// One mana with something special about it. Its amount is in the
@@ -370,6 +376,8 @@ const HELP_COLORS: Kinds = 0b11111 << HELP;
 const OTHER_HELP: Kinds = 1 << 17;
 /// What only pays for a part of a waterbend cost.
 const TAPPING: Kinds = 1 << 18;
+/// Mana that can't pay generic costs.
+const NOT_GENERIC: Kinds = 1 << 19;
 const ALL_SNOW: Kinds = 0b111111 << SNOW;
 const ALL_MANA: Kinds = ALL_SNOW | 0b111111;
 /// How many ways to use sources with several bigger alternatives are tried.
@@ -377,6 +385,13 @@ const TRIES: u32 = 3000;
 
 fn plain(t: ManaType) -> Kinds {
     1 << t as u32
+}
+fn not_generic(so: bool) -> Kinds {
+    if so {
+        NOT_GENERIC
+    } else {
+        0
+    }
 }
 fn mana_kind(t: ManaType, snow: bool) -> Kinds {
     plain(t) << if snow { SNOW } else { 0 }
@@ -431,6 +446,8 @@ pub(crate) enum Gives {
         /// The part of it that is not from the object itself.
         others: ManaPool,
         snow: bool,
+        /// It can't pay generic costs.
+        not_generic: bool,
         /// What is sacrificed, tapped... for it, apart from the object itself.
         with: Option<ObjectId>,
     },
@@ -445,10 +462,18 @@ impl Offer {
             Gives::Help(_, Some(c)) => vec![1 << (HELP + *c as u32)],
             Gives::Help(Help::Waterbend, None) => vec![TAPPING],
             Gives::Help(..) => vec![OTHER_HELP],
-            Gives::Mana { mana, others, snow, .. } => {
+            Gives::Mana {
+                mana,
+                others,
+                snow,
+                not_generic: fussy,
+                ..
+            } => {
                 let each = ManaType::ALL.into_iter().zip(mana.0.into_iter().zip(others.0));
-                each.flat_map(|(t, (n, others))| (0..n).map(move |i| mana_kind(t, *snow && i >= others)))
-                    .collect()
+                each.flat_map(|(t, (n, others))| {
+                    (0..n).map(move |i| mana_kind(t, *snow && i >= others) | not_generic(*fussy))
+                })
+                .collect()
             }
         }
     }
@@ -463,6 +488,7 @@ pub(crate) type ManaSource = Vec<Offer>;
 pub(crate) struct InPool {
     pub kind: ManaType,
     pub snow: bool,
+    pub not_generic: bool,
     pub marked: Option<usize>,
 }
 
@@ -595,7 +621,7 @@ impl Budget {
         let mut units: Vec<Unit> = vec![];
         for (i, m) in self.pool.iter().enumerate() {
             units.push(Unit {
-                kinds: mana_kind(m.kind, m.snow),
+                kinds: mana_kind(m.kind, m.snow) | not_generic(m.not_generic),
                 from: Origin::Pool(i),
             });
         }
@@ -621,7 +647,7 @@ impl Budget {
         // As if each of them could give everything at once.
         let mut guess = units.clone();
         for (_, each) in &open {
-            let kinds = each.iter().flatten().fold(0, |k, u| k | u);
+            let kinds = each.iter().flatten().fold(0, |k, u| k | u) & !NOT_GENERIC;
             let most = each.iter().map(|u| u.len()).max().unwrap_or(0);
             guess.extend((0..most).map(|_| Unit { kinds, from }));
         }
@@ -768,7 +794,8 @@ impl Budget {
             }
         }
         let missing = |owner: &[Option<usize>]| {
-            let open = |(o, u): (&Option<usize>, &Unit)| o.is_none() && u.kinds != TAPPING;
+            let usable = |k: Kinds| k != TAPPING && k & NOT_GENERIC == 0;
+            let open = |(o, u): (&Option<usize>, &Unit)| o.is_none() && usable(u.kinds);
             let free = owner.iter().zip(units).filter(|x| open(*x)).count() as u32;
             let used = owner.iter().flatten().count() as u32;
             let all = generic.max(least.saturating_sub(used));
@@ -798,7 +825,7 @@ impl Budget {
         for (u, o) in units.iter().zip(&a.owner) {
             match u.from {
                 Origin::Pool(i) if o.is_some() => out.push(i),
-                Origin::Pool(i) => free.push(i),
+                Origin::Pool(i) if u.kinds & NOT_GENERIC == 0 => free.push(i),
                 _ => {}
             }
         }
@@ -835,6 +862,7 @@ mod tests {
             mana: cost(a).as_mana(),
             others: ManaPool::default(),
             snow: false,
+            not_generic: false,
             with: None,
         };
         alts.iter().map(|a| offer(id, mana(a), 1)).collect()

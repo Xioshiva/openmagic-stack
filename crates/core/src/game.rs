@@ -29,6 +29,7 @@ use crate::layers::defines_power;
 use crate::mana::{AnyMana, Mana, ManaPool};
 use crate::mastery::{Mastery, Reign};
 use crate::merging::Component;
+use crate::opening::Opening;
 use crate::payment::Mixing;
 use crate::payment::{Purpose, Reserved};
 use crate::phasing::Phased;
@@ -41,6 +42,7 @@ use crate::tapped::{watches_taps, Yield};
 use crate::titles::{is_ordinary, Status, Venturing};
 use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
+use crate::voting::Voting;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -320,6 +322,7 @@ pub(crate) enum Task {
         waiting: Vec<PlayerId>,
         again: Vec<PlayerId>,
     },
+    Opening(Opening),
     BeginTurn(PlayerId),
     BeginStep(Step),
     EndStep,
@@ -362,6 +365,7 @@ pub(crate) enum Task {
     OneByOne(Box<OneByOne>),
     Drawing(Drawing),
     Choosing(Choosing),
+    Voting(Box<Voting>),
     Rolled(Rolled),
     Select(Selecting),
     Pile(Piles),
@@ -525,6 +529,8 @@ pub struct Game {
     pub(crate) active: PlayerId,
     /// Whose regular turn came last; extra turns do not change the order.
     regular: PlayerId,
+    /// Who took the first turn of the game.
+    pub(crate) first: PlayerId,
     pub(crate) extra_turns: Vec<PlayerId>,
     pub(crate) turn: u32,
     pub(crate) step: Step,
@@ -811,6 +817,7 @@ impl Game {
             combat: None,
             active: PlayerId(0),
             regular: PlayerId(0),
+            first: PlayerId(0),
             extra_turns: vec![],
             turn: 0,
             step: Step::Untap,
@@ -897,6 +904,7 @@ impl Game {
         };
         g.active = first;
         g.regular = first;
+        g.first = first;
         g.events.push(Event::GameStarted { first });
         let has = |id: &ObjectId| g.db.card(g.objects[id].card).companion.is_some();
         let companions = g.players.iter().flat_map(|p| &p.outside).any(has);
@@ -907,6 +915,7 @@ impl Game {
             }
         }
         g.agenda.push(Task::BeginTurn(first));
+        g.agenda.push(Task::Opening(Opening::new(g.apnap())));
         g.agenda.push(Task::Mulligans {
             waiting: g.apnap(),
             again: vec![],
@@ -1253,6 +1262,7 @@ impl Game {
         match task {
             Task::Companions(waiting) => self.choose_companions(waiting, answer),
             Task::Mulligans { waiting, again } => self.mulligans(waiting, again, answer),
+            Task::Opening(o) => self.go_on_opening(o, answer),
             Task::BeginTurn(p) => self.begin_turn(p),
             Task::BeginStep(s) => self.begin_step(s),
             Task::EndStep => self.end_step(),
@@ -1302,6 +1312,7 @@ impl Game {
             Task::OneByOne(all) => self.do_next(all),
             Task::Drawing(d) => self.go_on_drawing(d, answer),
             Task::Choosing(c) => self.go_on_choosing(c, answer),
+            Task::Voting(v) => self.go_on_voting(*v, answer),
             Task::Protector { battle, .. } => self.choose_protector(battle, answer),
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Select(s) => self.select_some(s, answer),
@@ -1732,9 +1743,15 @@ impl Game {
 
     /// Living players, active player first, then turn order (rule 101.4).
     pub(crate) fn apnap(&self) -> Vec<PlayerId> {
+        self.seats_from(self.active)
+    }
+
+    /// Everyone who is still in the game in turn order, starting with this
+    /// player or whoever comes next.
+    pub(crate) fn seats_from(&self, first: PlayerId) -> Vec<PlayerId> {
         let n = self.players.len();
         (0..n)
-            .map(|i| PlayerId(((self.active.0 as usize + i) % n) as u8))
+            .map(|i| PlayerId(((first.0 as usize + i) % n) as u8))
             .filter(|p| !self.player(*p).lost)
             .collect()
     }

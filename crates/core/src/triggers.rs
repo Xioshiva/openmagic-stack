@@ -209,6 +209,7 @@ impl Look<'_> {
                     ..About::default()
                 })
             }
+            (Trigger::PlayersFinishVoting, Event::VotingFinished { .. }) => about(None, None, 0),
             (Trigger::Scries(w), Event::Scried { player, surveil: false })
             | (Trigger::Surveils(w), Event::Scried { player, surveil: true })
                 if w.is(*player, you) =>
@@ -407,17 +408,29 @@ impl Look<'_> {
                 player: self.defending(*defender),
                 ..a
             }),
-            (Trigger::Becomes { what, word }, Event::Marked { object: o, word: w })
-            | (Trigger::Does { who: None, what, word }, Event::Did { object: o, word: w })
-                if word == w =>
-            {
-                object(*o, what)
+            (Trigger::Becomes { what, word }, Event::Marked { object: o, word: w }) if word == w => object(*o, what),
+            (
+                Trigger::Does {
+                    who: None,
+                    what,
+                    word,
+                    to,
+                },
+                Event::Did {
+                    object: o,
+                    word: w,
+                    to: whom,
+                },
+            ) if word == w => {
+                let fits = |f| whom.is_some_and(|o| self.matches(o, f, pov));
+                to.as_ref().is_none_or(fits).then(|| object(*o, what)).flatten()
             }
             (
                 Trigger::Does {
                     who: Some(who),
                     what,
                     word,
+                    to: None,
                 },
                 Event::PlayerDid {
                     player,
@@ -792,6 +805,10 @@ impl Game {
                     aimed: about.aimed,
                     amount: if together { about.amount.max(1) } else { about.amount } as i32,
                     follow: about.follow,
+                    votes: match ev {
+                        Event::VotingFinished { votes } => votes.clone(),
+                        _ => vec![],
+                    },
                     ability: Some(a.clone()),
                     giver: chars.giver(index),
                     x: match t.when {

@@ -404,7 +404,11 @@ impl Game {
                 }
                 Cost::TapOthers { .. } => r.busy.extend(picked),
                 Cost::PayLife(v) => r.life += look.value(v, ctx).max(0),
-                Cost::Reveal { .. } | Cost::RevealThis | Cost::RemoveCounters { .. } | Cost::AddCounters { .. } => {}
+                Cost::Reveal { .. }
+                | Cost::RevealThis
+                | Cost::PromiseOpponent
+                | Cost::RemoveCounters { .. }
+                | Cost::AddCounters { .. } => {}
                 _ => r.leaving.extend(picked),
             }
         }
@@ -425,7 +429,8 @@ impl Game {
 
     fn sick(&self, id: ObjectId) -> bool {
         let c = self.cache.get(&id);
-        self.objects[&id].sick && c.is_some_and(|c| c.is_creature() && !c.has(&Keyword::Haste))
+        let quick = |c: &Characteristics| c.has(&Keyword::Haste) || c.restricted(Restriction::AbilitiesWithHaste);
+        self.objects[&id].sick && c.is_some_and(|c| c.is_creature() && !quick(c))
     }
     pub(crate) fn can_tap(&self, id: ObjectId) -> bool {
         let o = self.objects.get(&id);
@@ -489,6 +494,7 @@ impl Game {
                     paid.extend(&hand);
                     self.discard(p, hand);
                 }
+                Cost::PromiseOpponent => {} // It was said as the spell was cast.
                 Cost::RevealThis => self.reveal(p, source),
                 Cost::Reveal { .. } => {
                     for card in picked {

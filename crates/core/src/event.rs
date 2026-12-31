@@ -1,6 +1,7 @@
 //! What happened. Interfaces, sound and logs follow the game through these.
 
 use crate::card::{Door, Title};
+use crate::decision::Choice;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +82,14 @@ pub enum Event {
     },
     Shuffled {
         player: PlayerId,
+    },
+    /// `vote` is a word, an object or a player. Secret votes come together.
+    Voted {
+        player: PlayerId,
+        vote: Choice,
+    },
+    VotingFinished {
+        votes: Vec<(PlayerId, Choice)>,
     },
     /// `whose` is the player whose library it is.
     Searched {
@@ -274,6 +283,9 @@ pub enum Event {
     Did {
         object: ObjectId,
         word: String,
+        /// What it did it to: the Vehicle that it crews.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<ObjectId>,
     },
     /// The same for what players do, such as "discovers".
     PlayerDid {

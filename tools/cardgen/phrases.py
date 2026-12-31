@@ -45,6 +45,9 @@ class Ctx:
         self.x = None         # "where X is ..."
         self.meant = None     # the same, for the sentences after it
         self.has_x = False
+        self.votes = None     # the words that players voted for, "objects" or "players"
+        self.kind = False     # a kind of counter was chosen
+        self.locked = None    # a number that is counted as the ability triggers
         self.moved = None     # `it` was moved by the previous effect, so it is `last` now
         self.last = None      # what `last` holds: "tokens", "moved" ...
         self.swept = False    # whether a whole group was destroyed or returned
@@ -91,6 +94,11 @@ class Ctx:
         self.beyond = None    # what "that creature" is in what each of a group gets
         self.buried = False   # "if ~ is in your graveyard, ..."
         self.either_player = False  # "that player or that planeswalker's controller" is about a target
+        self.asker = None     # who "that player" is in "that player may ..."
+        self.added = None     # what every player could pay any amount of
+        self.asked = None     # the "if ..." of the trigger
+        self.second_player = None  # "the second player" of the Oaths
+        self.own_types = False  # each player chose a type or colour of their own
         self.both = None      # two targets that the text tells apart, see pairs.py
 
     def save(self):
@@ -392,6 +400,16 @@ def top_exiled(c):
 EXILED = re.compile(r"the exiled (?:cards?|creatures?|permanents?)")
 
 
+def no_permanent(c):
+    """Whether what was picked is a card that did not become a permanent."""
+    for i in range(len(c.acts) - 1, -1, -1):
+        e = c.acts[i]
+        if isinstance(e, dict) and "pick" in e:
+            text = json.dumps(c.acts[i:])
+            return '"cards_in"' in json.dumps(e) and '"put_onto_battlefield"' not in text and "Aura" not in text
+    return False
+
+
 def known(t, c):
     """An object that has been mentioned before; no new targets."""
     t = t.strip().lower()
@@ -399,6 +417,8 @@ def known(t, c):
         return "last"
     if t == "~":
         return "this"
+    if t in ("they", "them") and c.it == "this" and c.they:
+        fail("unclear", t)
     if t == "that giver":
         return "giver"
     if c.aimed and t in ("that spell or ability", "that spell", "that ability") and (t != "that spell" or not c.targets):
@@ -408,6 +428,10 @@ def known(t, c):
         return "that"
     if t in HOST or t == "the creature" and c.event == "host":
         return "host"
+    if c.it == "picked" and no_permanent(c) and re.fullmatch(r"(?:that|those|the) (?:creature|permanent|land|artifact|enchantment|planeswalker)s?", t):
+        # "~ deals 6 damage to target creature. You may exile a card from your graveyard. If you do, ... that creature's controller."
+        old = [i for i, x in enumerate(c.targets) if "permanent" in str(x["what"])]
+        return {"target": old[0]} if len(old) == 1 and c.event != "that" else fail("unclear", t)
     if t == "that card" and (c.pool or {}).get("dug") and c.last in ("moved", "found") and isinstance(c.it, dict) and "target" in c.it \
             and not re.search("card_in|spell", str(c.targets[c.it["target"]]["what"])):
         # "... until you exile a nonland card. ~ deals damage to any target equal to that card's mana value."
@@ -429,6 +453,9 @@ def known(t, c):
         if thisway.latest(c, thisway.MOVERS) == "exiled" and thisway.still_last(c):
             return "last"
         fail("unclear", t)
+    if t == "the spell" and c.spell:
+        old = [i for i, x in enumerate(c.targets) if "spell" in x["what"]]
+        return {"target": old[0]} if len(old) == 1 else fail("unclear", t)
     if t in ("the amassed army", "the army you amassed"):
         return "picked" if c.last == "amassed" else fail("unclear", t)
     if re.fullmatch(r"the chosen \w+", t):
@@ -471,14 +498,22 @@ def known(t, c):
     fail("object", t)
 
 
+# Other ways to say who: (text, c) -> a selector, or None.
+PLAYERS = []
+
+
 def player(t, c):
     t = t.strip().lower()
+    for f in PLAYERS:
+        s = f(t, c)
+        if s is not None:
+            return s
     simple = {"you": "you", "each opponent": "each_opponent", "each player": "each_player", "your opponents": "each_opponent",
               "each other player": "each_opponent", "target player": "any", "target opponent": "opponent",
               "players": "each_player"}
-    if t == "each other player" and c.they == "that_player" and c.about_spell:
-        c.they, c.group = None, True
-        return {"except": ["each_player", "that_player"]}  # "Whenever a player casts a spell, each other player ..."
+    if t == "each other player" and (c.they == "that_player" and c.about_spell or c.they == "enchanted_player"):
+        but, c.they, c.group = c.they, None, True
+        return {"except": ["each_player", but]}  # "Whenever a player casts a spell, each other player ..."
     if t == "each other opponent" and c.they and not c.group:
         # "Whenever ~ deals combat damage to an opponent, it deals that much damage to each other opponent."
         s, c.they, c.group = {"except": ["each_opponent", c.they]}, None, True
@@ -491,6 +526,9 @@ def player(t, c):
             c.they = s if t.startswith("target") else None
             c.group = not t.startswith("target")
         return s
+    if t.startswith(("target player ", "target opponent ")):
+        c.they, c.group = c.target((kinds(t[7:], c) or fail("player", t))[0]), False
+        return c.they
     if t == "enchanted player":
         c.they, c.group = "enchanted_player", False
         return "enchanted_player"
@@ -516,7 +554,12 @@ def player(t, c):
     if m:
         c.they = {m[1] + "_of": known(m[2], c)}
         return c.they
-    if t.startswith("each "):
+    m = re.fullmatch(r"each (player|opponent) other than (.+)", t)
+    if m:
+        but = player(m[2], c)
+        c.they, c.group = None, True
+        return {"except": ["each_" + m[1], but]}
+    if t.startswith("each ") or t.startswith("the player "):
         import theirs
         s = theirs.people(t, c)
         if s:
@@ -560,10 +603,21 @@ def kinds(what, c):
     return None
 
 
+AIMED = []  # What is said about who chooses a target, see whochooses.py.
+
+
 def target_phrase(t, c):
     """Everything with the word "target". Returns a selector or None."""
+    for f in AIMED:
+        s = f(t, c)
+        if s is not None:
+            return s
+    return targets(t, c)
+
+
+def targets(t, c):
     from alike import limited
-    low = t.lower().strip()
+    low = re.sub(r"(cards|creatures|permanents) each (?=with )", r"\1 ", t.lower().strip())
     if "target" not in low:
         return None
     t, limit = limited(low)
@@ -775,7 +829,10 @@ def recipient(t, c):
         return [whom, {"each": all_of([x for x in (exact_noun(what, c=c), of) if x != "any"])}]
     m = re.fullmatch(r"(each .+?) and (each .+|you|~)", low)
     if m and "they protect" not in low:
-        return recipient(m[1], c) + recipient(m[2], c)
+        a, b = recipient(m[1], c), recipient(m[2], c)
+        if len(a) == len(b) == 1 and all(isinstance(x, dict) and list(x) == ["each"] for x in a + b):
+            return [{"each": {"any_of": [a[0]["each"], b[0]["each"]]}}]  # a creature that is a planeswalker as well is dealt it once
+        return a + b
     try:
         return [player(low, c)]
     except Unsupported:

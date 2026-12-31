@@ -16,7 +16,7 @@ PLACE = re.compile(r".+? cards? ((?:from|in) (?:your|a) graveyard.*)")
 def two(t, c):
     """The two selections that these words are about, or None."""
     m = TWO.fullmatch(t)
-    if not m or re.search(r"\bopponent's choice\b", t):
+    if not m:
         return None
     a, b = m[1], m[2]
     place = PLACE.fullmatch(b)
@@ -34,9 +34,11 @@ def both(t, c):
     found = two(t, c)
     if not found:
         return None
-    if any("player" in json.dumps(x["what"]) for x in c.targets[n:]):
+    if any('"player' in json.dumps(x["what"]).replace('"chosen_player"', "") for x in c.targets[n:]):
         fail("target", t)
     c.it, c.moved = {"together": found}, None
+    if len(found) == 2 and all(isinstance(x, dict) and "target" in x for x in found):
+        c.both = [x["target"] for x in found]
     return c.it
 
 

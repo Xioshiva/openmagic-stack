@@ -6,7 +6,7 @@ import re
 import effects as fx
 import statics
 from phrases import MANA, N, check_mana, count, fail, group, known, value
-from words import Unsupported, any_of, exact_noun
+from words import Unsupported, all_of, any_of, counter_kind, exact_noun
 
 COLORS = ["{W}", "{U}", "{B}", "{R}", "{G}"]
 ANY = r"(?:you may spend mana as though it were mana of any (?P<a>color|type)(?: to (?P<x>.+))?|mana of any (?P<b>type) can be spent to (?P<y>.+))"
@@ -20,12 +20,20 @@ def spell(t, c):
     t = re.sub(r",? and/or |, and (?=[a-z]+ spells)", " or ", t)
     if t == "your commander":
         return {"all": ["commander", {"owner": "you"}]}
-    if not re.search(r"\bspells?\b", t) or re.search(r"\bfrom\b|\bmana costs?\b|\babilit", t):
+    m = re.fullmatch(r"(.+?) from (your graveyard|a graveyard|exile|anywhere other than your hand)", t)
+    if m:
+        zones = {"exile": ["exile"], "anywhere other than your hand": ["graveyard", "exile", "library", "command"]}.get(m[2], ["graveyard"])
+        return all_of([spell(m[1], c), {"cast_from": zones}] + [{"owner": "you"}] * (m[2] == "your graveyard"))
+    m = re.fullmatch(r"a face-down (.+)", "a " + t)
+    if m:
+        return all_of(["face_down", spell(m[1], c)])
+    plain = re.sub(r"with(?:out)? \{x\} in (?:its|their) mana costs?|with no abilities", "", t)
+    if not re.search(r"\bspells?\b", t) or re.search(r"\bfrom\b|\bmana costs?\b|\babilit", plain):
         fail("mana rule", t)
     try:
         return exact_noun(t, "stack", c)
     except Unsupported:
-        parts = re.split(r" or (?:an? )?(?=[a-z -]+ spell)", t)
+        parts = re.split(r" or (?!greater|less)(?:an? )?(?=[a-z -]*spell)", t)
         if len(parts) == 1:
             raise
         return any_of([exact_noun(x, "stack", c) for x in parts])
@@ -46,12 +54,23 @@ def ability(t, c):
 def spend_on(t, c):
     """ "cast creature spells or activate abilities of creatures" """
     out = []
-    for x in re.split(r"(?:, or |, and | or | and |, )(?:to )?(?=(?:cast|activate|pay|foretell|unlock|turn|on) )", t.lower()):
+    for x in re.split(r"(?:, or |, and | or | and |, )(?:to )?(?=(?:cast|activate|pay|foretell|unlock|turn|on|gain) )", t.lower()):
         if re.fullmatch(r"(?:to )?unlock (?:a door|doors)", x):
             out.append("unlock")
             continue
         if re.fullmatch(r"(?:to )?turn (?:a permanent|permanents|creatures) face up", x):
             out.append("turn_face_up")
+            continue
+        if re.fullmatch(r"(?:to )?foretell (?:a card from your hand|cards)", x):
+            out.append("foretell")
+            continue
+        m = re.fullmatch(r"(?:to )?activate (?:(?:an |a )?(equip|power-up)(?: ability| abilities))", x) or re.fullmatch(r"(?:to )?gain a (class level)", x)
+        if m:
+            out.append({"ability_called": re.sub("[ -]", "_", m[1])})
+            continue
+        m = re.fullmatch(r"(?:to )?pay an? (disturb) cost", x)
+        if m:
+            out.append({"spell": {"cast_as": m[1]}})
             continue
         m = re.fullmatch(r"(?:to )?(cast|activate) (.+)", x)
         if not m:
@@ -76,6 +95,9 @@ def gives(t, c, whole):
     m = re.fullmatch(r"enters with an additional \+1/\+1 counter on it", t)
     if m:
         return [{"enters_with": {"counters": [["+1/+1", 1]]}}], False
+    m = re.fullmatch(r"enters with a number of additional \+1/\+1 counters on it equal to the number of (.+)", t)
+    if m:
+        return [{"enters_with": {"counters": [["+1/+1", count(m[1], fx.Ctx(None, it="this"))]]}}], False
     m = re.fullmatch(r"gains ([a-z ]+?)( until end of turn)?", t)
     if m:
         return [{"add_keyword": fx.keyword(m[1])}], bool(m[2])
@@ -92,6 +114,30 @@ def put(before, to, what, whole):
             r["to"] = to
         if ends:
             r["until"] = "end_of_turn"
+
+
+WHEN_SPENT = re.compile(r"when (?:that mana is spent|you spend this mana) to (cast (?:an? .+?|your commander)(?<! or activate an ability))( or activate an ability)?, (.+)", re.I | re.S)
+
+
+def when_spent(m, c, p, before):
+    """ "When you spend this mana to cast ..., ...": an ability that triggers then."""
+    n = c.fresh()
+    n.acts, n.it, n.event, n.they, n.about_spell = [], "that", "that", None, True
+    to = spend_on(m[1].lower(), c)["spell"]
+    n.instants = to in [{"type": "instant"}, {"type": "sorcery"}, {"any_of": [{"type": "instant"}, {"type": "sorcery"}]}]
+    b = {"effects": fx.sentence(m[3], n, p, [])}
+    if n.targets:
+        b["targets"] = n.targets
+    rule, = rules(before, m[0])
+    if "when_spent" in rule or n.has_x and n.x is None:
+        fail("mana rule", m[0])
+    if to != "any":
+        rule["to"] = to
+    if m[2]:
+        rule["to_abilities"] = "any"
+    rule["when_spent"] = b
+    c.reflex, n.reflex = (n, b), None
+    return []
 
 
 def sentence(t, c, p, before):
@@ -127,7 +173,17 @@ def sentence(t, c, p, before):
                 fail("mana rule", t)
             r["only"] = {"any_of": rest}
         return []
-    m = re.fullmatch(r"if (?:any of )?(?:that|this) mana is spent (?:on|to cast) (an? .+?spell), (?:it|that creature|that spell) (.+)", low)
+    if re.fullmatch(r"spend this mana only on costs that contain \{x\}", low):
+        for r in rules(before, t):
+            if "only" in r:
+                fail("mana rule", t)
+            r["only"] = "costs_with_x"
+        return []
+    if re.fullmatch(r"this mana can't be spent to pay generic mana costs", low):
+        for r in rules(before, t):
+            r["not_generic"] = True
+        return []
+    m = re.fullmatch(r"if (?:(?:any of )?(?:that|this) mana is spent (?:on|to cast)|you spend this mana to cast) (an? .+?spell(?: with .+?)?|your commander), (?:it|that creature|that spell) (.+)", low)
     if m:
         put(before, spell(m[1], c), gives(m[2], c, t), t)
         return []
@@ -156,6 +212,12 @@ def sentence(t, c, p, before):
 fx.SENTENCES.append(sentence)
 
 
+@lambda f: fx.SENTENCES.insert(0, f)
+def first(t, c, p, before):
+    m = WHEN_SPENT.fullmatch(t)
+    return when_spent(m, c, p, before) if m else None
+
+
 def add(mana, times=1, of=None, mixed=False):
     e = {"mana": mana} if mana else {}
     if mixed:
@@ -165,6 +227,20 @@ def add(mana, times=1, of=None, mixed=False):
     if times != 1:
         e["times"] = times
     return {"add_mana": e}
+
+
+# ---- What a spell gets, and the permanent that it becomes ----
+
+@fx.rule(r"(?P<it>it|that creature|that spell|that planeswalker) enters with (?P<n>an|" + N + r"|x) additional (?P<k>\S+) counters? on it(?: for each (?P<each>.+?))?(?: and (?P<also>gains .+))?")
+def r_enters_with(m, c, p):
+    """ "When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it." """
+    if c.it != "that" or not c.about_spell:
+        fail("enters", m[0])
+    n = 1 if m["n"].lower() == "an" else value(m["n"], c)
+    if m["each"]:
+        n = count(m["each"], c) if n == 1 else fail("enters", m[0])
+    out = [{"modify": {"what": "that", "gives": [{"enters_with": {"counters": [[counter_kind(m["k"], m[0]), n]]}}], "until": "forever"}}]
+    return out + (fx.one("it " + m["also"], c, p) if m["also"] else [])
 
 
 # ---- Which mana ----

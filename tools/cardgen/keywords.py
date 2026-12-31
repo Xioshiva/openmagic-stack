@@ -7,6 +7,7 @@ from phrases import MANA, Ctx, check_mana
 from words import KEYWORDS, NAMED, SUBTYPES, Unsupported, all_of, exact_noun, number
 
 EXPANDED = []
+GIVES = "gives a gift"
 # "{2}{R}" or "—Pay 2 life"
 COST = r"(?: (" + MANA + r")|\u2014(.+))"
 
@@ -293,3 +294,24 @@ def x_craft(self, m, d):
     ability(d, {"activated": {"cost": [{"mana": check_mana(m[2].upper())}, "exile_this", other], "sorcery_speed": True,
                               "do": {"effects": [{"put_onto_battlefield": {"what": "this", "transformed": True}}]}}})
 
+
+
+# ---- Gift (rule 702.174) ----
+
+GIFTS = {"a card": {"draw": {"who": "promised"}}, "an extra turn": {"extra_turn": "promised"},
+         "a food": "Food token", "a treasure": "Treasure token", "a tapped fish": "1/1 blue Fish creature token",
+         "an octopus": "8/8 blue Octopus creature token"}
+
+
+@expanded(r"gift (" + "|".join(GIFTS) + ")")
+def x_gift(self, m, d):
+    """The opponent gets it before anything else happens, or as the permanent enters."""
+    option(d, "gift", ["promise_opponent"])
+    e = GIFTS[m[1]]
+    if isinstance(e, str):
+        e = {"create_token": {"token": fx.token(e, self.ctx(), self.quoted), "who": "promised", **({"tapped": True} if "tapped" in m[1] else {})}}
+    e = [e, {"does": {"who": "you", "word": GIVES}}]
+    if "instant" in d["types"] or "sorcery" in d["types"]:
+        self.gift = [{"if": {"is": {"paid": "gift"}, "then": e}}]
+    else:
+        ability(d, trigger({"enters": "this"}, e, cond={"paid": "gift"}))

@@ -9,6 +9,7 @@ FRIENDS = {"are_among": ["whom", "chosen_player"]}
 
 
 def tidy(t):
+    t = re.sub(r"\bthe first player\b", "that player", re.sub(r"\bThe first player\b", "That player", t))
     return re.sub(r"\bEach (friend|foe) ", r"Each player who is a \1 ", re.sub(r"\bto each (friend|foe) ", r"to each player who is a \1 ", t))
 
 

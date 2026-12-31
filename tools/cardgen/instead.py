@@ -6,7 +6,7 @@ import effects as fx
 import statics
 from conditions import condition
 from effects import objects, on_battlefield, one
-from phrases import KIND, N, count, counter_kind, fail, known, times, value
+from phrases import KIND, N, Ctx, count, counter_kind, fail, known, times, value
 from words import all_of, exact_noun, number
 
 HOW_MANY = r"(" + N + r"|x|that many|another)(?: additional)?"
@@ -64,14 +64,37 @@ def s_enter_tapped(m, c, p):
     return [others_enter(m[1], {"tapped": True}, c, m[0])]
 
 
-@statics.rule(r"(.+?) enters? with (" + N + r")( additional)? " + KIND + r" counters? on (?:it|them)(?: for each (.+))?")
+OTHERS_WITH = r"(.+?) enters? with (" + N + r"|an)( additional)? " + KIND + r" counters? on (?:it|them)(?: for each (.+))?"
+
+
+@statics.rule(OTHERS_WITH)
 def s_enter_with(m, c, p):
-    v = value(m[2], c)
+    v = 1 if m[2].lower() == "an" else value(m[2], c)
     if m[5]:
-        if re.search(r"\b(it|its|they|their|~)\b", m[5]):
-            fail("line", m[0])
-        v = times(count(m[5], c), v)
+        v = times(so_far(m[5], c, m[0]), v)
     return [others_enter(m[1], {"counters": [[counter_kind(m[4], m[0]), v]]}, c, m[0])]
+
+
+def so_far(t, c, whole):
+    """A number that is counted from the point of view of what enters."""
+    t = t.lower()
+    q = re.fullmatch(r"(mana from .+? spent to cast) (?:it|them)", t)
+    if q:
+        return count(q[1] + " it", Ctx(None, it="this"))
+    # "Each Angel you already control" is another one than the Angel that enters.
+    q = re.fullmatch(r"(.+?) you already control", t)
+    if q:
+        return {"count": all_of([exact_noun(q[1], c=c), "other", {"controller": "you"}])}
+    if re.search(r"\b(it|its|they|their|~)\b", t):
+        fail("line", whole)
+    return count(t, c)
+
+
+@fx.rule(r"this turn, " + OTHERS_WITH)
+def r_enter_with(m, c, p):
+    """ "This turn, each creature you control enters with an additional +1/+1 counter on it." """
+    s = s_enter_with(m, c, p)[0]["static"]
+    return [{"modify": {"what": {"each": s["affects"]}, "gives": s["gives"]}}]
 
 
 def others_enter(who, how, c, whole):

@@ -678,3 +678,9 @@ def e_enters_or_monstrous(m):
 
 
 __all__ = ["AT", "HOST", "N", "Unsupported", "steps"]
+
+
+@rule(r"you give a gift")
+def e_gives(m):
+    from keywords import GIVES
+    return event({"does": {"who": "you", "word": GIVES}}, {"it": None})

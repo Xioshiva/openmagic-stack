@@ -184,6 +184,9 @@ def more(v, a, other, c, by=1):
             # "No opponent has more life than that player", who is attacked.
             b = {"defending": "this"} if c.event_word == "attacks" else fail("player", other)
         return at_least(v(a), plus(v(b), by))
+    if other == "each other player" and a != "you" and by == 1:
+        # Nobody else has as many.
+        return none(at_least({"count_sel": {"players_who": ["each_player", at_least(v("whom"), v(a))]}}, 2))
     if a != "you":
         fail("condition", "more than " + other)
     if other == "an opponent":
@@ -229,6 +232,18 @@ def c_exactly_or(m, c):
 def c_library(m, c):
     many = lambda s: {"count_sel": {"cards_in": {"zone": "library", "who": s}}}
     return players("you" if m[1] != "a" else "a player", c, lambda s: compare(many(s), *quantity(m["q"] or "no")))
+
+
+@rule(PLAYER + r" (?:has|have) (?:at least )?(?:(" + N + r") )?fewer (life|cards in hand|(?:[a-z]+ )?cards in (?:your|their) graveyard) than you")
+def c_has_fewer(m, c):
+    return players(m["who"], c, lambda s: at_least(amount(m[3], "you", c), plus(amount(m[3], s, c), number(m[2]) if m[2] else 1)))
+
+
+@rule(r"all (.+?) (?:on the battlefield )?are (?!tapped|untapped)(.+)")
+def c_all_are(m, c):
+    """ "All lands on the battlefield are Islands." """
+    c.it, c.moved = {"each": exact_noun(m[1], c=c)}, None
+    return none(at_least({"count": all_of([exact_noun(m[1], c=c), {"not": exact_noun(m[2], c=c)}])}, 1))
 
 
 @rule(PLAYER + r" (?:has|have) (?:(?:at least )?(" + N + r")(?: or)? )?more (life|cards in hand|cards in (?:your|their) graveyard) than (you|each opponent|any opponent|each other player|an opponent|that player)")
@@ -483,6 +498,9 @@ def itself(c, t):
 
 @rule(r"(it|~|this spell|he|she) was(n't)? kicked")
 def c_kicked(m, c):
+    if m[1] == "it" and isinstance(c.it, dict) and "target" in c.it and "spell" in c.targets[c.it["target"]]["what"]:
+        r = {"matches": [c.it, {"paid": "kicker"}]}  # "Counter target spell if it was kicked."
+        return none(r) if m[2] else r
     itself(c, m[0])
     return none("kicked") if m[2] else "kicked"
 
@@ -491,6 +509,11 @@ def c_kicked(m, c):
 def c_kicked_with(m, c):
     itself(c, m[0])
     return {"paid": "kicker " + m[1].upper()} if m[1] else at_least({"times_paid": "kicker"}, 2)
+
+
+@rule(r"the gift was(n't)? promised")
+def c_gift(m, c):
+    return none({"paid": "gift"}) if m[1] else {"paid": "gift"}
 
 
 @rule(r"(?:it|~|this spell) was(n't)? (bargained)")
@@ -552,6 +575,8 @@ THING = (r"(?P<it>~|it|he|she|that (?:creature|permanent|card|land|spell|artifac
 
 
 def about(m, c):
+    if c.last == "tokens" and m["it"] == "it" and re.match(r"it was an? \w+ card$", m[0]):
+        fail("unclear", m[0])
     s = known({"he": "it", "she": "it", "that target": "it", "the spell": "that spell"}.get(m["it"], m["it"]), c)
     if s in ("this", "host") and s != c.it:
         c.it, c.moved = s, None

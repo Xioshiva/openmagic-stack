@@ -52,7 +52,9 @@ impl Special {
         }
     }
     fn ctx(&self, p: PlayerId) -> EffectCtx {
-        EffectCtx::new(self.object, p)
+        let mut ctx = EffectCtx::new(self.object, p);
+        ctx.cast.costs_x = self.cost.mana().x > 0;
+        ctx
     }
 }
 

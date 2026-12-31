@@ -47,8 +47,8 @@ impl Event {
             Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
             Event::CountersAdded { object, .. }
             | Event::CountersRemoved { object, .. }
-            | Event::Did { object, .. }
             | Event::Marked { object, .. } => vec![*object],
+            Event::Did { object, to, .. } => [Some(*object), *to].into_iter().flatten().collect(),
             Event::PlayerDid { object, .. } => object.iter().copied().collect(),
             Event::BecameTarget { target, item, .. } => target.object().into_iter().chain([*item]).collect(),
             Event::AbilityActivated { targets, .. } | Event::AbilityTriggered { targets, .. } if targets.is_empty() => {
@@ -60,6 +60,7 @@ impl Event {
             Event::LifeGained { .. }
             | Event::LifeLost { .. }
             | Event::Scried { .. }
+            | Event::VotingFinished { .. }
             | Event::Searched { .. }
             | Event::PlayerGotCounters { .. }
             | Event::Proliferated { .. }
@@ -202,6 +203,14 @@ impl Characteristics {
             _ => None,
         })
     }
+    /// The same, also for what an effect gave it.
+    pub(crate) fn given_by(&self, index: usize, effects: &[FloatingEffect]) -> Option<ObjectId> {
+        let (_, giver) = self.given.iter().find(|(i, _)| *i == index)?;
+        match giver {
+            Giver::Object(id) => Some(*id),
+            Giver::Effect(at) => effects.iter().find(|f| f.timestamp == *at).map(|f| f.source),
+        }
+    }
     /// What to remember when this ability is used, if that matters.
     pub(crate) fn limited(&self, index: usize) -> Option<Limited> {
         let ability = self.abilities.get(index)?;
@@ -333,6 +342,7 @@ pub(crate) fn looks_back(card: &CardDef) -> bool {
     let text = format!("{card:?}");
     [
         "Happened(",
+        "HappenedTo {",
         "TotalOf(",
         "ObjectsOf(",
         "PlayersOf(",

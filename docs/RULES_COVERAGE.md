@@ -15,7 +15,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Costs of spells and abilities that change (118.7, 601.2f): by generic or coloured mana, for targets, for equip or other
   named abilities, for how something is cast, up to a least amount, or for the next spell only
 - Hybrid, Phyrexian, snow and `{2/W}` symbols (107.4), convoke, improvise and delve (702.51, 702.126, 702.66), mana that can
-  only be spent on something or gives something to the spell (106.6), mana that stays as steps end (106.4), spending mana
+  only be spent on something or gives something to the spell (106.6), mana that sets off an ability
+  once it is spent, mana that stays, changes or hurts as steps end (106.4), spending mana
   as though it were of another colour or type (609.4b)
 - Resolving, illegal targets, last known information (608)
 - Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510),
@@ -70,6 +71,11 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)
 - Spells that come back every turn: epic (702.50) and paradigm (702.192)
 - Assist (702.132), see below
+- Votes (701.38), also secret ones, extra votes and votes that somebody else chooses
+- Gifts (702.174), and targets that are only there if one was promised (702.174m)
+- What cards do from the opening hand (103.6)
+- What several players choose and do at once, in turn order (101.4), or starting with somebody else
+- Targets that another player chooses (601.2c)
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)
 - Face-down spells and permanents (708): morph, megamorph, disguise, manifest, cloak, manifest dread, and cards exiled

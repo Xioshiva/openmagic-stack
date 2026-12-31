@@ -381,6 +381,15 @@ impl Game {
         kept.flatten().copied().collect()
     }
 
+    pub(crate) fn mana_becomes(&self, p: PlayerId) -> Option<ManaType> {
+        let look = self.look();
+        let mut mine = look.rules_of(p);
+        mine.find_map(|r| match &r.rule {
+            PlayerRule::ManaBecomes(kind) => Some(*kind),
+            _ => None,
+        })
+    }
+
     pub(crate) fn set_life(&mut self, p: PlayerId, to: i32) {
         let now = self.player(p).life;
         if to > now {

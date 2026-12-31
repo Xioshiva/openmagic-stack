@@ -93,6 +93,7 @@ impl Symbols {
             | Ability::AsEnters(effects)
             | Ability::AsAttacks(effects)
             | Ability::AsDrawn { effects, .. }
+            | Ability::OpeningHand { effects, .. }
             | Ability::InsteadOfDying { effects, .. }
             | Ability::AsResolves(effects) => self.effects(effects),
             Ability::RulesFor { rules, .. } => self.rules(rules),

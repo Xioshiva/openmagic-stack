@@ -17,6 +17,7 @@ mod curses;
 mod drawing;
 mod drawing_more;
 mod elsewhere;
+mod everybody;
 mod fights;
 mod for_others;
 mod given;
@@ -44,6 +45,7 @@ mod results;
 mod rooms;
 mod rooms_more;
 mod searching;
+mod spending;
 mod sums;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]

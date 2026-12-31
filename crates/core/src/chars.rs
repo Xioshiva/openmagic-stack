@@ -72,6 +72,14 @@ pub struct Characteristics {
     /// Keywords that nothing can give it.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) cant_have: BTreeSet<String>,
+    /// It has abilities that are not listed above, such as other ways to cast it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) more_abilities: bool,
+    /// There is an {X} in its mana cost.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub x_in_cost: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_adventure: bool,
 }
 
 /// A rule for a creature in combat, and what says so.
@@ -108,6 +116,9 @@ impl Characteristics {
         let mut c = Characteristics {
             name: def.name.clone(),
             controller: PlayerId(0),
+            more_abilities: def.has_more_abilities(),
+            x_in_cost: def.cost.as_ref().is_some_and(|c| c.x > 0),
+            has_adventure: def.layout == Layout::Adventure,
             mana_value: (def.mana_value).unwrap_or_else(|| def.cost.as_ref().map_or(0, |c| c.mana_value())),
             colors: match &def.colors {
                 Some(c) => c.iter().copied().collect(),
@@ -405,6 +416,8 @@ pub(crate) struct Look<'a> {
     pub beside: &'a CharMap,
     /// A card that is looked at as a spell.
     pub guise: Option<Guise<'a>>,
+    /// A spell that is on its way, with what is announced so far.
+    pub being_cast: Option<&'a EffectCtx>,
 }
 
 impl<'a> Look<'a> {
@@ -415,6 +428,7 @@ impl<'a> Look<'a> {
             past: None,
             beside: &g.defined,
             guise: None,
+            being_cast: None,
         }
     }
 
@@ -500,6 +514,9 @@ impl<'a> Look<'a> {
             Filter::Subtype(s) => c.is_a(s),
             Filter::Color(x) => c.colors.contains(x),
             Filter::Colorless => c.colors.is_empty(),
+            Filter::NoAbilities => c.keywords.is_empty() && c.abilities.is_empty() && !c.more_abilities,
+            Filter::XInCost => c.x_in_cost,
+            Filter::HasAdventure => c.has_adventure,
             Filter::Keyword(k) => c.keywords.contains(k),
             Filter::HasKeyword(name) => {
                 // Landcycling and the like are cycling, too (rule 702.29f).
@@ -644,6 +661,10 @@ impl<'a> Look<'a> {
                 to.is_some_and(|to| self.simple_objects(s, pov).contains(&to))
                     || o.on_player.is_some_and(|p| self.simple_players(s, pov).contains(&p))
             }
+            Filter::AttachedToOwn => {
+                let mine = |id| self.controller(id);
+                o.attached_to.is_some_and(|to| mine(to) == mine(id))
+            }
             Filter::Keeps(_) => true,
             Filter::OutsideIdentity => self.outside_identity(pov.you).iter().any(|x| c.colors.contains(x)),
             Filter::ThisTurn(t) => {
@@ -665,6 +686,9 @@ impl<'a> Look<'a> {
 
     /// How a spell or permanent was cast, also while it is still being cast.
     pub(crate) fn cast_info(&self, o: &'a Object) -> &'a CastInfo {
+        if let Some(c) = self.being_cast.filter(|c| c.source == o.id) {
+            return &c.cast;
+        }
         let item = self.g.stack.iter().find(|i| i.is_spell() && i.id == o.id);
         item.map_or(&o.cast, |i| &i.ctx.cast)
     }

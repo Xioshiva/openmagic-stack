@@ -16,6 +16,7 @@ use crate::prepared::PREPARED;
 use crate::pricing::{Aims, Priced};
 use crate::special::SpecialAction;
 use crate::targets::{number, TargetSet};
+use crate::triggers::Waiting;
 use crate::types::*;
 use crate::view::Announcement;
 use crate::ways::{x_fits, CastWay, ANY_X};
@@ -78,6 +79,15 @@ pub struct CastInfo {
     pub treasure_spent: u32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub creature_spent: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub artifact_spent: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub desert_spent: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cave_spent: u32,
+    /// The costs contain {X}.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub costs_x: bool,
     /// Mana could be spent on it as though it were something else.
     #[serde(default, skip_serializing_if = "crate::card::is_no")]
     pub any_mana: AnyMana,
@@ -98,6 +108,12 @@ pub struct CastInfo {
     /// What was sacrificed, discarded, exiled... to pay the costs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with: Vec<ObjectId>,
+    /// The creatures that convoked it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub convoked: Vec<ObjectId>,
+    /// Who was promised a gift.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promised: Option<PlayerId>,
 }
 
 /// Cards that an effect lets somebody cast while it resolves (rule 608.2g).
@@ -147,7 +163,21 @@ impl CastInfo {
             SpentKind::Snow => self.snow_spent,
             SpentKind::Treasure => self.treasure_spent,
             SpentKind::Creature => self.creature_spent,
+            SpentKind::Artifact => self.artifact_spent,
+            SpentKind::Desert => self.desert_spent,
+            SpentKind::Cave => self.cave_spent,
         }
+    }
+    /// Forgets the mana that was spent.
+    pub(crate) fn no_mana(&mut self) {
+        self.spent = ManaPool::default();
+        self.snow_spent = 0;
+        self.treasure_spent = 0;
+        self.creature_spent = 0;
+        self.artifact_spent = 0;
+        self.desert_spent = 0;
+        self.cave_spent = 0;
+        self.costs_x = false;
     }
     pub fn kicked(&self) -> bool {
         self.times_paid("kicker") > 0
@@ -166,6 +196,9 @@ pub(crate) struct Casting {
     parts: Vec<Part>,
     /// How many target slots are settled.
     slots: usize,
+    /// Who chooses the targets of this slot, if that is not up to the controller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chooser: Option<(usize, PlayerId)>,
     mana: ManaCost,
     /// Optional costs that were not asked about yet.
     extras: Vec<OptionalCost>,
@@ -186,8 +219,21 @@ pub(crate) struct Casting {
     /// Numbers that X can be, see [`Game::what_fits`].
     #[serde(default = "any_x")]
     fits: u64,
+    /// The mana that was spent and does something once this has been cast.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    spent: Vec<Arc<ManaRule>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     assistant: Option<Assistant>,
+}
+
+/// The same with this one as the chosen player.
+pub(crate) fn chosen_by(ctx: &EffectCtx, p: PlayerId) -> EffectCtx {
+    let mut chosen = ctx.chosen.as_deref().cloned().unwrap_or_default();
+    chosen.players = vec![p];
+    EffectCtx {
+        chosen: Some(Arc::new(chosen)),
+        ..ctx.clone()
+    }
 }
 
 fn any_x() -> u64 {
@@ -212,6 +258,7 @@ impl Casting {
             modes: vec![],
             parts: vec![],
             slots: 0,
+            chooser: None,
             mana: ManaCost::default(),
             extras: vec![],
             costs: vec![],
@@ -222,6 +269,7 @@ impl Casting {
             chapter: false,
             action: None,
             fits: ANY_X,
+            spent: vec![],
             assistant: None,
         }
     }
@@ -247,6 +295,10 @@ impl Casting {
     }
     pub fn chapter(self, chapter: bool) -> Self {
         Casting { chapter, ..self }
+    }
+    /// Whether a number for X has to be announced.
+    fn costs_x(&self) -> bool {
+        self.mana.x > 0 || uses_x(&self.costs)
     }
     /// Pays an extra cost once more.
     fn pay_also(&mut self, extra: &OptionalCost) {
@@ -316,8 +368,21 @@ impl Look<'_> {
     /// The same targets with numbers instead of X and the like.
     fn settled(&self, specs: &[TargetSpec], ctx: &EffectCtx) -> Vec<TargetSpec> {
         let fix = |v: &Value| Value::N(self.value(v, ctx));
+        let there = |s: &TargetSpec| {
+            let all = self.legal_targets(&s.what, ctx);
+            match &s.limit {
+                Some(PickLimit::Different(q)) => {
+                    let all = Vec::from_iter(all.iter().filter_map(|t| t.object()));
+                    self.kinds_of(&all, *q)
+                }
+                _ => all.len() as i32,
+            }
+        };
         let one = |s: &TargetSpec| TargetSpec {
-            min: fix(&s.min),
+            min: match s.as_many_as_possible {
+                true => Value::N(self.value(&s.max, ctx).min(there(s))),
+                false => fix(&s.min),
+            },
             max: fix(&s.max),
             ..s.clone()
         };
@@ -336,7 +401,7 @@ impl Look<'_> {
         let mut all: Vec<Target> = match kind {
             TargetKind::AnyTarget => players().chain(permanents()).collect(),
             TargetKind::Permanent(_) => permanents().collect(),
-            TargetKind::Player(_) => players().collect(),
+            TargetKind::Player(_) | TargetKind::PlayerWho(_) => players().collect(),
             TargetKind::Spell(_) | TargetKind::Ability(_) => g.stack.iter().map(|i| Target::Object(i.id)).collect(),
             TargetKind::CardIn { zone, .. } => {
                 let there = g.objects.values().filter(|o| o.zone == *zone);
@@ -374,6 +439,9 @@ impl Look<'_> {
             (TargetKind::AnyTarget, Target::Object(o)) => permanent(o) && self.map[&o].can_be_dealt_damage(),
             (TargetKind::Permanent(f), Target::Object(o)) => permanent(o) && self.matches(o, f, ctx.pov()),
             (TargetKind::Player(w), Target::Player(q)) => w.is(q, p) && self.can_target_player(q, source, p),
+            (TargetKind::PlayerWho(w), Target::Player(q)) => {
+                self.players(&w.one_of, ctx).contains(&q) && self.can_target_player(q, source, p)
+            }
             (TargetKind::Spell(f), Target::Object(o)) => {
                 o != source && g.stack.iter().any(|i| i.id == o && i.is_spell()) && self.matches(o, f, ctx.pov())
             }
@@ -464,11 +532,13 @@ impl Game {
             if o.used_up(c, i) || (a.is_loyalty() && o.loyalty_used > c.restricted(Restriction::LoyaltyTwice) as u32) {
                 continue;
             }
-            let ctx = &EffectCtx {
+            let mut ctx = EffectCtx {
                 giver: c.giver(i),
                 ability: Some(c.abilities[i].clone()),
                 ..EffectCtx::new(id, p)
             };
+            ctx.cast.costs_x = a.mana_cost().x > 0 || uses_x(&a.cost);
+            let ctx = &ctx;
             let what = Purpose::Ability;
             let payable = || {
                 let aims = || look.open_aims(&a.body, ctx);
@@ -596,6 +666,8 @@ impl Game {
         let mut ctx = EffectCtx::new(id, p);
         ctx.giver = chars.giver(index);
         ctx.cast = self.objects[&id].cast.clone();
+        // From now on it is the mana for the ability that counts.
+        ctx.cast.no_mana();
         ctx.ability = Some(ability.clone());
         let mut c = Casting::new(CastKind::Ability { index }, a.body.clone(), None, ctx);
         c.mana = a.mana_cost();
@@ -608,7 +680,19 @@ impl Game {
         let x = x.max(least_x(&c.costs));
         let mut ctx = c.ctx.clone();
         (ctx.x, ctx.cast.x) = (x, x);
+        ctx.cast.costs_x |= c.costs_x();
         self.payable(&self.bill(c, &ctx), &self.final_mana(c, x), &c.costs, &c.chosen)
+    }
+
+    /// Whether there are targets if the next extra cost is not paid.
+    fn works_without(&self, c: &Casting) -> bool {
+        let works = |c: &Casting| self.look().body_possible(&c.body, &c.ctx);
+        works(c)
+            || c.extras.iter().skip(1).any(|extra| {
+                let mut with = c.clone();
+                with.pay_also(extra);
+                works(&with) && self.can_go_on(&with, 0)
+            })
     }
 
     /// How often this extra cost can be paid.
@@ -701,7 +785,9 @@ impl Game {
                                 name: extra.name.clone(),
                                 cost: extra.cost.to_string(),
                             };
-                            self.ask(p, kind, vec![Choice::Yes, Choice::No], Task::Cast(Box::new(c)));
+                            let mut options = vec![Choice::Yes, Choice::No];
+                            options.truncate(if self.works_without(&c) { 2 } else { 1 });
+                            self.ask(p, kind, options, Task::Cast(Box::new(c)));
                             return;
                         }
                         _ => {
@@ -772,7 +858,7 @@ impl Game {
                     }
                 },
                 Stage::X => {
-                    if c.mana.x > 0 || uses_x(&c.costs) {
+                    if c.costs_x() {
                         let Some(Choice::Number(x)) = answer.take() else {
                             let mut options = vec![];
                             for x in least_x(&c.costs)..1000 {
@@ -802,6 +888,7 @@ impl Game {
                             return;
                         };
                         (c.ctx.x, c.ctx.cast.x) = (x, x);
+                        c.ctx.cast.costs_x = true;
                     }
                     for m in c.body.parts(&c.modes) {
                         let (specs, effects) = c.body.part(m);
@@ -844,6 +931,23 @@ impl Game {
                             .mana
                             .cheaper(self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen).saves);
                         c.stage = Stage::Assist;
+                        continue;
+                    }
+                    if matches!(c.costs[i], Cost::PromiseOpponent) {
+                        let all = self.look().players(&Sel::EachOpponent, &c.ctx);
+                        c.ctx.cast.promised = match answer.take() {
+                            Some(Choice::Player(p)) => Some(p),
+                            _ if all.len() < 2 => all.first().copied(),
+                            _ => {
+                                let kind = DecisionKind::Choose {
+                                    source: c.ctx.source,
+                                    topic: Topic::Player,
+                                };
+                                let options = all.into_iter().map(Choice::Player).collect();
+                                return self.ask(p, kind, options, Task::Cast(Box::new(c)));
+                            }
+                        };
+                        c.ready += 1;
                         continue;
                     }
                     if let Cost::RemoveCounters {
@@ -975,11 +1079,16 @@ impl Game {
                             Task::Cast(again)
                         };
                         match self.pay_mana(c.purpose(), &c.ctx, c.mana.clone(), &r, answer.take(), again) {
-                            Paid::Yes(spent) if c.kind == CastKind::Spell => {
-                                self.expend(p, spent.mana.total());
-                                self.note_mana(&mut c.ctx, spent);
+                            Paid::Yes(spent) => {
+                                c.spent = spent.rules.clone();
+                                c.spent.retain(|r| r.when_spent.is_some());
+                                if c.kind == CastKind::Spell {
+                                    self.expend(p, spent.mana.total());
+                                }
+                                if c.purpose() != Purpose::Other {
+                                    self.note_mana(&mut c.ctx, spent, c.kind == CastKind::Spell);
+                                }
                             }
-                            Paid::Yes(_) => {}
                             Paid::NotYet => return,
                             Paid::Impossible => {
                                 self.give_up(c);
@@ -1112,8 +1221,6 @@ impl Game {
         new.filter(|id| self.spliced(c, *id).is_some_and(works)).collect()
     }
 
-    /// Notes mana that somebody spent on a spell. "Whenever you expend 4" is
-    /// about the fourth of a turn (rule 700.14).
     /// Whether that is settled. The amount is said before the caster uses mana
     /// abilities, not after it.
     fn assist(&mut self, c: &mut Casting, answer: Option<Choice>) -> bool {
@@ -1159,7 +1266,7 @@ impl Game {
         match self.pay_mana(Purpose::Assist, &ctx, cost, &Reserved::default(), answer, again) {
             Paid::Yes(spent) => {
                 self.expend(player, spent.mana.total());
-                self.note_mana(&mut c.ctx, spent);
+                self.note_mana(&mut c.ctx, spent, true);
                 true
             }
             Paid::NotYet => false,
@@ -1168,6 +1275,8 @@ impl Game {
         }
     }
 
+    /// Notes mana that somebody spent on a spell. "Whenever you expend 4" is
+    /// about the fourth of a turn (rule 700.14).
     fn expend(&mut self, player: PlayerId, mana: u32) {
         let pl = &mut self.players[player.0 as usize];
         let before = pl.expended;
@@ -1177,10 +1286,10 @@ impl Game {
         }
     }
 
-    /// What a spell remembers of the mana that was spent on it.
-    fn note_mana(&self, ctx: &mut EffectCtx, spent: Spent) {
+    /// What a spell or ability remembers of the mana that was spent on it.
+    fn note_mana(&self, ctx: &mut EffectCtx, spent: Spent, is_spell: bool) {
         for r in &spent.rules {
-            if !r.gives.is_empty() && self.look().matches(ctx.source, &r.to, ctx.pov()) {
+            if is_spell && !r.gives.is_empty() && self.look().matches(ctx.source, &r.to, ctx.pov()) {
                 ctx.cast.gained.push((r.gives.clone(), r.until.clone()));
             }
         }
@@ -1188,6 +1297,35 @@ impl Game {
         ctx.cast.snow_spent += spent.snow;
         ctx.cast.treasure_spent += spent.treasure;
         ctx.cast.creature_spent += spent.creature;
+        ctx.cast.artifact_spent += spent.artifact;
+        ctx.cast.desert_spent += spent.desert;
+        ctx.cast.cave_spent += spent.cave;
+    }
+
+    /// "When you spend this mana to cast a creature spell, scry 1."
+    fn mana_was_spent(&mut self, p: PlayerId, (item, of): (ObjectId, ObjectId), kind: StackKind, r: &ManaRule) {
+        let on = match kind {
+            StackKind::Spell => Some(&r.to),
+            StackKind::Activated => r.to_abilities.as_ref(),
+            StackKind::Triggered => None,
+        };
+        let (Some(body), Some(source), Some(on)) = (&r.when_spent, r.source, on) else {
+            return;
+        };
+        self.refresh();
+        // What the ability is of can be gone.
+        if *on == Filter::Any || self.look().matches(of, on, Pov::new(p, source)) {
+            let ability = Arc::new(Ability::from(Triggered::new(Trigger::WhenYouDo, body.clone())));
+            let ctx = EffectCtx {
+                that: Some(item),
+                ..EffectCtx::new(source, p)
+            };
+            self.waiting.push(Waiting {
+                controller: p,
+                ability,
+                ctx,
+            });
+        }
     }
 
     /// Something cannot be put on the stack after all. A trigger is removed
@@ -1257,9 +1395,61 @@ impl Game {
         out
     }
 
+    /// The player who chooses the targets of this slot, or `None` if the
+    /// controller has to say first who that is.
+    fn chooser(
+        &mut self,
+        c: &mut Casting,
+        slot: (usize, usize),
+        index: usize,
+        answer: &mut Option<Choice>,
+    ) -> Option<PlayerId> {
+        let you = c.ctx.controller;
+        let (part, i) = slot;
+        let Some(by) = &c.parts[part].specs[i].chosen_by else {
+            return Some(you);
+        };
+        if let Some((at, p)) = c.chooser {
+            if at == index {
+                return Some(p);
+            }
+        }
+        let p = match answer.take() {
+            Some(Choice::Player(p)) => p,
+            _ => {
+                let look = self.look();
+                let mut all = look.players(by, &c.ctx);
+                if all.len() > 1 {
+                    all.retain(|p| {
+                        let ctx = chosen_by(&c.ctx, *p);
+                        let part = &c.parts[part];
+                        !TargetSet::new(look, &ctx, &part.specs)
+                            .open(i, &part.targets)
+                            .is_empty()
+                    });
+                }
+                match all[..] {
+                    [] => return Some(you),
+                    [p] => p,
+                    _ => {
+                        let kind = DecisionKind::Choose {
+                            source: c.ctx.source,
+                            topic: Topic::Player,
+                        };
+                        let options = all.into_iter().map(Choice::Player).collect();
+                        self.ask(you, kind, options, Task::Cast(Box::new(c.clone())));
+                        return None;
+                    }
+                }
+            }
+        };
+        c.ctx = chosen_by(&c.ctx, p);
+        c.chooser = Some((index, p));
+        Some(p)
+    }
+
     /// Returns false if a decision is pending, or the trigger was dropped.
     fn choose_targets(&mut self, c: &mut Casting, answer: Option<Choice>) -> bool {
-        let p = c.ctx.controller;
         let mut answer = answer;
         let mut finished = false;
         let matters = self.targets_matter(c);
@@ -1273,6 +1463,9 @@ impl Game {
                 if c.slots > index {
                     continue; // This slot is closed.
                 }
+                let Some(p) = self.chooser(c, (part, i), index, &mut answer) else {
+                    return false;
+                };
                 match answer.take() {
                     Some(Choice::Target(t)) => c.parts[part].targets[i].push(t),
                     Some(_) => finished = true,
@@ -1357,6 +1550,7 @@ impl Game {
         let p = c.ctx.controller;
         if c.kind == CastKind::Spell {
             c.ctx.cast.with = c.ctx.paid.clone();
+            c.ctx.cast.convoked = self.convoked(c.ctx.source);
             let face = self.objects[&c.ctx.source].face();
             let ask = |x: &Condition| self.look().condition(x, &c.ctx);
             c.ctx.cast.as_cast = self.db.card(face).as_cast.iter().map(ask).collect();
@@ -1366,6 +1560,7 @@ impl Game {
             .iter()
             .flat_map(|p| p.targets.iter().flatten().copied())
             .collect();
+        c.ctx.cast.costs_x = false;
         let mut cycled = None;
         let called = match c.ctx.ability.as_deref() {
             Some(Ability::Activated(a)) if a.is_loyalty() => "loyalty".into(),
@@ -1466,7 +1661,8 @@ impl Game {
                 });
                 for object in helpers.into_iter().filter(|_| !does.is_empty()) {
                     let word = does.into();
-                    self.emit(Event::Did { object, word });
+                    let to = Some(source);
+                    self.emit(Event::Did { object, word, to });
                 }
             }
             CastKind::Trigger | CastKind::Payment => self.emit(Event::AbilityTriggered {
@@ -1475,6 +1671,9 @@ impl Game {
                 item: id,
                 targets: targets.clone(),
             }),
+        }
+        for r in c.spent {
+            self.mana_was_spent(p, (id, source), kind, &r);
         }
         if let Some(card) = cycled {
             self.emit(Event::Cycled { player: p, card });
@@ -1512,7 +1711,12 @@ impl Game {
                 ..item.ctx.clone()
             };
             for (spec, list) in part.specs.iter().zip(&mut part.targets) {
-                list.retain(|t| look.is_legal_target(&spec.what, *t, &ctx));
+                let now = match &spec.what {
+                    // Only what is always asked for is asked again.
+                    TargetKind::PlayerWho(w) if w.at_first => &TargetKind::Player(Who::Any),
+                    what => what,
+                };
+                list.retain(|t| look.is_legal_target(now, *t, &ctx));
                 let objects = || Vec::from_iter(list.iter().filter_map(|t| t.object()));
                 if spec.limit.as_ref().is_some_and(|l| !look.within(l, &objects(), &ctx)) {
                     list.clear();
@@ -1557,10 +1761,19 @@ impl Game {
             // The card stays on the stack until everything is done (rule 608.2n).
             self.agenda.push(Task::FinishSpell(id));
             let chars = self.look().shared_chars(id);
-            for a in chars.iter().flat_map(|c| &c.abilities) {
+            let all = chars.iter().flat_map(|c| {
+                c.abilities
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| (c.given_by(i, &self.floating), a))
+            });
+            for (exiler, a) in all {
                 if let Ability::AsResolves(effects) = &**a {
                     self.agenda.push(Task::Effects {
-                        ctx: item.ctx.clone(),
+                        ctx: EffectCtx {
+                            exiler,
+                            ..item.ctx.clone()
+                        },
                         queue: effects.clone().into(),
                     });
                 }
