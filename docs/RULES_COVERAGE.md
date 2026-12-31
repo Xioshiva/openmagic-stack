@@ -11,13 +11,16 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Paying while something resolves (118.12, 608.2f)
 - Transforming and modal double-faced cards (712), split cards with fuse and aftermath (709), Adventures (715),
   Omens (720), prototypes (718) and flip cards (710)
-- Mana abilities (605) with other costs and effects, cost increases and reductions
+- Mana abilities (605) with other costs and effects
+- Costs of spells and abilities that change (118.7, 601.2f): by generic or coloured mana, for targets, for equip or other
+  named abilities, for how something is cast, up to a least amount, or for the next spell only
 - Hybrid, Phyrexian, snow and `{2/W}` symbols (107.4), convoke, improvise and delve (702.51, 702.126, 702.66), mana that can
   only be spent on something or gives something to the spell (106.6), mana that stays as steps end (106.4), spending mana
   as though it were of another colour or type (609.4b)
 - Resolving, illegal targets, last known information (608)
 - Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510),
-  costs to attack (508.1d), creatures that enter attacking (508.4), blocking several attackers (509.1, 510.1d)
+  costs to attack (508.1d), goad (701.15), creatures that must or can't attack or block, with as many requirements
+  obeyed as possible (508.1c, 508.1d, 509.1b, 509.1c), creatures that enter attacking (508.4), blocking several attackers (509.1, 510.1d)
 - Casting for free or from exile, casting while something else resolves (107.3b, 118.6a, 608.2g)
 - Copies of spells and abilities on the stack, new targets (707.10, 115.7)
 - Triggered abilities, APNAP order, intervening "if", looking back in time, delayed triggers,
@@ -66,7 +69,6 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 ## Works in a simplified way
 
 - "Whenever ... leaves" works for the battlefield and graveyards. Cards that are drawn or shuffled away set off nothing
-- Attack requirements: "must attack" is enforced per creature, not for the largest possible number (508.1d)
 - Effects that change how many tokens, counters or how much life apply in the order that is best for the
   affected player, without asking (616.1)
 - A commander that would be drawn, found in a library or picked from a graveyard for the hand gets there without

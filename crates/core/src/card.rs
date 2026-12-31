@@ -933,7 +933,7 @@ fn exile_zone() -> Zone {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Ability {
-    Activated(Activated),
+    Activated(Box<Activated>),
     Triggered(Box<Triggered>),
     Static(Static),
     /// This permanent enters tapped, or with counters on it.

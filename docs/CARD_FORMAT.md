@@ -115,6 +115,11 @@ selector `"paid"`: `{"power_of": "paid"}`.
 `{"paid": "entwine"}`, `{"times_paid": "multikicker"}`. `"kicker": COST` and the condition
 `"kicked"` are short forms.
 
+With `"any_number": true` the player says at once how often it is paid. A spell can cost less for it: "you may sacrifice
+any number of creatures. This spell costs {2} less for each" is `{"name": "fuel", "cost": [{"sacrifice": {"what":
+{"type": "creature"}}}], "any_number": true}` with the ability
+`{"change_cost": {"spells": "this", "by": {"times": [-2, {"times_paid": "fuel"}]}}}`.
+
 ### Other ways to cast
 
 `"ways": [{"name": "evoke", "cost": COST, ...}]`, where everything but the name is optional:
@@ -160,7 +165,7 @@ such as those that cost mana, work too, but players have to activate them before
 
 | Field | Meaning |
 |---|---|
-| `only` | It can only be spent on `{"spell": FILTER}`, `{"ability": FILTER}` (of matching objects) or `{"any_of": [...]}` of those |
+| `only` | It can only be spent on `{"spell": FILTER}`, `{"ability": FILTER}` (of matching objects), `"anything_else"` or `{"any_of": [...]}` of those |
 | `gives` | Modifications for the spell that it is spent on, which the permanent keeps: `[{"rule": "cant_be_countered"}]`, `[{"add_keyword": "haste"}]` |
 | `to` | Only spells that match get `gives` |
 | `until` | How long the permanent keeps it; forever if left out |
@@ -206,8 +211,7 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
 - `{"instead_of_graveyard": {"what": FILTER, "to": "exile"}}`: from anywhere, also spells and cards that are
   discarded or milled. `"to": "library"` shuffles them in. With `"what": "this"` it works wherever the card is
 - `{"untaps_each_turn": FILTER}`: they also untap during each other player's untap step
-- `{"change_cost": {"spells": FILTER, "by": VALUE, "who": "you", "if": CONDITION}}`: generic mana. With
-  `"spells": "this"` it stands on the card itself and works while it is cast
+- `{"change_cost": {"spells": FILTER, "by": VALUE, "who": "you", "if": CONDITION}}`: see [What costs more or less](#what-costs-more-or-less)
 - `{"play_from": {"zone": "library", "what": FILTER}}`: you may play cards from there. Of a library that
   is the top card
 - `{"see_top_card": {"everyone": false}}`, `{"cast_as_instant": FILTER}`
@@ -216,6 +220,42 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
   `{"change_counters": {"on": FILTER, "kind": "+1/+1", "plus": 1}}`: more than an effect says
 
 - `{"as_enters": [EFFECTS]}`: see [Choices](#choices)
+
+`"called": "exhaust"` gives an activated ability a name that other cards can ask for. Equip, loyalty abilities and the
+[keywords](KEYWORDS.md) have theirs already.
+
+### What costs more or less
+
+`{"change_cost": {...}}` is an ability, or a rule for players if it lasts for a while:
+`{"rules_for": {"rules": [{"change_cost": {...}}]}}`. An activated ability can have a list of them in `costs` for "this
+ability costs {1} less to activate". It says what it is about, and how much.
+
+| Field | |
+|---|---|
+| `spells` | Matching spells. `"this"` stands on the card itself and works while it is cast |
+| `abilities` | Activated abilities of matching permanents |
+| `called` | Only abilities with this name, such as `"equip"`, or spells that are cast in this way, such as `"flashback"` |
+| `from` | Only spells cast from these zones, or abilities of cards there: `["graveyard"]` |
+| `except_mana` | `true`: no mana abilities |
+| `who` | Who casts or activates it: `"you"` if left out, `"opponent"` or `"any"`. It is `"that_player"` in conditions and values |
+| `if` | A condition |
+| `targets` | Only if one of the targets matches this filter |
+| `by` | Generic mana, less if it is negative. `{"target": 0}` in it is the target |
+| `more`, `less` | Mana: `"{1}{R}"`. With `times` it counts that often |
+| `only_colored` | `less` never takes away generic mana |
+| `less_cost_of` | Less by the mana costs of these objects |
+| `each_target` | `true`: once for each target beyond the first |
+| `keeps` | It can't take away more than what leaves this much mana |
+| `at_least` | In the end it costs at least this much mana |
+| `next` | `true`: a rule for players ends after the next such spell or ability |
+
+- "This spell costs {3} less to cast if it targets a tapped creature":
+  `{"spells": "this", "by": -3, "targets": {"all": ["tapped", {"type": "creature"}]}}`
+- "Equip abilities you activate cost {1} less": `{"abilities": "any", "called": "equip", "by": -1}`
+- "Each spell a player casts costs {1} more for each other spell that player has cast this turn":
+  `{"spells": "any", "who": "any", "by": {"tally": {"who": "that_player", "of": "spells_cast"}}}`
+
+Targets are chosen before a cost is paid, so the engine only offers those for which the player can still pay.
 
 ## Choices
 
@@ -351,6 +391,7 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"cant_get_counters"`, `{"draw_limit": 1}`, `"cant_search"` | |
 | `{"skip_step": "untap"}` | `"begin_combat"` stands for the whole combat phase |
 | `{"keeps_mana": ["G"]}` | Unspent mana of these types stays |
+| `{"change_cost": {...}}` | See [What costs more or less](#what-costs-more-or-less) |
 | `{"no_legend_rule": FILTER}`, `{"cant_prevent_damage": FILTER}` | The second one is about damage from matching sources, whoever it is dealt to |
 
 - `{"set_life": {"who": SELECTOR, "to": VALUE}}`, `{"exchange_life": [SELECTOR, SELECTOR]}`
@@ -374,6 +415,7 @@ The abilities that come with these are part of the engine, which shows them in t
 | `{"venture": {}}`, or `{"venture": {"into": "Undercity"}}` | `{"ventures": "you"}`, `{"completes_dungeon": "you"}` | `{"completed_dungeon": "NAME"}`, `{"tally": {"of": "dungeons"}}` (how many were completed) |
 | `{"the_ring_tempts": "you"}` | `{"ring_tempts": "you"}`; `"that"` is the Ring-bearer | the filter `"ring_bearer"`, `{"tally": {"of": "ring_temptations"}}` |
 | `{"speed_up": "you"}` | | `{"tally": {"of": "speed"}}`; "max speed" is `{"at_least": [{"tally": {"of": "speed"}}, 4]}` |
+| | | `{"tally": {"of": "commander_casts"}}`: how often they cast a commander from the command zone |
 | `{"set_time": "night"}` | `"time_changes"` (from day to night or back) | `{"time": "day"}` |
 
 - "Your Ring-bearer" is `{"all": ["ring_bearer", {"controller": "you"}]}`
@@ -424,7 +466,9 @@ Its lore counters and its end come by themselves.
 What a triggered ability waits for: `{"enters": FILTER}`, `dies`, `leaves`, `attacks`, `becomes_tapped`,
 `{"casts_spell": {"who": "you", "what": FILTER, "targets": FILTER}}`, `{"deals_damage": {"source": FILTER, "to": "player"}}`,
 `{"gains_life": "you"}`, `{"sacrifices": {"what": FILTER}}`, `{"attack_with": {"what": FILTER, "at_least": 2}}`,
-`{"moves": {"what": FILTER, "from": "graveyard"}}`, `{"cycles": {"what": "this"}}` and more; see `enum Trigger`.
+`{"moves": {"what": FILTER, "from": "graveyard"}}`, `{"cycles": {"what": "this"}}`,
+`{"activates": {"who": "you", "of": FILTER, "called": "exhaust", "targets": FILTER, "not_mana": true}}` (where every
+part can be left out; `"that"` is the ability on the stack) and more; see `enum Trigger`.
 
 More fields of a triggered ability:
 
@@ -446,19 +490,21 @@ something gets that mark. `{"does": {"what": FILTER, "word": "exploits"}}` trigg
 ### What happened this turn
 
 The same patterns ask about the past. `{"happened": TRIGGER}` is how often it happened this turn, `{"total_of": TRIGGER}`
-adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that"` was in such an event:
+adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that"` was in such an event.
+`{"objects_of": TRIGGER}` and `{"players_of": TRIGGER}` are how many different ones there were:
 
 - "if a creature died this turn": `{"at_least": [{"happened": {"dies": {"type": "creature"}}}, 1]}`
 - "the life you gained this turn": `{"total_of": {"gains_life": "you"}}`
 - "a creature dealt damage by this creature this turn":
   `{"this_turn": {"deals_damage": {"source": "this", "to": "creature"}}}`
+- "for each creature that attacked this turn": `{"objects_of": {"attacks": {"type": "creature"}}}`
 
 ## Building blocks
 
 - **Filters** test one object: `"any"`, `"this"`, `"other"`, `"host"`, `{"type": "creature"}`,
   `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
   `{"has_keyword": "echo"}`, `{"cast_as": "warp"}`, `{"paid": "kicker"}`, `"commander"`, `"unblocked"`, `{"blocks": SELECTOR}`,
-  `{"blocked_by": SELECTOR}`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ...),
+  `{"blocked_by": SELECTOR}`, `{"attacking_player": "you"}`, `{"attacking_near": "you"}` (also what you control), `"goaded"`, `{"shares": {"what": "creature_type", "with": SELECTOR}}` (or `color`, `card_type`, `name`, `mana_value` ...),
   `"has_counters"`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`,
   combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
@@ -480,6 +526,11 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
   `{"set_creature_types": ["Frog"]}`, `"every_creature_type"`, `{"add_supertype": "legendary"}`, `remove_supertype`.
   `{"set_land_types": ["Mountain"]}` also takes the other abilities away (rule 305.7); "in addition to its other
   types" is `add_subtype`.
+- **In combat**, modifications of creatures: `{"combat": "goaded"}`, `{"combat": {"must_attack": {"player": SELECTOR}}}`,
+  `cant_attack` (`{"near": SELECTOR}` means their planeswalkers too), `{"attacks_only_if": CONDITION}` (the attacked player
+  is `"that_player"` in it), `{"attacks_only_with": {}}` ("can't attack alone"), `"attacks_only_alone"`, `{"must_block": SELECTOR}`,
+  `cant_block`, `blocks_only_if`, `blocks_only_with`, `{"must_be_blocked": FILTER}` (by one such creature), `{"lures": FILTER}` (by all of them),
+  `min_blockers` and `max_blockers`. `{"crew_power": 2}` and `{"saddle_power": 2}` count when it crews or saddles
 - **Abilities that define** power, toughness, colour or creature types work in every zone. They affect `"this"`, have no
   condition and give only `{"define_pt": [VALUE, VALUE]}`, `{"set_colors": [...]}` or `"every_creature_type"`.
   `{"define_pt": [VALUE, null]}` keeps the printed toughness; print 0 for a `*`.
@@ -490,7 +541,7 @@ adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that
 - **How long** a `modify` lasts, in `until`: `"end_of_turn"` (if left out), `"your_next_turn"` (until it begins),
   `"end_of_your_next_turn"`, `"forever"`, `{"while_this": FILTER}` ("for as long as you control this" is
   `{"while_this": {"controller": "you"}}`), `{"while_it": FILTER}` ("for as long as it has a flood counter on it") and
-  `{"while": CONDITION}`. Once it is over, it does not come back.
+  `{"while": CONDITION}`, and `"end_of_combat"`. Once it is over, it does not come back.
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`

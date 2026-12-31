@@ -198,7 +198,7 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 ..Default::default()
             },
         )),
-        Keyword::Equip(cost) => Ability::Activated(Activated {
+        Keyword::Equip(cost) => Ability::Activated(Box::new(Activated {
             cost: cost.0.clone(),
             body: Body {
                 targets: vec![TargetSpec::one(TargetKind::Permanent(your_creature))],
@@ -211,7 +211,7 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
             sorcery_speed: true,
             called: k.name().into(),
             ..Default::default()
-        }),
+        })),
         Keyword::Crew(n) | Keyword::Saddle(n) => {
             let crew = matches!(k, Keyword::Crew(_));
             let gives = if crew {
@@ -222,7 +222,7 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
             } else {
                 vec![Modification::Mark("saddled".into())]
             };
-            Ability::Activated(Activated {
+            Ability::Activated(Box::new(Activated {
                 cost: vec![Cost::TapOthers {
                     what: Filter::All(vec![Filter::Type(CardType::Creature), Filter::Other]),
                     count: Value::N(1),
@@ -239,9 +239,9 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 sorcery_speed: !crew,
                 called: k.name().into(),
                 ..Default::default()
-            })
+            }))
         }
-        Keyword::Cycling(cost) => Ability::Activated(Activated {
+        Keyword::Cycling(cost) => Ability::Activated(Box::new(Activated {
             cost: cost.0.iter().cloned().chain([Cost::DiscardThis]).collect(),
             body: Body {
                 effects: vec![Effect::Draw {
@@ -253,7 +253,7 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
             from: Zone::Hand,
             cycling: true,
             ..Default::default()
-        }),
+        })),
         _ => return None,
     };
     Some(Arc::new(a))
@@ -265,7 +265,7 @@ pub(crate) fn basic_land_ability(c: Color) -> Arc<Ability> {
         Color::ALL
             .into_iter()
             .map(|c| {
-                Arc::new(Ability::Activated(Activated {
+                Arc::new(Ability::Activated(Box::new(Activated {
                     cost: vec![Cost::Tap],
                     body: Body {
                         effects: vec![Effect::AddMana {
@@ -277,7 +277,7 @@ pub(crate) fn basic_land_ability(c: Color) -> Arc<Ability> {
                         ..Default::default()
                     },
                     ..Default::default()
-                }))
+                })))
             })
             .collect()
     })[c as usize]
