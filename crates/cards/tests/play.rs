@@ -999,7 +999,14 @@ fn cards_that_choose() {
     assert!(t.has(ME, BEAR, red));
 
     let mut t = table(&["Teller of True Names", "Ember Bolt"], &[], &[]);
-    let price = |t: &Table| t.g.view(ME).casting.iter().map(|c| c.price.clone()).last().unwrap();
+    let price = |t: &Table| {
+        t.g.view(ME)
+            .casting
+            .iter()
+            .map(|c| c.price.clone())
+            .next_back()
+            .unwrap()
+    };
     assert_eq!(price(&t), "{R}");
     t.cast("Teller of True Names", &[Say("Ember Bolt")]);
     assert_eq!(price(&t), "{2}{R}");
