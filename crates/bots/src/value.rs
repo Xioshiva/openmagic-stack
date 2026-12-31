@@ -26,7 +26,7 @@ fn player_rule(r: &PlayerRule) -> f32 {
         CantGainLife | CantWin | CantGetCounters | DrawLimit(_) | CantSearch | SearchesTop(_) => -0.5,
         InsteadOfDraw(i) if i.effects.is_empty() => -1.5,
         CantLose | CantLoseLife | SurviveDamage | NoLossFromLife => 3.0,
-        MaxHandSize(_) | ChangeHandSize(_) | CantPreventDamage(_) | NoMaxHandSize => 0.3,
+        MaxHandSize(_) | ChangeHandSize(_) | CantPreventDamage(_) | MayLookAt(_) | NoMaxHandSize => 0.3,
         _ => 1.0,
     }
 }

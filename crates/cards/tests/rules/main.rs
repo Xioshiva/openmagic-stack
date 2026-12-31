@@ -5,6 +5,7 @@
 mod commander;
 mod drawing;
 mod given;
+mod hidden;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;

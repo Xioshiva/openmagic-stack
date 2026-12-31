@@ -376,6 +376,7 @@ impl Look<'_> {
             },
             PlayerRule::NoLegendRule(x) => PlayerRule::NoLegendRule(f(x)),
             PlayerRule::CantPreventDamage(x) => PlayerRule::CantPreventDamage(f(x)),
+            PlayerRule::MayLookAt(x) => PlayerRule::MayLookAt(f(x)),
             PlayerRule::MayPlay(m) => PlayerRule::MayPlay(Arc::new(MayPlay {
                 what: f(&m.what),
                 ..(**m).clone()

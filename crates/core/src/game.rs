@@ -1637,6 +1637,7 @@ impl Game {
         while self.end_what_is_over() {
             self.work_out();
         }
+        self.note_seen();
         self.dirty = false;
         // A change of control makes a creature summoning sick and removes it from combat.
         let changed: Vec<ObjectId> = self

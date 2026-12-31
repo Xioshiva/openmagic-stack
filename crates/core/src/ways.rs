@@ -223,6 +223,10 @@ impl Game {
         if o.zone == Zone::Library && self.player(p).library.last() != Some(&id) {
             return vec![];
         }
+        // They have to see what they play (rule 406.3b).
+        if !self.knows(p, id) {
+            return vec![];
+        }
         let mut open: Vec<(&Filter, Pov)> = vec![];
         // "Creature cards in your graveyard gain 'You may cast this card from your graveyard'".
         for a in self.defined.get(&id).iter().flat_map(|c| &c.abilities) {

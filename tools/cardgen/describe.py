@@ -567,7 +567,7 @@ class Say:
         if k in ("turn_face_up", "turn_face_down"):
             return f"turn {s(v)} {say(k[5:])}"
         if k == "exile_face_down":
-            return f"exile {s(v['what'])} face down, {s(v.get('seen_by', 'you'))} may look at it"
+            return f"exile {s(v['what'])} face down" + (f", {s(v['seen_by'])} may look at it" if "seen_by" in v else "")
         if k == "copy_spell":
             return f"copy {s(v['what'])}" + (f", {n} times" if v.get("count", 1) != 1 else "")
         if k == "may_play":
@@ -961,6 +961,8 @@ def player_rule(r):
         return "keeps unspent mana of the types " + " ".join(v)
     if k == "no_legend_rule":
         return f"the legend rule is not for {noun(v)}"
+    if k == "may_look_at":
+        return f"may look at {noun(v)}"
     if k == "cant_prevent_damage":
         return "damage" + ("" if v == "any" else f" from {noun(v)}") + " can't be prevented"
     return f"{say(k)} {say(v)}"

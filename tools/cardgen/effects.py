@@ -175,6 +175,9 @@ def r_exile(m, c, p):
         n = value(t[1] or "one", c)
         begin(c, who, "exile", "moved")
         return [{"exile": {"top_cards": {"who": who, "count": n}}}]
+    if low == "that card from your graveyard" and c.it == "that" and c.event_word == "discards":
+        low = "that card"
+        return [{"exile": known(low, c)}]
     if " until " in low or "graveyard" in low and "target" not in low:
         g = re.fullmatch(r"all (?:cards from (?:all graveyards|target player's graveyard)|graveyards)", low)
         if g:
@@ -887,7 +890,7 @@ def r_later(m, c, p):
 @rule(r"at the beginning of the next end step, (.+)")
 def r_later2(m, c, p):
     n = len(c.targets)
-    e = one(m[1], c, p)
+    e = joined(m[1], c, p)
     if len(c.targets) != n:
         fail("later", m[0])
     return later({"step_begins": {"step": "end", "whose": "any"}}, e)
@@ -932,6 +935,8 @@ def joined(t, c, p):
         return one(t, c, p)
     except Unsupported as e:
         first = e
+    if re.match("at the beginning of ", t, re.I):
+        raise first  # Everything after it happens then.
     # Try to split at each joint; both sides have to be understood.
     saved = c.save()
     q = re.fullmatch(r"(.+?)(?:, then|,? and then|, and| and|,) shuffles?(?: (?:your|their) library)?", t, re.I)
@@ -1289,7 +1294,7 @@ def after_choice(t, c, p, before):
         paid(parts, c)
         before[-1] = pay("you", parts, n, c)
         name, e = "pay", before[-1]["pay"]
-    if no:
+    if no and name != "cast":
         if m[1].lower() == "when":
             fail("if you do", t)
         keep, c.x = c.x, None
@@ -1328,6 +1333,8 @@ def after_choice(t, c, p, before):
         out = [reflexive(m[4], c, p)] if m[1].lower() == "when" else sentence(m[4], c, p, [])
         e["then"] = e.get("then", []) + out
         return []
+    if name == "cast":
+        return cast_or_not(e, no, m[1].lower() == "when", m[4], c, p)
     if picked_before(before) != 1:
         fail("if you do", t)
     if name == "sacrifice_objects" and e == "this":
@@ -1339,6 +1346,16 @@ def after_choice(t, c, p, before):
             fail("when you do", t)
         return checked([before[-1]], [reflexive(m[4], c, p)])
     return checked([before[-1]], sentence(m[4], c, p, []))
+
+
+def cast_or_not(e, no, reflex, t, c, p):
+    """ "You may cast it. If you do, ..." """
+    was = {"at_least": [{"count_sel": "last"}, 1]}
+    if no:
+        if e["what"] in ("last", "picked"):
+            c.moved, c.it, c.last = None, "picked", "moved"
+        return [{"if": {"is": {"not": was}, "then": sentence(t, c, p, [])}}]
+    return [{"if": {"is": was, "then": [reflexive(t, c, p)] if reflex else sentence(t, c, p, [])}}]
 
 
 def reflexive(t, c, p):

@@ -72,7 +72,15 @@ impl Game {
         self.set_last(targets(&ids));
         self.note_picked(None);
         self.note_picked(Some(targets(&ids)));
-        if self.show(ctx.controller, &ids) {
+        let new = self.show(ctx.controller, &ids);
+        for id in &ids {
+            let Some(o) = self.objects.get_mut(id) else { continue };
+            // Rule 406.3: they may look at it again.
+            if o.zone == Zone::Exile && o.face_down.is_some() && !o.seen_by.contains(&ctx.controller) {
+                o.seen_by.push(ctx.controller);
+            }
+        }
+        if new {
             let kind = DecisionKind::Look { source: ctx.source };
             self.ask(ctx.controller, kind, vec![Choice::Done], Task::Seen);
         }

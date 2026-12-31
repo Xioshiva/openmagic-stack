@@ -566,6 +566,21 @@
     }
   },
   {
+    "name": "hideaway",
+    "takes": ["number"],
+    "text": "When this enters, look at that many cards from the top of your library, exile one of them face down, and put the rest on the bottom in a random order. You may look at the exiled card.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"enters": "this"}, "do": {"effects": [
+          {"pick": {"from": {"top_cards": {"count": "$number"}}}},
+          {"exile_face_down": {"what": "last", "seen_by": "you"}},
+          {"put_on_library": {"what": "rest", "bottom": true, "random": true}}
+        ]}}},
+        {"rules_for": {"rules": [{"may_look_at": "exiled_with_this"}]}}
+      ]
+    }
+  },
+  {
     "name": "horsemanship",
     "text": "Only creatures with horsemanship can block this.",
     "is": {

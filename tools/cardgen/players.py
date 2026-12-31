@@ -496,7 +496,7 @@ def r_return_kept(m, c, p):
     if "hand" in to:
         return [{"return_to_hand": s}]
     if "graveyard" in to:
-        fail("exiled cards", m[0])
+        return [{"put_into_graveyard": s}]
     e = {"what": s}
     if m["tapped"]:
         e["tapped"] = True

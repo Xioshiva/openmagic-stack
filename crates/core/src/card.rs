@@ -1269,6 +1269,9 @@ pub enum PlayerRule {
     NoLegendRule(Filter),
     /// Damage from matching sources can't be prevented, whoever it is dealt to.
     CantPreventDamage(Filter),
+    /// They may look at matching face-down cards. If those are in exile, they
+    /// may do so later as well (rule 406.3).
+    MayLookAt(Filter),
     /// They may play cards from an unusual place, or pay something else than
     /// the mana cost.
     MayPlay(Arc<MayPlay>),
@@ -2517,6 +2520,7 @@ pub enum Effect {
         #[serde(default = "forever")]
         until: Duration,
     },
+    /// Permanents, or cards in exile.
     TurnFaceUp(Sel),
     TurnFaceDown(Sel),
     /// Puts cards onto the battlefield face down, under your control.
@@ -2528,11 +2532,11 @@ pub enum Effect {
     },
     /// Manifest one of your top two cards, the other goes to the graveyard.
     ManifestDread,
-    /// Exiles cards face down. Only these players may look at them.
+    /// Exiles cards face down. Only these players may look at them, or nobody.
     ExileFaceDown {
         what: Sel,
-        #[serde(default = "sel_you")]
-        seen_by: Sel,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seen_by: Option<Sel>,
     },
     /// Copies a spell or ability on the stack (rule 707.10).
     CopySpell {

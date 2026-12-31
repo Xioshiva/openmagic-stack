@@ -1271,6 +1271,12 @@ impl Game {
                     let x = if id == ctx.source { ctx.x } else { 0 };
                     self.turn_face_up(id, x);
                 }
+                for id in self.live(&s, &ctx) {
+                    if let Some(o) = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Exile) {
+                        o.face_down = None;
+                        self.dirty = true;
+                    }
+                }
             }
             Effect::TurnFaceDown(s) => {
                 for id in self.on_battlefield(&s, &ctx) {
@@ -1285,7 +1291,7 @@ impl Game {
             }
             Effect::ManifestDread => self.manifest_dread(ctx.controller),
             Effect::ExileFaceDown { what, seen_by } => {
-                let seen_by = self.look().players(&seen_by, &ctx);
+                let seen_by = seen_by.map_or(vec![], |s| self.look().players(&s, &ctx));
                 let cards = self.live(&what, &ctx);
                 self.move_and_remember(cards, |id| Move {
                     face_down: Some(FaceDown::Exiled),
@@ -1801,8 +1807,28 @@ impl Game {
         }
         let new = self.move_objects(ids.iter().copied().map(f).collect());
         self.set_last(objs(new.clone()));
+        self.follow_the_chosen(&ids, &new);
         self.set_moved(ids);
         new
+    }
+
+    /// The rest of the effect can still find the cards that were chosen for it
+    /// (rule 400.7j). What was a permanent or a spell is remembered as it was.
+    fn follow_the_chosen(&mut self, old: &[ObjectId], new: &[Option<ObjectId>]) {
+        let was_card = |id: &ObjectId| {
+            let zone = self.lki.get(id).map(|l| l.object.zone);
+            zone.is_some_and(|z| !matches!(z, Zone::Battlefield | Zone::Stack))
+        };
+        let moved: Vec<_> = old.iter().zip(new).filter_map(|(o, n)| Some((*o, (*n)?))).collect();
+        let moved: Vec<_> = moved.into_iter().filter(|(o, _)| was_card(o)).collect();
+        let mut tasks = self.agenda.iter_mut().rev();
+        if let Some(Task::Effects { ctx, .. }) = tasks.find(|t| matches!(t, Task::Effects { .. })) {
+            for t in ctx.picked.iter_mut().chain(&mut ctx.rest) {
+                if let Some((_, new)) = moved.iter().find(|(o, _)| *t == Target::Object(*o)) {
+                    *t = Target::Object(*new);
+                }
+            }
+        }
     }
 
     /// Two or more cards go into a library in the order that their owner likes

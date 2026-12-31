@@ -512,8 +512,15 @@ the ability that says so.
 The keywords `morph`, `megamorph` and `disguise` do everything by themselves: casting the card face down for {3}
 and turning it up. Effects: `{"manifest": {"what": SELECTOR, "cloak": false}}` for cards from anywhere,
 `"manifest_dread"`, `{"turn_face_up": SELECTOR}`, `{"turn_face_down": SELECTOR}` and
-`{"exile_face_down": {"what": SELECTOR, "seen_by": "you"}}`. The trigger `{"turned_face_up": "this"}`, the ability
+`{"exile_face_down": {"what": SELECTOR, "seen_by": "you"}}`. Without `seen_by` nobody may look at them. The trigger `{"turned_face_up": "this"}`, the ability
 `{"as_turned_face_up": [EFFECTS]}` (before anyone can respond) and the filter `"face_down"` belong to them.
+
+The rule `{"may_look_at": FILTER}` lets players look at face-down cards: `{"rules_for": {"rules": [{"may_look_at":
+"exiled_with_this"}]}}`. Who could look at a card in exile once may go on doing so (406.3), and nobody can play a face-down
+card that they can't see, whatever `may_play` says. `turn_face_up` works for cards in exile, too.
+
+`{"hideaway": 4}` is a keyword. The ability that plays the card later says so itself:
+`{"cast": {"what": {"cards_in": {"zone": "exile", "who": "each_player", "filter": "exiled_with_this"}}, "play": true}}`.
 
 ## Sagas
 

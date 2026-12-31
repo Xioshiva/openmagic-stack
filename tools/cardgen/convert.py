@@ -35,6 +35,7 @@ import statics
 import thisway  # noqa: F401
 import foreach  # noqa: F401
 import permissions  # noqa: F401 (after statics)
+import hidden  # noqa: F401
 import piles  # noqa: F401
 import titles
 import triggers

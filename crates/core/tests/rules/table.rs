@@ -443,7 +443,7 @@ impl Table {
     pub fn holds(&self, p: PlayerId, name: &str) -> bool {
         !self.find(&self.game.player(p).hand, name).is_empty()
     }
-    fn in_hand(&self, p: PlayerId, name: &str) -> ObjectId {
+    pub fn in_hand(&self, p: PlayerId, name: &str) -> ObjectId {
         let found = self.find(&self.game.player(p).hand, name);
         *found.first().unwrap_or_else(|| panic!("{p} has no {name} in hand"))
     }

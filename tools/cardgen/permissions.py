@@ -22,8 +22,8 @@ A_SPELL = r"(?:it|that \w+(?: \w+)?|the creature)"
 def played(verb, t, more, c):
     """ "Lands and cast creature spells": the filter."""
     t = t.lower().strip()
-    if t in ("cards", "a card") and not more:
-        return "any" if verb == "play" else {"not": {"type": "land"}}
+    if t in ("cards", "a card"):
+        return all_of([*([] if verb == "play" else [{"not": {"type": "land"}}]), *more]) if more or verb == "cast" else "any"
     out = []
     for part in re.split(r",? (?:and|or) cast ", t):
         part = re.sub(r"^an? ", "", part)
@@ -137,6 +137,7 @@ def permission(t, c):
     if q:
         e["cost" if q["how"].startswith("rather") else "plus"] = costs.short(instead(q["paid"], c))
         t = t[:q.start()]
+    t = re.sub(r"^(a card|cards)( you own)? exiled with ~", r"\1 from among cards\2 exiled with ~", t, flags=re.I)
     m = re.fullmatch(r"(?P<what>.+?) from " + PLACE + r"(?P<more> (?:with|that|if) .+)?", t, re.I)
     if m:
         where, f = place(m["place"], c)
@@ -149,7 +150,7 @@ def permission(t, c):
             fail("line", t)
         what = played(verb, m["what"] + more if more else m["what"], f, c)
         if f and m["what"].lower() in ("cards", "a card"):
-            what = all_of([x for x in [what] if x != "any"] + f)
+            what = all_of(f + ([] if verb == "play" else [{"not": {"type": "land"}}]))
     elif ("free" in e or "cost" in e or "flash" in e) and verb == "cast":
         what = exact_noun(re.sub(r"^an? ", "", t.lower()), "stack", c=c)
         what = all_of([x for x in [what] if x != "any"] + [{"not": {"type": "land"}}]) if what != "any" else "any"
