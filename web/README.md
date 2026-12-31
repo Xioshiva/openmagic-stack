@@ -1,6 +1,6 @@
 # Example interface
 
-A small web page to play test games against a bot. Plain JavaScript and CSS, no
+A small web page to play test games against one or more bots. Plain JavaScript and CSS, no
 dependencies. It uses the engine only through the JSON messages in
 [docs/SESSION.md](../docs/SESSION.md), so it is also an example of how to build your own.
 
@@ -12,7 +12,8 @@ python3 -m http.server 8000    # in the root of the repository
 Then open http://localhost:8000/web/. Any web server works.
 
 `web/bundle.sh game.html` makes one HTML file with everything in it, which opens
-by double-click. It needs Node.
+by double-click. It needs Node. Add a file with card definitions as a second
+argument to put the real cards in too.
 
 ## Playing
 
@@ -34,7 +35,10 @@ by double-click. It needs Node.
 | `game.js` | Runs a game: messages, bots, when to ask the player. Knows nothing about the page |
 | `view.js`, `style.css` | Draw the game. Replace these for your own graphics |
 | `main.js` | Start screen, and connects the parts |
-| `decks.js` | Example decks |
+| `packs/` | The cards and decks to choose from. Each pack can be taken out, see [its README](packs/README.md) |
+| `pictures.js` | Looks up card pictures on Scryfall for packs that ask for them |
 | `test.mjs` | Plays whole games through `game.js`: `node web/test.mjs` |
 
-There is no card art and there are no official symbols. Please keep it that way in this repository.
+This repository holds no card art and no official symbols. Please keep it that way.
+Pictures of real cards come from Scryfall while you play, so they need internet.
+Without it, the page draws text cards.
