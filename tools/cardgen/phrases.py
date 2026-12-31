@@ -79,6 +79,7 @@ class Ctx:
         self.again = []       # groups that the text comes back to, see samegroup.py
         self.notes = None     # what the spell remembers from the moment that it was cast, for `as_cast`
         self.cost = None      # what a cost did: "sacrificed", "discarded" ...
+        self.buried = False   # "if ~ is in your graveyard, ..."
 
     def save(self):
         """What reading some words may change, to try again another way."""

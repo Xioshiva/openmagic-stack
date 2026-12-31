@@ -711,6 +711,9 @@ impl std::fmt::Display for Cost {
             Cost::ExertThis => write!(f, "exert it"),
             Cost::Named(word) => write!(f, "{word}"),
             Cost::NonzeroX => write!(f, "X is not 0"),
+            Cost::LessForIt(Value::ManaValueOf(_)) => write!(f, "its mana value less to pay"),
+            Cost::LessForIt(Value::PowerOf(_)) => write!(f, "its power less to pay"),
+            Cost::LessForIt(_) => write!(f, "less to pay for it"),
             Cost::ItsMana { less, as_generic } => {
                 let what = if *as_generic { "mana value" } else { "mana cost" };
                 write!(f, "its {what}")?;

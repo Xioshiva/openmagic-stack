@@ -352,6 +352,13 @@ pub(crate) struct Permission {
     pub since: u32,
 }
 
+/// A rule that lets a player play one card each turn, and where it is from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct OnceEachTurn {
+    pub source: ObjectId,
+    pub rule: Arc<MayPlay>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Game {
     #[serde(skip)]
@@ -388,6 +395,9 @@ pub struct Game {
     pub(crate) returning: Vec<Held>,
     pub(crate) prevent_combat_damage: bool,
     pub(crate) permissions: Vec<Permission>,
+    /// The rules about one card each turn that were used in this one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) once_each_turn: Vec<OnceEachTurn>,
     pub(crate) commanders: Vec<Commander>,
     /// Answers for commanders that are about to move, and whether they go to
     /// the command zone instead (rule 903.9b).
@@ -617,6 +627,7 @@ impl Game {
             returning: vec![],
             prevent_combat_damage: false,
             permissions: vec![],
+            once_each_turn: vec![],
             commanders: vec![],
             diverted: vec![],
             waiting: vec![],
@@ -1237,6 +1248,7 @@ impl Game {
             o.loyalty_used = false;
             o.used_this_turn.clear();
         }
+        self.once_each_turn.clear();
         self.floating
             .retain(|f| !(f.until == Duration::YourNextTurn && f.controller == p));
         let objects = &self.objects;
@@ -1554,6 +1566,12 @@ impl Game {
     }
 
     fn play_land(&mut self, p: PlayerId, id: ObjectId, side: u8) {
+        let used = self.used_for_land(p, id, side);
+        self.once_each_turn.extend(used);
+        self.put_land(p, id, side);
+    }
+
+    pub(crate) fn put_land(&mut self, p: PlayerId, id: ObjectId, side: u8) {
         self.players[p.0 as usize].lands_played += 1;
         self.enter(Entering {
             all: vec![Arrival {

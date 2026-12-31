@@ -209,7 +209,10 @@ def buried(t, what, before):
             e["may_play"]["exile_after"] = True
             return []
         if "cast" in e:
-            home.insert(i + 1, {"exile_after": "last"})
+            put = {"exile_after": "last"}
+            if what.startswith("an instant or sorcery"):
+                put = {"if": {"is": {"matches": ["last", {"any_of": [{"type": "instant"}, {"type": "sorcery"}]}]}, "then": [put]}}
+            home.insert(i + 1, put)
             return []
     fail("exile instead", t)
 

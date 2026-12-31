@@ -51,6 +51,7 @@ Some files mix two or more rules on purpose:
   copies, and mana abilities that change the board
 - `later.rs`: spells that are cast in another way or at another time: rebound, madness, suspend, bestow, split second
 - `drawing.rs`: what happens instead of drawing a card, and as one is drawn: dredge, miracle, changed and stolen draws
+- `cheaper.rs`, `may_play.rs`: emerge, harmonize, encore and ripple; cards from unusual places or for another cost
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test

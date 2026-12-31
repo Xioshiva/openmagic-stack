@@ -109,6 +109,7 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `"nonzero_x"` | "X can't be 0", next to the parts with X |
 | `{"its_mana": {}}` | The mana cost of the card itself, for keywords that are given to cards. `{"less": "{2}"}` takes some away, `{"as_generic": true}` is generic mana as much as its mana value |
 | `{"one_of": [COST, COST]}` | The player chooses |
+| `{"less_for_it": VALUE}` | So much generic mana less for what is given up in the part before it, such as `{"power_of": "paid"}` |
 
 Numbers in costs are values, so `"x"` works everywhere. Effects can use what was given up with the
 selector `"paid"`: `{"power_of": "paid"}`.
@@ -415,6 +416,7 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `{"skip_step": "untap"}` | `"begin_combat"` stands for the whole combat phase |
 | `{"keeps_mana": ["G"]}` | Unspent mana of these types stays |
 | `{"change_cost": {...}}` | See [What costs more or less](#what-costs-more-or-less) |
+| `{"may_play": {...}}` | Cards from unusual places, or for another cost, see below |
 | `{"no_legend_rule": FILTER}`, `{"cant_prevent_damage": FILTER}` | The second one is about damage from matching sources, whoever it is dealt to |
 
 `instead_of_draw` is about one card each time, for `"that_player"`, who chooses if several of these fit. No effects at all
@@ -430,6 +432,25 @@ mean that the draw is skipped. A draw in `do` can be changed by others again, bu
 
 `{"as_drawn": {"first": true, "what": FILTER, "do": [EFFECTS]}}` is an ability for "reveal the first card you draw each
 turn as you draw it". The card is `"that"`. For the card itself it is put into `{"in": {"zone": "hand", ...}}`.
+
+`{"may_play": {"from": "library", "what": FILTER}}` lets them play matching cards from the top of their library, their
+`"graveyard"` or `"exile"`. Without `from` it is about what they can play anyway: `{"may_play": {"free": true}}` is "you may
+cast spells without paying their mana costs", and `{"may_play": {"flash": true}}` "you may cast spells as though they had
+flash". `{"not": {"type": "land"}}` in `what` leaves out lands. The other fields:
+
+| Field | Meaning |
+|---|---|
+| `"free": true`, `"cost": COST` | Instead of the mana cost. `"this"` in the cost is the spell |
+| `"plus": COST` | In addition to its other costs |
+| `"once": true` | One card each turn |
+| `"flash": true`, `"any_mana": "color"` | |
+| `"exile_after": true` | The spell is exiled instead of going to a graveyard |
+| `"gives": [MODIFICATION]` | What the spell and the permanent get |
+| `"anyones": true` | Also cards that others own |
+| `"by": "name"` | For `cast_as` |
+
+As an effect, "until end of turn, you may cast spells from your graveyard" is the same rule. For some cards that were
+picked before there is the effect [`may_play`](#building-blocks).
 
 - `{"set_life": {"who": SELECTOR, "to": VALUE}}`, `{"exchange_life": [SELECTOR, SELECTOR]}`
 - `{"skip_turn": SELECTOR}`, `{"skip_step": {"who": SELECTOR, "step": "draw"}}`: the next one
@@ -684,7 +705,8 @@ Nobody can say yes to a `may` that starts with discarding or sacrificing more th
   like), `{"player": SELECTOR}`, `{"near": SELECTOR}` (that player or a planeswalker of theirs), or `{"like": SELECTOR}`
   (whatever that creature attacks or attacked).
 - **Playing cards**: `{"cast": {"what": SELECTOR, "free": true, "count": 1}}` offers cards right now, and `spell` in it limits
-  what the spell may be;
+  what the spell may be. With `"play": true` a land can be played, too, and with `"rest": true` the cards that nobody cast are
+  `"rest"` then;
   `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `cost`
   (instead of the mana cost), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands), `any_mana` (`"color"` or `"type"`).
 - **Copies on the stack**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true}}`,

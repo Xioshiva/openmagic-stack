@@ -252,6 +252,8 @@ impl Game {
             unpaid(&mut copy.ctx.cast);
             copy.source = id;
             copy.ctx.source = id;
+            // Something may say what spells are like.
+            self.dirty = true;
             id
         } else {
             self.new_id()

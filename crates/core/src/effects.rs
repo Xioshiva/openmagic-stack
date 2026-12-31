@@ -1135,6 +1135,8 @@ impl Game {
                 by,
                 spell,
                 count,
+                play,
+                rest,
                 exile_after,
             } => {
                 let objects = self.live(&what, &ctx);
@@ -1161,6 +1163,8 @@ impl Game {
                         by: by.clone(),
                         spell: spell.clone(),
                         left,
+                        play,
+                        rest,
                         exile_after,
                         cast: vec![],
                     })));

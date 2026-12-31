@@ -11,7 +11,7 @@ use crate::event::Event;
 use crate::game::*;
 use crate::mana::{AnyMana, ManaCost, ManaPool};
 use crate::pay::Paying;
-use crate::payment::{simple_mana, Bill, Paid, Purpose, Spent};
+use crate::payment::{simple_mana, Bill, Paid, Purpose, Reserved, Spent};
 use crate::pricing::{Aims, Priced};
 use crate::targets::{number, TargetSet};
 use crate::types::*;
@@ -100,6 +100,11 @@ pub(crate) struct Offer {
     pub spell: Option<Filter>,
     /// How many of them can still be cast.
     pub left: u32,
+    /// Lands can be played too.
+    #[serde(default)]
+    pub play: bool,
+    #[serde(default)]
+    pub rest: bool,
     pub exile_after: bool,
     pub cast: Vec<Target>,
 }
@@ -421,9 +426,14 @@ impl Game {
             any_mana: way.any_mana,
             then: way.then,
             exile_if_buried: way.exile_if_buried,
+            gained: match way.gives.is_empty() {
+                true => vec![],
+                false => vec![(way.gives, Duration::Forever)],
+            },
             ..CastInfo::default()
         };
         self.objects.get_mut(&new).unwrap().cast = ctx.cast.clone();
+        self.once_each_turn.extend(way.once);
         self.dirty = true;
         let mut c = Casting::new(CastKind::Spell, way.body, None, ctx);
         c.mana = way.mana;
@@ -435,6 +445,18 @@ impl Game {
 
     /// Offers cards for casting while something else resolves (rule 608.2g).
     pub(crate) fn may_cast(&mut self, mut o: Box<Offer>, answer: Option<Choice>) {
+        let land = match &answer {
+            Some(Choice::PlayLand(id)) => Some((*id, 0)),
+            Some(Choice::PlayLandAs { object, side, .. }) => Some((*object, *side)),
+            _ => None,
+        };
+        if let Some((id, side)) = land {
+            o.objects.retain(|x| *x != id);
+            o.left -= 1;
+            let p = o.player;
+            self.agenda.push(Task::MayCast(o));
+            return self.put_land(p, id, side);
+        }
         let picked = match answer {
             Some(Choice::Cast(id)) => Some((id, 0)),
             Some(Choice::CastAs { object, way, .. }) => Some((object, way)),
@@ -463,7 +485,14 @@ impl Game {
             0 => vec![],
             _ => o.objects.iter().flat_map(choices).collect(),
         };
+        let lands = o.play && o.left > 0 && self.active == o.player;
+        if lands && self.player(o.player).lands_played < self.land_limit(o.player) {
+            options.extend(o.objects.iter().flat_map(|id| self.as_land(*id, &[])));
+        }
         if options.is_empty() {
+            if o.rest {
+                self.set_rest(o.objects.into_iter().map(Target::Object).collect());
+            }
             return self.set_last(o.cast);
         }
         options.push(Choice::No);
@@ -701,6 +730,9 @@ impl Game {
                 Stage::CostChoices => {
                     let i = c.ready;
                     if i == c.costs.len() {
+                        c.mana = c
+                            .mana
+                            .cheaper(self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen).saves);
                         c.stage = Stage::Mana;
                         continue;
                     }
@@ -817,7 +849,10 @@ impl Game {
                 }
                 Stage::Mana => {
                     if !c.mana.is_free() {
-                        let r = self.reserved(&c.ctx, &c.costs, &c.chosen);
+                        let r = Reserved {
+                            saves: 0,
+                            ..self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen)
+                        };
                         let mut again = Box::new(c.clone());
                         let again = |mana| {
                             again.mana = mana;

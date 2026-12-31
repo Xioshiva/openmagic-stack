@@ -737,7 +737,9 @@ impl Agent for RuleBot {
             DecisionKind::WhichNext { .. } => 0,
             DecisionKind::InsteadOfDraw { instead } => {
                 let worth = |c: &Choice| {
-                    let Choice::Object(o) = c else { return CARD };
+                    let (Choice::Object(o) | Choice::Replacement { source: o, .. }) = c else {
+                        return CARD;
+                    };
                     let i = options.iter().position(|x| x == c).unwrap_or(0);
                     e.clone().with_source(view.card(*o)).effects(&instead[i])
                 };
@@ -787,7 +789,10 @@ impl Agent for RuleBot {
                         self.doing = Some(c.plan);
                         c.option
                     }
-                    _ => first(Choice::No),
+                    _ => {
+                        let land = |c: &Choice| matches!(c, Choice::PlayLand(_) | Choice::PlayLandAs { .. });
+                        options.iter().position(land).unwrap_or(first(Choice::No))
+                    }
                 }
             }
             // The first option of anything else is always legal.

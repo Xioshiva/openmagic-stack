@@ -890,7 +890,7 @@ def r_later(m, c, p):
 @rule(r"at the beginning of the next end step, (.+)")
 def r_later2(m, c, p):
     n = len(c.targets)
-    e = one(m[1], c, p)
+    e = unless(m[1], c, p) or one(m[1], c, p)
     if len(c.targets) != n:
         fail("later", m[0])
     return later({"step_begins": {"step": "end", "whose": "any"}}, e)
@@ -1143,7 +1143,7 @@ def unless(t, c, p):
     """ "Sacrifice this unless you pay {2}." """
     t = re.sub(r"^then,? ", "", t, flags=re.I)
     m = re.fullmatch(r"(.+) unless " + ASKED + r" (pays?|sacrifices?|discards?|exiles?|returns?|taps?|removes?|puts?|mills?|reveals?) (.+)", t, re.I)
-    if not m or '"' in m[0] or re.match(r"for each ", t, re.I):
+    if not m or '"' in m[0] or re.match(r"for each |at the beginning of ", t, re.I):
         return None
     spell = re.fullmatch(r"counter (.+)", m[1], re.I)
     before = len(c.acts)

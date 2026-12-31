@@ -37,6 +37,7 @@ import thisturn  # noqa: F401
 import foreach  # noqa: F401
 import howcast  # noqa: F401
 import landed  # noqa: F401
+import permissions  # noqa: F401 (after statics)
 import piles  # noqa: F401
 import titles
 import triggers
@@ -423,7 +424,7 @@ class Converter:
         # An ability about the card in the graveyard works there (rule 113.6k).
         buried = re.match(r"if ~ is in your graveyard(?: and (.+?))?, ", text, re.I)
         if buried:
-            a["from"] = "graveyard"
+            a["from"], c.buried = "graveyard", True
             text = (f"if {buried[1]}, " if buried[1] else "") + text[buried.end():]
         elif re.search(r"~ from your graveyard", text, re.I) and "this" not in dict(a["when"] if isinstance(a["when"], dict) else {}).values() and "from" not in a:
             a["from"] = "graveyard"
@@ -464,7 +465,7 @@ class Converter:
         # What a condition says about this turn is fine.
         says = re.sub(r"^as long as [^\",]+?, |(?:as long as|unless|if) [^\"]+$", "", t, flags=re.I)
         says = re.sub(r" cost.*? (?:for each|where X is) .+", "", says)
-        if re.search(r"until end of turn|this turn", re.sub(r"dealt damage by ~ this turn", "", says)):
+        if re.search(r"until end of turn|this turn", re.sub(r"dealt damage by ~ this turn|w(?:as|ere) put there from [a-z ]+? this turn", "", says)):
             raise Unsupported("line: " + t)
         cond = None
         whole = t

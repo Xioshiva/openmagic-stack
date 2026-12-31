@@ -4,7 +4,7 @@ import re
 import costs
 from becomes import described
 from conditions import condition
-from effects import PL, joined, one, only_if, rule, shuffling
+from effects import PL, joined, one, only_if, rule, shuffling, unless
 from phrases import MANA, N, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
 from theirs import own
 from tokens import token
@@ -172,7 +172,7 @@ def a_next_turn(m, c, p):
 @rule(r"at the beginning of your next (upkeep|end step|draw step), (.+)")
 def a_later(m, c, p):
     n = len(c.targets)
-    e = joined(m[2], c, p)
+    e = unless(m[2], c, p) or joined(m[2], c, p)
     if len(c.targets) != n:
         fail("later", m[0])
     step = {"upkeep": "upkeep", "end step": "end", "draw step": "draw"}[m[1].lower()]

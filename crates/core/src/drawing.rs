@@ -132,15 +132,31 @@ impl Game {
             };
             let chosen = match answer.take() {
                 Some(Choice::Object(id)) => open.iter().position(|r| r.source == id),
+                Some(Choice::Replacement { index, .. }) => Some(index),
                 Some(_) => None,
                 None if open.is_empty() => None,
                 None => {
                     let one = what(&open[0]);
+                    // The same ability that was activated twice is one option,
+                    // but not if it has other targets.
+                    let twice = |a: &Ruled, b: &Ruled| a.source == b.source && a.rule == b.rule;
+                    let new = |(i, r): &(usize, &Ruled)| {
+                        let same = |o: &Ruled| twice(o, r) && o.ctx().targets == r.ctx().targets;
+                        !open[..*i].iter().any(same)
+                    };
+                    let shown: Vec<_> = open.iter().enumerate().filter(new).collect();
                     // The order does not matter for several of the same.
-                    let same = open.len() == 1 || only_draws(&one) && open.iter().all(|r| what(r) == one);
+                    let same = shown.len() == 1 || only_draws(&one) && open.iter().all(|r| what(r) == one);
                     if one.optional || !same {
-                        let instead = open.iter().map(|r| what(r).effects.clone()).collect();
-                        let mut options: Vec<_> = open.iter().map(|r| Choice::Object(r.source)).collect();
+                        let instead = shown.iter().map(|(_, r)| what(r).effects.clone()).collect();
+                        let option = |(index, r): &(usize, &Ruled)| {
+                            let source = r.source;
+                            match shown.iter().filter(|(_, o)| o.source == source).count() {
+                                1 => Choice::Object(source),
+                                _ => Choice::Replacement { source, index: *index },
+                            }
+                        };
+                        let mut options: Vec<_> = shown.iter().map(option).collect();
                         if open.iter().all(|r| what(r).optional) {
                             options.push(Choice::Done);
                         }

@@ -586,3 +586,22 @@ fn entering_as_a_copy_with_exceptions() {
     assert!(t.now("Boar").has(&Keyword::Haste));
     assert_eq!(t.life(A), 21);
 }
+
+/// Whatever says something about all spells is about a copy from the start.
+#[test]
+fn a_copy_is_like_other_spells() {
+    let gives = json!([{"static": {
+        "in": ["stack"], "affects": {"controller": "you"}, "gives": [{"add_color": "G"}]
+    }}]);
+    let paint = card("Paint", json!({"types": ["enchantment"], "abilities": gives}));
+    let mut t = game(vec![paint, echo(), instant("Think", &[], json!([{"draw": {}}]))])
+        .field(A, &["Paint"])
+        .hand(A, &["Think", "Echo"])
+        .start();
+    t.cast(A, "Think", &[]);
+    t.cast(A, "Echo", &[top_of_stack(&t)]);
+    t.resolve();
+    let copy = t.game.stack().last().unwrap().id;
+    assert_eq!(t.game.name(copy), "Think");
+    assert!(t.game.characteristics(copy).unwrap().colors.contains(&Color::G));
+}
