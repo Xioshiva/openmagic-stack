@@ -94,6 +94,10 @@ Some files mix two or more rules on purpose:
   exiled "until it leaves", face-down, bestowed and prepared permanents, werewolves
 - `battles_more.rs`: battles in combat, as creatures and Auras, stolen, returning, phased out, with changed damage and
   counters, and protectors who leave
+- `splicing.rs`: splice and cipher with copies, taxes, free spells, modes, fuse, phasing, flashback and stolen creatures
+- `rare_more.rs`: umbra armor, firebending, waterbend, expend and "if you do" with indestructible, shields, taxes, X
+  and lost abilities
+- `at_once.rs`: "whenever one or more": what happens at the same time, and what happens one after the other
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in
