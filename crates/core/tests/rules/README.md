@@ -61,6 +61,8 @@ Some files mix two or more rules on purpose:
 - `cheaper.rs`, `may_play.rs`: emerge, harmonize, encore and ripple; cards from unusual places or for another cost
 - `cheaper_more.rs`, `may_play_more.rs`: those together, with taxes, X, convoke, copies, commanders, morph and several
   such rules for one card
+- `kept_more.rs`: cards exiled face down with what they lose, commanders, thieves, tokens and players who leave
+- `asking_more.rs`: the questions of `asking.rs` with extra turns, copies, doubled tokens and several players
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
