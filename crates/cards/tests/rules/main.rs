@@ -50,6 +50,7 @@ mod other_minds;
 mod permissions;
 mod permissions_more;
 mod phasing;
+mod played_more;
 mod popular;
 mod rare;
 mod rare_more;
