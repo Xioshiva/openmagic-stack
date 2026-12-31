@@ -413,3 +413,65 @@ fn a_saddled_horse_changes_hands() {
     t.cast_and_resolve(A, "Count", &[]);
     assert_eq!(t.life(A), 21);
 }
+
+/// Equipment for a creature with "whenever something else dies, you gain 1 life".
+fn mourning_blade() -> Json {
+    let mourn = trigger(json!({"dies": {"all": ["any", "other"]}}), gain(1));
+    card(
+        "Blade",
+        json!({"types": ["artifact"], "subtypes": ["Equipment"], "keywords": [{"equip": "{0}"}],
+               "abilities": [{"static": {"affects": "host", "gives": [{"add_pt": [3, 1]}, {"add_ability": mourn}]}}]}),
+    )
+}
+fn awaken() -> Json {
+    json!({"modify": {"what": {"each": {"type": "artifact"}}, "gives": [{"add_type": "creature"}, {"set_pt": [5, 5]}]}})
+}
+
+/// Rules 704.3, 704.5p, 714.4: the last chapter turns the Equipment into a creature. It
+/// falls off as the Saga is sacrificed, and what it gave until then looks back at that
+/// (rule 603.10a).
+#[test]
+#[ignore = "engine: what falls off is gone before the others leave, and isn't reported as a change"]
+fn it_falls_off_as_the_saga_ends() {
+    let war = card(
+        "War",
+        json!({"types": ["enchantment"], "subtypes": ["Saga"], "abilities": [trigger(json!({"chapter": [1]}), json!([awaken()]))]}),
+    );
+    let mut t = game(vec![war, mourning_blade(), creature("Bear", 2, 2)])
+        .field(A, &["Bear", "Blade"])
+        .hand(A, &["War"])
+        .start();
+    t.activate(A, "Blade", &[t.target("Bear")]);
+    t.resolve_all();
+    assert_eq!(t.pt("Bear"), (5, 3));
+    t.cast_and_resolve(A, "War", &[]);
+    assert_eq!((t.pt("Bear"), t.pt("Blade")), ((2, 2), (5, 5)));
+    assert_eq!(t.object("Blade").attached_to, None);
+    assert!(t.all_on_field("War").is_empty());
+    assert_eq!(t.life(A), 21);
+}
+
+/// The same with a creature that dies then.
+#[test]
+#[ignore = "engine: what falls off is gone before the others leave"]
+fn it_falls_off_as_another_dies() {
+    let wake = instant(
+        "Wake",
+        &[a_creature()],
+        json!([awaken(), {"damage": {"amount": 1, "to": {"target": 0}}}]),
+    );
+    let mut t = game(vec![
+        wake,
+        mourning_blade(),
+        creature("Bear", 2, 2),
+        creature("Rat", 1, 1),
+    ])
+    .field(A, &["Bear", "Rat", "Blade"])
+    .hand(A, &["Wake"])
+    .start();
+    t.activate(A, "Blade", &[t.target("Bear")]);
+    t.resolve_all();
+    t.cast_and_resolve(A, "Wake", &[t.target("Rat")]);
+    assert_eq!((t.pt("Bear"), t.pt("Blade")), ((2, 2), (5, 5)));
+    assert_eq!(t.life(A), 21);
+}

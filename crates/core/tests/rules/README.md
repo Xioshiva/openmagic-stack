@@ -74,6 +74,8 @@ Some files mix two or more rules on purpose:
 - `merging.rs`: mutate and meld, with tokens, copies, face-down and double-faced parts, commanders and saved games
 - `trading.rs`: control that is exchanged, also of spells, and one or all targets that change
 - `windows.rs`: "cast this spell only ...", abilities that others may use, mana "only as an instant"
+- `rooms_more.rs`: Rooms with older rules: bans, taxes, permissions, thieves, face-down cards, lost abilities, copies and
+  what is known about one that is gone
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

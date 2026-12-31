@@ -703,3 +703,28 @@ fn a_manifested_commander_is_a_secret() {
     assert_eq!(seen(A), (Some(id), true));
     assert_eq!(seen(B), (None, false));
 }
+
+/// Rules 701.40b, 701.40e: a manifested creature with morph can be turned face up for its
+/// mana cost or for its morph cost. If they are the same, that is one choice, not two.
+#[test]
+#[ignore = "engine: it is offered twice"]
+fn two_ways_that_are_the_same() {
+    let hide = instant(
+        "Hide",
+        &[],
+        json!([{"manifest": {"what": {"top_cards": {"count": 1}}}}]),
+    );
+    for (morph, ways) in [("{1}", 2), ("{2}", 1)] {
+        let crab = with(
+            creature("Crab", 3, 3),
+            json!({"cost": "{2}", "keywords": [{"morph": morph}]}),
+        );
+        let mut t = game(vec![hide.clone(), crab, mana_rock("Rock", "{2}")])
+            .field(A, &["Rock"])
+            .hand(A, &["Hide"])
+            .on_top(A, &["Crab"])
+            .start();
+        t.cast_and_resolve(A, "Hide", &[]);
+        assert_eq!(specials(&t).len(), ways, "{:?}", specials(&t));
+    }
+}

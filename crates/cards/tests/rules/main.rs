@@ -23,10 +23,12 @@ mod permissions_more;
 mod real;
 mod results;
 mod rooms;
+mod rooms_more;
 mod searching;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]
 mod table;
 mod this_way;
+mod turned_over;
 mod waiting;
 mod wordings;
