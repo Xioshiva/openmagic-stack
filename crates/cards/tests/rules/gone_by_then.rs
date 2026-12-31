@@ -145,7 +145,6 @@ fn ulamog_counts_itself() {
 
 /// An attacker that died in response was still attacking you.
 #[test]
-#[ignore = "card: counts only the attackers that are still there"]
 fn a_dead_attacker_still_attacked() {
     let mut t = duel(
         (&["Mangara, the Diplomat"], &["Lightning Bolt"]),

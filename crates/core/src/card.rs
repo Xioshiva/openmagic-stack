@@ -27,6 +27,9 @@ fn anyone() -> Who {
 fn is_anyone(w: &Who) -> bool {
     *w == Who::Any
 }
+fn to_you() -> DamageTo {
+    DamageTo::You
+}
 fn sel_you() -> Sel {
     Sel::You
 }
@@ -138,6 +141,10 @@ pub struct CardDef {
     /// For Auras that enchant players.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enchant_player: Option<Who>,
+    /// For Auras that enchant a card in a graveyard. An ability of theirs can
+    /// give them something else to enchant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enchant_card: Option<Filter>,
     pub abilities: Vec<Arc<Ability>>,
     /// For dungeons (rule 309). The first one is at the top.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1213,8 +1220,8 @@ pub enum Value {
     /// A third of a number and the like, rounded down unless it says otherwise.
     Share {
         of: Box<Value>,
-        /// 3 for a third.
-        parts: u32,
+        /// 3 for a third. "Divided evenly among them" is how many they are.
+        parts: Box<Value>,
         #[serde(default, skip_serializing_if = "is_false")]
         rounded_up: bool,
     },
@@ -1240,8 +1247,16 @@ pub enum Value {
         among: Sel,
         value: Box<Value>,
     },
+    /// 2 to the power of this.
+    PowerOfTwo(Box<Value>),
     /// How much unspent mana they have.
     UnspentMana(Sel),
+    /// Only mana of these types: "for each unspent green mana you have".
+    UnspentManaOf {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        kinds: Vec<ManaType>,
+    },
     /// Counters of this kind, or of every kind.
     CountersOn {
         on: Sel,
@@ -1949,6 +1964,9 @@ pub enum PlayerRule {
         by: Filter,
         #[serde(default, skip_serializing_if = "is_false")]
         planeswalkers: bool,
+        /// "You or permanents you control."
+        #[serde(default, skip_serializing_if = "is_false")]
+        battles: bool,
     },
     /// Whoever attacks them has to pay for it.
     AttackCost(Box<AttackToll>),
@@ -2009,6 +2027,22 @@ pub enum PlayerRule {
     SearchesTop(u32),
     /// This step does not happen. `begin_combat` stands for the whole phase.
     SkipStep(Step),
+    /// Special actions with this name cost them so much less generic mana:
+    /// `"foretell"`, `"plot"` or `"unlock"`. With `any_turn` they can foretell
+    /// cards in the turns of others, too.
+    SpecialAction {
+        name: String,
+        less: u32,
+        #[serde(default, skip_serializing_if = "is_false")]
+        any_turn: bool,
+    },
+    /// Of the permanents like this that they control, no more than so many
+    /// untap in their untap step.
+    UntapsAtMost {
+        #[serde(default = "any_filter")]
+        what: Filter,
+        count: Value,
+    },
     /// "For each {B} in a cost, you may pay 2 life rather than pay that mana."
     /// With `spells` it is only about one such symbol in the cost of each of
     /// these: "as an additional cost to cast green permanent spells, you may
@@ -2073,6 +2107,7 @@ pub enum VoteFor {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AmountChange {
+    /// 0 means that it can't happen: a cost can't be paid with that, either.
     #[serde(skip_serializing_if = "is_once")]
     pub times: u32,
     /// So many more, or less if negative.
@@ -3085,6 +3120,12 @@ pub enum Trigger {
         #[serde(default, skip_serializing_if = "is_false")]
         noncombat_only: bool,
     },
+    /// Damage that would be dealt to one of these is prevented, by whatever.
+    /// `that_much` is how much of all that is dealt at that time.
+    DamagePrevented {
+        #[serde(default = "to_you")]
+        to: DamageTo,
+    },
     StepBegins {
         step: Step,
         #[serde(default = "yes_you")]
@@ -3496,6 +3537,11 @@ pub enum Restriction {
     CantPhaseIn,
     /// You may choose not to untap it during your untap step.
     MayStayTapped,
+    /// Stun counters can't be removed from it.
+    KeepsStunCounters,
+    CantBeTurnedFaceUp,
+    /// Damage on it isn't removed in cleanup steps.
+    KeepsDamage,
     /// Its activated abilities can't be activated.
     CantActivate,
     /// The same without its mana abilities.
@@ -3528,6 +3574,12 @@ pub enum Duration {
     /// Until your next end step begins.
     YourNextEndStep,
     EndOfYourNextTurn,
+    /// For what may be played: until that happens to another card because of the
+    /// same source: "until you exile another card with this enchantment".
+    UntilAnother,
+    /// Only during the next turn of this player, and not before: "that player
+    /// can't cast spells during their next turn". For rules for players.
+    NextTurnOf(Box<Sel>),
     Forever,
     /// Until its controller pays this, any time they have priority (rule 116.2d).
     UntilPaid(ManaCost),
@@ -3862,6 +3914,10 @@ pub enum Effect {
         /// What deals the damage, if not the source.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Sel>,
+        /// Each of `from` deals it, all at once. `whom` in the amount is the
+        /// one that deals it: "each deal damage equal to their power".
+        #[serde(default, skip_serializing_if = "is_false")]
+        each: bool,
         /// "The damage can't be prevented."
         #[serde(default, skip_serializing_if = "is_false")]
         for_sure: bool,
@@ -3879,6 +3935,12 @@ pub enum Effect {
     /// were, under their owners' control. Nothing happens if it is gone already
     /// (rule 610.3).
     ExileUntilLeaves(Sel),
+    /// The same until something happens, whatever becomes of the source: "until
+    /// an opponent becomes the monarch".
+    ExileUntil {
+        what: Sel,
+        until: Trigger,
+    },
     /// Phases permanents out (rule 702.26). They are `last` then.
     PhaseOut(PhaseOut),
     ReturnToHand(Sel),
@@ -3939,7 +4001,8 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         counters: Vec<(String, Value)>,
         /// Auras and Equipment, attached to this. An Aura that can't enchant it
-        /// stays where it is (rule 303.4g).
+        /// stays where it is (rule 303.4g). If there are several, each Aura goes
+        /// to the one that its controller likes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         attached_to: Option<Sel>,
         /// What it is and has from the moment it enters (rule 611.2e): "it's a
@@ -4252,6 +4315,9 @@ pub enum Effect {
         /// With its back face up. Only double-faced cards can do that.
         #[serde(default, skip_serializing_if = "is_false")]
         transformed: bool,
+        /// "And mana of any type can be spent to cast that spell."
+        #[serde(default, skip_serializing_if = "is_no")]
+        any_mana: AnyMana,
     },
     /// You may play these cards from where they are.
     MayPlay {
@@ -4288,6 +4354,10 @@ pub enum Effect {
         /// Not more than so many of them: "you may play one of those cards".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<Value>,
+        /// Only while this is true, whatever became of the source: "during any
+        /// turn you attacked with a token, you may play that card".
+        #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
     },
     /// If this spell would be put into a graveyard, it is exiled instead.
     ExileAfter(Sel),
@@ -4347,11 +4417,13 @@ pub enum Effect {
         #[serde(default = "value_one")]
         count: Value,
     },
-    /// They lose them, all if there is no `count`.
+    /// They lose them, all if there is no `count`, and of every kind if there is
+    /// no `kind`.
     LoseCounters {
         #[serde(default = "sel_you", skip_serializing_if = "is_you")]
         who: Sel,
-        kind: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<Value>,
     },
@@ -4679,6 +4751,10 @@ pub enum Effect {
         /// If that is over, there is no extra one.
         #[serde(default, skip_serializing_if = "is_false")]
         after_first: bool,
+        /// The same with the second main phase of this turn. Behind the combat
+        /// phase comes another main phase then.
+        #[serde(default, skip_serializing_if = "is_false")]
+        after_second_main: bool,
     },
     /// "End the turn" (rule 725).
     End(Ending),
@@ -4782,9 +4858,9 @@ impl CardDef {
     pub fn is(&self, t: CardType) -> bool {
         self.types.contains(&t)
     }
-    /// Whether it enchants permanents or players.
+    /// Whether it enchants permanents, players or cards.
     pub fn is_aura(&self) -> bool {
-        self.enchant.is_some() || self.enchant_player.is_some()
+        self.enchant.is_some() || self.enchant_player.is_some() || self.enchant_card.is_some()
     }
     pub fn is_permanent(&self) -> bool {
         let never = [
@@ -4904,7 +4980,9 @@ impl CardDef {
             return bad("is an instant or sorcery without a `spell` part".into());
         }
         if self.subtypes.iter().any(|s| s == "Aura") != self.is_aura() {
-            return bad("`enchant` (or `enchant_player`) and the Aura subtype must be used together".into());
+            return bad(
+                "`enchant` (or `enchant_player`, `enchant_card`) and the Aura subtype must be used together".into(),
+            );
         }
         if self.cost.is_none() && self.colors.is_none() && !self.token && !self.is(CardType::Land) && !dungeon {
             return bad("has no mana cost; if that is right, write down its `colors`".into());

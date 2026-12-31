@@ -198,13 +198,13 @@ def s_both(m, c, p):
     return read(m[1], c, p) + read(m[2], c, p)
 
 
-WHOSE = {"you cast": "you", "your opponents cast": "opponent", "opponents cast": "opponent", None: "any"}
-FROM = {"your graveyard": ["graveyard"], "exile": ["exile"], "graveyards": ["graveyard"], "graveyards or from exile": ["graveyard", "exile"],
+WHOSE = {"you cast": "you", "you cast but don't own": "you", "your opponents cast": "opponent", "opponents cast": "opponent", None: "any"}
+FROM = {"your graveyard": ["graveyard"], "exile": ["exile"], "graveyards": ["graveyard"], "your graveyard or from exile": ["graveyard", "exile"], "graveyards or from exile": ["graveyard", "exile"],
         "anywhere other than your hand": ["graveyard", "exile", "library", "command"], "graveyards or libraries": ["graveyard", "library"],
         "anywhere other than their hands": ["graveyard", "exile", "library", "command"]}
 
 
-@static(r"(the (?P<nth>first|second) )?(?:each |all )?(?P<a>[^\"]*?)spells?(?P<b> .+?)??(?: (?P<who>you cast|your opponents cast|opponents cast))?(?P<d> .+?)??"
+@static(r"(the (?P<nth>first|second) )?(?:each |all )?(?P<a>[^\"]*?)spells?(?P<b> .+?)??(?: (?P<who>you cast but don't own|you cast|your opponents cast|opponents cast))?(?P<d> (?:(?!you cast|opponents cast).)+?)??"
         r"(?P<each> each turn)?(?: from (?P<from>" + "|".join(FROM) + r"))?(?: that targets? (?P<at>.+?))? costs? " + MANA + " " + WAY + r" to cast(?P<rest>[^\"]*)")
 def s_cost(m, c, p):
     e = spells(m, c)
@@ -231,6 +231,8 @@ def spells(m, c):
     e = {"spells": {"any_of": kinds} if two else kinds[0]}
     if who != "you":
         e["who"] = who
+    if "own" in (m["who"] or ""):
+        e["spells"] = all_of([e["spells"], {"owner": "opponent"}])
     if m["from"]:
         e["from"] = FROM[m["from"].lower()]
     if m["at"]:

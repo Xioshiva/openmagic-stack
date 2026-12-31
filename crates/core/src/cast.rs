@@ -146,6 +146,8 @@ pub(crate) struct Offer {
     /// With the back face up.
     #[serde(default)]
     pub transformed: bool,
+    #[serde(default)]
+    pub any_mana: AnyMana,
     pub cast: Vec<Target>,
 }
 
@@ -1080,7 +1082,13 @@ impl Game {
                         continue;
                     }
                     if matches!(c.costs[i], Cost::PromiseOpponent) {
-                        let all = self.look().players(&Sel::EachOpponent, &c.ctx);
+                        let mut all = self.look().players(&Sel::EachOpponent, &c.ctx);
+                        all.retain(|p| {
+                            let mut with = c.ctx.clone();
+                            with.cast.promised = Some(*p);
+                            let mut then = c.costs.iter();
+                            then.all(|x| !matches!(x, Cost::Do(e) if !self.can_do(e, &with)))
+                        });
                         c.ctx.cast.promised = match answer.take() {
                             Some(Choice::Player(p)) => Some(p),
                             _ if all.len() < 2 => all.first().copied(),

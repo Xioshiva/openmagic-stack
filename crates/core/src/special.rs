@@ -62,6 +62,9 @@ impl Game {
     fn all_special_actions(&self, p: PlayerId) -> Vec<Special> {
         let mut out = vec![];
         for id in self.controlled_by(p).filter(|id| self.objects[id].face_down.is_some()) {
+            if self.stays_face_down(id) {
+                continue;
+            }
             for (cost, then) in self.turn_up_costs(id) {
                 out.push(Special {
                     object: id,
@@ -120,6 +123,9 @@ impl Game {
                 }],
             });
         }
+        let anytime =
+            |r: &PlayerRule| matches!(r, PlayerRule::SpecialAction { name, any_turn: true, .. } if name == "foretell");
+        let anytime = self.look().rules_of(p).any(|r| anytime(&r.rule));
         for &id in &self.player(p).hand {
             let mana = self.db.card(self.objects[&id].card).cost.as_ref();
             for k in self.look().chars(id).iter().flat_map(|c| &c.keywords) {
@@ -127,7 +133,7 @@ impl Game {
                 for s in &k.parts().special {
                     let now = match s.when {
                         Moment::CouldBeCast => self.could_begin(p, id),
-                        Moment::YourTurn => self.active == p,
+                        Moment::YourTurn => self.active == p || anytime && s.action == SpecialAction::Foretell,
                         Moment::Sorcery => self.sorcery_timing(p),
                     };
                     if let Some(cost) = own_cost(&s.cost.0, mana).filter(|_| now) {
@@ -138,6 +144,24 @@ impl Game {
                             then: s.then.clone(),
                         })
                     }
+                }
+            }
+        }
+        for s in &mut out {
+            let name = match s.action {
+                SpecialAction::Foretell => "foretell",
+                SpecialAction::Plot => "plot",
+                SpecialAction::Unlock(_) => "unlock",
+                _ => continue,
+            };
+            let less = |r: &PlayerRule| match r {
+                PlayerRule::SpecialAction { name: n, less, .. } if n == name => *less,
+                _ => 0,
+            };
+            let less = self.look().rules_of(p).map(|r| less(&r.rule)).sum();
+            for c in &mut s.cost.0 {
+                if let Cost::Mana(m) = c {
+                    *m = m.minus(&ManaCost::generic(less));
                 }
             }
         }

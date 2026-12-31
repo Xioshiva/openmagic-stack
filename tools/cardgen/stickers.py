@@ -120,7 +120,7 @@ def e_put(m):
         e["what"] = "this"
     elif m["on"] != "something":
         q = re.fullmatch(r"an? (.+)", m["on"])
-        e["what"] = exact_noun(q[1]) if q else fail("sticker on", m["on"])
+        e["what"] = words.all_of([exact_noun(q[1]), "on_battlefield"]) if q else fail("sticker on", m["on"])
     return event({"does": e}, {"it": "this" if m["on"] == "~" else "that", "they": None})
 
 

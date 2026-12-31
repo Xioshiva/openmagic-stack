@@ -1,6 +1,6 @@
 //! Cards that are exiled until something leaves the battlefield (rule 610.3).
 
-use crate::card::Sel;
+use crate::card::{Sel, Trigger};
 use crate::effects::EffectCtx;
 use crate::entering::{Arrival, Entering, Then};
 use crate::game::*;
@@ -9,8 +9,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Held {
-    /// As long as this is on the battlefield.
-    by: ObjectId,
+    /// As long as this is on the battlefield, or until something happens.
+    pub by: ObjectId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<(Box<Trigger>, PlayerId)>,
     pub card: ObjectId,
     /// Where it goes back to.
     to: Zone,
@@ -18,7 +20,12 @@ pub(crate) struct Held {
 
 impl Game {
     pub(crate) fn exile_until_leaves(&mut self, what: &Sel, ctx: &EffectCtx) {
-        if !self.cache.contains_key(&ctx.source) {
+        self.exile_until(what, None, ctx)
+    }
+
+    /// Without an event it is about the source leaving the battlefield.
+    pub(crate) fn exile_until(&mut self, what: &Sel, until: Option<Trigger>, ctx: &EffectCtx) {
+        if until.is_none() && !self.cache.contains_key(&ctx.source) {
             self.set_last(vec![]);
             return self.set_moved(vec![]);
         }
@@ -32,11 +39,12 @@ impl Game {
         let from = from.into_iter().chain(std::iter::repeat(Zone::Battlefield));
         for (to, card) in from.zip(new) {
             if let Some(card) = card.filter(|id| self.objects[id].zone == Zone::Exile) {
+                let until = until.clone().map(|t| (Box::new(t), ctx.controller));
                 let by = ctx.source;
-                self.held.push(Held { by, card, to });
+                self.held.push(Held { by, until, card, to });
             }
         }
-        if !self.battlefield.contains(&ctx.source) {
+        if until.is_none() && !self.battlefield.contains(&ctx.source) {
             self.let_go(ctx.source); // It exiled itself, too.
         }
     }
@@ -45,7 +53,15 @@ impl Game {
     /// current event is over.
     pub(crate) fn let_go(&mut self, by: ObjectId) {
         self.free_the_phased(by);
-        let (free, held) = std::mem::take(&mut self.held).into_iter().partition(|h| h.by == by);
+        self.free_those(|h| h.by == by && h.until.is_none());
+    }
+
+    pub(crate) fn set_free(&mut self, cards: &[ObjectId]) {
+        self.free_those(|h| cards.contains(&h.card));
+    }
+
+    fn free_those(&mut self, which: impl Fn(&Held) -> bool) {
+        let (free, held) = std::mem::take(&mut self.held).into_iter().partition(which);
         self.held = held;
         self.returning.extend::<Vec<Held>>(free);
     }

@@ -74,7 +74,10 @@ def beside(t, c):
 
 @phrases.NUMBERS.append
 def unspent(t, c):
-    return {"unspent_mana": "you"} if re.fullmatch(r"(?:the amount of )?unspent mana you have", t) else None
+    m = re.fullmatch(r"(?:the amount of )?unspent (?:(white|blue|black|red|green|colorless) )?mana you have", t)
+    if not m:
+        return None
+    return {"unspent_mana_of": {"kinds": [words.COLORS.get(m[1], "C")]}} if m[1] else {"unspent_mana": "you"}
 
 
 @fx.rule(r"(?:(each player|target player|that player|they) )?loses? all unspent mana")

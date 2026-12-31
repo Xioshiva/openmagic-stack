@@ -84,18 +84,30 @@ def r_damage(m, c, p):
     return out
 
 
-@rule(r"(?:~|it) deals (" + N + r"|x) damage divided as you choose among (?:(one or two|one, two, or three|any number of)(?: (other))? "
-      r"targets?|(one or two|one, two, or three|any number of) target (.+))")
+@rule(r"(?:~|it) deals (?:(" + N + r"|x|x plus \d+) damage|damage equal to its (power)) divided as you choose among "
+      r"(one or two|one, two, or three|any number of|up to (?:" + N + r"|x)|x) target(?:s| (.+))")
 def r_divided(m, c, p):
     if m[0][0] != "~" and c.it != "this":
         fail("unclear", m[0])
-    v = value(m[1], c)
-    hi = {"one or two": 2, "one, two, or three": 3, "any number of": 99}[(m[2] or m[4]).lower()]
-    if m[3]:
-        fail("target", m[0])
-    kind = {"permanent": exact_noun(m[5], c=c)} if m[5] else "any_target"
-    s = c.target(kind, 0 if hi == 99 else 1, v if hi == 99 and isinstance(v, int) else hi, divide=v)
+    v = {"power_of": "this"} if m[2] else value(m[1], c)
+    many = m[3].lower()
+    kind = {"permanent": exact_noun(m[4], c=c)} if m[4] else "any_target"
+    if many == "any number of":
+        lo, hi = 0, v if isinstance(v, int) else 99
+    elif many.startswith("up to "):
+        lo, hi = 0, value(many[6:], c)
+    elif many == "x":
+        lo = hi = value("x", c)
+    else:
+        lo, hi = 1, {"one or two": 2, "one, two, or three": 3}[many]
+    s = c.target(kind, lo, hi, divide=v)
     return [{"damage_divided": s["target"]}]
+
+
+@rule(r"~ deals x damage divided evenly, rounded down, among (any number of targets|all .+)")
+def r_evenly(m, c, p):
+    s = c.target("any_target", 0, 99) if m[1].lower().startswith("any") else objects(m[1], c)
+    return [{"damage": {"amount": {"share": {"of": "x", "parts": {"count_sel": s}}}, "to": s}}]
 
 
 @rule(r"(?:~|it) deals damage equal to (.+?) to (.+)")
@@ -126,6 +138,27 @@ def r_bite(m, c, p):
     b = recipient(m[2].replace("another target", "another target"), c) if m[2].lower() != "itself" else [a]
     c.it = None
     return [{"damage": {"amount": {"power_of": a}, "to": r, "from": a}} for r in all_hit(b)]
+
+
+DEALERS = r"(?:each (?!other player|player|opponent)|(?:up to |any number of |one or |two |three )[^.]*?\btarget |target [^.]+? and (?:up to )?\w* ?(?:other )?target )[^.]*?|they|each of (?:those|them)[^.]*?"
+
+
+@rule(r"(?!each of the )(" + DEALERS + r") (?:each )?deals? damage equal to (?:its|their) (power|toughness) to (.+)")
+def r_bites(m, c, p):
+    """ "Each creature you control deals damage equal to its power to ..." """
+    who, it = m[1].lower(), c.it
+    shared = [i for i, t in enumerate(c.targets) if "divide" in t]
+    if who.startswith("each of") and len(shared) == 1:
+        a = {"target": shared[0]}  # What damage was divided among.
+    else:
+        a = objects(who if who != "they" else "them", c)
+    if isinstance(a, dict) and "each" in a:
+        c.it = it  # "That creature" is what was mentioned before.
+    if a in ("this", "that") or m[3].lower() in ("itself", "themselves"):
+        fail("damage", m[0])
+    b = all_hit(recipient(m[3], c))
+    c.it = None
+    return [{"damage": {"amount": {m[2].lower() + "_of": "whom"}, "to": r, "from": a, "each": True}} for r in b]
 
 
 def mover(effect):

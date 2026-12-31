@@ -237,6 +237,19 @@ impl RuleBot {
                 targets: vec![cursed(&e, &def).map(Target::Player).into_iter().collect()],
                 ..Plan::default()
             },
+            // The card comes back, mostly.
+            _ if def.enchant_card.is_some() => {
+                let what = def.enchant_card.as_ref().unwrap();
+                let cards = e.view.players.iter().flat_map(|p| &p.graveyard);
+                let fits = |c: &&CardView| e.matches(c, what);
+                let worth = |c: &CardView| (e.card(e.db.card(c.card)), Target::Object(c.id));
+                let best = cards.filter(fits).map(worth).max_by(|a, b| a.0.total_cmp(&b.0));
+                Plan {
+                    value: best.map_or(0.0, |b| b.0),
+                    targets: vec![best.into_iter().map(|b| b.1).collect()],
+                    ..Plan::default()
+                }
+            }
             _ => {
                 let mut value = e.card(&def);
                 if leaves_again(&def, &w.by) {

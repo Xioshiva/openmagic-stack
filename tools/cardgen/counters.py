@@ -71,6 +71,11 @@ def a_lose(m, c, p):
     return [{"lose_counters": e}]
 
 
+@rule(PL + r" loses? all counters")
+def a_lose_all(m, c, p):
+    return [{"lose_counters": {"who": player(m[1], c)}}]
+
+
 def owned(t, c):
     """ "experience counters you have", "{E} you have", "{E} paid this way" """
     t = re.sub(r"^the (?:amount|number) of ", "", t)

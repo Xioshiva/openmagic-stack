@@ -74,6 +74,7 @@ mod later;
 mod layers;
 mod leaving;
 mod levels_more;
+mod limits;
 mod luck;
 mod mana;
 mod mana_spent;

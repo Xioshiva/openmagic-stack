@@ -242,6 +242,11 @@ def both_until(t, c, p, before):
 
 
 TIDY = [
+    (r"\bconvert (it|~|them)\b", r"transform \1"),
+    (r"\b(each opponent|that player) also (discards|loses|sacrifices|mills)\b", r"\1 \2"),
+    (r"\b(destroy all creatures), then (create an? x/x [^.]+, where x is the number of creatures destroyed this way)", r"\1. \2"),
+    (r"\breturn that card under your control with\b", "return that card to the battlefield under your control with"),
+    (r"\bif the player is your opponent and has\b", "if that player is an opponent and has"),
     # The cards were exiled with it, so it is the one that has a back.
     (r"(?<=exiled with ~, )transform it\b", "transform ~"),
     # A die: "that much" is the result.
@@ -250,6 +255,10 @@ TIDY = [
     (r"(?<!protection from )\beach of your opponents\b", "each opponent"),
     (r"\byou may (discard up to (?:one|two|three|four|five) cards)\. if you do, (draw that many cards)", r"\1, then \2"),
     (r"\b(choose up to [a-z]+ [a-z]+)\. destroy the rest", r"\1, then destroy the rest"),
+    # Damage is divided while casting.
+    (r"\b(deals x damage divided as you choose among [^.]+?, where x is [^.]+?) as you (?:cast ~|cast this spell|activate this ability)(?=$|\.)", r"\1"),
+    (r"\b(exile|mill) cards equal to (its (?:mana value|power|toughness)) from the top of ((?:target player's|target opponent's|its owner's|your) library)\b",
+     r"\1 the top x cards of \3, where x is \2"),
 ]
 
 

@@ -170,12 +170,20 @@ impl Game {
         g.compute_characteristics().remove(&id).unwrap()
     }
 
+    pub(crate) fn stays_face_down(&self, id: ObjectId) -> bool {
+        let c = self.cache.get(&id);
+        c.is_some_and(|c| c.restricted(Restriction::CantBeTurnedFaceUp))
+    }
+
     /// `x` is the X of its morph cost.
     pub(crate) fn turn_face_up(&mut self, id: ObjectId, x: u32) {
         let timestamp = self.tick(); // Rule 613.7g.
         let Some(o) = self.objects.get(&id).filter(|o| o.face_down.is_some()) else {
             return;
         };
+        if self.stays_face_down(id) {
+            return;
+        }
         if o.face_down == Some(FaceDown::Agenda) {
             let card = o.true_face();
             self.objects.get_mut(&id).unwrap().face_down = None;

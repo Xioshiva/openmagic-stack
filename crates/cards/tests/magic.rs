@@ -41,6 +41,8 @@ impl Rng {
 }
 
 /// Plays random games with decks of random cards. `MAGIC_GAMES` sets how many.
+/// Half of the cards are those in the file `MAGIC_NAMES`, if there is one, with a
+/// name in each line.
 #[test]
 fn random_games_with_random_cards() {
     let db = full_db();
@@ -61,6 +63,18 @@ fn random_games_with_random_cards() {
                 &mut others
             };
             list.push(c.name.clone());
+        }
+    }
+    if let Ok(file) = std::env::var("MAGIC_NAMES") {
+        let names = std::fs::read_to_string(file).unwrap();
+        for list in [&mut lands, &mut others] {
+            let some: Vec<String> = list
+                .iter()
+                .filter(|c| names.lines().any(|n| n == *c))
+                .cloned()
+                .collect();
+            let times = list.len() / some.len().max(1);
+            list.extend((0..times).flat_map(|_| some.clone()));
         }
     }
     let games: u64 = std::env::var("MAGIC_GAMES")

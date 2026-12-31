@@ -32,6 +32,9 @@ pub(crate) struct Arrival {
     pub tapped: bool,
     pub side: u8,
     pub attach: Option<Target>,
+    /// An Aura goes to one of these. If there are none, it is not limited.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<ObjectId>,
     pub copies: Option<Arc<Copied>>,
     pub chosen: Option<Arc<Chosen>>,
     /// On top of what its abilities say.
@@ -67,6 +70,7 @@ impl Arrival {
             tapped: false,
             side: 0,
             attach: None,
+            hosts: vec![],
             copies: None,
             chosen: None,
             counters: vec![],
@@ -150,6 +154,7 @@ impl Game {
         ids: Vec<ObjectId>,
         who: Option<PlayerId>,
         host: Option<Target>,
+        hosts: Vec<ObjectId>,
         how: &Arrival,
     ) {
         let arrival = |id: ObjectId| {
@@ -158,6 +163,15 @@ impl Game {
             let def = self.db.card(card);
             let holds = |h: ObjectId| self.cache[&h].is_creature() && !self.protected(h, id);
             let aura = def.is_aura();
+            if aura && hosts.len() > 1 {
+                let fits = |h: &ObjectId| self.can_enchant_as(id, card, controller, *h);
+                return hosts.iter().any(fits).then(|| Arrival {
+                    object: id,
+                    controller,
+                    hosts: hosts.clone(),
+                    ..how.clone()
+                });
+            }
             let attach = host.filter(|h| match (h, aura) {
                 (Target::Object(h), true) => self.can_enchant_as(id, card, controller, *h),
                 (Target::Player(p), _) => self.can_enchant_player(id, card, controller, *p),
@@ -341,7 +355,14 @@ impl Game {
                 }
             }
         };
-        if a.attach.is_some() || a.instead.is_some() || !self.db.card(card).is_aura() {
+        // "It's an Aura enchantment with enchant creature."
+        let as_aura = |m: &Modification| match m {
+            Modification::Enchants(f) => Some(f.clone()),
+            _ => None,
+        };
+        let given = a.gives.iter().flat_map(|(gives, _)| gives).find_map(as_aura);
+        let aura = given.is_some() || self.db.card(card).is_aura();
+        if a.attach.is_some() || a.instead.is_some() || !aura {
             return Host::Clear;
         }
         if self.db.card(card).enchant_player.is_some() {
@@ -354,8 +375,13 @@ impl Game {
                 false => Host::Ask(Box::new(Task::EnchantPlayer { aura, options })),
             };
         }
-        let on = |t: &ObjectId| self.can_enchant_as(a.object, card, a.controller, *t);
-        let from: Vec<ObjectId> = self.battlefield.iter().copied().filter(on).collect();
+        let on = |t: &ObjectId| match &given {
+            Some(f) => self.fits_on(a.object, f, a.controller, *t),
+            None => self.can_enchant_as(a.object, card, a.controller, *t),
+        };
+        let cards = self.players.iter().flat_map(|p| &p.graveyard);
+        let mut from: Vec<ObjectId> = self.battlefield.iter().chain(cards).copied().filter(on).collect();
+        from.retain(|id| a.hosts.is_empty() || a.hosts.contains(id));
         if from.is_empty() {
             return Host::Nowhere;
         }

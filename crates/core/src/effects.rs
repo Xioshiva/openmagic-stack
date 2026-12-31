@@ -277,6 +277,11 @@ pub(crate) enum PickThen {
     UntapRest {
         ids: Vec<ObjectId>,
     },
+    /// Untap step: all of these untap, but of the second ones only the picked.
+    UntapOnly {
+        ids: Vec<ObjectId>,
+        among: Vec<ObjectId>,
+    },
     /// Manifest dread: the cards looked at. The pick stays, the rest goes to
     /// the graveyard.
     ManifestDread {
@@ -650,7 +655,7 @@ impl Look<'_> {
             Value::Kinds { of, what } => self.kinds(of, *what, ctx),
             Value::Alike { of, what } => self.alike(&self.objects(of, ctx), *what) as i32,
             Value::Share { of, parts, rounded_up } => {
-                let (n, parts) = (self.value(of, ctx), (*parts).max(1) as i32);
+                let (n, parts) = (self.value(of, ctx), self.value(parts, ctx).max(1));
                 (n + if *rounded_up { parts - 1 } else { 0 }).div_euclid(parts)
             }
             Value::AddedUp(who) => {
@@ -659,9 +664,14 @@ impl Look<'_> {
                 all.map(|(_, n)| *n as i32).sum()
             }
             Value::Half { of, rounded_up } => (self.value(of, ctx) + *rounded_up as i32).div_euclid(2),
+            Value::PowerOfTwo(n) => 1 << self.value(n, ctx).clamp(0, 30),
             Value::UnspentMana(who) => {
                 let who = self.players(who, ctx).into_iter();
                 who.map(|p| self.g.player(p).mana.total() as i32).sum()
+            }
+            Value::UnspentManaOf { who, kinds } => {
+                let of = |p: PlayerId| kinds.iter().map(move |k| self.g.player(p).mana.0[*k as usize] as i32);
+                self.players(who, ctx).into_iter().flat_map(of).sum()
             }
             Value::Highest { among, value } => self.for_each_of(among, value, ctx).max().unwrap_or(0),
             Value::Lowest { among, value } => self.for_each_of(among, value, ctx).min().unwrap_or(0),
@@ -1147,24 +1157,33 @@ impl Game {
                 amount,
                 to,
                 from,
+                each,
                 for_sure,
                 excess,
             } => {
-                let source = match &from {
-                    None => Some(ctx.source),
-                    Some(s) => self.look().objects(s, &ctx).first().copied(),
+                let mut sources = match &from {
+                    None => vec![ctx.source],
+                    Some(s) => self.look().objects(s, &ctx),
                 };
-                let Some(source) = source else { return };
+                sources.truncate(if each { usize::MAX } else { 1 });
                 let to = self.look().select(&to, &ctx);
-                let each = self.each_amount(&amount, to, &ctx).into_iter();
-                let spec = |(target, amount)| DamageSpec {
+                let spec = |source, target, amount| DamageSpec {
                     source,
                     target,
                     amount,
                     combat: false,
                     for_sure,
                 };
-                let mut specs: Vec<DamageSpec> = each.map(spec).collect();
+                let mut specs = vec![];
+                for s in sources {
+                    let amounts = if each {
+                        let n = self.look().value(&amount, &ctx.whose(Target::Object(s)));
+                        to.iter().map(|t| (*t, n.max(0) as u32)).collect()
+                    } else {
+                        self.each_amount(&amount, to.clone(), &ctx)
+                    };
+                    specs.extend(amounts.into_iter().map(|(t, n)| spec(s, t, n)));
+                }
                 if let Some(other) = excess {
                     // Rule 120.10: only what is needed goes there.
                     for i in 0..specs.len() {
@@ -1176,7 +1195,7 @@ impl Game {
                         };
                         let to = self.look().select(&other, &it);
                         specs[i].amount -= over;
-                        specs.extend(to.first().map(|t| spec((*t, over))));
+                        specs.extend(to.first().map(|t| spec(specs[i].source, *t, over)));
                     }
                     specs.retain(|s| s.amount > 0);
                 }
@@ -1213,6 +1232,7 @@ impl Game {
                 });
             }
             Effect::ExileUntilLeaves(s) => self.exile_until_leaves(&s, &ctx),
+            Effect::ExileUntil { what, until } => self.exile_until(&what, Some(until), &ctx),
             Effect::PhaseOut(how) => self.effect_phase_out(&how, &ctx),
             Effect::ReturnToHand(s) => {
                 let ids = self.live(&s, &ctx);
@@ -1302,10 +1322,11 @@ impl Game {
                     ..Arrival::new(ctx.source, ctx.controller)
                 };
                 if let Some(to) = attached_to {
-                    let host = self.on_battlefield(&to, &ctx).first().copied().map(Target::Object);
+                    let hosts = self.on_battlefield(&to, &ctx);
+                    let host = hosts.first().copied().map(Target::Object);
                     let player = || self.look().players(&to, &ctx).first().copied().map(Target::Player);
                     let host = host.or_else(player);
-                    return self.put_attached(ids, who, host, &how);
+                    return self.put_attached(ids, who, host, hosts, &how);
                 }
                 let how = Arrival {
                     attacks: self.what_it_attacks(&attacking, &ctx),
@@ -1672,6 +1693,7 @@ impl Game {
                 rest,
                 exile_after,
                 transformed,
+                any_mana,
             } => {
                 let objects = self.live(&what, &ctx);
                 // The madness cost can be the mana cost of the card itself.
@@ -1701,6 +1723,7 @@ impl Game {
                         rest,
                         exile_after,
                         transformed,
+                        any_mana,
                         cast: vec![],
                     })));
                 }
@@ -1719,10 +1742,15 @@ impl Game {
                 any_mana,
                 exile_after,
                 count,
+                condition,
             } => {
                 let begins = self.begins(&until, &ctx);
                 let most = count.map(|n| num(self, &n));
                 let offer = most.map(|n| (self.tick(), n));
+                if until == Duration::UntilAnother && !self.live(&what, &ctx).is_empty() {
+                    let old = |x: &Permission| x.source == ctx.source && x.until == until;
+                    self.permissions.retain(|x| !old(x));
+                }
                 for object in self.live(&what, &ctx).into_iter().filter(|_| begins) {
                     for player in self.look().players(&who, &ctx) {
                         self.permissions.push(Permission {
@@ -1741,6 +1769,7 @@ impl Game {
                             source: ctx.source,
                             exile_after,
                             offer,
+                            condition: condition.clone(),
                             since: self.turn,
                         });
                     }
@@ -1772,7 +1801,10 @@ impl Game {
             Effect::LoseCounters { who, kind, count } => {
                 let n = count.map_or(u32::MAX, |c| num(self, &c));
                 for p in self.look().players(&who, &ctx) {
-                    self.take_counters(p, &kind, n);
+                    let there: Vec<String> = self.player(p).counters.keys().cloned().collect();
+                    for kind in kind.as_ref().map_or(there, |k| vec![k.clone()]) {
+                        self.take_counters(p, &kind, n);
+                    }
                 }
             }
             Effect::FlipCoins { who, coins } => self.flip_coins(who, coins, ctx),
@@ -2189,7 +2221,12 @@ impl Game {
             Effect::Attach { what, to } => {
                 let a = self.on_battlefield(&what, &ctx);
                 let player = self.look().players(&to, &ctx).first().copied();
-                let to = self.on_battlefield(&to, &ctx).first().copied();
+                // Some Auras enchant a card in a graveyard.
+                let there = |id: &ObjectId| {
+                    let zone = self.objects.get(id).map(|o| o.zone);
+                    self.cache.contains_key(id) || zone == Some(Zone::Graveyard)
+                };
+                let to = self.look().objects(&to, &ctx).into_iter().find(there);
                 let attach = |g: &mut Game| match (to, player) {
                     (Some(to), _) => a.iter().for_each(|a| g.attach(*a, to)),
                     (None, Some(p)) => a.iter().for_each(|a| g.attach_to_player(*a, p)),
@@ -2448,15 +2485,29 @@ impl Game {
             }
             Effect::ExtraCombat { after_first: true, .. } if self.first_combat_over => {}
             Effect::ExtraCombat {
+                after_second_main: true,
+                ..
+            } if self.second_main_over => {}
+            Effect::ExtraCombat {
                 begins,
                 only,
                 after_first,
-            } => self.extra_phases.push(ExtraPhase {
-                only: only.map(|x| (ctx.clone(), x)),
-                begins: (!begins.is_empty()).then_some((ctx, begins)),
-                after_first,
-                ..ExtraPhase::new(Step::BeginCombat, false)
-            }),
+                after_second_main,
+            } => {
+                if after_second_main {
+                    self.extra_phases.push(ExtraPhase {
+                        after_second_main,
+                        ..ExtraPhase::new(Step::PostcombatMain, false)
+                    });
+                }
+                self.extra_phases.push(ExtraPhase {
+                    only: only.map(|x| (ctx.clone(), x)),
+                    begins: (!begins.is_empty()).then_some((ctx, begins)),
+                    after_first,
+                    after_second_main,
+                    ..ExtraPhase::new(Step::BeginCombat, false)
+                })
+            }
             Effect::ExtraSteps {
                 step,
                 count,
@@ -2479,6 +2530,13 @@ impl Game {
                 let acts = |r: &PlayerRule| matches!(r, PlayerRule::InsteadOfDraw(_));
                 let keep = rules.iter().any(acts).then(|| Arc::new(ctx.clone()));
                 let timestamp = self.tick();
+                let until = match until {
+                    Duration::NextTurnOf(s) => {
+                        let p = self.look().players(&s, &ctx).into_iter().map(Target::Player);
+                        Duration::NextTurnOf(Box::new(Sel::These(p.collect())))
+                    }
+                    until => until,
+                };
                 self.floating.push(FloatingEffect {
                     timestamp,
                     source: ctx.source,
@@ -2612,6 +2670,18 @@ impl Game {
             new.push(effect(objects, None, fixed));
         }
         self.dirty |= !new.is_empty();
+        // "Becomes a 3/3 creature" again and again: only the last one matters.
+        let turn = self.turn;
+        for n in new.iter().filter(|n| n.gives.iter().all(only_the_last)) {
+            self.floating.retain(|f| {
+                let now = FloatingEffect {
+                    timestamp: n.timestamp,
+                    since: turn,
+                    ..f.clone()
+                };
+                (f.since != turn && f.until != Duration::Forever) || now != *n
+            });
+        }
         self.floating.extend(new);
     }
 
@@ -2882,11 +2952,8 @@ impl Game {
 
     /// Whether `aura` (in any zone) could be attached to `to`.
     pub(crate) fn can_enchant(&self, aura: ObjectId, controller: PlayerId, to: ObjectId) -> bool {
-        if let Some(c) = self.cache.get(&aura) {
-            return c
-                .enchant
-                .as_ref()
-                .is_some_and(|f| self.fits_on(aura, f, controller, to));
+        if let Some(f) = self.cache.get(&aura).and_then(|c| c.enchant.as_ref()) {
+            return self.fits_on(aura, f, controller, to);
         }
         let card = self.look().object(aura).map(|o| o.face());
         card.is_some_and(|c| self.can_enchant_as(aura, c, controller, to))
@@ -2894,11 +2961,16 @@ impl Game {
 
     /// The same if the Aura had the values of this card.
     pub(crate) fn can_enchant_as(&self, aura: ObjectId, card: CardId, controller: PlayerId, to: ObjectId) -> bool {
-        let filter = self.db.card(card).enchant.as_ref();
-        filter.is_some_and(|f| self.fits_on(aura, f, controller, to))
+        let def = self.db.card(card);
+        let lies = |f: &Filter| {
+            let there = self.objects.get(&to).is_some_and(|o| o.zone == Zone::Graveyard);
+            there && self.look().matches(to, f, Pov::new(controller, aura))
+        };
+        let on = |f: &Filter| self.fits_on(aura, f, controller, to);
+        def.enchant.as_ref().is_some_and(on) || def.enchant_card.as_ref().is_some_and(lies)
     }
 
-    fn fits_on(&self, aura: ObjectId, f: &Filter, controller: PlayerId, to: ObjectId) -> bool {
+    pub(crate) fn fits_on(&self, aura: ObjectId, f: &Filter, controller: PlayerId, to: ObjectId) -> bool {
         let look = self.look();
         aura != to
             && self.cache.contains_key(&to)
@@ -2991,8 +3063,8 @@ impl Game {
     }
 
     fn attach(&mut self, what: ObjectId, to: ObjectId) {
-        let curse = self.db.card(self.objects[&what].face()).enchant_player.is_some();
-        let legal = if self.cache[&what].enchant.is_some() || curse {
+        let aura = self.db.card(self.objects[&what].face()).is_aura();
+        let legal = if self.cache[&what].enchant.is_some() || aura {
             self.can_enchant(what, self.cache[&what].controller, to)
         } else {
             self.can_hold(to, what)
@@ -3081,11 +3153,15 @@ impl Game {
         if item.is_spell() {
             // A spell's own "can't be countered" works on the stack.
             let rule = Modification::Rule(Restriction::CantBeCountered);
-            let now = self.look().chars(id).expect("it is on the stack");
-            let safe = now.restricted(Restriction::CantBeCountered)
-                || now.abilities.iter().any(
-                    |a| matches!(&**a, Ability::Static(s) if s.affects == Filter::This && s.gives.contains(&rule)),
-                );
+            let look = self.look();
+            let now = look.chars(id).expect("it is on the stack");
+            // "If X is 5 or more"
+            let holds = |c: &Option<Condition>| c.as_ref().is_none_or(|c| look.condition(c, &item.ctx));
+            let says_so = |a: &Arc<Ability>| match &**a {
+                Ability::Static(s) => s.affects == Filter::This && s.gives.contains(&rule) && holds(&s.condition),
+                _ => false,
+            };
+            let safe = now.restricted(Restriction::CantBeCountered) || now.abilities.iter().any(says_so);
             if safe {
                 return vec![];
             }
@@ -3393,7 +3469,11 @@ impl Game {
             }
             PickThen::UntapRest { ids } => {
                 let rest = ids.into_iter().filter(|id| !picked.contains(id));
-                rest.for_each(|id| self.untap(id));
+                self.untap_these(p.player, rest.collect());
+            }
+            PickThen::UntapOnly { ids, among } => {
+                let left = ids.into_iter().filter(|id| !among.contains(id) || picked.contains(id));
+                self.untap_these(p.player, left.collect());
             }
             PickThen::KeepLegend => {
                 self.kept.extend(picked);
@@ -3451,5 +3531,17 @@ impl Game {
                 });
             }
         }
+    }
+}
+
+/// Whether doing this twice is the same as only the second time.
+fn only_the_last(m: &Modification) -> bool {
+    use Modification::*;
+    match m {
+        AddType(_) | RemoveType(_) | SetTypes(_) | AddSubtype(_) | SetCreatureTypes(_) | SetSubtypes(_)
+        | SetLandTypes(_) | EveryCreatureType | AddColor(_) | SetColors(_) => true,
+        SetPt(a, b) => [a, b].into_iter().flatten().all(|v| matches!(v, Value::N(_))),
+        AddKeyword(k) => crate::chars::keyword_abilities(k).is_empty(),
+        _ => false,
     }
 }
