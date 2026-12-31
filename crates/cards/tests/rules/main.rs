@@ -3,6 +3,7 @@
 #![cfg(feature = "magic")]
 
 mod asking;
+mod asking_more;
 mod commander;
 mod copying;
 mod drawing;
@@ -10,6 +11,8 @@ mod drawing_more;
 mod elsewhere;
 mod given;
 mod hidden;
+mod hidden_more;
+mod jailer;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;
