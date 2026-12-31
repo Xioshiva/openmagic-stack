@@ -33,7 +33,7 @@ it, so 35,000 cards load in about a tenth of a second.
 | `name`, `cost`, `types`, `supertypes`, `subtypes` | `cost` like `{X}{2}{U}{W/B}`; leave it out for lands and tokens |
 | `power`, `toughness`, `loyalty` | |
 | `colors` | Only when different from the cost, as for tokens: `["W"]` |
-| `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"cycling": COST}` ... |
+| `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"cycling": COST}`, `{"morph": COST}`, `megamorph`, `disguise`, `foretell`, `plot`, `{"crew": 3}`, `{"saddle": 2}` ... |
 | `spell` | What an instant or sorcery does: a *body* |
 | `additional_costs` | A list of costs that always have to be paid |
 | `optional_costs`, `kicker` | See [Optional costs](#optional-costs) |
@@ -72,7 +72,7 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 |---|---|
 | `{"mana": "{1}{G}"}`, `"tap"`, `"untap"` | |
 | `"sacrifice_this"`, `"discard_this"`, `"exile_this"`, `"return_this"` | |
-| `{"sacrifice": {"what": FILTER, "count": 1}}`, `return`, `tap_others` | Permanents of the player who pays |
+| `{"sacrifice": {"what": FILTER, "count": 1}}`, `return`, `tap_others` | Permanents of the player who pays. `tap_others` with `"power": 3` instead of a count: creatures with that much power together |
 | `{"discard": {"what": FILTER, "count": 1, "random": false}}`, `"discard_hand"`, `reveal` | Other cards from the hand |
 | `{"exile": {"what": FILTER, "from": "graveyard", "count": 1}}` | Other cards of the player |
 | `{"mill": 2}`, `{"exile_top": 1}`, `{"pay_life": 2}` | |
@@ -135,13 +135,17 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
 ## Abilities
 
 - `{"activated": {"cost": ["tap", {"mana": "{1}"}], "do": BODY, "sorcery_speed": false, "once_per_turn": false}}`.
-  Loyalty abilities use the cost `{"loyalty": -2}`.
+  Loyalty abilities use the cost `{"loyalty": -2}`. More limits: `"if": CONDITION`, `"times_per_turn": 2`, `"only_once": true`.
+  With `"from": "graveyard"` or `"hand"` it works there. `"cycling": true` marks landcycling and the like.
 - `{"triggered": {"when": TRIGGER, "if": CONDITION, "do": BODY}}`. "Whenever this blocks" is
   `{"blocks": FILTER}` and happens once. When "that creature" is the one on the other side, use
   `blocks_one` and `blocked_by`, which happen for each creature.
+  See [Triggers](#triggers) for the rest.
 - `{"static": {"affects": FILTER, "gives": [MODIFICATION], "if": CONDITION}}`
 - `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`
-- `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent
+- `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent. In full:
+  `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION]}}`
+- `{"as_turned_face_up": [EFFECTS]}`: see [Face-down cards](#face-down-cards)
 - `{"change_damage": {"from": FILTER, "to": "opponent", "times": 2, "plus": 0}}`
 - `{"exile_instead_of_dying": FILTER}`
 - `{"change_cost": {"spells": FILTER, "by": VALUE, "who": "you", "if": CONDITION}}`: generic mana. With
@@ -153,28 +157,94 @@ A deck or a search uses the name of the front. In the messages of the engine, a 
 - `{"change_tokens": {"times": 2, "plus": 0}}`, `{"change_life_gain": {"who": "you", "times": 2}}`,
   `{"change_counters": {"on": FILTER, "kind": "+1/+1", "plus": 1}}`: more than an effect says
 
+## Copies
+
+`{"create_copy": {"of": SELECTOR, "count": 1, "except": [...]}}` makes tokens, and
+`{"become_copy": {"what": "this", "of": SELECTOR, "until": "end_of_turn", "except": [...]}}` changes a permanent;
+without `until` it stays that way. `except` is a list of modifications that later copies have too:
+`[{"set_name": "Husk"}, {"set_pt": [4, 4]}, {"add_keyword": "haste"}, "no_mana_cost"]`. `"this_ability"` in it is
+the ability that says so.
+
+## Face-down cards
+
+The keywords `morph`, `megamorph` and `disguise` do everything by themselves: casting the card face down for {3}
+and turning it up. Effects: `{"manifest": {"what": SELECTOR, "cloak": false}}` for cards from anywhere,
+`"manifest_dread"`, `{"turn_face_up": SELECTOR}`, `{"turn_face_down": SELECTOR}` and
+`{"exile_face_down": {"what": SELECTOR, "seen_by": "you"}}`. The trigger `{"turned_face_up": "this"}`, the ability
+`{"as_turned_face_up": [EFFECTS]}` (before anyone can respond) and the filter `"face_down"` belong to them.
+
+## Sagas
+
+A Saga has the subtype and one trigger for each chapter: `{"triggered": {"when": {"chapter": [1, 2]}, "do": BODY}}`.
+Its lore counters and its end come by themselves.
+
+## Triggers
+
+What a triggered ability waits for: `{"enters": FILTER}`, `dies`, `leaves`, `attacks`, `becomes_tapped`,
+`{"casts_spell": {"who": "you", "what": FILTER, "targets": FILTER}}`, `{"deals_damage": {"source": FILTER, "to": "player"}}`,
+`{"gains_life": "you"}`, `{"sacrifices": {"what": FILTER}}`, `{"attack_with": {"what": FILTER, "at_least": 2}}`,
+`{"moves": {"what": FILTER, "from": "graveyard"}}`, `{"cycles": {"what": "this"}}` and more; see `enum Trigger`.
+
+More fields of a triggered ability:
+
+| Field | |
+|---|---|
+| `if` | "If" right after the event: checked as it triggers and again as it resolves |
+| `while` | Checked only as it triggers: "whenever this attacks while you control a Dragon" |
+| `one_or_more` | Once for everything that happens at the same time. `"that_much"` is how many there were, or the damage |
+| `nth` | Only for the n-th such event of the turn, by the same player or about the same object: "your second spell each turn" |
+| `once_per_turn` | "This ability triggers only once each turn" |
+| `from` | Where the card is: `"graveyard"`, or `"stack"` for "when you cast this spell" |
+
+### What happened this turn
+
+The same patterns ask about the past. `{"happened": TRIGGER}` is how often it happened this turn, `{"total_of": TRIGGER}`
+adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that"` was in such an event:
+
+- "if a creature died this turn": `{"at_least": [{"happened": {"dies": {"type": "creature"}}}, 1]}`
+- "the life you gained this turn": `{"total_of": {"gains_life": "you"}}`
+- "a creature dealt damage by this creature this turn":
+  `{"this_turn": {"deals_damage": {"source": "this", "to": "creature"}}}`
+
 ## Building blocks
 
 - **Filters** test one object: `"any"`, `"this"`, `"other"`, `"host"`, `{"type": "creature"}`,
-  `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": 4}`,
+  `{"subtype": "Elf"}`, `{"color": "G"}`, `{"controller": "you"}`, `"tapped"`, `{"power_at_least": VALUE}`,
+  `"has_counters"`, `{"has_attached": {"subtype": "Equipment"}}`,
   combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
   `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`,
   `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`, `{"top_cards": {"count": 2}}`.
+  On the battlefield, `cards_in` are the permanents that `who` controls.
 - **Values**: a number, `"x"`, `"that_much"`, `{"count": FILTER}`, `{"power_of": SELECTOR}`, `{"times": [2, "x"]}`,
+  `{"greatest": {"of": SELECTOR, "what": "power"}}`, `{"kinds": {"of": SELECTOR, "what": "card_type"}}` (how many different
+  ones: `color`, `name`, `basic_land_type`, `power`, `mana_value`), `{"devotion": ["B"]}`,
   `"mana_spent"`, `"colors_spent"`, `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
 - **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`,
-  `{"cast_from": "graveyard"}`, combined with `all`, `any_of` and `not`.
+  `{"cast_from": "graveyard"}`, `{"turn_of": SELECTOR}`, `{"during": ["upkeep"]}`,
+  `{"any_player": ["each_opponent", CONDITION]}` (true for one of them, who is `"that_player"` in it), combined with `all`, `any_of` and `not`.
 - **Modifications**: `{"add_pt": [1, 1]}`, `{"set_pt": [0, 1]}`, `{"add_keyword": "flying"}`,
   `"lose_all_abilities"`, `"gain_control"`, `{"rule": "cant_block"}`, `{"block_more": 1}`, `{"blocked_only_by": FILTER}` ...
+  Types: `{"add_type": "artifact"}`, `{"remove_type": "creature"}`, `{"set_types": ["land"]}`, `{"add_subtype": "Zombie"}`,
+  `{"set_creature_types": ["Frog"]}`, `"every_creature_type"`, `{"add_supertype": "legendary"}`, `remove_supertype`.
+  `{"set_land_types": ["Mountain"]}` also takes the other abilities away (rule 305.7); "in addition to its other
+  types" is `add_subtype`.
+- **Abilities that define** power, toughness, colour or creature types work in every zone. They affect `"this"`, have no
+  condition and give only `{"define_pt": [VALUE, VALUE]}`, `{"set_colors": [...]}` or `"every_creature_type"`.
+  `{"define_pt": [VALUE, null]}` keeps the printed toughness; print 0 for a `*`.
+- **Marks** are words for things like "saddled", "monstrous" and "suspected": the modification
+  `{"mark": "monstrous"}` gives one, usually with `"until": "forever"`, and the filter `{"marked": "monstrous"}` asks for it.
+  `saddle` marks as `saddled`.
+- **Counters** named like `+1/+1` or like a keyword (`flying`, `trample` ...) have their effect by themselves.
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`
   happens once and remembers this effect's targets and `"last"`.
 
 - **Playing cards**: `{"cast": {"what": SELECTOR, "free": true}}` offers cards right now;
-  `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while.
+  `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `cost`
+  (instead of the mana cost), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands).
 - **Copies on the stack**: `{"copy_spell": {"what": {"target": 0}, "count": 1, "new_targets": true}}`,
   `{"new_targets": {"target": 0}}`.
 - **"When you do"**: `{"when_you_do": BODY}` puts an ability with its own targets on the stack afterwards.

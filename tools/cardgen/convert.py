@@ -48,6 +48,7 @@ def mana_cost(s):
 class Converter:
     def __init__(self):
         self.tokens = fx.Tokens()
+        self.printed = None  # power and toughness of the card, if they have a star
 
     # ---- One line of a permanent, or a quoted ability ----
 
@@ -320,6 +321,8 @@ class Converter:
         if word == "at":
             low = low.replace("the beginning of combat on your turn", "the beginning of your combat on your turn")
             low = low.replace("your second main phase", "your postcombat main phase")
+            if low == "end of combat":
+                return [({"step_begins": {"step": "end_combat", "whose": "any"}}, {"it": "this"})]
             m = re.fullmatch(r"the beginning of (your|each player's|each opponent's|the|each|enchanted player's) "
                              r"(upkeep|draw step|end step|combat on your turn|combat|first main phase|precombat main phase|postcombat main phase)", low)
             if not m:
@@ -364,12 +367,22 @@ class Converter:
                 name = {"enters": "enters", "dies": "dies", "attacks": "attacks", "blocks": "blocks", "leaves the battlefield": "leaves",
                         "becomes blocked": "becomes_blocked", "is dealt damage": "is_dealt_damage",
                         "is put into a graveyard from the battlefield": "dies"}[v]
-                if name == "dies" and "graveyard" in v and f != "this" and '"creature"' not in json.dumps(f):
-                    raise Unsupported("trigger: " + e)
                 if name in ("dies", "leaves") and f == "host":
                     it = "that"
                 about = {"it": it, "they": "that_player" if name == "attacks" else None, "amount": name == "is_dealt_damage"}
                 out.append(({name: f}, about))
+            return out
+        m = re.fullmatch(r"(.+?) (blocks|becomes blocked by|blocks or becomes blocked by) (an? .*creature.*)", low)
+        if m:
+            f = self.subject(m[1])
+            other = exact_noun(re.sub(r"^an? ", "", m[3]))
+            # "It" could be either creature unless the text says "that creature".
+            about = {"it": "that", "they": "that_player", "pair": f if f in ("this", "host") else "?"}
+            out = []
+            if m[2].startswith("blocks"):
+                out.append(({"blocks_one": {"who": f, "what": other}}, about))
+            if "becomes" in m[2]:
+                out.append(({"blocked_by": {"who": f, "by": other}}, about))
             return out
         m = re.fullmatch(r"(you|an opponent|a player) casts? (an? (?:.+ )?spell(?: .+)?)", low)
         if m:
@@ -438,6 +451,19 @@ class Converter:
         if m and not cond:
             v = fx.value(m[1], c)
             return [{"static": {"affects": "this", "gives": [{"define_pt": [v, v]}]}}]
+        m = re.fullmatch(r"~'s (power|toughness) is equal to (.+?)(?: and its toughness is equal to that number plus (\d+))?", low)
+        if m and not cond and self.printed:
+            v = fx.value(m[2], c)
+            other = self.printed[1 if m[1] == "power" else 0]
+            if m[3]:
+                if m[1] != "power" or other != f"{m[3]}+*":
+                    raise Unsupported("star power: " + "/".join(self.printed))
+                other = {"plus": [v, int(m[3])]}
+            elif not other.isdigit():
+                raise Unsupported("star power: " + "/".join(self.printed))
+            else:
+                other = int(other)
+            return [{"static": {"affects": "this", "gives": [{"define_pt": [v, other] if m[1] == "power" else [other, v]}]}}]
         m = re.fullmatch(r"you control enchanted (creature|permanent|artifact|land|planeswalker)", low)
         if m and not cond:
             return [{"static": {"affects": "host", "gives": ["gain_control"]}}]
@@ -511,9 +537,10 @@ class Converter:
             if "creature" not in types:
                 raise Unsupported("subtype: Vehicle or Spacecraft")
             star = "*" in card["power"] + card["toughness"]
-            if star and "power and toughness are each equal to" not in card["oracle_text"]:
+            self.printed = (card["power"], card["toughness"]) if star else None
+            if star and not re.search(r"'s power and toughness are each equal to|'s (?:power|toughness) is equal to", card["oracle_text"]):
                 raise Unsupported("star power: " + card["power"] + "/" + card["toughness"])
-            num = lambda x: 0 if x == "*" else int(x)
+            num = lambda x: 0 if "*" in x else int(x)
             try:
                 d["power"], d["toughness"] = num(card["power"]), num(card["toughness"])
             except ValueError:
@@ -689,6 +716,30 @@ def x_mobilize(self, m, d):
     d["abilities"].append(trigger({"attacks": "this"}, [
         {"create_token": {"token": tok, "count": int(m[1]), "tapped": True, "attacking": True}},
         {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"sacrifice_objects": "last"}]}}]))
+
+
+@expanded(r"(persist|undying)")
+def x_persist(self, m, d):
+    d["abilities"].append(comes_back("-1/-1" if m[1] == "persist" else "+1/+1"))
+
+
+def comes_back(kind):
+    return trigger({"dies": "this"}, [{"put_onto_battlefield": {"what": "this"}}, {"put_counters": {"on": "last", "kind": kind}}],
+                   cond={"not": {"at_least": [{"counters_on": {"on": "this", "kind": kind}}, 1]}})
+
+
+@expanded(r"(fading|vanishing) (\d+)")
+def x_fading(self, m, d):
+    kind = "fade" if m[1] == "fading" else "time"
+    left = {"at_least": [{"counters_on": {"on": "this", "kind": kind}}, 1]}
+    remove = {"remove_counters": {"from": "this", "kind": kind}}
+    d["abilities"].append({"enters_with": {"counters": [[kind, int(m[2])]]}})
+    if kind == "fade":
+        d["abilities"].append(trigger({"step_begins": {"step": "upkeep"}},
+                                      [{"if": {"is": left, "then": [remove], "else": [{"sacrifice_objects": "this"}]}}]))
+    else:
+        d["abilities"].append(trigger({"step_begins": {"step": "upkeep"}}, [
+            remove, {"if": {"is": {"not": left}, "then": [{"when_you_do": {"effects": [{"sacrifice_objects": "this"}]}}]}}], cond=left))
 
 
 @expanded(r"decayed")

@@ -86,6 +86,28 @@ globalThis.fetch = fetchNothing
   assert(questions.length > 5)
 }
 
+// Face-down cards: only who may look at one gets told what it is.
+{
+  engine.useCards(JSON.stringify([
+    { name: 'Mountain', types: ['land'], supertypes: ['basic'], subtypes: ['Mountain'], text: '' },
+    { name: 'Lurking Ogre', cost: '{4}{R}', types: ['creature'], power: 5, toughness: 5, keywords: [{ morph: '{4}{R}' }], text: 'Morph {4}{R}.' },
+  ]))
+  const mine = { main: [['Mountain', 20], ['Lurking Ogre', 20]] }
+  const nothing = { main: [['Mountain', 40]] }
+  const prompts = { 1: [], 2: [] }
+  await playGame({ seed: 3, seats: seats(mine, nothing) }, async request => {
+    prompts[request.instructions.match(/Player (\d)/)[1]].push(request.prompt)
+    return reader((numbers, question) => [Number(question.match(/^(\d+): (Play|Cast .* face down|Turn)/m)?.[1] ?? numbers[0])])(request)
+  })
+  const some = (seat, words) => prompts[seat].some(p => p.includes(words))
+  assert(some(1, 'Cast Lurking Ogre') && some(1, ' (morph) face down for {3}'))
+  assert(some(1, 'Face-down card') && some(1, 'You know what it is: Lurking Ogre {4}{R}: Morph {4}{R}.'))
+  assert(some(2, 'Face-down card') && !some(2, 'You know what it is'))
+  const secret = prompts[2].filter(p => p.includes('Lurking Ogre'))
+  assert(secret.length < prompts[2].length, 'the opponent only sees it turned up')
+  engine.useCards()
+}
+
 // Attackers can be named all at once: one question, not one for each.
 {
   const [deck] = decks(starter)
@@ -153,6 +175,7 @@ assert.deepEqual(readArguments(['--timeout', '5', 'command', 'my-agent', '--fast
 for (const wrong of [[], ['nobody'], ['constructor'], ['--level', 'high', 'claude'], ['claude', '--model'], ['claude', '--sound', 'on'], ['--max-asks', 'x', 'claude']]) {
   assert.throws(() => readArguments(wrong), Error, wrong.join(' '))
 }
+await assert.rejects(connect({ kind: 'claude' }), /needs --model/)
 await assert.rejects(connect({ kind: 'claude-code', model: 'x"; echo' }), /not a model name/)
 
 // The services, against a server of our own that pretends to be them.
@@ -184,7 +207,7 @@ const question = { instructions: 'Play.', prompt: '\nDecide: x\n1: y', level: 'q
 
   if (existsSync(path('node_modules/@anthropic-ai/sdk'))) {
     Object.assign(process.env, { ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: 'secret' })
-    const claude = await connect({ kind: 'claude' })
+    const claude = await connect({ kind: 'claude', model: 'any' })
     await assert.rejects(claude.ask(question), e => e.final && /bad key/.test(e.message))
     status = 200
     assert.equal(await claude.ask(question), '{"choose": [1]}')

@@ -1,0 +1,196 @@
+//! Which card type a subtype belongs to (rule 205.3).
+
+use crate::types::CardType;
+
+const ARTIFACT: &[&str] = &[
+    "Attraction",
+    "Blood",
+    "Bobblehead",
+    "Book",
+    "Clue",
+    "Communicator",
+    "Contraption",
+    "Equipment",
+    "Food",
+    "Fortification",
+    "Gold",
+    "Incubator",
+    "Infinity",
+    "Junk",
+    "Map",
+    "Powerstone",
+    "Spacecraft",
+    "Stone",
+    "Terminus",
+    "Treasure",
+    "Vehicle",
+];
+const ENCHANTMENT: &[&str] = &[
+    "Aura",
+    "Background",
+    "Cartouche",
+    "Case",
+    "Class",
+    "Curse",
+    "Plan",
+    "Role",
+    "Room",
+    "Rune",
+    "Saga",
+    "Shard",
+    "Shrine",
+];
+const LAND: &[&str] = &[
+    "Cave",
+    "Cloud",
+    "Desert",
+    "Forest",
+    "Gate",
+    "Island",
+    "Lair",
+    "Locus",
+    "Mine",
+    "Mountain",
+    "Plains",
+    "Planet",
+    "Power-Plant",
+    "Sphere",
+    "Swamp",
+    "Tower",
+    "Town",
+    "Urza's",
+];
+const PLANESWALKER: &[&str] = &[
+    "Abian",
+    "Ajani",
+    "Aminatou",
+    "Angrath",
+    "Arlinn",
+    "Arzakon",
+    "Ashiok",
+    "B.O.B.",
+    "Bahamut",
+    "Basri",
+    "Bolas",
+    "Calix",
+    "Chandra",
+    "Comet",
+    "Dack",
+    "Dakkon",
+    "Daretti",
+    "Davriel",
+    "Deb",
+    "Dellian",
+    "Dihada",
+    "Domri",
+    "Dovin",
+    "Duck",
+    "Dungeon",
+    "Dyfed",
+    "Ellywick",
+    "Elminster",
+    "Elspeth",
+    "Ersta",
+    "Estrid",
+    "Explainer",
+    "Feroz",
+    "Freyalise",
+    "Garruk",
+    "Gideon",
+    "Greensleeves",
+    "Grist",
+    "Guff",
+    "Huatli",
+    "Inzerva",
+    "Jace",
+    "Jared",
+    "Jaya",
+    "Jeska",
+    "Kaito",
+    "Karn",
+    "Kasmina",
+    "Kaya",
+    "Kiora",
+    "Koth",
+    "Liliana",
+    "Lolth",
+    "Lukka",
+    "Luxior",
+    "Master",
+    "Minsc",
+    "Monopoly",
+    "Mordenkainen",
+    "Nahiri",
+    "Narset",
+    "Niko",
+    "Nissa",
+    "Nixilis",
+    "Oko",
+    "Quintorius",
+    "Ral",
+    "Rowan",
+    "Saheeli",
+    "Samut",
+    "Sarkhan",
+    "Serra",
+    "Sifa",
+    "Sivitri",
+    "Sorin",
+    "Svega",
+    "Szat",
+    "Tamiyo",
+    "Tasha",
+    "Teferi",
+    "Teyo",
+    "Tezzeret",
+    "Thomil",
+    "Tibalt",
+    "Tyvar",
+    "Ugin",
+    "Urza",
+    "Venser",
+    "Vivien",
+    "Vraska",
+    "Vronos",
+    "Wanderer",
+    "Will",
+    "Windgrace",
+    "Worzel",
+    "Wrenn",
+    "Xenagos",
+    "Yanggu",
+    "Yanling",
+    "Zariel",
+];
+const SPELL: &[&str] = &["Adventure", "Arcane", "Chorus", "Lesson", "Omen", "Trap"];
+const BATTLE: &[&str] = &["Siege"];
+
+/// Instants and sorceries share their subtypes and count as instant here.
+/// Whatever is not in one of the lists is a creature type.
+pub(crate) fn subtype_of(name: &str) -> CardType {
+    let lists = [
+        (LAND, CardType::Land),
+        (ARTIFACT, CardType::Artifact),
+        (ENCHANTMENT, CardType::Enchantment),
+        (SPELL, CardType::Instant),
+        (BATTLE, CardType::Battle),
+        (PLANESWALKER, CardType::Planeswalker),
+    ];
+    let found = lists.iter().find(|(names, _)| names.binary_search(&name).is_ok());
+    found.map_or(CardType::Creature, |f| f.1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lists_are_sorted() {
+        for list in [ARTIFACT, ENCHANTMENT, LAND, PLANESWALKER, SPELL, BATTLE] {
+            assert!(list.is_sorted());
+        }
+        assert_eq!(subtype_of("Island"), CardType::Land);
+        assert_eq!(subtype_of("Elf"), CardType::Creature);
+        assert_eq!(subtype_of("Vehicle"), CardType::Artifact);
+    }
+}

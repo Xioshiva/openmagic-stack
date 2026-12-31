@@ -52,7 +52,8 @@ impl Symbols {
     }
 
     fn keyword(&mut self, k: &Keyword) {
-        if let Keyword::Ward(c) | Keyword::Equip(c) | Keyword::Cycling(c) = k {
+        use Keyword::*;
+        if let Ward(c) | Equip(c) | Cycling(c) | Morph(c) | Megamorph(c) | Disguise(c) | Foretell(c) | Plot(c) = k {
             self.costs(c);
         }
     }
@@ -66,6 +67,8 @@ impl Symbols {
             Ability::Triggered(t) => self.body(&t.body),
             Ability::Static(s) => self.modifications(&s.gives),
             Ability::AttackCost { cost, .. } => self.mana(cost),
+            Ability::EntersAsCopy(c) => self.modifications(&c.except),
+            Ability::AsTurnedFaceUp(effects) => self.effects(effects),
             _ => {}
         }
     }
@@ -96,7 +99,10 @@ impl Symbols {
                     }
                 }
                 Effect::CounterUnlessPays { cost, .. } => self.costs(cost),
-                Effect::Modify { gives, .. } => self.modifications(gives),
+                Effect::Modify { gives, .. }
+                | Effect::BecomeCopy { except: gives, .. }
+                | Effect::CreateCopy { except: gives, .. } => self.modifications(gives),
+                Effect::MayPlay { cost: Some(c), .. } => self.costs(c),
                 Effect::WhenYouDo(b) => self.body(b),
                 Effect::Later { effects, .. } => self.effects(effects),
                 Effect::Pay {

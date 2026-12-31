@@ -45,6 +45,7 @@ impl Game {
             DecisionKind::Discard => "Discard a card.".into(),
             DecisionKind::Sacrifice => "Sacrifice a permanent.".into(),
             DecisionKind::Search => "Choose a card you found.".into(),
+            DecisionKind::ChooseToManifest => "Which card do you manifest? The other goes to your graveyard.".into(),
             DecisionKind::ToBottom => "Choose a card for the bottom of your library.".into(),
             DecisionKind::ToGraveyard => "Choose a card for your graveyard.".into(),
             DecisionKind::OrderTop => "Put these back; the last one ends up on top.".into(),

@@ -164,7 +164,8 @@ class Say:
         out = []
         for g in gives:
             if isinstance(g, str):
-                out.append({"lose_all_abilities": "loses all abilities", "gain_control": "is controlled by you"}.get(g, say(g)))
+                out.append({"lose_all_abilities": "loses all abilities", "gain_control": "is controlled by you",
+                            "switch_pt": "switches power and toughness"}.get(g, say(g)))
                 continue
             k, v = only(g)
             if k == "add_pt":
@@ -176,6 +177,8 @@ class Say:
                 out.append(f"is {self.val(v[0])}/{self.val(v[1])}")
             elif k == "add_keyword":
                 out.append("has " + keyword(v))
+            elif k == "remove_keyword":
+                out.append("loses " + keyword(v))
             elif k == "add_ability":
                 out.append(f'has "{ability(v)}"')
             elif k == "rule":
@@ -257,6 +260,8 @@ class Say:
             return f"{s(v[0])} fights {s(v[1])}"
         if k == "attach":
             return f"attach {s(v['what'])} to {s(v['to'])}"
+        if k == "may" and [*v["do"][0]] == ["tap"] and v.get("otherwise") == [{"untap": v["do"][0]["tap"]}]:
+            return f"tap or untap {s(v['do'][0]['tap'])}"
         if k == "may":
             t = f"you may {self.all(v['do'])}"
             return t + (f", otherwise {self.all(v['otherwise'])}" if v.get("otherwise") else "")
@@ -288,6 +293,10 @@ def when(t):
     if k == "deals_damage":
         to = "" if v["to"] == "anything" else f" to a {v['to']}"
         return f"when {noun(v['source'])} deals {'combat ' if v.get('combat_only') else ''}damage{to}"
+    if k == "blocks_one":
+        return f"when {noun(v['who'])} blocks {noun(v['what'])}"
+    if k == "blocked_by":
+        return f"when {noun(v['by'])} blocks {noun(v['who'])}"
     if k == "casts_spell":
         return f"when {v.get('who', 'you').replace('any', 'anyone')} cast {noun(v.get('what', 'any')).replace('anything', 'a')} spell"
     if k == "becomes_target":

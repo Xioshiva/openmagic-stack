@@ -30,6 +30,8 @@
 {"id":"Boar 3/3 G","name":"Boar","types":["creature"],"subtypes":["Boar"],"colors":["G"],"power":3,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Borg 1/1 C artifact creature","name":"Borg","types":["artifact","creature"],"subtypes":["Borg"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Cadet 2/2 C Wizard Soldier","name":"Cadet","types":["creature"],"subtypes":["Wizard","Soldier"],"colors":[],"power":2,"toughness":2,"token":true,"text":"No abilities."}
+{"id":"Camarid 1/1 U","name":"Camarid","types":["creature"],"subtypes":["Camarid"],"colors":["U"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Caribou 0/1 W","name":"Caribou","types":["creature"],"subtypes":["Caribou"],"colors":["W"],"power":0,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Carnivore 3/1 R Beast","name":"Carnivore","types":["creature"],"subtypes":["Beast"],"colors":["R"],"power":3,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Cat 1/1 W","name":"Cat","types":["creature"],"subtypes":["Cat"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Cat 1/1 W lifelink","name":"Cat","types":["creature"],"subtypes":["Cat"],"colors":["W"],"power":1,"toughness":1,"keywords":["lifelink"],"token":true,"text":"Lifelink."}
@@ -46,9 +48,11 @@
 {"id":"Construct 0/0 C artifact creature #1","name":"Construct","types":["artifact","creature"],"subtypes":["Construct"],"colors":[],"power":0,"toughness":0,"abilities":[{"static":{"affects":"this","gives":[{"add_pt":[{"count":{"all":[{"type":"artifact"},{"controller":"you"}]}},{"count":{"all":[{"type":"artifact"},{"controller":"you"}]}}]}]}}],"token":true,"text":"This gets +(the number of artifact you control)/+(the number of artifact you control)."}
 {"id":"Construct 1/1 C artifact creature","name":"Construct","types":["artifact","creature"],"subtypes":["Construct"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Construct 1/1 C artifact creature defender","name":"Construct","types":["artifact","creature"],"subtypes":["Construct"],"colors":[],"power":1,"toughness":1,"keywords":["defender"],"token":true,"text":"Defender."}
+{"id":"Construct 4/4 C artifact creature","name":"Construct","types":["artifact","creature"],"subtypes":["Construct"],"colors":[],"power":4,"toughness":4,"token":true,"text":"No abilities."}
 {"id":"Crab 0/3 U","name":"Crab","types":["creature"],"subtypes":["Crab"],"colors":["U"],"power":0,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Demon 5/5 B flying","name":"Demon","types":["creature"],"subtypes":["Demon"],"colors":["B"],"power":5,"toughness":5,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Detective 2/2 WU","name":"Detective","types":["creature"],"subtypes":["Detective"],"colors":["W","U"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
+{"id":"Devil 1/1 R","name":"Devil","types":["creature"],"subtypes":["Devil"],"colors":["R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Devil 1/1 R #1","name":"Devil","types":["creature"],"subtypes":["Devil"],"colors":["R"],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"dies":"this"},"do":{"effects":[{"damage":{"amount":1,"to":{"target":0}}}],"targets":[{"what":"any_target"}]}}}],"token":true,"text":"When this dies: 1 damage to any target."}
 {"id":"Dinosaur 3/3 G","name":"Dinosaur","types":["creature"],"subtypes":["Dinosaur"],"colors":["G"],"power":3,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Dinosaur 3/3 G trample","name":"Dinosaur","types":["creature"],"subtypes":["Dinosaur"],"colors":["G"],"power":3,"toughness":3,"keywords":["trample"],"token":true,"text":"Trample."}
@@ -64,6 +68,9 @@
 {"id":"Dwarf 2/2 R","name":"Dwarf","types":["creature"],"subtypes":["Dwarf"],"colors":["R"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Dwarf Berserker 2/1 R","name":"Dwarf Berserker","types":["creature"],"subtypes":["Dwarf","Berserker"],"colors":["R"],"power":2,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Eldrazi Horror 3/2 C","name":"Eldrazi Horror","types":["creature"],"subtypes":["Eldrazi","Horror"],"colors":[],"power":3,"toughness":2,"token":true,"text":"No abilities."}
+{"id":"Eldrazi Scion 1/1 C","name":"Eldrazi Scion","types":["creature"],"subtypes":["Eldrazi","Scion"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Eldrazi Scion 1/1 C #1","name":"Eldrazi Scion","types":["creature"],"subtypes":["Eldrazi","Scion"],"colors":[],"power":1,"toughness":1,"abilities":[{"activated":{"cost":["sacrifice_this"],"do":{"effects":[{"add_mana":{"mana":["{C}"]}}]}}}],"token":true,"text":"Sacrifice this: add {C}."}
+{"id":"Eldrazi Spawn 0/1 C","name":"Eldrazi Spawn","types":["creature"],"subtypes":["Eldrazi","Spawn"],"colors":[],"power":0,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Eldrazi Spawn 0/1 C #1","name":"Eldrazi Spawn","types":["creature"],"subtypes":["Eldrazi","Spawn"],"colors":[],"power":0,"toughness":1,"abilities":[{"activated":{"cost":["sacrifice_this"],"do":{"effects":[{"add_mana":{"mana":["{C}"]}}]}}}],"token":true,"text":"Sacrifice this: add {C}."}
 {"id":"Elemental 1/1 R","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Elemental 1/1 R haste","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["R"],"power":1,"toughness":1,"keywords":["haste"],"token":true,"text":"Haste."}
@@ -74,6 +81,7 @@
 {"id":"Elemental 3/3 R","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["R"],"power":3,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Elemental 3/3 UR flying","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["U","R"],"power":3,"toughness":3,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Elemental 4/4 UR","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["U","R"],"power":4,"toughness":4,"token":true,"text":"No abilities."}
+{"id":"Elemental 5/3 G","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["G"],"power":5,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Elemental 5/5 RG","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["R","G"],"power":5,"toughness":5,"token":true,"text":"No abilities."}
 {"id":"Elemental 7/1 R trample haste","name":"Elemental","types":["creature"],"subtypes":["Elemental"],"colors":["R"],"power":7,"toughness":1,"keywords":["trample","haste"],"token":true,"text":"Trample, haste."}
 {"id":"Elemental Shaman 3/1 R","name":"Elemental Shaman","types":["creature"],"subtypes":["Elemental","Shaman"],"colors":["R"],"power":3,"toughness":1,"token":true,"text":"No abilities."}
@@ -86,10 +94,13 @@
 {"id":"Faerie 1/1 U flying","name":"Faerie","types":["creature"],"subtypes":["Faerie"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Faerie 1/1 UB flying","name":"Faerie","types":["creature"],"subtypes":["Faerie"],"colors":["U","B"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Faerie Rogue 1/1 B flying","name":"Faerie Rogue","types":["creature"],"subtypes":["Faerie","Rogue"],"colors":["B"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
+{"id":"Festering Goblin 1/1 B Zombie Goblin","name":"Festering Goblin","types":["creature"],"subtypes":["Zombie","Goblin"],"colors":["B"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Festering Goblin 1/1 B Zombie Goblin #1","name":"Festering Goblin","types":["creature"],"subtypes":["Zombie","Goblin"],"colors":["B"],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"dies":"this"},"do":{"effects":[{"modify":{"what":{"target":0},"gives":[{"add_pt":[-1,-1]}]}}],"targets":[{"what":{"permanent":{"type":"creature"}}}]}}}],"token":true,"text":"When this dies: target creature gets -1/-1 this turn."}
 {"id":"Fish 1/1 U","name":"Fish","types":["creature"],"subtypes":["Fish"],"colors":["U"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Fish 1/1 U #1","name":"Fish","types":["creature"],"subtypes":["Fish"],"colors":["U"],"power":1,"toughness":1,"abilities":[{"static":{"affects":"this","gives":[{"rule":"cant_be_blocked"}]}}],"token":true,"text":"This can't be blocked."}
 {"id":"Food","name":"Food","types":["artifact"],"subtypes":["Food"],"colors":[],"abilities":[{"activated":{"cost":[{"mana":"{2}"},"tap","sacrifice_this"],"do":{"effects":[{"gain_life":{"amount":3}}]}}}],"token":true,"text":"{2}, tap, sacrifice this: gain 3 life."}
 {"id":"Forest Dryad 1/1 G land creature","name":"Forest Dryad","types":["land","creature"],"subtypes":["Forest","Dryad"],"colors":["G"],"power":1,"toughness":1,"token":true,"text":"Tap: add {G}."}
+{"id":"Forest Tentacle 3/3 G land creature","name":"Forest Tentacle","types":["land","creature"],"subtypes":["Forest","Tentacle"],"colors":["G"],"power":3,"toughness":3,"token":true,"text":"Tap: add {G}."}
 {"id":"Fractal 0/0 GU","name":"Fractal","types":["creature"],"subtypes":["Fractal"],"colors":["G","U"],"power":0,"toughness":0,"token":true,"text":"No abilities."}
 {"id":"Fungus 1/1 B #1","name":"Fungus","types":["creature"],"subtypes":["Fungus"],"colors":["B"],"power":1,"toughness":1,"abilities":[{"static":{"affects":"this","gives":[{"rule":"cant_block"}]}}],"token":true,"text":"This can't block."}
 {"id":"Gargoyle 3/4 C artifact creature flying","name":"Gargoyle","types":["artifact","creature"],"subtypes":["Gargoyle"],"colors":[],"power":3,"toughness":4,"keywords":["flying"],"token":true,"text":"Flying."}
@@ -106,9 +117,12 @@
 {"id":"Goblin Soldier 1/1 RW","name":"Goblin Soldier","types":["creature"],"subtypes":["Goblin","Soldier"],"colors":["R","W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Goblin Wizard 1/1 R prowess","name":"Goblin Wizard","types":["creature"],"subtypes":["Goblin","Wizard"],"colors":["R"],"power":1,"toughness":1,"keywords":["prowess"],"token":true,"text":"Prowess."}
 {"id":"Gold","name":"Gold","types":["artifact"],"subtypes":["Gold"],"colors":[],"abilities":[{"activated":{"cost":["sacrifice_this"],"do":{"effects":[{"add_mana":{"mana":["{W}","{U}","{B}","{R}","{G}"]}}]}}}],"token":true,"text":"Sacrifice this: add one mana of any colour."}
+{"id":"Goldmeadow Harrier 1/1 W Kithkin Soldier","name":"Goldmeadow Harrier","types":["creature"],"subtypes":["Kithkin","Soldier"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Goldmeadow Harrier 1/1 W Kithkin Soldier #1","name":"Goldmeadow Harrier","types":["creature"],"subtypes":["Kithkin","Soldier"],"colors":["W"],"power":1,"toughness":1,"abilities":[{"activated":{"cost":[{"mana":"{W}"},"tap"],"do":{"effects":[{"tap":{"target":0}}],"targets":[{"what":{"permanent":{"type":"creature"}}}]}}}],"token":true,"text":"{W}, tap: tap target creature."}
 {"id":"Golem 3/3 C artifact creature","name":"Golem","types":["artifact","creature"],"subtypes":["Golem"],"colors":[],"power":3,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Golem 3/3 C enchantment artifact creature","name":"Golem","types":["enchantment","artifact","creature"],"subtypes":["Golem"],"colors":[],"power":3,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Golem 9/9 C artifact creature","name":"Golem","types":["artifact","creature"],"subtypes":["Golem"],"colors":[],"power":9,"toughness":9,"token":true,"text":"No abilities."}
+{"id":"Graveborn 3/1 BR haste","name":"Graveborn","types":["creature"],"subtypes":["Graveborn"],"colors":["B","R"],"power":3,"toughness":1,"keywords":["haste"],"token":true,"text":"Haste."}
 {"id":"Gremlin 1/1 R","name":"Gremlin","types":["creature"],"subtypes":["Gremlin"],"colors":["R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Griffin 2/2 W flying","name":"Griffin","types":["creature"],"subtypes":["Griffin"],"colors":["W"],"power":2,"toughness":2,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Hero 1/1 C","name":"Hero","types":["creature"],"subtypes":["Hero"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
@@ -132,6 +146,7 @@
 {"id":"Insect 1/1 G flying deathtouch","name":"Insect","types":["creature"],"subtypes":["Insect"],"colors":["G"],"power":1,"toughness":1,"keywords":["flying","deathtouch"],"token":true,"text":"Flying, deathtouch."}
 {"id":"Insect 1/1 UR flying haste","name":"Insect","types":["creature"],"subtypes":["Insect"],"colors":["U","R"],"power":1,"toughness":1,"keywords":["flying","haste"],"token":true,"text":"Flying, haste."}
 {"id":"Insect 3/3 G","name":"Insect","types":["creature"],"subtypes":["Insect"],"colors":["G"],"power":3,"toughness":3,"token":true,"text":"No abilities."}
+{"id":"Insect 6/1 G shroud","name":"Insect","types":["creature"],"subtypes":["Insect"],"colors":["G"],"power":6,"toughness":1,"keywords":["shroud"],"token":true,"text":"Shroud."}
 {"id":"Jellyfish 1/1 U flying","name":"Jellyfish","types":["creature"],"subtypes":["Jellyfish"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Kavu 3/3 B","name":"Kavu","types":["creature"],"subtypes":["Kavu"],"colors":["B"],"power":3,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Kithkin 1/1 GW","name":"Kithkin","types":["creature"],"subtypes":["Kithkin"],"colors":["G","W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
@@ -147,6 +162,9 @@
 {"id":"Kor Ally 1/1 W","name":"Kor Ally","types":["creature"],"subtypes":["Kor","Ally"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Kraken 8/8 U","name":"Kraken","types":["creature"],"subtypes":["Kraken"],"colors":["U"],"power":8,"toughness":8,"token":true,"text":"No abilities."}
 {"id":"Kraken 9/9 U","name":"Kraken","types":["creature"],"subtypes":["Kraken"],"colors":["U"],"power":9,"toughness":9,"token":true,"text":"No abilities."}
+{"id":"Lizard 8/8 R","name":"Lizard","types":["creature"],"subtypes":["Lizard"],"colors":["R"],"power":8,"toughness":8,"token":true,"text":"No abilities."}
+{"id":"Llanowar Elves 1/1 G Elf Druid","name":"Llanowar Elves","types":["creature"],"subtypes":["Elf","Druid"],"colors":["G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Llanowar Elves 1/1 G Elf Druid #1","name":"Llanowar Elves","types":["creature"],"subtypes":["Elf","Druid"],"colors":["G"],"power":1,"toughness":1,"abilities":[{"activated":{"cost":["tap"],"do":{"effects":[{"add_mana":{"mana":["{G}"]}}]}}}],"token":true,"text":"Tap: add {G}."}
 {"id":"Mercenary 1/1 R #1","name":"Mercenary","types":["creature"],"subtypes":["Mercenary"],"colors":["R"],"power":1,"toughness":1,"abilities":[{"activated":{"cost":["tap"],"sorcery_speed":true,"do":{"effects":[{"modify":{"what":{"target":0},"gives":[{"add_pt":[1,0]}]}}],"targets":[{"what":{"permanent":{"all":[{"type":"creature"},{"controller":"you"}]}}}]}}}],"token":true,"text":"Tap: target creature you control gets +1/+0 this turn (sorcery timing)."}
 {"id":"Merfolk 1/1 U","name":"Merfolk","types":["creature"],"subtypes":["Merfolk"],"colors":["U"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Merfolk 1/1 U hexproof","name":"Merfolk","types":["creature"],"subtypes":["Merfolk"],"colors":["U"],"power":1,"toughness":1,"keywords":["hexproof"],"token":true,"text":"Hexproof."}
@@ -160,11 +178,14 @@
 {"id":"Myr 1/1 C artifact creature","name":"Myr","types":["artifact","creature"],"subtypes":["Myr"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Ninja 1/1 B","name":"Ninja","types":["creature"],"subtypes":["Ninja"],"colors":["B"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Officer 1/1 R","name":"Officer","types":["creature"],"subtypes":["Officer"],"colors":["R"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Ooze 1/1 G","name":"Ooze","types":["creature"],"subtypes":["Ooze"],"colors":["G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Ooze 2/2 G","name":"Ooze","types":["creature"],"subtypes":["Ooze"],"colors":["G"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
+{"id":"Ooze 2/2 G #1","name":"Ooze","types":["creature"],"subtypes":["Ooze"],"colors":["G"],"power":2,"toughness":2,"abilities":[{"triggered":{"when":{"dies":"this"},"do":{"effects":[{"create_token":{"token":"Ooze 1/1 G","count":2}}]}}}],"token":true,"text":"When this dies: create 2 [Ooze 1/1 G] token."}
 {"id":"Ox 2/2 W","name":"Ox","types":["creature"],"subtypes":["Ox"],"colors":["W"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Ox 2/4 W","name":"Ox","types":["creature"],"subtypes":["Ox"],"colors":["W"],"power":2,"toughness":4,"token":true,"text":"No abilities."}
 {"id":"Pegasus 1/1 W flying","name":"Pegasus","types":["creature"],"subtypes":["Pegasus"],"colors":["W"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Pegasus 2/2 W flying","name":"Pegasus","types":["creature"],"subtypes":["Pegasus"],"colors":["W"],"power":2,"toughness":2,"keywords":["flying"],"token":true,"text":"Flying."}
+{"id":"Pentavite 1/1 C artifact creature flying","name":"Pentavite","types":["artifact","creature"],"subtypes":["Pentavite"],"colors":[],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Pest 0/1 C artifact creature","name":"Pest","types":["artifact","creature"],"subtypes":["Pest"],"colors":[],"power":0,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Pest 1/1 BG #1","name":"Pest","types":["creature"],"subtypes":["Pest"],"colors":["B","G"],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"dies":"this"},"do":{"effects":[{"gain_life":{"amount":1}}]}}}],"token":true,"text":"When this dies: gain 1 life."}
 {"id":"Pest 1/1 BG #2","name":"Pest","types":["creature"],"subtypes":["Pest"],"colors":["B","G"],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"attacks":"this"},"do":{"effects":[{"gain_life":{"amount":1}}]}}}],"token":true,"text":"When this attacks: gain 1 life."}
@@ -174,10 +195,12 @@
 {"id":"Phyrexian Insect 1/1 G infect","name":"Phyrexian Insect","types":["creature"],"subtypes":["Phyrexian","Insect"],"colors":["G"],"power":1,"toughness":1,"keywords":["infect"],"token":true,"text":"Infect."}
 {"id":"Phyrexian Mite 1/1 C artifact creature toxic-1 #1","name":"Phyrexian Mite","types":["artifact","creature"],"subtypes":["Phyrexian","Mite"],"colors":[],"power":1,"toughness":1,"keywords":[{"toxic":1}],"abilities":[{"static":{"affects":"this","gives":[{"rule":"cant_block"}]}}],"token":true,"text":"Toxic 1. This can't block."}
 {"id":"Phyrexian Myr 1/1 C artifact creature","name":"Phyrexian Myr","types":["artifact","creature"],"subtypes":["Phyrexian","Myr"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Pincher 2/2 C","name":"Pincher","types":["creature"],"subtypes":["Pincher"],"colors":[],"power":2,"toughness":2,"token":true,"text":"No abilities."}
 {"id":"Pirate 1/1 R menace haste","name":"Pirate","types":["creature"],"subtypes":["Pirate"],"colors":["R"],"power":1,"toughness":1,"keywords":["menace","haste"],"token":true,"text":"Menace, haste."}
 {"id":"Plaguebearer of Nurgle 1/3 B Demon","name":"Plaguebearer of Nurgle","types":["creature"],"subtypes":["Demon"],"colors":["B"],"power":1,"toughness":3,"token":true,"text":"No abilities."}
 {"id":"Plant 0/1 G","name":"Plant","types":["creature"],"subtypes":["Plant"],"colors":["G"],"power":0,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Plant 1/1 G","name":"Plant","types":["creature"],"subtypes":["Plant"],"colors":["G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Prism 0/1 C artifact creature","name":"Prism","types":["artifact","creature"],"subtypes":["Prism"],"colors":[],"power":0,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Rabbit 1/1 W","name":"Rabbit","types":["creature"],"subtypes":["Rabbit"],"colors":["W"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Rat 1/1 B","name":"Rat","types":["creature"],"subtypes":["Rat"],"colors":["B"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Rat 1/1 B #1","name":"Rat","types":["creature"],"subtypes":["Rat"],"colors":["B"],"power":1,"toughness":1,"abilities":[{"static":{"affects":"this","gives":[{"rule":"cant_block"}]}}],"token":true,"text":"This can't block."}
@@ -194,9 +217,13 @@
 {"id":"Sand 1/1 C","name":"Sand","types":["creature"],"subtypes":["Sand"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Saproling 1/1 G","name":"Saproling","types":["creature"],"subtypes":["Saproling"],"colors":["G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Satyr 2/2 RG haste","name":"Satyr","types":["creature"],"subtypes":["Satyr"],"colors":["R","G"],"power":2,"toughness":2,"keywords":["haste"],"token":true,"text":"Haste."}
+{"id":"Serf 0/1 B","name":"Serf","types":["creature"],"subtypes":["Serf"],"colors":["B"],"power":0,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Servo 1/1 C artifact creature","name":"Servo","types":["artifact","creature"],"subtypes":["Servo"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Shrine 1/1 C enchantment creature","name":"Shrine","types":["enchantment","creature"],"subtypes":["Shrine"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Sliver 1/1 C","name":"Sliver","types":["creature"],"subtypes":["Sliver"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Snake 1/1 B deathtouch","name":"Snake","types":["creature"],"subtypes":["Snake"],"colors":["B"],"power":1,"toughness":1,"keywords":["deathtouch"],"token":true,"text":"Deathtouch."}
+{"id":"Snake 1/1 C artifact creature","name":"Snake","types":["artifact","creature"],"subtypes":["Snake"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
+{"id":"Snake 1/1 C artifact creature #1","name":"Snake","types":["artifact","creature"],"subtypes":["Snake"],"colors":[],"power":1,"toughness":1,"abilities":[{"triggered":{"when":{"deals_damage":{"source":"this","to":"player"}},"do":{"effects":[{"poison":{"who":"that_player","count":1}}]}}}],"token":true,"text":"When this deals damage to a player: that player has to get 1 poison counters."}
 {"id":"Snake 1/1 G","name":"Snake","types":["creature"],"subtypes":["Snake"],"colors":["G"],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Soldier 1/1 C artifact creature","name":"Soldier","types":["artifact","creature"],"subtypes":["Soldier"],"colors":[],"power":1,"toughness":1,"token":true,"text":"No abilities."}
 {"id":"Soldier 1/1 RW haste","name":"Soldier","types":["creature"],"subtypes":["Soldier"],"colors":["R","W"],"power":1,"toughness":1,"keywords":["haste"],"token":true,"text":"Haste."}
@@ -224,6 +251,8 @@
 {"id":"Thopter 1/1 U artifact creature flying","name":"Thopter","types":["artifact","creature"],"subtypes":["Thopter"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Treasure","name":"Treasure","types":["artifact"],"subtypes":["Treasure"],"colors":[],"abilities":[{"activated":{"cost":["tap","sacrifice_this"],"do":{"effects":[{"add_mana":{"mana":["{W}","{U}","{B}","{R}","{G}"]}}]}}}],"token":true,"text":"Tap, sacrifice this: add one mana of any colour."}
 {"id":"Treefolk 3/4 G reach","name":"Treefolk","types":["creature"],"subtypes":["Treefolk"],"colors":["G"],"power":3,"toughness":4,"keywords":["reach"],"token":true,"text":"Reach."}
+{"id":"Triskelavite 1/1 C artifact creature flying","name":"Triskelavite","types":["artifact","creature"],"subtypes":["Triskelavite"],"colors":[],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
+{"id":"Triskelavite 1/1 C artifact creature flying #1","name":"Triskelavite","types":["artifact","creature"],"subtypes":["Triskelavite"],"colors":[],"power":1,"toughness":1,"keywords":["flying"],"abilities":[{"activated":{"cost":["sacrifice_this"],"do":{"effects":[{"damage":{"amount":1,"to":{"target":0}}}],"targets":[{"what":"any_target"}]}}}],"token":true,"text":"Flying. Sacrifice this: 1 damage to any target."}
 {"id":"Troll Warrior 4/4 G trample","name":"Troll Warrior","types":["creature"],"subtypes":["Troll","Warrior"],"colors":["G"],"power":4,"toughness":4,"keywords":["trample"],"token":true,"text":"Trample."}
 {"id":"Tyranid Gargoyle 1/1 U flying","name":"Tyranid Gargoyle","types":["creature"],"subtypes":["Tyranid","Gargoyle"],"colors":["U"],"power":1,"toughness":1,"keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Vampire 1/1 W lifelink","name":"Vampire","types":["creature"],"subtypes":["Vampire"],"colors":["W"],"power":1,"toughness":1,"keywords":["lifelink"],"token":true,"text":"Lifelink."}

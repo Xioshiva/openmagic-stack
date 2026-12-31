@@ -18,15 +18,24 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Casting for free or from exile, casting while something else resolves (107.3b, 118.6a, 608.2g)
 - Copies of spells and abilities on the stack, new targets (707.10, 115.7)
 - Triggered abilities, APNAP order, intervening "if", looking back in time, delayed triggers,
-  "when you do" (603)
+  "when you do" (603), "one or more" (603.2c), only once each turn (603.2h), abilities that trigger on the stack or
+  in a graveyard (603.6e)
+- What happened this turn, with objects as they were then: "if a creature died this turn", "your second spell each turn"
+- Limits on activating abilities (602.5b), devotion (700.5), crimes (701.65), cycling triggers (702.29c)
 - Dividing damage among targets (601.2d)
 - Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1)
 - More tokens, counters or life than an effect says (614)
 - Commander (903): command zone, extra cost, colour identity, commander damage, going back to the command zone
 - More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
 - Regeneration (701.19), effects that win or lose the game (104)
-- Entering as a copy and tokens that are copies (707.2, 707.5)
-- Layers 2 and 4 to 7 with timestamps and dependency (613)
+- Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)
+- Face-down spells and permanents (708): morph, megamorph, disguise, manifest, cloak, manifest dread, and cards exiled
+  face down. Each player only sees what they may look at
+- Special actions (116): turning a permanent face up, foretell, plot
+- Vehicles and mounts: crew and saddle with any number of creatures (702.122, 702.171)
+- Sagas (714), also when several chapters come at once
+- Layers 1, 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
+  abilities that define characteristics in every zone (604.3), keyword counters (122.1b)
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule
 - Keywords: deathtouch, defender, double strike, equip, first strike, flash, flashback, flying, haste, hexproof,
   indestructible, infect, kicker, lifelink, menace, protection, prowess, reach, shroud, toxic, trample, vigilance, ward,
@@ -34,6 +43,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 
 ## Works in a simplified way
 
+- "Whenever ... leaves" works for the battlefield and graveyards. Cards that are drawn or shuffled away set off nothing
 - Attack requirements: "must attack" is enforced per creature, not for the largest possible number (508.1d)
 - Effects that change how many tokens, counters or how much life apply in the order that is best for the
   affected player, without asking (616.1)
@@ -49,8 +59,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 
 ## Not there yet
 
-- Permanents that become copies later, text changes (layer 3), face-down cards (708)
+- Text changes (layer 3)
 - Replacement of draws (614), abilities that work from the command zone
 - Phyrexian mana, snow mana, mana that can only be spent on something, convoke, delve and improvise
-- Sagas, Classes, battles and other special layouts (709 to 723)
+- Classes, battles and other special layouts (709 to 723)
 - Phasing, teams and limited range of influence (801, 805 to 811)

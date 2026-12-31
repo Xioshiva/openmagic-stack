@@ -1,6 +1,7 @@
 //! The card definition model. Everything here is plain data that can be
 //! written as JSON; see `docs/CARD_FORMAT.md`.
 
+use crate::copies::Copied;
 use crate::mana::ManaCost;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,15 @@ fn yes_you() -> Who {
 }
 fn sel_you() -> Sel {
     Sel::You
+}
+fn is_you(s: &Sel) -> bool {
+    *s == Sel::You
+}
+fn sel_this() -> Sel {
+    Sel::This
+}
+fn forever() -> Duration {
+    Duration::Forever
 }
 fn value_one() -> Value {
     Value::N(1)
@@ -330,6 +340,22 @@ pub enum Keyword {
     Infect,
     /// Combat damage to a player also gives this many poison counters (rule 702.164).
     Toxic(u32),
+    /// Can be cast face down for {3} and turned up for this cost (rule 702.37).
+    Morph(Costs),
+    /// Morph, and it gets a +1/+1 counter as it is turned up this way.
+    Megamorph(Costs),
+    /// Morph, and it has ward {2} while it is face down (rule 702.168).
+    Disguise(Costs),
+    /// See [`crate::SpecialAction::Foretell`].
+    Foretell(Costs),
+    /// See [`crate::SpecialAction::Plot`].
+    Plot(Costs),
+    /// Tap creatures with this much power: it is a creature until end of turn
+    /// (rule 702.122).
+    Crew(u32),
+    /// Tap creatures with this much power: it is `saddled` until end of turn
+    /// (rule 702.171).
+    Saddle(u32),
 }
 
 impl Who {
@@ -366,13 +392,23 @@ pub enum Filter {
     Blocking,
     Controller(Who),
     Owner(Who),
-    PowerAtLeast(i32),
-    PowerAtMost(i32),
-    ToughnessAtMost(i32),
-    ManaValueAtLeast(u32),
-    ManaValueAtMost(u32),
+    PowerAtLeast(Box<Value>),
+    PowerAtMost(Box<Value>),
+    ToughnessAtMost(Box<Value>),
+    ManaValueAtLeast(Box<Value>),
+    ManaValueAtMost(Box<Value>),
     Named(String),
     HasCounter(String),
+    /// Counters of any kind.
+    HasCounters,
+    /// Something that matches is attached to it, such as an Equipment.
+    HasAttached(Box<Filter>),
+    FaceDown,
+    /// Marked with this word by [`Modification::Mark`], such as "saddled".
+    Marked(String),
+    /// What `that` is in an event of this turn, such as a creature that was
+    /// dealt damage by the source.
+    ThisTurn(Box<Trigger>),
     All(Vec<Filter>),
     AnyOf(Vec<Filter>),
     Not(Box<Filter>),
@@ -397,7 +433,8 @@ pub enum Sel {
     Host,
     /// Every matching permanent.
     Each(Filter),
-    /// Every matching card in a zone of the chosen players.
+    /// Every matching card in a zone of the chosen players. On the
+    /// battlefield, the permanents they control.
     CardsIn {
         zone: Zone,
         who: Box<Sel>,
@@ -432,10 +469,28 @@ pub enum Value {
     ManaValueOf(Sel),
     LifeOf(Sel),
     HandSizeOf(Sel),
+    PoisonOf(Sel),
+    /// Mana symbols of these colours in the costs of permanents you control
+    /// (rule 700.5).
+    Devotion(Vec<Color>),
+    /// How many different ones there are, such as card types in a graveyard.
+    Kinds {
+        of: Sel,
+        what: Quality,
+    },
+    /// The highest number, or 0 if nothing matches.
+    Greatest {
+        of: Sel,
+        what: Quality,
+    },
     CountersOn {
         on: Sel,
         kind: String,
     },
+    /// How often this has happened this turn.
+    Happened(Box<Trigger>),
+    /// The sum of the amounts, such as life gained this turn.
+    TotalOf(Box<Trigger>),
     /// How often this optional cost was paid.
     TimesPaid(String),
     /// Mana spent to cast it, and the number of different colours in it.
@@ -454,6 +509,19 @@ pub enum Value {
     N(i32),
 }
 
+/// What [`Value::Kinds`] and [`Value::Greatest`] look at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Quality {
+    CardType,
+    Color,
+    Name,
+    BasicLandType,
+    Power,
+    Toughness,
+    ManaValue,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Condition {
@@ -468,8 +536,14 @@ pub enum Condition {
     WasCast,
     CastFrom(Zone),
     YourTurn,
+    /// It is the turn of one of these players.
+    TurnOf(Sel),
+    /// The current step is one of these.
+    During(Vec<Step>),
     /// Every selected object matches, and there is at least one.
     Matches(Sel, Filter),
+    /// It is true for at least one of these players, who is `that_player` in it.
+    AnyPlayer(Sel, Box<Condition>),
     Not(Box<Condition>),
     All(Vec<Condition>),
     AnyOf(Vec<Condition>),
@@ -526,6 +600,9 @@ pub enum Cost {
         what: Filter,
         #[serde(default = "value_one")]
         count: Value,
+        /// Any number of creatures with this total power instead of `count`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        power: Option<Value>,
     },
     /// Put cards from the top of the library into the graveyard or exile.
     Mill(Value),
@@ -571,7 +648,10 @@ pub enum Ability {
         condition: Option<Condition>,
     },
     /// You may have this enter as a copy of a matching permanent (rule 707.5).
-    EntersAsCopy(Filter),
+    EntersAsCopy(CopyWhat),
+    /// These effects happen as it is turned face up, before anything triggers
+    /// (rule 708.11).
+    AsTurnedFaceUp(Vec<Effect>),
     /// Matching permanents that would die are exiled instead.
     ExileInsteadOfDying(Filter),
     /// Damage from matching sources to matching recipients is multiplied, then
@@ -645,6 +725,44 @@ pub enum Ability {
     },
 }
 
+/// What to enter as a copy of. Only a filter means a permanent, as it is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "CopyForm")]
+pub struct CopyWhat {
+    pub of: Filter,
+    /// Where the original is: the battlefield or a graveyard.
+    pub from: Zone,
+    /// "Except it has haste", and so on.
+    pub except: Vec<Modification>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CopyFields {
+    of: Filter,
+    #[serde(default = "battlefield")]
+    from: Zone,
+    #[serde(default)]
+    except: Vec<Modification>,
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CopyForm {
+    Full(CopyFields),
+    Of(Filter),
+}
+impl From<CopyForm> for CopyWhat {
+    fn from(c: CopyForm) -> Self {
+        match c {
+            CopyForm::Full(CopyFields { of, from, except }) => CopyWhat { of, from, except },
+            CopyForm::Of(of) => CopyWhat {
+                of,
+                from: Zone::Battlefield,
+                except: vec![],
+            },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Activated {
@@ -655,9 +773,36 @@ pub struct Activated {
     pub sorcery_speed: bool,
     #[serde(default)]
     pub once_per_turn: bool,
+    /// "Activate no more than twice each turn."
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub times_per_turn: Option<u32>,
+    /// "Activate only once", as long as it stays where it is.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub only_once: bool,
+    /// Marks other kinds of cycling, such as landcycling.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cycling: bool,
+    /// "Activate only if ..."
+    #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
     /// Where the card must be to use the ability.
     #[serde(default = "battlefield")]
     pub from: Zone,
+}
+impl Default for Activated {
+    fn default() -> Self {
+        Activated {
+            cost: vec![],
+            body: Body::default(),
+            sorcery_speed: false,
+            once_per_turn: false,
+            times_per_turn: None,
+            only_once: false,
+            cycling: false,
+            condition: None,
+            from: Zone::Battlefield,
+        }
+    }
 }
 fn battlefield() -> Zone {
     Zone::Battlefield
@@ -703,18 +848,79 @@ pub struct Triggered {
     /// Intervening "if": checked when it triggers and again on resolution.
     #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
+    /// Has to be true only as it triggers, as in "whenever this attacks while
+    /// you control a Dragon".
+    #[serde(default, rename = "while", skip_serializing_if = "Option::is_none")]
+    pub only_while: Option<Condition>,
+    /// "One or more": triggers once for everything that happens at the same
+    /// time. `that_much` is how many there were, or the damage.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub one_or_more: bool,
+    /// Triggers only for the n-th such event of the turn by the same player
+    /// or about the same object, such as "your second spell each turn".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nth: Option<u32>,
+    /// "This ability triggers only once each turn."
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub once_per_turn: bool,
+    /// Where the card must be. On the stack for "when you cast this spell".
+    #[serde(default = "battlefield", skip_serializing_if = "is_battlefield")]
+    pub from: Zone,
     #[serde(rename = "do")]
     pub body: Body,
+}
+fn is_battlefield(z: &Zone) -> bool {
+    *z == Zone::Battlefield
+}
+impl Triggered {
+    pub fn new(when: Trigger, body: Body) -> Self {
+        Triggered {
+            when,
+            condition: None,
+            only_while: None,
+            one_or_more: false,
+            nth: None,
+            once_per_turn: false,
+            from: Zone::Battlefield,
+            body,
+        }
+    }
+}
+fn is_false(b: &bool) -> bool {
+    !b
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Trigger {
     Enters(Filter),
+    /// Put into a graveyard from the battlefield, creature or not (rule 700.4).
     Dies(Filter),
     /// Leaves the battlefield for any zone.
     Leaves(Filter),
+    /// A card or permanent leaves a graveyard or the battlefield, or is put
+    /// into a graveyard or exile. Drawing and shuffling cannot be seen here.
+    Moves {
+        what: Filter,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Zone>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<Zone>,
+    },
+    /// Counters are put on a matching permanent. `amount` is how many.
+    GetsCounters {
+        what: Filter,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
+    },
     Attacks(Filter),
+    /// Attacks one of these players, or one of their planeswalkers too.
+    AttacksPlayer {
+        what: Filter,
+        whom: Who,
+        #[serde(default, skip_serializing_if = "is_false")]
+        planeswalkers: bool,
+    },
     /// Blocks, however many creatures it blocks at once.
     Blocks(Filter),
     /// For each creature that is blocked; `that` is the attacker.
@@ -723,9 +929,37 @@ pub enum Trigger {
         #[serde(default = "any_filter")]
         what: Filter,
     },
+    /// "Whenever you attack with two or more Goblins". `amount` is how many
+    /// match. Triggers once for the whole attack.
+    AttackWith {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        what: Filter,
+        #[serde(default = "one")]
+        at_least: u32,
+        /// The source has to be one of them.
+        #[serde(default, skip_serializing_if = "is_false")]
+        this: bool,
+    },
+    /// A matching creature is the only attacker (rule 506.5).
+    AttacksAlone(Filter),
+    /// Attacks and is not blocked.
+    Unblocked(Filter),
+    BecomesTapped(Filter),
+    BecomesUntapped(Filter),
+    Sacrifices {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        what: Filter,
+    },
     BecomesBlocked(Filter),
     /// Turns over to its other face.
     Transforms(Filter),
+    TurnedFaceUp(Filter),
+    /// Its lore counters reach one of these numbers (rule 714.2).
+    Chapter(Vec<u32>),
     /// For each creature that blocks it; `that` is the blocker.
     BlockedBy {
         who: Filter,
@@ -737,6 +971,8 @@ pub enum Trigger {
         to: DamageTo,
         #[serde(default)]
         combat_only: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        noncombat_only: bool,
     },
     IsDealtDamage(Filter),
     StepBegins {
@@ -749,11 +985,41 @@ pub enum Trigger {
         who: Who,
         #[serde(default = "any_filter")]
         what: Filter,
+        /// Only if the spell targets a matching object.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        targets: Option<Filter>,
+        /// "Whenever you cast or copy".
+        #[serde(default, skip_serializing_if = "is_false")]
+        copies: bool,
     },
+    /// Targets an opponent, something an opponent controls or a card in an
+    /// opponent's graveyard (rule 701.65).
+    CommitsCrime(Who),
+    Scries(Who),
+    Surveils(Who),
     GainsLife(Who),
     LosesLife(Who),
     Draws(Who),
     Discards(Who),
+    DiscardsOne {
+        #[serde(default = "yes_you")]
+        who: Who,
+        what: Filter,
+    },
+    /// Discards a matching card to pay for its cycling. "When you cycle this"
+    /// works in the graveyard.
+    Cycles {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        what: Filter,
+    },
+    PlaysLand {
+        #[serde(default = "yes_you")]
+        who: Who,
+        #[serde(default = "any_filter")]
+        what: Filter,
+    },
     /// A matching permanent becomes the target of a spell or ability `by` someone.
     BecomesTarget {
         what: Filter,
@@ -770,6 +1036,9 @@ fn any_filter() -> Filter {
 #[serde(rename_all = "snake_case")]
 pub enum DamageTo {
     Player,
+    You,
+    PlayerOrPlaneswalker,
+    PlayerOrBattle,
     Opponent,
     Creature,
     Anything,
@@ -789,11 +1058,30 @@ pub struct Static {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Modification {
+    /// Layer 1, only inside of `except`: its name is something else.
+    SetName(String),
+    /// Only inside of `except`: it has no mana cost.
+    NoManaCost,
+    /// The ability that this is written in, as in "except it has this ability".
+    ThisAbility,
+    /// Set by [`Effect::BecomeCopy`].
+    Become(Arc<Copied>),
     /// Layer 2: the effect's controller gains control.
     GainControl,
     /// Layer 4.
     AddType(CardType),
+    RemoveType(CardType),
+    /// Loses its other card types.
+    SetTypes(Vec<CardType>),
     AddSubtype(String),
+    /// Loses its other creature types.
+    SetCreatureTypes(Vec<String>),
+    /// Becomes a land of these basic types and loses its other abilities
+    /// (rule 305.7).
+    SetLandTypes(Vec<String>),
+    EveryCreatureType,
+    AddSupertype(Supertype),
+    RemoveSupertype(Supertype),
     /// Layer 5.
     AddColor(Color),
     SetColors(Vec<Color>),
@@ -802,10 +1090,11 @@ pub enum Modification {
     RemoveKeyword(Keyword),
     AddAbility(Arc<Ability>),
     LoseAllAbilities,
-    /// Layer 7a: characteristic-defining power and toughness.
-    DefinePt(Value, Value),
+    /// Layer 7a: characteristic-defining power and toughness. `null` keeps
+    /// what is printed.
+    DefinePt(Option<Value>, Option<Value>),
     /// Layer 7b.
-    SetPt(Value, Value),
+    SetPt(Option<Value>, Option<Value>),
     /// Layer 7c.
     AddPt(Value, Value),
     /// Layer 7d.
@@ -816,6 +1105,8 @@ pub enum Modification {
     BlockMore(u32),
     /// Only matching creatures can block this.
     BlockedOnlyBy(Filter),
+    /// A word that [`Filter::Marked`] finds: "saddled", "monstrous"...
+    Mark(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -917,6 +1208,12 @@ pub enum Effect {
     },
     /// Counters spells or abilities on the stack.
     Counter(Sel),
+    /// Counters a spell and puts it into this zone instead of the graveyard;
+    /// a library means on top.
+    CounterInto {
+        what: Sel,
+        zone: Zone,
+    },
     CounterUnlessPays {
         what: Sel,
         cost: Costs,
@@ -944,6 +1241,36 @@ pub enum Effect {
         tapped: bool,
         #[serde(default)]
         attacking: bool,
+        /// "Except it has haste", and so on. Part of what others can copy.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        except: Vec<Modification>,
+    },
+    /// A permanent becomes a copy of another object (rule 707.2).
+    BecomeCopy {
+        #[serde(default = "sel_this")]
+        what: Sel,
+        of: Sel,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        except: Vec<Modification>,
+        #[serde(default = "forever")]
+        until: Duration,
+    },
+    TurnFaceUp(Sel),
+    TurnFaceDown(Sel),
+    /// Puts cards onto the battlefield face down, under your control.
+    Manifest {
+        what: Sel,
+        /// They have ward {2}.
+        #[serde(default)]
+        cloak: bool,
+    },
+    /// Manifest one of your top two cards, the other goes to the graveyard.
+    ManifestDread,
+    /// Exiles cards face down. Only these players may look at them.
+    ExileFaceDown {
+        what: Sel,
+        #[serde(default = "sel_you")]
+        seen_by: Sel,
     },
     /// Copies a spell or ability on the stack (rule 707.10).
     CopySpell {
@@ -966,10 +1293,26 @@ pub enum Effect {
     /// You may play these cards from where they are.
     MayPlay {
         what: Sel,
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
         #[serde(default)]
         until: Duration,
         #[serde(default)]
         free: bool,
+        /// Paid instead of the mana cost.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<Costs>,
+        /// What [`Condition::CastAs`] calls it.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        by: String,
+        /// Not in the turn in which this happens.
+        #[serde(default, skip_serializing_if = "is_false")]
+        later: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        at_sorcery_speed: bool,
+        /// Lands cannot be played.
+        #[serde(default, skip_serializing_if = "is_false")]
+        only_cast: bool,
     },
     /// "When you do, ...": an ability with its own targets that goes on the
     /// stack afterwards (rule 603.12). It remembers `last`.
@@ -1234,7 +1577,9 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
             }
             Effect::Later { effects, .. } => check_inner(effects)?,
             // A granted ability has its own targets too.
-            Effect::Modify { gives, .. } => {
+            Effect::Modify { gives, .. }
+            | Effect::BecomeCopy { except: gives, .. }
+            | Effect::CreateCopy { except: gives, .. } => {
                 for g in gives.iter() {
                     let Modification::AddAbility(a) = g else { continue };
                     match &**a {

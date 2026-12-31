@@ -28,6 +28,8 @@ The engine enforces the rules, so you never move cards or count life yourself.
   attacks with everything at once.
 - Many equal cards lie on a pile, with their number on it.
 - Click a graveyard, exile pile or command zone to look through it.
+- A card that can be cast in another way, or as another face, asks which one you want and
+  shows what it costs. Point at a card with two sides to see the other one too.
 - Point at a card to read it. Space presses the main button.
 - The rules give you a chance to act at every step. Under Options, **Ask me** sets how often the
   page stops for that. "At useful moments" stops in your main phases, in combat, at

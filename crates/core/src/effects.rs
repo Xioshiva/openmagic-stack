@@ -3,10 +3,11 @@
 use crate::card::*;
 use crate::cast::CastInfo;
 use crate::chars::*;
-use crate::copies::Retarget;
+use crate::copies::{Copied, Retarget};
 use crate::damage::DamageSpec;
 use crate::decision::*;
 use crate::event::{Event, LossReason};
+use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::mana::ManaPool;
 use crate::pay::Paying;
@@ -99,6 +100,11 @@ pub(crate) enum PickThen {
     /// Legend rule: the others leave together with everything else that
     /// state-based actions take away.
     KeepLegend,
+    /// Manifest dread: the cards looked at. The pick stays, the rest goes to
+    /// the graveyard.
+    ManifestDread {
+        cards: Vec<ObjectId>,
+    },
     /// Put this Aura onto the battlefield attached to the pick.
     PutAura {
         aura: ObjectId,
@@ -109,6 +115,7 @@ pub(crate) enum PickThen {
         object: ObjectId,
         controller: PlayerId,
         tapped: bool,
+        except: Vec<Modification>,
     },
 }
 
@@ -170,7 +177,15 @@ impl Look<'_> {
                 let players = self.players(who, ctx);
                 g.objects
                     .values()
-                    .filter(|o| o.zone == *zone && players.contains(&o.owner) && self.matches(o.id, filter, ctx.pov()))
+                    .filter(|o| {
+                        let whose = match zone {
+                            Zone::Battlefield => self.controller(o.id),
+                            _ => Some(o.owner),
+                        };
+                        o.zone == *zone
+                            && whose.is_some_and(|p| players.contains(&p))
+                            && self.matches(o.id, filter, ctx.pov())
+                    })
                     .map(|o| Target::Object(o.id))
                     .collect()
             }
@@ -241,12 +256,22 @@ impl Look<'_> {
                 .into_iter()
                 .map(|p| self.g.player(p).hand.len() as i32)
                 .sum(),
+            Value::PoisonOf(s) => self
+                .players(s, ctx)
+                .into_iter()
+                .map(|p| self.g.player(p).poison as i32)
+                .sum(),
+            Value::Devotion(colors) => self.devotion(colors, ctx.controller),
+            Value::Kinds { of, what } => self.kinds(of, *what, ctx),
+            Value::Greatest { of, what } => self.greatest(of, *what, ctx),
             Value::CountersOn { on, kind } => self
                 .objects(on, ctx)
                 .into_iter()
                 .filter_map(|o| self.object(o))
                 .map(|o| o.counters.get(kind).copied().unwrap_or(0) as i32)
                 .sum(),
+            Value::Happened(t) => self.happened(t, ctx.pov()).count() as i32,
+            Value::TotalOf(t) => self.happened(t, ctx.pov()).map(|a| a.amount as i32).sum(),
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::ColorsSpent => ctx.cast.spent.0[..5].iter().filter(|n| **n > 0).count() as i32,
@@ -276,10 +301,19 @@ impl Look<'_> {
             Condition::WasCast => ctx.cast.from.is_some(),
             Condition::CastFrom(zone) => ctx.cast.from == Some(*zone),
             Condition::YourTurn => self.g.active == ctx.controller,
+            Condition::TurnOf(s) => self.select(s, ctx).contains(&Target::Player(self.g.active)),
+            Condition::During(steps) => steps.contains(&self.g.step),
             Condition::Matches(s, f) => {
                 let o = self.objects(s, ctx);
                 !o.is_empty() && o.into_iter().all(|o| self.matches(o, f, ctx.pov()))
             }
+            Condition::AnyPlayer(who, c) => self.players(who, ctx).into_iter().any(|p| {
+                let ctx = EffectCtx {
+                    that_player: Some(p),
+                    ..ctx.clone()
+                };
+                self.condition(c, &ctx)
+            }),
             Condition::Not(c) => !self.condition(c, ctx),
             Condition::All(v) => v.iter().all(|c| self.condition(c, ctx)),
             Condition::AnyOf(v) => v.iter().any(|c| self.condition(c, ctx)),
@@ -510,7 +544,12 @@ impl Game {
             }
             Effect::Counter(s) => {
                 for id in self.look().objects(&s, &ctx) {
-                    self.counter(id);
+                    self.counter(id, None);
+                }
+            }
+            Effect::CounterInto { what, zone } => {
+                for id in self.look().objects(&what, &ctx) {
+                    self.counter(id, Some(zone));
                 }
             }
             Effect::CounterUnlessPays { what, cost } => {
@@ -554,7 +593,8 @@ impl Game {
             } => {
                 let n = num(self, &count);
                 let Some(card) = self.db.find(&token) else { return };
-                self.create_tokens(card, n, self.look().players(&who, &ctx), tapped, attacking);
+                let card = Copied::new(card, vec![]);
+                self.create_tokens(&card, n, self.look().players(&who, &ctx), tapped, attacking);
             }
             Effect::CopySpell {
                 what,
@@ -586,26 +626,38 @@ impl Game {
                     cast: vec![],
                 });
             }
-            Effect::MayPlay { what, until, free } => {
+            Effect::MayPlay {
+                what,
+                who,
+                until,
+                free,
+                cost,
+                by,
+                later,
+                at_sorcery_speed,
+                only_cast,
+            } => {
                 for object in self.live(&what, &ctx) {
-                    self.permissions.push(Permission {
-                        object,
-                        player: ctx.controller,
-                        free,
-                        cost: None,
-                        side: None,
-                        until,
-                        since: self.turn,
-                    });
+                    for player in self.look().players(&who, &ctx) {
+                        self.permissions.push(Permission {
+                            object,
+                            player,
+                            free,
+                            cost: cost.clone(),
+                            by: by.clone(),
+                            side: None,
+                            later,
+                            at_sorcery_speed,
+                            only_cast,
+                            until,
+                            since: self.turn,
+                        });
+                    }
                 }
             }
             Effect::WhenYouDo(_) if !ctx.did => {}
             Effect::WhenYouDo(body) => {
-                let ability = Arc::new(Ability::Triggered(Triggered {
-                    when: Trigger::WhenYouDo,
-                    condition: None,
-                    body,
-                }));
+                let ability = Arc::new(Ability::Triggered(Triggered::new(Trigger::WhenYouDo, body)));
                 self.waiting.push(Waiting {
                     controller: ctx.controller,
                     ability,
@@ -628,26 +680,63 @@ impl Game {
                 who,
                 tapped,
                 attacking,
+                except,
             } => {
                 let n = num(self, &count);
-                let copied = self.look().objects(&of, &ctx);
-                for id in copied {
-                    let Some(card) = self.look().object(id).map(|o| o.face()) else {
+                let except = self.settled(except, &ctx);
+                for id in self.look().objects(&of, &ctx) {
+                    let Some(copied) = self.copy_of(id, except.clone()) else {
                         continue;
                     };
-                    self.create_tokens(card, n, self.look().players(&who, &ctx), tapped, attacking);
+                    self.create_tokens(&copied, n, self.look().players(&who, &ctx), tapped, attacking);
                 }
+            }
+            Effect::BecomeCopy {
+                what,
+                of,
+                except,
+                until,
+            } => {
+                let what = self.on_battlefield(&what, &ctx);
+                let of = self.look().objects(&of, &ctx).first().copied();
+                let except = self.settled(except, &ctx);
+                if let Some(copied) = of.and_then(|id| self.copy_of(id, except)) {
+                    self.become_copy(what, copied, until, &ctx);
+                }
+            }
+            Effect::TurnFaceUp(s) => {
+                for id in self.on_battlefield(&s, &ctx) {
+                    let x = if id == ctx.source { ctx.x } else { 0 };
+                    self.turn_face_up(id, x);
+                }
+            }
+            Effect::TurnFaceDown(s) => {
+                for id in self.on_battlefield(&s, &ctx) {
+                    self.turn_face_down(id);
+                }
+            }
+            Effect::Manifest { what, cloak } => {
+                let how = if cloak { FaceDown::Cloak } else { FaceDown::Manifest };
+                let cards = self.live(&what, &ctx);
+                let new = self.manifest(cards, ctx.controller, how);
+                self.set_last(new);
+            }
+            Effect::ManifestDread => self.manifest_dread(ctx.controller),
+            Effect::ExileFaceDown { what, seen_by } => {
+                let seen_by = self.look().players(&seen_by, &ctx);
+                let cards = self.live(&what, &ctx);
+                self.move_and_remember(cards, |id| Move {
+                    face_down: Some(FaceDown::Exiled),
+                    seen_by: seen_by.clone(),
+                    ..Move::new(id, Zone::Exile)
+                });
             }
             Effect::Later { when, effects } => {
                 let body = Body {
                     effects,
                     ..Body::default()
                 };
-                let ability = Arc::new(Ability::Triggered(Triggered {
-                    when,
-                    condition: None,
-                    body,
-                }));
+                let ability = Arc::new(Ability::Triggered(Triggered::new(when, body)));
                 self.delayed.push(Waiting {
                     controller: ctx.controller,
                     ability,
@@ -668,17 +757,7 @@ impl Game {
             }
             Effect::Modify { what, gives, until } => {
                 let objects = self.on_battlefield(&what, &ctx);
-                // Numbers are fixed now (rule 611.2d).
-                let look = self.look();
-                let fix = |v: &Value| Value::N(look.value(v, &ctx));
-                let gives: Vec<Modification> = gives
-                    .into_iter()
-                    .map(|m| match m {
-                        Modification::AddPt(p, t) => Modification::AddPt(fix(&p), fix(&t)),
-                        Modification::SetPt(p, t) => Modification::SetPt(fix(&p), fix(&t)),
-                        m => m,
-                    })
-                    .collect();
+                let gives = self.settled(gives, &ctx);
                 // Restrictions on a whole group are a separate, open-ended part (rule 611.2c).
                 let group = match what {
                     Sel::Each(f) => Some(f),
@@ -879,8 +958,10 @@ impl Game {
         }
     }
 
-    fn create_tokens(&mut self, card: CardId, n: u32, players: Vec<PlayerId>, tapped: bool, attacking: bool) {
+    fn create_tokens(&mut self, copied: &Copied, n: u32, players: Vec<PlayerId>, tapped: bool, attacking: bool) {
         let mut made = vec![];
+        let card = copied.card;
+        let special = (!copied.except.is_empty()).then(|| Arc::new(copied.clone()));
         for p in players {
             let n = self.changed_amount(n, true, |a, pov| match a {
                 Ability::ChangeTokens { times, plus } if pov.you == p => Some((*times, *plus)),
@@ -890,6 +971,7 @@ impl Game {
                 let id = self.new_object(card, p, Zone::Battlefield);
                 let o = self.objects.get_mut(&id).unwrap();
                 o.token = true;
+                o.copies = special.clone();
                 o.tapped = tapped;
                 self.battlefield.push(id);
                 self.enters_with(id);
@@ -899,6 +981,7 @@ impl Game {
         self.dirty = true;
         self.refresh();
         let now = self.cache.clone();
+        self.begin_batch();
         for (id, p) in &made {
             self.events.push(Event::TokenCreated {
                 token: *id,
@@ -914,6 +997,7 @@ impl Game {
                 to: Zone::Battlefield,
             };
             self.collect_triggers(&entered, &now, false);
+            self.collect_entered_counters(*id, &now);
         }
         self.set_last(made.iter().map(|(id, _)| Target::Object(*id)).collect());
         if attacking {
@@ -990,24 +1074,29 @@ impl Game {
     /// For permanents that may enter as a copy: asks what to copy, and then
     /// puts the object onto the battlefield. Returns false if this is not one.
     pub(crate) fn ask_what_to_copy(&mut self, id: ObjectId, controller: PlayerId, tapped: bool) -> bool {
-        let def = self.db.card(self.objects[&id].face()).clone();
-        let Some(f) = def.abilities.iter().find_map(|a| match &**a {
-            Ability::EntersAsCopy(f) => Some(f),
+        let base = self.db.base_of(&self.objects[&id]).clone();
+        let Some(copy) = base.abilities.iter().find_map(|a| match &**a {
+            Ability::EntersAsCopy(c) => Some(c),
             _ => None,
         }) else {
             return false;
         };
         let pov = Pov::new(controller, id);
-        let from = self
-            .battlefield
-            .iter()
-            .copied()
-            .filter(|o| self.look().matches(*o, f, pov))
+        let look = self.look();
+        let there = self.objects.values().filter(|o| o.zone == copy.from);
+        let from = there
+            .map(|o| o.id)
+            .filter(|o| look.matches(*o, &copy.of, pov))
             .collect();
+        let ctx = EffectCtx {
+            x: self.objects[&id].cast.x,
+            ..EffectCtx::new(id, controller)
+        };
         let then = PickThen::EnterAsCopy {
             object: id,
             controller,
             tapped,
+            except: self.settled(copy.except.clone(), &ctx),
         };
         self.agenda.push(Task::Pick(Pick::new(
             controller,
@@ -1049,14 +1138,16 @@ impl Game {
     }
 
     pub(crate) fn sacrifice(&mut self, player: PlayerId, ids: Vec<ObjectId>) {
+        self.begin_batch();
         for id in &ids {
-            self.events.push(Event::Sacrificed { player, object: *id });
+            self.emit(Event::Sacrificed { player, object: *id });
         }
         self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
     }
 
     pub(crate) fn discard(&mut self, player: PlayerId, ids: Vec<ObjectId>) -> Vec<Target> {
         let new = self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
+        self.begin_batch();
         for id in new.iter().flatten() {
             self.emit(Event::Discarded { player, card: *id });
         }
@@ -1084,6 +1175,9 @@ impl Game {
     /// Turns a double-faced permanent over (rule 701.28), or flips a flip card.
     fn transform(&mut self, id: ObjectId) {
         let o = &self.objects[&id];
+        if o.face_down.is_some() {
+            return;
+        }
         let back = o.card.on_side(1 - o.side.min(1));
         let turns = match self.db.card(o.card).layout {
             Layout::Transform => self.db.card(back).is_permanent(),
@@ -1091,7 +1185,14 @@ impl Game {
             _ => false,
         };
         if turns {
-            self.objects.get_mut(&id).unwrap().side = back.side();
+            let timestamp = self.tick(); // Rule 613.7g.
+            let o = self.objects.get_mut(&id).unwrap();
+            o.side = back.side();
+            o.timestamp = timestamp;
+            // A token that copies a double-faced card has both faces (rule 707.8a).
+            if let (true, Some(c)) = (o.token, &o.copies) {
+                o.copies = Some(Arc::new(Copied::new(c.card.on_side(back.side()), c.except.clone())));
+            }
             self.dirty = true;
             self.refresh();
             let card = self.objects[&id].face();
@@ -1102,7 +1203,7 @@ impl Game {
     /// Shows a card to everyone.
     pub(crate) fn reveal(&mut self, player: PlayerId, object: ObjectId) {
         if let Some(o) = self.objects.get(&object) {
-            let card = o.face();
+            let card = o.true_face();
             self.events.push(Event::Revealed { player, object, card });
         }
     }
@@ -1124,14 +1225,14 @@ impl Game {
         self.events.push(Event::Attached { object: what, to });
     }
 
-    pub(crate) fn counter(&mut self, id: ObjectId) {
+    pub(crate) fn counter(&mut self, id: ObjectId, into: Option<Zone>) {
         let Some(at) = self.stack.iter().position(|i| i.id == id) else {
             return;
         };
         let item = &self.stack[at];
         if item.is_spell() {
             // A spell's own "can't be countered" works on the stack.
-            let safe = self.db.card(self.objects[&id].face()).abilities.iter().any(|a| {
+            let safe = self.db.base_of(&self.objects[&id]).abilities.iter().any(|a| {
                 matches!(&**a, Ability::Static(s) if s.affects == Filter::This
                     && s.gives.contains(&Modification::Rule(Restriction::CantBeCountered)))
             });
@@ -1142,7 +1243,7 @@ impl Game {
         let item = self.off_stack(id).unwrap();
         self.events.push(Event::Countered { item: id });
         if item.is_spell() {
-            self.leave_stack(id);
+            self.move_objects(vec![Move::new(id, into.unwrap_or(Zone::Graveyard))]);
         }
     }
 
@@ -1258,6 +1359,10 @@ impl Game {
                         PickThen::OrderTop,
                     )));
                 }
+                self.emit(Event::Scried {
+                    player: p.player,
+                    surveil: graveyard,
+                });
             }
             PickThen::OrderTop => {
                 let lib = &mut self.players[p.player.0 as usize].library;
@@ -1288,11 +1393,12 @@ impl Game {
                 object,
                 controller,
                 tapped,
+                except,
             } => {
                 if !self.objects.contains_key(&object) {
                     return;
                 }
-                let copies = picked.first().and_then(|id| self.look().object(*id)).map(|o| o.face());
+                let copies = picked.first().and_then(|id| self.copy_of(*id, except));
                 self.off_stack(object);
                 let m = Move {
                     controller: Some(controller),
@@ -1302,6 +1408,12 @@ impl Game {
                 };
                 let new = self.move_objects(vec![m]);
                 self.set_last(objs(new));
+            }
+            PickThen::ManifestDread { cards } => {
+                let rest = cards.into_iter().filter(|c| !picked.contains(c));
+                let new = self.manifest(picked.clone(), p.player, FaceDown::Manifest);
+                self.move_objects(rest.map(|id| Move::new(id, Zone::Graveyard)).collect());
+                self.set_last(new);
             }
             PickThen::PutAura { aura, controller } => {
                 if let (Some(&to), true) = (picked.first(), self.objects.contains_key(&aura)) {

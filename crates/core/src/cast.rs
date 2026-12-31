@@ -82,7 +82,11 @@ pub(crate) struct Casting {
     costs: Vec<Cost>,
     /// Objects chosen for each entry of `costs`.
     chosen: Vec<Vec<ObjectId>>,
+    /// How many entries of `costs` have all their objects.
+    ready: usize,
     paying: Option<Paying>,
+    /// A chapter ability of a Saga.
+    chapter: bool,
 }
 
 impl Casting {
@@ -107,7 +111,9 @@ impl Casting {
             extras: vec![],
             costs: vec![],
             chosen: vec![],
+            ready: 0,
             paying: None,
+            chapter: false,
         }
     }
     pub fn payment(ctx: EffectCtx, cost: &Costs, paying: Paying) -> Self {
@@ -118,6 +124,16 @@ impl Casting {
             paying: Some(paying),
             ..Casting::new(CastKind::Payment, Body::default(), None, ctx)
         }
+    }
+    /// A payment that the player has decided on already.
+    pub fn agreed(self) -> Self {
+        Casting {
+            stage: Stage::Extras,
+            ..self
+        }
+    }
+    pub fn chapter(self, chapter: bool) -> Self {
+        Casting { chapter, ..self }
     }
     pub fn is_payment(&self) -> bool {
         self.kind == CastKind::Payment
@@ -258,10 +274,13 @@ impl Game {
             if a.from != o.zone || simple_mana(a).is_some() {
                 continue;
             }
+            if !self.may_activate(a, id, p) {
+                continue;
+            }
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
                 continue;
             }
-            if (a.once_per_turn && o.used_this_turn.contains(&i)) || (a.is_loyalty() && o.loyalty_used) {
+            if o.used_up(a, i) || (a.is_loyalty() && o.loyalty_used) {
                 continue;
             }
             let ctx = EffectCtx::new(id, p);
@@ -278,10 +297,14 @@ impl Game {
     pub(crate) fn begin_cast(&mut self, p: PlayerId, id: ObjectId, way: CastWay) -> ObjectId {
         let o = &self.objects[&id];
         let from = o.zone;
-        let extras = self.db.card(o.card.on_side(way.side)).optional_costs.clone();
+        let extras = match way.face_down {
+            Some(_) => vec![],
+            None => self.db.card(o.card.on_side(way.side)).optional_costs.clone(),
+        };
         let new = self.move_objects(vec![Move {
             controller: Some(p),
             side: way.side,
+            face_down: way.face_down,
             ..Move::new(id, Zone::Stack)
         }])[0]
             .expect("cards keep existing on the stack");
@@ -531,26 +554,38 @@ impl Game {
                     c.stage = Stage::CostChoices;
                 }
                 Stage::CostChoices => {
-                    let next = (0..c.costs.len()).find_map(|i| {
-                        let mut cands = self.cost_candidates(&c.ctx, &c.costs[i], &c.costs)?;
-                        for used in c.chosen.iter().flatten() {
-                            // Objects with several counters are listed several times.
-                            if let Some(at) = cands.objects.iter().position(|x| x == used) {
-                                cands.objects.remove(at);
-                            }
-                        }
-                        (c.chosen[i].len() < cands.count as usize).then_some((i, cands.objects))
-                    });
-                    let Some((i, mut cands)) = next else {
+                    let i = c.ready;
+                    if i == c.costs.len() {
                         c.stage = Stage::Mana;
                         continue;
+                    }
+                    let Some(mut cands) = self.cost_candidates(&c.ctx, &c.costs[i], &c.costs) else {
+                        c.ready += 1;
+                        continue;
                     };
-                    if let Some(Choice::Object(o)) = answer.take() {
-                        c.chosen[i].push(o);
+                    match answer.take() {
+                        Some(Choice::Object(o)) => c.chosen[i].push(o),
+                        Some(_) => {
+                            c.ready += 1;
+                            continue;
+                        }
+                        None => {}
+                    }
+                    for used in c.chosen.iter().flatten() {
+                        // Objects with several counters are listed several times.
+                        if let Some(at) = cands.objects.iter().position(|x| x == used) {
+                            cands.objects.remove(at);
+                        }
+                    }
+                    let enough = self.enough(&cands, &c.chosen[i]);
+                    // More creatures than needed can crew (rule 702.122a).
+                    if enough && (cands.power.is_none() || cands.objects.is_empty()) {
+                        c.ready += 1;
                         continue;
                     }
+                    let mut cands = cands.objects;
                     cands.dedup();
-                    let options: Vec<Choice> = cands
+                    let mut options: Vec<Choice> = cands
                         .into_iter()
                         .filter(|o| {
                             let mut chosen = c.chosen.clone();
@@ -559,6 +594,9 @@ impl Game {
                         })
                         .map(Choice::Object)
                         .collect();
+                    if enough {
+                        options.push(Choice::Done);
+                    }
                     if options.is_empty() {
                         // Cannot happen for costs checked by `payable`, but never get stuck.
                         self.rewind();
@@ -591,7 +629,10 @@ impl Game {
                 }
                 Stage::Finish => {
                     match c.paying {
-                        Some(paying) => self.settle_payment(p, paying, Some(c.ctx)),
+                        Some(paying) => {
+                            self.snapshot = None;
+                            self.settle_payment(p, paying, Some(c.ctx));
+                        }
                         None => self.finish_cast(c),
                     }
                     return;
@@ -771,6 +812,7 @@ impl Game {
             .iter()
             .flat_map(|p| p.targets.iter().flatten().copied())
             .collect();
+        let mut cycled = None;
         let (id, kind) = match c.kind {
             CastKind::Spell => {
                 let o = self.objects.get_mut(&c.ctx.source).unwrap();
@@ -782,16 +824,16 @@ impl Game {
             }
             CastKind::Ability { index } => {
                 let loyalty = |x: &Cost| matches!(x, Cost::Loyalty(_) | Cost::LoyaltyMinusX);
+                cycled = self.cycling(c.ctx.source, index);
                 if let Some(o) = self.objects.get_mut(&c.ctx.source) {
                     o.used_this_turn.push(index);
+                    o.used_up.push(index);
                     o.loyalty_used |= c.costs.iter().any(loyalty);
                 }
                 let mana = Activated {
                     cost: c.costs.clone(),
                     body: c.body.clone(),
-                    sorcery_speed: false,
-                    once_per_turn: false,
-                    from: Zone::Battlefield,
+                    ..Default::default()
                 };
                 if mana.is_mana_ability() {
                     let queue = c.body.effects.into();
@@ -810,6 +852,7 @@ impl Game {
             source,
             kind,
             condition: c.condition,
+            chapter: c.chapter,
             parts: c.parts,
             ctx: c.ctx,
         });
@@ -835,6 +878,9 @@ impl Game {
                 item: id,
                 targets: targets.clone(),
             }),
+        }
+        if let Some(card) = cycled {
+            self.emit(Event::Cycled { player: p, card });
         }
         let mut told = vec![];
         for target in targets {
@@ -931,6 +977,10 @@ impl Game {
                     side: Some(0),
                     until: Duration::Forever,
                     since: self.turn,
+                    by: String::new(),
+                    later: false,
+                    at_sorcery_speed: false,
+                    only_cast: true,
                 });
             }
         } else if side == 1 && layout == Layout::Omen {

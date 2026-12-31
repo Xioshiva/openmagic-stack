@@ -25,11 +25,10 @@ const title = s => s.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
 
 /** Text with symbols such as {2}{G} drawn as small circles. */
 function symbols(text) {
-  return (text ?? '').split(/(\{[^}]+\})/).filter(Boolean).map(part => {
-    if (!/^\{.+\}$/.test(part)) return part
-    const s = part.slice(1, -1)
-    return h('span.symbol', { 'data-color': s.length === 1 ? s : s[0], title: colorNames[s] ?? s }, s)
-  })
+  const symbol = s => h('span.symbol', { 'data-color': s[0], title: colorNames[s] ?? s }, s)
+  // A cost stays together on one line.
+  return (text ?? '').split(/((?:\{[^}]+\})+)/).filter(Boolean).map(part =>
+    part[0] === '{' && part.endsWith('}') ? h('span.symbols', {}, part.slice(1, -1).split('}{').map(symbol)) : part)
 }
 
 function colorClass(card) {
@@ -73,14 +72,12 @@ function objectOf(option) {
   const [kind, v] = choiceOf(option)
   switch (kind) {
     case 'play_land': case 'cast': case 'object': return v
-    case 'activate': case 'tap_for_mana': case 'cast_as': case 'play_land_as': return v.object
+    case 'activate': case 'tap_for_mana': case 'cast_as': case 'play_land_as': case 'special': return v.object
     case 'attack': return v.attacker
     case 'block': return v.blocker
     case 'target': return v.object
   }
 }
-/** Whether this uses a card in another way than the usual one, so nobody should do it by accident. */
-const unusual = option => ['cast_as', 'play_land_as'].includes(choiceOf(option)[0])
 const playerOf = option => (choiceOf(option)[0] === 'target' ? option.choice.target.player : undefined)
 
 /** Cards have one picture per name. Tokens can share names, so they go by `id` if they have one. */
@@ -163,12 +160,32 @@ export class View {
     }
   }
 
+  /** What the engine says about a way to cast a card: {side, by, price...}. */
+  way(option) {
+    const [choice, value] = choiceOf(option)
+    if (choice !== 'cast' && choice !== 'cast_as') return undefined
+    const { object, way } = choice === 'cast' ? { object: value, way: 0 } : value
+    return this.state.view.casting.find(c => c.object === object && c.way === way)
+  }
+
+  /** Whether an option uses only a part of a card or has a special price, so nobody should pick it by accident. */
+  unusual(option) {
+    const way = this.way(option)
+    return Boolean(way ? way.by || way.side : option.choice.play_land_as)
+  }
+
+  /** Uses a card, which also closes the pile that the player was looking through. */
+  use(option) {
+    this.open = null
+    this.table.choose(option)
+  }
+
   pick(options, element, ask = false) {
-    if (options.length === 1 && !ask && !unusual(options[0])) return this.table.choose(options[0])
+    if (options.length === 1 && !ask && !this.unusual(options[0])) return this.use(options[0])
     this.closeMenu()
     const box = element.getBoundingClientRect()
     this.menu = h('div.menu', { role: 'menu' }, options.map(o =>
-      h('button', { role: 'menuitem', onclick: () => { this.closeMenu(); this.table.choose(o) } }, symbols(this.label(o)))))
+      h('button', { role: 'menuitem', onclick: () => { this.closeMenu(); this.use(o) } }, symbols(this.label(o)))))
     document.body.append(this.menu)
     const { offsetWidth: w, offsetHeight: height } = this.menu
     this.menu.style.left = `${Math.max(8, Math.min(box.left, innerWidth - w - 8))}px`
@@ -187,9 +204,11 @@ export class View {
     const { view } = this.state
     const [kind, info] = kindOf(this.state.decision)
     if (choice === 'cast' || choice === 'cast_as') {
-      const { object = value, way = 0, name = this.nameOf(value), by } = value.object === undefined ? {} : value
-      const price = view.casting.find(c => c.object === object && c.way === way)?.price
-      return `Cast ${name}${by ? ` with ${by}` : ''}${price ? `: ${price}` : ''}`
+      const { object, price, by, side, face_down } = this.way(option)
+      if (face_down) return `Cast ${this.nameOf(object)} face down: ${price}`
+      // One half of a card has a name of its own.
+      const name = side ? this.definition(this.find(object).card % 2 ** 28 + side * 2 ** 28).name : this.nameOf(object)
+      return `Cast ${name}${by ? ` with ${by}` : ''}: ${price}`
     }
     if (kind === 'choose_cost') return title(info.costs[value] ?? option.text)
     if (choice === 'mode') return view.announcing?.body.modes[value]?.text || option.text
@@ -246,6 +265,7 @@ export class View {
       case 'to_bottom': return 'Choose cards to put on the bottom of the library.'
       case 'to_graveyard': return 'Choose cards to put into the graveyard.'
       case 'order_top': return 'Put cards back on top. The last one you pick ends up on top.'
+      case 'choose_to_manifest': return 'Choose which card enters the battlefield face down. The other one goes to your graveyard.'
       case 'keep_legend': return 'Choose which legendary permanent to keep.'
       case 'attach_to': return `What does ${name(info.aura)} attach to?`
       case 'may': return `Use the optional effect of ${name(info.source)}? ${this.find(info.source)?.text ?? ''}`
@@ -278,7 +298,19 @@ export class View {
     return this.everyCard().find(c => c.id === id)
   }
   nameOf(id) {
-    return this.find(id)?.now.name ?? this.state.view.stack.find(s => s.id === id)?.name ?? 'this card'
+    const card = this.find(id)
+    if (card) return card.now.name || this.secretName(card) || 'the face-down card'
+    return this.state.view.stack.find(s => s.id === id)?.name ?? 'this card'
+  }
+  /** What a face-down card really is, if this player may know. */
+  secretName(card) {
+    return (card.secret ?? null) === null ? undefined : this.definition(card.secret).name
+  }
+  /** The name as it is written on the card. */
+  shownName(card) {
+    if (card.now.name) return card.now.name
+    const secret = this.secretName(card)
+    return secret ? `Face down: ${secret}` : 'Face down'
   }
   targetName(t) {
     return t.player !== undefined ? this.state.names[t.player] : this.nameOf(t.object)
@@ -298,12 +330,13 @@ export class View {
   }
 
   front(card) {
-    return this.definition(card.card & 0xfffffff)
+    return this.definition(card.card % 2 ** 28)
   }
 
   /** The definitions of the other faces. A copy of another card shows none. */
   otherFaces(card) {
     const own = this.definition(card.card)
+    if ((card.secret ?? null) !== null) return [this.definition(card.secret)]
     const front = this.front(card)
     if (!front?.faces || own.name !== card.now.name) return []
     // Of a card with two halves, the whole card has nothing but a name.
@@ -494,7 +527,7 @@ export class View {
     for (const c of cards) {
       const fights = view.combat.find(a => a.attacker === c.id || a.blockers.includes(c.id))
       const key = view.battlefield.some(a => a.attached_to === c.id) ? c.id : JSON.stringify([
-        c.now.name, stats(c), c.now.keywords, c.counters, c.damage, c.tapped, c.sick && !isLandOnly(c),
+        this.shownName(c), stats(c), c.now.keywords, c.counters, c.damage, c.tapped, c.sick && !isLandOnly(c),
         fights ? [fights.attacker === c.id || fights.attacker, fights.blocked && fights.attacker] : null,
       ])
       equal.set(key, [...(equal.get(key) ?? []), c])
@@ -534,7 +567,7 @@ export class View {
     const state = [attack ? 'attacks' : null, blocks ? 'blocks' : null, card.tapped ? 'tapped' : null, card.damage ? `${card.damage} damage` : null]
     const el = h(`button.${classes.filter(Boolean).join('.')}`, {
       'data-id': card.id,
-      'aria-label': [card.now.name, typeLine(card), stats(card), ...counters.map(([k, n]) => `${n} ${k}`), ...state].filter(Boolean).join(', '),
+      'aria-label': [this.shownName(card), typeLine(card), stats(card), ...counters.map(([k, n]) => `${n} ${k}`), ...state].filter(Boolean).join(', '),
       onclick: () => { if (this.dragged) return; this.showPreview(card.id); if (options) this.pick(options, el) },
       oncontextmenu: e => { e.preventDefault(); this.showPreview(card.id); if (options) this.pick(options, el, true) },
       onpointerdown: e => { this.dragged = false; if (card.zone === 'hand' && options) this.drag(e, el, options) },
@@ -542,7 +575,7 @@ export class View {
       onfocus: () => this.showPreview(card.id),
     },
     picture ? [h('span.under', {}, card.now.name), this.image(picture)] : [
-      h('span.title', {}, h('span', {}, card.now.name), h('span.cost', {}, symbols(card.mana_cost))),
+      h('span.title', {}, h('span', {}, this.shownName(card)), h('span.cost', {}, symbols(card.mana_cost))),
       h('span.type', {}, typeLine(card)),
       h('span.text', {}, symbols(card.text)),
     ],
@@ -601,7 +634,7 @@ export class View {
       ].filter(Boolean))
       return
     }
-    const attached = this.state.view.battlefield.filter(c => c.attached_to === card.id).map(c => c.now.name)
+    const attached = this.state.view.battlefield.filter(c => c.attached_to === card.id).map(c => this.shownName(c))
     const facts = [
       card.commander ? 'Commander' : null,
       card.now.keywords.length ? `Has ${card.now.keywords.map(keyword).join(', ')}` : null,
@@ -624,14 +657,15 @@ export class View {
       return
     }
     this.preview.replaceChildren(h(`div.big.${colorClass(card)}`, {},
-      h('div.title', {}, h('strong', {}, card.now.name), h('span.cost', {}, symbols(card.mana_cost))),
+      h('div.title', {}, h('strong', {}, this.shownName(card)), h('span.cost', {}, symbols(card.mana_cost))),
       h('div.type', {}, typeLine(card)),
-      h('p', {}, symbols(card.text)),
+      // The two halves of a card follow below, each with its own text.
+      others.length > 1 ? null : h('p', {}, symbols(card.text)),
       list,
       h('b.stats', {}, stats(card)),
       others.map(f => h('div.face', {},
         h('div.title', {}, h('strong', {}, f.name), h('span.cost', {}, symbols(f.cost))),
-        h('div.type', {}, [...f.types, ...f.subtypes ?? []].map(title).join(' '), f.power === undefined ? '' : `, ${f.power}/${f.toughness}`),
+        h('div.type', {}, [...f.types, ...f.subtypes ?? []].map(title).join(' '), (f.power ?? null) === null ? '' : `, ${f.power}/${f.toughness}`),
         h('p', {}, symbols(f.text))))))
   }
 

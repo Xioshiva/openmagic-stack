@@ -3,7 +3,7 @@
 use crate::card::*;
 use crate::chars::Characteristics;
 use crate::effects::EffectCtx;
-use crate::game::Game;
+use crate::game::{Game, Object};
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
@@ -272,7 +272,17 @@ impl CardDb {
     pub(crate) fn base(&self, id: CardId) -> &Arc<Characteristics> {
         &self.side(id).1
     }
+    /// The copiable values of an object (rule 707.2).
+    pub(crate) fn base_of<'a>(&'a self, o: &'a Object) -> &'a Arc<Characteristics> {
+        match o.copied().filter(|_| o.face_down.is_none()) {
+            Some(c) => c.base(self),
+            None => self.base(o.face()),
+        }
+    }
     fn side(&self, id: CardId) -> &(Arc<CardDef>, Arc<Characteristics>) {
+        if id.is_hidden() {
+            return crate::face_down::hidden(id);
+        }
         let sides = self.cards[id.index()].ready().unwrap_or_else(|e| panic!("{e}"));
         &sides[(id.side() as usize).min(sides.len() - 1)]
     }
@@ -297,6 +307,12 @@ impl CardDb {
             let id = CardId(i as u32);
             (id, self.card(id))
         })
+    }
+
+    /// Whether this is true for any side of these cards.
+    pub(crate) fn any_side(&self, cards: &[CardId], test: impl Fn(&CardDef) -> bool) -> bool {
+        let sides = |c: &CardId| self.cards[c.index()].ready().unwrap_or_else(|e| panic!("{e}"));
+        cards.iter().any(|c| sides(c).iter().any(|s| test(&s.0)))
     }
 
     /// Identifies the definitions of these cards, so a saved game is not

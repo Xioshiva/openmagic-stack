@@ -20,6 +20,9 @@ IRREGULAR = {"elves": "Elf", "wolves": "Wolf", "dwarves": "Dwarf", "werewolves":
              "allies": "Ally", "faeries": "Faerie", "zombies": "Zombie", "mice": "Mouse", "harpies": "Harpy",
              "pegasi": "Pegasus", "fungi": "Fungus", "homunculi": "Homunculus", "octopuses": "Octopus",
              "cyclopes": "Cyclops", "thalakos": "Thalakos", "heroes": "Hero", "foxes": "Fox", "phoenixes": "Phoenix"}
+# Creature types that no card has, only tokens.
+TOKEN_ONLY = ("Army Balloon Camarid Caribou Deserter Germ Graveborn Orb Pentavite Pincher Prism Reflection Sand Saproling "
+              "Scion Serf Servo Spawn Splinter Survivor Tentacle Tetravite Triskelavite").split()
 # Subtypes are filled in from the card file, see `learn_subtypes`.
 SUBTYPES = {}
 # The card being converted, for "named ~".
@@ -38,6 +41,8 @@ def learn_subtypes(cards):
                 SUBTYPES["time lord"] = "Time Lord"
             for s in right.split("//")[0].split():
                 SUBTYPES[s.lower()] = s
+    for s in TOKEN_ONLY:
+        SUBTYPES.setdefault(s.lower(), s)
     for low, s in list(SUBTYPES.items()):
         SUBTYPES.setdefault(low + "s", s)
     SUBTYPES.update({k: v for k, v in IRREGULAR.items() if v.lower() in SUBTYPES})
@@ -130,6 +135,10 @@ def type_filter(w):
     return None
 
 
+# "Artifacts and enchantments" is a group of both kinds. "Artifact and creature" could be anything else.
+AND = re.compile(r"s and (?!other)[a-z-]+s$|[a-z] and [a-z]+ (?:cards|spells)\b")
+
+
 def noun_phrase(text, zone="battlefield"):
     """Reads a noun phrase without its article. Returns (filter, rest)."""
     s = text
@@ -202,9 +211,9 @@ def noun_phrase(text, zone="battlefield"):
             nouns.append([])
         nouns[-1].append(here)
         i = m.end()
-        j = re.compile(r"(?:, or |, and/or |, and | or | and/or |, )(?=([a-z'-]+))").match(low, i)
+        j = re.compile(r"(?:, or |, and/or |, and | or | and/or | and |, )(?=([a-z'-]+))").match(low, i)
         if j and (type_filter(j[1]) or j[1] in ("permanent",) or (word_filter(j[1]) and "non" not in j[1])) \
-                and not (j[0] == " and "):
+                and (j[0] != " and " or AND.match(low, i - 1)):
             # A list of nouns; a describing word here belongs to the next noun only.
             i = j.end()
             nouns.append([])

@@ -5,6 +5,7 @@
 use crate::card::{Costs, Effect};
 use crate::damage::DamageSpec;
 use crate::mana::ManaPool;
+use crate::special::SpecialAction;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +54,8 @@ pub enum DecisionKind {
     ChooseCopy {
         object: ObjectId,
     },
+    /// Which of these cards to manifest; the other goes to the graveyard.
+    ChooseToManifest,
     /// Pay a mana cost. [`Choice::AutoPay`] is always there.
     PayMana {
         cost: String,
@@ -158,6 +161,12 @@ pub enum Choice {
     Activate {
         object: ObjectId,
         ability: usize,
+    },
+    /// Something that uses no stack, such as turning a card face up.
+    Special {
+        object: ObjectId,
+        action: SpecialAction,
+        cost: Costs,
     },
     /// Use a mana ability right away.
     TapForMana {

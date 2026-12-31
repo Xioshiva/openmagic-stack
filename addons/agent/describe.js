@@ -24,13 +24,22 @@ const is = (c, type) => c.now.types.includes(type)
 /** "legendary creature Goblin Warrior" */
 const typeLine = c => [...c.now.supertypes, ...c.now.types, ...c.now.subtypes].join(' ')
 
+/** A face-down card has no name. */
+const nameOf = c => c.now.name || 'Face-down card'
+
+/** What a card says. Some players know what a face-down card really is. */
+const textOf = c => [c.text, c.known_as && `You know what it is: ${c.known_as}`].filter(Boolean).join(' ')
+
 /** What is printed on a card, apart from its text. */
 const printed = c => [c.mana_cost, typeLine(c), size(c)].filter(Boolean).join(', ')
 
 /** "3 Forest, Grizzly Bears" */
 function namesOf(cards) {
   const count = new Map()
-  for (const c of cards) count.set(c.now.name, (count.get(c.now.name) ?? 0) + 1)
+  for (const c of cards) {
+    const name = c.known_as ? `${nameOf(c)} [${textOf(c)}]` : nameOf(c)
+    count.set(name, (count.get(name) ?? 0) + 1)
+  }
   return [...count].map(([name, n]) => (n > 1 ? `${n} ${name}` : name)).join(', ')
 }
 
@@ -44,7 +53,7 @@ class Table {
 
   name(id) {
     const c = this.cards.get(id)
-    return c ? `${c.now.name} #${id}` : this.view.stack.find(i => i.id === id)?.name ?? `#${id}`
+    return c ? `${nameOf(c)} #${id}` : this.view.stack.find(i => i.id === id)?.name ?? `#${id}`
   }
 
   target(t) {
@@ -57,8 +66,8 @@ class Table {
 
   /** The text of a card, the first time it comes up. */
   text(name, text) {
-    if (!text || this.told.has(name)) return ''
-    this.told.add(name)
+    if (!text || this.told.has(name + text)) return ''
+    this.told.add(name + text)
     return ` [${text}]`
   }
 
@@ -66,13 +75,13 @@ class Table {
   rows(cards, facts) {
     const same = new Map()
     for (const c of cards) {
-      const key = `${c.now.name}: ${facts(c)}`
+      const key = `${nameOf(c)}: ${facts(c)} ${textOf(c)}`
       same.set(key, [...(same.get(key) ?? []), c])
     }
     return [...same.values()].map(all => {
-      const { now: { name }, text } = all[0]
+      const name = nameOf(all[0])
       const count = all.length > 1 ? `${all.length} x ` : ''
-      return `  ${count}${name} ${all.map(c => `#${c.id}`).join(' ')}: ${facts(all[0])}${this.text(name, text)}`
+      return `  ${count}${name} ${all.map(c => `#${c.id}`).join(' ')}: ${facts(all[0])}${this.text(name, textOf(all[0]))}`
     })
   }
 
@@ -206,11 +215,12 @@ function optionText(update, option) {
   if (kind === 'mode') return view.announcing?.body.modes[value]?.text || option.text
   const id = objectOf(choice)
   const way = view.casting.find(w => w.object === id && w.way === (kind === 'cast' ? 0 : value?.way))
-  if (['cast', 'cast_as'].includes(kind) && way) return `${option.text} for ${way.price || 'nothing'}`
+  if (['cast', 'cast_as'].includes(kind) && way) return `${option.text}${way.face_down ? ' face down' : ''} for ${way.price || 'nothing'}`
   // Cards that the table above does not describe in full.
   const card = [...view.looking_at, ...view.exile, ...view.players.flatMap(p => p.graveyard)].find(c => c.id === id)
   if (!card) return option.text
-  return `${option.text}: ${printed(card)}${card.text && !card.now.supertypes.includes('basic') ? ` [${card.text}]` : ''}`
+  const text = card.now.supertypes.includes('basic') ? '' : textOf(card)
+  return `${option.text}: ${[printed(card), text && `[${text}]`].filter(Boolean).join(' ')}`
 }
 
 /** Decisions that come one by one, where a player rather says everything at once. */
@@ -240,7 +250,7 @@ export function menu(update) {
     if (kind === 'priority' && choice[0] === 'tap_for_mana') return false
     const card = hidden.get(objectOf(choice))
     if (!card || isSeries(decision)) return true
-    const key = JSON.stringify([choice[0], choice[1]?.way, choice[1]?.side, choice[1]?.ability, card])
+    const key = JSON.stringify([choice[0], choice[1]?.way, choice[1]?.side, choice[1]?.ability, choice[1]?.action, card])
     return !seen.has(key) && seen.add(key)
   })
   // Numbers stand for themselves, so that nobody mixes up "3" and "the third".

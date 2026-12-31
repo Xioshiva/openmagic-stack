@@ -23,7 +23,7 @@ fn raise() -> Json {
 }
 
 /// A card in a player's graveyard, as a target.
-fn buried(t: &Table, p: PlayerId, name: &str) -> Target {
+pub fn buried(t: &Table, p: PlayerId, name: &str) -> Target {
     let yard = &t.game.player(p).graveyard;
     let found = yard.iter().find(|id| t.game.name(**id) == name);
     Target::Object(*found.unwrap_or_else(|| panic!("no {name} in the graveyard")))
@@ -37,14 +37,12 @@ fn attack(t: &mut Table, name: &str, defender: PlayerId) {
     });
 }
 
-/// Rule 800.4a: whatever the player was being asked, the game goes on without
-/// them, and nothing of theirs stays behind.
-#[test]
-fn leaving_during_every_kind_of_choice() {
+/// An instant or creature for every kind of question its player can be asked.
+fn odd_cards() -> Vec<(&'static str, Json)> {
     let spell = |fields: Json| with(card("Odd", json!({"types": ["instant"]})), fields);
     let effects = |list: Json| spell(json!({"spell": {"effects": list}}));
     let creature_target = json!({"what": a_creature()});
-    let asks = [
+    vec![
         (
             "choose_mode",
             spell(json!({"spell": {"choose": 1, "modes": [
@@ -110,37 +108,49 @@ fn leaving_during_every_kind_of_choice() {
                 json!({"abilities": [{"enters_as_copy": {"type": "creature"}}]}),
             ),
         ),
-    ];
-    for (ask, odd) in asks {
-        let mut t = game(vec![
-            odd,
-            creature("Bear", 2, 2),
-            creature("Elk", 3, 3),
-            legend("Queen", 2, 2),
-            mana_rock("Rock", "{C}"),
-        ])
-        .players(3)
-        .field(A, &["Elk"])
-        .field(C, &["Bear", "Queen", "Rock", "Rock"])
-        .hand(C, &["Odd", "Bear"])
-        .start();
-        t.give_priority(C);
-        let is_odd = |c: &&Choice| matches!(c, Choice::Cast(id) if t.game.name(*id) == "Odd");
-        let cast = t.options().iter().find(is_odd).expect("it can be cast").clone();
-        t.submit(cast);
-        for _ in 0..20 {
-            if t.asked() == ask {
-                break;
-            }
-            // Looking at cards and keeping them all leads to ordering them.
-            let c = match t.asked().as_str() {
-                "priority" => Choice::Pass,
-                "to_bottom" => Choice::Done,
-                _ => t.options()[0].clone(),
-            };
-            t.submit(c);
+    ]
+}
+
+/// Player C casts the card and is being asked.
+fn asked_about(ask: &str, odd: Json) -> Table {
+    let mut t = game(vec![
+        odd,
+        creature("Bear", 2, 2),
+        creature("Elk", 3, 3),
+        legend("Queen", 2, 2),
+        mana_rock("Rock", "{C}"),
+    ])
+    .players(3)
+    .field(A, &["Elk"])
+    .field(C, &["Bear", "Queen", "Rock", "Rock"])
+    .hand(C, &["Odd", "Bear"])
+    .start();
+    t.give_priority(C);
+    let is_odd = |c: &&Choice| matches!(c, Choice::Cast(id) if t.game.name(*id) == "Odd");
+    let cast = t.options().iter().find(is_odd).expect("it can be cast").clone();
+    t.submit(cast);
+    for _ in 0..20 {
+        if t.asked() == ask {
+            break;
         }
-        assert_eq!((t.asked().as_str(), t.player_to_act()), (ask, C));
+        // Looking at cards and keeping them all leads to ordering them.
+        let c = match t.asked().as_str() {
+            "priority" => Choice::Pass,
+            "to_bottom" => Choice::Done,
+            _ => t.options()[0].clone(),
+        };
+        t.submit(c);
+    }
+    assert_eq!((t.asked().as_str(), t.player_to_act()), (ask, C));
+    t
+}
+
+/// Rule 800.4a: whatever the player was being asked, the game goes on without
+/// them, and nothing of theirs stays behind.
+#[test]
+fn leaving_during_every_kind_of_choice() {
+    for (ask, odd) in odd_cards() {
+        let mut t = asked_about(ask, odd);
         t.leave(C);
         assert!(t.game.player(C).lost, "{ask}");
         assert_eq!((t.asked().as_str(), t.player_to_act()), ("priority", A), "{ask}");
@@ -619,4 +629,124 @@ fn a_stolen_commander_leaves_with_its_owner() {
     assert_eq!(t.life(B), 13);
     assert_eq!(t.game.commanders()[0].damage, [0, 7, 0]);
     assert_eq!(t.asked(), "priority");
+}
+
+/// Rule 800.4a: somebody else leaves while a player is being asked. That
+/// player still answers, and the game goes on.
+#[test]
+fn another_player_leaves_during_every_kind_of_choice() {
+    for (ask, odd) in odd_cards() {
+        for gone in [A, B] {
+            let mut t = asked_about(ask, odd.clone());
+            t.leave(gone);
+            // With one target less there may be nothing left to choose.
+            if t.asked() != "priority" {
+                assert_eq!(t.player_to_act(), C, "{ask}");
+            }
+            for c in t.options() {
+                if let Choice::Target(Target::Player(p)) = c {
+                    assert_ne!(*p, gone, "{ask}");
+                }
+                if let Choice::Target(Target::Object(o)) | Choice::Object(o) = c {
+                    assert_ne!(t.game.object(*o).map(|o| o.owner), Some(gone), "{ask}");
+                }
+            }
+            while t.asked() != "priority" {
+                t.submit(t.options()[0].clone());
+            }
+            t.resolve_all();
+            t.go_to_turn(3, Step::Upkeep);
+            assert_ne!(t.game.active_player(), gone, "{ask}");
+            for id in t.game.battlefield() {
+                assert_ne!(t.game.object(*id).unwrap().owner, gone, "{ask}");
+            }
+        }
+    }
+}
+
+/// Rules 800.4a, 608.2b: the target leaves the game while the spell is being
+/// paid for. The spell is cast and does nothing.
+#[test]
+fn a_target_leaves_with_its_owner_during_payment() {
+    let snipe = with(
+        instant(
+            "Snipe",
+            &[a_creature()],
+            json!([
+                {"destroy": {"target": 0}}, {"gain_life": {"amount": 5}}
+            ]),
+        ),
+        json!({"cost": "{1}"}),
+    );
+    let mut t = game(vec![snipe, mana_rock("Rock", "{C}"), creature("Bear", 2, 2)])
+        .players(3)
+        .field(A, &["Rock"])
+        .field(C, &["Bear"])
+        .hand(A, &["Snipe"])
+        .start();
+    let snipe = t.game.player(A).hand[0];
+    t.submit(Choice::Cast(snipe));
+    t.submit(Choice::Target(t.target("Bear")));
+    t.leave(C);
+    assert_eq!((t.asked().as_str(), t.player_to_act()), ("pay_mana", A));
+    t.submit(Choice::AutoPay);
+    t.resolve_all();
+    assert_eq!(t.life(A), 20);
+    assert!(t.in_graveyard(A, "Snipe"));
+}
+
+/// Rules 800.4a, 508.1b: a player leaves while attackers are being chosen.
+/// The attacker chosen for them hits nobody, and the rest goes on.
+#[test]
+fn a_defender_leaves_while_attackers_are_declared() {
+    let mut t = game(vec![creature("Bear", 2, 2), creature("Wolf", 3, 3)])
+        .players(3)
+        .field(A, &["Bear", "Wolf"])
+        .start();
+    t.go_to_attackers();
+    attack(&mut t, "Bear", C);
+    t.leave(C);
+    assert_eq!((t.asked().as_str(), t.player_to_act()), ("declare_attackers", A));
+    let at_c = |c: &Choice| matches!(c, Choice::Attack { defender: Target::Player(p), .. } if *p == C);
+    assert!(!t.options().iter().any(at_c));
+    attack(&mut t, "Wolf", B);
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!(t.life(B), 17);
+}
+
+/// Rules 800.4a, 510.1: a blocker leaves with its owner while damage is being
+/// divided. What was assigned to it is chosen again.
+#[test]
+fn a_blocking_player_leaves_during_the_division() {
+    let mut t = game(vec![
+        creature("Ox", 5, 5),
+        creature("Ogre", 4, 5),
+        creature("Bear", 2, 2),
+        creature("Elk", 2, 2),
+        creature("Ant", 1, 9),
+        creature("Bee", 1, 9),
+    ])
+    .players(3)
+    .field(A, &["Ox", "Ogre"])
+    .field(B, &["Bear", "Elk"])
+    .field(C, &["Ant", "Bee"])
+    .start();
+    t.go_to_attackers();
+    attack(&mut t, "Ogre", B);
+    attack(&mut t, "Ox", C);
+    t.go_to_blockers();
+    for (b, a) in [("Bear", "Ogre"), ("Elk", "Ogre"), ("Ant", "Ox"), ("Bee", "Ox")] {
+        let (blocker, attacker) = (t.on_field(b), t.on_field(a));
+        if !t.options().contains(&Choice::Block { blocker, attacker }) {
+            t.submit(Choice::Done);
+        }
+        t.submit(Choice::Block { blocker, attacker });
+    }
+    t.go_to_damage_choice();
+    t.submit(Choice::Number(2));
+    t.leave(C);
+    t.to(Step::EndCombat);
+    assert!(!t.lives("Bear") && !t.lives("Elk"));
+    assert_eq!((t.object("Ox").damage, t.object("Ogre").damage), (0, 4));
+    assert_eq!(t.life(B), 20);
 }

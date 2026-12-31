@@ -12,6 +12,10 @@ pub enum Pip {
 }
 
 impl Pip {
+    pub fn any_of(self, colors: &[Color]) -> bool {
+        let fits = |t: &ManaType| colors.iter().any(|c| ManaType::from(*c) == *t);
+        self.options().iter().flatten().any(fits)
+    }
     fn options(self) -> [Option<ManaType>; 2] {
         match self {
             Pip::One(a) => [Some(a), None],

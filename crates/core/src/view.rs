@@ -6,12 +6,17 @@ use crate::cast::CastInfo;
 use crate::chars::Characteristics;
 use crate::decision::*;
 use crate::event::*;
+use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::mana::{ManaCost, ManaPool};
+use crate::special::SpecialAction;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+/// Face-down cards have no name (rule 708.2).
+const NAMELESS: &str = "a face-down card";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CardView {
@@ -31,6 +36,16 @@ pub struct CardView {
     pub text: String,
     /// Whether this card is somebody's commander.
     pub commander: bool,
+    /// Set for face-down cards. Then `card` stands for what everyone sees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_down: Option<FaceDown>,
+    /// What a face-down card really is, if the viewer may look at it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<CardId>,
+    /// The same as text, with its name, cost and rules, for players without
+    /// the card definitions.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub known_as: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -146,6 +161,9 @@ pub struct CastOption {
     pub side: u8,
     /// "flashback", "evoke"... Empty for the usual way.
     pub by: String,
+    /// Set if it is cast face down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_down: Option<FaceDown>,
     /// With taxes and reductions, before choosing X and optional costs.
     pub mana: ManaCost,
     /// What else has to be paid.
@@ -173,9 +191,15 @@ impl PlayerView {
 }
 
 impl Game {
-    fn card_view(&self, id: ObjectId) -> CardView {
+    fn card_view(&self, id: ObjectId, viewer: PlayerId) -> CardView {
         let o = &self.objects[&id];
         let def = self.db.card(o.face());
+        let secret = (o.face_down.is_some() && self.knows(viewer, id)).then(|| o.true_face());
+        let known_as = secret.map(|card| {
+            let real = self.db.card(card);
+            let cost = real.cost.as_ref().map(|c| format!(" {c}")).unwrap_or_default();
+            format!("{}{cost}: {}", real.name, real.text)
+        });
         let mut now = self.look().shared_chars(id).unwrap();
         let controller = self.look().controller(id).unwrap();
         if now.controller != controller {
@@ -196,6 +220,9 @@ impl Game {
             attached_to: o.attached_to,
             text: def.text.clone(),
             commander: o.commander.is_some(),
+            face_down: o.face_down,
+            secret,
+            known_as: known_as.unwrap_or_default(),
         }
     }
 
@@ -228,7 +255,7 @@ impl Game {
     }
 
     pub fn view(&self, viewer: PlayerId) -> PlayerView {
-        let cards = |ids: &[ObjectId]| ids.iter().map(|i| self.card_view(*i)).collect::<Vec<_>>();
+        let cards = |ids: &[ObjectId]| ids.iter().map(|i| self.card_view(*i, viewer)).collect::<Vec<_>>();
         let decision = self.pending.clone().filter(|d| d.player == viewer);
         let mut looking_at: Vec<CardView> = decision
             .iter()
@@ -241,14 +268,14 @@ impl Game {
                 | Choice::PlayLandAs { object: o, .. }
                     if self.objects.get(o).is_some_and(|o| o.zone == Zone::Library) =>
                 {
-                    Some(self.card_view(*o))
+                    Some(self.card_view(*o, viewer))
                 }
                 _ => None,
             })
             .collect();
         for id in self.shown_top_cards(viewer) {
             if looking_at.iter().all(|c| c.id != id) {
-                looking_at.push(self.card_view(id));
+                looking_at.push(self.card_view(id, viewer));
             }
         }
         PlayerView {
@@ -325,7 +352,11 @@ impl Game {
     /// cards in hidden zones.
     pub fn name(&self, id: ObjectId) -> String {
         if let Some(c) = self.look().chars(id) {
-            return c.name.clone();
+            return if c.name.is_empty() {
+                NAMELESS.into()
+            } else {
+                c.name.clone()
+            };
         }
         match self.stack.iter().find(|i| i.id == id) {
             Some(i) => format!("ability of {}", self.name(i.source)),
@@ -337,6 +368,13 @@ impl Game {
     pub(crate) fn text(&self, id: ObjectId) -> String {
         let object = self.look().object(id);
         object.map_or(String::new(), |o| self.db.card(o.face()).text.clone())
+    }
+
+    fn card_name(&self, id: CardId) -> &str {
+        match &*self.db.card(id).name {
+            "" => NAMELESS,
+            name => name,
+        }
     }
 
     fn target_name(&self, t: Target) -> String {
@@ -372,6 +410,15 @@ impl Game {
             Choice::CastAs { object, name, by, .. } => format!("Cast {name} #{} ({by})", object.0),
             Choice::Activate { object, ability } => {
                 format!("Use {} ({})", with_id(object), ability_text(*object, *ability))
+            }
+            Choice::Special { object, action, cost } => {
+                let real = self.objects.get(object).map(|o| self.card_name(o.true_face()));
+                let name = format!("{} #{}", real.unwrap_or_default(), object.0);
+                match action {
+                    SpecialAction::TurnFaceUp => format!("Turn {name} face up ({cost})"),
+                    SpecialAction::Foretell => format!("Foretell {name} ({cost})"),
+                    SpecialAction::Plot => format!("Plot {name} ({cost})"),
+                }
             }
             Choice::TapForMana { object, mana, .. } => format!("Tap {} for {mana}", with_id(object)),
             Choice::AutoPay => "Pay automatically".into(),
@@ -412,7 +459,7 @@ impl Game {
                 to: Zone::Command,
                 ..
             } => {
-                format!("{} goes to the command zone", self.db().card(*c).name)
+                format!("{} goes to the command zone", self.card_name(*c))
             }
             Event::Moved {
                 card: Some(c),
@@ -420,7 +467,7 @@ impl Game {
                 to: Zone::Battlefield,
                 ..
             } if *from != Zone::Command => {
-                format!("{} enters the battlefield", self.db().card(*c).name)
+                format!("{} enters the battlefield", self.card_name(*c))
             }
             Event::Moved {
                 card: Some(c),
@@ -428,17 +475,17 @@ impl Game {
                 to,
                 ..
             } => {
-                format!("{} goes to {to:?}", self.db().card(*c).name)
+                format!("{} goes to {to:?}", self.card_name(*c))
             }
             Event::TokenCreated { card, controller, .. } => {
-                format!("{controller} creates {}", self.db().card(*card).name)
+                format!("{controller} creates {}", self.card_name(*card))
             }
             Event::Drew { player, .. } => format!("{player} draws a card"),
             Event::Discarded { player, card } => format!("{player} discards {}", self.name(*card)),
             Event::SpellCast {
                 player, card, targets, ..
             } => {
-                format!("{player} casts {}{}", self.db().card(*card).name, list(targets))
+                format!("{player} casts {}{}", self.card_name(*card), list(targets))
             }
             Event::AbilityActivated {
                 player,
@@ -460,7 +507,10 @@ impl Game {
             Event::DamagePrevented { to, amount } => {
                 format!("{amount} damage to {} is prevented", self.target_name(*to))
             }
-            Event::Revealed { player, card, .. } => format!("{player} reveals {}", self.db().card(*card).name),
+            Event::Revealed { player, card, .. } => format!("{player} reveals {}", self.card_name(*card)),
+            Event::TurnedFaceUp { card, .. } => format!("{} is turned face up", self.card_name(*card)),
+            Event::TurnedFaceDown { .. } => "A creature is turned face down".into(),
+            Event::BecameCopy { card, .. } => format!("It becomes a copy of {}", self.card_name(*card)),
             Event::Transformed { object, .. } => format!("It turns into {}", self.name(*object)),
             Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
@@ -513,6 +563,7 @@ impl std::fmt::Display for Cost {
             Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
             Cost::Exile { count, from, .. } => write!(f, "exile {} from {from:?}", n(count)),
             Cost::Return { count, .. } => write!(f, "return {} to hand", n(count)),
+            Cost::TapOthers { power: Some(p), .. } => write!(f, "tap creatures with total power {}", n(p)),
             Cost::TapOthers { count, .. } => write!(f, "tap {}", n(count)),
             Cost::Mill(v) => write!(f, "mill {}", n(v)),
             Cost::ExileTop(v) => write!(f, "exile the top {} of your library", n(v)),

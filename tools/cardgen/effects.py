@@ -62,7 +62,8 @@ class Tokens:
 class Ctx:
     """What earlier words of the same ability have introduced."""
 
-    def __init__(self, tokens, it=None, they=None, spell=False, amount=False, instants=False, about_spell=False):
+    def __init__(self, tokens, it=None, they=None, spell=False, amount=False, instants=False, about_spell=False, pair=None):
+        self.pair = pair      # the other creature of "~ blocks a creature"; "it" is not clear then
         self.targets = []
         self.tokens = tokens
         self.it = it          # what "it" means
@@ -126,7 +127,7 @@ def value(t, c):
     m = re.fullmatch(r"(?:the )?(power|toughness|mana value) of (.+)", t)
     if m:
         return {m[1].replace(" ", "_") + "_of": known(m[2], c)}
-    m = re.fullmatch(r"(~|it|that creature|that card|that spell|that permanent|the sacrificed creature)(?:'s|s) "
+    m = re.fullmatch(r"(~|it|that creature|that card|that spell|that permanent|the sacrificed (?:creature|permanent|artifact))(?:'s|s) "
                      r"(power|toughness|mana value)", t)
     if m:
         return {m[2].replace(" ", "_") + "_of": known(m[1], c)}
@@ -185,10 +186,12 @@ def known(t, c):
              "those permanents", "the tokens", "those cards", "that planeswalker"):
         if c.last == "sacrificed" and c.paid and t in ("that card", "that creature", "that permanent", "it"):
             fail("unclear", t)
+        if c.pair and c.it == "that" and not t.startswith("that"):
+            fail("unclear", t)
         if c.it is None or (c.it == "this" and t not in ("it", "they", "itself", "them")):
             fail("unclear", t)
         return c.it
-    if t == "the sacrificed creature" and c.last == "sacrificed":
+    if t in ("the sacrificed creature", "the sacrificed permanent", "the sacrificed artifact") and c.last == "sacrificed":
         return "last"
     fail("object", t)
 
@@ -283,7 +286,7 @@ def objects(t, c):
     if s is None:
         m = re.fullmatch(r"(?:each|all) (.+)", low)
         if m:
-            if re.search(r"\b(cards?|spells?|players?|opponents?|tokens? created)\b", m[1]):
+            if re.search(r"\b(cards?|spells?|players?|opponents?(?! controls?\b)|tokens? created)\b", m[1]):
                 fail("group", t)
             s = {"each": exact_noun(m[1])}
         else:
@@ -390,6 +393,10 @@ def condition(t, c):
         if f is not None:
             r = {"matches": [s, f]}
             return {"not": r} if m[2] else r
+    m = re.fullmatch(r"x is (\d+) or (more|less)", t)
+    if m:
+        c.has_x = True
+        return at_least("x", int(m[1])) if m[2] == "more" else {"not": at_least("x", int(m[1]) + 1)}
     m = re.fullmatch(r"(~|it|that creature)'s power is (\d+) or greater", t)
     if m:
         return at_least({"power_of": known(m[1], c)}, int(m[2]))
@@ -696,7 +703,8 @@ def r_shuffle_in(m, c, p):
 @rule(r"(tap|untap) (or untap )?(.+)")
 def r_tap(m, c, p):
     if m[2]:
-        fail("tap or untap", m[0])
+        s = objects(m[3], c)
+        return [{"may": {"do": [{"tap": s}], "otherwise": [{"untap": s}]}}]
     return [{m[1].lower(): objects(m[3], c)}]
 
 
@@ -907,8 +915,11 @@ def gives(t, c, p):
             t = t[q.end():]
         out.append({"add_pt": [a, b]})
     t = re.sub(r"^,? ?and ", "", t.strip())
-    m = re.match(r"(?:has|have) base power and toughness (\d+)/(\d+)", t, re.I)
-    if m:
+    m = re.match(r"(?:has|have) base power and toughness (\d+)/(\d+)(?: and (?:has|have|gains?) (?=\w))?", t, re.I)
+    if m and m[0].endswith(" "):
+        out.append({"set_pt": [int(m[1]), int(m[2])]})
+        t = "has " + t[m.end():].strip()
+    elif m:
         out.append({"set_pt": [int(m[1]), int(m[2])]})
         t = re.sub(r"^,? ?and ", "", t[m.end():].strip())
     m = re.match(r"loses? all abilities", t, re.I)
@@ -1106,6 +1117,56 @@ def r_fight(m, c, p):
     b = objects(m[2], c)
     c.it = None
     return [{"fight": [a, b]}]
+
+
+@rule(r"switch (.+?)(?:'s|s') power and toughness until end of turn")
+def r_switch(m, c, p):
+    s = on_battlefield(objects(m[1], c), c, m[0])
+    return [{"modify": {"what": s, "gives": ["switch_pt"]}}]
+
+
+@rule(r"(target .+?|~|it|enchanted creature|that creature) loses? (" + KW + r") until end of turn")
+def r_lose_keyword(m, c, p):
+    s = on_battlefield(objects(m[1], c), c, m[0])
+    return [{"modify": {"what": s, "gives": [{"remove_keyword": KEYWORDS[m[2].lower()]}]}}]
+
+
+@rule(r"(~|it|target creature you control) connives")
+def r_connive(m, c, p):
+    s = objects(m[1], c)
+    if s not in ("this",) and not isinstance(s, dict):
+        fail("unclear", m[0])
+    c.moved = None
+    return [{"draw": {}}, {"discard": {}},
+            {"if": {"is": {"matches": ["last", {"not": {"type": "land"}}]}, "then": [{"put_counters": {"on": s, "kind": "+1/+1"}}]}}]
+
+
+@rule(r"adapt (\d+)")
+def r_adapt(m, c, p):
+    has = {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 1]}
+    return [{"if": {"is": {"not": has}, "then": [{"put_counters": {"on": "this", "kind": "+1/+1", "count": int(m[1])}}]}}]
+
+
+@rule(r"reveal the top card of your library, then put it into your hand and (.+)|put the top card of your library into your hand(?: and (.+))?")
+def r_top_to_hand(m, c, p):
+    fail("effect", m[0])
+
+
+@rule(r"(target player|each player|you|target opponent)? ?shuffles? (?:their|your) (hand and graveyard|graveyard|hand) into (?:their|your) library(?:, then draws? (" + N + r") cards?)?")
+def r_shuffle_all(m, c, p):
+    who = player(m[1] or "you", c)
+    zones = m[2].lower().split(" and ")
+    if len(zones) == 2:
+        # One shuffle for each zone; the order of the library is random either way.
+        pass
+    out = [{"shuffle_into_library": {"cards_in": {"zone": z, "who": who, "filter": "any"}}} for z in zones]
+    if m[3]:
+        e = {"count": number(m[3])}
+        if who != "you":
+            e["who"] = who
+        out.append({"draw": e})
+    c.it = c.moved = None
+    return out
 
 
 @rule(r"regenerate (.+)")
@@ -1371,6 +1432,14 @@ def sentence(t, c, p, before):
     if re.fullmatch(r"(?:it's|they're) still (?:an? )?lands?", t, re.I) or re.fullmatch(r"~ is still a land", t, re.I):
         if before and "modify" in before[-1]:
             return []
+    m = re.fullmatch(r"(?:it has|they have) (\"[^\"]+\")", t, re.I)
+    if m and before and isinstance(before[-1], dict) and "create_token" in before[-1] and c.last == "tokens":
+        _, abilities = granted(m[1], c, p)
+        old = c.tokens.defs[before[-1]["create_token"]["token"]]
+        d = {k: v for k, v in old.items() if k not in ("id", "token")}
+        d["abilities"] = d.get("abilities", []) + abilities
+        before[-1]["create_token"]["token"] = c.tokens.add(d)
+        return []
     if re.fullmatch(r"then shuffle", t, re.I) and before and "search" in str(before[-1]):
         return []
     t = re.sub(r"^then,? ", "", t, flags=re.I)

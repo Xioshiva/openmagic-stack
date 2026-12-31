@@ -57,10 +57,13 @@ objects (rule 603.10). Damage goes through `Game::deal_damage` the same way.
 | `ways.rs` | What can be cast from where, by which face and for which cost |
 | `costs.rs`, `pay.rs` | Paying costs, also while something resolves |
 | `effects.rs` | Selectors, values and effects |
-| `chars.rs` | Characteristics and layers |
+| `chars.rs` | Characteristics of objects, filters and values |
+| `layers.rs` | The layer system: what continuous effects make of permanents |
 | `combat.rs`, `damage.rs` | Combat and damage |
 | `commander.rs`, `identity.rs` | Commanders, colour identity |
-| `copies.rs` | Copies on the stack, new targets |
+| `copies.rs` | Copies of permanents and of what is on the stack, new targets |
+| `face_down.rs` | Morph, manifest and other face-down cards, and who may look at them |
+| `special.rs` | Special actions: turning a card face up, foretell, plot |
 | `triggers.rs`, `sba.rs` | Triggered abilities, state-based actions |
 | `mana.rs` | Costs, pools and the payment solver |
 | `decision.rs`, `event.rs`, `view.rs` | What the outside sees |

@@ -4,6 +4,7 @@ use crate::card::*;
 use crate::chars::*;
 use crate::decision::*;
 use crate::effects::EffectCtx;
+use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::mana::ManaCost;
 use crate::types::*;
@@ -21,7 +22,9 @@ pub(crate) struct CastWay {
     pub costs: Vec<Cost>,
     pub body: Body,
     pub flash: bool,
+    pub at_sorcery_speed: bool,
     pub exile_after: bool,
+    pub face_down: Option<FaceDown>,
 }
 
 /// What allows casting a card from where it is, apart from its own `ways`.
@@ -37,6 +40,9 @@ pub(crate) struct Allowed {
     pub side: Option<u8>,
     pub name: String,
     pub exile_after: bool,
+    pub at_sorcery_speed: bool,
+    /// Lands cannot be played.
+    pub only_cast: bool,
 }
 
 /// What a spell does as far as targets are concerned. Auras target.
@@ -70,11 +76,14 @@ impl Game {
         let mut out: Vec<Allowed> = self
             .permissions
             .iter()
-            .filter(|x| x.object == id && x.player == p)
+            .filter(|x| x.object == id && x.player == p && !(x.later && x.since == self.turn))
             .map(|x| Allowed {
                 free: x.free,
                 cost: x.cost.clone(),
                 side: x.side,
+                name: x.by.clone(),
+                at_sorcery_speed: x.at_sorcery_speed,
+                only_cast: x.only_cast,
                 ..Allowed::default()
             })
             .collect();
@@ -140,7 +149,7 @@ impl Game {
         let o = &self.objects[&id];
         let card = o.card.front();
         let mut out: Vec<CastWay> = vec![];
-        let mut add = |side: u8, name: &str, base: &Costs, tax: u32, w: Option<&Way>, exile_after: bool| {
+        let mut add = |side: u8, base: &Costs, w: Option<&Way>, a: &Allowed| {
             let face = self.db.card(card.on_side(side));
             if face.is(CardType::Land) {
                 return;
@@ -148,8 +157,8 @@ impl Game {
             let extra = &face.additional_costs;
             let new = CastWay {
                 side,
-                name: name.into(),
-                mana: base.mana().plus(&mana_in(extra)).plus(&ManaCost::generic(tax)),
+                name: w.map_or(&a.name, |w| &w.name).clone(),
+                mana: base.mana().plus(&mana_in(extra)).plus(&ManaCost::generic(a.tax)),
                 costs: base
                     .rest()
                     .chain(extra)
@@ -158,7 +167,9 @@ impl Game {
                     .collect(),
                 body: w.and_then(|w| w.spell.clone()).unwrap_or_else(|| spell_body(face)),
                 flash: w.is_some_and(|w| w.flash),
-                exile_after,
+                at_sorcery_speed: a.at_sorcery_speed,
+                exile_after: a.exile_after || w.is_some_and(|w| w.exile_after),
+                face_down: None,
             };
             if !out.contains(&new) {
                 out.push(new);
@@ -176,12 +187,12 @@ impl Game {
                 let face = self.db.card(card.on_side(side));
                 if a.free {
                     // Also a card without a mana cost can be free (rule 118.6a).
-                    add(side, &a.name, &Costs::default(), 0, None, a.exile_after);
+                    add(side, &Costs::default(), None, a);
                     continue;
                 }
                 let usual = face.cost.clone().map(Costs::from);
                 if let Some(cost) = a.cost.as_ref().or(usual.as_ref()) {
-                    add(side, &a.name, cost, a.tax, None, a.exile_after);
+                    add(side, cost, None, a);
                 }
                 if a.cost.is_some() {
                     continue; // Only one alternative cost at a time (rule 118.9a).
@@ -189,7 +200,7 @@ impl Game {
                 for w in face.ways.iter().filter(|w| w.from == Zone::Hand && fits(w)) {
                     if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
                         let side = if w.side > 0 { w.side } else { side };
-                        add(side, &w.name, cost, a.tax, Some(w), w.exile_after || a.exile_after);
+                        add(side, cost, Some(w), a);
                     }
                 }
             }
@@ -202,9 +213,25 @@ impl Game {
                     let side = if w.side > 0 { w.side } else { side };
                     let usual = self.db.card(card.on_side(side)).cost.clone().map(Costs::from);
                     if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
-                        add(side, &w.name, cost, 0, Some(w), w.exile_after);
+                        add(side, cost, Some(w), &Allowed::default());
                     }
                 }
+            }
+        }
+        // A 2/2 creature spell without anything else, for {3} (rule 702.37c).
+        for a in allowed.iter().filter(|a| !a.free && a.cost.is_none()) {
+            if let Some((how, name)) = self.db.card(card).cast_face_down() {
+                out.push(CastWay {
+                    side: 0,
+                    name: name.into(),
+                    mana: ManaCost::generic(3 + a.tax),
+                    costs: vec![],
+                    body: Body::default(),
+                    flash: false,
+                    at_sorcery_speed: a.at_sorcery_speed,
+                    exile_after: a.exile_after,
+                    face_down: Some(how),
+                });
             }
         }
         out
@@ -250,22 +277,21 @@ impl Game {
             let Some(w) = seen.as_ref().and_then(|s| s.1.get(i)) else {
                 continue;
             };
-            let look = self.as_side(id, w.side);
+            let look = self.as_cast(id, w);
             let mana = self.adjusted_cost(look, &EffectCtx::new(id, d.player), w.mana.clone());
-            let price = if w.costs.is_empty() {
-                mana.to_string()
-            } else {
-                let mana = Some(mana.clone()).filter(|m| *m != ManaCost::default());
-                Costs(mana.map(Cost::Mana).into_iter().chain(w.costs.iter().cloned()).collect()).to_string()
-            };
+            let mut price = w.costs.clone();
+            if price.is_empty() || mana != ManaCost::default() {
+                price.insert(0, Cost::Mana(mana.clone()));
+            }
             out.push(CastOption {
                 object: id,
                 way: i,
                 side: w.side,
                 by: w.name.clone(),
+                face_down: w.face_down,
                 mana,
                 costs: Costs(w.costs.clone()),
-                price,
+                price: Costs(price).to_string(),
                 body: w.body.clone(),
             });
         }
@@ -281,17 +307,25 @@ impl Game {
         self.cast_ways_if(p, id, &[allowed])
     }
 
-    /// The game as if this card were showing another side.
-    fn as_side(&self, id: ObjectId, side: u8) -> Look<'_> {
+    /// The game as if this card looked like the spell that it would be.
+    fn as_cast(&self, id: ObjectId, w: &CastWay) -> Look<'_> {
         Look {
-            guise: Some((id, self.objects[&id].card.on_side(side))),
+            guise: Some((id, self.spell_face(id, w))),
             ..self.look()
         }
     }
 
+    fn spell_face(&self, id: ObjectId, w: &CastWay) -> CardId {
+        w.face_down
+            .map_or_else(|| self.objects[&id].card.on_side(w.side), |f| f.card())
+    }
+
     fn right_time(&self, p: PlayerId, id: ObjectId, w: &CastWay) -> bool {
-        let face = self.db.card(self.objects[&id].card.on_side(w.side));
-        let look = self.as_side(id, w.side);
+        let face = self.db.card(self.spell_face(id, w));
+        let look = self.as_cast(id, w);
+        if w.at_sorcery_speed {
+            return self.sorcery_timing(p);
+        }
         face.is(CardType::Instant)
             || w.flash
             || face.keywords.contains(&Keyword::Flash)
@@ -303,7 +337,7 @@ impl Game {
     }
 
     fn can_pay_for(&self, p: PlayerId, id: ObjectId, w: &CastWay) -> bool {
-        let look = self.as_side(id, w.side);
+        let look = self.as_cast(id, w);
         let ctx = EffectCtx::new(id, p);
         let mana = self.adjusted_cost(look, &ctx, w.mana.with_x(0));
         look.body_possible(&w.body, &ctx) && self.payable(&ctx, &mana, &w.costs, &[])
@@ -351,7 +385,9 @@ impl Game {
             return out;
         }
         let elsewhere = self.cards_elsewhere(p);
-        let elsewhere = elsewhere.into_iter().filter(|id| !self.allowed(p, *id).is_empty());
+        let elsewhere = elsewhere
+            .into_iter()
+            .filter(|id| self.allowed(p, *id).iter().any(|a| !a.only_cast));
         for id in self.player(p).hand.iter().copied().chain(elsewhere) {
             let o = &self.objects[&id];
             for side in self.playable_sides(o.card, o.zone) {

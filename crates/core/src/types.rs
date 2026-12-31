@@ -32,7 +32,14 @@ id_type!(
 
 impl CardId {
     const SIDE: u32 = 28;
+    /// Numbers from here on stand for face-down cards, see [`crate::FaceDown`].
+    pub(crate) const HIDDEN: u32 = (1 << Self::SIDE) - 16;
 
+    /// Whether this stands for a face-down card. It has no name then, and
+    /// [`crate::CardDb::names`] does not list it.
+    pub fn is_hidden(self) -> bool {
+        self.front().0 >= Self::HIDDEN
+    }
     pub(crate) fn index(self) -> usize {
         self.front().0 as usize
     }
@@ -177,6 +184,7 @@ pub mod counters {
     pub const PLUS_ONE: &str = "+1/+1";
     pub const MINUS_ONE: &str = "-1/-1";
     pub const LOYALTY: &str = "loyalty";
+    pub const LORE: &str = "lore";
 }
 
 impl fmt::Display for PlayerId {

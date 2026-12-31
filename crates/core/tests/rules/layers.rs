@@ -192,3 +192,347 @@ fn abilities_follow_timestamps() {
     let c = after(subject, &[fly, lose]);
     assert_eq!(c.keywords, []);
 }
+
+// ---- Several effects at once ----
+
+/// An enchantment with one static ability.
+fn law(name: &str, affects: Json, gives: Json) -> Json {
+    card(
+        name,
+        json!({"types": ["enchantment"], "abilities": [{"static": {"affects": affects, "gives": gives}}]}),
+    )
+}
+
+/// Gains control of any permanent.
+fn steal(name: &str, until: &str) -> Json {
+    instant(
+        name,
+        &[json!({"permanent": "any"})],
+        json!([{"modify": {"what": {"target": 0}, "gives": ["gain_control"], "until": until}}]),
+    )
+}
+
+/// "You control enchanted creature."
+fn yoke() -> Json {
+    card(
+        "Yoke",
+        json!({"types": ["enchantment"], "subtypes": ["Aura"], "enchant": {"type": "creature"},
+            "abilities": [{"static": {"affects": "host", "gives": ["gain_control"]}}]}),
+    )
+}
+
+/// Rules 613.1b, 613.7: the latest effect that gives control wins, and when it
+/// ends the one before it counts again.
+#[test]
+fn control_effects_pile_up() {
+    let cards = vec![
+        creature("Bear", 2, 2),
+        steal("Take", "forever"),
+        steal("Borrow", "end_of_turn"),
+        yoke(),
+    ];
+    let mut t = game(cards)
+        .players(3)
+        .field(C, &["Bear"])
+        .hand(A, &["Yoke"])
+        .hand(B, &["Take"])
+        .hand(C, &["Borrow"])
+        .start();
+    let controller = |t: &Table| t.now("Bear").controller;
+    t.cast_and_resolve(A, "Yoke", &[t.target("Bear")]);
+    assert_eq!(controller(&t), A);
+    t.cast_and_resolve(B, "Take", &[t.target("Bear")]);
+    assert_eq!(controller(&t), B);
+    t.cast_and_resolve(C, "Borrow", &[t.target("Bear")]);
+    assert_eq!(controller(&t), C);
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!(controller(&t), B);
+    t.leave(B);
+    assert_eq!(controller(&t), A);
+}
+
+/// Rule 613.8a: "you control enchanted creature" depends on who controls the
+/// Aura. Taking the Aura takes the creature.
+#[test]
+fn stealing_the_aura_that_steals() {
+    let mut t = game(vec![creature("Bear", 2, 2), yoke(), steal("Take", "forever")])
+        .players(3)
+        .field(C, &["Bear"])
+        .hand(A, &["Yoke"])
+        .hand(B, &["Take"])
+        .start();
+    t.cast_and_resolve(A, "Yoke", &[t.target("Bear")]);
+    t.cast_and_resolve(B, "Take", &[t.target("Yoke")]);
+    assert_eq!((t.now("Yoke").controller, t.now("Bear").controller), (B, B));
+}
+
+/// Rules 611.3a, 613.1: control is settled first, so "creatures you control"
+/// follows whoever controls the source and the creatures.
+#[test]
+fn a_stolen_banner_helps_the_thief() {
+    let mut t = game(vec![
+        law("Banner", yours(), json!([{"add_pt": [1, 1]}])),
+        creature("Bear", 2, 2),
+        creature("Wolf", 3, 3),
+        steal("Take", "forever"),
+    ])
+    .field(A, &["Banner", "Bear"])
+    .field(B, &["Wolf"])
+    .hand(B, &["Take", "Take"])
+    .start();
+    assert_eq!((t.pt("Bear"), t.pt("Wolf")), ((3, 3), (3, 3)));
+    t.cast_and_resolve(B, "Take", &[t.target("Banner")]);
+    assert_eq!((t.pt("Bear"), t.pt("Wolf")), ((2, 2), (4, 4)));
+    t.cast_and_resolve(B, "Take", &[t.target("Bear")]);
+    assert_eq!((t.pt("Bear"), t.pt("Wolf")), ((3, 3), (4, 4)));
+}
+
+/// Rule 613.8: an effect that would apply to more objects after another one
+/// waits for it, whatever came first in time.
+#[test]
+fn type_effects_wait_for_each_other() {
+    let golems = law(
+        "Golems",
+        json!({"type": "artifact"}),
+        json!([{"add_type": "creature"}, {"set_pt": [1, 1]}]),
+    );
+    let metal = law("Metal", json!({"type": "land"}), json!([{"add_type": "artifact"}]));
+    for order in [["Golems", "Metal"], ["Metal", "Golems"]] {
+        let t = game(vec![golems.clone(), metal.clone()])
+            .field(A, &order)
+            .field(B, &["Pebble"])
+            .start();
+        let c = t.now("Pebble");
+        assert!(c.is(CardType::Artifact) && c.is_creature(), "{order:?}");
+        assert_eq!(t.pt("Pebble"), (1, 1));
+    }
+}
+
+/// Rule 613.8: the same with colours, where the first filter reads a colour
+/// that only the second effect gives.
+#[test]
+fn colour_effects_wait_for_each_other() {
+    let any = json!({"type": "creature"});
+    let red = law("Dye", json!({"color": "G"}), json!([{"add_color": "R"}]));
+    let green = law("Moss", any, json!([{"set_colors": ["G"]}]));
+    for order in [["Dye", "Moss"], ["Moss", "Dye"]] {
+        let t = game(vec![red.clone(), green.clone(), creature("Bear", 2, 2)])
+            .field(A, &[order[0], order[1], "Bear"])
+            .start();
+        assert_eq!(t.now("Bear").colors, [Color::R, Color::G].into(), "{order:?}");
+    }
+}
+
+/// Rule 613.8b: effects that depend on each other apply in timestamp order.
+#[test]
+fn a_dependency_loop_uses_timestamps() {
+    let turn = |name, from: &str, to: &str| law(name, json!({ "color": from }), json!([{"set_colors": [to]}]));
+    let subject = |name, c: &str| with(creature(name, 2, 2), json!({ "colors": [c] }));
+    for (order, last) in [(["Leaf", "Ember"], Color::R), (["Ember", "Leaf"], Color::G)] {
+        let t = game(vec![
+            turn("Leaf", "R", "G"),
+            turn("Ember", "G", "R"),
+            subject("Fox", "R"),
+            subject("Elf", "G"),
+        ])
+        .field(A, &[order[0], order[1], "Fox", "Elf"])
+        .start();
+        for name in ["Fox", "Elf"] {
+            assert_eq!(t.now(name).colors, [last].into(), "{name}, {order:?}");
+        }
+    }
+}
+
+/// Rule 613.6: an effect that began to apply in an earlier layer goes on, even
+/// if its source loses the ability afterwards.
+#[test]
+fn a_started_effect_outlives_its_ability() {
+    let wild = with(
+        creature("Wild", 3, 3),
+        json!({"abilities": [{"static": {"affects": {"type": "land"}, "gives": [
+            {"add_type": "creature"}, {"set_pt": [2, 2]}, {"add_keyword": "trample"}
+        ]}}]}),
+    );
+    let hush = law("Hush", json!({"named": "Wild"}), json!(["lose_all_abilities"]));
+    let t = game(vec![wild, hush])
+        .field(A, &["Wild", "Hush"])
+        .field(B, &["Pebble"])
+        .start();
+    assert!(t.now("Wild").abilities.is_empty());
+    assert!(t.now("Pebble").is_creature());
+    assert_eq!(t.pt("Pebble"), (2, 2));
+    assert!(t.now("Pebble").has(&Keyword::Trample));
+}
+
+/// Rule 613.8a: whether a creature still has the ability that helps others
+/// depends on the effect that takes abilities away.
+#[test]
+fn losing_the_ability_that_gives_abilities() {
+    let chief = with(
+        creature("Chief", 2, 2),
+        json!({"abilities": [{"static": {"affects": {"type": "creature"}, "gives": [{"add_keyword": "flying"}]}}]}),
+    );
+    let hush = law("Hush", json!({"type": "creature"}), json!(["lose_all_abilities"]));
+    for order in [["Chief", "Hush"], ["Hush", "Chief"]] {
+        let t = game(vec![chief.clone(), hush.clone(), creature("Bear", 2, 2)])
+            .field(A, &[order[0], order[1], "Bear"])
+            .start();
+        assert_eq!(t.now("Bear").keywords, [], "{order:?}");
+    }
+}
+
+/// Rule 613.7a: an ability that an effect gave is as new as that effect, even
+/// if the creature that has it is older than other effects.
+#[test]
+fn a_granted_ability_has_the_time_of_its_effect() {
+    let any = json!({"type": "creature"});
+    let shrink = law("Shrink", any.clone(), json!([{"set_pt": [1, 1]}]));
+    let crown = instant(
+        "Crown",
+        &[a_creature()],
+        json!([{"modify": {"what": {"target": 0}, "gives": [
+            {"add_ability": {"static": {"affects": any, "gives": [{"set_pt": [5, 5]}]}}}
+        ]}}]),
+    );
+    let mut t = game(vec![creature("Bear", 2, 2), creature("Wolf", 3, 3), shrink, crown])
+        .field(A, &["Bear", "Wolf", "Shrink"])
+        .hand(A, &["Crown"])
+        .start();
+    assert_eq!(t.pt("Wolf"), (1, 1));
+    t.cast_and_resolve(A, "Crown", &[t.target("Bear")]);
+    assert_eq!((t.pt("Bear"), t.pt("Wolf")), ((5, 5), (5, 5)));
+}
+
+/// Rule 613.8a in layer 7c: "creatures with power 4 or more get +1/+1" depends
+/// on other effects and counters that raise power.
+#[test]
+fn power_effects_wait_for_each_other() {
+    let strong = law("Strong", json!({"power_at_least": 4}), json!([{"add_pt": [1, 1]}]));
+    let banner = law("Banner", yours(), json!([{"add_pt": [2, 2]}]));
+    for order in [["Strong", "Banner"], ["Banner", "Strong"]] {
+        let t = game(vec![strong.clone(), banner.clone(), creature("Bear", 2, 2)])
+            .field(A, &[order[0], order[1], "Bear"])
+            .start();
+        assert_eq!(t.pt("Bear"), (5, 5), "{order:?}");
+    }
+}
+
+/// Rules 613.4c, 613.7c: counters are part of layer 7c, too. Here they are
+/// older than the effect, so it sees them.
+#[test]
+fn power_effects_see_counters() {
+    let strong = law("Strong", json!({"power_at_least": 4}), json!([{"add_pt": [1, 1]}]));
+    let grown = with(
+        creature("Grown", 2, 2),
+        json!({"abilities": [{"enters_with": {"counters": [["+1/+1", 2]]}}]}),
+    );
+    let mut t = game(vec![strong, grown])
+        .field(A, &["Grown"])
+        .hand(A, &["Strong"])
+        .start();
+    assert_eq!(t.pt("Grown"), (4, 4));
+    t.cast_and_resolve(A, "Strong", &[]);
+    assert_eq!(t.pt("Grown"), (5, 5));
+}
+
+/// Rule 613.4: set, then counters and bonuses, then switch.
+#[test]
+fn all_parts_of_layer_seven() {
+    let mix = instant(
+        "Mix",
+        &[a_creature()],
+        json!([
+            {"modify": {"what": {"target": 0}, "gives": ["switch_pt"]}},
+            {"put_counters": {"on": {"target": 0}, "kind": "+1/+1"}},
+            {"modify": {"what": {"target": 0}, "gives": [{"add_pt": [2, 0]}]}},
+            {"modify": {"what": {"target": 0}, "gives": [{"set_pt": [0, 4]}]}}
+        ]),
+    );
+    let mut t = game(vec![mix, creature("Bear", 2, 2)])
+        .field(A, &["Bear"])
+        .hand(A, &["Mix"])
+        .start();
+    t.cast_and_resolve(A, "Mix", &[t.target("Bear")]);
+    assert_eq!(t.pt("Bear"), (5, 3));
+}
+
+/// Rule 707.2: what other effects made of a permanent is not copied, not even
+/// that it is a creature.
+#[test]
+fn copying_a_land_that_is_a_creature_now() {
+    let wake = instant(
+        "Wake",
+        &[json!({"permanent": {"type": "land"}})],
+        json!([{"modify": {"what": {"target": 0}, "gives": [{"add_type": "creature"}, {"set_pt": [4, 4]}]}}]),
+    );
+    let mut t = game(vec![wake, mirror()])
+        .field(A, &["Pebble"])
+        .hand(A, &["Wake", "Mirror"])
+        .start();
+    let pebble = t.on_field("Pebble");
+    t.cast_and_resolve(A, "Wake", &[Target::Object(pebble)]);
+    let copy = copy_with_mirror(&mut t, pebble);
+    let c = t.game.characteristics(copy).unwrap();
+    assert!(c.is(CardType::Land) && !c.is_creature());
+    t.go_to_turn(2, Step::Upkeep);
+    assert!(!t.game.characteristics(pebble).unwrap().is_creature());
+}
+
+/// Rule 604.3: an ability that defines power and toughness works everywhere,
+/// for example in a graveyard. Without it, they are 0.
+#[test]
+fn defined_power_in_every_zone() {
+    let horde = with(
+        creature("Horde", 0, 0),
+        json!({"abilities": [{"static": {"affects": "this", "gives": [
+            {"define_pt": [{"count": {"type": "land"}}, {"count": {"type": "land"}}]}
+        ]}}]}),
+    );
+    let raise = instant(
+        "Raise",
+        &[json!({"card_in": {"zone": "graveyard", "filter": {"power_at_least": 3}}})],
+        json!([{"put_onto_battlefield": {"what": {"target": 0}}}]),
+    );
+    let kill = instant("Kill", &[a_creature()], json!([{"destroy": {"target": 0}}]));
+    let mut t = game(vec![horde, raise, kill])
+        .field(A, &["Horde", "Pebble", "Pebble", "Pebble"])
+        .hand(A, &["Kill", "Raise"])
+        .start();
+    assert_eq!(t.pt("Horde"), (3, 3));
+    t.cast_and_resolve(A, "Kill", &[t.target("Horde")]);
+    let horde = t.game.player(A).graveyard[0];
+    let raise = *t
+        .game
+        .player(A)
+        .hand
+        .iter()
+        .find(|id| t.game.name(**id) == "Raise")
+        .unwrap();
+    assert!(t.options().contains(&Choice::Cast(raise)), "the Horde is a target");
+    t.cast_and_resolve(A, "Raise", &[Target::Object(horde)]);
+    assert_eq!(t.pt("Horde"), (3, 3));
+}
+
+/// Rules 613.1f, 704.5f: without its abilities the Horde has 0 toughness.
+#[test]
+fn losing_the_ability_that_defines_power() {
+    let horde = with(
+        creature("Horde", 0, 0),
+        json!({"abilities": [{"static": {"affects": "this", "gives": [
+            {"define_pt": [{"count": {"type": "land"}}, {"count": {"type": "land"}}]}
+        ]}}]}),
+    );
+    let hush = instant(
+        "Hush",
+        &[a_creature()],
+        json!([
+            {"modify": {"what": {"target": 0}, "gives": ["lose_all_abilities"]}}
+        ]),
+    );
+    let mut t = game(vec![horde, hush])
+        .field(A, &["Horde", "Pebble"])
+        .hand(A, &["Hush"])
+        .start();
+    t.cast_and_resolve(A, "Hush", &[t.target("Horde")]);
+    assert!(t.in_graveyard(A, "Horde"));
+}
