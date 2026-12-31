@@ -27,6 +27,10 @@ function progress(view, skip) {
   return left > 0 ? 'before' : left ? 'past' : 'there'
 }
 
+/** The creatures of this seat that attack or block. */
+export const fighters = (view, seat) => view.battlefield.filter(c =>
+  c.now.controller === seat && view.combat.some(a => a.attacker === c.id || a.blockers.includes(c.id)))
+
 const find = (options, name) => options.find(o => o.choice === name)
 
 /**
@@ -119,6 +123,23 @@ export class Table {
     const acts = kindOf(this.state.decision)[0] === 'priority' && option.choice !== 'pass'
     if (acts || progress(this.state.view, this.skip) === 'there') this.skip = null
     this.ask({ type: 'choose', revision: this.state.revision, option: option.index })
+    return this.run()
+  }
+
+  /** The attacks that are left to declare. Empty when the player has to say what to attack. */
+  get attacks() {
+    if (!this.myTurnToChoose) return []
+    const all = this.state.decision.options.filter(o => o.choice.attack)
+    const goals = new Set(all.map(o => JSON.stringify(o.choice.attack.defender)))
+    return goals.size === 1 ? all : []
+  }
+
+  /** The engine ends the declaration when no attacker is left to add. */
+  attackWithAll() {
+    while (this.attacks.length) {
+      this.ask({ type: 'choose', revision: this.state.revision, option: this.attacks[0].index })
+      if (this.error) break
+    }
     return this.run()
   }
 

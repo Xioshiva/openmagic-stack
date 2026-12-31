@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import init, * as engine from '../crates/wasm/pkg/rules_wasm.js'
-import { autoChoice, steps, Table } from './game.js'
+import { autoChoice, fighters, steps, Table } from './game.js'
 import { packs } from './packs/index.js'
 
 await init({ module_or_path: await readFile(new URL('../crates/wasm/pkg/rules_wasm_bg.wasm', import.meta.url)) })
 
 let asked = 0
+let attacks = 0
 async function playGame(setup, settings) {
   const table = new Table(engine, setup, { delay: 0, ...settings }, () => {})
   await table.run()
@@ -18,6 +19,13 @@ async function playGame(setup, settings) {
     assert(table.myTurnToChoose)
     const { options } = table.state.decision
     if (table.state.can_take_back && step % 5 === 0) await table.takeBack()
+    else if (table.attacks.length && step % 3) {
+      const attacked = () => table.log.filter(l => l.includes(' attacks ')).length
+      const [before, more] = [attacked(), table.attacks.length + fighters(table.state.view, 0).length]
+      await table.attackWithAll()
+      assert(attacked() >= before + more)
+      attacks++
+    }
     else if (step % 97 === 96) await table.skipTo(step % 2 ? undefined : steps[step % steps.length])
     else await table.choose(options.find(o => o.choice.play_land) ?? options[(step * 7) % options.length])
     assert.equal(table.error, null)
@@ -63,4 +71,5 @@ assert.equal(autoChoice(state('upkeep'), settings, upkeep), undefined)
 assert.equal(autoChoice(state('draw'), settings, upkeep).choice, 'pass')
 assert.equal(autoChoice(state('precombat_main'), settings, upkeep), undefined)
 
+assert(attacks > 10)
 console.log(`ok: ${asked} choices`)

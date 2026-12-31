@@ -94,6 +94,7 @@ function startScreen() {
 async function findLooks(pack, decks) {
   // Card numbers in the engine's messages are positions in this list.
   const names = JSON.parse(engine.cardNames())
+  const all = new Set(names)
   const known = new Map()
   const read = name => {
     if (!known.has(name)) known.set(name, JSON.parse(engine.card(name)))
@@ -110,8 +111,15 @@ async function findLooks(pack, decks) {
     console.warn('No card pictures:', e)
     return { ...looks, failed: true }
   }
-  const tokens = new Set([...inDecks].flatMap(name => tokensOf(read(name))))
-  for (const name of tokens) for (const more of tokensOf(read(name))) tokens.add(more)
+  // Grows while it is read, because tokens can make other tokens.
+  const made = new Set(inDecks)
+  const tokens = new Set()
+  for (const name of made) {
+    for (const token of tokensOf(read(name)).filter(t => all.has(t))) {
+      tokens.add(token)
+      made.add(token)
+    }
+  }
   looks.more = findTokens([...tokens].map(name => ({ key: pictureKey(read(name)), card: read(name) })), looks.pictures)
     .catch(e => console.warn('No token pictures:', e))
   for (const { url } of looks.pictures.values()) new Image().src = url
