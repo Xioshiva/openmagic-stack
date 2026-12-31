@@ -74,7 +74,23 @@ impl Look<'_> {
         self.kinds_of(&self.objects(of, ctx), what)
     }
 
-    fn kinds_of(&self, of: &[ObjectId], what: Quality) -> i32 {
+    /// What the number is for each of these players.
+    pub(crate) fn for_each_of(&self, who: &Sel, n: &Value, ctx: &EffectCtx) -> impl Iterator<Item = i32> {
+        let who = self.players(who, ctx).into_iter();
+        who.map(|p| {
+            self.value(
+                n,
+                &EffectCtx {
+                    that_player: Some(p),
+                    ..ctx.clone()
+                },
+            )
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+    }
+
+    pub(crate) fn kinds_of(&self, of: &[ObjectId], what: Quality) -> i32 {
         let seen: BTreeSet<String> = match what {
             // Nameless objects have no name in common, and none of their own (rule 201.2b).
             Quality::Name => {
@@ -160,6 +176,33 @@ impl Look<'_> {
                 (0..all.len()).flat_map(rest).all(|two| self.kinds_of(&two, *what) > 1)
             }
             PickLimit::Same(what) => self.alike(all, *what) == all.len(),
+            PickLimit::EachOf(kinds) => {
+                let mut taken: Vec<Option<usize>> = vec![None; kinds.len()];
+                (0..all.len()).all(|i| self.stands_for(i, all, kinds, ctx, &mut taken, &mut vec![]))
+            }
         }
+    }
+
+    /// Finds a kind for this one that no other needs.
+    fn stands_for(
+        &self,
+        i: usize,
+        all: &[ObjectId],
+        kinds: &[Filter],
+        ctx: &EffectCtx,
+        taken: &mut Vec<Option<usize>>,
+        tried: &mut Vec<usize>,
+    ) -> bool {
+        for (k, kind) in kinds.iter().enumerate() {
+            if tried.contains(&k) || !self.matches(all[i], kind, ctx.pov()) {
+                continue;
+            }
+            tried.push(k);
+            if taken[k].is_none_or(|other| self.stands_for(other, all, kinds, ctx, taken, tried)) {
+                taken[k] = Some(i);
+                return true;
+            }
+        }
+        false
     }
 }

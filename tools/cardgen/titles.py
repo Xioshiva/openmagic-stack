@@ -191,6 +191,9 @@ def often(t, c):
         return tally("commander_casts")
     if re.fullmatch(r"dungeons? you(?:'ve| have) completed", t):
         return tally("dungeons")
+    m = re.fullmatch(r"times? (it|that creature|that spell)(?:'s| has) been cast from the command zone this game", t)
+    if m:
+        return {"command_zone_casts": phrases.known(m[1], c)}
     if t == "your speed":
         return tally("speed")
     if re.fullmatch(r"times? the ring has tempted you", t):
@@ -199,3 +202,11 @@ def often(t, c):
 
 
 phrases.NUMBERS.append(often)
+
+
+@phrases.GROUPS.append
+def bearer(t, c):
+    if t == "your ring-bearer":
+        c.moved, c.it = None, {"each": BEARER}
+        return c.it
+    return None

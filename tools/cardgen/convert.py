@@ -35,11 +35,14 @@ import handing  # noqa: F401
 import instead  # noqa: F401
 import itself
 import keywords
+import kinds  # noqa: F401
 import later
 import levels
 import making
 import mana  # noqa: F401
 import often  # noqa: F401
+import opening  # noqa: F401
+import past  # noqa: F401
 import pairs  # noqa: F401
 import digging  # noqa: F401 (after picking)
 import doing  # noqa: F401
@@ -56,6 +59,7 @@ import thisway  # noqa: F401
 import thisturn  # noqa: F401
 import foreach  # noqa: F401
 import friends
+import settled
 import spread  # noqa: F401
 import permissions  # noqa: F401 (after statics)
 import hidden  # noqa: F401
@@ -70,6 +74,11 @@ import either  # noqa: F401 the last one
 import titles
 import triggers
 import events  # noqa: F401 (after triggers)
+import votes  # noqa: F401
+import keeping  # noqa: F401 (before everyone)
+import everyone  # noqa: F401
+import whochooses  # noqa: F401
+import seats  # noqa: F401
 import windows
 import words
 import chain  # noqa: F401 (last, for what no other rule reads)
@@ -196,6 +205,7 @@ class Converter:
         self.marks = 0
         self.notes = []  # conditions that the spell remembers
         self.x_cost = False  # whether the card is cast for {X}
+        self.gift = None  # what an opponent gets if they were promised a gift
         # Whether it is cycled, kicked or turned face up for {X}, or has "monstrosity X".
         self.x_cycling = self.x_kicker = self.x_monstrosity = self.x_morph = False
         self.linked = None  # see `linked`
@@ -233,7 +243,7 @@ class Converter:
         out = {"effects": e}
         if c.targets:
             out["targets"] = c.targets
-        return out
+        return settled.settle(out)
 
     def modes(self, head, lines, c):
         """ "Choose one or both" and the list after it."""
@@ -550,7 +560,7 @@ class Converter:
             for n in range(1, len(parts)):
                 try:
                     a["if"] = all_of(([a["if"]] if "if" in a else []) + [fx.condition(", ".join(parts[:n]), c)])
-                    text = ", ".join(parts[n:])
+                    c.asked, text = ", ".join(parts[:n]), ", ".join(parts[n:])
                     err = None
                     break
                 except Unsupported as e:
@@ -568,7 +578,9 @@ class Converter:
                  or self.x_monstrosity and a["when"] == {"becomes": {"what": "this", "word": "monstrous"}})
         if c.has_x and not known:
             raise Unsupported("X in a trigger: " + whole)
-        order = ("when", "while", "one_or_more", "players_too", "each_counter", "nth", "once_per_turn", "from", "if", "do")
+        if c.locked is not None:
+            a["amount"] = c.locked
+        order = ("when", "while", "one_or_more", "players_too", "each_counter", "nth", "once_per_turn", "from", "if", "amount", "do")
         return {"triggered": {k: a[k] for k in order if k in a}}
 
     # ---- Static abilities ----
@@ -582,6 +594,7 @@ class Converter:
         says = re.sub(r"^as long as [^\",]+?, |(?:as long as|unless|if) [^\"]+$", "", t, flags=re.I)
         says = re.sub(r'"[^"]*"', '""', says)
         says = re.sub(r" cost.*? (?:for each|where X is) .+", "", says)
+        says = re.sub(r"(?: get|enter|power is| are).*? (?:for each|where X is|equal to) [^,.]+$", "", says)
         if re.search(r"until end of turn|this turn", re.sub(r"dealt damage by ~ this turn|w(?:as|ere) put there from [a-z ]+? this turn", "", says)):
             raise Unsupported("line: " + t)
         cond = None
@@ -736,6 +749,7 @@ class Converter:
         cost = card.get("mana_cost") or ""
         self.x_cost = "{X}" in cost
         self.marks, self.notes = 0, []
+        self.gift = None
         self.x_cycling, self.x_kicker, self.x_monstrosity, self.x_morph = (
             bool(re.search(x, card["oracle_text"])) for x in (r"Cycling \S*\{X\}", r"Kicker \S*\{X\}", r"Monstrosity X\b", r"(?:Morph|Megamorph|Disguise) \S*\{X\}"))
         self.layout, self.side = layout, side
@@ -835,7 +849,7 @@ class Converter:
             if RULE_WORD.match(x):
                 problems.append(Unsupported("keyword: " + x))
                 continue
-            if re.match(r"when you cast ~", x, re.I):
+            if re.match(r"when you (?:cast|cycle) ~", x, re.I):
                 try:
                     d["abilities"] += self.triggered(x)
                 except Unsupported as e:
@@ -861,6 +875,8 @@ class Converter:
             return b
         try:
             d["spell"] = text(lambda t: re.sub(r"[\[\]]", "", t))
+            if self.gift:
+                d["spell"].setdefault("effects", [])[:0] = self.gift
             if "ascend" in d["keywords"]:
                 d["keywords"].remove("ascend")
                 d["spell"]["effects"].insert(0, titles.ASCEND)
@@ -886,9 +902,10 @@ class Converter:
             return d["spell"]
         if any("entwine" in k for k in d["keywords"] if isinstance(k, dict)):
             b = d["spell"]
-            if "modes" not in b or b.get("choose", 1) != 1:
+            n = b.get("choose", 1)
+            if "modes" not in b or not isinstance(n, int) or "at_least" in b:
                 raise Unsupported("keyword: entwine")
-            b["choose"] = {"if": {"is": {"paid": "entwine"}, "then": len(b["modes"]), "else": 1}}
+            b["choose"] = {"if": {"is": {"paid": "entwine"}, "then": len(b["modes"]), "else": n}}
         if any("splice" in k for k in d["keywords"] if isinstance(k, dict)):
             spell_effects()
         if self.escalate:

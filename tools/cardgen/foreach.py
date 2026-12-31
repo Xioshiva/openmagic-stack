@@ -45,6 +45,10 @@ def each(head, body, c, p):
         c.it, c.moved = s, None
         return fx.joined(m[1] + " it" + (m[2] or ""), c, p)
     if not re.search(r"\b(?:it|its|it's|them|their|they|that (?!many|much)\w+|those)\b(?! (?:gets?|gains?) )", re.sub(r"\"[^\"]*\"", "", body)):
+        if re.match(r"sacrifice (?!.*\btarget\b).+ unless you ", body, re.I):
+            return [{"repeat": {"times": count(low, c), "do": fx.sentence(body, c, p, [])}}]
+        if re.match(r"(?:return|sacrifice|exile) an? (?!.*\btarget\b)", body, re.I) and "," not in body:
+            return fx.sentence(f"{body} for each {head}", c, p, [])
         n = count(low, c) if not s else {"count": s["each"]} if isinstance(s, dict) and "each" in s else {"count_sel": s}
         return multiplied(fx.joined(body, c, p), n)
     if s is None:
@@ -97,6 +101,10 @@ def multiplied(effects, n):
         name, v = next(iter(e.items())) if isinstance(e, dict) else (e, None)
         if name in ("create_token", "create_copy", "draw", "mill", "put_counters"):
             out.append({name: {**v, "count": times(n, v.get("count", 1))}})
+        elif name == "discard" and "random" not in v:
+            out.append({name: {**v, "count": times(n, v.get("count", 1))}})
+        elif name in ("extra_turn", "damage"):
+            out.append({"repeat": {"times": n, "do": [e]}})
         elif name in ("gain_life", "lose_life"):
             out.append({name: {**v, "amount": times(n, v["amount"])}})
         elif name == "add_mana":
@@ -139,14 +147,22 @@ def loop(s, now, body, c, p):
 
 # ---- Players ----
 
-THEIR = r"that (?:player|opponent) controls"
+THEIR = r"(?:that (?:player|opponent) controls|they control)"
 IN_GRAVE = r"(?:in|from) that (?:player|opponent)'s graveyard"
 
 
 def for_players(head, who, body, c, p):
-    m = re.search(r"\bup to one (other )?target ([^,]+?) (" + THEIR + "|" + IN_GRAVE + ")", body, re.I)
+    m = re.search(r"\bup to one (other )?target ((?:non-?[a-z]+, )?[^,]+?) (" + THEIR + "|" + IN_GRAVE + ")", body, re.I)
     if m:
         return one_target_each(who, m, body, c, p)
+    m = re.search(r"\b()target ((?:non-?[a-z]+, )?[^,]+?) (" + THEIR + ")", body, re.I)
+    if m:
+        # Not "up to one": everybody who has something has to lose it.
+        n = len(c.targets)
+        out = one_target_each(who, m, body, c, p)
+        del c.targets[n]["min"]
+        c.targets[n]["as_many_as_possible"] = True
+        return out
     m = re.fullmatch(r"(?:you )?choose (an? [^,]+?) (?:" + THEIR + "|(" + IN_GRAVE + "))", body, re.I)
     if m:
         return one_choice_each(who, m, c)
@@ -163,7 +179,13 @@ def one_target_each(who, m, body, c, p):
     grave = m[3].lower().endswith("graveyard")
     whose = "from " + ("your opponents' graveyards" if who == "each_opponent" else "graveyards") if grave else \
         "your opponents control" if who == "each_opponent" else ""
-    t = body[:m.start()] + f"up to 77 {m[1] or ''}target {m[2]} {whose}".rstrip() + body[m.end():]
+    rest = body[m.end():]
+    q = re.match(r"(?:,? and|, then) (?=that (?:player|opponent) )", rest, re.I)
+    if q:
+        n = len(c.targets)
+        out = one_target_each(who, m, body[:m.end()], c, p)
+        return out + loop({"target": n}, {"they": {"controller_of": "that"}, "it": "that"}, rest[q.end():], c, p)
+    t = body[:m.start()] + f"up to 77 {m[1] or ''}target {m[2]} {whose}".rstrip() + rest
     if re.search(r"\b(?:that player|that opponent|they)\b", re.sub(r"\"[^\"]*\"", "", t), re.I):
         fail("for each", body)
     n, c.they = len(c.targets), None

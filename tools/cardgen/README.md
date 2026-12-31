@@ -48,6 +48,15 @@ Download it yourself, and read the [terms](https://scryfall.com/docs/api) first.
 | `instead.py` | "exile it instead", "doesn't untap", counters |
 | `itself.py` | how the card is cast and how it enters |
 | `mana.py` | what mana can be spent on, mana in any combination, and mana of a colour that depends on something |
+| `votes.py` | "each player votes for death or taxes", "for each death vote", and what counts votes |
+| `everyone.py`, `keeping.py` | "each player ..." when it is not one effect: everybody does each step before the next one, and what everybody keeps ("an artifact, a creature, ... then sacrifices the rest") |
+| `whochooses.py` | targets of somebody else's choice, "target player who controls more lands than you" |
+| `seats.py` | "starting with you", "the player to your left", unspent mana |
+| `opening.py` | "you may begin the game with ~ on the battlefield", "from your opening hand" |
+| `kinds.py` | "a kind of counter on it", "for each kind of counter" |
+| `past.py` | what happened this turn as a number: "for each creature that died under your control this turn" |
+| `settled.py` | targets that are only chosen if a cost was paid: "if it was kicked, it also deals 4 damage to target player" |
+| `titles.py` | the monarch, the initiative, dungeons, the Ring, day and night, commanders |
 | `sums.py` | "7 minus the number of ...", "the difference", "their total power", counters of any kind |
 | `aiming.py` | "becomes the target of a spell or ability", "that spell or ability" |
 | `often.py` | wordings of often played cards that fit nowhere else: "untap up to three lands", "you may draw a card unless that player pays {1}", "enter untapped" |

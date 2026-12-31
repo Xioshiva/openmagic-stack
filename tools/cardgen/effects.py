@@ -4,6 +4,7 @@ import json
 import re
 
 import costs
+import settled
 from becomes import described, still
 from conditions import condition
 from phrases import each as group_of
@@ -184,6 +185,8 @@ def r_exile(m, c, p):
         low = "that card"
         return [{"exile": known(low, c)}]
     if " until " in low or "graveyard" in low and "target" not in low:
+        if low in ("all opponents' graveyards", "each opponent's graveyard"):
+            return [{"exile": {"cards_in": {"zone": "graveyard", "who": "each_opponent", "filter": "any"}}}]
         g = re.fullmatch(r"all (?:cards from (?:all graveyards|target player's graveyard)|graveyards)", low)
         if g:
             who = player("target player", c) if "target" in low else "each_player"
@@ -210,7 +213,7 @@ def r_bounce(m, c, p):
     return mover("return_to_hand")(m, c, p)
 
 
-@rule(r"return (.+?) (?:from your graveyard )?to the battlefield( tapped)?( and attacking)?(?: under (?:its|their) owners?'?s? control| under (your) control)?( tapped)?")
+@rule(r"return (.+?) (?:from your graveyard |(?<=~ )from its owner's graveyard )?to the battlefield( tapped)?( and attacking)?(?: under (?:its|their) owners?'?s? control| under (your) control)?( tapped)?")
 def r_return(m, c, p):
     low = m[1].lower()
     if "from your graveyard" in m[0].lower() and low == "~":
@@ -238,7 +241,7 @@ def r_reanimate(m, c, p):
         c.moved = None
         s = {"cards_in": {"zone": "graveyard", "who": "each_player", "filter": exact_noun(every[1].lower(), "graveyard", c=c)}}
     else:
-        s = objects(m[1].lower() if m[1].lower().startswith("all ") else m[1].replace(" cards from graveyards", " cards from a graveyard"), c)
+        s = objects(m[1].lower() if m[1].lower().startswith("all ") else m[1], c)
     e = {"what": s}
     if m[2]:
         e["tapped"] = True
@@ -315,7 +318,8 @@ def r_tap(m, c, p):
 
 PL = (r"(you|each opponent|each player|each other player|target player|target opponent|that player|they|defending player|enchanted player|that attacking player|each opponent attacking that player|"
       r"(?:its|that \w+'s|that \w+s|enchanted \w+'s|that spell or ability's) (?:controller|owner)|the exiled card's owner|the controller of [a-z ]+?|"
-      r"each (?:other )?(?:player|opponent) who [^,.]+?)")
+      r"each (?:other )?(?:player|opponent) (?:who|with) [^,.]+?|each (?:player|opponent) other than (?:target player|target opponent|its controller|its owner|that player)|the (?:player|opponent) to (?:your|their) (?:left|right)|the player (?:with|who (?:has|controls)) the most [a-z ]+?|"
+      r"target (?:player|opponent) (?:who [a-z0-9'~ ]+? this turn|other than (?:~'s owner|its controller)|whose turn it is))")
 
 
 @rule(r"(?:" + PL + r" )?(?:draws?) (.+)")
@@ -358,8 +362,9 @@ def r_discard(m, c, p):
         with own(c, who):
             e["count"] = value(t, c)
     else:
-        q = re.fullmatch(r"(" + N + r"|x|that many) cards?", t) or fail("discard", m[0])
-        v = value(q[1], c)
+        q = re.fullmatch(r"(?:(" + N + r"|x|that many) cards?|(?:a number of )?cards equal to (.+))", t) or fail("discard", m[0])
+        with own(c, who):
+            v = value(q[1] or q[2], c)
         if v != 1:
             e["count"] = v
     if m[3]:
@@ -441,7 +446,7 @@ def r_mana(m, c, p):
     fail("mana", m[0])
 
 
-@rule(r"counter (target .+? spells?.*?|target spell.*?|that spell|it)(?: unless its controller pays (" + MANA + r"))?")
+@rule(r"counter (target .+? spells?.*?|target spell.*?|that spell|the spell|it)(?: unless its controller pays (" + MANA + r"))?")
 def r_counter(m, c, p):
     s = objects(m[1], c)
     if m[2]:
@@ -970,7 +975,7 @@ def one(t, c, p):
             c.load(saved)
         finally:
             c.picks = picks
-    m = re.fullmatch(r"you ((?:untap|tap|gain control|return|destroy|exile|scry|surveil|manifest|distribute|remove|attach|goad|investigate) .+)", t, re.I)
+    m = re.fullmatch(r"you ((?:untap|tap|gain control|return|destroy|exile|put|scry|surveil|manifest|distribute|remove|attach|goad|investigate) .+)", t, re.I)
     if m:
         return one(m[1], c, p)
     raise why or Unsupported("effect: " + t)
@@ -1032,8 +1037,13 @@ def joined(t, c, p):
                 low = subject.lower()
                 if low.startswith(("target", "its", "the owner")) or "'s" in low:
                     low = "that player"
-                return left + joined(low + " " + b, c, p)
-            return left + joined(b, c, p)
+                b = low + " " + b
+            # What the second part calls "this way" can be the first part.
+            n = len(c.acts)
+            c.acts += left
+            right = joined(b, c, p)
+            del c.acts[n:]
+            return left + right
         except Unsupported:
             c.load(saved)
     raise first
@@ -1141,7 +1151,7 @@ def where(text, meaning, c, p, before):
 # ---- Choices and payments ----
 
 ASKED = (r"(you|that player|that attacking player|enchanted player|they|he or she|each opponent|each player|each other player|target player|target opponent|an opponent|(?:its|that \w+'s|enchanted \w+'s) (?:controller|owner)|"
-         r"the controller of (?:that|enchanted) \w+)")
+         r"the controller of (?:that|enchanted) \w+|each (?:other )?(?:player|opponent) who (?:(?!may\b)[a-z']+ )+?(?=may ))")
 
 
 def base_form(t):
@@ -1196,6 +1206,9 @@ def paid(parts, c):
 def asked(t, c):
     if t.lower() == "an opponent":
         fail("choice", t)
+    if " who " in t.lower():
+        from theirs import people
+        return people(t.strip(), c) or fail("player", t)
     return player(t, c) if t.lower() != "you" else "you"
 
 
@@ -1249,7 +1262,7 @@ def unsure(c):
 
 def third_person(t):
     """ "search ..., put it into your hand, then shuffle" -> "searches ..., puts it ..., then shuffles" """
-    t = re.sub(r"^(\w+)", lambda x: {"have": "has", "search": "searches"}.get(x[1], x[1] + "s"), t)
+    t = re.sub(r"^(\w+)", lambda x: {"have": "has", "search": "searches", "scry": "scries", "copy": "copies"}.get(x[1], x[1] + "s"), t)
     verbs = "put|reveal|exile|shuffle" if t.startswith("searches") else "create|draw|gain|lose|discard"
     return re.sub(r"(,|\band|\bthen) (" + verbs + r")\b", r"\1 \2s", t)
 
@@ -1269,7 +1282,7 @@ def may(t, c, p):
         if c.shuffles:
             c.shuffles = "each"
         return [{"may": {"who": player(m[1], c), "do": do}}]
-    m = re.fullmatch(ASKED + r" may (.+)", t, re.I)
+    m = re.fullmatch(ASKED + r" ?\bmay (.+)", t, re.I)
     if not m or re.match(r"(?:play|cast|choose|look|activate|spend|reveal any)\b", m[2], re.I):
         return None
     who, what = m[1].lower(), m[2]
@@ -1295,8 +1308,13 @@ def may(t, c, p):
                 if out:
                     return out
             unsure(c)
-            return [{"may": {"do": do}}]
+            return [{"may": {"do": do}}] if do else []
     whom = asked(m[1], c)
+    q = re.fullmatch(r"have (~|it|you|target .+? of (?:their|his or her) choice) (.+)", what, re.I)
+    if q and not is_group(whom):
+        verb = re.sub(r"^(\w+)", lambda x: x[1] if q[1].lower() == "you" else {"have": "has"}.get(x[1], x[1] if x[1].endswith("s") else x[1] + "s"), q[2])
+        c.they, c.asker = "that_player", whom
+        return [{"may": {"who": whom, "do": joined(q[1] + " " + verb, c, p)}}]
 
     def choice():
         """They choose a card, or none."""
@@ -1315,7 +1333,7 @@ def may(t, c, p):
             pass
         c.load(saved)
     if whom != "you" and not re.match(r"pay\b", what, re.I):
-        c.they = "that_player" if whom != "you" else c.they
+        c.they, c.asker = "that_player", whom
         verb = third_person(what)
         saved = c.save()
         try:
@@ -1548,13 +1566,16 @@ def sentence(t, c, p, before):
 
 
 def one_sentence(t, c, p, before):
-    t = re.sub(r"\bit also (?=gains?|gets?|deals?|has|loses?)", "it ", t.strip())
+    t = re.sub(r"\balso (?=(?:gains?|gets?|deals?|has|have|loses?)\b)", "", t.strip())
+    if c.spell:
+        # "Destroy target artifact. If this spell was kicked, it deals 3 damage ...": the spell does.
+        t = re.sub(r"^((?:then )?if (?:~|this spell) was [a-z ]+?, )it deals ", r"\1~ deals ", t, flags=re.I)
     t = re.sub(r"( until end of turn)( for each [^\"]+)$", r"\2\1", t)
     w = re.fullmatch(r"(.+), where X is (.+)", t, re.I)
-    q = w and re.fullmatch(r"(.+?)(, (?:put|reveal) (?:them|those cards|it|that card)\b.+)", w[2])
+    q = w and re.fullmatch(r"(.+?)(, (?:put|reveal)s? (?:them|those cards|it|that card)\b.+)", w[2])
     if q and "search" in w[1].lower():
         return where(w[1] + q[2], q[1], c, p, before)
-    if w and not re.match(r"when .+? this way, ", w[1], re.I):
+    if w and not re.match(r"when (?:.+? this way|that mana is spent .+?|you spend this mana .+?), ", w[1], re.I):
         return where(w[1], w[2], c, p, before)
     said, c.said = c.said, None
     # "If the player discards a card this way, ... If the player doesn't discard a card this way, ..."
@@ -1598,7 +1619,7 @@ def one_sentence(t, c, p, before):
             except Unsupported as e:
                 err = err or e
                 continue
-            c.branch = cond == "kicked"
+            c.branch = settled.of_cost(cond)
             c.compared, c.words = cond, ", ".join(parts[:i])
             c.either = c.it, c.moved, c.last, c.pool
             either = c.either
@@ -1725,6 +1746,8 @@ def walk(x):
 def outside(x):
     """Without the abilities that are given to something."""
     if isinstance(x, dict):
+        if isinstance(x.get("pay"), dict) and '{"add_up": "x"}' in json.dumps(x["pay"]):
+            return None  # Everybody chooses their own.
         return {k: outside(v) for k, v in x.items() if k != "add_ability"}
     return [outside(v) for v in x] if isinstance(x, list) else x
 
@@ -1750,8 +1773,7 @@ def in_place(cond, t, c, p, before, whole=False):
         c.branch = True
         then = sentence(t, c, p, [])
         c.branch = False
-        if len(c.targets) != keep:
-            fail("instead", t)
+        other_target(cond, keep, c, t)
         last = before[start:]
     elif start < len(before) - 1 and any(isinstance(e, dict) and "pick" in e for e in before[start:]):
         # What was chosen there belongs to it.
@@ -1759,8 +1781,7 @@ def in_place(cond, t, c, p, before, whole=False):
         c.load(c.prior[2])
         cond = condition(cond, c)
         then = joined(t, c, p)
-        if len(c.targets) != keep:
-            fail("instead", t)
+        other_target(cond, keep, c, t)
         last = before[start:]
     else:
         unmoved(c)
@@ -1769,12 +1790,21 @@ def in_place(cond, t, c, p, before, whole=False):
         if len(last) > 1 and not all("damage" in e for e in last) and "choose" not in last[0]:
             fail("instead", t)
         c.branch = True
-        then = instead(t, c, p, before[-1])
+        then = instead(t, c, p, before[-1], settled.of_cost(cond))
         c.branch = False
         if "damage" in last[0] and len(then) != len(last):
             fail("instead", t)
     del before[-len(last):]
     return [{"if": {"is": cond, "then": then, "else": last}}]
+
+
+def other_target(cond, keep, c, t):
+    """Another target is chosen instead only if it is clear by then (rule 601.2c)."""
+    if len(c.targets) == keep:
+        return
+    if not settled.of_cost(cond):
+        fail("instead", t)
+    c.it = c.moved = c.last = c.pool = None
 
 
 def unmoved(c):
@@ -1785,7 +1815,7 @@ def unmoved(c):
     c.moved = None
 
 
-def instead(t, c, p, old):
+def instead(t, c, p, old, clear=False):
     """ "it deals 4 damage instead": the same with another number. """
     m = re.fullmatch(r"(?:~|it) deals (\S+) damage", t, re.I)
     if m and isinstance(old, dict) and "damage" in old:
@@ -1803,7 +1833,9 @@ def instead(t, c, p, old):
     keep = len(c.targets)
     out = joined(t, c, p)
     if len(c.targets) != keep:
-        fail("instead", t)
+        if not clear:
+            fail("instead", t)
+        c.it = c.moved = c.last = c.pool = None
     return out
 
 
@@ -1839,7 +1871,7 @@ def checked(did, then, when=False):
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": then}}]
     if when and name == "put_counters" and e[name]["on"] in ("this", {"target": 0}):
         return [{"if": {"is": {"matches": [e[name]["on"], "on_battlefield"]}, "then": then}}]
-    if name in ("mill", "create_token", "create_copy", "action", "roll") or name in ALWAYS and not (when and name in ("modify", "put_counters", "damage")):
+    if name in ("mill", "create_token", "create_copy", "action", "roll", "dig_until") or name in ALWAYS and not (when and name in ("modify", "put_counters", "damage")):
         return then
     if name in ("sacrifice_objects", "put_into_graveyard", "put_on_library", "tap", "untap", "attach", "transform"):
         return [{"if": {"is": "done", "then": then}}]
@@ -1972,7 +2004,9 @@ def body(t, c, p):
             continue
         # "If you didn't put a card onto the battlefield this way" is also true if they said no.
         never = re.match(r"(?:then )?if (?:you|they|that player|no|nobody) (?:didn't|don't|doesn't|cards?|creatures?|lands?|permanents?)\b.* this way, ", s, re.I)
-        home = innermost(effects) if RESULTS.search(text) and '"agreed"' not in text and not never or '"shuffle"' in text and '"search"' in json.dumps(effects[-1:]) else None
+        first = more[0]["for_each"]["do"][0] if more and isinstance(more[0], dict) and "for_each" in more[0] else more[0] if more else None
+        own_choice = isinstance(first, dict) and "pick" in first and not RESULTS.search(json.dumps(first))
+        home = innermost(effects) if RESULTS.search(text) and not own_choice and '"agreed"' not in text and not never or '"shuffle"' in text and '"search"' in json.dumps(effects[-1:]) else None
         at = effects if home is None else home
         if not at_once(s, more, at):
             at += more
@@ -1981,7 +2015,7 @@ def body(t, c, p):
             outer.has_x |= c.has_x
         if c.reflex:
             # Filling in an X makes a copy of it.
-            n, b = c.reflex[0], [x["when_you_do"] for x in walk(effects) if "when_you_do" in x][-1]
+            n, b = c.reflex[0], [x[k] for x in walk(effects) for k in ("when_you_do", "when_spent") if k in x][-1]
             n.targets[:] = b.get("targets", [])
             c.reflex = n, b
 

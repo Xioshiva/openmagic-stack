@@ -27,6 +27,18 @@ pub(crate) enum Purpose {
     Other,
 }
 
+impl Filter {
+    /// Whether it asks if this optional cost was paid.
+    fn about_paid(&self, name: &str) -> bool {
+        match self {
+            Filter::Paid(n) => n == name,
+            Filter::All(all) | Filter::AnyOf(all) => all.iter().any(|f| f.about_paid(name)),
+            Filter::Not(f) => f.about_paid(name),
+            _ => false,
+        }
+    }
+}
+
 /// For what this player pays of somebody else's spell.
 pub(crate) fn assisting(spell: ObjectId, player: PlayerId) -> EffectCtx {
     EffectCtx::new(spell, player)
@@ -65,6 +77,9 @@ pub(crate) struct Spent {
     pub snow: u32,
     pub treasure: u32,
     pub creature: u32,
+    pub artifact: u32,
+    pub desert: u32,
+    pub cave: u32,
     pub rules: Vec<Arc<ManaRule>>,
 }
 
@@ -355,6 +370,7 @@ impl Usable {
                 mana: m.mana,
                 others: m.others,
                 snow: self.snow,
+                not_generic: self.rule.as_ref().is_some_and(|r| r.not_generic),
                 with,
             },
             price: self.price,
@@ -374,6 +390,9 @@ impl ManaFrom {
             snow: c.supertypes.contains(&Supertype::Snow),
             treasure: c.is_a("Treasure"),
             creature: c.is_creature(),
+            artifact: c.types.contains(&CardType::Artifact),
+            desert: c.is_a("Desert"),
+            cave: c.is_a("Cave"),
         }
     }
 }
@@ -525,10 +544,18 @@ impl Game {
 
     /// Whether mana with this rule can be spent on this.
     fn may_spend(&self, b: &Bill, on: &SpendOn) -> bool {
-        let is = |f: &Filter| b.look.matches(b.ctx.source, f, b.ctx.pov());
+        let look = Look {
+            being_cast: (b.what == Purpose::Spell).then_some(b.ctx),
+            ..b.look
+        };
+        let is = |f: &Filter| look.matches(b.ctx.source, f, b.ctx.pov());
+        let named = |name: &str| matches!(b.ctx.ability.as_deref(), Some(Ability::Activated(a)) if a.is_called(name));
         match on {
             SpendOn::Spell(f) => matches!(b.what, Purpose::Spell | Purpose::Assist) && is(f),
             SpendOn::Ability(f) => b.what == Purpose::Ability && is(f),
+            SpendOn::AbilityCalled(name) => b.what == Purpose::Ability && named(name),
+            SpendOn::CostsWithX => b.ctx.cast.costs_x,
+            SpendOn::Foretell => b.what == Purpose::Action(SpecialAction::Foretell),
             SpendOn::AnythingElse => matches!(b.what, Purpose::Other | Purpose::Action(_)),
             SpendOn::Unlock => matches!(b.what, Purpose::Action(SpecialAction::Unlock(_))),
             SpendOn::TurnFaceUp => b.what == Purpose::Action(SpecialAction::TurnFaceUp),
@@ -538,6 +565,23 @@ impl Game {
     pub(crate) fn fits_rule(&self, b: &Bill, rule: Option<&Arc<ManaRule>>) -> bool {
         rule.and_then(|r| r.only.as_ref())
             .is_none_or(|on| self.may_spend(b, on))
+    }
+
+    /// Whether some mana can only be spent on spells for which this optional
+    /// cost was paid.
+    pub(crate) fn mana_asks_for(&self, p: PlayerId, name: &str) -> bool {
+        fn asks(on: &SpendOn, name: &str) -> bool {
+            match on {
+                SpendOn::Spell(f) => f.about_paid(name),
+                SpendOn::AnyOf(all) => all.iter().any(|on| asks(on, name)),
+                _ => false,
+            }
+        }
+        let so = |r: &Option<Arc<ManaRule>>| {
+            let only = r.as_ref().and_then(|r| r.only.as_ref());
+            only.is_some_and(|on| asks(on, name))
+        };
+        self.player(p).marked.iter().any(|m| so(&m.rule)) || self.usable(p).iter().any(|u| so(&u.rule))
     }
 
     fn any_mana(&self, b: &Bill) -> AnyMana {
@@ -561,6 +605,7 @@ impl Game {
                 out.push(InPool {
                     kind: m.kind,
                     snow: m.from.snow,
+                    not_generic: m.rule.as_ref().is_some_and(|r| r.not_generic),
                     marked: Some(i),
                 });
             }
@@ -569,6 +614,7 @@ impl Game {
             let plain = InPool {
                 kind,
                 snow: false,
+                not_generic: false,
                 marked: None,
             };
             out.extend((0..left.0[kind as usize]).map(|_| plain));
@@ -593,6 +639,17 @@ impl Game {
             Help::Waterbend => return false,
         };
         b.what == Purpose::Spell && b.look.chars(b.ctx.source).is_some_and(|c| c.has(&keyword))
+    }
+
+    /// The creatures that were tapped for the convoke of this spell.
+    pub(crate) fn convoked(&self, spell: ObjectId) -> Vec<ObjectId> {
+        let look = self.look();
+        let chars = |id: ObjectId| look.chars(id);
+        if !chars(spell).is_some_and(|c| c.has(&Keyword::Convoke)) {
+            return vec![];
+        }
+        let creature = |id: &ObjectId| chars(*id).is_some_and(|c| c.is_creature());
+        self.helped.iter().copied().filter(creature).collect()
     }
 
     /// Creatures and artifacts that help to pay for the spell.
@@ -846,6 +903,8 @@ impl Game {
     }
 
     fn spend(&mut self, p: PlayerId, spent: &[InPool]) -> Spent {
+        // "For each unspent mana you have."
+        self.dirty |= !spent.is_empty();
         let pl = &mut self.players[p.0 as usize];
         let mut out = Spent::default();
         let mut marked: Vec<usize> = vec![];
@@ -857,6 +916,9 @@ impl Game {
                 let m = &pl.marked[i];
                 out.treasure += u32::from(m.from.treasure);
                 out.creature += u32::from(m.from.creature);
+                out.artifact += u32::from(m.from.artifact);
+                out.desert += u32::from(m.from.desert);
+                out.cave += u32::from(m.from.cave);
                 out.rules.extend(m.rule.clone());
                 marked.push(i);
             }
@@ -876,6 +938,7 @@ impl Game {
         from: ManaFrom,
         rule: Option<Arc<ManaRule>>,
     ) {
+        self.dirty = true;
         let pl = &mut self.players[player.0 as usize];
         pl.mana.add(&mana);
         if from != ManaFrom::default() || rule.is_some() {
@@ -897,13 +960,45 @@ impl Game {
     pub(crate) fn empty_pools(&mut self, turn_ends: bool) {
         let fighting = self.step >= Step::BeginCombat && self.step < Step::EndCombat;
         for i in 0..self.players.len() {
-            let kept = self.mana_kept(PlayerId(i as u8));
-            let p = &mut self.players[i];
+            let p = PlayerId(i as u8);
+            let kept = self.mana_kept(p);
             let keeps = |m: &Mana| !turn_ends && m.rule.as_ref().is_some_and(|r| r.keeps || r.in_combat && fighting);
-            p.marked.retain(|m| keeps(m) || kept.contains(&m.kind));
-            for kind in ManaType::ALL.into_iter().filter(|k| !kept.contains(k)) {
-                p.mana.0[kind as usize] = p.marked.iter().filter(|m| m.kind == kind).count() as u32;
+            self.lose_mana(p, keeps, &kept);
+        }
+    }
+
+    /// All of it but what the first tells and mana of these types.
+    pub(crate) fn lose_mana(&mut self, p: PlayerId, keeps: impl Fn(&Mana) -> bool, kept: &[ManaType]) {
+        let before = self.player(p).mana.total();
+        if before == 0 {
+            return;
+        }
+        let becomes = self.mana_becomes(p);
+        self.dirty = true;
+        let pl = &mut self.players[p.0 as usize];
+        if let Some(new) = becomes {
+            // Nothing is lost, and what is special about it stays.
+            for m in &mut pl.marked {
+                if !keeps(m) && !kept.contains(&m.kind) {
+                    m.kind = new;
+                }
             }
+            for kind in ManaType::ALL.into_iter().filter(|k| !kept.contains(k)) {
+                let n = pl.marked.iter().filter(|m| m.kind == kind).count() as u32;
+                if kind != new && pl.mana.0[kind as usize] > n {
+                    pl.mana.0[new as usize] += pl.mana.0[kind as usize] - n;
+                    pl.mana.0[kind as usize] = n;
+                }
+            }
+            return;
+        }
+        pl.marked.retain(|m| keeps(m) || kept.contains(&m.kind));
+        for kind in ManaType::ALL.into_iter().filter(|k| !kept.contains(k)) {
+            pl.mana.0[kind as usize] = pl.marked.iter().filter(|m| m.kind == kind).count() as u32;
+        }
+        let lost = before - self.player(p).mana.total();
+        if lost > 0 && self.look().rules_of(p).any(|r| r.rule == PlayerRule::ManaBurns) {
+            self.lose_life(p, lost);
         }
     }
 }

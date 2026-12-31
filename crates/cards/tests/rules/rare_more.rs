@@ -80,7 +80,6 @@ fn dog_umbra() {
 
 /// An opponent's creature is modified by Auras of that opponent (rule 700.9), not by yours.
 #[test]
-#[ignore = "card: any Aura you control counts"]
 fn lion_umbra() {
     for (hand, own) in [("Pacifism", false), ("Hardened Scales", false)] {
         let mut t = duel((&[], &[hand, "Lion Umbra"]), (&["Craw Wurm"], &[]));

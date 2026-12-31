@@ -3,6 +3,7 @@
 //! controls".
 
 use crate::card::*;
+use crate::cast::chosen_by;
 use crate::chars::{Look, Pov};
 use crate::effects::EffectCtx;
 use crate::game::{StackItem, StackKind};
@@ -21,7 +22,7 @@ impl<'a> TargetSet<'a> {
     pub fn new(look: Look<'a>, ctx: &'a EffectCtx, specs: &'a [TargetSpec]) -> Self {
         let list = |s: &TargetSpec| match s.depends() {
             true => vec![],
-            false => look.legal_targets(&s.what, ctx),
+            false => look.for_chooser(s, ctx),
         };
         TargetSet {
             look,
@@ -57,7 +58,7 @@ impl<'a> TargetSet<'a> {
             targets: chosen.to_vec(),
             ..self.ctx.clone()
         };
-        Cow::Owned(self.look.legal_targets(&self.specs[i].what, &ctx))
+        Cow::Owned(self.look.for_chooser(&self.specs[i], &ctx))
     }
 
     /// Whether it is no legal target only because of the earlier ones.
@@ -120,6 +121,7 @@ impl TargetSpec {
                 TargetKind::Permanent(f) | TargetKind::Spell(f) | TargetKind::Ability(f) => f.about(&aimed),
                 TargetKind::CardIn { filter, .. } => filter.about(&aimed),
                 TargetKind::AnyOf(all) => all.iter().any(kind),
+                TargetKind::PlayerWho(w) => w.one_of.about(&aimed),
                 TargetKind::AnyTarget | TargetKind::Player(_) => false,
             }
         }
@@ -131,6 +133,23 @@ impl TargetSpec {
 }
 
 impl Look<'_> {
+    /// Legal targets. As long as nobody knows which opponent chooses one, it is
+    /// what any of them could choose.
+    fn for_chooser(&self, s: &TargetSpec, ctx: &EffectCtx) -> Vec<Target> {
+        let known = ctx.chosen.as_ref().is_some_and(|c| !c.players.is_empty());
+        let mut all: Vec<Target> = vec![];
+        match &s.chosen_by {
+            Some(by) if !known => {
+                for p in self.players(by, ctx) {
+                    let new = self.legal_targets(&s.what, &chosen_by(ctx, p));
+                    all.extend(new.into_iter().filter(|t| !all.contains(t)).collect::<Vec<_>>());
+                }
+                all
+            }
+            _ => self.legal_targets(&s.what, ctx),
+        }
+    }
+
     /// A spell or ability that is or was on the stack.
     pub(crate) fn on_stack(&self, id: ObjectId) -> Option<&StackItem> {
         self.g.stack.iter().chain(&self.g.past).find(|i| i.id == id)
@@ -174,6 +193,7 @@ impl Look<'_> {
             (TargetKind::AnyTarget, Target::Player(_)) => true,
             (TargetKind::AnyTarget, Target::Object(o)) => self.chars(o).is_some_and(|c| c.can_be_dealt_damage()),
             (TargetKind::Player(w), Target::Player(p)) => w.is(p, pov.you),
+            (TargetKind::PlayerWho(_), Target::Player(_)) => true,
             (TargetKind::Permanent(f), Target::Object(o)) => {
                 self.object(o).is_some_and(|x| x.zone == Zone::Battlefield) && self.matches(o, f, pov)
             }
@@ -265,13 +285,17 @@ impl Value {
             | Value::HandSizeOf(s)
             | Value::PoisonOf(s)
             | Value::ManaSpentOn(s)
+            | Value::VotesFor(s)
+            | Value::CommandZoneCasts(s)
             | Value::CountersOn { on: s, .. }
             | Value::HappenedTo { who: s, .. }
             | Value::Kinds { of: s, .. }
             | Value::Greatest { of: s, .. }
             | Value::Alike { of: s, .. } => s.about(like),
             Value::Plus(v) | Value::Times(v) => v.iter().any(|v| v.about(like)),
-            Value::Half { of, .. } => of.about(like),
+            Value::Half { of, .. } | Value::Share { of, .. } => of.about(like),
+            Value::AddedUp(s) | Value::UnspentMana(s) => s.about(like),
+            Value::Highest { among, value } | Value::Lowest { among, value } => among.about(like) || value.about(like),
             Value::If { then, otherwise, .. } => then.about(like) || otherwise.about(like),
             _ => false,
         }

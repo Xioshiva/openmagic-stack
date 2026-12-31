@@ -142,6 +142,8 @@ def those(t, c, now=False):
         if s == "paid" or latest(c, MOVERS) == "sacrificed" or more or not still_last(c):
             fail("this way", t)
         where = [{"in_zone": "graveyard"}] if s != "moved" else []
+        if "your graveyard" in m["verb"] and latest(c, MOVERS) != "milled":
+            where.append({"owner": "you"})
         s = "last"
         f = all_of([f] + where)
     elif card and s != "paid" and latest(c, MOVERS) in ("destroyed", "sacrificed"):
@@ -347,3 +349,12 @@ def when(t, c, p, before):
         if uses(out, "last")[0] and latest(c, MOVERS) not in ("discarded", "milled"):
             fail("unclear", t)
     return [{"if": {"is": cond, "then": [out]}}]
+
+
+@phrases.GROUPS.append
+def the_chosen(t, c):
+    """ "each creature chosen this way" """
+    if re.fullmatch(r"(?:each|all|the) (?:creature|permanent|card|land|artifact)s? chosen this way", t) and c.last == "chosen" and c.it in ("last", "picked"):
+        c.moved = None
+        return c.it
+    return None

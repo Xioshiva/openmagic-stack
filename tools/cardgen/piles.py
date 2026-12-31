@@ -39,6 +39,13 @@ def tidy(t):
     # "Shuffle your library, then exile the top card."
     t = re.sub(r"\b(shuffle your library, then (?:exile|reveal) the top (?:\w+ )?cards?)(?=$|[.,])", r"\1 of your library", t, flags=re.I)
     t = re.sub(r"\b(shuffle your library, then (?:exile|reveal) cards from the top of) it\b", r"\1 your library", t, flags=re.I)
+    # "Each player returns to the battlefield all cards they own exiled with ~."
+    t = re.sub(r"\beach player returns (?:to the battlefield )?all cards they own exiled with (~|it)(?: to the battlefield)?(?=$|\.)",
+               r"return all cards exiled with ~ to the battlefield under their owners' control", t, flags=re.I)
+    t = re.sub(r"\beach player returns (?:to their hand )?all cards they own exiled with (~|it)(?: to their hand)?(?=$|\.)",
+               r"return all cards exiled with ~ to their owners' hands", t, flags=re.I)
+    # "... may put an artifact card onto the battlefield from their hand."
+    t = re.sub(r"\b(puts? an? [^.,]*?cards?) onto the battlefield from (their|your) hand(?=$|[.,])", r"\1 from \2 hand onto the battlefield", t, flags=re.I)
     # "Each player returns all creature cards from their graveyard to the battlefield."
     return re.sub(r"\beach (player|opponent) (return|exile|put)s (all [^.,]+? (?:from|in)) their (graveyard|hand)\b(?!, then)", r"\2 \3 each \1's \4", t, flags=re.I)
 
@@ -62,7 +69,7 @@ words.SUFFIXES.append((re.compile(THERE + r"(?=$|[ ,.])"), came_there))
 def whole_zone(t, c):
     """ "all land cards from your graveyard", "all the cards in your hand" """
     m = re.fullmatch(r"all(?: of)?(?: the)? (?P<what>.*?\bcards?\b.*?) (?:from|in) " + ZONES, t)
-    if not m or re.search(r"\b(?:target|graveyards?|hands?|this way)\b", m["what"]):
+    if not m or re.search(r"\b(?:target|graveyards?|hands?|(?<!type chosen )this way)\b", m["what"]):
         return None
     if m["whose"] in ("their", "that player's"):
         who = c.they or fail("group", t)

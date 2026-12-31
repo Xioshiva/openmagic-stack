@@ -520,7 +520,7 @@ def p_discard_all(m, c, p):
 def revealed(t, c):
     """ "creature card revealed this way" """
     m = re.fullmatch(r"(?:the )?(?:number of )?(.*?cards?)(?: (?:you|that player|they))? (?:revealed|milled|exiled) this way", t)
-    if not m or not live(c) and not (c.pool and "dug" in c.pool):
+    if not m or " of " in m[1] or not live(c) and not (c.pool and "dug" in c.pool):
         return None
     f = exact_noun(m[1], "graveyard", c=c)
     those = "last" if live(c) else "dug"
@@ -560,8 +560,16 @@ CHOSEN = re.compile(r"(?:(?P<upto>up to )?(?P<n>" + N + r"|x) |(?P<other>another
 FROM = re.compile(r"(.*?\bcards?)( (?!at random\b).+?)?(?: at random)? (?:from|in) (your|their|that player's|target player's|target opponent's|a) (hand|graveyard)(?: (?:or|and/or|or their|or your) (hand|graveyard))?( .+)?")
 
 
+# Other things that are chosen like that: (text, c) -> "picked", or None.
+OTHERS = []
+
+
 def chosen(t, c):
     """ "a land you control", "two cards from your hand" -> `picked`"""
+    for f in OTHERS:
+        s = f(t, c)
+        if s is not None:
+            return s
     m = CHOSEN.fullmatch(t)
     if not m or c.picks is None or "target" in t:
         return None
@@ -645,8 +653,8 @@ def optional(do, c):
 fx.OPTIONAL.append(optional)
 
 
-THEIR = re.compile(r"(?:(target player|target opponent|that player|each player|each opponent|they|an opponent) )?(exile|return|put|choose|tap|untap)s? (.+?)"
-                   r"(?: (into .+|onto .+|on (?:the )?(?:top|bottom).*|to (?:its|their) owners?'?s? hands?))?", re.I)
+THEIR = re.compile(r"(?:(target player|target opponent|that player|each (?:other )?(?:player|opponent)(?: who [a-z' ]+?)?|they|an opponent) )?(exile|return|put|choose|tap|untap)s? (.+?)"
+                   r"(?: (into .+|onto .+|on (?:the )?(?:top|bottom).*|to (?:its|their) owners?'?s? hands?|to their hand|to the battlefield(?: tapped)?(?: under their control)?))?", re.I)
 
 
 @fx.rule(THEIR.pattern)
@@ -655,14 +663,23 @@ def p_their(m, c, p):
     low = (m[1] or "you").lower()
     if low == "you":
         fail("choice", m[0])
-    who, first = an_opponent(c) if low == "an opponent" else (player(m[1], c), [])
+    if " who " in low:
+        from theirs import people
+        who, first = people(low, c) or fail("player", m[1]), []
+    else:
+        who, first = an_opponent(c) if low == "an opponent" else (player(m[1], c), [])
     many = low.startswith("each")
     if many:
         c.they = "that_player"
-    s = chosen(m[3].lower(), c)
-    if s is None:
-        fail("choice", m[0])
-    c.picks[-1]["pick"] = {"who": who, **c.picks[-1]["pick"]}
+    all_of_them = re.fullmatch(r"(?:all|each) (?!of )(.+? cards?(?: of a type chosen this way)?) from their graveyard", m[3].lower())
+    if all_of_them:
+        # Nobody has to choose.
+        s = {"cards_in": {"zone": "graveyard", "who": who, "filter": exact_noun(all_of_them[1], "graveyard", c=c)}}
+    else:
+        s = chosen(m[3].lower(), c)
+        if s is None:
+            fail("choice", m[0])
+        c.picks[-1]["pick"] = {"who": who, **c.picks[-1]["pick"]}
     c.group = many
     if first:
         c.picks[:0] = first
@@ -675,6 +692,11 @@ def p_their(m, c, p):
         return [{verb: s}]
     if verb == "return" and to.endswith(("hand", "hands")):
         return [{"return_to_hand": s}]
+    if verb == "return" and to.startswith("to the battlefield"):
+        # Under its owner's control, which is the same player.
+        if "graveyard" not in m[3].lower():
+            fail("choice", m[0])
+        verb, to = "put", re.sub(r"^to", "onto", to).replace(" under their control", "")
     d = DEST.fullmatch(to) if verb == "put" else None
     if not d or d["back"]:
         fail("choice", m[0])
@@ -687,6 +709,8 @@ def p_their(m, c, p):
             fail("choice", m[0])
     else:
         out = [goes(s, d, c)]
+        if d["yours"]:
+            out[0]["put_onto_battlefield"]["yours"] = True
     c.pool = pool
     return out
 

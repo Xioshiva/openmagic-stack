@@ -106,6 +106,10 @@ def plain(low):
             return plain(low[:m.start()]) + plain(low[m.end():])
         except Unsupported:
             continue
+    # "~ enters or deals combat damage to a player"
+    m = re.fullmatch(r"(~) ((?:enters|attacks|blocks|dies)) or ((?:enters|attacks|blocks|dies|deals|becomes|is|leaves)\b.*)", low)
+    if m:
+        return plain(f"{m[1]} {m[2]}") + plain(f"{m[1]} {m[3]}")
     raise why or Unsupported("trigger: whenever " + low)
 
 

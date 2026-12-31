@@ -6,10 +6,11 @@ import re
 
 import effects as fx
 import statics
-from phrases import N, count, fail, known, times, value
+from phrases import N, count, fail, known, player, times, value
+from theirs import own
 from triggers import event, subject
 from triggers import rule as trigger
-from words import all_of, exact_noun
+from words import all_of, exact_noun, number
 
 UNTAPPED = {"not": "tapped"}
 
@@ -169,3 +170,60 @@ def not_buried(t, c, p, before):
         return None
     f = {"not": "token"} if m[1].lower() == "card" else "any"
     return [{"rules_for": {"rules": [{"exiled_instead_of_graveyard": f}]}}]
+
+
+# ---- "Discards a card for each Swamp you control" ----
+
+WORDS = {1: "", 2: "two times ", 3: "three times ", 4: "four times ", 5: "five times "}
+
+
+def many(noun):
+    """ "creature of their choice" -> "creatures of their choice" """
+    first, *rest = re.split(r"(?= of | from | they | you | other than )", noun, maxsplit=1)
+    return (first if first.endswith("s") else first + "s") + "".join(rest)
+
+
+@lambda f: fx.SENTENCES.insert(0, f)
+def so_many(t, c, p, before):
+    """The same as "discards X cards, where X is the number of Swamps you control"."""
+    q = re.fullmatch(r"([^\"]+?)(?:,|,? and) then ((?:\S+ ){0,3}?(?:discards?|sacrifices?|mills?|exiles?|return|investigates?) [^,\"]+ for each [^,\"]+)", t, re.I)
+    if q and "for each" not in q[1]:
+        first, meant = fx.sentence(q[1], c, p, before), c.meant
+        second = fx.sentence(q[2], c, p, [])
+        c.meant = meant  # an X in the first part is the one of the spell
+        return first + second
+    q = re.fullmatch(r"((?:each |target )(?:\w+ )?\w+|you) ((?:discards?|sacrifices?|mills?|exiles?) [^,\"]+? for each [^,\"]+?) and "
+                     r"((?:discards?|sacrifices?|mills?|exiles?|draws?|loses?) [^,\"]+ for each [^,\"]+)", t, re.I)
+    if q and "target" not in q[1]:
+        return fx.sentence(f"{q[1]} {q[2]}", c, p, before) + fx.sentence(f"{q[1]} {q[3]}", c, p, [])
+    m = re.fullmatch(r"(?:then )?([^,]*?)\b(discards?|sacrifices?|mills?|exiles?|return) (an?|" + N + r") (?!target)([^,\"]+?) for each ([^,\"]+)", t, re.I)
+    if m and " or " not in m[4] and "for each" not in m[5]:
+        n = 1 if m[3].lower() in ("a", "an") else number(m[3])
+        if n in WORDS and not re.match(r"(?:for each|when|whenever|if|unless) ", m[1], re.I):
+            return fx.where(f"{m[1]}{m[2]} X {many(m[4])}", WORDS[n] + "the number of " + m[5], c, p, before)
+    m = re.fullmatch(r"(?:then )?([^,]*?)(investigates?|proliferates?)(?: (once|twice))? for each ([^,\"]+)", t, re.I)
+    if m:
+        return fx.where(f"{m[1]}{m[2]} X times", ("two times " if (m[3] or "").lower() == "twice" else "") + "the number of " + m[4], c, p, before)
+    return None
+
+
+# ---- Scrying of others ----
+
+@fx.rule(fx.PL + r" (?:each )?(scry|scries|surveils?) (" + N + r"|x)")
+def r_they_scry(m, c, p):
+    who = player(m[1], c)
+    if who == "you":
+        fail("scry", m[0])
+    c.last = None
+    return [{"they_scry": {"who": who, "count": value(m[3], c), **({"surveil": True} if m[2][:2].lower() == "su" else {})}}]
+
+
+@fx.rule(r"((?:.+ )?deals? (?:" + N + r"|x) damage to (?!.*\bdivided\b).+?) for each (.+)")
+def r_damage_for_each(m, c, p):
+    """ "~ deals 2 damage to any target for each creature you control" """
+    out = fx.one(m[1], c, p)
+    if not all(isinstance(e, dict) and "damage" in e for e in out):
+        fail("damage", m[0])
+    with own(c, out[0]["damage"]["to"]):
+        n = count(m[2].lower(), c)
+    return [{"damage": {**e["damage"], "amount": times(n, e["damage"]["amount"])}} for e in out]

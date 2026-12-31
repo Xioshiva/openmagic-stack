@@ -109,6 +109,7 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::Type(_) | Filter::Supertype(_) | Filter::Subtype(_) => about::TYPES,
         Filter::Color(_) | Filter::Colorless => about::COLORS,
         Filter::Keyword(_) | Filter::HasKeyword(_) => about::KEYWORDS,
+        Filter::NoAbilities => about::KEYWORDS | about::ABILITIES,
         Filter::Controller(_) | Filter::ControlledByPlayer(_) | Filter::Chosen(Topic::Player) => about::CONTROL,
         Filter::Chosen(Topic::Color) => about::COLORS,
         Filter::Chosen(_) => about::TYPES,
@@ -171,12 +172,14 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::CastAs(_)
         | Filter::CastFrom(_)
         | Filter::MayBeCast(_)
+        | Filter::XInCost
+        | Filter::HasAdventure
         | Filter::Paid(_) => 0,
         Filter::OutsideIdentity => about::COLORS | about::CONTROL,
         Filter::FirstEachTurn(_) => about::CONTROL,
         Filter::TargetsOnly(kind) | Filter::Targets(kind) => kind_reads(kind),
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
-        Filter::RingBearer => about::CONTROL,
+        Filter::RingBearer | Filter::AttachedToOwn => about::CONTROL,
     }
 }
 
@@ -184,6 +187,7 @@ fn kind_reads(k: &TargetKind) -> u8 {
     match k {
         TargetKind::AnyTarget => about::TYPES,
         TargetKind::Player(_) => 0,
+        TargetKind::PlayerWho(w) => sel_reads(&w.one_of),
         TargetKind::Permanent(f) | TargetKind::Spell(f) | TargetKind::Ability(f) => filter_reads(f),
         TargetKind::CardIn { filter, .. } => filter_reads(filter),
         TargetKind::AnyOf(all) => all.iter().fold(0, |n, k| n | kind_reads(k)),
@@ -223,11 +227,19 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Moved
         | Sel::MovedTo(_)
         | Sel::Paid
+        | Sel::Convoked
+        | Sel::Promised
+        | Sel::Voters(_)
+        | Sel::Voted
+        | Sel::MostVoted
+        | Sel::VotedAsYou
+        | Sel::VotedDifferently
         | Sel::Host
         | Sel::Giver
         | Sel::Aimed
         | Sel::ChosenPlayer
         | Sel::EnchantedPlayer
+        | Sel::YourCommanders
         | Sel::Picked
         | Sel::These(_)
         | Sel::Rest
@@ -237,6 +249,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Whom
         | Sel::AttackedPlayers
         | Sel::EachPlayer => 0,
+        Sel::StartingWith(s) | Sel::LeftOf(s) | Sel::RightOf(s) => sel_reads(s),
     }
 }
 
@@ -263,12 +276,17 @@ fn value_reads(v: &Value) -> u8 {
             about::POWER | sel_reads(s)
         }
         Value::CountersOn { on, .. } => sel_reads(on),
-        Value::ManaSpentOn(s) | Value::SpentOf { on: Some(s), .. } => sel_reads(s),
+        Value::VotesFor(s)
+        | Value::CommandZoneCasts(s)
+        | Value::ManaSpentOn(s)
+        | Value::SpentOf { on: Some(s), .. } => sel_reads(s),
         Value::UnlockedDoors(f) => filter_reads(f),
         Value::Party(s) => about::TYPES | about::CONTROL | sel_reads(s),
         Value::Tally { who, .. } => sel_reads(who),
         Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),
-        Value::Half { of, .. } => value_reads(of),
+        Value::Half { of, .. } | Value::Share { of, .. } => value_reads(of),
+        Value::AddedUp(s) | Value::UnspentMana(s) => sel_reads(s),
+        Value::Highest { among, value } | Value::Lowest { among, value } => sel_reads(among) | value_reads(value),
         Value::If {
             condition,
             then,
@@ -279,6 +297,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::ThatMuch
         | Value::TimesPaid(_)
         | Value::ManaSpent
+        | Value::Votes(_)
         | Value::ColorsSpent
         | Value::ChosenNumber
         | Value::Rolled
@@ -301,7 +320,7 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::AtLeast(a, b) => value_reads(a) | value_reads(b),
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::AreAmong(a, b) => sel_reads(a) | sel_reads(b),
-        Condition::YourTurn => about::CONTROL,
+        Condition::YourTurn | Condition::StartingPlayer => about::CONTROL,
         Condition::TurnOf(s) => sel_reads(s),
         Condition::CameSinceUpkeep(s) => about::CONTROL | sel_reads(s),
         Condition::HasTitle { who, .. } => sel_reads(who),
@@ -1010,6 +1029,7 @@ impl Characteristics {
             Enchants(f) => self.enchant = Some(f.clone()),
             LoseAllAbilities => {
                 self.keywords.clear();
+                self.more_abilities = false;
                 self.abilities.clear();
                 self.given.clear();
             }

@@ -48,6 +48,7 @@ mod leaving;
 mod mana;
 mod mastery;
 mod merging;
+mod opening;
 mod pay;
 mod payment;
 mod phasing;
@@ -71,6 +72,7 @@ mod titles;
 mod triggers;
 mod types;
 mod view;
+mod voting;
 mod ways;
 
 pub use actions::{action_table, ActionInfo, NamedAction};

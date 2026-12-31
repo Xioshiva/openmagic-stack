@@ -6,7 +6,7 @@ import re
 import conditions
 import effects as fx
 from conditions import QUANTITY, at_least, compare, none, quantity
-from phrases import KIND, N, counter_kind, fail, known
+from phrases import KIND, N, counter_kind, fail, known, value
 from thisway import inner
 from words import all_of, exact_noun, number
 
@@ -97,6 +97,35 @@ def enters_as(t, c, p, before):
     more = {**e, "tapped": True} if m[2].lower() == "tapped" else {**e, "counters": e.get("counters", []) + [[counter_kind(m[4], t), number(m[3] or "one")]]}
     before[-1] = {"if": {"is": {"matches": [e["what"], exact_noun(m[1].lower(), "graveyard", c=c)]}, "then": [{LAND: more}], "else": [{LAND: e}]}}
     c.it, c.moved = "last", None
+    return []
+
+
+WITH = re.compile(r"(?:if (?P<cond>.+?), )?(?:it|that creature|that permanent|that card|each of them|they) enters? with (?P<n>an|" + N + r"|x) additional (?P<k>\S+) counters? on (?:it|them)"
+                  r"(?: if it's an? (?P<type>[a-z]+))?(?: and an additional (?P<k2>\S+) counter on it if it's an? (?P<type2>[a-z]+))?", re.I)
+
+
+@lambda f: fx.SENTENCES.insert(0, f)
+def enters_with(t, c, p, before):
+    """ "Return it to the battlefield. It enters with an additional +1/+1 counter on it if it's a creature." """
+    m = WITH.fullmatch(t)
+    if not m or not before or not isinstance(before[-1], dict) or "this way" in (m["cond"] or ""):
+        return None
+    e = before[-1].get(LAND) or (before[-1].get("later", {}).get("do") or [{}])[-1].get(LAND)
+    if not e:
+        return None
+    n = 1 if m["n"].lower() == "an" else value(m["n"], c)
+    cond, kind = m["cond"], m["type"]
+    if cond == "it enters as a creature":
+        cond, kind = None, "creature"
+    more = [(m["k"], kind)] + ([(m["k2"], m["type2"])] if m["k2"] else [])
+    for k, kind in more:
+        one = [counter_kind(k, t), n]
+        if kind:
+            e.setdefault("gives", []).append({"enters_with": {"counters": [one], "if": {"matches": ["this", exact_noun(kind, c=c)]}}})
+            continue
+        if cond:
+            one[1] = {"if": {"is": conditions.condition(cond, c), "then": n, "else": 0}}
+        e.setdefault("counters", []).append(one)
     return []
 
 

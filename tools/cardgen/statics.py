@@ -178,6 +178,12 @@ def s_unless(m, c, p):
                         "if": {"not": condition(m[3], c)}}}]
 
 
+@rule(r"you may activate abilities of ((?:other )?creatures you control) as though those creatures had haste")
+def s_quick_abilities(m, c, p):
+    """Only their controller can activate them, and that is you."""
+    return [{"static": {"affects": exact_noun(m[1].lower(), c=c), "gives": [{"rule": "abilities_with_haste"}]}}]
+
+
 @rule(r"~ is every creature type")
 def s_changeling(m, c, p):
     return [{"static": {"affects": "this", "gives": ["every_creature_type"]}}]

@@ -402,7 +402,9 @@ impl RuleBot {
 
     fn target(&mut self, e: &Eval, source: ObjectId, index: usize, options: &[Choice]) -> usize {
         let announced = e.view.announcing.as_ref();
-        if announced.is_none_or(|a| !a.triggered) {
+        // Somebody else's: "target creature of an opponent's choice".
+        let theirs = announced.is_some_and(|a| a.controller != e.you);
+        if !theirs && announced.is_none_or(|a| !a.triggered) {
             if let Some(slot) = self.doing.as_mut().and_then(|p| p.targets.get_mut(index)) {
                 while !slot.is_empty() {
                     if let Some(i) = find(options, &Choice::Target(slot.remove(0))) {
@@ -419,7 +421,7 @@ impl RuleBot {
         let mut slot = index;
         let mut part: Option<(&[TargetSpec], &[Effect])> = None;
         if let Some(a) = announced {
-            (e.x, e.cast) = (a.x, a.cast.clone());
+            (e.you, e.x, e.cast) = (a.controller, a.x, a.cast.clone());
             for m in a.body.parts(&a.modes) {
                 let (specs, effects) = a.body.part(m);
                 if slot < specs.len() {
@@ -435,7 +437,7 @@ impl RuleBot {
                 let mut targets = vec![vec![]; specs.len()];
                 targets[slot].push(*t);
                 e.set_targets(specs, targets);
-                e.effects(effects)
+                e.effects(effects) * if theirs { -1.0 } else { 1.0 }
             }
             _ => 0.05,
         })
@@ -812,6 +814,22 @@ impl Agent for RuleBot {
                 let e = e.with_source(view.card(*source));
                 let worth = |pile: &[ObjectId]| pile.iter().map(|o| self.pick_value(&e, *o, then)).sum::<f32>();
                 usize::from(worth(&piles[1]) > worth(&piles[0]))
+            }
+            DecisionKind::Vote {
+                source,
+                player,
+                votes,
+                then,
+            } => {
+                let (card, you) = (view.card(*source), e.you);
+                let whose = card.map_or(e.you, |c| c.now.controller);
+                let e = Eval::new(view, &self.db, whose).with_source(card);
+                let sign = if whose == you { 1.0 } else { -1.0 };
+                best(options, |c| match c {
+                    // Even a vote that changes nothing can make up for another one.
+                    Choice::Done => -0.01,
+                    _ => sign * e.vote(*player, c, votes, then),
+                })
             }
             DecisionKind::Choose { source, topic } => {
                 let e = e.with_source(view.card(*source));

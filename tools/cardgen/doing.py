@@ -239,7 +239,7 @@ def c_won(m, c):
 @fx.OPTIONAL.append
 def may_clash(do, c):
     """Without a clash nobody has won one."""
-    if "clash" in str(do[-1]) and "action" in do[-1]:
+    if do and "clash" in str(do[-1]) and "action" in do[-1]:
         return [{"may": {"do": do, "otherwise": [LOST]}}]
 
 

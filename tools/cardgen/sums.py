@@ -91,9 +91,14 @@ def quality(t, c):
         if s in ("this", "that", "host") or isinstance(s, dict) and "target" in s and c.targets[s["target"]].get("max", 1) == 1:
             fail("value", t)  # That is only one.
         return {(m[1] or m[2]).replace(" ", "_") + "_of": s}
-    m = re.fullmatch(r"the (?:highest|greatest) life total among (your opponents|all players|players|all opponents)", t)
+    m = re.fullmatch(r"the total (power|toughness|mana value) of (?:all )?(\w+ (?:\w+ )?\w+ this way)", t)
     if m:
-        return {"greatest": {"of": "each_player" if "players" in m[1] else "each_opponent", "what": "life"}}
+        import thisway
+        s = thisway.those(m[2], c)
+        return {m[1].replace(" ", "_") + "_of": s or fail("value", t)}
+    m = re.fullmatch(r"the (highest|greatest|lowest) life total among (your opponents|all players|players|all opponents)", t)
+    if m:
+        return {"least" if m[1] == "lowest" else "greatest": {"of": "each_player" if "players" in m[2] else "each_opponent", "what": "life"}}
     m = re.fullmatch(r"the greatest number of (.+?) that have a creature type in common", t)
     if m:
         return {"alike": {"of": group(m[1], c), "what": "creature_type"}}

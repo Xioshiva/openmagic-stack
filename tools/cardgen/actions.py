@@ -327,12 +327,14 @@ def a_both(m, c, p):
     return mine + one(f"that player {verb}s {m[3]}", c, p)
 
 
-@rule(r"choose ((?:up to (?:one|two|three|x) |one or two |any number of |two |three |another |up to one other )?(?:other )?target .+)")
+@rule(r"choose ((?:up to (?:one|two|three|x|\d+) |one or two |any number of |two |three |another |up to one other )?(?:other )?target .+)")
 def a_choose(m, c, p):
     """The target is chosen as the spell is cast; the text after it says what happens."""
     s = target_phrase(m[1], c) or fail("effect", m[0])
     kind = str(c.targets[-1]["what"])
     c.it, c.moved = (None, None) if "player" in kind else (s, None)
+    if "player_who" in kind:
+        c.they, c.group = s, False
     return ["nothing"]
 
 
