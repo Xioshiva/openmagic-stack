@@ -24,6 +24,9 @@ The engine enforces the rules, so you never move cards or count life yourself.
   always shows the menu.
 - The bar on the left shows the step of the turn. Click a later step to go on to it,
   or the arrow to go on to the next turn.
+- To attack, click the creatures that should attack, then the button. **Attack with all**
+  attacks with everything at once.
+- Many equal cards lie on a pile, with their number on it.
 - Click a graveyard, exile pile or command zone to look through it.
 - Point at a card to read it. Space presses the main button.
 - The rules give you a chance to act at every step. Under Options, **Ask me** sets how often the

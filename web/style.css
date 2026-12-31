@@ -39,7 +39,7 @@ textarea:read-only { color: var(--soft); }
 .table {
   --stack: #5d2b2b; --field: #382d55; --hand: #3f4f2b; --info: #3c4048;
   --counter-w: 30px; --info-w: 132px; --stack-w: 92px; --hand-h: clamp(104px, 17.5vh, 176px);
-  display: grid; grid-template-columns: 44px minmax(0, 1fr) 290px; height: 100dvh; overflow: hidden;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) clamp(220px, 24vw, 290px); height: 100dvh; overflow: hidden;
 }
 .phases { display: flex; flex-direction: column; gap: 2px; padding: 3px; background: #1b1c20; }
 .phases button { flex: 1; min-height: 0; padding: 2px; border-radius: 2px; border: 1px solid #55585f; background: #2b2d33; color: #9a9ea7; display: grid; place-items: center; opacity: 1; }
@@ -118,7 +118,8 @@ div.pile-zone b { text-align: center; }
 .mine .lands, .area:not(.mine) .creatures:last-child { margin-top: auto; }
 .mine .lands { border-top: 1px solid #ffffff28; padding-top: 7px; }
 .area:not(.mine) .lands { border-bottom: 1px solid #ffffff28; padding-bottom: 7px; }
-.pile { display: flex; }
+.pile { display: flex; position: relative; }
+.pile > b { position: absolute; z-index: 1; left: -5px; top: -7px; margin: 0; min-width: 20px; padding: 0 4px; line-height: 18px; border-radius: 10px; background: #fff; color: #17181b; border: 1px solid #000; font-size: 12px; text-align: center; pointer-events: none; }
 .pile > * + *, .group > * + * { margin-left: calc(var(--card-w) * -.75); }
 .pile > .tapped + .tapped { margin-left: calc(var(--card-w) * -.75 - (var(--card-h) - var(--card-w)) / 2); }
 .group { display: flex; }
@@ -183,7 +184,7 @@ aside { border-left: 2px solid #1b1c20; background: var(--panel); padding: 10px 
 .preview ul { margin: 0; padding-left: 18px; font-size: .82rem; color: var(--soft); }
 .big ul { color: inherit; }
 .big.pic { padding: 0; border: 0; background: none; min-height: 0; align-items: center; }
-.big.pic img { width: auto; height: min(47vh, 371px); }
+.big.pic img { width: min(100%, 33.7vh, 266px); height: auto; aspect-ratio: 488 / 680; }
 .big { border-radius: 10px; padding: 10px 12px; min-height: 210px; display: flex; flex-direction: column; gap: 5px; }
 .big .title { display: flex; justify-content: space-between; gap: 8px; }
 .big .type { font-size: .8rem; color: #4b4b46; }

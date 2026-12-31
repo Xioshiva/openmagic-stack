@@ -2,7 +2,7 @@
 // The arrangement follows Cockatrice (https://cockatrice.github.io): steps on the
 // left, then for each player their piles, stack and rows of cards, details and log
 // on the right.
-import { choiceOf, kindOf, steps } from './game.js'
+import { choiceOf, fighters, kindOf, steps } from './game.js'
 import { icon } from './icons.js'
 
 /** h('div.card', {title: 'x'}, child, 'text'). Text is never read as HTML. */
@@ -102,19 +102,36 @@ export class View {
     this.open = null
     this.optionsOpen = false
     this.lives = []
+    this.mouse = false
+    this.dragged = false
     this.redrawArrows = () => this.drawArrows()
     this.onResize = () => { if (this.table) this.fit(); this.drawArrows() }
     addEventListener('resize', this.onResize)
     addEventListener('scroll', this.redrawArrows)
     this.onKey = e => {
       if (e.key === 'Escape') return this.closeMenu()
-      if (e.key !== ' ' || e.target.closest?.('button, input, select, textarea')) return
+      if (e.key === 'Tab') this.mouse = false
+      // Whoever plays with the mouse means the main button, also after clicking a card.
+      const busy = this.mouse ? 'input, select, textarea, summary, .menu' : 'button, input, select, textarea, summary'
+      if (e.key !== ' ' || e.target.closest?.(busy)) return
       e.preventDefault()
       this.root.querySelector('.prompt .main')?.click()
     }
     addEventListener('keydown', this.onKey)
-    this.onOutside = e => { if (!e.target.closest('.menu, .can-act')) this.closeMenu() }
+    this.onOutside = e => {
+      this.mouse = true
+      if (!e.target.closest('.menu, .can-act')) this.closeMenu()
+    }
     addEventListener('pointerdown', this.onOutside)
+    this.onClick = e => {
+      // The second click of a double click would hit whatever has moved to this place.
+      const last = this.lastClick
+      const byKey = !e.clientX && !e.clientY
+      const again = last && e.timeStamp - last.timeStamp < 350 && Math.hypot(e.clientX - last.clientX, e.clientY - last.clientY) < 6
+      if (again && !byKey && e.target.closest('.board, .phases, .window')) e.stopPropagation()
+      else this.lastClick = e
+    }
+    root.addEventListener('click', this.onClick, true)
   }
 
   destroy() {
@@ -122,6 +139,7 @@ export class View {
     removeEventListener('scroll', this.redrawArrows)
     removeEventListener('keydown', this.onKey)
     removeEventListener('pointerdown', this.onOutside)
+    this.root.removeEventListener('click', this.onClick, true)
   }
 
   // ---- What the player can click ----
@@ -174,8 +192,8 @@ export class View {
       return { precombat_main: 'Go to combat', postcombat_main: 'End turn' }[view.step] ?? 'Continue'
     }
     if (choice === 'done') {
-      const mine = view.combat.reduce((n, a) => n + a.blockers.length, 0)
-      if (kind === 'declare_attackers') return view.combat.length ? `Attack with ${view.combat.length}` : 'No attack'
+      const mine = fighters(view, view.viewer).length
+      if (kind === 'declare_attackers') return mine ? `Attack with ${mine}` : 'No attack'
       if (kind === 'choose_copy') return 'Copy nothing'
       if (kind === 'search') return 'Take nothing'
       if (kind === 'declare_blockers') return mine ? 'Confirm blocks' : 'No blocks'
@@ -268,7 +286,8 @@ export class View {
   /** A whole card as a picture. If it does not load, the card is drawn as text. */
   image(picture) {
     return h('img', {
-      src: picture.url, alt: '', draggable: false,
+      // Without `decoding`, pictures can flicker, because every change draws the page anew.
+      src: picture.url, alt: '', draggable: false, decoding: 'sync',
       onerror: () => {
         const before = this.looks.pictures.size
         for (const [key, p] of this.looks.pictures) if (p.url === picture.url) this.looks.pictures.delete(key)
@@ -412,7 +431,7 @@ export class View {
       title: `Look at ${label.toLowerCase()}`, disabled: !count, 'data-id': label === 'Command' && count === 1 ? top.id : '',
       onmouseenter: () => top && this.showPreview(top.id),
       onclick: () => {
-        if (count === 1 && usable) return this.pick(this.byObject.get(top.id), el)
+        if (label === 'Command' && count === 1 && usable) return this.pick(this.byObject.get(top.id), el)
         this.open = { seat, label }
         this.draw(this.table)
       },
@@ -426,20 +445,35 @@ export class View {
     const here = view.battlefield.filter(c => c.now.controller === seat && !this.hostOnTable(c))
     const creatures = here.filter(c => c.now.types.includes('creature'))
     const rest = here.filter(c => !c.now.types.includes('creature') && !isLandOnly(c))
-    // Equal lands lie on a pile, tapped ones on another.
-    const piles = new Map()
-    for (const c of here.filter(isLandOnly)) {
-      const key = view.battlefield.some(a => a.attached_to === c.id) ? c.id : `${c.now.name} ${c.tapped}`
-      piles.set(key, [...(piles.get(key) ?? []), c])
-    }
-    const lands = [...piles.values()].map(p => h('div.pile', {}, p.map(c => this.withAttachments(c))))
     const row = (name, cards) => (cards.length ? h(`div.row.${name}`, {}, cards) : null)
     const rows = [
-      row('creatures', creatures.map(c => this.withAttachments(c))),
-      row('rest', rest.map(c => this.withAttachments(c))),
-      row('lands', lands),
+      row('creatures', this.piles(creatures, 4)),
+      row('rest', this.piles(rest, 4)),
+      row('lands', this.piles(here.filter(isLandOnly), 2)),
     ]
     return h('div.field', {}, seat === view.viewer ? rows : rows.reverse())
+  }
+
+  /** Puts equal cards on piles of up to ten, from `least` cards on. */
+  piles(cards, least) {
+    const { view } = this.state
+    const equal = new Map()
+    for (const c of cards) {
+      const fights = view.combat.find(a => a.attacker === c.id || a.blockers.includes(c.id))
+      const key = view.battlefield.some(a => a.attached_to === c.id) ? c.id : JSON.stringify([
+        c.now.name, stats(c), c.now.keywords, c.counters, c.damage, c.tapped, c.sick && !isLandOnly(c),
+        fights ? [fights.attacker === c.id || fights.attacker, fights.blocked && fights.attacker] : null,
+      ])
+      equal.set(key, [...(equal.get(key) ?? []), c])
+    }
+    return [...equal.values()].flatMap(same => {
+      const drawn = same.map(c => this.withAttachments(c))
+      if (same.length < least) return drawn
+      return Array.from({ length: Math.ceil(drawn.length / 10) }, (_, i) => {
+        const pile = drawn.slice(i * 10, i * 10 + 10)
+        return h('div.pile', {}, pile, pile.length > 3 ? h('b', {}, pile.length) : null)
+      })
+    })
   }
 
   hostOnTable(card) {
@@ -470,7 +504,7 @@ export class View {
       'aria-label': [card.now.name, typeLine(card), stats(card), ...counters.map(([k, n]) => `${n} ${k}`), ...state].filter(Boolean).join(', '),
       onclick: () => { if (this.dragged) return; this.showPreview(card.id); if (options) this.pick(options, el) },
       oncontextmenu: e => { e.preventDefault(); this.showPreview(card.id); if (options) this.pick(options, el, true) },
-      onpointerdown: e => { if (card.zone === 'hand' && options) this.drag(e, el, options) },
+      onpointerdown: e => { this.dragged = false; if (card.zone === 'hand' && options) this.drag(e, el, options) },
       onmouseenter: () => this.showPreview(card.id),
       onfocus: () => this.showPreview(card.id),
     },
@@ -487,7 +521,6 @@ export class View {
 
   /** Drag a card from the hand to the table to use it. */
   drag(start, el, options) {
-    this.dragged = false
     if (start.pointerType !== 'mouse' || start.button !== 0) return
     const move = e => {
       const [x, y] = [e.clientX - start.clientX, e.clientY - start.clientY]
@@ -621,7 +654,7 @@ export class View {
   prompt() {
     const { table } = this
     const { view, names } = this.state
-    const phase = phases.find(([, ...s]) => s.includes(view.step))[0].toLowerCase()
+    const phase = (phases.find(([, ...s]) => s.includes(view.step))?.[0] ?? title(view.step)).toLowerCase()
     const turn = h('small', {}, view.turn === 0 ? 'Before the game' : `Turn ${view.turn}, ${view.active === view.viewer && !table.bots[0] ? 'your turn' : names[view.active]}, ${phase}`)
     const text = message => h('p', { role: 'status' }, turn, symbols(message))
     if (view.result) {
@@ -637,6 +670,7 @@ export class View {
     const main = this.plain.find(o => ['pass', 'done', 'auto_pay', 'keep', 'yes'].includes(o.choice))
     const buttons = this.plain.map(o =>
       h(`button${o === main ? '.main' : ''}`, { onclick: () => table.choose(o) }, symbols(this.label(o))))
+    if (table.attacks.length > 1) buttons.push(h('button.quiet', { onclick: () => table.attackWithAll() }, 'Attack with all'))
     if (kind === 'priority' && !(view.active === view.viewer && view.step === 'postcombat_main' && !view.stack.length)) {
       buttons.push(h('button.quiet', { onclick: () => table.skipTo(), title: 'Only stops when you can answer something, or have to block' }, 'Skip to next turn'))
     }
@@ -690,8 +724,15 @@ export class View {
       const seat = names.indexOf(part)
       return seat >= 0 ? h(`strong.p${seat}`, {}, part) : h('span.link', { onmouseenter: () => this.showPreview(`name:${part}`) }, part)
     })
-    return h('ol.log', { 'aria-label': 'Game log' }, this.table.log.slice(-300).map(text =>
-      text.startsWith('---') ? h('li.turn', {}, text.replaceAll('---', '').trim()) : h('li', {}, line(text))))
+    const lines = []
+    for (const text of this.table.log.slice(-500)) {
+      if (lines.at(-1)?.text === text) lines.at(-1).times++
+      else lines.push({ text, times: 1 })
+    }
+    return h('ol.log', { 'aria-label': 'Game log' }, lines.map(({ text, times }) =>
+      text.startsWith('---')
+        ? h('li.turn', {}, text.replaceAll('---', '').trim())
+        : h('li', {}, line(text), times > 1 ? h('b', {}, ` ×${times}`) : null)))
   }
 
   tools() {
