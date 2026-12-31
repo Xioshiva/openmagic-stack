@@ -344,13 +344,18 @@ impl CardDb {
     pub(crate) fn base(&self, id: CardId) -> &Arc<Characteristics> {
         &self.side(id).1
     }
-    /// The copiable values of an object (rule 707.2).
+    /// Whether this card has two faces that a permanent can turn to (rule 712.1).
+    pub(crate) fn is_double_faced(&self, id: CardId) -> bool {
+        let card = self.card(id.front());
+        matches!(card.layout, Layout::Transform | Layout::Modal) && !card.faces.is_empty()
+    }
     /// Whether this is a side that a card only has while it is bestowed. It is
     /// not one of its faces.
     pub(crate) fn is_bestowed(&self, id: CardId) -> bool {
         let card = self.card(id.front());
         card.layout == Layout::Normal && id.side() as usize > card.faces.len()
     }
+    /// The copiable values of an object (rule 707.2).
     pub(crate) fn base_of<'a>(&'a self, o: &'a Object) -> &'a Arc<Characteristics> {
         match o.shown() {
             Some(c) => c.base(self),

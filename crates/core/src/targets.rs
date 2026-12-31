@@ -167,9 +167,7 @@ impl Look<'_> {
     pub(crate) fn is_kind(&self, kind: &TargetKind, t: Target, pov: Pov) -> bool {
         match (kind, t) {
             (TargetKind::AnyTarget, Target::Player(_)) => true,
-            (TargetKind::AnyTarget, Target::Object(o)) => self
-                .chars(o)
-                .is_some_and(|c| c.is_creature() || c.is(CardType::Planeswalker) || c.is(CardType::Battle)),
+            (TargetKind::AnyTarget, Target::Object(o)) => self.chars(o).is_some_and(|c| c.can_be_dealt_damage()),
             (TargetKind::Player(w), Target::Player(p)) => w.is(p, pov.you),
             (TargetKind::Permanent(f), Target::Object(o)) => {
                 self.object(o).is_some_and(|x| x.zone == Zone::Battlefield) && self.matches(o, f, pov)
@@ -212,7 +210,7 @@ impl Filter {
     pub(crate) fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
         match self {
             Filter::All(v) | Filter::AnyOf(v) => v.iter().any(|f| f.about(like)),
-            Filter::Not(f) | Filter::HasAttached(f) => f.about(like),
+            Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) => f.about(like),
             Filter::ControlledBy(s) | Filter::OwnedBy(s) | Filter::Blocks(s) | Filter::BlockedBy(s) => s.about(like),
             Filter::Shares { with, .. } => with.about(like),
             Filter::PowerAtLeast(v)

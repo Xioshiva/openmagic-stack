@@ -352,7 +352,7 @@ pub fn plan_blocks(e: &Eval) -> Vec<(ObjectId, ObjectId)> {
     let life = |p: PlayerId| e.view.players[p.0 as usize].life;
     let on_me = e.view.combat.iter().filter(|a| match a.defender {
         Target::Player(p) => p == e.you,
-        Target::Object(o) => e.view.card(o).is_some_and(|c| c.now.controller == e.you),
+        Target::Object(o) => (e.view.card(o)).is_some_and(|c| c.protector.unwrap_or(c.now.controller) == e.you),
     });
     let attackers: Vec<Fighter> = on_me
         .filter_map(|a| e.view.card(a.attacker))

@@ -108,6 +108,9 @@ pub(crate) struct Offer {
     #[serde(default)]
     pub rest: bool,
     pub exile_after: bool,
+    /// With the back face up.
+    #[serde(default)]
+    pub transformed: bool,
     pub cast: Vec<Target>,
 }
 
@@ -325,9 +328,7 @@ impl Look<'_> {
         };
         match (kind, t) {
             (TargetKind::AnyTarget, Target::Player(q)) => self.can_target_player(q, source, p),
-            (TargetKind::AnyTarget, Target::Object(o)) => {
-                permanent(o) && (self.map[&o].is_creature() || self.map[&o].is(CardType::Planeswalker))
-            }
+            (TargetKind::AnyTarget, Target::Object(o)) => permanent(o) && self.map[&o].can_be_dealt_damage(),
             (TargetKind::Permanent(f), Target::Object(o)) => permanent(o) && self.matches(o, f, ctx.pov()),
             (TargetKind::Player(w), Target::Player(q)) => w.is(q, p) && self.can_target_player(q, source, p),
             (TargetKind::Spell(f), Target::Object(o)) => {

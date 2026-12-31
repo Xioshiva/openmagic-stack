@@ -134,6 +134,10 @@ def noun(f, one=False):
             post.append(f"in {ZONE[v]}")
         elif k in ("attacking_player", "attacking_near") and isinstance(v, dict):
             post.append(f"{say(k)} {NOW.sel(v)}")
+        elif k == "attacking_a":
+            post.append(f"attacking {noun(v)}")
+        elif k == "protected_by":
+            post.append(f"that {NOW.sel(v)} protects")
         elif k == "named":
             post.append(f"named {v}")
         elif k == "is":
@@ -611,6 +615,7 @@ class Say:
             t = "you may " + ("play " if v.get("play") else "cast ") + (f"{val(v['count'])} of " if "count" in v else "") + s(v["what"])
             t += " as " + noun(v["spell"]).replace("anything", "") + " spells" if "spell" in v else ""
             t += f" by paying {cost(v['cost'])}" if "cost" in v else ""
+            t += " with its other side up" if v.get("transformed") else ""
             return t.replace("  ", " ") + (" without paying its mana cost" if v.get("free", True) and "cost" not in v else "")
         if k == "when_you_do":
             return f"when you do, {body(v)}"
@@ -878,7 +883,7 @@ def body(b):
 
 WHO = {"you": "you", "opponent": "an opponent", "any": "anyone"}
 TO = {"player": "a player", "you": "you", "opponent": "an opponent", "creature": "a creature", "player_or_planeswalker": "a player or planeswalker",
-      "player_or_battle": "a player or battle"}
+      "player_or_battle": "a player or battle", "opponent_or_battle": "an opponent or battle"}
 
 
 TITLE = {"monarch": "the title of monarch", "initiative": "the initiative", "citys_blessing": "the blessing of the city"}
@@ -923,6 +928,8 @@ def when(t):
         return t + (", this among them" if v.get("this") else "")
     if k == "attacks_player":
         return f"when {noun(v['what'])} attacks {WHO[v['whom']]}" + (" or their planeswalker" if v.get("planeswalkers") else "")
+    if k == "attacks_a":
+        return f"when {noun(v['what'])} attacks {noun(v['permanent'])}"
     if k in ("turned_face_up", "unblocked"):
         return f"when {noun(v)} is " + ("turned face up" if k[0] == "t" else "not blocked")
     if k == "moves":

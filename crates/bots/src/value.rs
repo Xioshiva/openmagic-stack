@@ -219,6 +219,16 @@ impl<'a> Eval<'a> {
             Filter::AttackingPlayer(_) | Filter::AttackingNear(_) => {
                 self.view.combat.iter().any(|a| a.attacker == c.id)
             }
+            Filter::AttackingA(f) => {
+                let mut all = self.view.combat.iter().filter(|a| a.attacker == c.id);
+                all.any(|a| {
+                    a.defender
+                        .object()
+                        .and_then(|o| self.view.card(o))
+                        .is_some_and(|o| self.matches(o, f))
+                })
+            }
+            Filter::ProtectedBy(_) => c.protector.is_some(),
             Filter::PowerAtLeast(n) => c.now.power.is_some_and(|p| p >= self.number(n)),
             Filter::PowerAtMost(n) => c.now.power.is_some_and(|p| p <= self.number(n)),
             Filter::ToughnessAtMost(n) => c.now.toughness.is_some_and(|p| p <= self.number(n)),
@@ -234,6 +244,8 @@ impl<'a> Eval<'a> {
             Filter::FaceDown => c.face_down.is_some(),
             // What a face-down card is, only its owner knows.
             Filter::CardType(t) => c.face_down.is_none() && c.now.is(*t),
+            // The card shows only the side that is up.
+            Filter::DoubleFaced | Filter::Transformed => false,
             Filter::HasLockedDoor => c.doors.iter().any(|d| !d.unlocked),
             Filter::Commander => c.commander,
             Filter::Is(s) => self.select(s).contains(&Target::Object(c.id)),
@@ -1562,6 +1574,11 @@ impl<'a> Eval<'a> {
 
     fn damage(&self, c: &CardView, n: i32) -> f32 {
         let side = -self.sign(c.now.controller);
+        if c.now.is(CardType::Battle) {
+            // Who controls a Siege gets its other side for it.
+            let defense = c.counters.get(counters::DEFENSE).copied().unwrap_or(1).max(1);
+            return -side * 3.0 * (n as f32 / defense as f32).min(1.0);
+        }
         if c.now.is(CardType::Planeswalker) {
             let loyalty = c.counters.get(counters::LOYALTY).copied().unwrap_or(1).max(1);
             return side * self.permanent(c) * (n as f32 / loyalty as f32).min(1.0);
@@ -1587,7 +1604,7 @@ impl<'a> Eval<'a> {
         };
         let defender = self.view.combat.iter().find_map(|a| match a.defender {
             Target::Player(p) => Some(p),
-            Target::Object(o) => self.view.card(o).map(|c| c.now.controller),
+            Target::Object(o) => self.view.card(o).map(|c| c.protector.unwrap_or(c.now.controller)),
         })?;
         let life = |p: PlayerId| self.view.players[p.0 as usize].life;
         let lanes = self.view.combat.iter().filter_map(|a| {

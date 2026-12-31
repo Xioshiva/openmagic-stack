@@ -68,6 +68,8 @@ pub(crate) struct Allowed {
     pub tax: u32,
     /// Only this face.
     pub side: Option<u8>,
+    /// With the back face of a double-faced card up (rule 712.14a).
+    pub transformed: bool,
     /// Only face down, or only face up.
     pub face_down: Option<bool>,
     pub name: String,
@@ -93,6 +95,7 @@ impl Default for Allowed {
             cost: None,
             tax: 0,
             side: None,
+            transformed: false,
             face_down: None,
             name: String::new(),
             exile_after: false,
@@ -134,6 +137,7 @@ impl Allowed {
             cost: rule.cost.clone().or(self.cost.clone()),
             plus: (!plus.is_empty()).then_some(Costs(plus)),
             side: Some(shape.side),
+            transformed: self.transformed,
             face_down: Some(shape.hidden),
             name: if rule.by.is_empty() { &self.name } else { &rule.by }.clone(),
             exile_if_buried: self.exile_if_buried || rule.exile_after,
@@ -187,6 +191,11 @@ impl Game {
             Layout::Fuse => vec![1, 2],
             Layout::Aftermath => vec![1],
         }
+    }
+
+    /// The back face of a double-faced card.
+    fn back(&self, card: CardId) -> Option<u8> {
+        self.db.is_double_faced(card).then_some(1)
     }
 
     /// The same with the sides that its own ways lead to, such as the Aura that
@@ -542,7 +551,10 @@ impl Game {
             }
         };
         for a in allowed.iter().filter(|a| a.face_down != Some(true)) {
-            let mut sides = self.playable_sides(o);
+            let mut sides = match a.transformed {
+                true => self.back(o.card).into_iter().collect(),
+                false => self.playable_sides(o),
+            };
             // One that only a way of the card leads to can't be cast otherwise.
             let only = a.side.filter(|s| !sides.contains(s));
             sides.retain(|s| only.is_some() || a.side.is_none_or(|x| x == *s));
@@ -731,6 +743,8 @@ impl Game {
             cost: o.cost.clone(),
             name: o.by.clone(),
             exile_if_buried: o.exile_after,
+            side: o.transformed.then_some(1),
+            transformed: o.transformed,
             ..Allowed::default()
         };
         let mut ways = self.cast_ways_if(o.player, id, &self.with_rules(o.player, id, vec![allowed]));

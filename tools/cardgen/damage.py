@@ -16,7 +16,7 @@ from phrases import HOST, N, Unsupported, fail, known, objects, recipient, value
 from words import all_of, any_of, exact_noun, number, type_filter
 
 K = r"(?:(?P<kind>combat|noncombat) )?"
-TO, BY = r"(?: to (?P<to>.+?))?", r"(?: by (?P<by>.+?))?"
+TO, BY = r"(?: to (?P<to>(?:[^,]+, )+or [^,]+|.+?))?", r"(?: by (?P<by>.+?))?"
 OUTCOME = r", (?P<do>.+)"
 FORMS = [(re.compile(p, re.I), what) for p, what in (
     (r"prevent all " + K + r"damage that would be dealt to and dealt by (?P<both>.+)", "stop"),
@@ -49,7 +49,7 @@ def split(t, read):
         return [read(t)]
     except Unsupported as e:
         why = e
-    for m in reversed(list(re.finditer(r",? (?:and/or|and|or) ", t))):
+    for m in reversed(list(re.finditer(r",? (?:and/or|and|or) |, ", t))):
         try:
             return split(t[:m.start()], read) + split(t[m.end():], read)
         except Unsupported:
@@ -113,7 +113,7 @@ def source(t, c):
 
 PLAYERS = {"you": "you", "yourself": "you", "a player": "each_player", "players": "each_player", "any player": "each_player", "a permanent or player": "all",
            "an opponent": "each_opponent", "opponents": "each_opponent", "your opponents": "each_opponent", "one of your opponents": "each_opponent",
-           "one or more players": "each_player", "any permanent or player": "all"}
+           "one or more players": "each_player", "any permanent or player": "all", "opponent": "each_opponent"}
 KINDS = {"you": "you", "each_opponent": "opponent", "each_player": "player"}
 
 

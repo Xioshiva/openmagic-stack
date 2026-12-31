@@ -326,6 +326,7 @@
 {"id":"Kor Ally 1/1 W","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Kor","Ally"],"name":"Kor Ally","token":true,"text":"No abilities."}
 {"id":"Kor Soldier 1/1 W","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Kor","Soldier"],"name":"Kor Soldier","token":true,"text":"No abilities."}
 {"id":"Kor Warrior 1/1 W","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Kor","Warrior"],"name":"Kor Warrior","token":true,"text":"No abilities."}
+{"id":"Kraken 1/1 U trample","colors":["U"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Kraken"],"keywords":["trample"],"name":"Kraken","token":true,"text":"Trample."}
 {"id":"Kraken 8/8 U","colors":["U"],"power":8,"toughness":8,"types":["creature"],"subtypes":["Kraken"],"name":"Kraken","token":true,"text":"No abilities."}
 {"id":"Kraken 8/8 U hexproof","colors":["U"],"power":8,"toughness":8,"types":["creature"],"subtypes":["Kraken"],"keywords":["hexproof"],"name":"Kraken","token":true,"text":"Hexproof."}
 {"id":"Kraken 9/9 U","colors":["U"],"power":9,"toughness":9,"types":["creature"],"subtypes":["Kraken"],"name":"Kraken","token":true,"text":"No abilities."}
@@ -586,6 +587,7 @@
 {"id":"Warrior 1/1 W","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Warrior"],"name":"Warrior","token":true,"text":"No abilities."}
 {"id":"Warrior 1/1 W vigilance","colors":["W"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Warrior"],"keywords":["vigilance"],"name":"Warrior","token":true,"text":"Vigilance."}
 {"id":"Warrior 2/1 B","colors":["B"],"power":2,"toughness":1,"types":["creature"],"subtypes":["Warrior"],"name":"Warrior","token":true,"text":"No abilities."}
+{"id":"Warrior 3/2 RW #1","colors":["R","W"],"power":3,"toughness":2,"types":["creature"],"subtypes":["Warrior"],"abilities":[{"triggered":{"when":{"attack_with":{"what":{"all":[{"type":"creature"},"token","other"]},"at_least":1,"this":true}},"do":{"effects":[{"put_counters":{"on":"this","kind":"+1/+1"}}]}}}],"name":"Warrior","token":true,"text":"When you attack with 1 or more other creature token, this among them: put 1 +1/+1 counters on this."}
 {"id":"Wasteland Survival Guide C artifact Book Equipment equip-{1} #1","colors":[],"types":["artifact"],"subtypes":["Book","Equipment"],"name":"Wasteland Survival Guide","keywords":[{"equip":"{1}"}],"abilities":[{"static":{"affects":"host","gives":[{"add_pt":[{"counters_on":{"on":{"each":{"controller":"you"}},"kind":"quest"}},{"counters_on":{"on":{"each":{"controller":"you"}},"kind":"quest"}}]}]}}],"token":true,"text":"Equip {1}. Attached permanent gets +(the number of quest counters on each permanent you control)/+(the number of quest counters on each permanent you control)."}
 {"id":"Weird 0/0 UR","colors":["U","R"],"power":0,"toughness":0,"types":["creature"],"subtypes":["Weird"],"name":"Weird","token":true,"text":"No abilities."}
 {"id":"Weird 3/3 U defender flying","colors":["U"],"power":3,"toughness":3,"types":["creature"],"subtypes":["Weird"],"keywords":["defender","flying"],"name":"Weird","token":true,"text":"Defender, flying."}

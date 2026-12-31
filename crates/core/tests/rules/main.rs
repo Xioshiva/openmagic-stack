@@ -12,6 +12,7 @@ mod as_copies;
 mod asking;
 mod asking_more;
 mod bans;
+mod battles;
 mod becoming;
 mod bestow;
 mod card_copies;

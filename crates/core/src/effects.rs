@@ -1366,6 +1366,7 @@ impl Game {
                 play,
                 rest,
                 exile_after,
+                transformed,
             } => {
                 let objects = self.live(&what, &ctx);
                 // The madness cost can be the mana cost of the card itself.
@@ -1394,6 +1395,7 @@ impl Game {
                         play,
                         rest,
                         exile_after,
+                        transformed,
                         cast: vec![],
                     })));
                 }

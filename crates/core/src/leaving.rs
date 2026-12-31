@@ -138,6 +138,7 @@ impl Game {
             Task::Drawing(x) => x.player != p,
             Task::OneByOne(x) => x.ctx.controller != p,
             Task::Choosing(c) => c.player != p,
+            Task::Protector { player, .. } => *player != p,
             Task::Rolled(r) => r.player != p,
             Task::Select(s) => s.player != p,
             Task::Pile(x) => x.player != p,

@@ -137,7 +137,7 @@ MODIFIED = {"any_of": ["has_counters", EQUIPPED, {"has_attached": {"all": [{"sub
 # The only kinds of counters with two words.
 KIND = r"([+-]\d/[+-]\d|first strike|double strike|[a-z]+)"
 # Counters that come with rules which the engine does not have, and words that are not a kind.
-NOT_COUNTERS = set("defense rad poison energy experience ticket defender flash prowess shroud wither infect additional of or the one a an no any those".split())
+NOT_COUNTERS = set("rad poison energy experience ticket defender flash prowess shroud wither infect additional of or the one a an no any those".split())
 
 
 def counter_kind(t, whole):
@@ -293,13 +293,15 @@ SUFFIXES = [
     (r"with(?:out| no) an? " + KIND + r" counter on (?:it|them)", lambda m, c: {"not": {"has_counter": counter_kind(m[1], m[0])}}),
     (r"with no " + KIND + r" counters? on (?:it|them)", lambda m, c: {"not": {"has_counter": counter_kind(m[1], m[0])}}),
     (r"with (%s) (?:or|and/or) (%s)" % (KW_OR_NAME, KW_OR_NAME), lambda m, c: any_of([with_keyword(w) for w in m.groups()])),
-    (r"with (%s)" % KW_OR_NAME, lambda m, c: with_keyword(m[1])),
+    (r"(?:with|that has|that have) (%s)" % KW_OR_NAME, lambda m, c: with_keyword(m[1])),
     (r"without (%s)" % KW_OR_NAME, lambda m, c: {"not": with_keyword(m[1])}),
     (r"(?:that's|that are) (white|blue|black|red|green)(?: or (white|blue|black|red|green))?",
      lambda m, c: any_of([{"color": COLORS[w]} for w in m.groups() if w])),
     (r"(?:that's|that are) both (white|blue|black|red|green) and (white|blue|black|red|green)", lambda m, c: all_of([{"color": COLORS[w]} for w in m.groups()])),
     (r"with a basic land type", lambda m, c: any_of([{"subtype": w} for w in ("Plains", "Island", "Swamp", "Mountain", "Forest")])),
     (r"(?:that's|that are) exactly (one|two|three|four) colors?", lambda m, c: exactly(NUM[m[1]])),
+    (r"(?:that isn't|that aren't) exactly (one|two|three|four) colors?", lambda m, c: {"not": exactly(NUM[m[1]])}),
+    (r"attacking a battle", lambda m, c: {"attacking_a": {"type": "battle"}}),
     (r"(?:that's|that are) an? ([a-z]+(?:, [a-z]+)*,? (?:or|and/or) [a-z]+)", lambda m, c: any_of([known_type(w) for w in re.split(r",? (?:or|and/or) |, ", m[1])])),
     (r"(?:that's|that are) an? (\w+) or an? (\w+)", lambda m, c: any_of([known_type(w) for w in m.groups()])),
     (r"(?:that's|that are) an? token or an? (\w+)", lambda m, c: any_of(["token", known_type(m[1])])),
@@ -348,8 +350,10 @@ def word_filter(w):
         return {"supertype": w}
     if w in ("tapped", "attacking", "blocking", "colorless", "token", "goaded", "commander", "blocked", "unblocked"):
         return w
-    if w == "face-down":
-        return "face_down"
+    if w in ("face-down", "double-faced"):
+        return w.replace("-", "_")
+    if w == "transformed":
+        return w
     if w == "untapped":
         return {"not": "tapped"}
     if w == "face-up":

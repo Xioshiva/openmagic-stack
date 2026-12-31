@@ -81,6 +81,8 @@ pub struct CardDef {
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     pub loyalty: Option<u32>,
+    /// How many defense counters a battle enters with.
+    pub defense: Option<u32>,
     pub keywords: Vec<Keyword>,
     /// What an instant or sorcery does when it resolves.
     pub spell: Option<Body>,
@@ -606,8 +608,12 @@ pub enum Filter {
     OwnedBy(Box<Sel>),
     /// Attacks one of these players: "creature attacking you".
     AttackingPlayer(Box<Sel>),
-    /// Attacks them or a permanent of theirs.
+    /// Attacks them or a planeswalker of theirs.
     AttackingNear(Box<Sel>),
+    /// Attacks a permanent that matches: "attacking a battle".
+    AttackingA(Box<Filter>),
+    /// A battle that one of these players protects (rule 310.9).
+    ProtectedBy(Box<Sel>),
     PowerAtLeast(Box<Value>),
     PowerAtMost(Box<Value>),
     ToughnessAtMost(Box<Value>),
@@ -627,6 +633,10 @@ pub enum Filter {
     CardType(CardType),
     /// A Room with a door that is locked.
     HasLockedDoor,
+    /// A card with two faces, a transforming or a modal one (rule 712.1).
+    DoubleFaced,
+    /// A double-faced permanent with its back face up (rule 701.27h).
+    Transformed,
     /// Marked with this word by [`Modification::Mark`], such as "saddled".
     Marked(String),
     /// It has what was chosen with [`Effect::Choose`]: "creatures of the chosen
@@ -2259,6 +2269,11 @@ pub enum Trigger {
         #[serde(default, skip_serializing_if = "is_false")]
         planeswalkers: bool,
     },
+    /// Attacks a permanent: "whenever this attacks a battle".
+    AttacksA {
+        what: Filter,
+        permanent: Filter,
+    },
     /// Blocks, however many creatures it blocks at once.
     Blocks(Filter),
     /// For each creature that is blocked; `that` is the attacker.
@@ -2440,6 +2455,7 @@ pub enum DamageTo {
     PlayerOrPlaneswalker,
     PlayerOrBattle,
     Opponent,
+    OpponentOrBattle,
     Creature,
     Anything,
 }
@@ -3204,6 +3220,9 @@ pub enum Effect {
         /// If the spell would be put into a graveyard, it is exiled instead.
         #[serde(default, skip_serializing_if = "is_false")]
         exile_after: bool,
+        /// With its back face up. Only double-faced cards can do that.
+        #[serde(default, skip_serializing_if = "is_false")]
+        transformed: bool,
     },
     /// You may play these cards from where they are.
     MayPlay {
@@ -3653,6 +3672,9 @@ impl CardDef {
         }
         if self.is(CardType::Planeswalker) && self.loyalty.is_none() {
             return bad("is a planeswalker without loyalty".into());
+        }
+        if self.is(CardType::Battle) != self.defense.is_some() {
+            return bad("battles need `defense`, and nothing else has it".into());
         }
         if self.is_permanent() && self.spell.is_some() {
             return bad("is a permanent, so it cannot have a `spell` part".into());

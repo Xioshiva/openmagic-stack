@@ -114,6 +114,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::BlockedBy(s)
         | Filter::AttackingPlayer(s)
         | Filter::AttackingNear(s)
+        | Filter::ProtectedBy(s)
         | Filter::Is(s)
         | Filter::AttachedTo(s) => sel_reads(s),
         Filter::SummoningSick => about::TYPES | about::KEYWORDS,
@@ -122,7 +123,7 @@ fn filter_reads(f: &Filter) -> u8 {
         }
         Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => value_reads(v),
         Filter::All(v) | Filter::AnyOf(v) => v.iter().fold(0, |r, f| r | filter_reads(f)),
-        Filter::Not(f) | Filter::HasAttached(f) | Filter::Keeps(f) => filter_reads(f),
+        Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) | Filter::Keeps(f) => filter_reads(f),
         // It looks at what was true then, seen by whoever controls the source now.
         Filter::ThisTurn(_) => about::CONTROL,
         Filter::Any
@@ -143,6 +144,8 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::FaceDown
         | Filter::CardType(_)
         | Filter::HasLockedDoor
+        | Filter::DoubleFaced
+        | Filter::Transformed
         | Filter::ExiledWithThis
         | Filter::InZone(_)
         | Filter::Goaded

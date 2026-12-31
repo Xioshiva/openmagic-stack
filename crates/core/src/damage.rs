@@ -59,12 +59,20 @@ enum Changer {
     ShieldCounter,
 }
 
+/// Damage takes these counters away (rules 120.3c, 120.3h).
+const LOSES_COUNTERS: [(CardType, &str); 2] = [
+    (CardType::Planeswalker, counters::LOYALTY),
+    (CardType::Battle, counters::DEFENSE),
+];
+
 impl Look<'_> {
     pub(crate) fn hits(&self, to: DamageTo, target: Target, you: PlayerId) -> bool {
         let is = |t| target.object().and_then(|o| self.chars(o)).is_some_and(|c| c.is(t));
         match to {
             DamageTo::Anything => true,
-            DamageTo::Player | DamageTo::PlayerOrBattle => target.player().is_some(),
+            DamageTo::Player => target.player().is_some(),
+            DamageTo::PlayerOrBattle => target.player().is_some() || is(CardType::Battle),
+            DamageTo::OpponentOrBattle => target.player().is_some_and(|p| p != you) || is(CardType::Battle),
             DamageTo::You => target.player() == Some(you),
             DamageTo::Opponent => target.player().is_some_and(|p| p != you),
             DamageTo::PlayerOrPlaneswalker => target.player().is_some() || is(CardType::Planeswalker),
@@ -136,7 +144,7 @@ impl Game {
                 Target::Object(o) => self
                     .cache
                     .get(&o)
-                    .filter(|c| c.is_creature() || c.is(CardType::Planeswalker))
+                    .filter(|c| c.can_be_dealt_damage())
                     .map(|c| c.controller),
             };
             // Damage of 0 is no damage and cannot be increased (rule 120.8, 614.7a).
@@ -318,7 +326,7 @@ impl Game {
             Target::Player(p) => !self.player(*p).lost,
             Target::Object(o) => {
                 let c = self.cache.get(o);
-                c.is_some_and(|c| c.is_creature() || c.is(CardType::Planeswalker))
+                c.is_some_and(|c| c.can_be_dealt_damage())
             }
         };
         let onto = onto.filter(there);
@@ -480,9 +488,11 @@ impl Game {
                 };
                 over.push(total.saturating_sub(lethal));
             }
-            if c.is(CardType::Planeswalker) {
-                let loyalty = self.objects[id].counters.get(counters::LOYALTY).copied();
-                over.push(total.saturating_sub(loyalty.unwrap_or(0)));
+            for (kind, counter) in LOSES_COUNTERS {
+                if c.is(kind) {
+                    let left = self.objects[id].counters.get(counter).copied();
+                    over.push(total.saturating_sub(left.unwrap_or(0)));
+                }
             }
             if let Some(n) = over.into_iter().max().filter(|n| *n > 0) {
                 out.push((Target::Object(*id), n));
@@ -527,12 +537,10 @@ impl Game {
                     }
                 }
                 Target::Object(o) => {
-                    let (creature, walker) = {
-                        let c = &self.cache[&o];
-                        (c.is_creature(), c.is(CardType::Planeswalker))
-                    };
-                    if walker {
-                        self.remove_counters(o, counters::LOYALTY, d.amount);
+                    let c = self.cache[&o].clone();
+                    let creature = c.is_creature();
+                    for (_, counter) in LOSES_COUNTERS.iter().filter(|(kind, _)| c.is(*kind)) {
+                        self.remove_counters(o, counter, d.amount);
                     }
                     if creature && (has(Keyword::Wither) || has(Keyword::Infect)) {
                         self.add_counters(o, counters::MINUS_ONE, d.amount, by);

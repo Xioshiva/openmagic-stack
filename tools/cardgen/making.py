@@ -6,7 +6,7 @@ import re
 import effects as fx
 import phrases
 import triggers
-from phrases import KIND, N, counter_kind, fail, happened, value
+from phrases import KIND, N, counter_kind, fail, happened, objects, value
 from picking import pick
 from tokens import ORDINARY_TOKENS, granted
 from words import COLORS, KINDS, SUBTYPES, TYPES, Unsupported, all_of, any_of, exact_noun
@@ -281,8 +281,10 @@ def r_gains_and_attacks(m, c, p):
     return first + second
 
 
-@fx.rule(r"transform (all .+|an? .+)")
+@fx.rule(r"transform (all .+|an? .+|(?:up to one (?:other )?|another )?target .+)")
 def r_transform_all(m, c, p):
+    if "target" in m[1]:
+        return [{"transform": objects(m[1], c)}]
     f = exact_noun(re.sub(r"^(?:all|an?) ", "", m[1]), c=c)
     if m[1].startswith("all"):
         return [{"transform": {"each": f}}]

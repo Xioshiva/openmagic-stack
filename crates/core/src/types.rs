@@ -255,6 +255,8 @@ pub mod counters {
     pub const PLUS_ONE: &str = "+1/+1";
     pub const MINUS_ONE: &str = "-1/-1";
     pub const LOYALTY: &str = "loyalty";
+    /// The defense of a battle (rule 310.4c).
+    pub const DEFENSE: &str = "defense";
     pub const LORE: &str = "lore";
     /// On players. Energy, experience and others need no name here.
     pub const POISON: &str = "poison";

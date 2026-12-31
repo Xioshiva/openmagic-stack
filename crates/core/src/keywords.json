@@ -998,6 +998,18 @@
     }
   },
   {
+    "name": "siege",
+    "text": "An opponent protects this battle; you and others can attack it. When its last defense counter is removed, exile it, then you may cast it with its other side up without paying its mana cost.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"loses_counters": {"what": "this", "kind": "defense", "last": true}}, "do": {"effects": [
+          {"exile": "this"},
+          {"cast": {"what": "last", "transformed": true}}
+        ]}}}
+      ]
+    }
+  },
+  {
     "name": "skulk",
     "text": "Creatures with more power can't block this.",
     "is": {

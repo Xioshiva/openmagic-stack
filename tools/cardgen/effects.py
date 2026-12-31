@@ -1421,6 +1421,9 @@ def after_choice(t, c, p, before):
         out = sentence(m[4], c, p, []) if m[1].lower() == "if" else [reflexive(m[4], c, p)]
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": out}}]
     if m[1].lower() == "when":
+        shown = before[-1].get("pick", {}) if isinstance(before[-1], dict) else {}
+        if shown.get("any_number") and shown.get("reveal"):
+            return [reflexive(m[4], c, p)]  # Nothing can be revealed, too.
         if len(before) < 2 or "pick" not in before[-2] or not (before[-2]["pick"].get("up_to") or before[-2]["pick"].get("any_number")):
             fail("when you do", t)
         return checked([before[-1]], [reflexive(m[4], c, p)])

@@ -31,7 +31,7 @@ it, so 35,000 cards load in about a tenth of a second.
 |---|---|
 | `id` | Only when the name is not unique, as for tokens of different sizes. Decks and effects then use the `id` |
 | `name`, `cost`, `types`, `supertypes`, `subtypes` | `cost` like `{X}{2}{U}{W/B}`, also `{2/W}`, `{C/W}`, `{W/P}`, `{W/U/P}` and `{S}`; leave it out for lands and tokens |
-| `power`, `toughness`, `loyalty` | |
+| `power`, `toughness`, `loyalty`, `defense` | |
 | `colors` | Only when different from the cost, as for tokens: `["W"]` |
 | `keywords` | `"flying"`, `{"ward": COST}`, `{"equip": COST}`, `{"protection": {"color": "R"}}`, `{"hexproof_from": {"color": "B"}}`, `{"cycling": COST}`, `{"morph": COST}`, `megamorph`, `disguise`, `foretell`, `plot`, `"convoke"`, `"improvise"`, `"delve"`, `{"crew": 3}`, `{"saddle": 2}`, and everything in [KEYWORDS.md](KEYWORDS.md), such as `"storm"` and `{"echo": "{1}{R}"}`. See [Keywords](#keywords) |
 | `spell` | What an instant or sorcery does: a *body* |
@@ -224,6 +224,18 @@ The keyword `{"mutate": COST}` does everything by itself: the player says if the
 permanent is what is on top, with the abilities of all of them. "Whenever this mutates" is
 `{"does": {"what": "this", "word": "mutates"}}`, and the value `{"times_mutated": SELECTOR}` counts how often it did.
 When a permanent of several cards leaves, its cards go to the same place, and what follows it finds all of them.
+
+### Battles
+
+A battle has `defense`, enters with that many defense counters, and is attacked and dealt damage like a planeswalker. With
+the subtype Siege the rest is built in: an opponent protects it, everyone else can attack it, and once it is defeated
+its controller exiles it and may cast its other side for nothing. What belongs to battles:
+
+- `{"protected_by": SELECTOR}` is a filter for what one of these players protects, and `{"attacking_a": FILTER}` is one
+  for creatures that attack such a planeswalker or battle.
+- The trigger `{"attacks_a": {"what": FILTER, "permanent": FILTER}}`.
+- Damage `"to": "opponent_or_battle"` in triggers. `"player_or_battle"` is for all players.
+- `"transformed": true` in `cast`. The filters `"double_faced"` and `"transformed"` are for any card with two faces.
 
 ### Rooms
 

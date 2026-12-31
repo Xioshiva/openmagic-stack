@@ -5,6 +5,7 @@
 mod aiming;
 mod asking;
 mod asking_more;
+mod battles;
 mod changes;
 mod commander;
 mod copying;

@@ -156,6 +156,9 @@ fn check(g: &Game, cards: usize) {
     g.exile().iter().for_each(|id| place(*id, Zone::Exile, None));
     let spells = g.stack().iter().filter(|i| i.is_spell());
     spells.for_each(|i| place(i.id, Zone::Stack, None));
+    for o in g.phased_out().filter(|o| !o.token) {
+        assert!(seen.insert(o.id), "{:?} is phased out and somewhere else", o.id);
+    }
     if g.players().iter().all(|p| !p.lost) {
         // A spell that is being announced is not on the stack yet.
         let all = seen.len() == cards || (g.can_take_back() && seen.len() + 1 == cards);

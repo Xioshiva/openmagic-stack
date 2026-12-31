@@ -14,6 +14,7 @@
 //! ```
 
 mod actions;
+mod battles;
 mod builtin;
 mod card;
 mod cast;

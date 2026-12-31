@@ -77,6 +77,19 @@ for pattern, f in [
 
 
 @phrases.GROUPS.append
+def and_each_other(t, c):
+    """ "that creature and each other creature you control that shares a creature type with it" """
+    m = re.fullmatch(r"(that creature|it) and each other (.+ with it)", t)
+    if not m:
+        return None
+    s = phrases.known(m[1], c)
+    c.it, c.moved = s, None
+    others = {"except": [{"each": exact_noun(m[2], c=c)}, s]}
+    c.it = None
+    return {"together": [s, others]}
+
+
+@phrases.GROUPS.append
 def and_all_others(t, c):
     """ "target creature and all other creatures with the same name as that creature" """
     m = re.fullmatch(r"(target .+?) and (?:(?:all|each) (?:other )?)(.+? (?:with the same|that shares?) .+)", t)

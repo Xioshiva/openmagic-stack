@@ -53,7 +53,7 @@ words.SUFFIXES.append((re.compile(r"that wasn't cast(?=$|[ ,.])"),
                        lambda m, c: {"not": {"cast_from": ["hand", "library", "graveyard", "exile", "command"]}}))
 
 
-@rule(r"(?:" + PL + r" )?cop(?:y|ies) (?P<what>target .+? spells?.*?|any number of target .+? spells|that spell|the spell|it|~)(?: (?P<n>twice|three times|x times|an additional time))?"
+@rule(r"(?:" + PL + r" )?cop(?:y|ies) (?P<what>target (?:.+? )?spells?.*?|any number of target .+? spells|that spell|the spell|it|~)(?: (?P<n>twice|three times|x times|an additional time))?"
       r"(?: for each (?P<each>.+?))?(?:, except (?:that )?(?P<except>.+))?")
 def r_copy(m, c, p):
     who = player(m[1], c) if m[1] else "you"

@@ -108,6 +108,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"ripple": N}` | When you cast this spell, you may reveal so many cards from the top of your library and cast those with the same name for free. The others go to the bottom. |
 | `{"scavenge": COST}` | Exile this card from your graveyard: put as many +1/+1 counters on a creature as it has power. Only as a sorcery. |
 | `"shadow"` | This can block and be blocked only by creatures with shadow. |
+| `"siege"` | An opponent protects this battle; you and others can attack it. When its last defense counter is removed, exile it, then you may cast it with its other side up without paying its mana cost. |
 | `"skulk"` | Creatures with more power can't block this. |
 | `{"sneak": COST}` | During your declare blockers step, you may cast this for its sneak cost if you also return an unblocked attacker to its owner's hand. A permanent enters tapped and attacking. |
 | `{"soulshift": N}` | When this dies, you may return a Spirit card with this mana value or less from your graveyard to your hand. |

@@ -17,9 +17,10 @@ fn type_line(c: &CardDef) -> String {
 }
 
 fn stats(c: &CardDef) -> String {
-    match (c.power, c.toughness, c.loyalty) {
+    match (c.power, c.toughness, c.loyalty.or(c.defense)) {
         (Some(p), Some(t), _) => format!("{p}/{t}"),
-        (_, _, Some(l)) => format!("loyalty {l}"),
+        (_, _, Some(n)) if c.defense.is_some() => format!("defense {n}"),
+        (_, _, Some(n)) => format!("loyalty {n}"),
         _ => String::new(),
     }
 }

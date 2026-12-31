@@ -297,7 +297,7 @@ def e_blocks(m):
 # ---- Damage ----
 
 HIT = {"a player": "player", "an opponent": "opponent", "a creature": "creature", "you": "you", "a player or planeswalker": "player_or_planeswalker",
-       "a player or battle": "player_or_battle", "one of your opponents": "opponent", "one or more players": "player", "one or more of your opponents": "opponent"}
+       "a player or battle": "player_or_battle", "an opponent or battle": "opponent_or_battle", "one of your opponents": "opponent", "one or more players": "player", "one or more of your opponents": "opponent"}
 
 
 @rule(r"(one or more )?(.+?) deals? (combat |noncombat )?damage(?: to (.+?))?")

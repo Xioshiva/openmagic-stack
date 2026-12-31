@@ -62,6 +62,9 @@ pub struct CardView {
     /// with it (rule 731).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub under: Vec<CardId>,
+    /// Who protects this battle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protector: Option<PlayerId>,
 }
 
 /// One half of a Room (rule 709.5). Only an unlocked one does something.
@@ -291,6 +294,7 @@ impl Game {
             exiled_by: o.exiled_by,
             doors: self.door_views(id),
             under: o.below().collect(),
+            protector: o.protector,
         }
     }
 

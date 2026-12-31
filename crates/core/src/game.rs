@@ -170,6 +170,9 @@ pub struct Object {
     /// When counters of each kind were last put on it.
     pub(crate) counter_times: BTreeMap<String, u64>,
     pub attached_to: Option<ObjectId>,
+    /// Who protects this battle (rule 310.9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protector: Option<PlayerId>,
     /// Not controlled continuously since its controller's turn began (rule 302.6).
     pub sick: bool,
     /// How many of its loyalty abilities were activated this turn.
@@ -305,6 +308,11 @@ pub(crate) enum Task {
         with: ObjectId,
     },
     Cast(Box<Casting>),
+    /// Somebody has to protect this battle.
+    Protector {
+        player: PlayerId,
+        battle: ObjectId,
+    },
     Effects {
         ctx: EffectCtx,
         queue: VecDeque<Effect>,
@@ -1177,6 +1185,7 @@ impl Game {
             Task::OneByOne(all) => self.do_next(all),
             Task::Drawing(d) => self.go_on_drawing(d, answer),
             Task::Choosing(c) => self.go_on_choosing(c, answer),
+            Task::Protector { battle, .. } => self.choose_protector(battle, answer),
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Select(s) => self.select_some(s, answer),
             Task::Pile(p) => self.take_pile(p, answer),
@@ -1875,6 +1884,7 @@ impl Game {
                 counters: BTreeMap::new(),
                 counter_times: BTreeMap::new(),
                 attached_to: None,
+                protector: None,
                 sick: true,
                 loyalty_used: 0,
                 used_this_turn: vec![],
@@ -2177,7 +2187,8 @@ impl Game {
             }
         }
         let o = &self.objects[&id];
-        let loyalty = self.db.card(o.face()).loyalty;
+        let face = self.db.card(o.face());
+        let printed = [(counters::LOYALTY, face.loyalty), (counters::DEFENSE, face.defense)];
         let you = o.controller;
         let ctx = EffectCtx {
             x: o.cast.x,
@@ -2191,8 +2202,8 @@ impl Game {
         if base.abilities.iter().any(|a| a.about_entering()) || self.gives_ways_to_enter() {
             base = self.compute_characteristics().remove(&id).unwrap_or(base);
         }
-        if let Some(n) = loyalty {
-            self.add_counters(id, counters::LOYALTY, n, you);
+        for (kind, n) in printed.into_iter().filter_map(|(kind, n)| Some((kind, n?))) {
+            self.add_counters(id, kind, n, you);
         }
         for (kind, n) in more {
             self.add_counters(id, kind, *n, you);

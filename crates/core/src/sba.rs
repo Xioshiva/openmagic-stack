@@ -46,6 +46,7 @@ impl Game {
         let mut finished: Vec<(PlayerId, ObjectId)> = vec![];
         let mut detach: Vec<ObjectId> = vec![];
         let mut fallen = vec![];
+        let mut unprotected: Vec<(PlayerId, ObjectId)> = vec![];
         let mut cancel: Vec<(ObjectId, u32)> = vec![];
         let mut legends: BTreeMap<(PlayerId, String), Vec<ObjectId>> = BTreeMap::new();
         let mut roles: BTreeMap<(PlayerId, ObjectId), Vec<(u64, ObjectId)>> = BTreeMap::new();
@@ -65,6 +66,15 @@ impl Game {
             if c.is(CardType::Planeswalker) && !o.counters.contains_key(counters::LOYALTY) {
                 gone.push(id);
                 continue;
+            }
+            if c.is(CardType::Battle) {
+                if self.is_defeated(id) || self.is_defenseless(id) {
+                    gone.push(id);
+                    continue;
+                }
+                if self.lacks_protector(id) {
+                    unprotected.push((c.controller, id));
+                }
             }
             if self.story_over(id) {
                 finished.push((c.controller, id));
@@ -95,6 +105,7 @@ impl Game {
                 }
                 Some(host) => {
                     let ok = !c.is_creature()
+                        && !c.is(CardType::Battle)
                         && ["Equipment", "Fortification"].iter().any(|s| c.subtypes.contains(*s))
                         && self.can_hold(host, id);
                     if !ok {
@@ -142,6 +153,10 @@ impl Game {
             choose.sort_by_key(|(p, _)| order.iter().position(|q| q == p));
             let ask = |(p, ids)| Pick::new(p, DecisionKind::KeepLegend, ids, 1, 1, PickThen::KeepLegend);
             return Some(choose.into_iter().map(ask).map(Task::Pick).collect());
+        }
+        if !unprotected.is_empty() && !over {
+            let ask = |(player, battle)| Task::Protector { player, battle };
+            return Some(unprotected.into_iter().map(ask).collect());
         }
         self.kept.clear();
         for p in &mut self.players {

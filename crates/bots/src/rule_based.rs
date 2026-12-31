@@ -439,18 +439,16 @@ impl RuleBot {
         while !plan.is_empty() {
             let attacker = plan.remove(0);
             let power = |o: ObjectId| view.card(o).map_or(0, |c| c.now.pow().max(0));
-            // Send this one at a planeswalker if the rest can not win now and it helps to finish it.
+            // Send this one at a planeswalker or a battle if the rest can not win now and it helps to finish it.
             let coming: i32 = plan.iter().map(|o| power(*o)).sum::<i32>() + power(attacker);
             let walker = options.iter().find(|c| match c {
                 Choice::Attack {
                     attacker: a,
                     defender: Target::Object(o),
                 } if *a == attacker => {
-                    let left = view
-                        .card(*o)
-                        .and_then(|c| c.counters.get(counters::LOYALTY))
-                        .copied()
-                        .unwrap_or(0) as i32;
+                    let left = |kind| view.card(*o).and_then(|c| c.counters.get(kind)).copied();
+                    let left = left(counters::LOYALTY).or(left(counters::DEFENSE));
+                    let left = left.unwrap_or(0) as i32;
                     let sent = view.combat.iter().filter(|a| a.defender == Target::Object(*o));
                     let sent: i32 = sent.map(|a| power(a.attacker)).sum();
                     sent < left && coming + sent >= left

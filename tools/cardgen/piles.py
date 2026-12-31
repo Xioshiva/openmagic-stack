@@ -59,6 +59,8 @@ def whole_zone(t, c):
     zone = "library" if m["zone"].startswith("librar") else m["zone"]
     s = {"cards_in": {"zone": zone, "who": who, "filter": exact_noun(m["what"], "graveyard", c=c)}}
     c.moved, c.it = None, s
+    if m["zone"] != "library" and f" from {m['whose']}" in t:
+        c.counted = "moved"  # "Exile all cards from your hand, then draw that many cards"
     return s
 
 

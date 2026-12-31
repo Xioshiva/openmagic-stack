@@ -589,8 +589,10 @@ def aim(low, c):
             extra = ["other"]
     ks = kinds(what, c)
     if ks:
-        if extra:
+        if extra and any(set(k) - {"permanent", "player"} for k in ks):
             fail("target", low)
+        if extra:
+            ks = [{"permanent": all_of(["other", k["permanent"]])} if "permanent" in k else k for k in ks]
         if "player" in ks[0]:
             c.they = None
         return c.target(ks[0] if len(ks) == 1 else {"any_of": ks}, lo, hi, another)
@@ -692,6 +694,11 @@ def recipient(t, c):
     low = t.lower().strip()
     if low == "them" and c.they:
         return [c.they]
+    m = re.fullmatch(r"(any (?:other )?target|(?:up to one (?:other )?|another )?target [a-z -]+?) and (" + N + r"|x) damage to (.+)", low)
+    if m:
+        first = recipient(m[1], c)
+        c.second = value(m[2], c)
+        return first + [("second", x) for x in recipient(m[3], c)]
     if re.search(r"target", low) and low not in ("target player", "target opponent"):
         s = target_phrase(low, c)
         if s is not None:
@@ -702,13 +709,8 @@ def recipient(t, c):
     m = re.fullmatch(r"each creature and each (player|opponent)", low)
     if m:
         return [{"each": {"type": "creature"}}, "each_" + m[1]]
-    m = re.fullmatch(r"(any target|target [a-z ]+?) and (" + N + r"|x) damage to (.+)", low)
-    if m:
-        first = recipient(m[1], c)
-        c.second = value(m[2], c)
-        return first + [("second", x) for x in recipient(m[3], c)]
     m = re.fullmatch(r"(each .+?) and (each .+|you|~)", low)
-    if m:
+    if m and "they protect" not in low:
         return recipient(m[1], c) + recipient(m[2], c)
     try:
         return [player(low, c)]

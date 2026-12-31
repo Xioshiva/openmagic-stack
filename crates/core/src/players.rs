@@ -302,7 +302,8 @@ impl Game {
         };
         self.any_rule(p, |r| match &r.rule {
             PlayerRule::CantBeAttacked { by, planeswalkers } => {
-                (*planeswalkers || defender.player().is_some()) && self.look().matches(attacker, by, r.pov())
+                let near = *planeswalkers && self.look().is_player_or_walker(defender);
+                (near || defender.player().is_some()) && self.look().matches(attacker, by, r.pov())
             }
             _ => false,
         })

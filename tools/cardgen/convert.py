@@ -15,6 +15,7 @@ import again  # noqa: F401
 import aiming  # noqa: F401
 import amounts  # noqa: F401
 import alike  # noqa: F401
+import battles  # noqa: F401
 import casting  # noqa: F401
 import chance
 import chosen
@@ -113,6 +114,8 @@ def clean(card):
         t = nameless(t)
     t = re.sub(r"(Whenever you cast) a spell, if it's the (first|second|third) (\w+) spell you cast this turn,", r"\1 your \2 \3 spell each turn,", t)
     t = re.sub(r"\b(each (?:(?:other|legendary) )?" + KINDS + ") and (" + KINDS + r")\b(?! token)", r"\1 or \2", t)
+    # Its static abilities do nothing elsewhere anyway.
+    t = re.sub(r"^As long as ~ is on the battlefield, (it's|you may)", lambda m: "~ is" if m[1][0] == "i" else "You may", t, flags=re.M)
     # What it costs is a sentence of its own.
     t = re.sub(r"^(As an additional cost to cast ~, [^.\n]+\.) (?=~ costs [^\n]*(?<!this way)\.$)", r"\1\n", t, flags=re.M)
     return [x.strip() for x in t.split("\n") if x.strip()]
@@ -697,7 +700,9 @@ class Converter:
             subs = right.replace("Time Lord", "Time_Lord").split()
             d["subtypes"] = [s.replace("_", " ") for s in subs]
         if "battle" in types:
-            raise Unsupported("card type: battle")
+            if not str(card.get("defense", "")).isdigit():
+                raise Unsupported("defense: X")
+            d["defense"] = int(card["defense"])
         if {"Class", "Case"} & set(d.get("subtypes", [])):
             raise Unsupported("subtype: " + right)
         if card.get("color_indicator"):

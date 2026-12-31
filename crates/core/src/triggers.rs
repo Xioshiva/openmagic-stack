@@ -58,10 +58,6 @@ pub(crate) struct About {
 }
 
 impl Look<'_> {
-    fn defending(&self, t: Target) -> Option<PlayerId> {
-        t.player().or_else(|| self.controller(t.object()?))
-    }
-
     /// The defending player for an attacking creature.
     fn attacked_by(&self, attacker: ObjectId) -> Option<PlayerId> {
         let mut attackers = self.g.combat.as_ref()?.attackers.iter();
@@ -289,10 +285,17 @@ impl Look<'_> {
                     planeswalkers,
                 },
                 Event::Attacked { attacker, defender },
-            ) if *planeswalkers || defender.player().is_some() => {
+            ) if defender.player().is_some() || (*planeswalkers && self.is_player_or_walker(*defender)) => {
                 let player = self.defending(*defender).filter(|p| whom.is(*p, you))?;
                 object(*attacker, what).map(|a| About {
                     player: Some(player),
+                    ..a
+                })
+            }
+            (Trigger::AttacksA { what, permanent }, Event::Attacked { attacker, defender }) => {
+                let attacked = defender.object().filter(|o| self.matches(*o, permanent, pov))?;
+                object(*attacker, what).map(|a| About {
+                    player: self.defending(Target::Object(attacked)),
                     ..a
                 })
             }

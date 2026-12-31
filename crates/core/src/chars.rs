@@ -114,6 +114,10 @@ impl Characteristics {
             enters: vec![],
             marks: BTreeSet::new(),
         };
+        // Rule 310.12b.
+        if c.subtypes.contains("Siege") {
+            c.keywords.extend(crate::keywords::plain_keyword("siege"));
+        }
         let kws: Vec<_> = c.keywords.iter().flat_map(keyword_abilities).collect();
         c.abilities.extend(kws);
         for (i, room) in def.rooms.iter().enumerate() {
@@ -478,7 +482,18 @@ impl<'a> Look<'a> {
             Filter::AttackingPlayer(s) | Filter::AttackingNear(s) => {
                 let near = matches!(f, Filter::AttackingNear(_));
                 let who = self.simple_players(s, pov);
-                (self.attacks(id)).any(|a| who.contains(&a.defending) && (near || a.defender.player().is_some()))
+                (self.attacks(id)).any(|a| {
+                    let near = near && self.is_player_or_walker(a.defender);
+                    who.contains(&a.defending) && (near || a.defender.player().is_some())
+                })
+            }
+            Filter::AttackingA(f) => {
+                let mut what = self.attacks(id).filter_map(|a| a.defender.object());
+                what.any(|o| self.matches(o, f, pov))
+            }
+            Filter::ProtectedBy(s) => {
+                let who = self.simple_players(s, pov);
+                c.is(CardType::Battle) && o.protector.is_some_and(|p| who.contains(&p))
             }
             Filter::OwnedBy(s) => self.simple_players(s, pov).contains(&o.owner),
             // A permanent that is not a creature has no power, whatever is
@@ -493,6 +508,11 @@ impl<'a> Look<'a> {
             Filter::FaceDown => o.face_down.is_some(),
             Filter::CardType(t) => self.g.db.card(o.card.on_side(o.side)).is(*t),
             Filter::HasLockedDoor => !self.g.doors(id, false).is_empty(),
+            Filter::DoubleFaced => self.g.db.is_double_faced(o.card),
+            Filter::Transformed => {
+                let back = o.side == 1 && self.g.db.is_double_faced(o.card);
+                back && o.face_down.is_none() && o.below().next().is_none()
+            }
             Filter::Marked(word) => c.marks.contains(word),
             Filter::Chosen(topic) => self.matches(id, &self.chosen_filter(*topic, pov), pov),
             Filter::ControlledByPlayer(p) => self.controller(id) == Some(*p),

@@ -19,6 +19,9 @@ pub struct Attacker {
     pub defender: Target,
     /// The defending player, also after an attacked planeswalker left (rule 506.4c).
     pub defending: PlayerId,
+    /// Who controlled what it attacks, if that is not a player.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whose: Option<PlayerId>,
     pub blockers: Vec<ObjectId>,
     /// Stays true even if every blocker leaves (rule 509.1h).
     pub blocked: bool,
@@ -102,7 +105,7 @@ impl Game {
 
     fn can_attack(&self, id: ObjectId) -> bool {
         let (o, c) = (&self.objects[&id], &self.cache[&id]);
-        c.is_creature()
+        c.can_fight()
             && c.controller == self.active
             && !o.tapped
             && (!o.sick || c.has(&Keyword::Haste))
@@ -119,7 +122,9 @@ impl Game {
             .collect();
         for &id in &self.battlefield {
             let c = &self.cache[&id];
-            if c.is(CardType::Planeswalker) && c.controller != self.active {
+            let attackable = c.is(CardType::Planeswalker) || c.is(CardType::Battle);
+            let whose = attackable.then(|| self.defending_player(Target::Object(id))).flatten();
+            if whose.is_some_and(|p| p != self.active && !self.player(p).lost) {
                 out.push(Target::Object(id));
             }
         }
@@ -139,7 +144,8 @@ impl Game {
         for t in attacks {
             let defending = self.defending_player(t);
             for (p, cost, planeswalkers) in &costs {
-                if defending == Some(*p) && (*planeswalkers || t.player().is_some()) {
+                let near = *planeswalkers && self.look().is_player_or_walker(t);
+                if defending == Some(*p) && (near || t.player().is_some()) {
                     total = total.plus(cost);
                 }
             }
@@ -153,17 +159,8 @@ impl Game {
             Some(Choice::Attack { defender, .. }) => self.defending_player(*defender),
             _ => None,
         };
-        if let (Some(Choice::Attack { attacker, defender }), Some(defending), Some(c)) =
-            (&answer, defending, &mut self.combat)
-        {
-            self.dirty = true;
-            c.attackers.push(Attacker {
-                id: *attacker,
-                defender: *defender,
-                defending,
-                blockers: vec![],
-                blocked: false,
-            });
+        if let (Some(Choice::Attack { attacker, defender }), Some(defending)) = (&answer, defending) {
+            self.add_attacker(*attacker, *defender, defending);
         }
         let attackers = self.combat.as_ref().map_or(vec![], |c| c.attackers.clone());
         let declared: Vec<ObjectId> = attackers.iter().map(|a| a.id).collect();
@@ -320,6 +317,7 @@ impl Game {
             }
             AttackOf::Near(s) => {
                 let players = self.look().players(s, ctx);
+                all.retain(|t| self.look().is_player_or_walker(*t));
                 all.retain(|t| self.defending_player(*t).is_some_and(|p| players.contains(&p)));
             }
             AttackOf::Like(s) => {
@@ -343,7 +341,7 @@ impl Game {
             self.step,
             Step::DeclareAttackers | Step::DeclareBlockers | Step::FirstStrikeDamage | Step::CombatDamage
         );
-        let able = |c: &crate::chars::Characteristics| c.is_creature() && c.controller == self.active;
+        let able = |c: &crate::chars::Characteristics| c.can_fight() && c.controller == self.active;
         if !fighting || !self.cache.get(&id).is_some_and(|c| able(c)) {
             return;
         }
@@ -366,13 +364,21 @@ impl Game {
         let Some(defending) = self.defending_player(defender) else {
             return;
         };
+        self.add_attacker(id, defender, defending);
         if let Some(c) = &mut self.combat {
             c.attacked = true;
+        }
+    }
+
+    fn add_attacker(&mut self, id: ObjectId, defender: Target, defending: PlayerId) {
+        let whose = defender.object().and_then(|o| self.look().controller(o));
+        if let Some(c) = &mut self.combat {
             self.dirty = true;
             c.attackers.push(Attacker {
                 id,
                 defender,
                 defending,
+                whose,
                 blockers: vec![],
                 blocked: false,
             });
@@ -384,13 +390,13 @@ impl Game {
     pub(crate) fn defending_player(&self, t: Target) -> Option<PlayerId> {
         match t {
             Target::Player(p) => Some(p),
-            Target::Object(o) => self.cache.get(&o).map(|c| c.controller),
+            Target::Object(o) => self.look().defending(t).filter(|_| self.cache.contains_key(&o)),
         }
     }
 
     fn can_block(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
         let (b, a) = (&self.cache[&blocker], &self.cache[&attacker]);
-        b.is_creature()
+        b.can_fight()
             && !self.objects[&blocker].tapped
             && !b.restricted(Restriction::CantBlock)
             && !a.restricted(Restriction::CantBeBlocked)
@@ -604,19 +610,8 @@ impl Game {
                 .find(|a| a.id == id)
                 .unwrap()
                 .clone();
-            // An attacked planeswalker may have left (rule 506.4c).
-            let defender = match a.defender {
-                Target::Object(o)
-                    if !self
-                        .cache
-                        .get(&o)
-                        .is_some_and(|c| c.is(CardType::Planeswalker) && c.controller == a.defending) =>
-                {
-                    None
-                }
-                Target::Player(p) if self.player(p).lost => None,
-                d => Some(d),
-            };
+            // An attacked permanent may have left (rule 506.4c).
+            let defender = self.still_attacked(&a);
             let trample = self.cache[&id].has(&Keyword::Trample);
             if !a.blocked || (a.blockers.is_empty() && trample) {
                 if let Some(d) = defender {

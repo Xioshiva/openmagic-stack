@@ -33,6 +33,11 @@ pub(crate) struct Phased {
 }
 
 impl Game {
+    /// The permanents that are phased out. They are nowhere else.
+    pub fn phased_out(&self) -> impl Iterator<Item = &Object> {
+        self.phased.iter().map(|x| &x.object)
+    }
+
     pub(crate) fn is_phased_out(&self, id: ObjectId) -> bool {
         self.phased.iter().any(|x| x.object.id == id)
     }
