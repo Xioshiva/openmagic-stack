@@ -10,7 +10,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Mana abilities (605), hybrid costs, cost increases and reductions
 - Resolving, illegal targets, last known information (608)
 - Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510)
-- Triggered abilities, APNAP order, intervening "if", looking back in time (603)
+- Triggered abilities, APNAP order, intervening "if", looking back in time, delayed triggers (603)
+- Dividing damage among targets (601.2d)
+- Entering as a copy and tokens that are copies (707.2, 707.5)
 - Layers 2 and 4 to 7 with timestamps and dependency (613)
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule
 - Keywords: deathtouch, defender, double strike, equip, first strike, flash, flashback, flying, haste, hexproof,
@@ -28,9 +30,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 
 ## Not there yet
 
-- Copying (layer 1, 707), text changes (layer 3), face-down cards (708)
-- Delayed and reflexive triggers (603.7, 603.12), general replacement effects (614)
-- Dividing damage among targets, alternative costs other than flashback, Phyrexian mana, snow mana
+- Copying spells, permanents that become copies later, text changes (layer 3), face-down cards (708)
+- Reflexive triggers (603.12), general replacement effects (614)
+- Alternative costs other than flashback, Phyrexian mana, snow mana
 - Double-faced cards, Sagas, Adventures, battles and other special layouts (709 to 723)
 - Phasing, regeneration, infect, wither, toxic
 - Commander (903) and leaving a multiplayer game in the middle of a decision (800.4)

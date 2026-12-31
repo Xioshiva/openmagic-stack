@@ -55,6 +55,11 @@ objects (rule 603.10). Damage goes through `Game::deal_damage` the same way.
 | `mana.rs` | Costs, pools and the payment solver |
 | `decision.rs`, `event.rs`, `view.rs` | What the outside sees |
 
+## Setting up a position
+
+`Game::from_position` starts from given hands, battlefields, graveyards and libraries. It is
+meant for tests, puzzles and tutorials; `crates/core/tests/effects.rs` shows how to use it.
+
 ## Saves and replays
 
 `Game` serialises with serde. After loading, call `Game::attach_db`; it refuses

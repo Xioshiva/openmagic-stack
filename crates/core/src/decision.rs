@@ -2,6 +2,7 @@
 //! from a list of legal options. Bigger choices, such as declaring attackers,
 //! are a series of these that ends with [`Choice::Done`].
 
+use crate::card::Effect;
 use crate::mana::ManaPool;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,15 @@ pub enum DecisionKind {
     ChooseTarget {
         source: ObjectId,
         index: usize,
+    },
+    /// How much of a divided amount goes to `target`.
+    Divide {
+        target: Target,
+        remaining: u32,
+    },
+    /// Which permanent to copy; [`Choice::Done`] copies nothing.
+    ChooseCopy {
+        object: ObjectId,
     },
     /// Pay a mana cost. [`Choice::AutoPay`] is always there.
     PayMana {
@@ -63,6 +73,8 @@ pub enum DecisionKind {
     /// "You may".
     May {
         source: ObjectId,
+        /// What happens on yes.
+        effects: Vec<Effect>,
     },
     /// Pay so that something is not countered.
     PayToSave {

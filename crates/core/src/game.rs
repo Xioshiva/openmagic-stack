@@ -73,6 +73,9 @@ pub struct Object {
     pub owner: PlayerId,
     /// Controller before control-changing effects.
     pub(crate) controller: PlayerId,
+    pub token: bool,
+    /// Copiable values come from this card instead (rule 707.2).
+    pub copies: Option<CardId>,
     pub zone: Zone,
     pub timestamp: u64,
     pub tapped: bool,
@@ -86,6 +89,13 @@ pub struct Object {
     pub(crate) used_this_turn: Vec<usize>,
     pub x: u32,
     pub kicked: bool,
+}
+
+impl Object {
+    /// The card whose printed values this object has now.
+    pub fn face(&self) -> CardId {
+        self.copies.unwrap_or(self.card)
+    }
 }
 
 /// Last known information about an object that has moved on (rule 608.2h).
@@ -113,6 +123,8 @@ pub struct Part {
     pub specs: Vec<TargetSpec>,
     pub effects: Vec<Effect>,
     pub targets: Vec<Vec<Target>>,
+    /// How a divided amount was split, per entry of `specs`.
+    pub divided: Vec<Vec<(Target, u32)>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -196,6 +208,7 @@ pub struct Game {
     pub(crate) shields: Vec<Shield>,
     pub(crate) prevent_combat_damage: bool,
     pub(crate) waiting: Vec<Waiting>,
+    pub(crate) delayed: Vec<Waiting>,
     pub(crate) combat: Option<Combat>,
     pub(crate) active: PlayerId,
     /// Whose regular turn came last; extra turns do not change the order.
@@ -222,6 +235,18 @@ fn yes() -> bool {
     true
 }
 
+/// One player's side of a position for [`Game::from_position`], by card name.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SeatSetup {
+    pub life: Option<i32>,
+    pub hand: Vec<String>,
+    pub battlefield: Vec<String>,
+    pub graveyard: Vec<String>,
+    /// The first entry is the top card.
+    pub library: Vec<String>,
+}
+
 /// How long the engine may run without anybody choosing something before it
 /// declares the endless loop a draw (rule 104.4b).
 const LOOP_LIMIT: u32 = 100_000;
@@ -233,6 +258,7 @@ pub(crate) struct Move {
     pub controller: Option<PlayerId>,
     pub tapped: bool,
     pub attach: Option<ObjectId>,
+    pub copies: Option<CardId>,
 }
 
 impl Move {
@@ -244,6 +270,7 @@ impl Move {
             controller: None,
             tapped: false,
             attach: None,
+            copies: None,
         }
     }
 }
@@ -279,6 +306,7 @@ impl Game {
             shields: vec![],
             prevent_combat_damage: false,
             waiting: vec![],
+            delayed: vec![],
             combat: None,
             active: PlayerId(0),
             regular: PlayerId(0),
@@ -342,6 +370,52 @@ impl Game {
             waiting: g.apnap(),
             again: vec![],
         });
+        g.advance(None);
+        Ok(g)
+    }
+
+    /// Starts from a given position, in the first main phase of player 1's
+    /// turn: for tests, puzzles and tutorials. Nothing triggers for permanents
+    /// that are there from the start, and they can attack and use {T} abilities.
+    pub fn from_position(db: Arc<CardDb>, config: GameConfig, seats: &[SeatSetup], seed: u64) -> Result<Game, String> {
+        let empty = vec![vec![]; seats.len()];
+        let config = GameConfig {
+            first_player: Some(PlayerId(0)),
+            ..config
+        };
+        let mut g = Game::new(db, config, &empty, seed)?;
+        g.events.clear();
+        g.pending = None;
+        g.agenda.clear();
+        g.turn = 1;
+        for (i, seat) in seats.iter().enumerate() {
+            let p = PlayerId(i as u8);
+            for (zone, names) in [
+                (Zone::Library, &seat.library),
+                (Zone::Hand, &seat.hand),
+                (Zone::Graveyard, &seat.graveyard),
+                (Zone::Battlefield, &seat.battlefield),
+            ] {
+                for name in names {
+                    let card = g.db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?;
+                    let id = g.new_object(card, p, zone);
+                    g.zone_list(zone, p).unwrap().push(id);
+                    if zone == Zone::Battlefield {
+                        g.objects.get_mut(&id).unwrap().sick = false;
+                        g.enters_with(id);
+                    }
+                }
+            }
+            let pl = &mut g.players[i];
+            pl.library.reverse();
+            pl.drew_from_empty = false;
+            if let Some(life) = seat.life {
+                pl.life = life;
+            }
+        }
+        g.events.clear();
+        g.dirty = true;
+        g.agenda.push(Task::BeginStep(Step::PrecombatMain));
         g.advance(None);
         Ok(g)
     }
@@ -521,12 +595,16 @@ impl Game {
                 self.finish(GameResult::Draw);
                 break;
             }
-            self.dirty = true;
             self.refresh();
             let task = self.agenda.pop().expect("the agenda always ends with the turn");
+            // These only ask, or say themselves when they change something.
+            let quiet = matches!(
+                task,
+                Task::Priority | Task::Cast(_) | Task::Pick(_) | Task::May { .. } | Task::PayOrCounter { .. }
+            );
             self.run(task, answer.take());
+            self.dirty |= !quiet;
         }
-        self.dirty = true;
         self.refresh();
     }
 
@@ -648,7 +726,13 @@ impl Game {
     }
 
     fn begin_turn(&mut self, p: PlayerId) {
-        self.lki.clear();
+        let delayed = std::mem::take(&mut self.delayed);
+        self.lki.retain(|id, _| {
+            delayed
+                .iter()
+                .any(|d| d.ctx.source == *id || d.ctx.last.contains(&Target::Object(*id)))
+        });
+        self.delayed = delayed;
         self.floating
             .retain(|f| f.objects.iter().any(|o| self.objects.contains_key(o)));
         self.active = p;
@@ -926,6 +1010,7 @@ impl Game {
     /// Brings characteristics up to date if anything changed.
     pub(crate) fn refresh(&mut self) {
         if !self.dirty {
+            debug_assert_eq!(*self.cache, self.compute_characteristics(), "a change was not reported");
             return;
         }
         let new = self.compute_characteristics();
@@ -982,6 +1067,8 @@ impl Game {
                 card,
                 owner,
                 controller: owner,
+                token: self.db.card(card).token,
+                copies: None,
                 zone,
                 timestamp,
                 tapped: false,
@@ -1041,7 +1128,7 @@ impl Game {
                 self.remove_from_combat(m.id);
             }
             let from = old.zone;
-            let token = self.db.card(old.card).token;
+            let token = old.token;
             let new = if token && m.to != Zone::Battlefield {
                 None
             } else {
@@ -1057,7 +1144,9 @@ impl Game {
                     }
                 }
                 let o = self.objects.get_mut(&id).unwrap();
+                o.token = token;
                 if m.to == Zone::Battlefield {
+                    o.copies = m.copies;
                     if from == Zone::Stack {
                         o.x = old.x;
                         o.kicked = old.kicked;
@@ -1074,7 +1163,7 @@ impl Game {
             moved.push(Event::Moved {
                 old: m.id,
                 new,
-                card: (!(hidden(from) && hidden(m.to))).then_some(old.card),
+                card: (!(hidden(from) && hidden(m.to))).then_some(m.copies.unwrap_or(old.face())),
                 owner: old.owner,
                 from,
                 to: m.to,
@@ -1120,7 +1209,7 @@ impl Game {
     /// Counters, tapped status and loyalty a permanent enters with.
     pub(crate) fn enters_with(&mut self, id: ObjectId) {
         let o = &self.objects[&id];
-        let def = self.db.card(o.card).clone();
+        let def = self.db.card(o.face()).clone();
         let ctx = EffectCtx {
             x: o.x,
             kicked: o.kicked,
@@ -1296,6 +1385,7 @@ impl Game {
                     self.stack
                         .retain(|i| i.controller != *p && !(i.is_spell() && owned.contains(&i.id)));
                     self.waiting.retain(|w| w.controller != *p);
+                    self.delayed.retain(|w| w.controller != *p);
                     self.floating
                         .retain(|f| !(f.controller == *p && f.gives.contains(&Modification::GainControl)));
                     for id in owned {

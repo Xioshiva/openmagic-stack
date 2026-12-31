@@ -8,10 +8,10 @@ use crate::event::*;
 use crate::game::*;
 use crate::mana::ManaPool;
 use crate::types::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CardView {
     pub id: ObjectId,
     pub card: CardId,
@@ -29,17 +29,42 @@ pub struct CardView {
     pub text: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StackView {
     pub id: ObjectId,
     pub name: String,
     pub kind: StackKind,
     pub controller: PlayerId,
     pub source: ObjectId,
+    /// The card, for spells.
+    pub card: Option<CardId>,
     pub targets: Vec<Target>,
+    pub x: u32,
+    pub kicked: bool,
+    /// What it will do: effects and targets of every chosen mode.
+    pub parts: Vec<Part>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+/// A spell or ability that is being announced and is not on the stack yet.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Announcement {
+    pub controller: PlayerId,
+    /// The spell itself, or the permanent the ability comes from.
+    pub source: ObjectId,
+    pub name: String,
+    /// The card, for spells.
+    pub card: Option<CardId>,
+    pub triggered: bool,
+    /// All targets, modes and effects as printed.
+    pub body: Body,
+    /// What has been chosen so far.
+    pub modes: Vec<usize>,
+    pub targets: Vec<Target>,
+    pub x: u32,
+    pub kicked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlayerSummary {
     pub id: PlayerId,
     pub life: i32,
@@ -52,7 +77,7 @@ pub struct PlayerSummary {
     pub lost: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AttackView {
     pub attacker: ObjectId,
     pub defender: Target,
@@ -60,7 +85,7 @@ pub struct AttackView {
     pub blocked: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlayerView {
     pub viewer: PlayerId,
     pub turn: u32,
@@ -71,6 +96,8 @@ pub struct PlayerView {
     pub battlefield: Vec<CardView>,
     pub exile: Vec<CardView>,
     pub stack: Vec<StackView>,
+    /// Set while a player chooses modes, targets or payment.
+    pub announcing: Option<Announcement>,
     pub combat: Vec<AttackView>,
     /// Library cards the viewer is choosing from right now.
     pub looking_at: Vec<CardView>,
@@ -101,17 +128,17 @@ impl PlayerView {
 impl Game {
     fn card_view(&self, id: ObjectId) -> CardView {
         let o = &self.objects[&id];
-        let def = self.db.card(o.card);
+        let def = self.db.card(o.face());
         let mut now = self.look().chars(id).unwrap().clone();
         now.controller = self.look().controller(id).unwrap();
         CardView {
             id,
-            card: o.card,
+            card: o.face(),
             owner: o.owner,
             zone: o.zone,
             mana_cost: def.cost.as_ref().map(|c| c.to_string()),
             now,
-            token: def.token,
+            token: o.token,
             tapped: o.tapped,
             sick: o.sick,
             damage: o.damage,
@@ -167,9 +194,17 @@ impl Game {
                     kind: i.kind,
                     controller: i.controller,
                     source: i.source,
+                    card: self.objects.get(&i.id).filter(|_| i.is_spell()).map(|o| o.face()),
                     targets: i.targets().collect(),
+                    x: i.ctx.x,
+                    kicked: i.ctx.kicked,
+                    parts: i.parts.clone(),
                 })
                 .collect(),
+            announcing: match self.agenda.last() {
+                Some(Task::Cast(c)) if self.pending.is_some() => Some(self.announcement(c)),
+                _ => None,
+            },
             combat: self
                 .combat
                 .iter()

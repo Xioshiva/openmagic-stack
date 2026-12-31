@@ -202,6 +202,16 @@ impl Game {
                 });
             }
         }
+        // Delayed triggers happen once and keep what they knew (rule 603.7).
+        let fires = |w: &Waiting| {
+            let Ability::Triggered(t) = &*w.ability else {
+                return false;
+            };
+            look.triggers(&t.when, ev, w.ctx.pov(), looking_back).is_some()
+        };
+        let (now, later): (Vec<Waiting>, Vec<Waiting>) = self.delayed.iter().cloned().partition(fires);
+        found.extend(now);
+        self.delayed = later;
         self.waiting.extend(found);
     }
 
@@ -226,7 +236,11 @@ impl Game {
                 // The order of identical triggers makes no difference.
                 let same = mine.iter().all(|&i| {
                     let w = &self.waiting[i];
-                    w.ability == first.ability && w.ctx.that == first.ctx.that && w.ctx.amount == first.ctx.amount
+                    w.ability == first.ability
+                        && w.ctx.that == first.ctx.that
+                        && w.ctx.amount == first.ctx.amount
+                        && w.ctx.targets == first.ctx.targets
+                        && w.ctx.last == first.ctx.last
                 });
                 if !same {
                     let options = mine

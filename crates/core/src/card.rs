@@ -83,6 +83,10 @@ pub struct TargetSpec {
     /// "Another target": must differ from everything targeted earlier.
     #[serde(default)]
     pub another: bool,
+    /// Divide this much among the targets, at least 1 each, while casting
+    /// (rule 601.2d). `damage_divided` then deals it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub divide: Option<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -276,6 +280,8 @@ pub enum Ability {
         #[serde(default, rename = "if")]
         condition: Option<Condition>,
     },
+    /// You may have this enter as a copy of a matching permanent (rule 707.5).
+    EntersAsCopy(Filter),
     /// Matching permanents that would die are exiled instead.
     ExileInsteadOfDying(Filter),
     /// Matching spells you cast cost this much more generic mana (or less, if negative).
@@ -469,6 +475,8 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Sel>,
     },
+    /// Deals the damage that was divided among the targets of this entry.
+    DamageDivided(usize),
     Destroy(Sel),
     Exile(Sel),
     ReturnToHand(Sel),
@@ -535,6 +543,21 @@ pub enum Effect {
         count: Value,
         #[serde(default = "sel_you")]
         who: Sel,
+    },
+    /// Creates tokens that are copies of a permanent (rule 707).
+    CreateCopy {
+        of: Sel,
+        #[serde(default = "value_one")]
+        count: Value,
+        #[serde(default = "sel_you")]
+        who: Sel,
+    },
+    /// Sets up a delayed trigger that happens once (rule 603.7). It remembers
+    /// the targets and `last` of this effect.
+    Later {
+        when: Trigger,
+        #[serde(rename = "do")]
+        effects: Vec<Effect>,
     },
     PutCounters {
         on: Sel,
@@ -679,7 +702,7 @@ impl Body {
             }
             // Every `target` index must exist. Looking at the serialised debug
             // form keeps this independent of how deeply effects nest.
-            let text = format!("{effects:?}");
+            let text = format!("{effects:?}").replace("DamageDivided(", "Target(");
             for piece in text.split("Target(").skip(1) {
                 let n: usize = piece.split(')').next().unwrap_or("").parse().unwrap_or(0);
                 if n >= targets.len() {

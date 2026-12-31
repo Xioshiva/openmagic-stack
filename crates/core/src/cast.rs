@@ -9,6 +9,7 @@ use crate::event::Event;
 use crate::game::*;
 use crate::mana::{self, ManaCost, ManaPool, ManaSource, Payment};
 use crate::types::*;
+use crate::view::Announcement;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +25,7 @@ enum Stage {
     Kicker,
     X,
     Targets,
+    Divide,
     CostChoices,
     Mana,
     Finish,
@@ -39,6 +41,8 @@ pub(crate) struct Casting {
     ctx: EffectCtx,
     modes: Vec<usize>,
     parts: Vec<Part>,
+    /// How many target slots are settled.
+    slots: usize,
     mana: ManaCost,
     kicker: Option<ManaCost>,
     costs: Vec<Cost>,
@@ -56,6 +60,7 @@ impl Casting {
             ctx,
             modes: vec![],
             parts: vec![],
+            slots: 0,
             mana: ManaCost::default(),
             kicker: None,
             costs: vec![],
@@ -74,6 +79,7 @@ fn spell_body(def: &CardDef) -> Body {
                 min: 1,
                 max: 1,
                 another: false,
+                divide: None,
             }],
             choose: 1,
             ..Body::default()
@@ -83,6 +89,26 @@ fn spell_body(def: &CardDef) -> Body {
 }
 
 impl Game {
+    pub(crate) fn announcement(&self, c: &Casting) -> Announcement {
+        let spell = matches!(c.kind, CastKind::Spell { .. });
+        Announcement {
+            controller: c.ctx.controller,
+            source: c.ctx.source,
+            name: self.name(c.ctx.source),
+            card: self.objects.get(&c.ctx.source).filter(|_| spell).map(|o| o.face()),
+            triggered: c.kind == CastKind::Trigger,
+            body: c.body.clone(),
+            modes: c.modes.clone(),
+            targets: c
+                .parts
+                .iter()
+                .flat_map(|p| p.targets.iter().flatten().copied())
+                .collect(),
+            x: c.ctx.x,
+            kicked: c.ctx.kicked,
+        }
+    }
+
     // ---- What is possible ----
 
     pub(crate) fn can_cast(&self, p: PlayerId, id: ObjectId) -> bool {
@@ -525,6 +551,7 @@ impl Game {
                             specs: specs.to_vec(),
                             effects: effects.to_vec(),
                             targets: vec![vec![]; specs.len()],
+                            divided: vec![vec![]; specs.len()],
                         });
                     }
                     c.stage = Stage::Kicker;
@@ -570,6 +597,12 @@ impl Game {
                 }
                 Stage::Targets => {
                     if !self.choose_targets(&mut c, answer.take()) {
+                        return;
+                    }
+                    c.stage = Stage::Divide;
+                }
+                Stage::Divide => {
+                    if !self.divide(&mut c, answer.take()) {
                         return;
                     }
                     if c.kind == CastKind::Trigger {
@@ -674,7 +707,7 @@ impl Game {
             for (i, s) in specs.iter().enumerate() {
                 let index = number;
                 number += 1;
-                if c.ctx.targets.len() > index {
+                if c.slots > index {
                     continue; // This slot is closed.
                 }
                 match answer.take() {
@@ -684,8 +717,13 @@ impl Game {
                 }
                 let chosen = &c.parts[part].targets;
                 let n = chosen[i].len() as u32;
+                // Every target of a divided amount needs at least 1.
+                let max = match &s.divide {
+                    Some(v) => s.max.min(self.look().value(v, &c.ctx).max(1) as u32),
+                    None => s.max,
+                };
                 let mut options: Vec<Choice> = vec![];
-                if !finished && n < s.max {
+                if !finished && n < max {
                     let open = lists[i].iter().filter(|t| {
                         let mut trial = chosen.clone();
                         if trial[i].contains(t) || (s.another && trial[..i].iter().flatten().any(|x| x == *t)) {
@@ -708,8 +746,39 @@ impl Game {
                     return false;
                 }
                 finished = false;
-                // Slots are counted here while choosing; resolution fills in the real ones.
-                c.ctx.targets.push(vec![]);
+                c.slots += 1;
+            }
+        }
+        true
+    }
+
+    /// Splits divided amounts among the chosen targets (rule 601.2d).
+    fn divide(&mut self, c: &mut Casting, mut answer: Option<Choice>) -> bool {
+        for part in 0..c.parts.len() {
+            for i in 0..c.parts[part].specs.len() {
+                let Some(v) = &c.parts[part].specs[i].divide else {
+                    continue;
+                };
+                let total = self.look().value(v, &c.ctx).max(0) as u32;
+                while c.parts[part].divided[i].len() < c.parts[part].targets[i].len() {
+                    let p = &c.parts[part];
+                    let done = p.divided[i].len();
+                    let target = p.targets[i][done];
+                    let after = (p.targets[i].len() - done - 1) as u32;
+                    let remaining = total.saturating_sub(p.divided[i].iter().map(|d| d.1).sum());
+                    let most = remaining.saturating_sub(after);
+                    let share = match answer.take() {
+                        Some(Choice::Number(n)) => n,
+                        _ if after == 0 || most <= 1 => most,
+                        _ => {
+                            let options = (1..=most).map(Choice::Number).collect();
+                            let kind = DecisionKind::Divide { target, remaining };
+                            self.ask(c.ctx.controller, kind, options, Task::Cast(Box::new(c.clone())));
+                            return false;
+                        }
+                    };
+                    c.parts[part].divided[i].push((target, share));
+                }
             }
         }
         true
@@ -755,7 +824,6 @@ impl Game {
     fn finish_cast(&mut self, mut c: Casting) {
         self.snapshot = None;
         let p = c.ctx.controller;
-        c.ctx.targets.clear();
         let targets: Vec<Target> = c
             .parts
             .iter()
@@ -871,7 +939,10 @@ impl Game {
             return;
         }
         self.events.push(Event::Resolved { item: id });
-        let permanent = item.is_spell() && self.db.card(self.objects[&id].card).is_permanent();
+        let permanent = item.is_spell() && self.db.card(self.objects[&id].face()).is_permanent();
+        if permanent && self.ask_what_to_copy(id, item.controller, false) {
+            return;
+        }
         if permanent {
             self.stack.pop();
             let host = item.targets().next().and_then(Target::object);
@@ -890,10 +961,11 @@ impl Game {
             self.stack.pop();
         }
         for part in item.parts.into_iter().rev() {
-            let ctx = EffectCtx {
-                targets: part.targets,
-                ..item.ctx.clone()
-            };
+            let mut ctx = item.ctx.clone();
+            if !part.specs.is_empty() {
+                ctx.targets = part.targets;
+                ctx.divided = part.divided;
+            }
             self.agenda.push(Task::Effects {
                 ctx,
                 queue: part.effects.into(),

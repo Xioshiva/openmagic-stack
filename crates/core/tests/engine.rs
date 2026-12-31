@@ -45,7 +45,11 @@ fn db() -> Arc<CardDb> {
 
 fn deck() -> Vec<(String, u32)> {
     let mut d: Vec<(String, u32)> = vec![("Forest".into(), 12), ("Mountain".into(), 12)];
-    for c in db().iter().map(|(_, c)| c.clone()).filter(|c| !c.token && !c.is(CardType::Land)) {
+    for c in db()
+        .iter()
+        .map(|(_, c)| c.clone())
+        .filter(|c| !c.token && !c.is(CardType::Land))
+    {
         d.push((c.name.clone(), 3));
     }
     d
@@ -60,7 +64,11 @@ fn check(g: &Game, players: usize) {
     let mut seen = std::collections::BTreeSet::new();
     let mut cards = 0;
     for p in g.players() {
-        for (zone, list) in [(Zone::Library, &p.library), (Zone::Hand, &p.hand), (Zone::Graveyard, &p.graveyard)] {
+        for (zone, list) in [
+            (Zone::Library, &p.library),
+            (Zone::Hand, &p.hand),
+            (Zone::Graveyard, &p.graveyard),
+        ] {
             for id in list {
                 assert!(seen.insert(*id));
                 let o = g.object(*id).unwrap();
@@ -91,7 +99,11 @@ fn check(g: &Game, players: usize) {
         for id in g.battlefield() {
             let (o, c) = (g.object(*id).unwrap(), g.characteristics(*id).unwrap());
             if c.is_creature() {
-                assert!(c.tough() > 0 && (o.damage as i32) < c.tough(), "{} should be dead", c.name);
+                assert!(
+                    c.tough() > 0 && (o.damage as i32) < c.tough(),
+                    "{} should be dead",
+                    c.name
+                );
             }
             if c.subtypes.contains("Aura") {
                 assert!(g.battlefield().contains(&o.attached_to.unwrap()));
@@ -198,7 +210,11 @@ fn guessing_keeps_what_the_viewer_knows() {
     let guess = g.guess_hidden(me, 1);
     assert_eq!(g.view(me), guess.view(me));
     let names = |g: &Game| -> Vec<CardId> {
-        g.player(PlayerId(1)).library.iter().map(|i| g.object(*i).unwrap().card).collect()
+        g.player(PlayerId(1))
+            .library
+            .iter()
+            .map(|i| g.object(*i).unwrap().card)
+            .collect()
     };
     assert_ne!(names(&g), names(&guess));
 }

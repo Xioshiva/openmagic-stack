@@ -46,6 +46,9 @@ A target is `{"what": KIND, "min": 1, "max": 1, "another": false}`. `KIND` is
 or `{"card_in": {"zone": "graveyard", "filter": FILTER}}`. Effects refer to
 targets by position: `{"target": 0}`.
 
+To divide damage while casting, add `"divide": 3` to the target and use the effect
+`{"damage_divided": 0}`.
+
 ## Abilities
 
 - `{"activated": {"cost": ["tap", {"mana": "{1}"}], "do": BODY, "sorcery_speed": false, "once_per_turn": false}}`.
@@ -53,6 +56,7 @@ targets by position: `{"target": 0}`.
 - `{"triggered": {"when": TRIGGER, "if": CONDITION, "do": BODY}}`
 - `{"static": {"affects": FILTER, "gives": [MODIFICATION], "if": CONDITION}}`
 - `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`
+- `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent
 - `{"exile_instead_of_dying": FILTER}`, `{"change_cost": {"spells": FILTER, "by": -1}}`
 
 ## Building blocks
@@ -68,7 +72,9 @@ targets by position: `{"target": 0}`.
 - **Modifications**: `{"add_pt": [1, 1]}`, `{"set_pt": [0, 1]}`, `{"add_keyword": "flying"}`,
   `"lose_all_abilities"`, `"gain_control"`, `{"rule": "cant_block"}` ...
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
-  `scry`, `may`, `if` and more; see `enum Effect`.
+  `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
+- **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`
+  happens once and remembers this effect's targets and `"last"`.
 
 `"host"` is the permanent that an Aura or Equipment is attached to.
 

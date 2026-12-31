@@ -38,7 +38,7 @@ pub use db::{CardDb, Script};
 pub use decision::*;
 pub use effects::{EffectCtx, Shield};
 pub use event::*;
-pub use game::{Game, GameConfig, Object, Part, Player, StackItem, StackKind};
+pub use game::{Game, GameConfig, Object, Part, Player, SeatSetup, StackItem, StackKind};
 pub use mana::*;
 pub use rng::Rng;
 pub use types::*;

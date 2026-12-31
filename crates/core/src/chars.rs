@@ -109,6 +109,7 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                     min: 1,
                     max: 1,
                     another: false,
+                    divide: None,
                 }],
                 effects: vec![Effect::Attach {
                     what: Sel::This,
@@ -237,7 +238,7 @@ impl<'a> Look<'a> {
             return Some(c);
         }
         if let Some(o) = self.g.objects.get(&id) {
-            return Some(self.g.db.base(o.card));
+            return Some(self.g.db.base(o.face()));
         }
         self.g.lki.get(&id).map(|l| &l.chars)
     }
@@ -286,7 +287,7 @@ impl<'a> Look<'a> {
             Filter::Color(x) => c.colors.contains(x),
             Filter::Colorless => c.colors.is_empty(),
             Filter::Keyword(k) => c.keywords.contains(k),
-            Filter::Token => self.g.db.card(o.card).token,
+            Filter::Token => o.token,
             Filter::Tapped => o.tapped,
             Filter::Attacking => self
                 .g
@@ -318,7 +319,7 @@ impl<'a> Look<'a> {
         let base = self.chars(id).map_or(0, |c| c.mana_value);
         let x = self.g.stack.iter().find(|i| i.id == id && i.is_spell()).map_or(0, |i| {
             let o = &self.g.objects[&id];
-            self.g.db.card(o.card).cost.as_ref().map_or(0, |c| c.x * i.ctx.x)
+            self.g.db.card(o.face()).cost.as_ref().map_or(0, |c| c.x * i.ctx.x)
         });
         base + x
     }
@@ -346,7 +347,7 @@ impl Game {
         let mut m = CharMap::new();
         for &id in &self.battlefield {
             let o = &self.objects[&id];
-            let mut c = (**self.db.base(o.card)).clone();
+            let mut c = (**self.db.base(o.face())).clone();
             c.controller = o.controller;
             m.insert(id, c);
         }
