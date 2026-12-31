@@ -1818,10 +1818,19 @@ impl Game {
         }
     }
 
+    /// A permanent may look at a card somewhere else that looks at the permanents, so this
+    /// goes on until those cards stay what they are.
     fn work_out_all(&mut self) {
-        self.cache = Arc::new(self.compute_characteristics());
-        self.rules = self.rules_for_players();
-        (self.defined, self.spells_change) = self.work_out_elsewhere();
+        for _ in 0..8 {
+            self.cache = Arc::new(self.compute_characteristics());
+            self.rules = self.rules_for_players();
+            let (now, spells_change) = self.work_out_elsewhere();
+            let same = now == self.defined;
+            (self.defined, self.spells_change) = (now, spells_change);
+            if same {
+                break;
+            }
+        }
     }
 
     pub(crate) fn controlled_by(&self, p: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {

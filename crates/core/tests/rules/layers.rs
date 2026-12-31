@@ -686,3 +686,34 @@ fn double_power() {
     t.go_to_turn(2, Step::Upkeep);
     assert_eq!((t.pt("Bear"), t.pt("Weakling")), ((2, 2), (-1, 3)));
 }
+
+/// The power of a card in a graveyard that its own ability defines (rule 604.3a) counts at
+/// once for a permanent that looks at it, both when the card gets there and when its power
+/// changes afterwards.
+#[test]
+fn power_in_the_graveyard() {
+    let herd = json!({"count": {"type": "creature"}});
+    let beast = with(
+        creature("Beast", 0, 0),
+        json!({"abilities": [{"static": {"affects": "this", "gives": [{"define_pt": [herd, herd]}]}}]}),
+    );
+    let dead = json!({"cards_in": {"zone": "graveyard", "who": "you", "filter": {"type": "creature"}}});
+    let more = json!({"greatest": {"of": dead, "what": "power"}});
+    let grub = with(
+        creature("Grub", 0, 5),
+        json!({"abilities": [{"static": {"affects": "this", "gives": [{"add_pt": [more, 0]}]}}]}),
+    );
+    let kill = instant("Kill", &[a_creature()], json!([{"destroy": {"target": 0}}]));
+    let mut t = game(vec![beast, grub, creature("Bear", 2, 2), kill])
+        .field(A, &["Beast", "Grub", "Bear", "Bear"])
+        .hand(A, &["Kill", "Kill"])
+        .start();
+    assert_eq!(t.pt("Grub"), (0, 5));
+    t.cast(A, "Kill", &[Target::Object(t.on_field("Beast"))]);
+    t.resolve_all();
+    assert_eq!(t.pt("Grub"), (3, 5));
+    // The Bear is a 2/2 and there are two creatures left.
+    t.cast(A, "Kill", &[Target::Object(t.all_on_field("Bear")[0])]);
+    t.resolve_all();
+    assert_eq!(t.pt("Grub"), (2, 5));
+}
