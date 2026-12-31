@@ -241,9 +241,12 @@ fn check_views(g: &Game, _: u64) {
         for id in hands.filter(|_| d.kind == DecisionKind::Priority) {
             assert!(v.card(*id).is_none(), "{} sees {} in a hand", p.id, g.name(*id));
         }
+        // A source of damage can be a spell.
+        let on_stack = |id: ObjectId| v.stack.iter().any(|i| i.id == id);
         for o in v.decision.iter().flat_map(|d| &d.options) {
             if let Choice::Cast(id) | Choice::PlayLand(id) | Choice::Object(id) = o {
-                assert!(v.card(*id).is_some(), "{} cannot see {o:?}", p.id);
+                let seen = v.card(*id).is_some() || on_stack(*id);
+                assert!(seen, "{} cannot see {} for {:?}", p.id, g.name(*id), d.kind);
             }
         }
     }
