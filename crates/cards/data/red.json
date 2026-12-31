@@ -61,5 +61,20 @@
    "text": "Sources you control deal double damage to opponents."},
   {"name": "Whetted Malice", "cost": "{1}{R}", "types": ["enchantment"],
    "abilities": [{"change_damage": {"from": {"all": [{"type": "creature"}, {"controller": "you"}]}, "to": "creature", "plus": 1}}],
-   "text": "Creatures you control deal 1 more damage to creatures."}
+   "text": "Creatures you control deal 1 more damage to creatures."},
+  {"name": "Reckless Prospecting", "cost": "{1}{R}", "types": ["sorcery"],
+   "spell": {"effects": [{"exile": {"top_cards": {"count": 2}}}, {"may_play": {"what": "last", "until": "end_of_your_next_turn"}}]},
+   "text": "Exile the top two cards of your library. You may play them until the end of your next turn."},
+  {"name": "Unstable Rift", "cost": "{4}{R}{R}", "types": ["sorcery"],
+   "spell": {"effects": [{"exile": {"top_cards": {"count": 3}}}, {"cast": {"what": "last"}}]},
+   "text": "Exile the top three cards of your library. You may cast any of them without paying their mana costs."},
+  {"name": "Cindermaw Berserker", "cost": "{1}{R}", "types": ["creature"], "subtypes": ["Orc", "Berserker"], "power": 3, "toughness": 1,
+   "abilities": [{"static": {"affects": "this", "gives": [{"rule": "must_attack"}]}}],
+   "text": "Attacks each combat if able."},
+  {"name": "Molten Upheaval", "cost": "{3}{R}{R}", "types": ["sorcery"],
+   "spell": {"effects": [{"damage": {"amount": 4, "to": {"each": {"type": "creature"}}}}]},
+   "text": "4 damage to each creature."},
+  {"name": "Riot at the Gates", "cost": "{3}{R}", "types": ["sorcery"],
+   "spell": {"effects": [{"create_token": {"token": "Goblin", "count": 3}}]},
+   "text": "Create three 1/1 red Goblin tokens."}
 ]

@@ -52,5 +52,22 @@
    "text": "{1}{G}: regenerate this."},
   {"name": "Quillback Ambusher", "cost": "{4}{G}", "types": ["creature"], "subtypes": ["Porcupine"], "power": 3, "toughness": 3, "keywords": ["reach"],
    "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {"targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "opponent"}]}}, "max": 2, "divide": 2}], "effects": [{"damage_divided": 0}]}}}],
-   "text": "Reach. When this enters, 2 damage divided as you choose among one or two target creatures your opponents control."}
+   "text": "Reach. When this enters, 2 damage divided as you choose among one or two target creatures your opponents control."},
+  {"name": "Sporeback Toad", "cost": "{1}{G}", "types": ["creature"], "subtypes": ["Frog"], "power": 2, "toughness": 2, "keywords": [{"toxic": 1}],
+   "text": "Toxic 1."},
+  {"name": "Teeming Burrow", "cost": "{3}{G}", "types": ["enchantment"],
+   "abilities": [{"change_tokens": {"times": 2}},
+     {"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"create_token": {"token": "Seedling", "count": 1}}]}}}],
+   "text": "You create twice as many tokens. When this enters, create a 1/1 green Seedling token."},
+  {"name": "Canopy Elder", "cost": "{2}{G}", "types": ["creature"], "subtypes": ["Elf", "Druid"], "power": 1, "toughness": 2,
+   "abilities": [{"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{G}{G}"]}}]}}}],
+   "text": "Tap for two green mana."},
+  {"name": "Thundering Aurochs", "cost": "{4}{G}", "types": ["creature"], "subtypes": ["Ox"], "power": 5, "toughness": 5, "keywords": ["trample"],
+   "text": "Trample."},
+  {"name": "Many Winding Paths", "cost": "{3}{G}", "types": ["sorcery"],
+   "spell": {"effects": [{"search": {"what": {"all": [{"type": "land"}, {"supertype": "basic"}]}, "to": "battlefield", "tapped": true, "count": 2}}]},
+   "text": "Search your library for up to two basic land cards and put them onto the battlefield tapped, then shuffle."},
+  {"name": "Moss-Hung Reclaimer", "cost": "{3}{G}", "types": ["creature"], "subtypes": ["Plant", "Shaman"], "power": 3, "toughness": 3,
+   "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {"targets": [{"what": {"card_in": {"zone": "graveyard", "filter": {"owner": "you"}}}, "min": 0}], "effects": [{"return_to_hand": {"target": 0}}]}}}],
+   "text": "When this enters, return up to one target card from your graveyard to your hand."}
 ]

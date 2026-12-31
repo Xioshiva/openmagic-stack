@@ -33,6 +33,10 @@ fn yes() -> bool {
 #[serde(deny_unknown_fields, default)]
 pub struct CardDef {
     pub name: String,
+    /// What effects and decks call it when the name is not unique, as with
+    /// tokens of the same name and different sizes. Players never see it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost: Option<ManaCost>,
     pub types: Vec<CardType>,
@@ -441,8 +445,21 @@ pub enum Trigger {
     /// Leaves the battlefield for any zone.
     Leaves(Filter),
     Attacks(Filter),
+    /// Blocks, however many creatures it blocks at once.
     Blocks(Filter),
+    /// For each creature that is blocked; `that` is the attacker.
+    BlocksOne {
+        who: Filter,
+        #[serde(default = "any_filter")]
+        what: Filter,
+    },
     BecomesBlocked(Filter),
+    /// For each creature that blocks it; `that` is the blocker.
+    BlockedBy {
+        who: Filter,
+        #[serde(default = "any_filter")]
+        by: Filter,
+    },
     DealsDamage {
         source: Filter,
         to: DamageTo,
@@ -767,6 +784,10 @@ pub enum Effect {
 }
 
 impl CardDef {
+    /// What it is found by: the `id`, or else the name.
+    pub fn key(&self) -> &str {
+        self.id.as_deref().unwrap_or(&self.name)
+    }
     pub fn is(&self, t: CardType) -> bool {
         self.types.contains(&t)
     }
@@ -776,7 +797,7 @@ impl CardDef {
 
     /// Checks mistakes that the JSON shape alone does not catch.
     pub fn validate(&self) -> Result<(), String> {
-        let bad = |m: String| Err(format!("{}: {m}", self.name));
+        let bad = |m: String| Err(format!("{}: {m}", self.key()));
         if self.name.is_empty() {
             return Err("a card has no name".into());
         }

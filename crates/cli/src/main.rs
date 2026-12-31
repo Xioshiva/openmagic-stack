@@ -25,6 +25,7 @@ Options
   --json              print the selfplay report as JSON
 
 NAME   red-green, white-black-blue, or a text file with lines such as `4 Ember Bolt`.
+       Commander decks: commander-fliers, commander-life, commander-rot, commander-spells.
        A line `Commander` with `1 NAME` below it makes it a Commander game.
 BOT    rules, random, or cmd:PROGRAM for your own bot in any language (docs/BOTS.md)
 ";
@@ -35,7 +36,7 @@ pub fn decks() -> Vec<(&'static str, Deck)> {
         main: cards.iter().map(|(n, c)| (n.to_string(), *c)).collect(),
         ..Deck::default()
     };
-    vec![
+    let mut all = vec![
         (
             "red-green",
             deck(&[
@@ -70,7 +71,10 @@ pub fn decks() -> Vec<(&'static str, Deck)> {
                 ("Grave Chorus", 3),
             ]),
         ),
-    ]
+    ];
+    let bundled = rules_cards::DECKS.iter();
+    all.extend(bundled.map(|(name, list)| (*name, list.parse().expect("bundled decks are valid"))));
+    all
 }
 
 struct Options {

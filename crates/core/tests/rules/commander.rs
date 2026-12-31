@@ -4,16 +4,16 @@ use crate::table::*;
 use rules_core::*;
 use serde_json::{json, Value as Json};
 
-fn legend(name: &str, power: i32, toughness: i32) -> Json {
+pub fn legend(name: &str, power: i32, toughness: i32) -> Json {
     with(creature(name, power, toughness), json!({"supertypes": ["legendary"]}))
 }
 
-fn kill() -> Json {
+pub fn kill() -> Json {
     instant("Kill", &[a_creature()], json!([{"destroy": {"target": 0}}]))
 }
 
 /// Gains a life whenever a creature dies.
-fn mourner() -> Json {
+pub fn mourner() -> Json {
     card(
         "Mourner",
         json!({"types": ["enchantment"], "abilities": [

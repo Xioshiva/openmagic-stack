@@ -152,9 +152,12 @@ pub enum Event {
         attacker: ObjectId,
         defender: Target,
     },
+    /// One for every creature that is blocked.
     Blocked {
         blocker: ObjectId,
         attacker: ObjectId,
+        /// Whether it is the only or first one for this blocker.
+        first: bool,
     },
     BecameBlocked {
         attacker: ObjectId,

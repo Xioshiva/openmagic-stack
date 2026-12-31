@@ -164,8 +164,8 @@ impl Format for DeckRules {
             *copies.entry(name).or_default() += 1;
         }
         // Unknown cards are reported below.
-        let commanders = deck.commanders.iter().filter_map(|n| db.find(n));
-        let colors: BTreeSet<Color> = commanders.flat_map(|c| db.card(c).color_identity()).collect();
+        let commanders = deck.commanders.iter().filter_map(|n| db.read(db.find(n)?).ok());
+        let colors: BTreeSet<Color> = commanders.flat_map(|c| c.color_identity()).collect();
         let limited = self.commander && !deck.commanders.is_empty();
         for (name, n) in copies {
             let mut card = |message: String| {
@@ -174,9 +174,16 @@ impl Format for DeckRules {
                     message,
                 })
             };
-            let Some(def) = db.find(name).map(|id| db.card(id)) else {
-                card(format!("{name} is not a known card"));
-                continue;
+            let def = match db.find(name).map(|id| db.read(id)) {
+                Some(Ok(def)) => def,
+                Some(Err(e)) => {
+                    card(e);
+                    continue;
+                }
+                None => {
+                    card(format!("{name} is not a known card"));
+                    continue;
+                }
             };
             if def.token {
                 card(format!("{name} is a token and cannot be in a deck"));

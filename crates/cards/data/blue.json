@@ -54,5 +54,19 @@
    "text": "+1: scry 1, then draw a card. -2: return target creature to its owner's hand. -6: each opponent mills fifteen cards."},
   {"name": "Faceless Wayfarer", "cost": "{3}{U}", "types": ["creature"], "subtypes": ["Shapeshifter"], "power": 0, "toughness": 0,
    "abilities": [{"enters_as_copy": {"type": "creature"}}],
-   "text": "You may have this enter as a copy of any creature on the battlefield."}
+   "text": "You may have this enter as a copy of any creature on the battlefield."},
+  {"name": "Misdirected Fate", "cost": "{U}{U}", "types": ["instant"],
+   "spell": {"targets": [{"what": {"spell": "any"}}], "effects": [{"new_targets": {"target": 0}}]},
+   "text": "You may choose new targets for target spell."},
+  {"name": "Harborfog Smuggler", "cost": "{1}{U}", "types": ["creature"], "subtypes": ["Human", "Rogue"], "power": 2, "toughness": 2,
+   "abilities": [{"static": {"affects": "this", "gives": [{"blocked_only_by": {"keyword": "flying"}}]}}],
+   "text": "Can be blocked only by creatures with flying."},
+  {"name": "Cloudreef Ray", "cost": "{4}{U}", "types": ["creature"], "subtypes": ["Fish"], "power": 3, "toughness": 4, "keywords": ["flying"],
+   "text": "Flying."},
+  {"name": "Patient Cartographer", "cost": "{2}{U}", "types": ["creature"], "subtypes": ["Human", "Scout"], "power": 1, "toughness": 3,
+   "abilities": [{"activated": {"cost": ["tap"], "do": {"effects": [{"draw": {"count": 1}}, {"discard": {}}]}}}],
+   "text": "Tap: draw a card, then discard a card."},
+  {"name": "Crashing Breakers", "cost": "{3}{U}{U}", "types": ["sorcery"],
+   "spell": {"effects": [{"return_to_hand": {"each": {"type": "creature"}}}]},
+   "text": "Return all creatures to their owners' hands."}
 ]

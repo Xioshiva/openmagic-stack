@@ -103,6 +103,7 @@ state = JSON.parse(game.handle(0, JSON.stringify({
 ```
 
 Also there: `game.record()`, `GameSession.fromRecord(text)`, `game.waitingFor()`,
-`useCards(json)` (your own card definitions instead of the starter set),
-`cards()`, `formats()`, `bots()` and `checkDeck(formatId, deckJson)`. Everything is
+`useCards(text)` (your own card definitions instead of the starter set: a JSON list, or
+a text with one card per line for large sets), `cards()`, `cardNames()`, `card(name)`,
+`formats()`, `bots()` and `checkDeck(formatId, deckJson)`. Everything is
 JSON text, and problems with a setup are thrown as an `Error`.

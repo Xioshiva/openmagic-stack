@@ -71,7 +71,7 @@ meant for tests, puzzles and tutorials; `crates/core/tests/effects.rs` shows how
 ## Saves and replays
 
 `Game` serialises with serde. After loading, call `Game::attach_db`; it refuses
-different card data. A replay is the arguments of `Game::new` or `Game::with_commanders`
+other definitions of the cards in the game. Other cards may change. A replay is the arguments of `Game::new` or `Game::with_commanders`
 plus `Game::history()`.
 
 Programs normally use the smaller `Record` of [a session](SESSION.md), which also

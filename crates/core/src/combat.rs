@@ -314,12 +314,15 @@ impl Game {
         }
         let mut events = vec![];
         if let Some(c) = &mut self.combat {
+            let mut seen = vec![];
             for a in c.attackers.iter_mut().filter(|a| !a.blockers.is_empty()) {
                 a.blocked = true;
                 events.extend(a.blockers.iter().map(|b| Event::Blocked {
                     blocker: *b,
                     attacker: a.id,
+                    first: !seen.contains(b),
                 }));
+                seen.extend(a.blockers.iter().copied());
                 events.push(Event::BecameBlocked { attacker: a.id });
             }
         }
@@ -372,6 +375,9 @@ impl Game {
                 }
             }
         }
+        // What tramples over depends on what the others assign (rule 702.19b),
+        // so attackers with trample come last.
+        task.attackers.sort_by_key(|id| self.cache[id].has(&Keyword::Trample));
         self.agenda.push(Task::Damage(task));
     }
 
@@ -431,6 +437,7 @@ impl Game {
                 {
                     None
                 }
+                Target::Player(p) if self.player(p).lost => None,
                 d => Some(d),
             };
             let trample = self.cache[&id].has(&Keyword::Trample);

@@ -2,7 +2,7 @@
 //! `docs/SESSION.md` for the messages.
 
 use rules_bots::Agent;
-use rules_cards::JsonCards;
+use rules_cards::{CardPack, JsonCards};
 use rules_core::*;
 use rules_formats::{builtin, Deck, DeckRules, Format};
 use rules_session::*;
@@ -127,12 +127,20 @@ impl GameSession {
 /// Uses these card definitions instead of the starter set: a JSON list as in
 /// `docs/CARD_FORMAT.md`, with all lands and tokens it needs. Without a list,
 /// goes back to the starter set. Games that are already running keep their cards.
+///
+/// For thousands of cards, pass a text with one card per line instead of a
+/// list. Each card is then read and checked only when a game needs it.
 #[wasm_bindgen(js_name = useCards)]
 pub fn use_cards(list: Option<String>) -> Outcome<()> {
     let new = match list {
         Some(text) => {
-            let db = rules_cards::build_db(&[&JsonCards(&text)]).map_err(fail)?;
-            db.check().map_err(fail)?;
+            let db = if text.trim_start().starts_with('[') {
+                let db = rules_cards::build_db(&[&JsonCards(&text)]).map_err(fail)?;
+                db.check().map_err(fail)?;
+                db
+            } else {
+                rules_cards::build_db(&[&CardPack::new(text)]).map_err(fail)?
+            };
             Some(Arc::new(db))
         }
         None => None,
@@ -142,10 +150,28 @@ pub fn use_cards(list: Option<String>) -> Outcome<()> {
 }
 
 /// Every card definition. The position in the list is the `card` number in
-/// views and events.
+/// views and events. With thousands of cards, use [`card_names`] and [`card`].
 #[wasm_bindgen]
-pub fn cards() -> String {
-    write(&db().iter().map(|(_, c)| c.clone()).collect::<Vec<_>>())
+pub fn cards() -> Outcome<String> {
+    let db = db();
+    db.check().map_err(fail)?;
+    Ok(write(&db.iter().map(|(_, c)| c.clone()).collect::<Vec<_>>()))
+}
+
+/// The names of all cards and tokens, in the same order as [`cards`].
+#[wasm_bindgen(js_name = cardNames)]
+pub fn card_names() -> String {
+    write(&db().names().map(|(_, n)| n).collect::<Vec<_>>())
+}
+
+/// The definition of one card.
+#[wasm_bindgen]
+pub fn card(name: &str) -> Outcome<String> {
+    let db = db();
+    let id = db
+        .find(name)
+        .ok_or_else(|| fail(format!("{name} is not a known card")))?;
+    db.read(id).map(|c| write(&**c)).map_err(fail)
 }
 
 /// The built-in formats.

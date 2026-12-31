@@ -80,7 +80,18 @@ impl Look<'_> {
                 player: defender.player().or_else(|| self.controller(defender.object()?)),
                 ..a
             }),
-            (Trigger::Blocks(f), Event::Blocked { blocker, .. }) => object(*blocker, f),
+            (
+                Trigger::Blocks(f),
+                Event::Blocked {
+                    blocker, first: true, ..
+                },
+            ) => object(*blocker, f),
+            (Trigger::BlocksOne { who, what }, Event::Blocked { blocker, attacker, .. }) => {
+                object(*attacker, what).filter(|_| self.matches(*blocker, who, pov))
+            }
+            (Trigger::BlockedBy { who, by }, Event::Blocked { blocker, attacker, .. }) => {
+                object(*blocker, by).filter(|_| self.matches(*attacker, who, pov))
+            }
             (Trigger::BecomesBlocked(f), Event::BecameBlocked { attacker }) => object(*attacker, f),
             (
                 Trigger::DealsDamage {

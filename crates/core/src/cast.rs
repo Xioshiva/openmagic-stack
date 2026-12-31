@@ -53,6 +53,9 @@ pub(crate) struct Casting {
 }
 
 impl Casting {
+    pub fn controller(&self) -> PlayerId {
+        self.ctx.controller
+    }
     pub fn new(kind: CastKind, body: Body, condition: Option<Condition>, ctx: EffectCtx) -> Self {
         Casting {
             kind,
@@ -72,7 +75,6 @@ impl Casting {
     }
 }
 
-/// What a spell does as far as targets are concerned. Auras target.
 /// What a card costs. For free, also cards without a mana cost can be cast
 /// (rule 118.6a), but never lands.
 fn cost_with(def: &CardDef, free: bool) -> Option<ManaCost> {
@@ -83,6 +85,7 @@ fn cost_with(def: &CardDef, free: bool) -> Option<ManaCost> {
     }
 }
 
+/// What a spell does as far as targets are concerned. Auras target.
 fn spell_body(def: &CardDef) -> Body {
     match (&def.spell, &def.enchant) {
         (Some(b), _) => b.clone(),
@@ -1024,7 +1027,7 @@ impl Game {
         }
         stopped |= had > 0 && item.targets().count() == 0;
         if stopped {
-            self.stack.pop();
+            self.off_stack(id);
             self.events.push(Event::DidNotResolve { item: id });
             if item.is_spell() {
                 self.leave_stack(id, item.kind);
@@ -1037,7 +1040,7 @@ impl Game {
             return;
         }
         if permanent {
-            self.stack.pop();
+            self.off_stack(id);
             let host = item.targets().next().and_then(Target::object);
             let m = Move {
                 controller: Some(item.controller),
@@ -1051,7 +1054,7 @@ impl Game {
             // The card stays on the stack until everything is done (rule 608.2n).
             self.agenda.push(Task::FinishSpell(id));
         } else {
-            self.stack.pop();
+            self.off_stack(id);
         }
         for part in item.parts.into_iter().rev() {
             let mut ctx = item.ctx.clone();
@@ -1067,11 +1070,9 @@ impl Game {
     }
 
     pub(crate) fn finish_spell(&mut self, id: ObjectId) {
-        let Some(at) = self.stack.iter().position(|i| i.id == id) else {
-            return;
-        };
-        let item = self.stack.remove(at);
-        self.leave_stack(id, item.kind);
+        if let Some(item) = self.off_stack(id) {
+            self.leave_stack(id, item.kind);
+        }
     }
 
     fn leave_stack(&mut self, id: ObjectId, kind: StackKind) {

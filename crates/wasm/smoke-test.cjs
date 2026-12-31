@@ -1,6 +1,6 @@
 // Plays a whole game through the bindings: crates/wasm/build.sh nodejs && node crates/wasm/smoke-test.cjs
 const assert = require('node:assert')
-const { GameSession, cards, formats, bots, parseDeck, checkDeck, useCards } = require('./pkg/rules_wasm.js')
+const { GameSession, cards, formats, bots, parseDeck, checkDeck, useCards, cardNames, card } = require('./pkg/rules_wasm.js')
 
 const deck = JSON.parse(parseDeck('24 Forest\n4 Timber Bear\n4 Trampling Boar\n4 Grove Mystic\n24 Mountain'))
 assert.deepEqual(JSON.parse(checkDeck('sixty_card', JSON.stringify(deck))), [])
@@ -48,6 +48,13 @@ const other = new GameSession(JSON.stringify({ format: 'open', seed: 5, seats: [
 other.runBots(100000)
 assert.equal(other.waitingFor(), undefined)
 assert.throws(() => useCards('[{"name": "Badger"}]'), Error)
+// The same as a pack: one card per line, read when needed.
+useCards('{"name":"Heath","types":["land"],"supertypes":["basic"],"subtypes":["Forest"]}\n{"name":"Unfinished","types":["creature"]}\n')
+new GameSession(JSON.stringify({ format: 'open', seed: 5, seats: [{ name: 'A', deck: JSON.parse(parseDeck('60 Heath')) }, { name: 'B', deck: JSON.parse(parseDeck('60 Heath')) }] }))
+assert.deepEqual(JSON.parse(cardNames()), ['Heath', 'Unfinished'])
+assert.equal(JSON.parse(card('Heath')).types[0], 'land')
+assert.throws(() => card('Unfinished'), /power/)
+assert.throws(() => new GameSession(JSON.stringify({ format: 'open', seed: 5, seats: [{ name: 'A', deck: JSON.parse(parseDeck('60 Unfinished')) }, { name: 'B', deck: JSON.parse(parseDeck('60 Heath')) }] })), /power/)
 useCards()
 assert(JSON.parse(cards()).some(c => c.name === 'Timber Bear'))
 

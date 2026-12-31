@@ -13,16 +13,15 @@ impl Game {
     /// nothing did. The list holds choices players still have to make.
     pub(crate) fn state_based_actions(&mut self) -> Option<Vec<Task>> {
         self.refresh();
+        let homeless = self.exile_what_nobody_controls();
         let mut losers = vec![];
         let slain: Vec<bool> = self
             .players
             .iter()
             .map(|p| self.too_much_commander_damage(p.id))
             .collect();
-        for p in self.players.iter_mut().filter(|p| !p.lost) {
-            let reason = if p.leaving {
-                Some(LossReason::Conceded)
-            } else if p.life <= 0 {
+        for p in self.players.iter().filter(|p| !p.lost) {
+            let reason = if p.life <= 0 {
                 Some(LossReason::Life)
             } else if p.drew_from_empty {
                 Some(LossReason::EmptyLibrary)
@@ -33,7 +32,6 @@ impl Game {
             } else {
                 None
             };
-            p.drew_from_empty = false;
             losers.extend(reason.map(|r| (p.id, r)));
         }
 
@@ -91,27 +89,36 @@ impl Game {
                 legends.entry((c.controller, c.name.clone())).or_default().push(id);
             }
         }
+        // Everything happens at once, so which legends stay is asked first.
+        let over = self.living().len() <= losers.len() + 1;
+        let mut choose = vec![];
+        for ((p, _), ids) in legends.into_iter().filter(|(_, ids)| ids.len() > 1) {
+            if losers.iter().any(|(q, _)| *q == p) {
+                continue;
+            }
+            match ids.iter().find(|id| self.kept.contains(id)) {
+                Some(keep) => gone.extend(ids.iter().filter(|id| *id != keep)),
+                None => choose.push((p, ids)),
+            }
+        }
+        if !choose.is_empty() && !over {
+            let order = self.apnap();
+            choose.sort_by_key(|(p, _)| order.iter().position(|q| q == p));
+            let ask = |(p, ids)| Pick::new(p, DecisionKind::KeepLegend, ids, 1, 1, PickThen::KeepLegend);
+            return Some(choose.into_iter().map(ask).map(Task::Pick).collect());
+        }
+        self.kept.clear();
+        for p in &mut self.players {
+            p.drew_from_empty = false;
+        }
         // The flag only covers damage since the last check.
         for o in self.objects.values_mut() {
             o.deathtouched = false;
         }
 
-        let mut picks: Vec<Task> = legends
-            .into_iter()
-            .filter(|(_, ids)| ids.len() > 1)
-            .map(|((p, _), ids)| {
-                Task::Pick(Pick::new(
-                    p,
-                    DecisionKind::KeepLegend,
-                    ids.clone(),
-                    1,
-                    1,
-                    PickThen::KeepLegend(ids),
-                ))
-            })
-            .collect();
-        picks.extend(self.commanders_to_save());
-        if losers.is_empty()
+        let picks = self.commanders_to_save();
+        if !homeless
+            && losers.is_empty()
             && gone.is_empty()
             && destroyed.is_empty()
             && detach.is_empty()
@@ -135,7 +142,6 @@ impl Game {
         self.move_objects(gone.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
         if !losers.is_empty() {
             self.lose(&losers);
-            picks.retain(|t| !matches!(t, Task::Pick(p) if self.player(p.player).lost));
         }
         Some(picks)
     }
