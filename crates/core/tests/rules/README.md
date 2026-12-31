@@ -24,6 +24,8 @@ Some files mix two or more rules on purpose:
 - `paying.rs`: costs and ways to cast that cannot be carried out, or that change the target
 - `memory.rs`: what counts for a turn, when things change controller or abilities
 - `becoming.rs`: permanents that become something else, in combat, attached or entering
+- `arrivals.rs`: choices as permanents enter, with effects that take abilities away, copies and Auras
+- `lasting.rs`: "for as long as", and counters, coins and dice with older rules
 - `shapes.rs`: permanents that become copies for a while
 - `secrets.rs`: face-down cards with copies, layers, combat, commanders and other zones
 - `solver.rs`: which spells can be paid for, compared with trying out everything on random boards
