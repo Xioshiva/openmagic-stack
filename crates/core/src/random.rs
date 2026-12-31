@@ -21,8 +21,7 @@ pub(crate) struct Rolled {
 impl Game {
     /// How many abilities let this player ignore the worst of one more try.
     fn luck(&self, p: PlayerId, with: Luck) -> u32 {
-        let mine = self.cache.values().filter(|c| c.controller == p);
-        let all = mine.flat_map(|c| &c.abilities);
+        let all = self.acting_for(p).flat_map(|(_, c)| &c.abilities);
         all.filter(|a| ***a == Ability::RollExtra(with)).count() as u32
     }
 
@@ -183,7 +182,7 @@ impl Player {
 
 impl Game {
     pub(crate) fn give_counters(&mut self, player: PlayerId, kind: &str, count: u32) {
-        if self.player(player).lost {
+        if self.player(player).lost || self.has_rule(player, &PlayerRule::CantGetCounters) {
             return;
         }
         let good = kind != counters::POISON && kind != counters::RAD;

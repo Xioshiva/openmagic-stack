@@ -64,6 +64,9 @@ pub struct CastInfo {
     pub gained: Vec<(Vec<Modification>, Duration)>,
     /// It is exiled instead of going anywhere else from the stack.
     pub exile_after: bool,
+    /// What happens right after the permanent entered, see [`Way::then`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub then: Vec<Effect>,
     /// It is exiled instead of going to the graveyard from the stack.
     #[serde(default)]
     pub exile_if_buried: bool,
@@ -241,12 +244,12 @@ impl Look<'_> {
             })
         };
         match (kind, t) {
-            (TargetKind::AnyTarget, Target::Player(q)) => !g.player(q).lost,
+            (TargetKind::AnyTarget, Target::Player(q)) => self.can_target_player(q, source, p),
             (TargetKind::AnyTarget, Target::Object(o)) => {
                 permanent(o) && (self.map[&o].is_creature() || self.map[&o].is(CardType::Planeswalker))
             }
             (TargetKind::Permanent(f), Target::Object(o)) => permanent(o) && self.matches(o, f, ctx.pov()),
-            (TargetKind::Player(w), Target::Player(q)) => !g.player(q).lost && w.is(q, p),
+            (TargetKind::Player(w), Target::Player(q)) => w.is(q, p) && self.can_target_player(q, source, p),
             (TargetKind::Spell(f), Target::Object(o)) => {
                 o != source && g.stack.iter().any(|i| i.id == o && i.is_spell()) && self.matches(o, f, ctx.pov())
             }
@@ -299,7 +302,7 @@ impl Game {
             if a.from != o.zone || simple_mana(a).is_some() {
                 continue;
             }
-            if !self.may_activate(a, id, p) {
+            if !self.may_activate(a, id, p) || self.use_forbidden(p, id, a.is_mana_ability()) {
                 continue;
             }
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
@@ -341,6 +344,7 @@ impl Game {
             way: way.name,
             exile_after: way.exile_after,
             any_mana: way.any_mana,
+            then: way.then,
             exile_if_buried: way.exile_if_buried,
             ..CastInfo::default()
         };
@@ -975,6 +979,8 @@ impl Game {
                 objects: vec![id],
                 matching: None,
                 gives: gives.clone(),
+                players: vec![],
+                rules: vec![],
                 until: until.clone(),
                 since: self.turn,
             });

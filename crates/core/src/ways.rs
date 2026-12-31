@@ -28,6 +28,8 @@ pub(crate) struct CastWay {
     pub exile_if_buried: bool,
     pub face_down: Option<FaceDown>,
     pub any_mana: AnyMana,
+    /// See [`Way::then`].
+    pub then: Vec<Effect>,
 }
 
 /// What allows casting a card from where it is, apart from its own `ways`.
@@ -97,7 +99,8 @@ impl Game {
             })
             .collect();
         out.sort_by_key(|a| !a.free);
-        if o.owner != p || !out.is_empty() {
+        let mine = o.owner == p || o.zone == Zone::Exile;
+        if !mine || !out.is_empty() {
             return out;
         }
         match o.zone {
@@ -123,10 +126,13 @@ impl Game {
             return vec![];
         }
         let mut open: Vec<(&Filter, Pov)> = vec![];
-        for s in self.controlled_by(p) {
-            for a in &self.cache[&s].abilities {
+        for (s, c) in self.acting_for(p) {
+            for a in &c.abilities {
                 match &**a {
-                    Ability::PlayFrom { zone, what } if *zone == o.zone => open.push((what, Pov::new(p, s))),
+                    // In exile, only what the source exiled can be somebody else's.
+                    Ability::PlayFrom { zone, what } if *zone == o.zone && (o.owner == p || o.exiled_by == Some(s)) => {
+                        open.push((what, Pov::new(p, s)))
+                    }
                     _ => {}
                 }
             }
@@ -166,7 +172,11 @@ impl Game {
         let pl = self.player(p);
         let mut out = pl.graveyard.clone();
         out.extend(&pl.command);
-        out.extend(self.exile.iter().filter(|id| self.objects[id].owner == p));
+        let own = |id: &&ObjectId| {
+            let o = &self.objects[id];
+            o.owner == p || (o.exiled_by.is_some() && !self.may_play_from(p, **id).is_empty())
+        };
+        out.extend(self.exile.iter().filter(own));
         out.extend(pl.library.last().filter(|id| !self.may_play_from(p, **id).is_empty()));
         for x in self.permissions.iter().filter(|x| x.player == p) {
             if self.objects.contains_key(&x.object) && !out.contains(&x.object) {
@@ -210,6 +220,7 @@ impl Game {
                 exile_if_buried: a.exile_if_buried,
                 face_down: None,
                 any_mana: a.any_mana,
+                then: w.map_or(vec![], |w| w.then.clone()),
             };
             if !out.contains(&new) {
                 out.push(new);
@@ -274,6 +285,7 @@ impl Game {
                     exile_if_buried: a.exile_if_buried,
                     face_down: Some(how),
                     any_mana: a.any_mana,
+                    then: vec![],
                 });
             }
         }
@@ -283,7 +295,11 @@ impl Game {
     /// The options for casting this card now. The first way is plain
     /// [`Choice::Cast`], the others say which one they are.
     pub(crate) fn cast_choices(&self, p: PlayerId, id: ObjectId, ways: &[CastWay], any_time: bool) -> Vec<Choice> {
-        let now = |w: &&CastWay| (any_time || self.right_time(p, id, w)) && self.can_pay_for(p, id, w);
+        let now = |w: &&CastWay| {
+            (any_time || self.right_time(p, id, w))
+                && !self.cast_forbidden(p, id, self.as_cast(id, w))
+                && self.can_pay_for(p, id, w)
+        };
         let open: Vec<usize> = (0..ways.len()).filter(|i| now(&&ways[*i])).collect();
         let choice = |i: usize| {
             if i == 0 {
@@ -373,9 +389,9 @@ impl Game {
             || w.flash
             || face.keywords.contains(&Keyword::Flash)
             || self.sorcery_timing(p)
-            || self.controlled_by(p).any(|s| {
+            || self.acting_for(p).any(|(s, c)| {
                 let of = |a: &Ability| matches!(a, Ability::CastAsInstant(f) if look.matches(id, f, Pov::new(p, s)));
-                self.cache[&s].abilities.iter().any(|a| of(a))
+                c.abilities.iter().any(|a| of(a))
             })
     }
 
@@ -431,7 +447,7 @@ impl Game {
                 by += look.value(n, ctx);
             }
         };
-        for (&id, c) in self.cache.iter() {
+        for (id, c) in self.acting() {
             c.abilities.iter().for_each(|a| apply(a, c.controller, id, false));
         }
         if let Some(c) = look.chars(spell) {
@@ -445,7 +461,7 @@ impl Game {
     /// something allows it.
     pub(crate) fn land_choices(&self, p: PlayerId) -> Vec<Choice> {
         let mut out = vec![];
-        if !self.sorcery_timing(p) || self.player(p).lands_played > 0 {
+        if !self.sorcery_timing(p) || self.player(p).lands_played >= self.land_limit(p) {
             return out;
         }
         for id in self.player(p).hand.iter().copied().chain(self.cards_elsewhere(p)) {

@@ -1,5 +1,6 @@
 //! Reading selectors and values, and carrying out effects.
 
+use crate::builtin;
 use crate::card::*;
 use crate::cast::CastInfo;
 use crate::chars::*;
@@ -354,7 +355,7 @@ impl Look<'_> {
         }
     }
 
-    fn plain_ctx(&self, pov: Pov) -> EffectCtx {
+    pub(crate) fn plain_ctx(&self, pov: Pov) -> EffectCtx {
         let source = pov.source.unwrap_or(ObjectId(0));
         let mut ctx = EffectCtx::new(source, pov.you);
         if let Some(o) = self.object(source) {
@@ -488,8 +489,12 @@ impl Game {
             }
             Effect::Exile(s) => {
                 let ids = self.live(&s, &ctx);
-                self.move_and_remember(ids, |id| Move::new(id, Zone::Exile));
+                self.move_and_remember(ids, |id| Move {
+                    by: Some(ctx.source),
+                    ..Move::new(id, Zone::Exile)
+                });
             }
+            Effect::ExileUntilLeaves(s) => self.exile_until_leaves(&s, &ctx),
             Effect::ReturnToHand(s) => {
                 let ids = self.live(&s, &ctx);
                 self.move_and_remember(ids, |id| Move::new(id, Zone::Hand));
@@ -682,12 +687,14 @@ impl Game {
                 who,
                 tapped,
                 attacking,
+                counters,
             } => {
                 let n = num(self, &count);
                 let Some(card) = self.db.find(&token) else { return };
                 let card = Copied::new(card, vec![]);
                 let then = if attacking { Then::Attack } else { Then::Nothing };
-                self.create_tokens(&card, n, self.look().players(&who, &ctx), tapped, then);
+                let counters: Vec<_> = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
+                self.create_tokens(&card, n, self.look().players(&who, &ctx), tapped, &counters, then);
             }
             Effect::CopySpell {
                 what,
@@ -841,7 +848,7 @@ impl Game {
                         continue;
                     };
                     let then = if attacking { Then::Attack } else { Then::Nothing };
-                    self.create_tokens(&copied, n, self.look().players(&who, &ctx), tapped, then);
+                    self.create_tokens(&copied, n, self.look().players(&who, &ctx), tapped, &[], then);
                 }
             }
             Effect::BecomeCopy {
@@ -881,6 +888,7 @@ impl Game {
                 self.move_and_remember(cards, |id| Move {
                     face_down: Some(FaceDown::Exiled),
                     seen_by: seen_by.clone(),
+                    by: Some(ctx.source),
                     ..Move::new(id, Zone::Exile)
                 });
             }
@@ -958,6 +966,10 @@ impl Game {
                 tapped,
             } => {
                 let p = ctx.controller;
+                if self.has_rule(p, &PlayerRule::CantSearch) {
+                    self.agenda.push(Task::Shuffle(p));
+                    return;
+                }
                 let max = num(self, &count);
                 let look = self.look();
                 let from: Vec<ObjectId> = self
@@ -1061,10 +1073,12 @@ impl Game {
                     .look()
                     .players(&s, &ctx)
                     .into_iter()
+                    .filter(|p| !self.has_rule(*p, &PlayerRule::CantLose))
                     .map(|p| (p, LossReason::Effect))
                     .collect();
                 self.lose(&losers);
             }
+            Effect::WinGame if self.has_rule(ctx.controller, &PlayerRule::CantWin) => {}
             Effect::WinGame => {
                 // Everyone else loses; that is the same for a free-for-all game.
                 let losers: Vec<_> = self
@@ -1079,6 +1093,57 @@ impl Game {
             Effect::ExtraTurn(s) => {
                 let players = self.look().players(&s, &ctx);
                 self.extra_turns.extend(players);
+            }
+            Effect::SkipTurn(s) => {
+                for p in self.look().players(&s, &ctx) {
+                    self.players[p.0 as usize].skip_turns += 1;
+                }
+            }
+            Effect::SkipStep { who, step } => {
+                for p in self.look().players(&who, &ctx) {
+                    self.players[p.0 as usize].skips.push(step);
+                }
+            }
+            Effect::ExtraPhases(phases) => {
+                let first = |p: &Phase| match p {
+                    Phase::Beginning => Step::Untap,
+                    Phase::Combat => Step::BeginCombat,
+                    Phase::Main => Step::PostcombatMain,
+                };
+                self.extra_phases.extend(phases.iter().rev().map(first));
+            }
+            Effect::RulesFor { who, rules, until } => {
+                let rules = rules.iter().map(|r| self.look().settled_rule(r, &ctx)).collect();
+                let timestamp = self.tick();
+                self.floating.push(FloatingEffect {
+                    timestamp,
+                    source: ctx.source,
+                    controller: ctx.controller,
+                    objects: vec![],
+                    matching: None,
+                    gives: vec![],
+                    players: self.look().players(&who, &ctx),
+                    rules,
+                    until,
+                    since: self.turn,
+                });
+            }
+            Effect::SetLife { who, to } => {
+                let to = self.look().value(&to, &ctx);
+                for p in self.look().players(&who, &ctx) {
+                    self.set_life(p, to);
+                }
+            }
+            Effect::ExchangeLife(a, b) => {
+                let one = |s: &Sel| self.look().players(s, &ctx).first().copied();
+                if let (Some(a), Some(b)) = (one(&a), one(&b)) {
+                    self.exchange_life(a, b);
+                }
+            }
+            Effect::Emblem { who, abilities, text } => {
+                for p in self.look().players(&who, &ctx) {
+                    self.make_emblem(p, builtin::EMBLEM, abilities.clone(), text.clone());
+                }
             }
             Effect::Script(name) => {
                 let Some(f) = self.db.script(&name).cloned() else {
@@ -1112,6 +1177,8 @@ impl Game {
             objects,
             matching,
             gives,
+            players: vec![],
+            rules: vec![],
             until: until.clone(),
             since: self.turn,
         };
@@ -1126,7 +1193,11 @@ impl Game {
         self.floating.extend(new);
     }
 
-    fn move_and_remember(&mut self, ids: Vec<ObjectId>, f: impl Fn(ObjectId) -> Move) {
+    pub(crate) fn move_and_remember(
+        &mut self,
+        ids: Vec<ObjectId>,
+        f: impl Fn(ObjectId) -> Move,
+    ) -> Vec<Option<ObjectId>> {
         // Spells leave the stack as items too.
         for id in &ids {
             if self.stack.iter().any(|i| i.is_spell() && i.id == *id) {
@@ -1134,7 +1205,8 @@ impl Game {
             }
         }
         let new = self.move_objects(ids.into_iter().map(f).collect());
-        self.set_last(objs(new));
+        self.set_last(objs(new.clone()));
+        new
     }
 
     /// Destroys permanents at the same time. Returns their new objects.
@@ -1287,7 +1359,7 @@ impl Game {
                 self.db.base_of(&self.objects[&id]).abilities.iter().any(
                     |a| matches!(&**a, Ability::Static(s) if s.affects == Filter::This && s.gives.contains(&rule)),
                 ) || item.ctx.cast.gained.iter().any(|g| g.0.contains(&rule));
-            if safe {
+            if safe || self.spell_is_safe(id, item.controller) {
                 return;
             }
         }
@@ -1443,7 +1515,9 @@ impl Game {
                         self.players[at].library.extend(picked);
                         return;
                     }
-                    _ => self.move_and_remember(picked, |id| Move::new(id, to)),
+                    _ => {
+                        self.move_and_remember(picked, |id| Move::new(id, to));
+                    }
                 }
                 self.shuffle(p.player);
             }

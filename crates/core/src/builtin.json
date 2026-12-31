@@ -1,0 +1,7 @@
+[
+  {"name": "", "types": ["creature"], "colors": [], "power": 2, "toughness": 2, "text": "Face down."},
+  {"name": "", "types": ["creature"], "colors": [], "power": 2, "toughness": 2, "keywords": [{"ward": "{2}"}],
+   "text": "Face down. Ward {2}."},
+  {"name": "", "text": "Face down."},
+  {"name": "Emblem", "colors": []}
+]

@@ -80,6 +80,7 @@ impl Symbols {
             Ability::AttackCost { cost, .. } => self.mana(cost),
             Ability::EntersAsCopy(c) => self.modifications(&c.except),
             Ability::AsTurnedFaceUp(effects) | Ability::AsEnters(effects) => self.effects(effects),
+            Ability::In { ability, .. } => self.ability(ability),
             _ => {}
         }
     }
@@ -119,6 +120,7 @@ impl Symbols {
                 Effect::MayPlay { cost: Some(c), .. } => self.costs(c),
                 Effect::WhenYouDo(b) => self.body(b),
                 Effect::Later { effects, .. } => self.effects(effects),
+                Effect::Emblem { abilities, .. } => abilities.iter().for_each(|a| self.ability(a)),
                 Effect::Pay {
                     cost, then, otherwise, ..
                 } => {

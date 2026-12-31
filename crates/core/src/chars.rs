@@ -256,6 +256,11 @@ pub struct FloatingEffect {
     /// "creatures can't block": they also reach later objects (rule 611.2c).
     pub matching: Option<Filter>,
     pub gives: Vec<Modification>,
+    /// Instead of all that: rules for these players.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub players: Vec<PlayerId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<PlayerRule>,
     pub until: Duration,
     /// The turn it began.
     pub since: u32,
@@ -386,6 +391,7 @@ impl<'a> Look<'a> {
             Filter::Marked(word) => c.marks.contains(word),
             Filter::Chosen(topic) => self.matches(id, &self.chosen_filter(*topic, pov), pov),
             Filter::ControlledByPlayer(p) => self.controller(id) == Some(*p),
+            Filter::ExiledWithThis => o.zone == Zone::Exile && o.exiled_by.is_some() && o.exiled_by == pov.source,
             Filter::HasCounters => o.counters.values().any(|n| *n > 0),
             Filter::HasAttached(f) => self.g.battlefield.iter().any(|a| {
                 let on = |o: &Object| o.attached_to == Some(id);

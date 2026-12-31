@@ -25,6 +25,7 @@ mod mana;
 mod memory;
 mod multiplayer;
 mod paying;
+mod players;
 mod sagas;
 mod secrets;
 mod shapes;

@@ -32,13 +32,20 @@ id_type!(
 
 impl CardId {
     const SIDE: u32 = 28;
-    /// Numbers from here on stand for face-down cards, see [`crate::FaceDown`].
-    pub(crate) const HIDDEN: u32 = (1 << Self::SIDE) - 16;
+    /// Numbers from here on belong to the rules themselves, not to a card.
+    pub(crate) const BUILT_IN: u32 = (1 << Self::SIDE) - 64;
+    /// The first of them stand for face-down cards, see [`crate::FaceDown`].
+    pub(crate) const FACE_DOWN: u32 = 3;
 
     /// Whether this stands for a face-down card. It has no name then, and
     /// [`crate::CardDb::names`] does not list it.
     pub fn is_hidden(self) -> bool {
-        self.front().0 >= Self::HIDDEN
+        self.is_built_in() && self.front().0 < Self::BUILT_IN + Self::FACE_DOWN
+    }
+    /// Whether this stands for something that is not a card, such as a
+    /// face-down card or an emblem. [`crate::CardDb::card`] describes it.
+    pub fn is_built_in(self) -> bool {
+        self.front().0 >= Self::BUILT_IN
     }
     pub(crate) fn index(self) -> usize {
         self.front().0 as usize

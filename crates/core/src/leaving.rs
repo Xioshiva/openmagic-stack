@@ -93,6 +93,7 @@ impl Game {
         stray.extend(self.battlefield.iter().filter(theirs));
         for id in owned {
             self.remove_from_combat(id);
+            self.let_go(id);
             let lki = self.last_known(id);
             self.lki.extend(lki);
             self.objects.remove(&id);

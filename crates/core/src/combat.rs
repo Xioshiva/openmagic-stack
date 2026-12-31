@@ -99,8 +99,7 @@ impl Game {
     /// What this player has to pay if these creatures attack (rule 508.1h).
     fn attack_cost(&self, attacks: impl Iterator<Item = Target>) -> ManaCost {
         let mut costs = vec![];
-        for id in &self.battlefield {
-            let c = &self.cache[id];
+        for (_, c) in self.acting() {
             costs.extend(c.abilities.iter().filter_map(|a| match &**a {
                 Ability::AttackCost { cost, planeswalkers } => Some((c.controller, cost, *planeswalkers)),
                 _ => None,
@@ -159,8 +158,11 @@ impl Game {
             let mut options = vec![];
             // Creatures that must attack come before "done" is allowed, but
             // nobody has to pay for it (rule 508.1d).
-            let must = |id: &ObjectId| self.cache[id].restricted(Restriction::MustAttack);
-            if !(free.iter().any(must) && defenders.iter().any(|(_, _, for_free)| *for_free)) {
+            let must = |id: &ObjectId| {
+                let open = |(d, _, for_free): &(Target, ManaCost, bool)| *for_free && !self.attack_forbidden(*id, *d);
+                self.cache[id].restricted(Restriction::MustAttack) && defenders.iter().any(open)
+            };
+            if !free.iter().any(must) {
                 options.push(Choice::Done);
             }
             for &attacker in &free {
@@ -176,6 +178,9 @@ impl Game {
                     what: Purpose::Other,
                 };
                 for (defender, cost, _) in &defenders {
+                    if self.attack_forbidden(attacker, *defender) {
+                        continue;
+                    }
                     if cost.is_free() || self.can_pay(&bill, cost, &r) {
                         options.push(Choice::Attack {
                             attacker,
@@ -263,7 +268,7 @@ impl Game {
 
     // ---- Blockers ----
 
-    fn defending_player(&self, t: Target) -> Option<PlayerId> {
+    pub(crate) fn defending_player(&self, t: Target) -> Option<PlayerId> {
         match t {
             Target::Player(p) => Some(p),
             Target::Object(o) => self.cache.get(&o).map(|c| c.controller),

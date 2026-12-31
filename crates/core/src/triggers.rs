@@ -372,6 +372,7 @@ impl Game {
         let outside = self.outside.then(|| self.outside_the_battlefield(looking_back));
         let everywhere = map
             .iter()
+            .chain(&self.beyond)
             .map(|(id, c)| (*id, Zone::Battlefield, c.controller, &**c))
             .chain(outside.into_iter().flatten());
         for (id, zone, you, chars) in everywhere {

@@ -103,6 +103,7 @@ selector `"paid"`: `{"power_of": "paid"}`.
 | `flash` | At any time an instant could be cast |
 | `exile_after` | The card is exiled when it leaves the stack |
 | `side` | Casts one of the other faces |
+| `then` | What the resolving spell does right after the permanent entered. For dash that gives it haste and returns it at the next end step |
 
 The condition `{"cast_as": "evoke"}` asks for it, for the spell and for the permanent it becomes.
 `"flashback": COST` is a short form. Escape, for example, is
@@ -246,6 +247,48 @@ says how it enters:
 - `{"exile_after": SELECTOR}`: if this spell would be put into a graveyard, exile it instead. `may_play` has a field of
   the same name.
 - `{"put_onto_battlefield": {"what": SELECTOR, "counters": [["finality", 1]]}}`: it enters with these counters.
+  `create_token` has the same field.
+
+## Exiled until something leaves
+
+- `{"exile_until_leaves": SELECTOR}`: until this leaves the battlefield. The cards go back to where they were, right
+  after it left
+- `"exiled_with_this"` is a filter for the cards that abilities or costs of this exiled. "You may play cards exiled with
+  this" is `{"play_from": {"zone": "exile", "what": "exiled_with_this"}}`
+
+## Rules for players
+
+What players can and can't do. As an ability: `{"rules_for": {"who": SELECTOR, "rules": [RULE], "if": CONDITION}}`; `who`
+is `"you"` if left out, and `"that_player"` in the condition is the player in question. As an effect it has `until`
+instead of `if`, and lasts until the end of the turn if that is left out.
+
+| `RULE` | Meaning |
+|---|---|
+| `"hexproof"`, `"shroud"`, `{"protection": FILTER}` | As for permanents |
+| `"no_max_hand_size"`, `{"max_hand_size": VALUE}`, `{"change_hand_size": VALUE}` | |
+| `{"extra_lands": 1}`, `"any_number_of_lands"`, `"cant_play_lands"` | On each of their turns |
+| `{"cant_cast": {"what": FILTER, "from": ["graveyard"], "limit": 1}}` | Every part can be left out. With `limit`, not more than that many each turn |
+| `{"cast_as_sorcery": FILTER}` | Only when they could cast a sorcery |
+| `{"cant_activate": {"what": FILTER, "mana": false}}` | Abilities of these objects; mana abilities only with `"mana": true` |
+| `{"spells_cant_be_countered": FILTER}` | |
+| `{"cant_be_attacked": {"by": FILTER, "planeswalkers": false}}` | |
+| `"cant_gain_life"`, `"cant_lose_life"`, `"survive_damage"` | The last one: damage leaves them with 1 life or more |
+| `"no_loss_from_life"`, `"cant_lose"`, `"cant_win"` | The first one: 0 or less life is no reason to lose |
+| `"cant_get_counters"`, `{"draw_limit": 1}`, `"cant_search"` | |
+| `{"skip_step": "untap"}` | `"begin_combat"` stands for the whole combat phase |
+| `{"keeps_mana": ["G"]}` | Unspent mana of these types stays |
+| `{"no_legend_rule": FILTER}`, `{"cant_prevent_damage": FILTER}` | The second one is about damage from matching sources, whoever it is dealt to |
+
+- `{"set_life": {"who": SELECTOR, "to": VALUE}}`, `{"exchange_life": [SELECTOR, SELECTOR]}`
+- `{"skip_turn": SELECTOR}`, `{"skip_step": {"who": SELECTOR, "step": "draw"}}`: the next one
+- `{"extra_phases": ["combat", "main"]}`: after this phase, in this order. `"beginning"` is untap, upkeep and draw
+
+## Emblems, and abilities outside the battlefield
+
+- `{"emblem": {"who": "you", "abilities": [ABILITY], "text": "..."}}`: the abilities work from the command zone as they
+  would on the battlefield. `text` is what players read
+- `{"in": {"zone": "graveyard", "ability": ABILITY}}`: the ability works while the card is there, and only there. Triggers
+  and activated abilities have a field `from` instead
 
 ## Copies
 

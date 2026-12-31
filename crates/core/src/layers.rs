@@ -116,6 +116,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::HasCounter(_)
         | Filter::HasCounters
         | Filter::FaceDown
+        | Filter::ExiledWithThis
         | Filter::Marked(_) => 0,
     }
 }
@@ -437,7 +438,7 @@ impl Work<'_> {
     fn collect(&mut self) {
         self.stale = false;
         self.statics.clear();
-        for (&id, c) in &self.m {
+        for (&id, c) in self.m.iter().chain(&self.g.beyond) {
             for (i, a) in c.abilities.iter().enumerate() {
                 let Ability::Static(s) = &**a else { continue };
                 let (ptr, nth) = index_of(&c.abilities, i);
@@ -503,9 +504,14 @@ impl Work<'_> {
         out
     }
 
+    /// What has the static ability, also outside the battlefield.
+    fn source<'b>(&'b self, m: &'b CharMap, id: ObjectId) -> &'b Characteristics {
+        m.get(&id).unwrap_or_else(|| &self.g.beyond[&id])
+    }
+
     /// Whether the condition of a static ability is true.
     fn holds(&self, m: &CharMap, s: &Standing) -> bool {
-        let pov = Pov::new(m[&s.key.0].controller, s.key.0);
+        let pov = Pov::new(self.source(m, s.key.0).controller, s.key.0);
         let condition = s.stat().condition.as_ref();
         condition.is_none_or(|c| Look::new(self.g, m).simple_condition(c, pov))
     }
@@ -520,7 +526,7 @@ impl Work<'_> {
     }
 
     fn pov(&self, m: &CharMap, c: &Candidate) -> Pov<'static> {
-        let of = |id: ObjectId| Pov::new(m[&id].controller, id);
+        let of = |id: ObjectId| Pov::new(self.source(m, id).controller, id);
         match &c.source {
             Source::Floating(i) => {
                 let f = &self.g.floating[*i];
@@ -609,7 +615,7 @@ impl Work<'_> {
         if let Source::Static(s) = &c.source {
             let (id, ptr, nth) = s.key;
             let equal = |a: &&Arc<Ability>| Arc::as_ptr(a) as *const u8 as usize == ptr;
-            if m[&id].abilities.iter().filter(equal).count() <= nth || !self.holds(m, s) {
+            if self.source(m, id).abilities.iter().filter(equal).count() <= nth || !self.holds(m, s) {
                 return None;
             }
         }
@@ -648,7 +654,7 @@ impl Work<'_> {
                 }
             }
             Source::Static(s) => match &s.stat().affects {
-                Filter::This => vec![s.key.0],
+                Filter::This => Vec::from_iter(Some(s.key.0).filter(|id| m.contains_key(id))),
                 f => matching(f),
             },
             Source::Continuing(i) => self.started[*i].1.clone(),

@@ -154,6 +154,8 @@ impl Game {
             objects: what.clone(),
             matching: None,
             gives: vec![Modification::Become(copied)],
+            players: vec![],
+            rules: vec![],
             until,
             since: self.turn,
         });

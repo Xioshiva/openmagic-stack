@@ -22,7 +22,10 @@ impl Game {
             .map(|p| self.too_much_commander_damage(p.id))
             .collect();
         for p in self.players.iter().filter(|p| !p.lost) {
-            let reason = if p.life <= 0 {
+            if self.has_rule(p.id, &PlayerRule::CantLose) {
+                continue;
+            }
+            let reason = if p.life <= 0 && !self.has_rule(p.id, &PlayerRule::NoLossFromLife) {
                 Some(LossReason::Life)
             } else if p.drew_from_empty {
                 Some(LossReason::EmptyLibrary)
@@ -92,7 +95,8 @@ impl Game {
                 cancel.push((id, pairs));
             }
             // Without a name they do not have the same one (rule 201.2a).
-            if c.supertypes.contains(&Supertype::Legendary) && !c.name.is_empty() {
+            let legend = c.supertypes.contains(&Supertype::Legendary) && !c.name.is_empty();
+            if legend && !self.ignores_legend_rule(c.controller, id) {
                 legends.entry((c.controller, c.name.clone())).or_default().push(id);
             }
         }

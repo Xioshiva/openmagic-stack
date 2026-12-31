@@ -326,6 +326,9 @@ impl Game {
                 if (s.taps && !self.can_tap(id)) || o.used_up(c, ability) || !self.may_activate(a, id, p) {
                     continue;
                 }
+                if self.use_forbidden(p, id, true) {
+                    continue;
+                }
                 let mut ctx = EffectCtx::new(id, p);
                 let n = |v: &Value, ctx: &EffectCtx| look.value(v, ctx).max(0) as u32;
                 let harm = harm(s.more);
@@ -339,7 +342,7 @@ impl Game {
                     uses = uses.min(counters_on(o, kind) / n(count, &ctx).max(1));
                 }
                 if life > 0 && !s.taps && !s.goes && s.with.is_none() {
-                    uses = uses.min(self.player(p).life.max(0) as u32 / life);
+                    uses = uses.min(self.life_to_pay(p).max(0) as u32 / life);
                 }
                 if uses == 0 {
                     continue;
@@ -388,7 +391,7 @@ impl Game {
 
     /// Every simple mana ability, for a player with priority.
     pub(crate) fn mana_choices(&self, p: PlayerId) -> Vec<Choice> {
-        let life = self.player(p).life;
+        let life = self.life_to_pay(p);
         let mut out = vec![];
         for u in self.usable(p) {
             for (with, mana) in &u.gives {
@@ -428,7 +431,7 @@ impl Game {
 
     fn any_mana(&self, b: &Bill) -> AnyMana {
         let p = b.ctx.controller;
-        let given = self.controlled_by(p).flat_map(|id| &self.cache[&id].abilities);
+        let given = self.acting_for(p).flat_map(|(_, c)| &c.abilities);
         let given = given.filter_map(|a| match &**a {
             Ability::AnyMana { on, any } if on.as_ref().is_none_or(|on| self.may_spend(b, on)) => Some(*any),
             _ => None,
@@ -476,7 +479,7 @@ impl Game {
         let p = b.ctx.controller;
         let mut out = self.pool_budget(b);
         let mut all = Sources {
-            life: self.player(p).life - r.life,
+            life: self.life_to_pay(p) - r.life,
             most_painful,
             ..Sources::default()
         };
@@ -826,7 +829,7 @@ impl Game {
                     rest.leaving.push(w);
                 }
                 for o in u.offers(*with, mana) {
-                    if out.contains(&o.choice()) || rest.life > self.player(b.ctx.controller).life {
+                    if out.contains(&o.choice()) || rest.life > self.life_to_pay(b.ctx.controller) {
                         continue;
                     }
                     let left = self.budget(b, &rest, usize::MAX);
@@ -842,7 +845,7 @@ impl Game {
         for pip in symbols {
             let mut less = r.clone();
             less.life += 2;
-            let enough = self.player(b.ctx.controller).life >= less.life;
+            let enough = self.life_to_pay(b.ctx.controller) >= less.life;
             let rest = cost.without(pip);
             let choice = Choice::PayLife(ManaCost {
                 pips: vec![pip],
@@ -902,12 +905,13 @@ impl Game {
     /// Mana goes away as each step and phase ends (rule 106.4). Some stays
     /// until the turn is over.
     pub(crate) fn empty_pools(&mut self, turn_ends: bool) {
-        for p in &mut self.players {
+        for i in 0..self.players.len() {
+            let kept = self.mana_kept(PlayerId(i as u8));
+            let p = &mut self.players[i];
             let keeps = |m: &Mana| !turn_ends && m.rule.as_ref().is_some_and(|r| r.keeps);
-            p.marked.retain(keeps);
-            p.mana = ManaPool::default();
-            for m in &p.marked {
-                p.mana.0[m.kind as usize] += 1;
+            p.marked.retain(|m| keeps(m) || kept.contains(&m.kind));
+            for kind in ManaType::ALL.into_iter().filter(|k| !kept.contains(k)) {
+                p.mana.0[kind as usize] = p.marked.iter().filter(|m| m.kind == kind).count() as u32;
             }
         }
     }

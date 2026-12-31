@@ -51,6 +51,9 @@ pub struct CardView {
     /// What was chosen for it, such as a colour or a creature type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Arc<Chosen>>,
+    /// What exiled it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exiled_by: Option<ObjectId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -123,6 +126,11 @@ pub struct PlayerSummary {
     pub command: Vec<CardView>,
     pub commanders: Vec<CommanderView>,
     pub lands_played: u32,
+    /// How many they can play in one turn.
+    pub land_limit: u32,
+    /// What is different for this player, such as hexproof.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<PlayerRule>,
     pub lost: bool,
 }
 
@@ -229,12 +237,13 @@ impl Game {
             damage: o.damage,
             counters: o.counters.clone(),
             attached_to: o.attached_to,
-            text: def.text.clone(),
+            text: if o.note.is_empty() { &def.text } else { &o.note }.clone(),
             commander: o.commander.is_some() && self.knows(viewer, id),
             face_down: o.face_down,
             secret,
             known_as: known_as.unwrap_or_default(),
             chosen: o.chosen.clone(),
+            exiled_by: o.exiled_by,
         }
     }
 
@@ -257,7 +266,7 @@ impl Game {
     /// Top cards of libraries that `viewer` may look at all the time (rule 401.5).
     fn shown_top_cards(&self, viewer: PlayerId) -> Vec<ObjectId> {
         let mut out = vec![];
-        for c in self.cache.values().filter(|c| !c.abilities.is_empty()) {
+        for (_, c) in self.acting() {
             let shows = |a: &Arc<Ability>| matches!(&**a, Ability::SeeTopCard { everyone } if *everyone || c.controller == viewer);
             if c.abilities.iter().any(shows) {
                 out.extend(self.player(c.controller).library.last());
@@ -311,6 +320,13 @@ impl Game {
                     command: cards(&p.command),
                     commanders: self.commanders_of(p.id, viewer),
                     lands_played: p.lands_played,
+                    land_limit: self.land_limit(p.id),
+                    rules: self
+                        .rules
+                        .iter()
+                        .filter(|r| r.player == p.id)
+                        .map(|r| r.rule.clone())
+                        .collect(),
                     lost: p.lost,
                 })
                 .collect(),
@@ -381,7 +397,10 @@ impl Game {
     /// What the card says, also shortly after it is gone.
     pub(crate) fn text(&self, id: ObjectId) -> String {
         let object = self.look().object(id);
-        object.map_or(String::new(), |o| self.db.card(o.face()).text.clone())
+        object.map_or(String::new(), |o| match o.note.is_empty() {
+            true => self.db.card(o.face()).text.clone(),
+            false => o.note.clone(),
+        })
     }
 
     fn card_name(&self, id: CardId) -> &str {

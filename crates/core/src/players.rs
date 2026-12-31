@@ -1,0 +1,354 @@
+//! What is different for a player: hexproof, more lands each turn, no maximum
+//! hand size, what they can't do. Also emblems and other abilities that work
+//! outside the battlefield.
+
+use crate::builtin;
+use crate::card::*;
+use crate::chars::*;
+use crate::copies::Copied;
+use crate::effects::EffectCtx;
+use crate::game::*;
+use crate::types::*;
+use std::sync::Arc;
+
+/// A rule for one player, and where it comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Ruled {
+    pub player: PlayerId,
+    pub rule: PlayerRule,
+    you: PlayerId,
+    source: ObjectId,
+}
+
+impl Ruled {
+    fn pov(&self) -> Pov<'static> {
+        Pov::new(self.you, self.source)
+    }
+}
+
+impl<'a> Look<'a> {
+    fn rules_of(&self, p: PlayerId) -> impl Iterator<Item = &'a Ruled> + 'a {
+        self.g.rules.iter().filter(move |r| r.player == p)
+    }
+
+    fn has_rule(&self, p: PlayerId, rule: &PlayerRule) -> bool {
+        self.rules_of(p).any(|r| r.rule == *rule)
+    }
+
+    /// Whether a source of `by` can target this player.
+    pub(crate) fn can_target_player(&self, p: PlayerId, source: ObjectId, by: PlayerId) -> bool {
+        !self.g.player(p).lost
+            && !self.has_rule(p, &PlayerRule::Shroud)
+            && (p == by || !self.has_rule(p, &PlayerRule::Hexproof))
+            && !self.player_protected(p, source)
+    }
+
+    pub(crate) fn player_protected(&self, p: PlayerId, source: ObjectId) -> bool {
+        self.rules_of(p).any(|r| match &r.rule {
+            PlayerRule::Protection(f) => self.matches(source, f, r.pov()),
+            _ => false,
+        })
+    }
+}
+
+impl Game {
+    // ---- Abilities that work outside the battlefield ----
+
+    /// Emblems, and cards with abilities for the zone that they are in, with
+    /// the abilities that work there.
+    pub(crate) fn acting_elsewhere(&self) -> CharMap {
+        let mut out = CharMap::new();
+        let mut add = |o: &Object, abilities: Option<Vec<Arc<Ability>>>| {
+            let mut c = self.db.base_of(o).clone();
+            let c_ = Arc::make_mut(&mut c);
+            c_.controller = o.owner;
+            c_.abilities = abilities.unwrap_or(std::mem::take(&mut c_.abilities));
+            out.insert(o.id, c);
+        };
+        for p in self.players.iter().filter(|p| !p.lost) {
+            let emblems = p.command.iter().map(|id| &self.objects[id]);
+            emblems.filter(|o| o.is_emblem()).for_each(|o| add(o, None));
+        }
+        if self.reaches {
+            for o in self.objects.values().filter(|o| o.zone != Zone::Battlefield) {
+                let here = |a: &Arc<Ability>| match &**a {
+                    Ability::In { zone, ability } if *zone == o.zone => Some(ability.clone()),
+                    _ => None,
+                };
+                let here: Vec<_> = self.db.base_of(o).abilities.iter().filter_map(here).collect();
+                if !here.is_empty() {
+                    add(o, Some(here));
+                }
+            }
+        }
+        out
+    }
+
+    /// Everything whose abilities work now, and who controls it.
+    pub(crate) fn acting(&self) -> impl Iterator<Item = (ObjectId, &Arc<Characteristics>)> {
+        self.cache.iter().chain(&self.beyond).map(|(id, c)| (*id, c))
+    }
+
+    pub(crate) fn acting_for(&self, p: PlayerId) -> impl Iterator<Item = (ObjectId, &Arc<Characteristics>)> {
+        self.acting().filter(move |(_, c)| c.controller == p)
+    }
+
+    /// One of them.
+    pub(crate) fn actor(&self, id: ObjectId) -> &Arc<Characteristics> {
+        self.cache.get(&id).unwrap_or_else(|| &self.beyond[&id])
+    }
+
+    pub(crate) fn make_emblem(&mut self, owner: PlayerId, card: CardId, abilities: Vec<Arc<Ability>>, text: String) {
+        let id = self.new_object(card, owner, Zone::Command);
+        let o = self.objects.get_mut(&id).unwrap();
+        o.note = text;
+        if !abilities.is_empty() {
+            let except = abilities.into_iter().map(Modification::AddAbility).collect();
+            o.copies = Some(Arc::new(Copied::new(card, except)));
+        }
+        self.players[owner.0 as usize].command.push(id);
+        self.dirty = true;
+    }
+
+    // ---- Rules for players ----
+
+    pub(crate) fn rules_for_players(&self) -> Vec<Ruled> {
+        let look = self.look();
+        let mut out = vec![];
+        for (source, c) in self.acting() {
+            for a in &c.abilities {
+                let Ability::RulesFor { who, rules, condition } = &**a else {
+                    continue;
+                };
+                let you = c.controller;
+                let ctx = look.plain_ctx(Pov::new(you, source));
+                for player in look.players(who, &ctx) {
+                    let there = |c: &Condition| {
+                        let ctx = EffectCtx {
+                            that_player: Some(player),
+                            ..ctx.clone()
+                        };
+                        look.condition(c, &ctx)
+                    };
+                    if condition.as_ref().is_none_or(there) {
+                        out.extend(rules.iter().map(|rule| Ruled {
+                            player,
+                            rule: rule.clone(),
+                            you,
+                            source,
+                        }));
+                    }
+                }
+            }
+        }
+        for f in &self.floating {
+            for &player in &f.players {
+                out.extend(f.rules.iter().map(|rule| Ruled {
+                    player,
+                    rule: rule.clone(),
+                    you: f.controller,
+                    source: f.source,
+                }));
+            }
+        }
+        out
+    }
+
+    pub(crate) fn has_rule(&self, p: PlayerId, rule: &PlayerRule) -> bool {
+        self.look().has_rule(p, rule)
+    }
+
+    fn any_rule(&self, p: PlayerId, test: impl Fn(&Ruled) -> bool) -> bool {
+        !self.rules.is_empty() && self.look().rules_of(p).any(test)
+    }
+
+    /// `None` if there is no maximum. The later rule counts (rule 402.2).
+    pub(crate) fn max_hand_size(&self, p: PlayerId) -> Option<u32> {
+        let mut size = Some(self.config.max_hand_size as i32);
+        for r in self.look().rules_of(p) {
+            let n = |v: &Value| self.look().simple_value(v, r.pov());
+            match &r.rule {
+                PlayerRule::NoMaxHandSize => size = None,
+                PlayerRule::MaxHandSize(v) => size = Some(n(v)),
+                PlayerRule::ChangeHandSize(v) => size = size.map(|s| s + n(v)),
+                _ => {}
+            }
+        }
+        size.map(|s| s.max(0) as u32)
+    }
+
+    /// How many lands they can play in a turn (rule 305.2).
+    pub(crate) fn land_limit(&self, p: PlayerId) -> u32 {
+        let mut n = 1u32;
+        for r in self.look().rules_of(p) {
+            match r.rule {
+                PlayerRule::CantPlayLands => return 0,
+                PlayerRule::ExtraLands(more) => n = n.saturating_add(more),
+                PlayerRule::AnyNumberOfLands => n = u32::MAX,
+                _ => {}
+            }
+        }
+        n
+    }
+
+    /// Whether something forbids casting this, which `look` shows as the spell
+    /// that it would be.
+    pub(crate) fn cast_forbidden(&self, p: PlayerId, id: ObjectId, look: Look) -> bool {
+        self.any_rule(p, |r| match &r.rule {
+            PlayerRule::CantCast { what, from, limit } => {
+                (from.is_empty() || from.contains(&self.objects[&id].zone))
+                    && look.matches(id, what, r.pov())
+                    && limit.is_none_or(|n| self.spells_cast(p, what, r.pov()) >= n as usize)
+            }
+            PlayerRule::CastAsSorcery(what) => !self.sorcery_timing(p) && look.matches(id, what, r.pov()),
+            _ => false,
+        })
+    }
+
+    /// Spells like this that the player cast this turn.
+    fn spells_cast(&self, p: PlayerId, what: &Filter, pov: Pov) -> usize {
+        let cast = Trigger::CastsSpell {
+            who: Who::Any,
+            what: what.clone(),
+            targets: None,
+            copies: false,
+        };
+        let all = self.look().happened(&cast, pov).filter(|a| a.player == Some(p)).count();
+        all
+    }
+
+    /// Whether something forbids activating abilities of this object.
+    pub(crate) fn use_forbidden(&self, p: PlayerId, id: ObjectId, for_mana: bool) -> bool {
+        self.any_rule(p, |r| match &r.rule {
+            PlayerRule::CantActivate { what, mana } => (*mana || !for_mana) && self.look().matches(id, what, r.pov()),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn spell_is_safe(&self, id: ObjectId, controller: PlayerId) -> bool {
+        self.any_rule(controller, |r| match &r.rule {
+            PlayerRule::SpellsCantBeCountered(what) => self.look().matches(id, what, r.pov()),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn attack_forbidden(&self, attacker: ObjectId, defender: Target) -> bool {
+        let Some(p) = self.defending_player(defender) else {
+            return true;
+        };
+        self.any_rule(p, |r| match &r.rule {
+            PlayerRule::CantBeAttacked { by, planeswalkers } => {
+                (*planeswalkers || defender.player().is_some()) && self.look().matches(attacker, by, r.pov())
+            }
+            _ => false,
+        })
+    }
+
+    pub(crate) fn ignores_legend_rule(&self, p: PlayerId, id: ObjectId) -> bool {
+        self.any_rule(p, |r| match &r.rule {
+            PlayerRule::NoLegendRule(what) => self.look().matches(id, what, r.pov()),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn cannot_be_prevented(&self, source: ObjectId) -> bool {
+        self.rules.iter().any(|r| match &r.rule {
+            PlayerRule::CantPreventDamage(from) => self.look().matches(source, from, r.pov()),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn can_draw(&self, p: PlayerId) -> bool {
+        !self.any_rule(p, |r| match r.rule {
+            PlayerRule::DrawLimit(n) => self.cards_drawn(p) >= n as usize,
+            _ => false,
+        })
+    }
+
+    pub(crate) fn skips_step(&mut self, p: PlayerId, s: Step) -> bool {
+        if self.has_rule(p, &PlayerRule::SkipStep(s)) {
+            return true;
+        }
+        let skips = &mut self.players[p.0 as usize].skips;
+        let at = skips.iter().position(|x| *x == s);
+        at.map(|at| skips.remove(at)).is_some()
+    }
+
+    /// Life that can be paid (rule 119.8).
+    pub(crate) fn life_to_pay(&self, p: PlayerId) -> i32 {
+        match self.has_rule(p, &PlayerRule::CantLoseLife) {
+            true => 0,
+            false => self.player(p).life,
+        }
+    }
+
+    /// Unspent mana that stays.
+    pub(crate) fn mana_kept(&self, p: PlayerId) -> Vec<ManaType> {
+        let mine = self.look().rules_of(p);
+        let kept = mine.filter_map(|r| match &r.rule {
+            PlayerRule::KeepsMana(kinds) => Some(kinds),
+            _ => None,
+        });
+        kept.flatten().copied().collect()
+    }
+
+    pub(crate) fn set_life(&mut self, p: PlayerId, to: i32) {
+        let now = self.player(p).life;
+        if to > now {
+            self.gain_life(p, (to - now) as u32);
+        } else {
+            self.lose_life(p, (now - to) as u32);
+        }
+    }
+
+    /// Nothing happens if one of them can't make the change (rule 701.12d).
+    pub(crate) fn exchange_life(&mut self, a: PlayerId, b: PlayerId) {
+        let (x, y) = (self.player(a).life, self.player(b).life);
+        let can = |p: PlayerId, from: i32, to: i32| match to.cmp(&from) {
+            std::cmp::Ordering::Less => !self.has_rule(p, &PlayerRule::CantLoseLife),
+            std::cmp::Ordering::Equal => true,
+            std::cmp::Ordering::Greater => !self.has_rule(p, &PlayerRule::CantGainLife),
+        };
+        if a != b && can(a, x, y) && can(b, y, x) {
+            self.set_life(a, y);
+            self.set_life(b, x);
+        }
+    }
+}
+
+impl Look<'_> {
+    /// Rules with what was chosen written into them, for an effect that begins.
+    pub(crate) fn settled_rule(&self, r: &PlayerRule, ctx: &EffectCtx) -> PlayerRule {
+        let f = |f: &Filter| self.settled_filter(f, ctx.pov());
+        let v = |v: &Value| Value::N(self.value(v, ctx));
+        match r {
+            PlayerRule::Protection(x) => PlayerRule::Protection(f(x)),
+            PlayerRule::MaxHandSize(x) => PlayerRule::MaxHandSize(v(x)),
+            PlayerRule::ChangeHandSize(x) => PlayerRule::ChangeHandSize(v(x)),
+            PlayerRule::CantCast { what, from, limit } => PlayerRule::CantCast {
+                what: f(what),
+                from: from.clone(),
+                limit: *limit,
+            },
+            PlayerRule::CastAsSorcery(x) => PlayerRule::CastAsSorcery(f(x)),
+            PlayerRule::CantActivate { what, mana } => PlayerRule::CantActivate {
+                what: f(what),
+                mana: *mana,
+            },
+            PlayerRule::SpellsCantBeCountered(x) => PlayerRule::SpellsCantBeCountered(f(x)),
+            PlayerRule::CantBeAttacked { by, planeswalkers } => PlayerRule::CantBeAttacked {
+                by: f(by),
+                planeswalkers: *planeswalkers,
+            },
+            PlayerRule::NoLegendRule(x) => PlayerRule::NoLegendRule(f(x)),
+            PlayerRule::CantPreventDamage(x) => PlayerRule::CantPreventDamage(f(x)),
+            r => r.clone(),
+        }
+    }
+}
+
+impl Object {
+    pub(crate) fn is_emblem(&self) -> bool {
+        self.card.front().0 >= builtin::EMBLEM.0
+    }
+}

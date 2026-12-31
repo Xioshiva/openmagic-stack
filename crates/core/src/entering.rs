@@ -67,6 +67,8 @@ impl Arrival {
 pub(crate) enum Then {
     #[default]
     Nothing,
+    /// Nothing, and no other effect asked for it.
+    Quietly,
     /// They are attacking (rule 508.4).
     Attack,
     LandPlayed(PlayerId),
@@ -263,6 +265,7 @@ impl Game {
                 for (item, new) in items.iter().zip(&new) {
                     if let Some(item) = item {
                         self.keep_gains(item, *new);
+                        self.after_entering(*new);
                     }
                 }
                 new
@@ -277,12 +280,30 @@ impl Game {
                 self.modify(vec![id], None, gives.clone(), until.clone(), &ctx);
             }
         }
-        self.set_last(new.iter().flatten().map(|id| Target::Object(*id)).collect());
+        if e.then != Then::Quietly {
+            self.set_last(new.iter().flatten().map(|id| Target::Object(*id)).collect());
+        }
         let there = new.into_iter().flatten();
         match e.then {
-            Then::Nothing => {}
+            Then::Nothing | Then::Quietly => {}
             Then::Attack => self.agenda.extend(there.rev().map(Task::JoinAttack)),
             Then::LandPlayed(player) => there.for_each(|land| self.emit(Event::LandPlayed { player, land })),
+        }
+    }
+
+    /// What the spell does that this permanent was, see [`Way::then`].
+    fn after_entering(&mut self, new: Option<ObjectId>) {
+        let Some(o) = new.and_then(|id| self.objects.get_mut(&id)) else {
+            return;
+        };
+        let queue: std::collections::VecDeque<Effect> = std::mem::take(&mut o.cast.then).into();
+        if !queue.is_empty() {
+            let ctx = EffectCtx {
+                x: o.cast.x,
+                cast: o.cast.clone(),
+                ..EffectCtx::new(o.id, o.controller)
+            };
+            self.agenda.push(Task::Effects { ctx, queue });
         }
     }
 
@@ -293,7 +314,15 @@ impl Game {
         o.token && o.zone == Zone::Command
     }
 
-    pub(crate) fn create_tokens(&mut self, copied: &Copied, n: u32, players: Vec<PlayerId>, tapped: bool, then: Then) {
+    pub(crate) fn create_tokens(
+        &mut self,
+        copied: &Copied,
+        n: u32,
+        players: Vec<PlayerId>,
+        tapped: bool,
+        counters: &[(String, u32)],
+        then: Then,
+    ) {
         let special = (!copied.except.is_empty() || copied.one_face).then(|| Arc::new(copied.clone()));
         let mut all = vec![];
         for p in players {
@@ -308,6 +337,7 @@ impl Game {
                 o.copies = special.clone();
                 all.push(Arrival {
                     tapped,
+                    counters: counters.to_vec(),
                     ..Arrival::new(id, p)
                 });
             }

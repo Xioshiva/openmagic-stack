@@ -205,7 +205,7 @@ impl Game {
                 Cost::Untap => self.can_untap(source),
                 Cost::DiscardThis => o.is_some_and(|o| o.zone == Zone::Hand),
                 Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis => o.is_some(),
-                Cost::PayLife(_) => pl.life >= r.life,
+                Cost::PayLife(_) => r.life == 0 || self.life_to_pay(ctx.controller) >= r.life,
                 Cost::Discard { count, .. } => pl.hand.iter().filter(|c| **c != source).count() >= n(count) as usize,
                 Cost::Mill(v) | Cost::ExileTop(v) => pl.library.len() >= n(v) as usize,
                 Cost::RemoveCounters { kind, count, .. } => own(kind) >= n(count),
@@ -278,7 +278,10 @@ impl Game {
                 Cost::Untap => self.untap(source),
                 Cost::SacrificeThis => self.sacrifice(p, vec![source]),
                 Cost::ExileThis => {
-                    self.move_objects(vec![Move::new(source, Zone::Exile)]);
+                    self.move_objects(vec![Move {
+                        by: Some(source),
+                        ..Move::new(source, Zone::Exile)
+                    }]);
                 }
                 Cost::ReturnThis => {
                     self.move_objects(vec![Move::new(source, Zone::Hand)]);
@@ -309,7 +312,11 @@ impl Game {
                     }
                 }
                 Cost::Exile { .. } => {
-                    self.move_objects(picked.into_iter().map(|id| Move::new(id, Zone::Exile)).collect());
+                    let exile = |id| Move {
+                        by: Some(source),
+                        ..Move::new(id, Zone::Exile)
+                    };
+                    self.move_objects(picked.into_iter().map(exile).collect());
                 }
                 Cost::Return { .. } => {
                     self.move_objects(picked.into_iter().map(|id| Move::new(id, Zone::Hand)).collect());
@@ -324,7 +331,11 @@ impl Game {
                     let count = n(self, v) as usize;
                     let top: Vec<ObjectId> = self.player(p).library.iter().rev().take(count).copied().collect();
                     paid.extend(&top);
-                    self.move_objects(top.into_iter().map(|id| Move::new(id, to)).collect());
+                    let away = |id| Move {
+                        by: Some(source),
+                        ..Move::new(id, to)
+                    };
+                    self.move_objects(top.into_iter().map(away).collect());
                 }
                 Cost::PayLife(v) => self.lose_life(p, n(self, v)),
                 Cost::RemoveCounters {

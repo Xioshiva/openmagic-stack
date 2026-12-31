@@ -209,6 +209,10 @@ pub struct Way {
     /// The card is exiled when it leaves the stack without becoming a permanent.
     #[serde(default)]
     pub exile_after: bool,
+    /// What the resolving spell does right after the permanent entered, such as
+    /// setting up "return it at the beginning of the next end step" for dash.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub then: Vec<Effect>,
 }
 fn hand() -> Zone {
     Zone::Hand
@@ -424,6 +428,8 @@ pub enum Filter {
     Chosen(Topic),
     /// What `{"chosen": "player"}` becomes when an effect begins.
     ControlledByPlayer(PlayerId),
+    /// Exiled by an effect or a cost of the source (rule 607.2a).
+    ExiledWithThis,
     /// What `that` is in an event of this turn, such as a creature that was
     /// dealt damage by the source.
     ThisTurn(Box<Trigger>),
@@ -838,6 +844,21 @@ pub enum Ability {
         #[serde(default)]
         plus: u32,
     },
+    /// What these players can and can't do.
+    RulesFor {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        rules: Vec<PlayerRule>,
+        /// `that_player` in it is the player in question.
+        #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
+    /// This ability works while the card is in this zone, and not on the
+    /// battlefield: "as long as this is in your graveyard".
+    In {
+        zone: Zone,
+        ability: Arc<Ability>,
+    },
     /// Players gain more life, or none at all with `times` 0.
     ChangeLifeGain {
         #[serde(default = "yes_you")]
@@ -847,6 +868,83 @@ pub enum Ability {
         #[serde(default)]
         plus: u32,
     },
+}
+
+/// Something that is different for a player.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerRule {
+    Hexproof,
+    Shroud,
+    /// From sources that match.
+    Protection(Filter),
+    NoMaxHandSize,
+    MaxHandSize(Value),
+    /// This much larger, or smaller if negative.
+    ChangeHandSize(Value),
+    /// More lands on each of their turns.
+    ExtraLands(u32),
+    AnyNumberOfLands,
+    CantPlayLands,
+    /// Matching spells, or more than `limit` of them each turn. `from` limits
+    /// it to spells from these zones.
+    CantCast {
+        #[serde(default = "any_filter")]
+        what: Filter,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        from: Vec<Zone>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
+    },
+    /// Matching spells only when they could cast a sorcery.
+    CastAsSorcery(Filter),
+    /// Abilities of matching objects. Mana abilities only with `mana`.
+    CantActivate {
+        #[serde(default = "any_filter")]
+        what: Filter,
+        #[serde(default, skip_serializing_if = "is_false")]
+        mana: bool,
+    },
+    /// Matching spells of theirs can't be countered.
+    SpellsCantBeCountered(Filter),
+    /// Matching creatures can't attack them.
+    CantBeAttacked {
+        #[serde(default = "any_filter")]
+        by: Filter,
+        #[serde(default, skip_serializing_if = "is_false")]
+        planeswalkers: bool,
+    },
+    CantGainLife,
+    /// Their life total can't get lower. Then they can't pay life either.
+    CantLoseLife,
+    /// Damage leaves them with 1 life or more.
+    SurviveDamage,
+    /// They don't lose for having 0 or less life.
+    NoLossFromLife,
+    CantLose,
+    CantWin,
+    CantGetCounters,
+    /// No more cards than this each turn.
+    DrawLimit(u32),
+    CantSearch,
+    /// This step does not happen. `begin_combat` stands for the whole phase.
+    SkipStep(Step),
+    /// Unspent mana of these types stays as steps and phases end.
+    KeepsMana(Vec<ManaType>),
+    /// The legend rule leaves matching permanents of theirs alone.
+    NoLegendRule(Filter),
+    /// Damage from matching sources can't be prevented, whoever it is dealt to.
+    CantPreventDamage(Filter),
+}
+
+/// A phase that an effect adds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    /// Untap, upkeep and draw.
+    Beginning,
+    Combat,
+    Main,
 }
 
 /// What to enter as a copy of. Only a filter means a permanent, as it is.
@@ -973,6 +1071,14 @@ pub enum SpendOn {
 }
 
 impl Ability {
+    /// What it does if it is activated or triggers.
+    fn body(&self) -> Option<&Body> {
+        match self {
+            Ability::Activated(a) => Some(&a.body),
+            Ability::Triggered(t) => Some(&t.body),
+            _ => None,
+        }
+    }
     /// How often it can be used each turn, and whether it works only once.
     pub(crate) fn limits(&self) -> (Option<u32>, bool) {
         match self {
@@ -1429,6 +1535,10 @@ pub enum Effect {
     DamageDivided(usize),
     Destroy(Sel),
     Exile(Sel),
+    /// Until the source leaves the battlefield. Then they go back to where they
+    /// were, under their owners' control. Nothing happens if it is gone already
+    /// (rule 610.3).
+    ExileUntilLeaves(Sel),
     ReturnToHand(Sel),
     PutOnLibrary {
         what: Sel,
@@ -1545,6 +1655,8 @@ pub enum Effect {
         /// Already attacking (rule 508.4).
         #[serde(default)]
         attacking: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        counters: Vec<(String, Value)>,
     },
     /// Creates tokens that are copies of a permanent (rule 707).
     CreateCopy {
@@ -1793,6 +1905,41 @@ pub enum Effect {
     },
     PreventAllCombatDamage,
     ExtraTurn(Sel),
+    /// These players skip their next turn.
+    SkipTurn(Sel),
+    /// They skip this step the next time. `begin_combat` stands for the phase.
+    SkipStep {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        step: Step,
+    },
+    /// More phases after this one, in this order (rule 500.8).
+    ExtraPhases(Vec<Phase>),
+    /// What these players can and can't do for a while.
+    RulesFor {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        rules: Vec<PlayerRule>,
+        #[serde(default)]
+        until: Duration,
+    },
+    /// They gain or lose as much as it takes (rule 119.5).
+    SetLife {
+        #[serde(default = "sel_you")]
+        who: Sel,
+        to: Value,
+    },
+    /// Two players exchange their life totals.
+    ExchangeLife(Sel, Sel),
+    /// An emblem with these abilities, which work from the command zone (rule 114).
+    Emblem {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        abilities: Vec<Arc<Ability>>,
+        /// What it says, in the author's own words.
+        #[serde(default)]
+        text: String,
+    },
     /// Runs a script registered with [`crate::CardDb::register_script`].
     Script(String),
 }
@@ -1871,11 +2018,17 @@ impl CardDef {
         if self.cost.is_none() && self.colors.is_none() && !self.token && !self.is(CardType::Land) {
             return bad("has no mana cost; if that is right, write down its `colors`".into());
         }
+        for w in &self.ways {
+            let then = Body {
+                effects: w.then.clone(),
+                ..Body::default()
+            };
+            then.validate().or_else(bad)?;
+        }
         let ways = self.ways.iter().filter_map(|w| w.spell.as_ref());
         let abilities = self.abilities.iter().filter_map(|a| match &**a {
-            Ability::Activated(a) => Some(&a.body),
-            Ability::Triggered(t) => Some(&t.body),
-            _ => None,
+            Ability::In { ability, .. } => ability.body(),
+            a => a.body(),
         });
         let entering = self.abilities.iter().filter_map(|a| match &**a {
             Ability::AsEnters(effects) | Ability::AsTurnedFaceUp(effects) => Some(Body {
@@ -1971,17 +2124,18 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
                 }
             }
             Effect::Later { effects, .. } => check_inner(effects)?,
+            Effect::Emblem { abilities, .. } => {
+                for a in std::mem::take(abilities) {
+                    a.body().map_or(Ok(()), Body::validate)?;
+                }
+            }
             // A granted ability has its own targets too.
             Effect::Modify { gives, .. }
             | Effect::BecomeCopy { except: gives, .. }
             | Effect::CreateCopy { except: gives, .. } => {
                 for g in gives.iter() {
                     let Modification::AddAbility(a) = g else { continue };
-                    match &**a {
-                        Ability::Activated(a) => a.body.validate()?,
-                        Ability::Triggered(t) => t.body.validate()?,
-                        _ => {}
-                    }
+                    a.body().map_or(Ok(()), Body::validate)?;
                 }
                 gives.retain(|g| !matches!(g, Modification::AddAbility(_)));
             }

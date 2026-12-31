@@ -18,6 +18,18 @@ fn counter_worth(kind: &str) -> f32 {
     }
 }
 
+/// What it means to a player to have this rule.
+fn player_rule(r: &PlayerRule) -> f32 {
+    use PlayerRule::*;
+    match r {
+        CantPlayLands | CantCast { .. } | CastAsSorcery(_) | CantActivate { .. } | SkipStep(_) => -1.5,
+        CantGainLife | CantWin | CantGetCounters | DrawLimit(_) | CantSearch => -0.5,
+        CantLose | CantLoseLife | SurviveDamage | NoLossFromLife => 3.0,
+        MaxHandSize(_) | ChangeHandSize(_) | CantPreventDamage(_) | NoMaxHandSize => 0.3,
+        _ => 1.0,
+    }
+}
+
 fn player_counter_worth(kind: &str) -> f32 {
     match kind {
         counters::POISON => -2.0,
@@ -157,6 +169,7 @@ impl<'a> Eval<'a> {
             Filter::Named(n) => c.now.name == *n,
             Filter::HasCounter(k) => c.counters.get(k).is_some_and(|n| *n > 0),
             Filter::HasCounters => c.counters.values().any(|n| *n > 0),
+            Filter::ExiledWithThis => c.exiled_by.is_some() && c.exiled_by == source,
             Filter::FaceDown => c.face_down.is_some(),
             Filter::Marked(word) => c.now.marks.contains(word),
             Filter::HasAttached(f) => {
@@ -667,7 +680,7 @@ impl<'a> Eval<'a> {
                 cards.retain(|c| !c.now.has(&Keyword::Indestructible));
                 self.lose(&cards, 1.0)
             }
-            Effect::Exile(s) => {
+            Effect::Exile(s) | Effect::ExileUntilLeaves(s) => {
                 let cards = self.cards(s);
                 let graves = cards.iter().filter(|c| c.zone == Zone::Graveyard);
                 self.lose(&cards, 1.05) - graves.map(|c| 0.3 * self.sign(c.owner)).sum::<f32>()
@@ -911,6 +924,33 @@ impl<'a> Eval<'a> {
             }
             Effect::PreventDamage { .. } | Effect::PreventAllCombatDamage => 0.3,
             Effect::ExtraTurn(s) => self.players(s).into_iter().map(|p| 6.0 * self.sign(p)).sum(),
+            Effect::SkipTurn(s) => self.players(s).into_iter().map(|p| -6.0 * self.sign(p)).sum(),
+            Effect::SkipStep { who, .. } => self.players(who).into_iter().map(|p| -1.5 * self.sign(p)).sum(),
+            Effect::RulesFor { who, rules, .. } => {
+                let worth: f32 = rules.iter().map(player_rule).sum();
+                self.players(who).into_iter().map(|p| worth * self.sign(p)).sum()
+            }
+            Effect::SetLife { who, to } => {
+                let to = self.number(to);
+                let change = |p: PlayerId| self.life(p, to - self.view.players[p.0 as usize].life);
+                self.players(who).into_iter().map(change).sum()
+            }
+            Effect::ExchangeLife(a, b) => {
+                let one = |s: &Sel| self.players(s).first().copied();
+                let (Some(a), Some(b)) = (one(a), one(b)) else {
+                    return 0.0;
+                };
+                let life = |p: PlayerId| self.view.players[p.0 as usize].life;
+                self.life(a, life(b) - life(a)) + self.life(b, life(a) - life(b))
+            }
+            Effect::ExtraPhases(phases) => {
+                let mine = self.view.battlefield.iter().filter(|c| c.now.controller == self.you);
+                let power: i32 = mine
+                    .map(|c| if c.now.is_creature() { c.now.pow().max(0) } else { 0 })
+                    .sum();
+                phases.iter().filter(|p| **p == Phase::Combat).count() as f32 * 0.5 * power as f32
+            }
+            Effect::Emblem { who, .. } => self.players(who).into_iter().map(|p| 4.0 * self.sign(p)).sum(),
             // Anything this bot has not heard of is probably meant to help.
             _ => 1.0,
         }

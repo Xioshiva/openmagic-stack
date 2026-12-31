@@ -85,6 +85,7 @@ fn write_out(d: &mut CardDef) {
             spell: None,
             flash: false,
             exile_after: true,
+            then: vec![],
         });
     }
 }
@@ -138,6 +139,7 @@ fn join_halves(card: &mut CardDef, halves: &mut [CardDef]) {
             spell: None,
             flash: false,
             exile_after: true,
+            then: vec![],
         });
     }
 }
@@ -282,8 +284,8 @@ impl CardDb {
         }
     }
     fn side(&self, id: CardId) -> &(Arc<CardDef>, Arc<Characteristics>) {
-        if id.is_hidden() {
-            return crate::face_down::hidden(id);
+        if id.is_built_in() {
+            return crate::builtin::card(id);
         }
         let sides = self.cards[id.index()].ready().unwrap_or_else(|e| panic!("{e}"));
         &sides[(id.side() as usize).min(sides.len() - 1)]

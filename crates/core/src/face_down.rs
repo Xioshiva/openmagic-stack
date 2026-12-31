@@ -7,10 +7,9 @@ use crate::decision::DecisionKind;
 use crate::effects::{EffectCtx, Pick, PickThen};
 use crate::event::Event;
 use crate::game::*;
-use crate::mana::ManaCost;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// How a card came to be face down. That decides what it looks like and how it
 /// can be turned face up.
@@ -33,7 +32,7 @@ impl FaceDown {
     /// Stands for the card in views and events.
     pub fn card(self) -> CardId {
         CardId(
-            CardId::HIDDEN
+            CardId::BUILT_IN
                 + match self {
                     FaceDown::Morph | FaceDown::Manifest => 0,
                     FaceDown::Disguise | FaceDown::Cloak => 1,
@@ -44,36 +43,6 @@ impl FaceDown {
     fn is_manifest(self) -> bool {
         matches!(self, FaceDown::Manifest | FaceDown::Cloak)
     }
-}
-
-/// What everybody sees instead of a face-down card.
-pub(crate) fn hidden(id: CardId) -> &'static (Arc<CardDef>, Arc<Characteristics>) {
-    static CELL: OnceLock<Vec<(Arc<CardDef>, Arc<Characteristics>)>> = OnceLock::new();
-    let all = CELL.get_or_init(|| {
-        let plain = CardDef {
-            types: vec![CardType::Creature],
-            colors: Some(vec![]),
-            power: Some(2),
-            toughness: Some(2),
-            text: "Face down.".into(),
-            ..CardDef::default()
-        };
-        let ward = CardDef {
-            keywords: vec![Keyword::Ward(ManaCost::generic(2).into())],
-            text: "Face down. Ward {2}.".into(),
-            ..plain.clone()
-        };
-        let unknown = CardDef {
-            text: "Face down.".into(),
-            ..CardDef::default()
-        };
-        let ready = |d: CardDef| {
-            let base = Characteristics::printed(&d);
-            (Arc::new(d), Arc::new(base))
-        };
-        [plain, ward, unknown].into_iter().map(ready).collect()
-    });
-    &all[(id.front().0 - CardId::HIDDEN) as usize]
 }
 
 impl CardDef {

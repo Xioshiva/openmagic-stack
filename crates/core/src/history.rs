@@ -117,17 +117,27 @@ impl Game {
         }
     }
 
-    /// Spells and cards in graveyards whose abilities may trigger there. Cards
+    /// How many cards the player has drawn this turn.
+    pub(crate) fn cards_drawn(&self, p: PlayerId) -> usize {
+        let drew = |e: &&Arc<Past>| matches!(e.event, Event::Drew { player, .. } if player == p);
+        self.this_turn.iter().filter(drew).count()
+    }
+
+    /// Spells and cards elsewhere whose abilities may trigger there. Cards
     /// that arrive with this very event do not see it when it looks back.
     pub(crate) fn outside_the_battlefield(
         &self,
         looking_back: bool,
     ) -> impl Iterator<Item = (ObjectId, Zone, PlayerId, &Characteristics)> {
-        let buried = self.players.iter().flat_map(|p| p.graveyard.iter().copied());
-        let buried = buried.filter(move |id| !looking_back || self.objects[id].timestamp <= self.batch.start);
-        let buried = buried.map(|id| (id, Zone::Graveyard, self.objects[&id].owner));
+        let cards = self
+            .players
+            .iter()
+            .flat_map(|p| p.graveyard.iter().chain(&p.hand).chain(&p.command));
+        let cards = cards.chain(&self.exile).map(|id| &self.objects[id]);
+        let cards = cards.filter(move |o| !looking_back || o.timestamp <= self.batch.start);
+        let cards = cards.filter(|o| o.face_down.is_none()).map(|o| (o.id, o.zone, o.owner));
         let cast = self.stack.iter().filter(|i| i.is_spell());
-        buried
+        cards
             .chain(cast.map(|i| (i.id, Zone::Stack, i.controller)))
             .map(|(id, zone, you)| (id, zone, you, &**self.db.base_of(&self.objects[&id])))
     }
@@ -236,6 +246,11 @@ pub(crate) fn looks_back(card: &CardDef) -> bool {
 pub(crate) fn works_outside(card: &CardDef) -> bool {
     let outside = |a: &Arc<Ability>| matches!(&**a, Ability::Triggered(t) if t.from != Zone::Battlefield);
     card.abilities.iter().any(outside)
+}
+
+/// Whether a card has other abilities that do.
+pub(crate) fn reaches_out(card: &CardDef) -> bool {
+    card.abilities.iter().any(|a| matches!(&**a, Ability::In { .. }))
 }
 
 fn about_an_object(t: &Trigger) -> bool {
