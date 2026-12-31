@@ -102,6 +102,22 @@ impl Game {
         out
     }
 
+    /// The same without the abilities that these cards have lost.
+    pub(crate) fn kept(&self, mut acting: CharMap) -> CharMap {
+        acting.retain(|id, c| {
+            let Some(now) = self.defined.get(id) else { return true };
+            let has = |a: &Arc<Ability>| {
+                let is = |x: &Arc<Ability>| matches!(&**x, Ability::In { ability, .. } if ability == a);
+                now.abilities.iter().any(is)
+            };
+            if !c.abilities.iter().all(has) {
+                Arc::make_mut(c).abilities.retain(has);
+            }
+            !c.abilities.is_empty()
+        });
+        acting
+    }
+
     /// Everything whose abilities work now, and who controls it.
     pub(crate) fn acting(&self) -> impl Iterator<Item = (ObjectId, &Arc<Characteristics>)> {
         self.cache.iter().chain(&self.beyond).map(|(id, c)| (*id, c))
@@ -292,10 +308,18 @@ impl Game {
     }
 
     pub(crate) fn can_draw(&self, p: PlayerId) -> bool {
-        !self.any_rule(p, |r| match r.rule {
-            PlayerRule::DrawLimit(n) => self.cards_drawn(p) >= n as usize,
-            _ => false,
-        })
+        self.may_draw(p) > 0
+    }
+
+    /// How many more cards they can draw this turn.
+    pub(crate) fn may_draw(&self, p: PlayerId) -> usize {
+        let limits = self.look().rules_of(p).filter_map(|r| match r.rule {
+            PlayerRule::DrawLimit(n) => Some(n as usize),
+            _ => None,
+        });
+        limits
+            .min()
+            .map_or(usize::MAX, |n| n.saturating_sub(self.cards_drawn(p)))
     }
 
     pub(crate) fn skips_step(&mut self, p: PlayerId, s: Step) -> bool {

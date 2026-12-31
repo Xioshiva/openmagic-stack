@@ -890,10 +890,16 @@ def r_later(m, c, p):
     return later(when, e)
 
 
+def then_(t, c, p):
+    """What happens later, also "sacrifice it unless you pay {2}"."""
+    e = unless(t, c, p)
+    return joined(t, c, p) if e is None else e
+
+
 @rule(r"at the beginning of the next end step, (.+)")
 def r_later2(m, c, p):
     n = len(c.targets)
-    e = joined(m[1], c, p)
+    e = then_(m[1], c, p)
     if len(c.targets) != n:
         fail("later", m[0])
     return later({"step_begins": {"step": "end", "whose": "any"}}, e)

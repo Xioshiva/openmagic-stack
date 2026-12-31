@@ -51,7 +51,9 @@ def people(t, c):
         return s
     e = latest(c)
     if e and re.fullmatch(r"(?:drew a card|drew cards) this way", rest) and offered(e, group) and "draw" in e["may"]["do"][0]:
-        return "agreed"
+        if e["may"]["who"] != group:
+            fail("player", "who " + rest)
+        return "affected"  # Not who dredged instead.
     with own(c, group):
         return {"players_who": [group, conditions.condition("that player " + rest, c)]}
 

@@ -4,7 +4,7 @@ import re
 import costs
 from becomes import described
 from conditions import condition
-from effects import PL, joined, one, only_if, rule, shuffling
+from effects import PL, joined, then_, one, only_if, rule, shuffling
 from phrases import MANA, N, check_mana, count, fail, objects, player, recipient, target_phrase, times, value
 from theirs import own
 from tokens import token
@@ -176,7 +176,7 @@ def a_later(m, c, p):
 
 def next_step(name, t, c, p):
     n = len(c.targets)
-    e = joined(t, c, p)
+    e = then_(t, c, p)
     if len(c.targets) != n:
         fail("later", t)
     step = {"upkeep": "upkeep", "end step": "end", "draw step": "draw"}[name.lower()]

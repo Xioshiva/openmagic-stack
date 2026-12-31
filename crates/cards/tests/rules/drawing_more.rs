@@ -172,7 +172,6 @@ fn two_chains() {
 
 /// Kwain: who dredges instead has not drawn a card this way.
 #[test]
-#[ignore = "engine: what was drawn in an offer is not known after it, so the card asks who took the offer"]
 fn a_card_from_kwain() {
     let kwain = "Kwain, Itinerant Meddler";
     let s = big(setup((&[kwain], &[]), (&[], &["Life from the Loam"])));
@@ -187,7 +186,6 @@ fn a_card_from_kwain() {
 
 /// Malignant Growth counts all cards, also those that Thought Reflection adds.
 #[test]
-#[ignore = "engine: cards that another effect added are not counted"]
 fn a_growth_and_a_reflection() {
     let mut t = big(setup((&["Malignant Growth"], &[]), (&["Thought Reflection"], &[]))).start();
     t.go_to_turn(3, Step::PrecombatMain);
@@ -200,7 +198,6 @@ fn a_growth_and_a_reflection() {
 /// Narset, from her rulings: a player who may draw two cards can't choose to,
 /// although one card would be allowed.
 #[test]
-#[ignore = "engine: the offer can be taken, and one card is drawn"]
 fn a_sphinx_and_narset() {
     let mut t = big(setup(
         (&["Consecrated Sphinx"], &[]),

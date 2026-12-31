@@ -55,6 +55,11 @@ def s_cards(m, c, p):
     return lord([m["zone"].lower()], all_of([f, {"owner": "you"}]), gives(m["body"], c, p))
 
 
+@static(r"cards in graveyards lose all abilities")
+def s_nothing_there(m, c, p):
+    return [{"static": {"in": ["graveyard"], "affects": "any", "gives": ["lose_all_abilities"]}}]
+
+
 AWAY = ["hand", "library", "graveyard", "exile", "stack", "command"]
 
 

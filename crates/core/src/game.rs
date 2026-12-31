@@ -1311,7 +1311,7 @@ impl Game {
             }
             Step::Draw => {
                 self.agenda.push(Task::Priority);
-                self.start_drawing(p, 1, vec![]);
+                self.start_drawing(p, 1);
                 return;
             }
             Step::PrecombatMain => {
@@ -1648,7 +1648,11 @@ impl Game {
     /// Brings characteristics up to date if anything changed.
     pub(crate) fn refresh(&mut self) {
         if !self.dirty {
-            debug_assert_eq!(self.beyond, self.acting_elsewhere(), "a change was not reported");
+            debug_assert_eq!(
+                self.beyond,
+                self.kept(self.acting_elsewhere()),
+                "a change was not reported"
+            );
             debug_assert_eq!(*self.cache, self.compute_characteristics(), "a change was not reported");
             debug_assert_eq!(self.rules, self.rules_for_players(), "a change was not reported");
             debug_assert_eq!(self.defined, self.work_out_elsewhere().0, "a change was not reported");
@@ -1694,6 +1698,16 @@ impl Game {
     fn work_out(&mut self) {
         self.note_copies();
         self.beyond = self.acting_elsewhere();
+        self.work_out_all();
+        // "Cards in graveyards lose all abilities."
+        let left = self.kept(self.beyond.clone());
+        if left != self.beyond {
+            self.beyond = left;
+            self.work_out_all();
+        }
+    }
+
+    fn work_out_all(&mut self) {
         self.cache = Arc::new(self.compute_characteristics());
         self.rules = self.rules_for_players();
         (self.defined, self.spells_change) = self.work_out_elsewhere();

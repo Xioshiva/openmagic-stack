@@ -93,6 +93,9 @@ pub struct EffectCtx {
     /// For what happens instead of a draw: what has changed that draw.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) applied: Vec<Applied>,
+    /// Who would have drawn that card, until somebody draws in its place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) instead_of: Option<PlayerId>,
     /// Who searched a library so far.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub searched: Vec<PlayerId>,
@@ -134,6 +137,7 @@ impl EffectCtx {
             chosen: None,
             again: None,
             applied: vec![],
+            instead_of: None,
             searched: vec![],
             agreed: vec![],
         }
@@ -973,12 +977,8 @@ impl Game {
                 }
             }
             Effect::Draw { who, count } => {
-                if let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() {
-                    ctx.done = vec![];
-                }
-                for (p, n) in self.amounts(&who, &count, &ctx).into_iter().rev() {
-                    self.start_drawing(p, n, ctx.applied.clone());
-                }
+                let each = self.amounts(&who, &count, &ctx);
+                self.let_them_draw(each, ctx.applied);
             }
             Effect::Discard { who, count, random } => {
                 let players = self.amounts(&who, &count, &ctx);
@@ -2207,6 +2207,8 @@ impl Game {
                 let pov = Pov::new(p, ctx.source);
                 self.controlled_by(p).filter(|id| look.matches(*id, what, pov)).count()
             }),
+            // Rules 121.2b and 121.3. An empty library does not matter.
+            Some(Effect::Draw { who, count }) => enough(who, count, &|p| self.may_draw(p)),
             _ => true,
         }
     }
