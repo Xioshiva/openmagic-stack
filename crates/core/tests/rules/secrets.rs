@@ -654,6 +654,27 @@ fn guesses_keep_what_everybody_sees() {
     assert!(same(&t), "the card that is used");
 }
 
+/// Rules 701.20a, 602.2a, 702.49b: a card whose ability works from the hand stays
+/// revealed until that ability has left the stack. A guess keeps it.
+#[test]
+#[ignore = "engine: guess_hidden swaps the card in a hand whose ability is on the stack (701.20a)"]
+fn guesses_keep_the_source_of_an_ability() {
+    let omen = with(
+        creature("Omen", 1, 1),
+        json!({"cost": "{8}", "abilities": [{"activated": {
+            "cost": [{"mana": "{0}"}], "from": "hand", "once_per_turn": true,
+            "do": {"effects": gain(1)}
+        }}]}),
+    );
+    let mut t = game(vec![omen]).hand(A, &["Omen", "Pebble", "Pebble"]).start();
+    let c = t.options().iter().find(|c| matches!(c, Choice::Activate { .. }));
+    t.submit(c.unwrap().clone());
+    assert_eq!((t.game.stack().len(), t.holds(A, "Omen")), (1, true));
+    for seed in 0..20 {
+        assert_eq!(t.game.guess_hidden(B, seed).view(B).stack, t.game.view(B).stack);
+    }
+}
+
 /// Rules 708.5, 903.3: nobody else learns that a card from the library which
 /// was put onto the battlefield face down is somebody's commander.
 #[test]

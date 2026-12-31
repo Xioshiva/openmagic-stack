@@ -106,7 +106,7 @@ impl Pool {
 
 /// What has to be true whenever somebody chooses something. `cards` is how many
 /// there are.
-fn check(g: &Game, cards: usize) {
+fn check(g: &Game, cards: usize, may_lose: bool) {
     let Some(d) = g.decision() else { return };
     let mut seen = BTreeSet::new();
     let mut place = |id: ObjectId, zone: Zone, owner: Option<PlayerId>| {
@@ -156,19 +156,19 @@ fn check(g: &Game, cards: usize) {
         assert!(!g.describe(o).is_empty());
     }
     if d.kind == DecisionKind::Priority {
-        settled(g);
+        settled(g, may_lose);
     }
 }
 
 /// Nobody gets priority before all state-based actions are done (rules 704.3 to 704.6).
-fn settled(g: &Game) {
-    for p in g.players().iter().filter(|p| !p.lost) {
+fn settled(g: &Game, may_lose: bool) {
+    for p in g.players().iter().filter(|p| may_lose && !p.lost) {
         assert!(p.life > 0 && p.poison() < POISON, "{} has lost", p.id);
     }
     for c in g.commanders() {
         let hit = |(p, n): (usize, &u32)| *n >= COMMANDER_DAMAGE && !g.players()[p].lost;
         assert!(
-            !c.damage.iter().enumerate().any(hit),
+            !may_lose || !c.damage.iter().enumerate().any(hit),
             "somebody has lost to a commander"
         );
     }
@@ -265,6 +265,26 @@ fn choose(d: &Decision, rng: &mut Rng) -> usize {
     i
 }
 
+/// Whether a card in this game says that players stay in it without life.
+fn somebody_cannot_lose(g: &Game) -> bool {
+    let zones = |p: &Player| {
+        [&p.library, &p.hand, &p.graveyard, &p.command]
+            .map(|z| z.clone())
+            .concat()
+    };
+    let cards = g
+        .players()
+        .iter()
+        .flat_map(zones)
+        .chain(g.battlefield().iter().copied());
+    cards.into_iter().any(|id| {
+        let card = serde_json::to_string(g.db().card(g.object(id).unwrap().card)).unwrap();
+        ["\"cant_lose\"", "\"no_loss_from_life\""]
+            .iter()
+            .any(|r| card.contains(r))
+    })
+}
+
 /// Plays one game and does `more` now and then. `log` tells what was chosen, in
 /// case something panics.
 fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) {
@@ -272,13 +292,14 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
     let mut rng = Rng::new(seed ^ 0x5eed);
     let zones = |p: &Player| p.library.len() + p.hand.len() + p.graveyard.len() + p.command.len();
     let cards = g.players().iter().map(zones).sum::<usize>() + g.battlefield().len() + g.exile().len();
+    let may_lose = !somebody_cannot_lose(&g);
     let mut announced: Option<Game> = None;
     for _ in 0..2500 {
         // Copies of copies can get out of hand.
         if g.battlefield().len() > 120 || g.stack().len() > 40 {
             break;
         }
-        check(&g, cards);
+        check(&g, cards, may_lose);
         if rng.below(10) == 0 {
             more(&g, seed);
         }
