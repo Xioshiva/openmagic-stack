@@ -72,7 +72,7 @@ pub struct CastInfo {
     pub exile_if_buried: bool,
 }
 
-fn is_zero(n: &u32) -> bool {
+pub(crate) fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
@@ -606,6 +606,51 @@ impl Game {
                         c.stage = Stage::Mana;
                         continue;
                     }
+                    if let Cost::RemoveCounters {
+                        kind: None,
+                        count,
+                        from,
+                    } = &c.costs[i]
+                    {
+                        // Counters of any kind: one after the other, so that each kind is known.
+                        let n = self.look().value(count, &c.ctx).max(0) as usize;
+                        if n != 1 {
+                            let one = Cost::RemoveCounters {
+                                kind: None,
+                                count: Value::N(1),
+                                from: from.clone(),
+                            };
+                            c.costs.splice(i..=i, vec![one; n]);
+                            c.chosen.splice(i..=i, vec![vec![]; n]);
+                            continue;
+                        }
+                        let mut kinds = self.kinds_to_pay_with(&c.ctx, &c.costs, &c.chosen, i);
+                        let picked = match answer.take() {
+                            Some(Choice::Word(k)) => Some(k),
+                            _ if kinds.len() < 2 => kinds.pop(),
+                            _ => None,
+                        };
+                        if let (Some(k), Cost::RemoveCounters { kind, .. }) = (picked, &mut c.costs[i]) {
+                            *kind = Some(k);
+                            continue;
+                        }
+                        if kinds.is_empty() {
+                            self.give_up(c);
+                            return;
+                        }
+                        let kind = DecisionKind::ChooseCounters {
+                            source: c.ctx.source,
+                            object: c.ctx.source,
+                            moved: None,
+                        };
+                        self.ask(
+                            p,
+                            kind,
+                            kinds.into_iter().map(Choice::Word).collect(),
+                            Task::Cast(Box::new(c)),
+                        );
+                        return;
+                    }
                     let Some(mut cands) = self.cost_candidates(&c.ctx, &c.costs[i], &c.costs) else {
                         c.ready += 1;
                         continue;
@@ -618,12 +663,17 @@ impl Game {
                         }
                         None => {}
                     }
+                    let counters = |c: &Cost| match c {
+                        Cost::RemoveCounters { kind, .. } => Some(kind.clone()),
+                        _ => None,
+                    };
                     let same_use = |j: &usize| {
                         let other = *j != i && !c.chosen[*j].is_empty();
                         !other
-                            || self
-                                .cost_candidates(&c.ctx, &c.costs[*j], &c.costs)
-                                .is_some_and(|x| x.how == cands.how)
+                            || counters(&c.costs[*j]) == counters(&c.costs[i])
+                                && self
+                                    .cost_candidates(&c.ctx, &c.costs[*j], &c.costs)
+                                    .is_some_and(|x| x.how == cands.how)
                     };
                     let taken: Vec<usize> = (0..c.chosen.len()).filter(same_use).collect();
                     for used in taken.iter().flat_map(|j| &c.chosen[*j]) {

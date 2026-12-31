@@ -42,6 +42,12 @@ pub(crate) fn counters_on(o: &Object, kind: &str) -> u32 {
     o.counters.get(kind).copied().unwrap_or(0)
 }
 
+/// Of this kind, or of all kinds.
+fn counters_of(o: &Object, kind: &Option<String>) -> u32 {
+    kind.as_ref()
+        .map_or_else(|| o.counters.values().sum(), |k| counters_on(o, k))
+}
+
 /// Whether X stands for a number that is only in the other costs.
 pub(crate) fn uses_x(costs: &[Cost]) -> bool {
     costs.iter().any(|c| {
@@ -127,7 +133,7 @@ impl Game {
             } => {
                 // One entry for each counter, so that several can come from one permanent.
                 let all = mine(what).into_iter();
-                let each = all.flat_map(|id| vec![id; counters_on(&self.objects[&id], kind) as usize]);
+                let each = all.flat_map(|id| vec![id; counters_of(&self.objects[&id], kind) as usize]);
                 found(each.collect(), count, Use::Kept)
             }
             _ => None,
@@ -196,7 +202,7 @@ impl Game {
                 Cost::PayLife(_) => r.life == 0 || self.life_to_pay(ctx.controller) >= r.life,
                 Cost::Discard { count, .. } => pl.hand.iter().filter(|c| **c != source).count() >= n(count) as usize,
                 Cost::Mill(v) | Cost::ExileTop(v) => pl.library.len() >= n(v) as usize,
-                Cost::RemoveCounters { kind, count, .. } => own(kind) >= n(count),
+                Cost::RemoveCounters { kind, count, .. } => o.map_or(0, |o| counters_of(o, kind)) >= n(count),
                 Cost::PayCounters { kind, count } => pl.counter(kind) >= n(count),
                 Cost::Loyalty(n) => *n >= 0 || own(counters::LOYALTY) as i32 >= -n,
                 Cost::LoyaltyMinusX => own(counters::LOYALTY) >= ctx.x,
@@ -335,6 +341,7 @@ impl Game {
         let source = ctx.source;
         let n = |g: &Game, v: &Value| g.look().value(v, ctx).max(0) as u32;
         let mut paid: Vec<ObjectId> = vec![];
+        let mut removed = 0;
         // Something can be tapped and then sacrificed for the same costs.
         let mut order: Vec<(usize, &Cost)> = costs.iter().enumerate().collect();
         order.sort_by_key(|(_, c)| match c {
@@ -411,17 +418,29 @@ impl Game {
                     self.move_objects(top.into_iter().map(away).collect());
                 }
                 Cost::PayLife(v) => self.lose_life(p, n(self, v)),
+                Cost::RemoveCounters { kind: None, .. } => {}
                 Cost::RemoveCounters {
-                    kind, from: Some(_), ..
+                    kind: Some(kind),
+                    from: Some(_),
+                    ..
                 } => {
+                    removed += picked.len() as u32;
                     picked.into_iter().for_each(|id| self.remove_counters(id, kind, 1));
                 }
-                Cost::RemoveCounters { kind, count, .. } => self.remove_counters(source, kind, n(self, count)),
+                Cost::RemoveCounters {
+                    kind: Some(kind),
+                    count,
+                    ..
+                } => {
+                    let n = n(self, count);
+                    removed += n;
+                    self.remove_counters(source, kind, n);
+                }
                 Cost::PayCounters { kind, count } => self.take_counters(p, kind, n(self, count)),
-                Cost::AddCounters { kind, count } => self.add_counters(source, kind, n(self, count)),
+                Cost::AddCounters { kind, count } => self.add_counters(source, kind, n(self, count), p),
                 Cost::Loyalty(n) => {
                     if *n > 0 {
-                        self.put_counters(source, counters::LOYALTY, *n as u32);
+                        self.put_counters(source, counters::LOYALTY, *n as u32, p);
                     } else {
                         self.remove_counters(source, counters::LOYALTY, n.unsigned_abs());
                     }
@@ -431,6 +450,7 @@ impl Game {
         }
         ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();
         ctx.paid = paid;
+        ctx.removed = removed;
         self.dirty = true;
         self.refresh();
     }

@@ -60,6 +60,15 @@ pub enum DecisionKind {
         source: ObjectId,
         topic: Topic,
     },
+    /// Which counters of `object` go away, or to `moved`: a kind for one
+    /// counter, or a number if there is only one kind left. When a cost is
+    /// paid, `object` is the source, whatever the counters are taken from.
+    ChooseCounters {
+        source: ObjectId,
+        object: ObjectId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moved: Option<ObjectId>,
+    },
     /// Who gets another counter of each kind (rule 701.34).
     Proliferate,
     /// Which permanent to copy; [`Choice::Done`] copies nothing.

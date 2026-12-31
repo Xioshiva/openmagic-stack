@@ -476,3 +476,141 @@ fn playing_exiled_cards() {
     t.cast(BEAR, &[]);
     assert_eq!(t.count(ME, BEAR), 1);
 }
+
+fn counters(t: &Table, p: PlayerId, name: &str, kind: &str) -> u32 {
+    let o = t.g.object(t.find(p, name)).unwrap();
+    o.counters.get(kind).copied().unwrap_or(0)
+}
+fn energy(t: &Table) -> u32 {
+    t.g.player(ME).counters.get("energy").copied().unwrap_or(0)
+}
+/// The same step of my next turn.
+fn next_turn(t: &mut Table, step: Step) {
+    let turn = t.g.turn();
+    while t.g.turn() < turn + 2 {
+        t.until(Step::End);
+        t.until(Step::Upkeep);
+    }
+    t.until(step);
+}
+
+#[test]
+fn paying_with_energy() {
+    // Three {E} on entering, and three for a Thopter.
+    let mut t = table(&["Whirler Virtuoso"], &[], &[]);
+    t.cast("Whirler Virtuoso", &[]);
+    assert_eq!(energy(&t), 3);
+    t.activate("Whirler Virtuoso", 1, &[]);
+    assert_eq!((energy(&t), t.count(ME, "Thopter")), (0, 1));
+    assert!(!t.can_activate("Whirler Virtuoso", 1));
+
+    // "You get X {E}, then you may pay any amount of {E}. Destroy each ...
+    // with mana value less than or equal to the amount of {E} paid this way."
+    let cases: [(&[A], u32, [usize; 2]); 3] = [
+        (&[X(2), Yes, X(2)], 0, [0, 1]),
+        (&[X(2), Yes, X(1)], 1, [1, 1]),
+        (&[X(2), No], 2, [1, 1]),
+    ];
+    for (answers, left, lives) in cases {
+        let mut t = table(&["Wrath of the Skies"], &[], &[BEAR, "Serra Angel"]);
+        t.cast("Wrath of the Skies", answers);
+        assert_eq!(energy(&t), left);
+        assert_eq!([t.count(FOE, BEAR), t.count(FOE, "Serra Angel")], lives);
+    }
+}
+
+#[test]
+fn storing_mana() {
+    // "{1}, {T}: Put a storage counter on this land."
+    // "{T}, Remove any number of storage counters: Add {C} for each."
+    let mut t = table(&[], &["Mage-Ring Network"], &[]);
+    for n in 1..4 {
+        t.activate("Mage-Ring Network", 1, &[]);
+        assert_eq!(counters(&t, ME, "Mage-Ring Network", "storage"), n);
+        next_turn(&mut t, Step::PrecombatMain);
+    }
+    t.activate("Mage-Ring Network", 2, &[X(2)]);
+    assert_eq!(counters(&t, ME, "Mage-Ring Network", "storage"), 1);
+    assert_eq!(t.g.player(ME).mana.total(), 2);
+}
+
+#[test]
+fn coins_and_dice() {
+    // "If you win the flip, target Orc creature gets +2/+0. If you lose the flip, it gets -0/-2."
+    let (mut won, mut lost) = (0, 0);
+    let mut t = table(&[], &["Orcish Captain"], &[]);
+    while t.count(ME, "Orcish Captain") == 1 && won + lost < 4 {
+        t.activate("Orcish Captain", 0, &[Mine("Orcish Captain")]);
+        if t.count(ME, "Orcish Captain") == 0 {
+            lost += 1;
+            break;
+        }
+        let now = t.size(ME, "Orcish Captain");
+        match now {
+            (p, 1) if p == 1 + 2 * (won + 1) => won += 1,
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(won + lost > 0);
+
+    // 1 to 9: two Soldiers, 10 to 19: two Knights, 20: three Knights.
+    let mut t = table(&["Recruitment Drive"; 2], &[], &[]);
+    for _ in 0..2 {
+        let before = (t.count(ME, "Soldier"), t.count(ME, "Knight"));
+        t.cast("Recruitment Drive", &[]);
+        let made = (t.count(ME, "Soldier") - before.0, t.count(ME, "Knight") - before.1);
+        assert!([(2, 0), (0, 2), (0, 3)].contains(&made), "{made:?}");
+    }
+}
+
+#[test]
+fn counters_that_move() {
+    // "Distribute two +1/+1 counters among one or two target creatures you control."
+    let mut t = table(&["Armament Corps"], &[BEAR, "Serra Angel"], &[]);
+    t.cast("Armament Corps", &[Mine(BEAR), Mine("Serra Angel")]);
+    assert_eq!((t.size(ME, BEAR), t.size(ME, "Serra Angel")), ((3, 3), (5, 5)));
+
+    // The Ozolith keeps the counters of what leaves, and hands them on.
+    let mut t = table(
+        &["Armament Corps", "Murder"],
+        &[BEAR, "Serra Angel", "The Ozolith", "Fain, the Broker"],
+        &[],
+    );
+    t.cast("Armament Corps", &[Mine(BEAR), Done]);
+    assert_eq!(t.size(ME, BEAR), (4, 4));
+    // "Remove a counter from a creature you control: Create a Treasure token."
+    t.activate("Fain, the Broker", 1, &[Mine(BEAR)]);
+    assert_eq!((t.size(ME, BEAR), t.count(ME, "Treasure")), ((3, 3), 1));
+    t.cast("Murder", &[Mine(BEAR)]);
+    assert_eq!(counters(&t, ME, "The Ozolith", "+1/+1"), 1);
+    t.advance(Step::BeginCombat, &[Mine("Serra Angel"), Yes]);
+    assert_eq!(counters(&t, ME, "The Ozolith", "+1/+1"), 0);
+    assert_eq!(t.size(ME, "Serra Angel"), (5, 5));
+}
+
+#[test]
+fn who_put_the_counters() {
+    // "Whenever you put one or more -1/-1 counters on a creature, create that
+    // many 1/1 Insects": one by the spell, one by proliferating.
+    let mut t = table(&["Grim Affliction"], &["Nest of Scarabs"], &["Serra Angel"]);
+    t.cast("Grim Affliction", &[Theirs("Serra Angel"), Theirs("Serra Angel")]);
+    assert_eq!((t.size(FOE, "Serra Angel"), t.count(ME, "Insect")), ((2, 2), 2));
+}
+
+#[test]
+fn a_counter_as_a_price() {
+    // It enters with two -1/-1 counters. "At the beginning of your end step, you
+    // may remove a counter from this creature. When you do, return ..."
+    let dead = [BEAR, "Goblin Piker", "Llanowar Elves"];
+    let mut t = table_with(db(), &["Slumbering Walker"], &[], &[], &dead);
+    t.cast("Slumbering Walker", &[]);
+    for (n, name) in dead.iter().enumerate() {
+        match n {
+            2 => t.until(Step::End),
+            _ => t.advance(Step::End, &[Yes, Mine(name)]),
+        }
+        assert_eq!(t.count(ME, name), (n < 2) as usize);
+        next_turn(&mut t, Step::PrecombatMain);
+    }
+    assert_eq!(t.size(ME, "Slumbering Walker"), (4, 7));
+}

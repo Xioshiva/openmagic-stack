@@ -105,7 +105,7 @@ pub(crate) fn simple_mana(a: &Activated) -> Option<SimpleMana<'_>> {
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis | Cost::DiscardThis => s.goes = true,
             Cost::PayLife(v) if s.life.is_none() => s.life = Some(v),
             Cost::RemoveCounters {
-                kind,
+                kind: Some(kind),
                 count,
                 from: None,
             } if s.counters.is_none() => s.counters = Some((kind, count)),

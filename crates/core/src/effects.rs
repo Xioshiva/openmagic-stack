@@ -57,6 +57,9 @@ pub struct EffectCtx {
     /// The results of the last dice, or how many coin flips were won.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rolled: Vec<u32>,
+    /// How many counters the cost or the latest effect took away.
+    #[serde(default, skip_serializing_if = "crate::cast::is_zero")]
+    pub removed: u32,
     /// What was chosen while it resolves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Arc<Chosen>>,
@@ -83,6 +86,7 @@ impl EffectCtx {
             follow: false,
             made: None,
             rolled: vec![],
+            removed: 0,
             chosen: None,
         }
     }
@@ -318,6 +322,7 @@ impl Look<'_> {
             Value::SnowSpent => ctx.cast.snow_spent as i32,
             Value::Rolled => ctx.rolled.iter().sum::<u32>() as i32,
             Value::HighestRoll => ctx.rolled.iter().max().copied().unwrap_or(0) as i32,
+            Value::CountersRemoved => ctx.removed as i32,
             Value::LowestRoll => ctx.rolled.iter().min().copied().unwrap_or(0) as i32,
             Value::PlayerCounters { of, kind } => {
                 let players = self.players(of, ctx).into_iter();
@@ -848,28 +853,18 @@ impl Game {
             }
             Effect::RollDice { who, dice } => self.roll_dice(&who, dice, ctx),
             Effect::Proliferate => self.begin_to_proliferate(ctx.controller),
-            Effect::MoveCounters { from, to, kind, count } => {
-                let one = |s: &Sel| self.on_battlefield(s, &ctx).first().copied();
-                let (Some(from), Some(to)) = (one(&from), one(&to)) else {
-                    return;
-                };
-                if from == to {
-                    return;
-                }
-                let most = count.map_or(u32::MAX, |c| num(self, &c));
-                let there = self.objects[&from].counters.clone();
-                for (k, n) in there
-                    .into_iter()
-                    .filter(|(k, _)| kind.as_ref().is_none_or(|kind| kind == k))
-                {
-                    let n = n.min(most);
-                    // Both or nothing (rule 122.5).
-                    if self.counters_to_add(to, &k, n) == 0 {
-                        continue;
-                    }
-                    self.remove_counters(from, &k, n);
-                    self.add_counters(to, &k, n);
-                }
+            Effect::MoveCounters {
+                from,
+                to,
+                kind,
+                count,
+                up_to,
+            } => {
+                let mut from = self.on_battlefield(&from, &ctx);
+                let to = self.on_battlefield(&to, &ctx).first().copied();
+                from.retain(|id| to.is_some_and(|to| to != *id));
+                let count = count.map(|c| num(self, &c));
+                self.take_from_permanents(from, to, kind.as_ref(), count, up_to, &ctx);
             }
             Effect::DoubleCounters { on, kind } => {
                 for id in self.on_battlefield(&on, &ctx) {
@@ -878,7 +873,7 @@ impl Game {
                         .into_iter()
                         .filter(|(k, _)| kind.as_ref().is_none_or(|kind| kind == k))
                     {
-                        self.add_counters(id, &k, n);
+                        self.add_counters(id, &k, n, ctx.controller);
                     }
                 }
             }
@@ -957,13 +952,40 @@ impl Game {
             Effect::PutCounters { on, kind, count } => {
                 let n = num(self, &count);
                 for id in self.on_battlefield(&on, &ctx) {
-                    self.add_counters(id, &kind, n);
+                    self.add_counters(id, &kind, n, ctx.controller);
                 }
             }
-            Effect::RemoveCounters { from, kind, count } => {
+            Effect::RemoveCounters {
+                from,
+                kind,
+                count,
+                up_to,
+            } => {
                 let n = num(self, &count);
-                for id in self.on_battlefield(&from, &ctx) {
-                    self.remove_counters(id, &kind, n);
+                let from = self.on_battlefield(&from, &ctx);
+                self.take_from_permanents(from, None, kind.as_ref(), Some(n), up_to, &ctx);
+            }
+            Effect::RemoveAllCounters { from, kind } => {
+                let from = self.on_battlefield(&from, &ctx);
+                self.take_from_permanents(from, None, kind.as_ref(), None, false, &ctx);
+            }
+            Effect::PutCountersOf { of, on } => {
+                let look = self.look();
+                let of = look.objects(&of, &ctx).first().and_then(|id| look.object(*id));
+                let counters = of.map(|o| o.counters.clone()).unwrap_or_default();
+                for id in self.on_battlefield(&on, &ctx) {
+                    for (kind, n) in &counters {
+                        self.add_counters(id, kind, *n, ctx.controller);
+                    }
+                }
+            }
+            Effect::CountersDivided { targets, kind } => {
+                // Shares of targets that became illegal are lost (rule 608.2b).
+                let legal = ctx.targets.get(targets).cloned().unwrap_or_default();
+                for (t, n) in ctx.divided.get(targets).cloned().unwrap_or_default() {
+                    if let (Target::Object(id), true) = (t, legal.contains(&t)) {
+                        self.add_counters(id, &kind, n, ctx.controller);
+                    }
                 }
             }
             Effect::Modify { what, gives, until } => {

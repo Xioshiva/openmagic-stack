@@ -633,6 +633,8 @@ pub enum Value {
     Rolled,
     HighestRoll,
     LowestRoll,
+    /// Counters that the cost or the latest effect took away or moved.
+    CountersRemoved,
     /// Speed and so on. The sum if there are several players.
     Tally {
         #[serde(default = "sel_you")]
@@ -771,7 +773,9 @@ pub enum Cost {
     PayLife(Value),
     /// From this permanent, or from any that match `from`.
     RemoveCounters {
-        kind: String,
+        /// Counters of any kind if left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
         #[serde(default = "value_one")]
         count: Value,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1278,6 +1282,12 @@ pub enum Trigger {
         what: Filter,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,
+        /// Only if this player puts them there (rule 122.6).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Who>,
+        /// Only when it did not have so many before: "the fourth counter".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reaches: Option<u32>,
     },
     /// A player gets counters such as energy. `amount` is how many.
     PlayerGetsCounters {
@@ -1903,6 +1913,9 @@ pub enum Effect {
         kind: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<Value>,
+        /// Or fewer, if the controller likes.
+        #[serde(default, skip_serializing_if = "is_false")]
+        up_to: bool,
     },
     /// Twice as many of this kind, or of every kind.
     DoubleCounters {
@@ -1918,9 +1931,29 @@ pub enum Effect {
     },
     RemoveCounters {
         from: Sel,
-        kind: String,
+        /// The controller picks them if left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
         #[serde(default = "value_one")]
         count: Value,
+        /// Or fewer, if the controller likes.
+        #[serde(default, skip_serializing_if = "is_false")]
+        up_to: bool,
+    },
+    RemoveAllCounters {
+        from: Sel,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
+    },
+    /// Counters of the same kinds and numbers as `of` has or had on it.
+    PutCountersOf {
+        of: Sel,
+        on: Sel,
+    },
+    /// The counters that were divided among the targets of this entry.
+    CountersDivided {
+        targets: usize,
+        kind: String,
     },
     Modify {
         what: Sel,

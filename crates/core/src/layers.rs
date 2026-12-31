@@ -180,6 +180,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::Rolled
         | Value::HighestRoll
         | Value::LowestRoll
+        | Value::CountersRemoved
         | Value::PlayerCounters { .. }
         | Value::SnowSpent => 0,
     }
