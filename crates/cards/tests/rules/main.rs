@@ -34,6 +34,7 @@ mod meanings;
 mod merged_more;
 mod merging;
 mod most_of_all;
+mod names_and_pairs;
 mod one_event;
 mod other_minds;
 mod permissions;

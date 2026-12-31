@@ -114,6 +114,11 @@ Some files mix two or more rules on purpose:
 - `mana_spent_more.rs`: mana that does something once it is spent, and mana that stays, with more mana than usual,
   countered spells, morph and steps that end early
 - `others_choose_more.rs`: what other players choose, with new targets, ward, controlled players and phasing
+- `soulbond_more.rs`: soulbond with copies, thieves, phasing, face-down creatures and creatures that lose it
+- `conspiracies_more.rs`: conspiracies with wishes, split second, controlled players, companions and players who leave
+- `chosen_names.rs`: the name of one half of a card, of a face-down spell, and abilities of cards with a chosen name
+- `piles.rs`: two piles with nothing in them, with copies, controlled players and everything at once
+- `not_made_to.rs`: what an opponent can't make somebody do, and what can't be sacrificed, with keywords and costs
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in
