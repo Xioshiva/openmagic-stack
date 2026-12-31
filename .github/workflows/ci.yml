@@ -22,4 +22,6 @@ jobs:
           curl -sSfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz" | tar xz -C "$RUNNER_TEMP"
           PATH="$RUNNER_TEMP/$name:$PATH" crates/wasm/build.sh nodejs
           node crates/wasm/smoke-test.cjs
+          PATH="$RUNNER_TEMP/$name:$PATH" crates/wasm/build.sh web
+          node web/test.mjs
       - run: cargo run --release -p rules-cli -- 200
