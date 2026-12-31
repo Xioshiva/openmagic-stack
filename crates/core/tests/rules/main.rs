@@ -6,8 +6,11 @@
 
 mod casting;
 mod combat;
+mod combinations;
 mod commander;
+mod copies;
 mod layers;
+mod leaving;
 mod multiplayer;
 mod state_based;
 mod table;

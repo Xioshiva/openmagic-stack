@@ -67,6 +67,12 @@ pub fn mana_rock(name: &str, mana: &str) -> Json {
     )
 }
 
+/// An enchantment whose controller gains 1 life each time this happens.
+pub fn watcher(name: &str, when: Json) -> Json {
+    let gain = trigger(when, json!([{"gain_life": {"amount": 1}}]));
+    card(name, json!({"types": ["enchantment"], "abilities": [gain]}))
+}
+
 // ---- Setting up ----
 
 pub struct Setup {
@@ -193,7 +199,7 @@ impl Table {
     }
 
     /// Passes until `p` has priority, without letting anything resolve.
-    fn give_priority(&mut self, p: PlayerId) {
+    pub fn give_priority(&mut self, p: PlayerId) {
         assert!(self.has_priority(), "asked: {:?}", self.game.decision());
         while self.player_to_act() != p {
             let step = self.game.step();
@@ -212,6 +218,28 @@ impl Table {
         let id = self.in_hand(p, name);
         self.submit(Choice::Cast(id));
         self.announce(targets);
+    }
+
+    /// Announces a commander from the command zone and pays for it.
+    pub fn cast_commander(&mut self, p: PlayerId, name: &str) {
+        self.give_priority(p);
+        let id = self.in_command(p, name).expect("it is in the command zone");
+        self.submit(Choice::Cast(id));
+        self.announce(&[]);
+    }
+
+    /// The player gives up.
+    pub fn leave(&mut self, p: PlayerId) {
+        let events = self.game.concede(p).unwrap();
+        self.log.extend(events);
+    }
+
+    /// What is being asked, by the name of the decision.
+    pub fn asked(&self) -> String {
+        match serde_json::to_value(self.kind()).unwrap() {
+            Json::Object(o) => o.keys().next().unwrap().clone(),
+            name => name.as_str().unwrap().into(),
+        }
     }
 
     /// The options to activate `name`'s abilities, for the player with priority.
