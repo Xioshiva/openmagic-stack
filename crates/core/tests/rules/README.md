@@ -126,7 +126,7 @@ Some files mix two or more rules on purpose:
 - `tolls_more.rs`: costs to attack and to block with creatures that must, several tolls and creatures that pay for themselves
 - `attractions_more.rs`: Attractions with thieves, blinking, phasing, dice and players who leave
 - `x_targets.rs`: X that the targets need with other costs, helpers, free spells and copies
-- `staples_more.rs`: extra turns, excess damage, milling, proliferating and copying more with older rules
+- `numbers_and_staples.rs`: extra turns, excess damage, milling, proliferating and copying more with older rules
 - `worked_out.rs`: when a number is worked out and from where, and choices that are impossible
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
