@@ -150,7 +150,7 @@ fn versions_of_a_card() {
 #[test]
 fn where_the_cards_go() {
     let artifact = json!({"permanent": {"type": "artifact"}});
-    let on = |name: &str, effect: Json| instant(name, &[artifact.clone()], json!([effect]));
+    let on = |name: &str, effect: Json| instant(name, std::slice::from_ref(&artifact), json!([effect]));
     let mourner = card(
         "Mourner",
         json!({"types": ["enchantment"], "abilities": [trigger(
