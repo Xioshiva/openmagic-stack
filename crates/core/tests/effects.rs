@@ -19,7 +19,12 @@ const CARDS: &str = r#"[
   {"name": "Mirror", "cost": "{R}", "types": ["creature"], "power": 0, "toughness": 0,
     "abilities": [{"enters_as_copy": {"type": "creature"}}]},
   {"name": "Twins", "cost": "{R}", "types": ["sorcery"], "spell": {
-    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"create_copy": {"of": {"target": 0}, "count": 2}}]}}
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"create_copy": {"of": {"target": 0}, "count": 2}}]}},
+  {"name": "Doubler", "cost": "{R}", "types": ["enchantment"], "abilities": [{"change_damage": {"to": "anything", "times": 2}}]},
+  {"name": "Adder", "cost": "{R}", "types": ["enchantment"], "abilities": [{"change_damage": {"to": "anything", "plus": 1}}]},
+  {"name": "Mend", "cost": "{R}", "types": ["instant"], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"regenerate": {"target": 0}}]}},
+  {"name": "Triumph", "cost": "{R}", "types": ["sorcery"], "spell": {"effects": ["win_game"]}}
 ]"#;
 
 struct Table(Game);
@@ -187,4 +192,57 @@ fn the_view_shows_what_is_being_announced() {
     assert_eq!((a.name.as_str(), a.card), ("Shock", t.0.db().find("Shock")));
     let text = serde_json::to_string(&v).unwrap();
     assert_eq!(serde_json::from_str::<PlayerView>(&text).unwrap(), v);
+}
+
+/// Casts Shock (2 damage) at player 2 and returns their life.
+fn shock_with(mine: &[&str], first: Option<&str>) -> i32 {
+    let mut all = vec!["Mountain"];
+    all.extend(mine);
+    let mut t = table(&["Shock"], &all, &[]);
+    t.cast("Shock");
+    t.go(Choice::Target(Target::Player(PlayerId(1))));
+    t.go(Choice::AutoPay);
+    t.pass_both();
+    if let Some(name) = first {
+        let d = t.0.decision().unwrap().clone();
+        assert_eq!(d.player, PlayerId(1)); // the affected player chooses
+        let source = t.find(name)[0];
+        let pick = d
+            .options
+            .iter()
+            .position(|c| matches!(c, Choice::Replacement { source: s, .. } if *s == source));
+        t.0.choose(pick.unwrap()).unwrap();
+    }
+    t.0.player(PlayerId(1)).life
+}
+
+#[test]
+fn damage_replacements_apply_once_each_in_the_chosen_order() {
+    // rule 614.5, 616.1
+    assert_eq!(shock_with(&["Doubler", "Doubler"], None), 12);
+    assert_eq!(shock_with(&["Doubler", "Adder"], Some("Doubler")), 15);
+    assert_eq!(shock_with(&["Doubler", "Adder"], Some("Adder")), 14);
+}
+
+#[test]
+fn regeneration_replaces_destruction() {
+    let mut t = table(&["Mend", "Shock"], &["Mountain", "Mountain", "Bear"], &[]);
+    let bear = t.find("Bear")[0];
+    for spell in ["Mend", "Shock"] {
+        t.cast(spell);
+        t.go(Choice::Target(Target::Object(bear)));
+        t.go(Choice::AutoPay);
+        t.pass_both();
+    }
+    let o = t.0.object(bear).unwrap(); // rule 614.8
+    assert_eq!((o.tapped, o.damage), (true, 0));
+}
+
+#[test]
+fn an_effect_can_win_the_game() {
+    let mut t = table(&["Triumph"], &["Mountain"], &[]);
+    t.cast("Triumph");
+    t.go(Choice::AutoPay);
+    t.pass_both();
+    assert_eq!(t.0.result(), Some(GameResult::Won(PlayerId(0))));
 }

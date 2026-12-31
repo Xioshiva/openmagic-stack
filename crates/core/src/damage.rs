@@ -1,8 +1,10 @@
 //! Dealing damage (rule 120).
 
 use crate::card::*;
+use crate::chars::Pov;
+use crate::decision::*;
 use crate::event::Event;
-use crate::game::Game;
+use crate::game::{Game, Task};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
@@ -14,42 +16,169 @@ pub struct DamageSpec {
     pub combat: bool,
 }
 
+/// Damage on its way: replacement and prevention effects still have to apply.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct DamageEvent {
+    specs: Vec<DamageSpec>,
+    /// Entries before this one are settled.
+    at: usize,
+    /// Effects that had their one chance on the current entry (rule 614.5).
+    used: Vec<Changer>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Changer {
+    /// `ChangeDamage` ability of a permanent, by index.
+    Ability(ObjectId, usize),
+    /// Prevention shield, by index.
+    Shield(usize),
+}
+
 impl Game {
-    /// Deals all of this damage at the same time.
+    /// Deals all of this damage at the same time, before anything else happens.
     pub(crate) fn deal_damage(&mut self, specs: Vec<DamageSpec>) {
-        self.refresh();
-        let mut dealt = vec![];
-        for mut d in specs {
-            let valid = match d.target {
-                Target::Player(p) => !self.player(p).lost,
+        self.agenda.push(Task::DealDamage(DamageEvent {
+            specs,
+            at: 0,
+            used: vec![],
+        }));
+    }
+
+    /// Applies replacement and prevention effects (rule 616.1), then deals.
+    pub(crate) fn run_damage(&mut self, mut e: DamageEvent, answer: Option<Choice>) {
+        let mut pick = match answer {
+            Some(Choice::Replacement { index, .. }) => Some(index),
+            _ => None,
+        };
+        while let Some(&d) = e.specs.get(e.at) {
+            let affected = match d.target {
+                Target::Player(p) => (!self.player(p).lost).then_some(p),
                 Target::Object(o) => self
                     .cache
                     .get(&o)
-                    .is_some_and(|c| c.is_creature() || c.is(CardType::Planeswalker)),
+                    .filter(|c| c.is_creature() || c.is(CardType::Planeswalker))
+                    .map(|c| c.controller),
             };
-            if d.amount == 0 || !valid {
+            // Damage of 0 is no damage and cannot be increased (rule 120.8, 614.7a).
+            let Some(affected) = affected.filter(|_| d.amount > 0) else {
+                e.specs[e.at].amount = 0;
+                e.at += 1;
+                e.used.clear();
                 continue;
-            }
-            let before = d.amount;
+            };
             let protected = d.target.object().is_some_and(|o| self.protected(o, d.source));
             if protected || (d.combat && self.prevent_combat_damage) {
-                d.amount = 0;
-            }
-            for s in self.shields.iter_mut().filter(|s| s.to == d.target) {
-                let n = s.amount.min(d.amount);
-                s.amount -= n;
-                d.amount -= n;
-            }
-            if d.amount < before {
                 self.events.push(Event::DamagePrevented {
                     to: d.target,
-                    amount: before - d.amount,
+                    amount: d.amount,
                 });
+                e.specs[e.at].amount = 0;
+                continue;
             }
-            if d.amount > 0 {
-                dealt.push(d);
+            let open = self.changers(&d, &e.used);
+            if open.is_empty() {
+                e.at += 1;
+                e.used.clear();
+                continue;
+            }
+            let index = match pick.take() {
+                Some(i) => i,
+                None if self.order_matters(&open) => {
+                    let options = open
+                        .iter()
+                        .enumerate()
+                        .map(|(index, c)| {
+                            let source = match c {
+                                Changer::Ability(id, _) => *id,
+                                Changer::Shield(i) => self.shields[*i].source,
+                            };
+                            Choice::Replacement { source, index }
+                        })
+                        .collect();
+                    self.ask(
+                        affected,
+                        DecisionKind::OrderReplacements { damage: d },
+                        options,
+                        Task::DealDamage(e),
+                    );
+                    return;
+                }
+                None => 0,
+            };
+            let changer = open[index];
+            e.used.push(changer);
+            let amount = &mut e.specs[e.at].amount;
+            match changer {
+                Changer::Ability(id, i) => {
+                    if let Ability::ChangeDamage { times, plus, .. } = &*self.cache[&id].abilities[i] {
+                        *amount = amount.saturating_mul(*times).saturating_add(*plus);
+                    }
+                }
+                Changer::Shield(i) => {
+                    let s = &mut self.shields[i];
+                    let n = s.amount.min(*amount);
+                    s.amount -= n;
+                    *amount -= n;
+                    self.events.push(Event::DamagePrevented {
+                        to: d.target,
+                        amount: n,
+                    });
+                }
             }
         }
+        e.specs.retain(|d| d.amount > 0);
+        self.finish_damage(e.specs);
+    }
+
+    /// Effects that can still change this damage.
+    fn changers(&self, d: &DamageSpec, used: &[Changer]) -> Vec<Changer> {
+        let look = self.look();
+        let mut out = vec![];
+        for (&id, c) in self.cache.iter() {
+            for (i, a) in c.abilities.iter().enumerate() {
+                let Ability::ChangeDamage { from, to, .. } = &**a else {
+                    continue;
+                };
+                let hit = match (to, d.target) {
+                    (DamageTo::Anything, _) | (DamageTo::Player, Target::Player(_)) => true,
+                    (DamageTo::Opponent, Target::Player(p)) => p != c.controller,
+                    (DamageTo::Creature, Target::Object(o)) => self.cache.get(&o).is_some_and(|c| c.is_creature()),
+                    _ => false,
+                };
+                let pov = Pov {
+                    you: c.controller,
+                    source: Some(id),
+                };
+                if hit && look.matches(d.source, from, pov) {
+                    out.push(Changer::Ability(id, i));
+                }
+            }
+        }
+        let shields = self
+            .shields
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.to == d.target && s.amount > 0);
+        out.extend(shields.map(|(i, _)| Changer::Shield(i)));
+        out.retain(|c| !used.contains(c));
+        out
+    }
+
+    /// Effects of one kind give the same result in any order.
+    fn order_matters(&self, open: &[Changer]) -> bool {
+        let kind = |c: &Changer| match c {
+            Changer::Shield(_) => 0,
+            Changer::Ability(id, i) => match &*self.cache[id].abilities[*i] {
+                Ability::ChangeDamage { plus: 0, .. } => 1,
+                Ability::ChangeDamage { times: 1, .. } => 2,
+                _ => 3,
+            },
+        };
+        let first = kind(&open[0]);
+        open.len() > 1 && (first == 3 || open.iter().any(|c| kind(c) != first))
+    }
+
+    fn finish_damage(&mut self, dealt: Vec<DamageSpec>) {
         // Results first, for everything, then what they trigger.
         for d in &dealt {
             let source = self.look().chars(d.source).cloned();

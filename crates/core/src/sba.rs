@@ -29,6 +29,7 @@ impl Game {
         }
 
         let mut gone: Vec<ObjectId> = vec![];
+        let mut destroyed: Vec<ObjectId> = vec![];
         let mut detach: Vec<ObjectId> = vec![];
         let mut cancel: Vec<(ObjectId, u32)> = vec![];
         let mut legends: BTreeMap<(PlayerId, String), Vec<ObjectId>> = BTreeMap::new();
@@ -41,8 +42,7 @@ impl Game {
                     continue;
                 }
                 if !sturdy && (o.damage as i32 >= c.tough() || o.deathtouched) {
-                    self.events.push(Event::Destroyed { object: id });
-                    gone.push(id);
+                    destroyed.push(id);
                     continue;
                 }
             }
@@ -101,7 +101,13 @@ impl Game {
                 )
             })
             .collect();
-        if losers.is_empty() && gone.is_empty() && detach.is_empty() && cancel.is_empty() && picks.is_empty() {
+        if losers.is_empty()
+            && gone.is_empty()
+            && destroyed.is_empty()
+            && detach.is_empty()
+            && cancel.is_empty()
+            && picks.is_empty()
+        {
             return None;
         }
         for (id, n) in cancel {
@@ -111,6 +117,11 @@ impl Game {
         for id in detach {
             self.objects.get_mut(&id).unwrap().attached_to = None;
         }
+        let destroyed = self.regenerate(destroyed);
+        for id in &destroyed {
+            self.events.push(Event::Destroyed { object: *id });
+        }
+        gone.extend(destroyed);
         self.move_objects(gone.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect());
         if !losers.is_empty() {
             self.lose(&losers);

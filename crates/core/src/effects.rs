@@ -4,7 +4,7 @@ use crate::card::*;
 use crate::chars::*;
 use crate::damage::DamageSpec;
 use crate::decision::*;
-use crate::event::Event;
+use crate::event::{Event, LossReason};
 use crate::game::*;
 use crate::mana::{ManaCost, ManaPool};
 use crate::triggers::Waiting;
@@ -63,6 +63,8 @@ impl EffectCtx {
 /// Prevents the next `amount` damage to `to`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shield {
+    /// Where the shield came from.
+    pub source: ObjectId,
     pub to: Target,
     pub amount: u32,
 }
@@ -500,13 +502,10 @@ impl Game {
             }
             Effect::Modify { what, gives, until } => {
                 let objects = self.on_battlefield(&what, &ctx);
-                if objects.is_empty() {
-                    return;
-                }
                 // Numbers are fixed now (rule 611.2d).
                 let look = self.look();
                 let fix = |v: &Value| Value::N(look.value(v, &ctx));
-                let gives = gives
+                let gives: Vec<Modification> = gives
                     .into_iter()
                     .map(|m| match m {
                         Modification::AddPt(p, t) => Modification::AddPt(fix(&p), fix(&t)),
@@ -514,15 +513,30 @@ impl Game {
                         m => m,
                     })
                     .collect();
+                // Restrictions on a whole group are a separate, open-ended part (rule 611.2c).
+                let group = match what {
+                    Sel::Each(f) => Some(f),
+                    _ => None,
+                };
+                let (open, fixed): (Vec<_>, Vec<_>) = gives
+                    .into_iter()
+                    .partition(|g| group.is_some() && matches!(g, Modification::Rule(_)));
                 let timestamp = self.tick();
-                self.floating.push(FloatingEffect {
+                let effect = |objects, matching, gives| FloatingEffect {
                     timestamp,
                     source: ctx.source,
                     controller: ctx.controller,
                     objects,
+                    matching,
                     gives,
                     until,
-                });
+                };
+                if !open.is_empty() {
+                    self.floating.push(effect(vec![], group, open));
+                }
+                if !fixed.is_empty() && !objects.is_empty() {
+                    self.floating.push(effect(objects, None, fixed));
+                }
             }
             Effect::Sacrifice { who, what, count } => {
                 let n = num(self, &count);
@@ -639,8 +653,36 @@ impl Game {
             Effect::PreventDamage { to, amount } => {
                 let amount = num(self, &amount);
                 for to in self.look().select(&to, &ctx) {
-                    self.shields.push(Shield { to, amount });
+                    self.shields.push(Shield {
+                        source: ctx.source,
+                        to,
+                        amount,
+                    });
                 }
+            }
+            Effect::Regenerate(s) => {
+                for id in self.on_battlefield(&s, &ctx) {
+                    self.objects.get_mut(&id).unwrap().regeneration += 1;
+                }
+            }
+            Effect::LoseGame(s) => {
+                let losers: Vec<_> = self
+                    .look()
+                    .players(&s, &ctx)
+                    .into_iter()
+                    .map(|p| (p, LossReason::Effect))
+                    .collect();
+                self.lose(&losers);
+            }
+            Effect::WinGame => {
+                // Everyone else loses; that is the same for a free-for-all game.
+                let losers: Vec<_> = self
+                    .living()
+                    .into_iter()
+                    .filter(|p| *p != ctx.controller)
+                    .map(|p| (p, LossReason::Effect))
+                    .collect();
+                self.lose(&losers);
             }
             Effect::PreventAllCombatDamage => self.prevent_combat_damage = true,
             Effect::ExtraTurn(s) => {
@@ -784,10 +826,26 @@ impl Game {
             .into_iter()
             .filter(|id| self.cache.get(id).is_some_and(|c| !c.has(&Keyword::Indestructible)))
             .collect();
+        let ids = self.regenerate(ids);
         for id in &ids {
             self.events.push(Event::Destroyed { object: *id });
         }
         objs(self.move_objects(ids.into_iter().map(|id| Move::new(id, Zone::Graveyard)).collect()))
+    }
+
+    /// Uses up regeneration shields. Returns what is still destroyed.
+    pub(crate) fn regenerate(&mut self, ids: Vec<ObjectId>) -> Vec<ObjectId> {
+        let (saved, gone): (Vec<_>, Vec<_>) = ids.into_iter().partition(|id| self.objects[id].regeneration > 0);
+        for id in saved {
+            let o = self.objects.get_mut(&id).unwrap();
+            o.regeneration -= 1;
+            o.damage = 0;
+            o.deathtouched = false;
+            self.events.push(Event::Regenerated { object: id });
+            self.tap(id);
+            self.remove_from_combat(id);
+        }
+        gone
     }
 
     pub(crate) fn sacrifice(&mut self, player: PlayerId, ids: Vec<ObjectId>) {
@@ -1050,10 +1108,10 @@ impl Game {
                     Zone::Battlefield => self.put_onto_battlefield(picked, Some(p.player), tapped),
                     Zone::Library => {
                         // "Shuffle and put that card on top."
+                        let at = p.player.0 as usize;
+                        self.players[at].library.retain(|c| !picked.contains(c));
                         self.shuffle(p.player);
-                        let lib = &mut self.players[p.player.0 as usize].library;
-                        lib.retain(|c| !picked.contains(c));
-                        lib.extend(picked);
+                        self.players[at].library.extend(picked);
                         return;
                     }
                     _ => self.move_and_remember(picked, |id| Move::new(id, to)),

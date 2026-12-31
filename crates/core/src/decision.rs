@@ -3,6 +3,7 @@
 //! are a series of these that ends with [`Choice::Done`].
 
 use crate::card::Effect;
+use crate::damage::DamageSpec;
 use crate::mana::ManaPool;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -82,6 +83,11 @@ pub enum DecisionKind {
         cost: String,
     },
     ChooseMana,
+    /// Several effects change the same damage: which one applies first
+    /// (rule 616.1). Options are the sources of those effects.
+    OrderReplacements {
+        damage: DamageSpec,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -118,6 +124,11 @@ pub enum Choice {
     Mode(usize),
     Number(u32),
     Mana(ManaPool),
+    /// An effect that changes an event, by its source and position.
+    Replacement {
+        source: ObjectId,
+        index: usize,
+    },
     /// A waiting trigger, by its source and position in the waiting list.
     Trigger {
         source: ObjectId,

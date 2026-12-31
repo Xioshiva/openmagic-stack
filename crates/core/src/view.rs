@@ -10,6 +10,7 @@ use crate::mana::ManaPool;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CardView {
@@ -19,7 +20,7 @@ pub struct CardView {
     pub zone: Zone,
     pub mana_cost: Option<String>,
     /// Name, types, power and so on, as they are now.
-    pub now: Characteristics,
+    pub now: Arc<Characteristics>,
     pub token: bool,
     pub tapped: bool,
     pub sick: bool,
@@ -129,8 +130,11 @@ impl Game {
     fn card_view(&self, id: ObjectId) -> CardView {
         let o = &self.objects[&id];
         let def = self.db.card(o.face());
-        let mut now = self.look().chars(id).unwrap().clone();
-        now.controller = self.look().controller(id).unwrap();
+        let mut now = self.look().shared_chars(id).unwrap();
+        let controller = self.look().controller(id).unwrap();
+        if now.controller != controller {
+            Arc::make_mut(&mut now).controller = controller;
+        }
         CardView {
             id,
             card: o.face(),
@@ -279,6 +283,7 @@ impl Game {
             Choice::Number(n) => n.to_string(),
             Choice::Mana(m) => format!("Add {m}"),
             Choice::Trigger { source, index } => format!("Trigger of {} ({})", with_id(source), index + 1),
+            Choice::Replacement { source, .. } => format!("Apply {} first", with_id(source)),
             Choice::Yes => "Yes".into(),
             Choice::No => "No".into(),
             Choice::Done => "Done".into(),
@@ -344,6 +349,7 @@ impl Game {
             Event::DamagePrevented { to, amount } => {
                 format!("{amount} damage to {} is prevented", self.target_name(*to))
             }
+            Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
             Event::Attacked { attacker, defender } => {
                 format!("{} attacks {}", self.name(*attacker), self.target_name(*defender))

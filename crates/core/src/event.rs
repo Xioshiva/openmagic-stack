@@ -52,6 +52,9 @@ pub enum Event {
     Destroyed {
         object: ObjectId,
     },
+    Regenerated {
+        object: ObjectId,
+    },
     Shuffled {
         player: PlayerId,
     },
@@ -162,6 +165,8 @@ pub enum LossReason {
     EmptyLibrary,
     Poison,
     Conceded,
+    /// A spell or ability said so.
+    Effect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -284,6 +284,17 @@ pub enum Ability {
     EntersAsCopy(Filter),
     /// Matching permanents that would die are exiled instead.
     ExileInsteadOfDying(Filter),
+    /// Damage from matching sources to matching recipients is multiplied, then
+    /// increased (a replacement effect, rule 614).
+    ChangeDamage {
+        #[serde(default = "any_filter")]
+        from: Filter,
+        to: DamageTo,
+        #[serde(default = "one")]
+        times: u32,
+        #[serde(default)]
+        plus: u32,
+    },
     /// Matching spells you cast cost this much more generic mana (or less, if negative).
     ChangeCost {
         spells: Filter,
@@ -616,6 +627,10 @@ pub enum Effect {
         #[serde(default, rename = "else")]
         otherwise: Vec<Effect>,
     },
+    /// The next time it would be destroyed this turn, it is not (rule 701.19).
+    Regenerate(Sel),
+    LoseGame(Sel),
+    WinGame,
     /// Prevents the next damage this turn.
     PreventDamage {
         to: Sel,

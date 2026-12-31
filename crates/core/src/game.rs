@@ -9,6 +9,7 @@ use crate::card::*;
 use crate::cast::Casting;
 use crate::chars::*;
 use crate::combat::{Combat, DamageTask};
+use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
 use crate::effects::{EffectCtx, Pick, PickThen, Shield};
@@ -81,6 +82,8 @@ pub struct Object {
     pub tapped: bool,
     pub damage: u32,
     pub(crate) deathtouched: bool,
+    /// Regeneration shields.
+    pub(crate) regeneration: u32,
     pub counters: BTreeMap<String, u32>,
     pub attached_to: Option<ObjectId>,
     /// Not controlled continuously since its controller's turn began (rule 302.6).
@@ -102,7 +105,7 @@ impl Object {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Lki {
     pub object: Object,
-    pub chars: Characteristics,
+    pub chars: Arc<Characteristics>,
     /// The object it became.
     pub became: Option<ObjectId>,
 }
@@ -186,6 +189,7 @@ pub(crate) enum Task {
     Attackers,
     Blockers(Vec<PlayerId>),
     Damage(DamageTask),
+    DealDamage(DamageEvent),
     WearOff,
     CleanupCheck,
 }
@@ -645,11 +649,13 @@ impl Game {
             Task::Attackers => self.declare_attackers(answer),
             Task::Blockers(p) => self.declare_blockers(p, answer),
             Task::Damage(d) => self.combat_damage(d, answer),
+            Task::DealDamage(d) => self.run_damage(d, answer),
             Task::WearOff => {
                 // Rule 514.2.
                 for o in self.objects.values_mut() {
                     o.damage = 0;
                     o.deathtouched = false;
+                    o.regeneration = 0;
                 }
                 self.floating.retain(|f| f.until != Duration::EndOfTurn);
                 self.shields.clear();
@@ -734,7 +740,7 @@ impl Game {
         });
         self.delayed = delayed;
         self.floating
-            .retain(|f| f.objects.iter().any(|o| self.objects.contains_key(o)));
+            .retain(|f| f.matching.is_some() || f.objects.iter().any(|o| self.objects.contains_key(o)));
         self.active = p;
         self.turn += 1;
         for pl in &mut self.players {
@@ -817,7 +823,7 @@ impl Game {
 
     fn end_step(&mut self) {
         self.empty_pools();
-        let attacked = self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty());
+        let attacked = self.combat.as_ref().is_some_and(|c| c.attacked);
         let next = match self.step {
             Step::Untap => Step::Upkeep,
             Step::Upkeep => Step::Draw,
@@ -1074,6 +1080,7 @@ impl Game {
                 tapped: false,
                 damage: 0,
                 deathtouched: false,
+                regeneration: 0,
                 counters: BTreeMap::new(),
                 attached_to: None,
                 sick: true,
@@ -1118,8 +1125,11 @@ impl Game {
                 out.push(None);
                 continue;
             };
-            let mut chars = self.look().chars(m.id).unwrap().clone();
-            chars.controller = self.look().controller(m.id).unwrap();
+            let mut chars = self.look().shared_chars(m.id).unwrap();
+            let who = self.look().controller(m.id).unwrap();
+            if chars.controller != who {
+                Arc::make_mut(&mut chars).controller = who;
+            }
             self.objects.remove(&m.id);
             if let Some(list) = self.zone_list(old.zone, old.owner) {
                 list.retain(|i| *i != m.id);
@@ -1324,6 +1334,11 @@ impl Game {
     pub(crate) fn shuffle(&mut self, p: PlayerId) {
         let mut lib = std::mem::take(&mut self.players[p.0 as usize].library);
         self.rng.shuffle(&mut lib);
+        // New ids, so that nobody can follow a card through a shuffle.
+        for id in &mut lib {
+            let card = self.objects.remove(id).expect("library cards exist").card;
+            *id = self.new_object(card, p, Zone::Library);
+        }
         self.players[p.0 as usize].library = lib;
         self.events.push(Event::Shuffled { player: p });
     }

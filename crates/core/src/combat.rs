@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 pub struct Attacker {
     pub id: ObjectId,
     pub defender: Target,
+    /// The defending player, also after an attacked planeswalker left (rule 506.4c).
+    pub defending: PlayerId,
     pub blockers: Vec<ObjectId>,
     /// Stays true even if every blocker leaves (rule 509.1h).
     pub blocked: bool,
@@ -20,6 +22,8 @@ pub struct Attacker {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Combat {
     pub attackers: Vec<Attacker>,
+    /// Whether anything attacked, even if it is gone now (rule 508.8).
+    pub(crate) attacked: bool,
     /// Who had first or double strike when the first damage step began.
     pub(crate) struck_first: Vec<ObjectId>,
 }
@@ -83,10 +87,17 @@ impl Game {
 
     pub(crate) fn declare_attackers(&mut self, answer: Option<Choice>) {
         let done = answer == Some(Choice::Done);
-        if let (Some(Choice::Attack { attacker, defender }), Some(c)) = (&answer, &mut self.combat) {
+        let defending = match &answer {
+            Some(Choice::Attack { defender, .. }) => self.defending_player(*defender),
+            _ => None,
+        };
+        if let (Some(Choice::Attack { attacker, defender }), Some(defending), Some(c)) =
+            (&answer, defending, &mut self.combat)
+        {
             c.attackers.push(Attacker {
                 id: *attacker,
                 defender: *defender,
+                defending,
                 blockers: vec![],
                 blocked: false,
             });
@@ -112,6 +123,9 @@ impl Game {
             return;
         }
         let attackers = self.combat.as_ref().map_or(vec![], |c| c.attackers.clone());
+        if let Some(c) = &mut self.combat {
+            c.attacked = !attackers.is_empty();
+        }
         for a in &attackers {
             if !self.cache[&a.id].has(&Keyword::Vigilance) {
                 self.tap(a.id);
@@ -157,10 +171,7 @@ impl Game {
         while let Some(&p) = players.first() {
             let blocking = |id: &ObjectId| attackers.iter().any(|a| a.blockers.contains(id));
             let free: Vec<ObjectId> = self.controlled_by(p).filter(|id| !blocking(id)).collect();
-            let mine: Vec<&Attacker> = attackers
-                .iter()
-                .filter(|a| self.defending_player(a.defender) == Some(p))
-                .collect();
+            let mine: Vec<&Attacker> = attackers.iter().filter(|a| a.defending == p).collect();
             let able =
                 |a: &Attacker| -> Vec<ObjectId> { free.iter().copied().filter(|b| self.can_block(*b, a.id)).collect() };
             let menace = |a: &Attacker| self.cache[&a.id].has(&Keyword::Menace);
@@ -298,7 +309,14 @@ impl Game {
                 .clone();
             // An attacked planeswalker may have left (rule 506.4c).
             let defender = match a.defender {
-                Target::Object(o) if !self.cache.get(&o).is_some_and(|c| c.is(CardType::Planeswalker)) => None,
+                Target::Object(o)
+                    if !self
+                        .cache
+                        .get(&o)
+                        .is_some_and(|c| c.is(CardType::Planeswalker) && c.controller == a.defending) =>
+                {
+                    None
+                }
                 d => Some(d),
             };
             let trample = self.cache[&id].has(&Keyword::Trample);

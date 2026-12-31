@@ -57,6 +57,7 @@ To divide damage while casting, add `"divide": 3` to the target and use the effe
 - `{"static": {"affects": FILTER, "gives": [MODIFICATION], "if": CONDITION}}`
 - `{"enters_with": {"tapped": true, "counters": [["+1/+1", 2]]}}`
 - `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent
+- `{"change_damage": {"from": FILTER, "to": "opponent", "times": 2, "plus": 0}}`
 - `{"exile_instead_of_dying": FILTER}`, `{"change_cost": {"spells": FILTER, "by": -1}}`
 
 ## Building blocks

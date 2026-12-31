@@ -164,7 +164,8 @@ fn basic_land_ability(c: Color) -> Arc<Ability> {
         .clone()
 }
 
-pub(crate) type CharMap = BTreeMap<ObjectId, Characteristics>;
+/// Shared, so that views, last known information and copies of a game are cheap.
+pub(crate) type CharMap = BTreeMap<ObjectId, Arc<Characteristics>>;
 
 /// A continuous effect from a resolved spell or ability.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -174,6 +175,9 @@ pub struct FloatingEffect {
     pub controller: PlayerId,
     /// Fixed when the effect starts (rule 611.2c).
     pub objects: Vec<ObjectId>,
+    /// Set instead for effects that change no characteristics, such as
+    /// "creatures can't block": they also reach later objects (rule 611.2c).
+    pub matching: Option<Filter>,
     pub gives: Vec<Modification>,
     pub until: Duration,
 }
@@ -235,12 +239,22 @@ impl<'a> Look<'a> {
     /// Current characteristics, or last known information (rule 608.2h).
     pub fn chars(&self, id: ObjectId) -> Option<&'a Characteristics> {
         if let Some(c) = self.map.get(&id) {
-            return Some(c);
+            return Some(&**c);
         }
         if let Some(o) = self.g.objects.get(&id) {
             return Some(self.g.db.base(o.face()));
         }
-        self.g.lki.get(&id).map(|l| &l.chars)
+        self.g.lki.get(&id).map(|l| &*l.chars)
+    }
+
+    pub fn shared_chars(&self, id: ObjectId) -> Option<Arc<Characteristics>> {
+        if let Some(c) = self.map.get(&id) {
+            return Some(c.clone());
+        }
+        match self.g.objects.get(&id) {
+            Some(o) => Some(self.g.db.base(o.face()).clone()),
+            None => self.g.lki.get(&id).map(|l| l.chars.clone()),
+        }
     }
 
     pub fn object(&self, id: ObjectId) -> Option<&'a Object> {
@@ -347,8 +361,10 @@ impl Game {
         let mut m = CharMap::new();
         for &id in &self.battlefield {
             let o = &self.objects[&id];
-            let mut c = (**self.db.base(o.face())).clone();
-            c.controller = o.controller;
+            let mut c = self.db.base(o.face()).clone();
+            if c.controller != o.controller {
+                Arc::make_mut(&mut c).controller = o.controller;
+            }
             m.insert(id, c);
         }
         let mut started: Vec<Started> = vec![];
@@ -388,7 +404,7 @@ impl Game {
             }
             if layer == Layer::Type {
                 // Basic land types bring their mana ability (rule 305.6).
-                for c in m.values_mut().filter(|c| c.is(CardType::Land)) {
+                for c in m.values_mut().filter(|c| c.is(CardType::Land)).map(Arc::make_mut) {
                     for (name, color) in BASIC_LAND_TYPES {
                         if c.subtypes.contains(name) {
                             c.abilities.push(basic_land_ability(color));
@@ -402,6 +418,7 @@ impl Game {
                     let n = |k: &str| o.counters.get(k).copied().unwrap_or(0) as i32;
                     let d = n(counters::PLUS_ONE) - n(counters::MINUS_ONE);
                     if d != 0 {
+                        let c = Arc::make_mut(c);
                         c.power = c.power.map(|p| p + d);
                         c.toughness = c.toughness.map(|t| t + d);
                     }
@@ -462,12 +479,19 @@ impl Game {
 
     fn affected(&self, m: &CharMap, c: &Candidate, started: &[Started]) -> Vec<ObjectId> {
         match c {
-            Candidate::Floating(i) => self.floating[*i]
-                .objects
-                .iter()
-                .copied()
-                .filter(|o| m.contains_key(o))
-                .collect(),
+            Candidate::Floating(i) => {
+                let f = &self.floating[*i];
+                let look = Look { g: self, map: m };
+                let pov = Pov {
+                    you: f.controller,
+                    source: Some(f.source),
+                };
+                let fits = |o: &ObjectId| match &f.matching {
+                    Some(filter) => look.matches(*o, filter, pov),
+                    None => f.objects.contains(o),
+                };
+                m.keys().copied().filter(fits).collect()
+            }
             Candidate::Continuing(i) => started[*i].objects.clone(),
             Candidate::Static(key, s, _) => {
                 let look = Look { g: self, map: m };
@@ -594,7 +618,9 @@ impl Game {
                 _ => (0, 0),
             };
             for id in objects {
-                let Some(c) = m.get_mut(id) else { continue };
+                let Some(c) = m.get_mut(id).map(Arc::make_mut) else {
+                    continue;
+                };
                 match g {
                     Modification::GainControl => c.controller = pov.you,
                     Modification::AddType(t) => {
