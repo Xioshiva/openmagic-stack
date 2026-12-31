@@ -59,7 +59,7 @@ Some files mix two or more rules on purpose:
   what was true as it was cast
 - `wordings.rs`: what a sentence is about and for how long, found by comparing real cards with their definitions
 - `bans.rs`: rules for players, emblems, cards held in exile and extra phases
-- `stories.rs`: Sagas, vehicles and mounts that are copied, stolen or return
+- `stories.rs`: Sagas (also with read ahead), vehicles and mounts that are copied, stolen or return
 - `prices_more.rs`: changed costs with hybrid mana, X, extra costs, free spells, convoke, morph, foretell, modes and
   copies, and mana abilities that change the board
 - `later.rs`: spells that are cast in another way or at another time: rebound, madness, suspend, bestow, split second
@@ -89,6 +89,10 @@ Some files mix two or more rules on purpose:
   modes, ward, Auras and mutating spells
 - `windows_more.rs`: the limits of `windows.rs` with other ways to cast, copies, costs, bans and thieves, and loyalty
   abilities twice each turn
+- `phasing_more.rs`: phasing with older rules: combat, copies, damage, effects that end meanwhile, what is attached or
+  exiled "until it leaves", face-down, bestowed and prepared permanents, werewolves
+- `battles_more.rs`: battles in combat, as creatures and Auras, stolen, returning, phased out, with changed damage and
+  counters, and protectors who leave
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

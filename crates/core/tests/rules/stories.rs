@@ -473,3 +473,166 @@ fn it_falls_off_as_another_dies() {
     assert_eq!((t.pt("Bear"), t.pt("Blade")), ((2, 2), (5, 5)));
     assert_eq!(t.life(A), 21);
 }
+
+// ---- Read ahead (rule 702.155) ----
+
+/// A Saga with three chapters and read ahead.
+fn tale() -> Json {
+    keywords(saga("Tale", 3), &["read_ahead"])
+}
+/// Casts it and starts with this chapter.
+fn start_at(t: &mut Table, p: PlayerId, chapter: u32) -> ObjectId {
+    t.cast(p, "Tale", &[]);
+    t.resolve();
+    assert_eq!((t.player_to_act(), t.options().len()), (p, 3));
+    t.submit(Choice::Number(chapter));
+    t.on_field("Tale")
+}
+fn fade() -> Json {
+    instant(
+        "Fade",
+        &[json!({"permanent": "any"})],
+        json!([{"phase_out": {"what": {"target": 0}}}]),
+    )
+}
+
+/// Rules 702.155a, 614.16: with twice as many counters it isn't where its controller wanted.
+/// Only the chapter with exactly that number triggers, and past the end none does.
+#[test]
+fn reading_ahead_twice_as_fast() {
+    let fast = card(
+        "Fast",
+        json!({"types": ["enchantment"], "abilities": [{"change_counters": {"on": "any", "times": 2}}]}),
+    );
+    for (chapter, lore_now, life) in [(1, 2, 30), (2, 4, 20)] {
+        let mut t = game(vec![tale(), fast.clone()])
+            .field(A, &["Fast"])
+            .hand(A, &["Tale"])
+            .start();
+        t.to(Step::PrecombatMain);
+        t.cast(A, "Tale", &[]);
+        t.resolve();
+        t.submit(Choice::Number(chapter));
+        if lore_now < 3 {
+            assert_eq!(lore(&t, t.on_field("Tale")), lore_now);
+        }
+        t.resolve_all();
+        assert_eq!((t.life(A), t.lives("Tale")), (life, lore_now < 3));
+    }
+}
+
+/// Rules 702.155a, 715.2b: it matters only this turn. Later two counters at once are two
+/// chapters, as for any Saga.
+#[test]
+fn reading_on_in_a_later_turn() {
+    let story = keywords(saga("Tale", 4), &["read_ahead"]);
+    for later in [false, true] {
+        let mut t = game(vec![story.clone(), read(2)]).hand(A, &["Tale", "Read"]).start();
+        t.to(Step::PrecombatMain);
+        t.cast(A, "Tale", &[]);
+        t.resolve();
+        t.submit(Choice::Number(1));
+        t.resolve_all();
+        if later {
+            t.go_to_turn(2, Step::PrecombatMain);
+        }
+        let it = t.target("Tale");
+        t.cast_and_resolve(A, "Read", &[it]);
+        assert_eq!(t.life(A), if later { 131 } else { 121 });
+    }
+}
+
+/// Rule 702.155a: a Saga that gets read ahead after it entered has begun as usual, but for
+/// the rest of the turn it skips chapters, too.
+#[test]
+fn read_ahead_comes_later() {
+    let teacher = law(
+        "Teacher",
+        json!({"subtype": "Saga"}),
+        json!([{"add_keyword": "read_ahead"}]),
+    );
+    let mut t = game(vec![saga("Tale", 4), teacher, read(2)])
+        .hand(A, &["Tale", "Teacher", "Read"])
+        .start();
+    t.to(Step::PrecombatMain);
+    t.cast_and_resolve(A, "Tale", &[]);
+    assert_eq!(t.life(A), 21);
+    t.cast_and_resolve(A, "Teacher", &[]);
+    let it = t.target("Tale");
+    t.cast_and_resolve(A, "Read", &[it]);
+    assert_eq!((lore(&t, it.object().unwrap()), t.life(A)), (3, 121));
+}
+
+/// Rules 707.5, 614.12: whoever controls it as it enters chooses, also for a copy and for a
+/// Saga that returns.
+#[test]
+fn who_reads_ahead() {
+    let mimic = card(
+        "Mimic",
+        json!({"types": ["enchantment"], "abilities": [{"enters_as_copy": {"of": {"subtype": "Saga"}}}]}),
+    );
+    let mut t = game(vec![tale(), mimic, blink(), take()])
+        .hand(A, &["Tale"])
+        .hand(B, &["Mimic", "Blink"])
+        .start();
+    t.to(Step::PrecombatMain);
+    let first = start_at(&mut t, A, 1);
+    t.resolve_all();
+    t.go_to_turn(2, Step::PrecombatMain);
+    t.cast(B, "Mimic", &[]);
+    t.resolve();
+    t.submit(Choice::Object(first));
+    assert_eq!((t.player_to_act(), t.options().len()), (B, 3));
+    t.submit(Choice::Number(2));
+    t.resolve_all();
+    assert_eq!((t.life(A), t.life(B)), (21, 30));
+    t.cast(B, "Blink", &[Target::Object(first)]);
+    t.resolve();
+    // It returns to its owner, whoever cast the spell.
+    assert_eq!(t.player_to_act(), A);
+    t.submit(Choice::Number(3));
+    t.resolve_all();
+    assert_eq!((t.life(A), t.life(B)), (121, 30));
+}
+
+/// Rules 702.26d, 715.4: the Saga phases out while its last chapter waits. That still
+/// happens, and once it is back it is over, without another chapter.
+#[test]
+fn a_saga_phases_out_at_its_end() {
+    let mut t = game(vec![tale(), fade()]).hand(A, &["Tale", "Fade"]).start();
+    t.to(Step::PrecombatMain);
+    let it = start_at(&mut t, A, 3);
+    t.cast(A, "Fade", &[Target::Object(it)]);
+    t.resolve_all();
+    assert_eq!((t.life(A), t.game.phased_out().count()), (120, 1));
+    t.go_to_turn(3, Step::Upkeep);
+    assert_eq!((t.life(A), t.game.phased_out().count()), (120, 0));
+    assert!(t.in_graveyard(A, "Tale"));
+}
+
+/// Rules 702.26d, 702.155a: it phased out and in this turn, so it still entered this turn.
+/// On the next turn it goes on where it was.
+#[test]
+fn a_saga_phases_out_and_in() {
+    let tide = instant(
+        "Tide",
+        &[],
+        json!([{"phase_out": {"what": {"each": {"has_keyword": "phasing"}}, "back": "any"}}]),
+    );
+    let story = keywords(saga("Tale", 5), &["read_ahead"]);
+    let mut t = game(vec![story, fade(), tide, read(2)])
+        .hand(A, &["Tale", "Fade", "Tide", "Read"])
+        .start();
+    t.to(Step::PrecombatMain);
+    t.cast(A, "Tale", &[]);
+    t.resolve();
+    t.submit(Choice::Number(1));
+    t.resolve_all();
+    let it = t.target("Tale");
+    t.cast_and_resolve(A, "Fade", &[it]);
+    t.cast_and_resolve(A, "Tide", &[]);
+    t.cast_and_resolve(A, "Read", &[it]);
+    assert_eq!((lore(&t, it.object().unwrap()), t.life(A)), (3, 121));
+    t.go_to_turn(3, Step::BeginCombat);
+    assert_eq!((lore(&t, it.object().unwrap()), t.life(A)), (4, 1121));
+}
