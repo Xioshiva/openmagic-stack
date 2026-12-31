@@ -5,6 +5,7 @@
 mod asking;
 mod commander;
 mod drawing;
+mod elsewhere;
 mod given;
 mod hidden;
 mod keyword_actions;
@@ -17,5 +18,6 @@ mod searching;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]
 mod table;
+mod this_way;
 mod waiting;
 mod wordings;
