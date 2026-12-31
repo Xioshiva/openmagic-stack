@@ -827,7 +827,13 @@ impl Game {
         let used = view.announcing.map(|a| a.source);
         // A card whose ability is on the stack stays revealed (rule 602.2a).
         let abilities = self.stack.iter().map(|i| i.ctx.source);
-        let mut seen: Vec<ObjectId> = view.looking_at.iter().map(|c| c.id).chain(used).chain(abilities).collect();
+        let mut seen: Vec<ObjectId> = view
+            .looking_at
+            .iter()
+            .map(|c| c.id)
+            .chain(used)
+            .chain(abilities)
+            .collect();
         seen.extend(view.decision.iter().flat_map(|d| &d.options).filter_map(|c| match c {
             Choice::Object(id) => Some(*id),
             _ => None,

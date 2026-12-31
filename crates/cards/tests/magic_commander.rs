@@ -273,7 +273,10 @@ fn choose(d: &Decision, rng: &mut Rng) -> usize {
 fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) {
     let mut g = pool.game(seed);
     let mut rng = Rng::new(seed ^ 0x5eed);
-    let zones = |p: &Player| p.library.len() + p.hand.len() + p.graveyard.len() + p.command.len();
+    // Speed and the like are in the command zone, but they are no cards.
+    let real = |id: &&ObjectId| !g.object(**id).unwrap().card.is_built_in();
+    let commanders = |p: &Player| p.command.iter().filter(real).count();
+    let zones = |p: &Player| p.library.len() + p.hand.len() + p.graveyard.len() + commanders(p);
     let cards = g.players().iter().map(zones).sum::<usize>() + g.battlefield().len() + g.exile().len();
     let mut announced: Option<Game> = None;
     for _ in 0..2500 {
