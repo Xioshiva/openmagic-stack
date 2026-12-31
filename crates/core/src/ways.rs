@@ -725,6 +725,7 @@ impl Game {
                 object: id,
                 way: i,
                 side: w.side,
+                name: self.card_name(self.objects[&id].card.on_side(w.side)).into(),
                 by: w.name.clone(),
                 face_down: w.face_down,
                 mana,
@@ -734,6 +735,21 @@ impl Game {
             });
         }
         out
+    }
+
+    /// The name of what [`Choice::Cast`] casts, if it is not the front of the card,
+    /// as with a defeated Siege.
+    pub(crate) fn other_face_to_cast(&self, id: ObjectId) -> Option<&str> {
+        let card = self.objects.get(&id)?.card;
+        if self.db.card(card.front()).faces.is_empty() {
+            return None;
+        }
+        let ways = match self.agenda.last() {
+            Some(Task::MayCast(o)) => self.offered_ways(o, id),
+            _ => self.cast_ways(self.decision()?.player, id),
+        };
+        let side = ways.first()?.side;
+        (side != 0).then(|| self.card_name(card.on_side(side)))
     }
 
     /// The ways to cast a card that an effect offers (rule 608.2g).

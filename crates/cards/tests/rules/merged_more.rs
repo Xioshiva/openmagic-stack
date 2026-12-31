@@ -162,7 +162,6 @@ fn types_everywhere() {
 
 /// Rules 201.4e, 713.9: Nevermore can name Brisela, although no such card can be cast.
 #[test]
-#[ignore = "engine: names of melded permanents are not offered"]
 fn nevermore_names_brisela() {
     let mut t = main_phase((&["Bruna, the Fading Light"], &["Nevermore"]), (&[], &[]));
     t.cast(A, "Nevermore", &[]);
@@ -302,7 +301,6 @@ fn spellskite() {
 
 /// The Lost and the Damned: spells and lands from anywhere other than the hand.
 #[test]
-#[ignore = "engine: it is not known that something came from the hand onto the battlefield"]
 fn the_lost_and_the_damned() {
     let mut s = real(&[
         "The Lost and the Damned",
@@ -337,7 +335,6 @@ fn the_lost_and_the_damned() {
 
 /// Thousand-Faced Shadow enters "from your hand" and is attacking.
 #[test]
-#[ignore = "engine: it is not known that it came from the hand, nor yet that it is attacking"]
 fn thousand_faced_shadow() {
     let mut t = main_phase(
         (&["Grizzly Bears", "Hill Giant"], &["Thousand-Faced Shadow"]),
@@ -352,6 +349,9 @@ fn thousand_faced_shadow() {
     t.submit(Choice::Object(bears));
     t.until(|t| t.has_priority());
     t.resolve_all();
+    // The target of its ability is asked for.
+    t.whatever();
+    t.resolve_all();
     assert_eq!(t.all_on_field("Hill Giant").len(), 2);
     t.to(Step::PostcombatMain);
     assert_eq!(t.life(B), 20 - 3 - 3 - 1);
@@ -359,7 +359,6 @@ fn thousand_faced_shadow() {
 
 /// Faldorn: "whenever a land you control enters from exile or you cast a spell from exile".
 #[test]
-#[ignore = "engine: it is not known that something came from exile onto the battlefield"]
 fn faldorn() {
     let s = real(&["Faldorn, Dread Wolf Herald", "Reckless Impulse", "Grizzly Bears"]);
     let s = s

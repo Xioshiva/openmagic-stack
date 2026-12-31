@@ -334,39 +334,54 @@ impl Game {
         all
     }
 
-    /// Something entered the battlefield attacking (rule 508.4). It was not
+    /// Something enters the battlefield attacking (rule 508.4). It was not
     /// declared as an attacker, so nothing triggers.
-    pub(crate) fn join_attack(&mut self, id: ObjectId, what: Vec<Target>, answer: Option<Choice>) {
+    pub(crate) fn enter_attacking(&mut self, id: ObjectId, what: &[Target]) {
         let fighting = matches!(
             self.step,
-            Step::DeclareAttackers | Step::DeclareBlockers | Step::FirstStrikeDamage | Step::CombatDamage
+            Step::DeclareAttackers
+                | Step::DeclareBlockers
+                | Step::FirstStrikeDamage
+                | Step::CombatDamage
+                | Step::EndCombat
         );
         let able = |c: &crate::chars::Characteristics| c.can_fight() && c.controller == self.active;
         if !fighting || !self.cache.get(&id).is_some_and(|c| able(c)) {
             return;
         }
-        let mut defenders = self.defenders();
-        defenders.retain(|t| what.contains(t));
-        let defender = match answer {
-            Some(Choice::Attack { defender, .. }) => defender,
-            _ if defenders.len() > 1 => {
+        let Some(defender) = self.defenders().into_iter().find(|t| what.contains(t)) else {
+            return;
+        };
+        if let Some(defending) = self.defending_player(defender) {
+            self.add_attacker(id, defender, defending);
+        }
+        if let Some(c) = &mut self.combat {
+            c.attacked = true;
+        }
+    }
+
+    /// What entered attacking can attack any of these, if there are several.
+    pub(crate) fn join_attack(&mut self, id: ObjectId, what: Vec<Target>, answer: Option<Choice>) {
+        let there = |c: &Combat| c.attackers.iter().any(|a| a.id == id);
+        if !self.combat.as_ref().is_some_and(there) {
+            return;
+        }
+        let Some(Choice::Attack { defender, .. }) = answer else {
+            let mut defenders = self.defenders();
+            defenders.retain(|t| what.contains(t));
+            if defenders.len() > 1 {
                 let attack = |&defender: &Target| Choice::Attack { attacker: id, defender };
                 let options = defenders.iter().map(attack).collect();
                 let kind = DecisionKind::AttackWhat { attacker: id };
                 self.ask(self.active, kind, options, Task::JoinAttack(id, what));
-                return;
             }
-            _ => match defenders.first() {
-                Some(d) => *d,
-                None => return,
-            },
-        };
-        let Some(defending) = self.defending_player(defender) else {
             return;
         };
-        self.add_attacker(id, defender, defending);
-        if let Some(c) = &mut self.combat {
-            c.attacked = true;
+        if let Some(defending) = self.defending_player(defender) {
+            if let Some(c) = &mut self.combat {
+                c.attackers.retain(|a| a.id != id);
+            }
+            self.add_attacker(id, defender, defending);
         }
     }
 

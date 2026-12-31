@@ -60,6 +60,11 @@ impl<'a> TargetSet<'a> {
         Cow::Owned(self.look.legal_targets(&self.specs[i].what, &ctx))
     }
 
+    /// Whether it is no legal target only because of the earlier ones.
+    pub fn is_left_out(&self, i: usize, t: Target, chosen: &[Vec<Target>]) -> bool {
+        self.specs[i].depends() && !self.legal(i, chosen).contains(&t)
+    }
+
     /// Whether it can be chosen for entry `i` next to what was chosen already.
     pub fn goes(&self, i: usize, t: Target, chosen: &[Vec<Target>]) -> bool {
         let spec = &self.specs[i];

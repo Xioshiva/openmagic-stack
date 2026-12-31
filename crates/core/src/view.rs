@@ -215,6 +215,9 @@ pub struct CastOption {
     pub way: usize,
     /// The face that is cast, see [`CardId::on_side`].
     pub side: u8,
+    /// The name of that face.
+    #[serde(default)]
+    pub name: String,
     /// "flashback", "evoke"... Empty for the usual way.
     pub by: String,
     /// Set if it is cast face down.
@@ -468,7 +471,7 @@ impl Game {
         })
     }
 
-    fn card_name(&self, id: CardId) -> &str {
+    pub(crate) fn card_name(&self, id: CardId) -> &str {
         match &*self.db.card(id).name {
             "" => NAMELESS,
             name => name,
@@ -503,7 +506,10 @@ impl Game {
             Choice::Pass => "Pass".into(),
             Choice::PlayLand(o) => format!("Play {}", with_id(o)),
             Choice::PlayLandAs { object, name, .. } => format!("Play {name} #{}", object.0),
-            Choice::Cast(o) => format!("Cast {}", with_id(o)),
+            Choice::Cast(o) => match self.other_face_to_cast(*o) {
+                Some(name) => format!("Cast {name} #{}", o.0),
+                None => format!("Cast {}", with_id(o)),
+            },
             Choice::CastAs { object, name, by, .. } if by.is_empty() => format!("Cast {name} #{}", object.0),
             Choice::CastAs { object, name, by, .. } => format!("Cast {name} #{} ({by})", object.0),
             Choice::Activate { object, ability } => {

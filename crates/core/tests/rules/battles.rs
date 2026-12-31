@@ -61,6 +61,9 @@ fn a_siege_is_defeated() {
     assert!(t.in_exile("Border"));
     assert_eq!(t.life(B), 20);
     assert_eq!(t.options().len(), 2, "{:?}", t.options());
+    let (question, cast) = (t.game.decision().unwrap(), &t.options()[0]);
+    assert_eq!(t.game.question(question), "Cast Victor for free?");
+    assert!(t.game.describe(cast).starts_with("Cast Victor #"));
     t.submit(t.options()[0].clone());
     let spell = t.game.stack().last().unwrap().id;
     assert_eq!(

@@ -2186,6 +2186,8 @@ pub enum Trigger {
     Leaves(Filter),
     /// A card or permanent leaves a graveyard or the battlefield, or is put
     /// into a graveyard or exile. Drawing and shuffling cannot be seen here.
+    /// Only `to` the battlefield, it enters from any zone and is judged as the
+    /// permanent that it is there.
     Moves {
         what: Filter,
         #[serde(default, skip_serializing_if = "Option::is_none")]

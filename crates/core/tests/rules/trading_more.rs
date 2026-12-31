@@ -429,7 +429,6 @@ fn they_change_places() {
 
 /// Rule 115.7d: a new target must not make one illegal that stays.
 #[test]
-#[ignore = "engine: another target can stay although it is the first one now"]
 fn what_stays_is_legal() {
     let s = table(vec![two_different(), choose()]).field(B, &["Bear", "Ox", "Cat"]);
     let mut t = s.hand(A, &["Both"]).hand(B, &["Choose"]).start();

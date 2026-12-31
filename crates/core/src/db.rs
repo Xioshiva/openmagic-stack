@@ -405,8 +405,12 @@ impl CardDb {
             return found.clone();
         }
         let mut out = BTreeSet::new();
-        for e in self.cards.iter().filter(|e| !e.token) {
+        for e in &self.cards {
             let mut note = |d: &CardDef| {
+                // Tokens have no name to choose, but melded permanents do (rule 713.9).
+                if e.token && d.layout != Layout::Melded {
+                    return;
+                }
                 // Of a split card only one half can be named (rule 201.4b).
                 let whole = d.name.contains(" // ");
                 if !d.name.is_empty() && !whole && !d.types.is_empty() && could_match(d, f) {

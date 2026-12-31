@@ -638,7 +638,6 @@ fn a_card_that_helps_from_the_graveyard_returns() {
 /// attacking as it enters, so "when this enters, if it's attacking" triggers. Nothing
 /// attacked, as it wasn't declared.
 #[test]
-#[ignore = "engine: it is not attacking yet when it is checked what triggers"]
 fn it_enters_attacking() {
     let ninja = with(
         creature("Ninja", 1, 1),

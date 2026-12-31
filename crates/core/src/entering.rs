@@ -344,6 +344,7 @@ impl Game {
                         with: a.with.clone(),
                         melds: a.melds,
                         gives: a.gives.clone(),
+                        attacks: a.attacks.clone(),
                         ..Move::new(a.object, Zone::Battlefield)
                     },
                 });
@@ -361,7 +362,7 @@ impl Game {
             let Some(id) = id.filter(|_| a.instead.is_none()) else {
                 continue;
             };
-            if !a.attacks.is_empty() {
+            if a.attacks.len() > 1 {
                 attacking.push(Task::JoinAttack(id, a.attacks.clone()));
             }
         }
@@ -612,6 +613,10 @@ impl Game {
             self.note_doors(a.object);
         }
         self.dirty = true;
+        self.refresh();
+        for a in all.iter().filter(|a| !a.attacks.is_empty()) {
+            self.enter_attacking(a.object, &a.attacks);
+        }
         self.refresh();
         self.bless();
         let now = self.cache.clone();
