@@ -188,7 +188,14 @@ impl Game {
     pub(crate) fn attackers_declared(&mut self) {
         let Some(c) = &mut self.combat else { return };
         c.attacked = !c.attackers.is_empty();
-        for a in c.attackers.clone() {
+        let attackers = c.attackers.clone();
+        if !attackers.is_empty() {
+            self.emit(Event::AttackersDeclared {
+                player: self.active,
+                attackers: attackers.iter().map(|a| a.id).collect(),
+            });
+        }
+        for a in attackers {
             self.emit(Event::Attacked {
                 attacker: a.id,
                 defender: a.defender,
@@ -315,7 +322,14 @@ impl Game {
         let mut events = vec![];
         if let Some(c) = &mut self.combat {
             let mut seen = vec![];
-            for a in c.attackers.iter_mut().filter(|a| !a.blockers.is_empty()) {
+            for a in &mut c.attackers {
+                if a.blockers.is_empty() {
+                    events.push(Event::NotBlocked {
+                        attacker: a.id,
+                        defender: a.defender,
+                    });
+                    continue;
+                }
                 a.blocked = true;
                 events.extend(a.blockers.iter().map(|b| Event::Blocked {
                     blocker: *b,

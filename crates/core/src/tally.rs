@@ -1,0 +1,44 @@
+//! Values that compare many objects with each other.
+
+use crate::card::*;
+use crate::chars::*;
+use crate::effects::EffectCtx;
+use crate::types::*;
+use std::collections::BTreeSet;
+
+impl Look<'_> {
+    fn numbers(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> Vec<i32> {
+        let number = |id: ObjectId| match what {
+            Quality::Power => self.chars(id)?.power,
+            Quality::Toughness => self.chars(id)?.toughness,
+            Quality::ManaValue => Some(self.mana_value(id) as i32),
+            _ => None,
+        };
+        self.objects(of, ctx).into_iter().filter_map(number).collect()
+    }
+
+    pub(crate) fn greatest(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> i32 {
+        self.numbers(of, what, ctx).into_iter().max().unwrap_or(0)
+    }
+
+    pub(crate) fn kinds(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> i32 {
+        if matches!(what, Quality::Power | Quality::Toughness | Quality::ManaValue) {
+            return BTreeSet::from_iter(self.numbers(of, what, ctx)).len() as i32;
+        }
+        let basic = |s: &String| BASIC_LAND_TYPES.iter().any(|(t, _)| t == s);
+        let mut seen = BTreeSet::new();
+        for c in self.objects(of, ctx).into_iter().filter_map(|id| self.chars(id)) {
+            match what {
+                Quality::CardType => seen.extend(c.types.iter().map(|t| format!("{t:?}"))),
+                Quality::Color => seen.extend(c.colors.iter().map(|t| format!("{t:?}"))),
+                Quality::BasicLandType => seen.extend(c.subtypes.iter().filter(|s| basic(s)).cloned()),
+                // Nameless objects have no name in common, and none of their own (rule 201.2b).
+                _ if c.name.is_empty() => {}
+                _ => {
+                    seen.insert(c.name.clone());
+                }
+            }
+        }
+        seen.len() as i32
+    }
+}

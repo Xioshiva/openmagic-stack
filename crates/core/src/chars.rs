@@ -80,13 +80,14 @@ impl Characteristics {
 pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
     let your_creature = Filter::All(vec![Filter::Type(CardType::Creature), Filter::Controller(Who::You)]);
     let a = match k {
-        Keyword::Prowess => Ability::Triggered(Triggered {
-            when: Trigger::CastsSpell {
+        Keyword::Prowess => Ability::Triggered(Triggered::new(
+            Trigger::CastsSpell {
                 who: Who::You,
                 what: Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+                targets: None,
+                copies: false,
             },
-            condition: None,
-            body: Body {
+            Body {
                 effects: vec![Effect::Modify {
                     what: Sel::This,
                     gives: vec![Modification::AddPt(Value::N(1), Value::N(1))],
@@ -94,21 +95,20 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 }],
                 ..Default::default()
             },
-        }),
-        Keyword::Ward(cost) => Ability::Triggered(Triggered {
-            when: Trigger::BecomesTarget {
+        )),
+        Keyword::Ward(cost) => Ability::Triggered(Triggered::new(
+            Trigger::BecomesTarget {
                 what: Filter::This,
                 by: Who::Opponent,
             },
-            condition: None,
-            body: Body {
+            Body {
                 effects: vec![Effect::CounterUnlessPays {
                     what: Sel::That,
                     cost: cost.clone(),
                 }],
                 ..Default::default()
             },
-        }),
+        )),
         Keyword::Equip(cost) => Ability::Activated(Activated {
             cost: vec![Cost::Mana(cost.clone())],
             body: Body {
@@ -127,6 +127,7 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
             },
             sorcery_speed: true,
             once_per_turn: false,
+            condition: None,
             from: Zone::Battlefield,
         }),
         Keyword::Cycling(cost) => Ability::Activated(Activated {
@@ -140,6 +141,7 @@ pub(crate) fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
             },
             sorcery_speed: false,
             once_per_turn: false,
+            condition: None,
             from: Zone::Hand,
         }),
         _ => return None,
@@ -164,6 +166,7 @@ fn basic_land_ability(c: Color) -> Arc<Ability> {
                     },
                     sorcery_speed: false,
                     once_per_turn: false,
+                    condition: None,
                     from: Zone::Battlefield,
                 }))
             })
@@ -324,6 +327,7 @@ impl<'a> Look<'a> {
             Filter::ManaValueAtMost(n) => self.mana_value(id) <= *n,
             Filter::Named(n) => c.name == *n,
             Filter::HasCounter(k) => o.counters.get(k).is_some_and(|n| *n > 0),
+            Filter::ThisTurn(t) => self.happened(t, pov).any(|a| a.that == Some(id)),
             Filter::All(v) => v.iter().all(|f| self.matches(id, f, pov)),
             Filter::AnyOf(v) => v.iter().any(|f| self.matches(id, f, pov)),
             Filter::Not(f) => !self.matches(id, f, pov),

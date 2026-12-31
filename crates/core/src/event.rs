@@ -55,6 +55,11 @@ pub enum Event {
     Regenerated {
         object: ObjectId,
     },
+    /// Finished scrying, or surveilling.
+    Scried {
+        player: PlayerId,
+        surveil: bool,
+    },
     Shuffled {
         player: PlayerId,
     },
@@ -148,6 +153,11 @@ pub enum Event {
         object: ObjectId,
         to: ObjectId,
     },
+    /// After all of them were chosen, once for each combat.
+    AttackersDeclared {
+        player: PlayerId,
+        attackers: Vec<ObjectId>,
+    },
     Attacked {
         attacker: ObjectId,
         defender: Target,
@@ -161,6 +171,10 @@ pub enum Event {
     },
     BecameBlocked {
         attacker: ObjectId,
+    },
+    NotBlocked {
+        attacker: ObjectId,
+        defender: Target,
     },
     PlayerLost {
         player: PlayerId,

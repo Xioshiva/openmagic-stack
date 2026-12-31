@@ -222,6 +222,7 @@ impl Game {
             }
         }
         self.dirty = true;
+        self.begin_batch();
         for d in &dealt {
             self.emit(Event::Damage {
                 source: d.source,

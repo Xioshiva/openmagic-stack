@@ -128,6 +128,8 @@ impl<'a> Eval<'a> {
             Filter::ManaValueAtMost(n) => c.now.mana_value <= *n,
             Filter::Named(n) => c.now.name == *n,
             Filter::HasCounter(k) => c.counters.get(k).is_some_and(|n| *n > 0),
+            // The view does not tell what happened earlier; assume the card is good.
+            Filter::ThisTurn(_) => true,
             Filter::All(v) => v.iter().all(|f| self.matches(c, f)),
             Filter::AnyOf(v) => v.iter().any(|f| self.matches(c, f)),
             Filter::Not(f) => !self.matches(c, f),
@@ -451,7 +453,19 @@ impl<'a> Eval<'a> {
             Value::ManaValueOf(s) => sum(s, &|c| c.now.mana_value as i32),
             Value::LifeOf(s) => of(s, &|p| p.life),
             Value::HandSizeOf(s) => of(s, &|p| p.hand_size as i32),
+            Value::PoisonOf(s) => of(s, &|p| p.poison as i32),
+            Value::Greatest { of, what } => {
+                let number = |c: &&CardView| match what {
+                    Quality::Power => c.now.pow(),
+                    Quality::Toughness => c.now.tough(),
+                    _ => c.now.mana_value as i32,
+                };
+                self.cards(of).iter().map(number).max().unwrap_or(0)
+            }
+            // Close enough: some of them are alike.
+            Value::Kinds { of, .. } => self.cards(of).len().min(3) as i32,
             Value::CountersOn { on, kind } => sum(on, &|c| c.counters.get(kind).copied().unwrap_or(0) as i32),
+            Value::Happened(_) | Value::TotalOf(_) => 1,
             Value::Plus(v) => v.iter().map(|v| self.number(v)).sum(),
             Value::Times(v) => v.iter().map(|v| self.number(v)).product(),
         }
@@ -462,10 +476,14 @@ impl<'a> Eval<'a> {
             Condition::AtLeast(a, b) => self.number(a) >= self.number(b),
             Condition::Kicked => self.kicked,
             Condition::YourTurn => self.view.active == self.you,
+            Condition::TurnOf(s) => self.select(s).contains(&Target::Player(self.view.active)),
+            Condition::During(steps) => steps.contains(&self.view.step),
             Condition::Matches(s, f) => {
                 let c = self.cards(s);
                 !c.is_empty() && c.iter().all(|c| self.matches(c, f))
             }
+            // Which of the players it would be true for is not worked out.
+            Condition::AnyPlayer(..) => true,
             Condition::Not(c) => !self.condition(c),
             Condition::All(v) => v.iter().all(|c| self.condition(c)),
         }
@@ -577,7 +595,7 @@ impl<'a> Eval<'a> {
                 self.players(who).into_iter().map(|p| self.life(p, -n)).sum()
             }
             Effect::AddMana { .. } | Effect::RemoveCounters { .. } => 0.0,
-            Effect::Counter(s) => self.counter(s, 1.0),
+            Effect::Counter(s) | Effect::CounterInto { what: s, .. } => self.counter(s, 1.0),
             Effect::CounterUnlessPays { what, .. } => self.counter(what, 0.5),
             Effect::CreateToken {
                 token, count: n, who, ..

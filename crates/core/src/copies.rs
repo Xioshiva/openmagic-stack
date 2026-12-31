@@ -63,7 +63,7 @@ impl Game {
         copy.ctx.item = id;
         copy.ctx.controller = player;
         self.stack.push(copy);
-        self.events.push(Event::StackCopied { player, item: id, of });
+        self.emit(Event::StackCopied { player, item: id, of });
         Some(id)
     }
 

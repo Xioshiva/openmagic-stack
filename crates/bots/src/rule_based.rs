@@ -676,7 +676,12 @@ fn aura_plan(e: &Eval, def: &CardDef, what: &Filter) -> Plan {
 /// Finds out from the effects when a spell or ability should be used.
 fn spell_timing(b: &Body, instant: bool) -> When {
     let all = || b.effects.iter().chain(b.modes.iter().flat_map(|m| &m.effects));
-    if all().any(|x| matches!(x, Effect::Counter(_) | Effect::CounterUnlessPays { .. })) {
+    if all().any(|x| {
+        matches!(
+            x,
+            Effect::Counter(_) | Effect::CounterInto { .. } | Effect::CounterUnlessPays { .. }
+        )
+    }) {
         return When::Answer;
     }
     let harms = |g: &Modification| matches!(g, Modification::AddPt(_, Value::N(t)) if *t < 0);

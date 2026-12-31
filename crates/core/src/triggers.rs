@@ -20,15 +20,20 @@ pub(crate) struct Waiting {
 }
 
 #[derive(Default)]
-struct About {
-    that: Option<ObjectId>,
-    player: Option<PlayerId>,
-    amount: u32,
+pub(crate) struct About {
+    pub that: Option<ObjectId>,
+    pub player: Option<PlayerId>,
+    pub amount: u32,
+    /// See [`EffectCtx::follow`].
     follow: bool,
 }
 
 impl Look<'_> {
-    fn triggers(&self, t: &Trigger, ev: &Event, pov: Pov, looking_back: bool) -> Option<About> {
+    fn defending(&self, t: Target) -> Option<PlayerId> {
+        t.player().or_else(|| self.controller(t.object()?))
+    }
+
+    pub(crate) fn triggers(&self, t: &Trigger, ev: &Event, pov: Pov, looking_back: bool) -> Option<About> {
         let you = pov.you;
         let about = |that: Option<ObjectId>, player: Option<PlayerId>, amount: u32| {
             Some(About {
@@ -64,6 +69,60 @@ impl Look<'_> {
                 },
             ) if looking_back => object(*old, f).map(|a| About { follow: true, ..a }),
             (
+                Trigger::Moves { what, from, to },
+                Event::Moved {
+                    old,
+                    new,
+                    from: a,
+                    to: b,
+                    ..
+                },
+            ) if looking_back && from.is_none_or(|z| z == *a) && to.is_none_or(|z| z == *b) => {
+                // Something put into a graveyard is judged as the card there.
+                let id = match b {
+                    Zone::Graveyard | Zone::Exile => new.unwrap_or(*old),
+                    _ => *old,
+                };
+                let follow = |a| About {
+                    follow: true,
+                    amount: 1,
+                    ..a
+                };
+                object(id, what).map(follow)
+            }
+            (
+                Trigger::GetsCounters { what, kind },
+                Event::CountersAdded {
+                    object: o,
+                    kind: k,
+                    count,
+                },
+            ) if kind.as_ref().is_none_or(|kind| kind == k) => object(*o, what).map(|a| About { amount: *count, ..a }),
+            (Trigger::CommitsCrime(w), ev) => {
+                let (player, targets) = match ev {
+                    Event::SpellCast { player, targets, .. }
+                    | Event::AbilityActivated { player, targets, .. }
+                    | Event::AbilityTriggered { player, targets, .. } => (*player, targets),
+                    _ => return None,
+                };
+                let victim = |t: &Target| match t {
+                    Target::Player(p) => *p != player,
+                    Target::Object(o) => {
+                        self.object(*o).is_none_or(|o| o.zone != Zone::Exile) && self.controller(*o) != Some(player)
+                    }
+                };
+                (w.is(player, you) && targets.iter().any(victim)).then(|| About {
+                    player: Some(player),
+                    ..About::default()
+                })
+            }
+            (Trigger::Scries(w), Event::Scried { player, surveil: false })
+            | (Trigger::Surveils(w), Event::Scried { player, surveil: true })
+                if w.is(*player, you) =>
+            {
+                about(None, Some(*player), 0)
+            }
+            (
                 Trigger::Leaves(f),
                 Event::Moved {
                     old,
@@ -72,7 +131,7 @@ impl Look<'_> {
                 },
             ) if looking_back => object(*old, f).map(|a| About { follow: true, ..a }),
             (Trigger::Attacks(f), Event::Attacked { attacker, defender }) => object(*attacker, f).map(|a| About {
-                player: defender.player().or_else(|| self.controller(defender.object()?)),
+                player: self.defending(*defender),
                 ..a
             }),
             (
@@ -87,7 +146,42 @@ impl Look<'_> {
             (Trigger::BlockedBy { who, by }, Event::Blocked { blocker, attacker, .. }) => {
                 object(*blocker, by).filter(|_| self.matches(*attacker, who, pov))
             }
+            (
+                Trigger::AttackWith {
+                    who,
+                    what,
+                    at_least,
+                    this,
+                },
+                Event::AttackersDeclared { player, attackers },
+            ) if who.is(*player, you) && (!this || pov.source.is_some_and(|s| attackers.contains(&s))) => {
+                let n = attackers.iter().filter(|a| self.matches(**a, what, pov)).count() as u32;
+                (n > 0 && n >= *at_least).then(|| About {
+                    player: Some(*player),
+                    amount: n,
+                    ..About::default()
+                })
+            }
+            (Trigger::AttacksAlone(f), Event::AttackersDeclared { attackers, .. }) if attackers.len() == 1 => {
+                object(attackers[0], f)
+            }
             (Trigger::BecomesBlocked(f), Event::BecameBlocked { attacker }) => object(*attacker, f),
+            (Trigger::Unblocked(f), Event::NotBlocked { attacker, defender }) => object(*attacker, f).map(|a| About {
+                player: self.defending(*defender),
+                ..a
+            }),
+            (Trigger::BecomesTapped(f), Event::Tapped { object: o })
+            | (Trigger::BecomesUntapped(f), Event::Untapped { object: o }) => object(*o, f),
+            (Trigger::Sacrifices { who, what }, Event::Sacrificed { player, object: o })
+                if who.is(*player, you) && self.matches(*o, what, pov) =>
+            {
+                Some(About {
+                    that: Some(*o),
+                    player: Some(*player),
+                    amount: 1,
+                    follow: true,
+                })
+            }
             (
                 Trigger::DealsDamage {
                     source,
@@ -129,8 +223,29 @@ impl Look<'_> {
                     ..About::default()
                 })
             }
-            (Trigger::CastsSpell { who, what }, Event::SpellCast { player, spell, .. }) => {
-                if who.is(*player, you) && self.matches(*spell, what, pov) {
+            (
+                Trigger::CastsSpell {
+                    who,
+                    what,
+                    targets: None,
+                    copies: true,
+                },
+                Event::StackCopied { player, item, .. },
+            ) if who.is(*player, you) && self.matches(*item, what, pov) => about(Some(*item), Some(*player), 0),
+            (
+                Trigger::CastsSpell { who, what, targets, .. },
+                Event::SpellCast {
+                    player,
+                    spell,
+                    targets: chosen,
+                    ..
+                },
+            ) => {
+                let aimed = targets.as_ref().is_none_or(|f| {
+                    let mut objects = chosen.iter().filter_map(|t| t.object());
+                    objects.any(|o| self.matches(o, f, pov))
+                });
+                if aimed && who.is(*player, you) && self.matches(*spell, what, pov) {
                     return about(Some(*spell), Some(*player), 0);
                 }
                 None
@@ -166,35 +281,69 @@ impl Look<'_> {
 }
 
 impl Game {
-    /// Finds the abilities in `map` that the event triggers.
+    /// Finds the abilities that the event triggers. `map` holds the permanents
+    /// that count for it, as they were or are.
     pub(crate) fn collect_triggers(&mut self, ev: &Event, map: &CharMap, looking_back: bool) {
+        self.remember(ev, map, looking_back);
         let look = Look { g: self, map };
-        let mut found = vec![];
-        for (&id, c) in map {
-            for a in &c.abilities {
+        let mut found: Vec<Waiting> = vec![];
+        let (mut used, mut again, mut first) = (vec![], vec![], vec![]);
+        let outside = self.outside.then(|| self.outside_the_battlefield(looking_back));
+        let everywhere = map
+            .iter()
+            .map(|(id, c)| (*id, Zone::Battlefield, c.controller, &c.abilities))
+            .chain(outside.into_iter().flatten());
+        for (id, zone, you, abilities) in everywhere {
+            for (index, a) in abilities.iter().enumerate() {
                 let Ability::Triggered(t) = &**a else { continue };
-                let pov = Pov {
-                    you: c.controller,
-                    source: Some(id),
-                };
+                if t.from != zone {
+                    continue;
+                }
+                let pov = Pov { you, source: Some(id) };
                 let Some(about) = look.triggers(&t.when, ev, pov, looking_back) else {
                     continue;
                 };
+                // Damage to several players at once triggers for each of them.
+                let group = matches!(t.when, Trigger::DealsDamage { .. }).then_some(about.player);
+                let key = (id, index, group);
+                if let (true, Some(at)) = (t.one_or_more, self.batch.waiting(key)) {
+                    again.push((at, about.amount.max(1)));
+                    continue;
+                }
                 let o = look.object(id);
                 let ctx = EffectCtx {
                     that: about.that,
                     that_player: about.player,
-                    amount: about.amount as i32,
+                    amount: if t.one_or_more {
+                        about.amount.max(1)
+                    } else {
+                        about.amount
+                    } as i32,
                     follow: about.follow,
                     x: o.map_or(0, |o| o.x),
                     kicked: o.is_some_and(|o| o.kicked),
-                    ..EffectCtx::new(id, c.controller)
+                    ..EffectCtx::new(id, you)
                 };
-                if t.condition.as_ref().is_some_and(|c| !look.condition(c, &ctx)) {
+                let true_now = |c: &Option<Condition>| c.as_ref().is_none_or(|c| look.condition(c, &ctx));
+                if !true_now(&t.condition) || !true_now(&t.only_while) {
                     continue;
                 }
+                if t.nth
+                    .is_some_and(|n| look.how_many_so_far(&t.when, &about, pov) != n as usize)
+                {
+                    continue;
+                }
+                if t.once_per_turn && o.is_some_and(|o| o.used_this_turn.contains(&index)) {
+                    continue;
+                }
+                if t.once_per_turn {
+                    used.push((id, index));
+                }
+                if t.one_or_more {
+                    first.push((key, self.waiting.len() + found.len()));
+                }
                 found.push(Waiting {
-                    controller: c.controller,
+                    controller: you,
                     ability: a.clone(),
                     ctx,
                 });
@@ -211,6 +360,15 @@ impl Game {
         found.extend(now);
         self.delayed = later;
         self.waiting.extend(found);
+        self.batch.seen.extend(first);
+        for (at, more) in again {
+            self.waiting[at].ctx.amount += more as i32;
+        }
+        for (id, index) in used {
+            if let Some(o) = self.objects.get_mut(&id) {
+                o.used_this_turn.push(index);
+            }
+        }
     }
 
     /// Puts one waiting trigger on the stack, in APNAP order (rule 603.3b).

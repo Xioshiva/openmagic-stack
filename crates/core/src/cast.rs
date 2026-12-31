@@ -173,6 +173,9 @@ impl Game {
             if a.from != o.zone || simple_mana(a).is_some() {
                 continue;
             }
+            if !self.may_activate(a, id, p) {
+                continue;
+            }
             if (a.sorcery_speed || a.is_loyalty()) && !self.sorcery_timing(p) {
                 continue;
             }
@@ -393,7 +396,7 @@ impl Game {
         for (i, a) in c.abilities.iter().enumerate() {
             let Ability::Activated(a) = &**a else { continue };
             let Some((mana, times)) = simple_mana(a) else { continue };
-            if !self.can_tap(id) {
+            if !self.can_tap(id) || !self.may_activate(a, id, c.controller) {
                 continue;
             }
             let ctx = EffectCtx::new(id, c.controller);
@@ -945,6 +948,7 @@ impl Game {
                     o.loyalty_used |= c.costs.iter().any(|x| matches!(x, Cost::Loyalty(_)));
                 }
                 let mana = Activated {
+                    condition: None,
                     cost: c.costs.clone(),
                     body: c.body.clone(),
                     sorcery_speed: false,

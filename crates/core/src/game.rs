@@ -291,6 +291,15 @@ pub struct Game {
     pub(crate) result: Option<GameResult>,
     pub(crate) events: Vec<Event>,
     history: Vec<u32>,
+    /// See [`crate::history`].
+    pub(crate) this_turn: Vec<Arc<crate::history::Past>>,
+    /// Whether some static ability may depend on it.
+    pub(crate) looks_back: bool,
+    /// Whether some trigger works outside the battlefield.
+    pub(crate) outside: bool,
+    /// Triggers for "one or more" that the current events set off already.
+    #[serde(skip)]
+    pub(crate) batch: crate::history::Batch,
     pub(crate) snapshot: Option<Box<Game>>,
     #[serde(skip)]
     pub(crate) cache: Arc<CharMap>,
@@ -376,6 +385,8 @@ impl Game {
             used.push(db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?);
         }
         let used = db.with_tokens(&used)?;
+        let looks_back = used.iter().any(|c| crate::history::looks_back(db.card(*c)));
+        let outside = used.iter().any(|c| crate::history::works_outside(db.card(*c)));
         let mut g = Game {
             fingerprint: db.fingerprint(&used),
             used,
@@ -412,6 +423,10 @@ impl Game {
             result: None,
             events: vec![],
             history: vec![],
+            this_turn: vec![],
+            looks_back,
+            outside,
+            batch: Default::default(),
             snapshot: None,
             cache: Default::default(),
             dirty: true,
@@ -487,6 +502,9 @@ impl Game {
         g.used = g.db.with_tokens(&used)?;
         g.fingerprint = g.db.fingerprint(&g.used);
         g.events.clear();
+        g.this_turn.clear();
+        g.looks_back = g.used.iter().any(|c| crate::history::looks_back(g.db.card(*c)));
+        g.outside = g.used.iter().any(|c| crate::history::works_outside(g.db.card(*c)));
         g.pending = None;
         g.agenda.clear();
         g.turn = 1;
@@ -883,6 +901,8 @@ impl Game {
         self.floating
             .retain(|f| f.matching.is_some() || f.objects.iter().any(|o| self.objects.contains_key(o)));
         self.past.clear();
+        self.this_turn.clear();
+        self.dirty = true;
         self.active = p;
         self.turn += 1;
         for pl in &mut self.players {
@@ -1303,6 +1323,7 @@ impl Game {
         self.dirty = true;
         self.refresh();
         let before = self.cache.clone();
+        self.begin_batch();
         let mut out = vec![];
         let mut moved: Vec<Event> = vec![];
         let mut plan = moves;
@@ -1380,25 +1401,18 @@ impl Game {
         self.dirty = true;
         self.refresh();
         for ev in moved {
+            let Event::Moved { from, to, new, .. } = ev else {
+                continue;
+            };
             // Leaving looks back in time, entering looks at the result (rule 603.10).
-            if matches!(
-                ev,
-                Event::Moved {
-                    from: Zone::Battlefield,
-                    ..
-                }
-            ) {
+            let seen = |z| matches!(z, Zone::Battlefield | Zone::Graveyard);
+            if seen(from) || matches!(to, Zone::Graveyard | Zone::Exile) {
                 self.collect_triggers(&ev, &before, true);
             }
-            if matches!(
-                ev,
-                Event::Moved {
-                    to: Zone::Battlefield,
-                    ..
-                }
-            ) {
+            if let (Zone::Battlefield, Some(id)) = (to, new) {
                 let now = self.cache.clone();
                 self.collect_triggers(&ev, &now, false);
+                self.collect_entered_counters(id, &now);
             }
             self.events.push(ev);
         }
@@ -1509,11 +1523,18 @@ impl Game {
         if let Some(o) = self.objects.get_mut(&id) {
             *o.counters.entry(kind.into()).or_insert(0) += count;
             self.dirty = true;
-            self.events.push(Event::CountersAdded {
+            let ev = Event::CountersAdded {
                 object: id,
                 kind: kind.into(),
                 count,
-            });
+            };
+            // Something that is just entering is not there yet; see
+            // `collect_entered_counters`.
+            if self.cache.contains_key(&id) {
+                self.emit(ev);
+            } else {
+                self.events.push(ev);
+            }
         }
     }
 
@@ -1545,7 +1566,7 @@ impl Game {
         {
             o.tapped = true;
             self.dirty = true;
-            self.events.push(Event::Tapped { object: id });
+            self.emit(Event::Tapped { object: id });
         }
     }
 
@@ -1557,7 +1578,7 @@ impl Game {
         {
             o.tapped = false;
             self.dirty = true;
-            self.events.push(Event::Untapped { object: id });
+            self.emit(Event::Untapped { object: id });
         }
     }
 

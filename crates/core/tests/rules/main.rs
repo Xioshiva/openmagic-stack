@@ -9,6 +9,8 @@ mod combat;
 mod combinations;
 mod commander;
 mod copies;
+mod groups;
+mod history;
 mod layers;
 mod leaving;
 mod multiplayer;
