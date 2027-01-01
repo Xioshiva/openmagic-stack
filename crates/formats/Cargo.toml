@@ -11,5 +11,5 @@ rules-core.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-rules-cards.workspace = true
+rules-cards = { workspace = true, features = ["magic"] }
 serde_json.workspace = true
