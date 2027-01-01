@@ -24,7 +24,7 @@ Attractions need every print: `attraction_versions` of a card is the list of all
 - `missing.py` ranks what is missing by the number of cards it blocks.
 - The descriptions in the pack come from the definitions (`describe.py`), never from the printed text.
 
-- **Cards by hand**: what only one card says stands in `hand_cards.py`, line by line under the name of the card. The key is a
+- **Cards by hand**: what only one card says stands in a file `hand_*.py`, line by line under the name of the card. The key is a
   checksum of the printed line (`by_hand.key`), so nothing is used for other words than it was written for. Short parts can
   be left in words, which are converted as usual.
 - Cards with two faces keep the name of each face, as Scryfall gives it. Split cards also have the
@@ -109,6 +109,6 @@ Attractions need every print: `attraction_versions` of a card is the list of all
 | `payments.py` | costs that are rarer than those in `costs.py` |
 | `limits.py` | what can't happen to players and permanents for a while: a player's next turn, counters that can't be put on it, face-down permanents |
 | `rare.py`, `odds.py`, `staples.py` | words of a single set, small groups that fit nowhere else, and cards that are played a lot |
-| `by_hand.py`, `hand_cards.py` | lines that are written by hand |
+| `by_hand.py`, `hand_*.py` | lines that are written by hand; `hand_cards.py` has the short words for them |
 | `convert.py` | whole cards and their faces |
 | `describe.py`, `output.py` | nothing: they write the description and the pack |

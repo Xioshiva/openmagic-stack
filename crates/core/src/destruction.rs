@@ -1,7 +1,8 @@
 //! Destroying permanents, and what is done instead: regeneration (rule 701.19),
 //! shield counters (rule 122.1c) and umbra armor (rule 702.89).
 
-use crate::card::{Effect, Keyword, Restriction};
+use crate::card::{Ability, Effect, Keyword, Restriction};
+use crate::chars::Pov;
 use crate::decision::{Choice, DecisionKind};
 use crate::effects::EffectCtx;
 use crate::event::Event;
@@ -34,7 +35,30 @@ impl Game {
         }
         let armor = |a: &&ObjectId| self.objects[a].attached_to == Some(id) && self.cache[a].has_named("umbra_armor");
         out.extend(self.battlefield.iter().filter(armor).map(|a| Choice::Object(*a)));
+        let others = self
+            .acting()
+            .flat_map(|(s, c)| (0..c.abilities.len()).map(move |i| (s, i)));
+        let others = others.filter(|(s, i)| self.spares(*s, *i, id).is_some());
+        out.extend(others.map(|(source, index)| Choice::Replacement { source, index }));
         out
+    }
+
+    /// What this ability does instead of destroying it, if it is about that, and
+    /// whether damage is removed.
+    fn spares(&self, source: ObjectId, index: usize, id: ObjectId) -> Option<(bool, Task)> {
+        let (_, c) = self.acting().find(|(s, _)| *s == source)?;
+        let a = c.abilities.get(index)?;
+        let Ability::InsteadOfDestroying { what, healed, effects } = &**a else {
+            return None;
+        };
+        let fits = self.look().matches(id, what, Pov::new(c.controller, source));
+        let ctx = EffectCtx {
+            that: Some(id),
+            ability: Some(a.clone()),
+            ..EffectCtx::new(source, c.controller)
+        };
+        let queue = effects.clone().into();
+        fits.then_some((*healed, Task::Effects { ctx, queue }))
     }
 
     /// What becomes of permanents that would be destroyed at the same time. If
@@ -78,37 +102,46 @@ impl Game {
         }
     }
 
-    /// Carries out what happens instead. Returns what is still destroyed.
-    pub(crate) fn rescue(&mut self, ids: &[ObjectId], by_effect: bool) -> Vec<ObjectId> {
+    /// Carries out what happens instead. Returns what is still destroyed, and what
+    /// has to be done after that.
+    pub(crate) fn rescue(&mut self, ids: &[ObjectId], by_effect: bool) -> (Vec<ObjectId>, Vec<Task>) {
         let fate = self.fate(ids, by_effect);
         self.ways_chosen.clear();
         // Somebody was asked before, if there was something to choose.
-        let Ok((gone, saved)) = fate else { return vec![] };
+        let Ok((gone, saved)) = fate else {
+            return (vec![], vec![]);
+        };
+        let mut next = vec![];
         for (id, way) in saved {
             match way {
                 Choice::Word(w) if w == SHIELD => self.remove_counters(id, counters::SHIELD, 1),
                 Choice::Word(_) => {
                     let o = self.objects.get_mut(&id).unwrap();
                     let by = (!o.regeneration.is_empty()).then(|| o.regeneration.remove(0));
-                    o.damage = 0;
-                    o.deathtouched = false;
+                    o.heal();
                     self.emit(Event::Regenerated { object: id, by });
                     self.tap(id);
                     self.remove_from_combat(id);
                 }
-                _ => {
-                    let o = self.objects.get_mut(&id).unwrap();
-                    o.damage = 0;
-                    o.deathtouched = false;
+                Choice::Replacement { source, index } => {
+                    let Some((healed, then)) = self.spares(source, index, id) else {
+                        continue;
+                    };
+                    if healed {
+                        self.objects.get_mut(&id).unwrap().heal();
+                    }
+                    next.push(then);
                 }
+                _ => self.objects.get_mut(&id).unwrap().heal(),
             }
         }
-        gone
+        (gone, next)
     }
 
     /// Destroys permanents at the same time. Returns their new objects.
     pub(crate) fn destroy(&mut self, ids: &[ObjectId]) -> Vec<Target> {
-        let ids = self.rescue(ids, true);
+        let (ids, next) = self.rescue(ids, true);
+        self.agenda.extend(next.into_iter().rev());
         for id in &ids {
             self.emit(Event::Destroyed { object: *id });
         }

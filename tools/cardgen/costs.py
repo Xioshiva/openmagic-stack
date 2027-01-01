@@ -96,6 +96,11 @@ def p_discard(m, c):
     return {"discard": counted(e, how_many(m[1], c))}
 
 
+@part(r"((?:sacrifice|discard) .+?) with different names")
+def p_different(m, c):
+    return [one(m[1], c), "different_names"]
+
+
 @part(r"reveal (" + N + r"|X) (.*?cards?) from your hand")
 def p_reveal(m, c):
     return {"reveal": counted({"what": exact_noun(m[2], "hand", c=c)}, how_many(m[1], c))}

@@ -220,8 +220,12 @@ impl Game {
                     | Duration::EndOfYourNextTurn
             )
         };
+        let theirs = |d: &Duration| match d {
+            Duration::NextTurnOf(s) | Duration::UntapStepOf(s) => **s == Sel::These(vec![Target::Player(p)]),
+            _ => false,
+        };
         self.floating
-            .retain(|f: &FloatingEffect| !(f.controller == p && turn(&f.until)));
+            .retain(|f: &FloatingEffect| !(f.controller == p && turn(&f.until) || theirs(&f.until)));
         self.dirty = true;
     }
 

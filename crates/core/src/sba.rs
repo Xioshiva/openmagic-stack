@@ -48,6 +48,7 @@ impl Game {
         let mut fallen = vec![];
         let mut unprotected: Vec<(PlayerId, ObjectId)> = vec![];
         let mut cancel: Vec<(ObjectId, u32)> = vec![];
+        let mut spare: Vec<(ObjectId, String, u32)> = vec![];
         let mut legends: BTreeMap<(PlayerId, String), Vec<ObjectId>> = BTreeMap::new();
         let mut roles: BTreeMap<(PlayerId, ObjectId), Vec<(u64, ObjectId)>> = BTreeMap::new();
         for &id in &self.battlefield {
@@ -120,6 +121,9 @@ impl Game {
                 None => {}
             }
             let n = |k: &str| o.counters.get(k).copied().unwrap_or(0);
+            for (kind, most) in c.max_counters.iter().filter(|(kind, most)| n(kind) > *most) {
+                spare.push((id, kind.clone(), n(kind) - most));
+            }
             let pairs = n(counters::PLUS_ONE).min(n(counters::MINUS_ONE));
             if pairs > 0 {
                 cancel.push((id, pairs));
@@ -176,7 +180,7 @@ impl Game {
         }
 
         let explored = self.finish_dungeons();
-        let picks = self.commanders_to_save();
+        let mut picks = self.commanders_to_save();
         if !homeless
             && !explored
             && losers.is_empty()
@@ -186,11 +190,13 @@ impl Game {
             && detach.is_empty()
             && fallen.is_empty()
             && cancel.is_empty()
+            && spare.is_empty()
             && picks.is_empty()
         {
             return None;
         }
-        let destroyed = self.rescue(&destroyed, false);
+        let (destroyed, next) = self.rescue(&destroyed, false);
+        picks.extend(next);
         for id in &destroyed {
             self.emit(Event::Destroyed { object: *id });
         }
@@ -207,8 +213,12 @@ impl Game {
         // everything was (rules 603.10a, 704.3), so the rest comes after it.
         let stays = |id: &ObjectId| self.objects.contains_key(id);
         cancel.retain(|(id, _)| stays(id));
+        spare.retain(|(id, ..)| stays(id));
         fallen.retain(stays);
         detach.retain(stays);
+        for (id, kind, n) in spare {
+            self.remove_counters(id, &kind, n);
+        }
         for (id, n) in cancel {
             self.remove_counters(id, counters::PLUS_ONE, n);
             self.remove_counters(id, counters::MINUS_ONE, n);

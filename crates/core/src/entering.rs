@@ -52,6 +52,9 @@ pub(crate) struct Arrival {
     /// It enters attacking one of these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<Target>,
+    /// It enters under the control of another player, and that is settled.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handed_over: bool,
     /// It goes there instead.
     pub instead: Option<Zone>,
     /// It stays where it is.
@@ -79,6 +82,7 @@ impl Arrival {
             until: None,
             melds: None,
             attacks: vec![],
+            handed_over: false,
             instead: None,
             stays: false,
             asked: Asked::Nothing,
@@ -202,6 +206,16 @@ impl Game {
             }
         }
         while let Some(i) = e.all.iter().position(|a| a.asked != Asked::Everything) {
+            // Under whose control it enters comes first, also for what has
+            // become a copy just now (rules 616.1b, 616.1c).
+            if !e.all[i].handed_over && e.all[i].asked != Asked::AsItEnters {
+                if let Some(who) = self.enters_under(&e.all[i]) {
+                    e.all[i].handed_over = true;
+                    let (object, p) = (e.all[i].object, e.all[i].controller);
+                    self.agenda.push(Task::Enter(e));
+                    return self.hand_over(object, p, who, None);
+                }
+            }
             let a = &mut e.all[i];
             let tasks = match a.asked {
                 Asked::Nothing => {
@@ -233,6 +247,39 @@ impl Game {
             }
         }
         self.arrive(e);
+    }
+
+    /// Those who can get it: "enters under the control of an opponent of your choice".
+    fn enters_under(&self, a: &Arrival) -> Option<Vec<PlayerId>> {
+        let base = self.entering_base(a);
+        let under = |x: &Arc<Ability>| match &**x {
+            Ability::EntersWith(how) => how.under.clone(),
+            _ => None,
+        };
+        let who = base.abilities.iter().find_map(under)?;
+        let ctx = EffectCtx::new(a.object, a.controller);
+        Some(self.look().players(&who, &ctx)).filter(|all| !all.is_empty())
+    }
+
+    /// The player who would get it says who gets it.
+    pub(crate) fn hand_over(&mut self, id: ObjectId, p: PlayerId, who: Vec<PlayerId>, answer: Option<Choice>) {
+        let chosen = match (&who[..], answer) {
+            (_, Some(Choice::Player(to))) => Some(to),
+            ([only], _) => Some(*only),
+            _ => None,
+        };
+        match (chosen, self.arrival(id)) {
+            (Some(to), Some(a)) => a.controller = to,
+            (Some(_), None) => {}
+            (None, _) => {
+                let kind = DecisionKind::Choose {
+                    source: id,
+                    topic: Topic::Player,
+                };
+                let options = who.iter().copied().map(Choice::Player).collect();
+                self.ask(p, kind, options, Task::HandOver(id, p, who));
+            }
+        }
     }
 
     /// "If a creature would enter and it wasn't cast, exile it instead."
@@ -274,7 +321,12 @@ impl Game {
     /// ask something (rule 614.12).
     fn once_there(&mut self, a: &Arrival) -> Arc<Characteristics> {
         let asks = |a: &Ability| matches!(a, Ability::AsEnters(_) | Ability::EntersAsCopy(_));
-        let base = self.entering_base(a);
+        let mut base = self.entering_base(a);
+        let loses = |(gives, _): &(Vec<Modification>, Duration)| gives.contains(&Modification::LoseAllAbilities);
+        if a.gives.iter().any(loses) {
+            Arc::make_mut(&mut base).abilities.clear();
+            return base;
+        }
         let given = |m: &Modification| granted(m).iter().any(|a| asks(a));
         if !base.abilities.iter().any(|a| asks(a)) && !self.all_gives().any(given) {
             return base;
@@ -296,14 +348,20 @@ impl Game {
 
     fn what_to_copy(&mut self, a: &Arrival) -> Vec<Task> {
         let base = self.once_there(a);
-        let mut all = base.abilities.iter();
-        let found = all.find_map(|x| match &**x {
-            Ability::EntersAsCopy(c) => Some((x, c)),
+        let mut all = base.abilities.iter().enumerate();
+        let found = all.find_map(|(i, x)| match &**x {
+            Ability::EntersAsCopy(c) => Some((i, x, c)),
             _ => None,
         });
-        let Some((ability, copy)) = found else { return vec![] };
+        let Some((index, ability, copy)) = found else {
+            return vec![];
+        };
         let object = a.object;
-        let pov = Pov::new(a.controller, object);
+        let who = EffectCtx {
+            giver: base.given_by(index, &self.floating),
+            ..EffectCtx::new(object, a.controller)
+        };
+        let pov = who.pov();
         let look = self.look();
         let there = self.objects.values().filter(|o| o.zone == copy.from);
         let new = there.map(|o| o.id).filter(|id| !a.copied.contains(id));
@@ -316,11 +374,14 @@ impl Game {
         let then = PickThen::EnterAsCopy {
             object,
             except: self.settled(copy.except.clone(), &ctx),
+            unless: copy.unless.clone(),
             with: copy.with.clone(),
             until: copy.until.clone(),
         };
         let kind = DecisionKind::ChooseCopy { object };
-        vec![Task::Pick(Pick::new(a.controller, kind, from.collect(), 0, 1, then))]
+        let from: Vec<ObjectId> = from.collect();
+        let least = u32::from(copy.always && !from.is_empty());
+        vec![Task::Pick(Pick::new(a.controller, kind, from, least, 1, then))]
     }
 
     fn as_it_enters(&mut self, a: &Arrival) -> Vec<Task> {

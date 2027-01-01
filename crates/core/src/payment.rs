@@ -614,9 +614,13 @@ impl Game {
 
     fn any_mana(&self, b: &Bill) -> AnyMana {
         let p = b.ctx.controller;
-        let given = self.acting_for(p).flat_map(|(_, c)| &c.abilities);
-        let given = given.filter_map(|a| match &**a {
-            Ability::AnyMana { on, any } if on.as_ref().is_none_or(|on| self.may_spend(b, on)) => Some(*any),
+        let given = self
+            .acting()
+            .flat_map(|(_, c)| c.abilities.iter().map(move |a| (c.controller == p, a)));
+        let given = given.filter_map(|(own, a)| match &**a {
+            Ability::AnyMana { on, any, everyone } if own || *everyone => {
+                on.as_ref().is_none_or(|on| self.may_spend(b, on)).then_some(*any)
+            }
             _ => None,
         });
         let own = match b.ctx.ability.as_deref() {
@@ -833,17 +837,14 @@ impl Game {
         }
     }
 
-    fn help(&mut self, by: Help, objects: Vec<ObjectId>) {
+    fn help(&mut self, source: ObjectId, by: Help, objects: Vec<ObjectId>) {
         self.begin_batch();
         match by {
             Help::Convoke | Help::Improvise | Help::Waterbend => {
                 self.helped.extend(&objects);
                 objects.into_iter().for_each(|id| self.tap(id));
             }
-            Help::Delve => {
-                let moves = objects.into_iter().map(|id| Move::new(id, Zone::Exile));
-                self.move_objects(moves.collect());
-            }
+            Help::Delve => self.exile_by(source, objects),
         }
     }
 
@@ -899,7 +900,7 @@ impl Game {
             Some(c @ Choice::TapForMana { .. }) => more.extend(self.use_mana_ability(p, &c)),
             Some(Choice::Help { object, by, color }) => {
                 cost = cost.helped(by, color).unwrap_or(cost);
-                self.help(by, vec![object]);
+                self.help(ctx.source, by, vec![object]);
             }
             Some(Choice::PayLife(symbol)) => {
                 cost = symbol.pips.first().and_then(|p| cost.without(*p)).unwrap_or(cost);
@@ -917,12 +918,12 @@ impl Game {
                 exiled.truncate(pay.delve as usize);
                 for o in uses {
                     match o.gives {
-                        Gives::Help(by, _) => self.help(by, vec![o.object]),
+                        Gives::Help(by, _) => self.help(ctx.source, by, vec![o.object]),
                         Gives::Mana { .. } => more.extend(self.use_mana_ability(p, &o.choice())),
                     }
                 }
                 if !exiled.is_empty() {
-                    self.help(Help::Delve, exiled);
+                    self.help(ctx.source, Help::Delve, exiled);
                 }
                 for _ in 0..pay.with_life {
                     self.begin_batch();

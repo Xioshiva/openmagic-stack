@@ -1,25 +1,34 @@
 """Lines that are written by hand, because only one card has something like it.
 
-`hand_cards.CARDS` and `hand_rare.CARDS` have for a card face its lines by `key(line)`,
-a checksum, so that a definition is never used for other words than it was written for. What
+`CARDS` in every file `hand_*.py` has for a card face its lines by `key(line)`, a
+checksum, so that a definition is never used for other words than it was written
+for. `hand_cards.py` also has the short words that all of them use. What
 stands there for a line of a permanent is a list of abilities; for a spell it
 is the whole body, or a list if the line is something apart from the effect.
 
-`{"card": {"ways": [...]}}` in a list is for the other fields of a card.
+`{"card": {"ways": [...]}}` in a list is for the other fields of a card, and
+`"card"` next to the effects of a spell, too.
 
 In a list of abilities or effects there can be words instead, which are then
 converted like the text of a card. A text for a whole line is read as a line,
 and `"token": "2/2 black Zombie creature token"` stands for such a token.
 """
+import importlib
+import pathlib
 import zlib
 
 import effects as fx
-import hand_cards
-import hand_rare
 import tokens
 from phrases import Unsupported
 
 EFFECTS = {"effects", "do", "then", "else", "otherwise", "win", "lose", "begins"}
+
+
+BOOKS = [importlib.import_module(p.stem) for p in sorted(pathlib.Path(__file__).parent.glob("hand_*.py"))]
+CARDS = {}
+for book in BOOKS:
+    for face, lines in book.CARDS.items():
+        CARDS.setdefault(face, {}).update(lines)
 
 
 def key(line):
@@ -28,10 +37,7 @@ def key(line):
 
 def find(name, line):
     """What was written for this line, if something was."""
-    for written in (hand_cards.CARDS, hand_rare.CARDS):
-        if key(line) in written.get(name, {}):
-            return written[name][key(line)]
-    return None
+    return CARDS.get(name, {}).get(key(line))
 
 
 def filled(conv, x, c, at=None):
@@ -72,6 +78,7 @@ def abilities(conv, items, d, kind):
 
 def body(conv, given):
     """The effect of a spell, from one line or from several."""
+    given = [{k: v for k, v in g.items() if k != "card"} for g in given]
     x = given[0]
     if len(given) > 1:
         if any("modes" in g for g in given) or sum("targets" in g for g in given) > 1:

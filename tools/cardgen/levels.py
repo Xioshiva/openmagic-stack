@@ -2,6 +2,7 @@
 that level up, Spacecraft and Planets, Cases, "Max speed" and what is harnessed."""
 import re
 
+import by_hand
 import costs
 import effects as fx
 import titles
@@ -40,7 +41,11 @@ def both(a, b):
 def gated(conv, t, cond, d, kind):
     """What a line says, but only as long as `cond` is true."""
     alone = {"keywords": [], "abilities": []}
-    conv.line(t, alone, kind)
+    hand = by_hand.find(d["name"], t)
+    if hand is not None:
+        by_hand.abilities(conv, hand, alone, kind)
+    else:
+        conv.line(t, alone, kind)
     if alone["keywords"]:
         alone["abilities"].insert(0, {"static": {"affects": "this", "gives": [{"add_keyword": k} for k in alone["keywords"]]}})
     if not alone["abilities"] or set(alone) != {"keywords", "abilities"}:
@@ -79,7 +84,8 @@ def level(m, d):
 def solve(conv, m, d):
     """ "To solve \u2014 You control three or more artifacts" (rule 719.3a)."""
     c = conv.ctx(it="this")
-    cond = {"all": [{"not": SOLVED}, fx.condition(m[1], c)]}
+    hand = by_hand.find(d["name"], m[0])
+    cond = {"all": [{"not": SOLVED}, fx.condition(m[1], c) if hand is None else hand[0]["when"]]}
     d["abilities"].append({"triggered": {"when": {"step_begins": {"step": "end", "whose": "you"}}, "if": cond, "do": {"effects": becomes("solved")}}})
 
 

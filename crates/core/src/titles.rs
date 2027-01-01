@@ -254,6 +254,16 @@ impl Game {
         self.emit(Event::SpeedChanged { player, speed });
     }
 
+    pub(crate) fn slow_down(&mut self, player: PlayerId) {
+        if self.player(player).lost || self.player(player).status.speed <= 1 {
+            return;
+        }
+        self.status(player).speed -= 1;
+        self.refresh();
+        let speed = self.player(player).status.speed;
+        self.emit(Event::SpeedChanged { player, speed });
+    }
+
     // ---- Day and night ----
 
     pub(crate) fn set_time(&mut self, now: DayTime) {

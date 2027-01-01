@@ -96,6 +96,8 @@ impl Symbols {
             | Ability::AsDrawn { effects, .. }
             | Ability::OpeningHand { effects, .. }
             | Ability::InsteadOfDying { effects, .. }
+            | Ability::InsteadOfDestroying { effects, .. }
+            | Ability::InsteadOfUntapping { effects, .. }
             | Ability::AsResolves(effects) => self.effects(effects),
             Ability::RulesFor { rules, .. } => self.rules(rules),
             Ability::In { ability, .. } => self.ability(ability),
@@ -107,6 +109,7 @@ impl Symbols {
         for r in all {
             match r {
                 PlayerRule::InsteadOfDraw(i) => self.effects(&i.effects),
+                PlayerRule::MaySkipStep { effects, .. } | PlayerRule::MaySkipTurn { effects } => self.effects(effects),
                 PlayerRule::MayDo { cost, effects } => {
                     self.costs(cost);
                     self.effects(effects);

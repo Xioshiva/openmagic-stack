@@ -29,7 +29,8 @@ impl Game {
             self.set_last(vec![]);
             return self.set_moved(vec![]);
         }
-        let ids = self.live(what, ctx);
+        let mut ids = self.live(what, ctx);
+        ids.retain(|id| !self.spared_by_triggers(*id));
         let from: Vec<Zone> = ids.iter().map(|id| self.objects[id].zone).collect();
         let new = self.move_and_remember(ids, |id| Move {
             by: Some(ctx.source),

@@ -5,7 +5,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 ## Works
 
 - Setup, London mulligan (103), turn structure with every step (500 to 514), repeated cleanup steps (514.3a), extra turns
-- Priority and the stack (117, 405), state-based actions 704.5a to d, f to j, m, n, p, q, t
+- Priority and the stack (117, 405), state-based actions 704.5a to d, f to j, m, n, p to r, t
 - Casting and activating with modes, X, targets, additional, optional and alternative costs of any kind (601, 602, 118),
   taking back an unfinished action (734.1)
 - Paying while something resolves (118.12, 608.2f)
@@ -53,6 +53,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Blocks that change after blockers were declared (509.1)
 - Cards that can't enter the battlefield from some zones, such as graveyards and libraries (614.17d)
 - Exile or the library instead of the graveyard, for permanents, spells and cards from anywhere (614.6)
+- Effects that replace untapping or destroying a permanent (614.6), and who can have an Equipment or Aura at all (301.5c)
 - Excess damage that is dealt to somebody else (120.10), permanents that can't be sacrificed (701.21)
 - Permanents that don't untap once or ever, that may stay tapped, or that untap in every untap step, and players who can't
   untap more than so many of a kind (502.3)
@@ -86,7 +87,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Emblems (114), and abilities that work in other zones than the battlefield (113.6)
 - The monarch (726), the initiative (727), venturing into dungeons (309, 701.49), the Ring (701.54), rad counters (729),
   the city's blessing (702.131), day and night (702.145, 732) and speed (702.179)
-- Extra phases and steps (500.8, 500.9), skipped steps, phases and turns (614.10), setting and exchanging life totals, also with a creature's power or toughness (119.5, 701.12)
+- Extra phases and steps (500.8, 500.9), skipped steps, phases and turns (614.10), also by choice, setting and exchanging life totals, also with a creature's power or toughness (119.5, 701.12)
 - Keyword actions as data (701): amass, airbend, blight, bolster, clash, connive, discover, earthbend, endure, exert,
   explore, learn, populate, recruit and [others](KEYWORDS.md)
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)

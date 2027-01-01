@@ -868,7 +868,13 @@ impl std::fmt::Display for Costs {
         let real = self.0.iter().filter(|c| {
             !matches!(
                 c,
-                Cost::Named(_) | Cost::Do(_) | Cost::NonzeroX | Cost::XAtMost(_) | Cost::XOf(_) | Cost::OnlyChosenColor
+                Cost::Named(_)
+                    | Cost::Do(_)
+                    | Cost::NonzeroX
+                    | Cost::XAtMost(_)
+                    | Cost::XIsOneOf { .. }
+                    | Cost::XOf(_)
+                    | Cost::OnlyChosenColor
             )
         });
         let parts: Vec<String> = real.map(|c| c.to_string()).collect();
@@ -949,12 +955,15 @@ impl std::fmt::Display for Cost {
             Cost::Waterbend(m) => write!(f, "waterbend {m}"),
             Cost::NonzeroX => write!(f, "X is not 0"),
             Cost::XAtMost(_) => write!(f, "X has a limit"),
+            Cost::XIsOneOf { .. } => write!(f, "X is a certain number"),
             Cost::XOf(colors) => write!(f, "X only with mana of these colors: {colors:?}"),
             Cost::OnlyChosenColor => write!(f, "only with mana of the chosen color"),
             Cost::ManaXTimes(m) => write!(f, "{m} any number of times"),
             Cost::LessForIt(Value::ManaValueOf(_)) => write!(f, "its mana value less to pay"),
             Cost::LessForIt(Value::PowerOf(_)) => write!(f, "its power less to pay"),
             Cost::LessForIt(_) => write!(f, "less to pay for it"),
+            Cost::DifferentNames => write!(f, "all of them with different names"),
+            Cost::Sharing(q) => write!(f, "with the same {}", format!("{q:?}").to_lowercase()),
             Cost::ItsMana { less, as_generic, .. } => {
                 let what = if *as_generic { "mana value" } else { "mana cost" };
                 write!(f, "its {what}")?;

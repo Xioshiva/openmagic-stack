@@ -46,6 +46,11 @@ ORDINARY_TOKENS = {
             {"spell": {"type": "artifact"}}, {"ability": "any"}, "anything_else"]}}}}]}}}]},
     "heartwood": {"name": "Heartwood", "types": ["artifact"], "colors": ["R", "G"], "abilities": [
         {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{R}", "{G}"]}}]}}}]},
+    # The card has the same name.
+    "mutavault": {"id": "Mutavault token", "name": "Mutavault", "types": ["land"], "colors": [], "abilities": [
+        {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{C}"]}}]}}},
+        {"activated": {"cost": [{"mana": "{1}"}], "do": {"effects": [
+            {"modify": {"what": "this", "gives": [{"add_type": "creature"}, "every_creature_type", {"set_pt": [2, 2]}]}}]}}}]},
     "walker": {"name": "Walker", "types": ["creature"], "subtypes": ["Zombie"], "colors": ["B"], "power": 2, "toughness": 2},
 }
 

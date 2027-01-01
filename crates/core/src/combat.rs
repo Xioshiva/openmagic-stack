@@ -157,8 +157,17 @@ impl Game {
             && c.controller == self.active
             && !o.tapped
             && (!self.too_new(id) || c.combat.iter().any(|d| matches!(d.rule, CombatRule::HasteAgainst(_))))
-            && (!c.has(&Keyword::Defender) || c.restricted(Restriction::IgnoresDefender))
+            && (!self.defends(id)
+                || c.combat
+                    .iter()
+                    .any(|d| matches!(d.rule, CombatRule::AttacksDespiteDefender(_))))
             && !c.restricted(Restriction::CantAttack)
+    }
+
+    /// It has defender and nothing lets it attack everybody.
+    pub(crate) fn defends(&self, id: ObjectId) -> bool {
+        let c = &self.cache[&id];
+        c.has(&Keyword::Defender) && !c.restricted(Restriction::IgnoresDefender)
     }
 
     fn defenders(&self) -> Vec<Target> {
@@ -597,6 +606,30 @@ impl Game {
         }
     }
 
+    /// This player chooses for each of these attackers what it attacks from now
+    /// on, whatever it could have attacked (rule 508.7).
+    pub(crate) fn reselect(&mut self, p: PlayerId, mut ids: Vec<ObjectId>, players: bool, answer: Option<Choice>) {
+        if let Some(Choice::Attack { attacker, defender }) = answer {
+            let defending = self.defending_player(defender);
+            let whose = defender.object().and_then(|o| self.look().controller(o));
+            let mut all = self.combat.iter_mut().flat_map(|c| &mut c.attackers);
+            if let (Some(a), Some(defending)) = (all.find(|a| a.id == attacker), defending) {
+                (a.defender, a.defending, a.whose) = (defender, defending, whose);
+                self.dirty = true;
+            }
+            ids.retain(|id| *id != attacker);
+        }
+        let attacks = |id: &ObjectId| self.combat.iter().flat_map(|c| &c.attackers).any(|a| a.id == *id);
+        ids.retain(attacks);
+        let mut all = self.defenders();
+        all.retain(|t| !players || matches!(t, Target::Player(_)));
+        if let (Some(&attacker), true) = (ids.first(), all.len() > 1) {
+            let options = all.into_iter().map(|defender| Choice::Attack { attacker, defender });
+            let kind = DecisionKind::AttackWhat { attacker };
+            self.ask(p, kind, options.collect(), Task::Reselect(p, ids, players));
+        }
+    }
+
     fn add_attacker(&mut self, id: ObjectId, defender: Target, defending: PlayerId) {
         let whose = defender.object().and_then(|o| self.look().controller(o));
         if let Some(c) = &mut self.combat {
@@ -623,13 +656,24 @@ impl Game {
         }
     }
 
+    /// "It can block Dragons as though it had reach."
+    fn reaches(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
+        self.cache[&blocker].combat.iter().any(|d| match &d.rule {
+            CombatRule::ReachAgainst(f) => self.look().matches(attacker, f, Pov::new(d.you, d.source)),
+            _ => false,
+        })
+    }
+
     fn can_block(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
         let (b, a) = (&self.cache[&blocker], &self.cache[&attacker]);
         b.can_fight()
             && !self.objects[&blocker].tapped
             && !b.restricted(Restriction::CantBlock)
             && !a.restricted(Restriction::CantBeBlocked)
-            && (!a.has(&Keyword::Flying) || b.has(&Keyword::Flying) || b.has(&Keyword::Reach))
+            && (!a.has(&Keyword::Flying)
+                || b.has(&Keyword::Flying)
+                || b.has(&Keyword::Reach)
+                || self.reaches(blocker, attacker))
             && a.blocked_only_by.iter().all(|f| {
                 let pov = Pov::new(a.controller, attacker);
                 self.look().matches(blocker, f, pov)

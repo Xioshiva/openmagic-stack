@@ -145,7 +145,6 @@ fn luxior() {
 
 /// "Planeswalkers' loyalty abilities": not those of something that is only a creature.
 #[test]
-#[ignore = "card: changes the costs for every permanent"]
 fn only_those_of_planeswalkers() {
     let (luxior, ajani) = ("Luxior, Giada's Gift", "Ajani Goldmane");
     let mut t = duel((&[luxior, ajani, "The Immortal Sun"], &[]), (&[], &[]));

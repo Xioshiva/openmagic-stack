@@ -20,7 +20,7 @@ mod record;
 pub use message::*;
 pub use record::*;
 
-/// No real deck comes close. Stops a typo or a hostile client from using up the memory.
+/// No real deck comes close, with everything beside it. Stops a typo or a hostile client from using up the memory.
 pub const MAX_DECK: u64 = 2_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -79,8 +79,7 @@ impl Session {
     }
 
     fn from_setup(db: Arc<CardDb>, setup: Setup) -> Result<Session, String> {
-        let size = |d: &Deck| Deck::count(&d.main) + d.commanders.len() as u64;
-        if let Some(s) = setup.seats.iter().find(|s| size(&s.deck) > MAX_DECK) {
+        if let Some(s) = setup.seats.iter().find(|s| s.deck.size() > MAX_DECK) {
             return Err(format!("the deck of {} has more than {MAX_DECK} cards", s.name));
         }
         let seat = |s: &Seat| SeatCards {

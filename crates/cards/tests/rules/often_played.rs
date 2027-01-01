@@ -23,7 +23,6 @@ fn buried(t: &Table, p: PlayerId, name: &str) -> Target {
 /// "The mana value of the card in your graveyard, not the creature once it's on the
 /// battlefield": a Clone has mana value 4 there.
 #[test]
-#[ignore = "card: looks at the creature on the battlefield"]
 fn reanimate_a_clone() {
     let mut s = setup_and((&[], &["Reanimate"]), (&["Ulamog's Crusher"], &[]), &["Clone"]);
     s.seat(A).graveyard = vec!["Clone".into()];
@@ -38,7 +37,6 @@ fn reanimate_a_clone() {
 
 /// "You gain life equal to its mana value": as the card was in the graveyard, too.
 #[test]
-#[ignore = "card: looks at the creature on the battlefield"]
 fn others_that_reanimate() {
     for (name, life) in [("Phyrexian Delver", 20 - 4), ("Sister Hospitaller", 20 + 4)] {
         let mut s = setup_and((&[], &[name]), (&["Ulamog's Crusher"], &[]), &["Clone"]);
@@ -56,7 +54,6 @@ fn others_that_reanimate() {
 
 /// "Target spell or nonland permanent an opponent controls" is about both.
 #[test]
-#[ignore = "card: can return the own spells too"]
 fn sink_into_stupor() {
     let mut t = duel((&[], &["Grizzly Bears", "Sink into Stupor"]), (&["Hill Giant"], &[]));
     t.cast(A, "Grizzly Bears", &[]);
@@ -235,7 +232,6 @@ fn braids_and_who_does_not() {
 
 /// "You may sacrifice … If you do, …": all of the rest is about that.
 #[test]
-#[ignore = "card: the opponents lose life although nothing was sacrificed"]
 fn braids_does_nothing() {
     let mut t = duel((&["Braids, Arisen Nightmare"], &[]), (&["Hill Giant"], &[]));
     t.go_to_turn(1, Step::End);

@@ -71,6 +71,19 @@ impl Look<'_> {
     }
 
     /// Whether this is the first spell like that of its controller this turn.
+    /// How many spells were cast this turn up to this one.
+    pub(crate) fn cast_as_number(&self, id: ObjectId) -> Option<u32> {
+        let t = Trigger::CastsSpell {
+            who: Who::Any,
+            what: Filter::Any,
+            targets: None,
+            copies: false,
+        };
+        let you = self.controller(id)?;
+        let at = self.happened(&t, Pov::new(you, id)).position(|a| a.that == Some(id));
+        at.map(|n| n as u32 + 1)
+    }
+
     pub(crate) fn first_each_turn(&self, id: ObjectId, f: &Filter) -> bool {
         let Some(you) = self.controller(id) else { return false };
         let t = Trigger::CastsSpell {

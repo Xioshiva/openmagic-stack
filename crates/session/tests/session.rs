@@ -124,6 +124,12 @@ fn bad_setups_are_refused() {
     assert!(begin(&sixty, small).starts_with("the deck of Ben: "));
     let huge = vec![seat("Ann", RED), seat("Ben", "4000000000 Island")];
     assert!(begin(&DeckRules::open(), huge).contains("more than"));
+    for part in ["Sideboard", "Attractions"] {
+        let list = format!("10 Island\n{part}\n4000000000 Island");
+        let huge = vec![seat("Ann", RED), seat("Ben", &list)];
+        let why = begin(&DeckRules::open(), huge);
+        assert!(why.contains("more than") || why.contains("Attraction"), "{part}: {why}");
+    }
 }
 
 /// Nothing a player gets may name an object the other one has hidden.

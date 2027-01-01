@@ -72,6 +72,8 @@ impl Game {
         let effects = if by.is_some() { p.then } else { p.otherwise };
         let mut ctx = p.ctx;
         if let Some(by) = by {
+            let spent = by.cast.spent_since(&ctx.cast);
+            ctx.cast.payment = (spent.spent.total() > 0).then(|| Box::new(spent));
             (ctx.x, ctx.paid, ctx.last, ctx.removed) = (by.x, by.paid, by.last, by.removed);
         }
         self.go_on_with(ctx, player, effects);
@@ -84,6 +86,7 @@ impl Game {
             if let Some(Task::Effects { ctx: rest, queue }) = self.agenda.last_mut() {
                 if (rest.source, rest.item, rest.that_player) == (ctx.source, ctx.item, ctx.that_player) {
                     (rest.x, rest.paid, rest.last, rest.removed) = (ctx.x, ctx.paid, ctx.last, ctx.removed);
+                    rest.cast.payment = ctx.cast.payment;
                     for e in effects.into_iter().rev() {
                         queue.push_front(e);
                     }

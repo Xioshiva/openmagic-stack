@@ -593,6 +593,15 @@ impl Game {
                 }
             }
         }
+        for d in &dealt {
+            let walker = |id| self.cache.get(&id).is_some_and(|c| c.is(CardType::Planeswalker));
+            let lasting = d.target.object().is_none_or(walker);
+            if let (true, Some(o)) = (lasting, self.objects.get_mut(&d.source)) {
+                if !o.hurt.contains(&d.target) {
+                    o.hurt.push(d.target);
+                }
+            }
+        }
         self.dirty = true;
         self.begin_batch();
         self.batch.damage = dealt.clone();

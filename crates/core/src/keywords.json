@@ -71,7 +71,7 @@
     "text": "You may cast this card as an instant or sorcery from your graveyard for this cost if you also return a creature of yours to its owner's hand. Then it is exiled.",
     "is": {
       "ways": [
-        {"name": "beam me up", "cost": ["$cost", {"return": {"what": {"type": "creature"}}}], "from": "graveyard", "if": {"matches": ["this", {"any_of": [{"type": "instant"}, {"type": "sorcery"}]}]}, "exile_after": true}
+        {"name": "beam me up", "cost": ["$cost", {"return": {"what": {"all": [{"type": "creature"}, {"not": {"marked": "stranded"}}]}}}], "from": "graveyard", "if": {"matches": ["this", {"any_of": [{"type": "instant"}, {"type": "sorcery"}]}]}, "exile_after": true}
       ]
     }
   },
@@ -231,7 +231,10 @@
     "text": "At your upkeep, put an age counter on this. Then sacrifice it unless you pay this cost for each age counter on it.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"step_begins": {"step": "upkeep"}}, "do": {"effects": [{"if": {"is": {"matches": [{"each": "this"}, "any"]}, "then": [{"put_counters": {"on": "this", "kind": "age"}}, {"pay": {"cost": "$cost", "times": {"counters_on": {"on": "this", "kind": "age"}}, "else": [{"sacrifice_objects": "this"}]}}]}}]}}}
+        {"triggered": {"when": {"step_begins": {"step": "upkeep"}}, "do": {"effects": [{"if": {"is": {"matches": [{"each": "this"}, "any"]}, "then": [{"put_counters": {"on": "this", "kind": "age"}}, {"pay": {"cost": "$cost", "times": {"counters_on": {"on": "this", "kind": "age"}},
+          "then": [{"does": {"who": "you", "what": "this", "word": "pays its cumulative upkeep",
+            "amount": {"plus": [{"spent_of": {"what": "B", "on": "paid"}}, {"spent_of": {"what": "R", "on": "paid"}}]}}}],
+          "else": [{"does": {"who": "you", "what": "this", "word": "doesn't pay its cumulative upkeep"}}, {"sacrifice_objects": "this"}]}}]}}]}}}
       ]
     }
   },
@@ -338,7 +341,11 @@
     "text": "At your upkeep, if this came under your control since your last upkeep began, sacrifice it unless you pay this.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"step_begins": {"step": "upkeep"}}, "if": {"came_since_upkeep": "this"}, "do": {"effects": [{"pay": {"cost": "$cost", "else": [{"sacrifice_objects": "this"}]}}]}}}
+        {"triggered": {"when": {"step_begins": {"step": "upkeep"}}, "if": {"came_since_upkeep": "this"}, "do": {"effects": [{"if": {
+          "is": {"matches": ["this", {"marked": "free echo"}]},
+          "then": [{"pay": {"cost": "{0}", "then": [{"does": {"who": "you", "what": "this", "word": "pays its echo cost"}}], "else": [{"sacrifice_objects": "this"}]}}],
+          "else": [{"pay": {"cost": "$cost", "then": [{"does": {"who": "you", "what": "this", "word": "pays its echo cost"}}], "else": [{"sacrifice_objects": "this"}]}}]
+        }}]}}}
       ]
     }
   },
@@ -475,7 +482,7 @@
     "text": "When this enters, you may sacrifice a creature.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"if": {"is": {"all": [{"matches": [{"each": "this"}, "any"]}, {"at_least": [{"count": {"all": [{"type": "creature"}, {"controller": "you"}]}}, 1]}]}, "then": [{"may": {"do": [{"does": {"word": "exploits"}}, {"sacrifice": {"what": {"type": "creature"}}}]}}], "else": [{"may": {"do": [{"sacrifice": {"what": {"type": "creature"}}}]}}]}}]}}}
+        {"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"if": {"is": {"all": [{"matches": [{"each": "this"}, "any"]}, {"at_least": [{"count": {"all": [{"type": "creature"}, {"controller": "you"}]}}, 1]}]}, "then": [{"may": {"do": [{"pick": {"from": {"each": {"all": [{"type": "creature"}, {"controller": "you"}]}}}}, {"does": {"word": "exploits", "to": "picked"}}, {"sacrifice_objects": "picked"}]}}], "else": [{"may": {"do": [{"sacrifice": {"what": {"type": "creature"}}}]}}]}}]}}}
       ]
     }
   },

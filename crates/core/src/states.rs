@@ -45,11 +45,7 @@ impl Game {
                     || self.agenda.iter().any(coming);
                 let now = |c: &Option<_>| c.as_ref().is_none_or(|c| look.condition(c, &ctx));
                 if !busy && look.condition(state, &ctx) && now(&t.condition) && now(&t.only_while) {
-                    let waiting = Waiting {
-                        controller: c.controller,
-                        ability: a.clone(),
-                        ctx,
-                    };
+                    let waiting = Waiting::new(c.controller, a.clone(), ctx);
                     found.extend(std::iter::repeat_n(waiting, 1 + self.more_times(*id)));
                 }
             }
@@ -69,6 +65,7 @@ impl Game {
                 of,
                 by: None,
                 condition,
+                ..
             } => {
                 let holds = |x| look.condition(x, &EffectCtx::new(*at, c.controller));
                 look.matches(id, of, Pov::new(c.controller, *at)) && condition.as_ref().is_none_or(holds)

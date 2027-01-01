@@ -56,6 +56,8 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | CantPreventDamage(_)
         | CantPreventCombatDamage(_)
         | MayLookAt(_)
+        | SparedByTriggers(_)
+        | DiscardsOnLibrary
         | SeesTopCard { .. }
         | NoMaxHandSize => 0.3,
         HandRevealed => -0.3,
@@ -174,6 +176,13 @@ impl<'a> Eval<'a> {
     }
     pub fn with_source(&self, source: Option<&'a CardView>) -> Self {
         Eval { source, ..self.clone() }
+    }
+
+    fn numbers_voted(&self) -> impl Iterator<Item = (PlayerId, i32)> + '_ {
+        self.votes.iter().filter_map(|(p, v)| match v {
+            Choice::Number(n) => Some((*p, *n as i32)),
+            _ => None,
+        })
     }
 
     fn votes_for(&self, t: Target) -> usize {
@@ -337,6 +346,9 @@ impl<'a> Eval<'a> {
             Filter::Is(s) => self.select(s).contains(&Target::Object(c.id)),
             Filter::OnBattlefield => c.zone == Zone::Battlefield,
             Filter::SummoningSick => c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste),
+            Filter::CastAsNumber(n) => *n <= 2,
+            Filter::BeganUntapped => !c.tapped,
+            Filter::WasExiledWithThis => false,
             Filter::SingleTarget
             | Filter::WithTargets
             | Filter::TargetsOnly(_)
@@ -647,13 +659,15 @@ impl<'a> Eval<'a> {
                 Modification::Combat(
                     CombatRule::MustBeBlocked(_) | CombatRule::Lures(_) | CombatRule::BlocksWalkers,
                 ) => 0.0,
+                Modification::Combat(CombatRule::ReachAgainst(_)) => 0.2,
                 Modification::Combat(CombatRule::Walks(_)) => 0.8,
                 Modification::Combat(_) => -0.5,
                 Modification::Rule(Restriction::DoesntUntap) => -2.0,
                 Modification::Rule(Restriction::CantBeBlocked) => 1.5,
                 Modification::Rule(Restriction::NoCombatDamage) => -2.0,
                 Modification::CantBeTargetOf(_) => 0.6,
-                Modification::CantBeAttached(_) => 0.0,
+                Modification::CantBeAttached(_) | Modification::AttachedOnlyTo(_) => 0.0,
+                Modification::MaxCounters { .. } => 0.0,
                 _ => 0.0,
             })
             .sum()
@@ -771,6 +785,8 @@ impl<'a> Eval<'a> {
             Sel::ThatPlayer | Sel::ThosePlayers => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
             Sel::Moved | Sel::MovedTo(_) => self.moved.clone(),
             Sel::Affected | Sel::Damaged | Sel::Drawn => self.done.iter().map(|(t, _)| *t).collect(),
+            Sel::AttachedTo(_) => vec![],
+            Sel::Newest(s) => self.select(s).into_iter().last().into_iter().collect(),
             Sel::Paid
             | Sel::Convoked
             | Sel::Dug
@@ -787,6 +803,11 @@ impl<'a> Eval<'a> {
                     .iter()
                     .filter(|(_, v)| matches!(v, Choice::Word(x) if x == w));
                 all.map(|(p, _)| Target::Player(*p)).collect()
+            }
+            Sel::VotersOfNumber(v) => {
+                let n = self.number(v);
+                let all = self.numbers_voted().filter(|(_, x)| *x == n);
+                all.map(|(p, _)| Target::Player(p)).collect()
             }
             Sel::Voted | Sel::MostVoted => {
                 let count = |v: &Choice| self.votes.iter().filter(|(_, w)| w == v).count();
@@ -828,6 +849,7 @@ impl<'a> Eval<'a> {
                 };
                 all.filter_map(|a| whose(a.defender)).collect()
             }
+            Sel::HurtBy(_) => vec![],
             Sel::AttackedBy(s) => {
                 let of = self.select(s);
                 let all = self.view.combat.iter();
@@ -1001,6 +1023,8 @@ impl<'a> Eval<'a> {
             | Value::ObjectsOf(_)
             | Value::PlayersOf(_) => 1,
             Value::TimesPaid(name) => self.cast.times_paid(name) as i32,
+            Value::TimesPaidFor { .. } => 0,
+            Value::HandAtTurnStart(who) => of(who, &|p| p.hand_size as i32),
             Value::ManaSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.mana_value as i32),
                 n => n as i32,
@@ -1019,6 +1043,7 @@ impl<'a> Eval<'a> {
                     Tally::Speed => p.status.speed,
                     Tally::Turns => self.view.turn.div_ceil(self.view.players.len() as u32),
                     Tally::SpellsCast => 1,
+                    Tally::ExtraTurns => 0,
                     Tally::RingTemptations => p.status.temptations,
                     Tally::Dungeons => p.status.completed.len() as u32,
                     Tally::CommanderCasts => p.commanders.iter().map(|c| c.casts).sum(),
@@ -1049,6 +1074,9 @@ impl<'a> Eval<'a> {
                 self.votes.iter().filter(|(_, v)| word(v)).count() as i32
             }
             Value::VotesFor(s) => self.select(s).into_iter().map(|t| self.votes_for(t) as i32).sum(),
+            Value::HighestVote => self.numbers_voted().map(|(_, n)| n).max().unwrap_or(0),
+            Value::LowestVote => self.numbers_voted().map(|(_, n)| n).min().unwrap_or(0),
+            Value::CountedAsCast(_) => 3,
             Value::ManaSpentOn(s) => sum(s, &|c| c.now.mana_value as i32),
             Value::ColorsSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
@@ -1519,6 +1547,8 @@ impl<'a> Eval<'a> {
             Effect::Modify { what, gives, until } => {
                 self.cards(what).into_iter().map(|c| self.modify(c, gives, until)).sum()
             }
+            Effect::DoubleX(s) => 2.0 * self.select(s).len().max(1) as f32,
+            Effect::Reselect { .. } => 0.2,
             Effect::MultiplyPt {
                 what,
                 power,
@@ -1761,6 +1791,7 @@ impl<'a> Eval<'a> {
             Effect::Venture { who, .. } => self.players(who).into_iter().map(|p| 2.5 * self.sign(p)).sum(),
             Effect::TheRingTempts(s) => self.players(s).into_iter().map(|p| 2.0 * self.sign(p)).sum(),
             Effect::SpeedUp(s) => self.players(s).into_iter().map(|p| self.sign(p)).sum(),
+            Effect::SlowDown(s) => self.players(s).into_iter().map(|p| -self.sign(p)).sum(),
             Effect::OpenAttraction { who, count } => {
                 let each = 1.5 * self.number(count) as f32;
                 self.players(who).into_iter().map(|p| self.sign(p) * each).sum()
@@ -1854,6 +1885,9 @@ impl<'a> Eval<'a> {
             | Cost::XOf(_)
             | Cost::OnlyChosenColor
             | Cost::LessForIt(_)
+            | Cost::DifferentNames
+            | Cost::XIsOneOf { .. }
+            | Cost::Sharing(_)
             | Cost::ItsMana { .. } => 0.0,
             Cost::PromiseOpponent => 0.0,
             Cost::Do(effects) => self.effects(effects),

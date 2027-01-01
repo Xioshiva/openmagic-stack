@@ -25,7 +25,7 @@ use crate::tapped::Yield;
 use crate::titles::Venturing;
 use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
-use crate::voting::{count_votes, opponents_who_voted, voted, Votes};
+use crate::voting::{count_votes, numbers_voted, opponents_who_voted, voted, Votes};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -274,6 +274,13 @@ pub(crate) struct Together {
 pub(crate) enum PickThen {
     Discard(Together),
     Sacrifice(Together),
+    /// All that players discard, who was asked already, and the cards that go
+    /// on top of a library. So do the picked ones.
+    DiscardOnTop {
+        each: Vec<(PlayerId, Vec<ObjectId>)>,
+        asked: Vec<PlayerId>,
+        on_top: Vec<ObjectId>,
+    },
     HandToBottom,
     /// Scry and surveil: the cards looked at; the picked ones go away and the
     /// rest is ordered on top.
@@ -318,6 +325,8 @@ pub(crate) enum PickThen {
     EnterAsCopy {
         object: ObjectId,
         except: Vec<Modification>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unless: Option<Filter>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         with: Vec<EntersWith>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -455,6 +464,33 @@ impl Look<'_> {
                 let order = g.apnap();
                 all.sort_by_key(|p| order.iter().position(|q| q == p));
                 all.into_iter().map(Target::Player).collect()
+            }
+            Sel::AttachedTo(s) => {
+                let on = |id: ObjectId| match g.lki.get(&id) {
+                    Some(l) if !g.battlefield.contains(&id) => l.attached.clone(),
+                    _ => {
+                        let on_it = |a: &&ObjectId| g.objects[*a].attached_to == Some(id);
+                        g.battlefield.iter().filter(on_it).copied().collect()
+                    }
+                };
+                self.objects(s, ctx)
+                    .into_iter()
+                    .flat_map(on)
+                    .map(Target::Object)
+                    .collect()
+            }
+            Sel::Newest(s) => {
+                let all = self.select(s, ctx).into_iter().enumerate();
+                let last = all.max_by_key(|(i, t)| match t {
+                    Target::Object(id) => (g.objects.get(id).map(|o| o.came), id.0 as usize),
+                    Target::Player(_) => (None, *i),
+                });
+                last.into_iter().map(|(_, t)| t).collect()
+            }
+            Sel::VotersOfNumber(v) => {
+                let n = self.value(v, ctx);
+                let those = numbers_voted(&ctx.votes).filter(|(_, x)| *x == n);
+                those.map(|(p, _)| Target::Player(p)).collect()
             }
             Sel::Voted => voted(&ctx.votes, false),
             Sel::MostVoted => voted(&ctx.votes, true),
@@ -595,6 +631,10 @@ impl Look<'_> {
                 let of = self.objects(s, ctx);
                 let all = g.combat.iter().flat_map(|c| &c.attackers);
                 all.filter(|a| of.contains(&a.id)).map(|a| a.defender).collect()
+            }
+            Sel::HurtBy(s) => {
+                let by = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                by.flat_map(|o| o.hurt.iter().copied()).collect()
             }
             Sel::TargetsOf(s) => {
                 let items = self.objects(s, ctx).into_iter().filter_map(|id| self.on_stack(id));
@@ -748,10 +788,22 @@ impl Look<'_> {
                 of.map(Object::times_mutated).sum()
             }
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
+            Value::TimesPaidFor { cost, of } => {
+                let of = self.objects(of, ctx).into_iter().filter_map(|id| self.object(id));
+                of.map(|o| self.cast_info(o).times_paid(cost) as i32).sum()
+            }
+            Value::HandAtTurnStart(s) => {
+                let had = |p: PlayerId| self.g.turn_start.hands.get(p.0 as usize).copied();
+                self.players(s, ctx).into_iter().filter_map(had).sum::<u32>() as i32
+            }
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
             Value::PaidWithLife => ctx.cast.paid_with_life as i32,
             Value::SpentOf { what, on: None } => ctx.cast.spent_of(*what) as i32,
+            Value::SpentOf {
+                what,
+                on: Some(Sel::Paid),
+            } => ctx.cast.payment.as_ref().map_or(0, |p| p.spent_of(*what) as i32),
             Value::SpentOf { what, on: Some(s) } => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 of.map(|o| self.cast_info(o).spent_of(*what) as i32).sum()
@@ -782,6 +834,9 @@ impl Look<'_> {
                 of.map(|i| self.g.commanders()[i as usize].casts as i32).sum()
             }
             Value::Votes(w) => count_votes(&ctx.votes, &Choice::Word(w.clone())),
+            Value::HighestVote => numbers_voted(&ctx.votes).map(|(_, n)| n).max().unwrap_or(0),
+            Value::LowestVote => numbers_voted(&ctx.votes).map(|(_, n)| n).min().unwrap_or(0),
+            Value::CountedAsCast(n) => ctx.cast.counted_as_cast.get(*n).copied().unwrap_or(0),
             Value::VotesFor(s) => {
                 let vote = |t: Target| match t {
                     Target::Object(id) => Choice::Object(id),
@@ -828,6 +883,7 @@ impl Look<'_> {
                     match of {
                         Tally::Speed => s.speed,
                         Tally::Turns => self.g.player(p).turns,
+                        Tally::ExtraTurns => self.g.player(p).extra_turns,
                         Tally::SpellsCast => self.g.spells_cast(p, &Filter::Any, ctx.pov()) as u32,
                         Tally::RingTemptations => s.temptations,
                         Tally::Dungeons => s.completed.len() as u32,
@@ -1162,6 +1218,12 @@ impl Game {
         }
     }
 
+    fn set_done(&mut self, done: Vec<(Target, u32)>) {
+        if let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() {
+            ctx.done = done;
+        }
+    }
+
     /// An amount for each of them. It can depend on whom it is for.
     fn each_amount(&self, amount: &Value, all: Vec<Target>, ctx: &EffectCtx) -> Vec<(Target, u32)> {
         let look = self.look();
@@ -1272,7 +1334,8 @@ impl Game {
                 self.set_moved(ids);
             }
             Effect::Exile(s) => {
-                let ids = self.live(&s, &ctx);
+                let mut ids = self.live(&s, &ctx);
+                ids.retain(|id| !self.spared_by_triggers(*id));
                 self.move_and_remember(ids, |id| Move {
                     by: ctx.exiler.or(Some(ctx.source)),
                     ..Move::new(id, Zone::Exile)
@@ -1354,6 +1417,7 @@ impl Game {
                 what,
                 tapped,
                 yours,
+                under,
                 attacking,
                 transformed,
                 counters,
@@ -1361,15 +1425,16 @@ impl Game {
                 gives,
                 face_down,
             } => {
+                let under = under.and_then(|s| self.look().players(&s, &ctx).first().copied());
+                let who = under.or(yours.then_some(ctx.controller));
                 let mut ids = self.live(&what, &ctx);
                 if let Some(looks) = face_down {
-                    return self.put_face_down(ids, yours.then_some(ctx.controller), tapped, looks, &ctx);
+                    return self.put_face_down(ids, who, tapped, looks, &ctx);
                 }
                 if transformed {
                     // Other cards stay where they are (rule 701.28f).
                     ids.retain(|id| self.db.card(self.objects[id].card).layout == Layout::Transform);
                 }
-                let who = yours.then_some(ctx.controller);
                 let gives = (!gives.is_empty()).then(|| (self.settled(gives, &ctx), Duration::Forever));
                 let how = Arrival {
                     tapped,
@@ -1856,15 +1921,12 @@ impl Game {
             Effect::WhenYouDo(_) if !ctx.did => {}
             Effect::WhenYouDo(body) => {
                 let ability = Arc::new(Ability::from(Triggered::new(Trigger::WhenYouDo, body)));
-                self.waiting.push(Waiting {
-                    controller: ctx.controller,
-                    ability,
-                    ctx: EffectCtx {
-                        targets: vec![],
-                        divided: vec![],
-                        ..ctx
-                    },
-                });
+                let ctx = EffectCtx {
+                    targets: vec![],
+                    divided: vec![],
+                    ..ctx
+                };
+                self.waiting.push(Waiting::new(ctx.controller, ability, ctx));
             }
             Effect::Poison { who, count } => {
                 for (p, n) in self.amounts(&who, &count, &ctx) {
@@ -2052,11 +2114,11 @@ impl Game {
                 };
                 let made = Some(self.new_id());
                 self.delayed.push(Delayed {
-                    waiting: Waiting {
-                        controller: ctx.controller,
-                        ability: Arc::new(Ability::from(trigger)),
-                        ctx: EffectCtx { made, ..ctx },
-                    },
+                    waiting: Waiting::new(
+                        ctx.controller,
+                        Arc::new(Ability::from(trigger)),
+                        EffectCtx { made, ..ctx },
+                    ),
                     until,
                     since: self.turn,
                     every,
@@ -2114,11 +2176,16 @@ impl Game {
             Effect::CountersDivided { targets, kind } => {
                 // Shares of targets that became illegal are lost (rule 608.2b).
                 let legal = ctx.targets.get(targets).cloned().unwrap_or_default();
+                let mut done = vec![];
                 for (t, n) in ctx.divided.get(targets).cloned().unwrap_or_default() {
                     if let (Target::Object(id), true) = (t, legal.contains(&t)) {
+                        let had = self.objects.get(&id).map_or(0, |o| counters_on(o, &kind));
                         self.add_counters(id, &kind, n, ctx.controller);
+                        let has = self.objects.get(&id).map_or(0, |o| counters_on(o, &kind));
+                        done.push((t, has.saturating_sub(had)));
                     }
                 }
+                self.set_done(done);
             }
             Effect::Modify { what, gives, until } => {
                 if what == Sel::This && self.is_arriving(ctx.source) {
@@ -2167,6 +2234,22 @@ impl Game {
                     !e.objects.is_empty()
                 });
                 self.dirty = true;
+            }
+            Effect::DoubleX(s) => {
+                for id in self.look().objects(&s, &ctx) {
+                    if let Some(item) = self.stack.iter_mut().find(|i| i.id == id) {
+                        item.ctx.x *= 2;
+                        item.ctx.cast.x *= 2;
+                    }
+                    if let Some(o) = self.objects.get_mut(&id) {
+                        o.cast.x *= 2;
+                    }
+                }
+                self.dirty = true;
+            }
+            Effect::Reselect { what, players } => {
+                let ids = self.live(&what, &ctx);
+                self.reselect(ctx.controller, ids, players, None);
             }
             Effect::MultiplyPt {
                 what,
@@ -2357,8 +2440,13 @@ impl Game {
                 self.insert_effects(if yes { then } else { otherwise });
             }
             Effect::Does {
-                what, who: None, word, ..
+                what,
+                who: None,
+                word,
+                to,
+                ..
             } => {
+                let to = to.and_then(|s| self.look().objects(&s, &ctx).first().copied());
                 // What is gone did it all the same (rules 701.44b, 701.50f).
                 let mut ids = self.look().objects(&what, &ctx);
                 ids.retain(|id| !self.objects.contains_key(id) && self.lki.contains_key(id));
@@ -2366,7 +2454,7 @@ impl Game {
                 ids.retain(|id| self.lki[id].became.is_none_or(|new| !moved.contains(&new)));
                 for object in moved.into_iter().chain(ids) {
                     let word = word.clone();
-                    self.emit(Event::Did { object, word, to: None });
+                    self.emit(Event::Did { object, word, to });
                 }
             }
             Effect::Does {
@@ -2374,6 +2462,7 @@ impl Game {
                 who: Some(who),
                 word,
                 amount,
+                to: _,
             } => {
                 let amount = amount.map_or(0, |v| num(self, &v));
                 let object = self.look().objects(&what, &ctx).first().copied();
@@ -2612,13 +2701,7 @@ impl Game {
                 let acts = |r: &PlayerRule| matches!(r, PlayerRule::InsteadOfDraw(_));
                 let keep = rules.iter().any(acts).then(|| Arc::new(ctx.clone()));
                 let timestamp = self.tick();
-                let until = match until {
-                    Duration::NextTurnOf(s) => {
-                        let p = self.look().players(&s, &ctx).into_iter().map(Target::Player);
-                        Duration::NextTurnOf(Box::new(Sel::These(p.collect())))
-                    }
-                    until => until,
-                };
+                let until = self.settled_until(until, &ctx);
                 self.floating.push(FloatingEffect {
                     timestamp,
                     source: ctx.source,
@@ -2674,6 +2757,10 @@ impl Game {
                 let players = self.look().players(&s, &ctx);
                 players.into_iter().for_each(|p| self.speed_up(p));
             }
+            Effect::SlowDown(s) => {
+                let players = self.look().players(&s, &ctx);
+                players.into_iter().for_each(|p| self.slow_down(p));
+            }
             Effect::SetTime(t) => self.set_time(t),
             Effect::Emblem { who, abilities, text } => {
                 let chosen = self.look().choices_for(ctx.pov());
@@ -2700,6 +2787,19 @@ impl Game {
         self.lasts(until, ctx.source, ctx.controller)
     }
 
+    /// Whose turn it is about is known from now on.
+    fn settled_until(&self, until: Duration, ctx: &EffectCtx) -> Duration {
+        let these = |s: &Sel| {
+            let p = self.look().players(s, ctx).into_iter().map(Target::Player);
+            Box::new(Sel::These(p.collect()))
+        };
+        match until {
+            Duration::NextTurnOf(s) => Duration::NextTurnOf(these(&s)),
+            Duration::UntapStepOf(s) => Duration::UntapStepOf(these(&s)),
+            until => until,
+        }
+    }
+
     pub(crate) fn modify(
         &mut self,
         objects: Vec<ObjectId>,
@@ -2711,6 +2811,7 @@ impl Game {
         if !self.begins(&until, ctx) {
             return;
         }
+        let until = self.settled_until(until, ctx);
         let gives = self.settled(gives, ctx);
         if gives.contains(&Modification::GainControl) {
             for id in &objects {
@@ -2951,7 +3052,15 @@ impl Game {
         self.discard_together(vec![(player, ids)])
     }
 
-    pub(crate) fn discard_together(&mut self, mut each: Vec<(PlayerId, Vec<ObjectId>)>) -> Vec<Target> {
+    pub(crate) fn discard_together(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>) -> Vec<Target> {
+        self.discard_onto(each, &[])
+    }
+
+    /// The same, but these go on top of the library, one after the other.
+    fn discard_onto(&mut self, mut each: Vec<(PlayerId, Vec<ObjectId>)>, on_top: &[ObjectId]) -> Vec<Target> {
+        for (_, ids) in &mut each {
+            ids.sort_by_key(|id| on_top.iter().position(|x| x == id));
+        }
         each.retain(|(p, _)| !self.spared(*p, Forced::Discard));
         let who: Vec<PlayerId> = each.iter().flat_map(|(p, ids)| ids.iter().map(|_| *p)).collect();
         // Madness (rule 702.35a), and cards that an opponent better doesn't touch.
@@ -2969,6 +3078,9 @@ impl Game {
             _ => None,
         };
         let to = |(p, id): (PlayerId, ObjectId)| {
+            if on_top.contains(&id) {
+                return Move::new(id, Zone::Library);
+            }
             let mut own = look
                 .chars(id)
                 .into_iter()
@@ -2996,8 +3108,41 @@ impl Game {
     }
 
     pub(crate) fn discard_and_remember(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>) {
+        self.discard_where(each, vec![], vec![]);
+    }
+
+    /// Asks who may put cards on top of their library instead, and then all of
+    /// them are discarded.
+    fn discard_where(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>, asked: Vec<PlayerId>, on_top: Vec<ObjectId>) {
+        let free = |p: PlayerId| !asked.contains(&p) && !self.spared(p, Forced::Discard);
+        let may = |p: PlayerId| {
+            let mut rules = self.rules.iter().filter(|r| r.player == p);
+            rules
+                .find(|r| r.rule == PlayerRule::DiscardsOnLibrary)
+                .map(|r| r.source)
+        };
+        let mut next = each.iter().filter(|(p, ids)| !ids.is_empty() && free(*p));
+        let next = next.find_map(|(p, ids)| Some((*p, ids.clone(), may(*p)?)));
+        if let Some((p, ids, source)) = next.filter(|_| self.cause().is_some()) {
+            let n = ids.len() as u32;
+            let kind = DecisionKind::Pick {
+                source,
+                left: n,
+                then: vec![Effect::PutOnLibrary {
+                    what: Sel::Last,
+                    bottom: false,
+                    random: false,
+                    ordered: true,
+                    by: None,
+                    shuffled: false,
+                    under: Value::N(0),
+                }],
+            };
+            let then = PickThen::DiscardOnTop { each, asked, on_top };
+            return self.agenda.push(Task::Pick(Pick::new(p, kind, ids, 0, n, then)));
+        }
         let ids = each.iter().flat_map(|(_, ids)| ids.clone()).collect();
-        let new = self.discard_together(each);
+        let new = self.discard_onto(each, &on_top);
         self.set_last(new);
         self.set_moved(ids);
     }
@@ -3221,7 +3366,12 @@ impl Game {
             _ => false,
         };
         let fits = |h: &Arc<Characteristics>| h.is(kind) || self.cache[&what].abilities.iter().any(turns);
-        self.cache.get(&host).is_some_and(fits) && !self.look().repels(host, what)
+        let look = self.look();
+        let pov = Pov::new(self.cache[&what].controller, what);
+        let only = &self.cache[&what].attached_only_to;
+        self.cache.get(&host).is_some_and(fits)
+            && !look.repels(host, what)
+            && only.iter().all(|f| look.matches(host, f, pov))
     }
 
     /// `by` is the spell or ability that does it. Returns the card where it is now.
@@ -3463,6 +3613,15 @@ impl Game {
                     self.set_moved(ids);
                 }
             }
+            PickThen::DiscardOnTop {
+                each,
+                mut asked,
+                mut on_top,
+            } => {
+                asked.push(p.player);
+                on_top.extend(picked);
+                self.discard_where(each, asked, on_top);
+            }
             PickThen::HandToBottom => {
                 let moves = picked.into_iter().map(|id| Move {
                     bottom: true,
@@ -3576,11 +3735,16 @@ impl Game {
             }
             PickThen::EnterAsCopy {
                 object,
-                except,
+                mut except,
+                unless,
                 with,
                 until,
             } => {
                 let Some(id) = picked.first().copied() else { return };
+                let pov = Pov::new(p.player, object);
+                if unless.is_some_and(|f| self.look().matches(id, &f, pov)) {
+                    except.clear();
+                }
                 let copies = self.copy_of(id, except, false);
                 if let Some(a) = self.arrival(object) {
                     // What it is now may be able to copy something again. The

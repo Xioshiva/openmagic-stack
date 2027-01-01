@@ -25,6 +25,15 @@ impl Deck {
     pub fn count(cards: &[(String, u32)]) -> u64 {
         cards.iter().map(|(_, n)| *n as u64).sum()
     }
+
+    /// Everything that belongs to it, also beside the main deck.
+    pub fn size(&self) -> u64 {
+        let lists: u64 = [&self.main, &self.sideboard, &self.attractions]
+            .map(|l| Self::count(l))
+            .iter()
+            .sum();
+        lists + (self.commanders.len() + self.stickers.len()) as u64
+    }
 }
 
 /// Reads the usual text form: one `4 Card Name` (or `4x Card Name`) per line

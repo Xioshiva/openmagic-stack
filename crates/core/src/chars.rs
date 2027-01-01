@@ -51,6 +51,12 @@ pub struct Characteristics {
     /// What it blocks has to match all of these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocks_only: Vec<Filter>,
+    /// How many counters of a kind it can have at most.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub max_counters: Vec<(String, u32)>,
+    /// What it is attached to has to match all of these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attached_only_to: Vec<Filter>,
     /// What it must do in combat, and other limits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combat: Vec<CombatDuty>,
@@ -157,6 +163,8 @@ impl Characteristics {
             more_loyalty: 0,
             blocked_only_by: vec![],
             blocks_only: vec![],
+            attached_only_to: vec![],
+            max_counters: vec![],
             combat: vec![],
             crew_power: 0,
             saddle_power: 0,
@@ -319,6 +327,7 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                             who: None,
                             word: if crew { "crewed" } else { "saddled" }.into(),
                             amount: None,
+                            to: None,
                         },
                     ],
                     ..Default::default()
@@ -681,6 +690,9 @@ impl<'a> Look<'a> {
                 from.is_some_and(|z| zones.contains(&z))
             }
             Filter::MayBeCast(by) => self.g.permissions.iter().any(|x| x.object == id && x.by == *by),
+            Filter::CastAsNumber(n) => self.cast_as_number(id) == Some(*n),
+            Filter::BeganUntapped => self.g.turn_start.untapped.contains(&id),
+            Filter::WasExiledWithThis => o.was_exiled_by.is_some() && o.was_exiled_by == pov.source,
             Filter::FirstEachTurn(f) => self.matches(id, f, pov) && self.first_each_turn(id, f),
             Filter::SingleTarget
             | Filter::WithTargets

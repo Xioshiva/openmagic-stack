@@ -101,6 +101,8 @@ pub struct CastInfo {
     /// Which of the conditions in `as_cast` of the card were true.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub as_cast: Vec<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counted_as_cast: Vec<i32>,
     /// It is exiled instead of going anywhere else from the stack.
     pub exile_after: bool,
     /// What happens right after the permanent entered, see [`Way::then`].
@@ -121,6 +123,29 @@ pub struct CastInfo {
     /// Who was promised a gift.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub promised: Option<PlayerId>,
+    /// What was spent on the latest payment while it resolves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) payment: Option<Box<CastInfo>>,
+}
+
+impl CastInfo {
+    /// The mana that was spent since it was like `before`.
+    pub(crate) fn spent_since(&self, before: &CastInfo) -> CastInfo {
+        let mut spent = self.spent;
+        for (n, b) in spent.0.iter_mut().zip(before.spent.0) {
+            *n = n.saturating_sub(b);
+        }
+        CastInfo {
+            spent,
+            snow_spent: self.snow_spent - before.snow_spent,
+            treasure_spent: self.treasure_spent - before.treasure_spent,
+            creature_spent: self.creature_spent - before.creature_spent,
+            artifact_spent: self.artifact_spent - before.artifact_spent,
+            desert_spent: self.desert_spent - before.desert_spent,
+            cave_spent: self.cave_spent - before.cave_spent,
+            ..CastInfo::default()
+        }
+    }
 }
 
 /// Cards that an effect lets somebody cast while it resolves (rule 608.2g).
@@ -236,6 +261,9 @@ pub(crate) struct Casting {
     spent: Vec<Arc<ManaRule>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     assistant: Option<Assistant>,
+    /// What a triggered ability will be on the stack, see [`Waiting::item`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    item: Option<ObjectId>,
 }
 
 /// The same with this one as the chosen player.
@@ -283,7 +311,11 @@ impl Casting {
             fits: ANY_X,
             spent: vec![],
             assistant: None,
+            item: None,
         }
+    }
+    pub fn called(self, item: Option<ObjectId>) -> Self {
+        Casting { item, ..self }
     }
     pub fn payment(ctx: EffectCtx, cost: &Costs, paying: Paying) -> Self {
         Casting {
@@ -458,7 +490,12 @@ impl Look<'_> {
 
     pub(crate) fn targets_possible(&self, specs: &[TargetSpec], ctx: &EffectCtx) -> bool {
         let specs = self.settled(specs, ctx);
-        TargetSet::new(*self, ctx, &specs).possible()
+        // Each of them gets at least 1 of what is divided (rule 601.2d).
+        let enough = |s: &TargetSpec| {
+            let all = s.divide.as_ref().map(|d| self.value(d, ctx));
+            all.is_none_or(|all| self.value(&s.min, ctx) <= all)
+        };
+        specs.iter().all(enough) && TargetSet::new(*self, ctx, &specs).possible()
     }
 
     pub fn legal_targets(&self, kind: &TargetKind, ctx: &EffectCtx) -> Vec<Target> {
@@ -497,11 +534,12 @@ impl Look<'_> {
                         && (c.has(&Keyword::Hexproof) || self.hexproof_from(id, source))
                         && !self.ignores_hexproof(p, id))
                     && !self.protected(id, source)
-                    && !self.untargetable(c, ctx)
+                    && !self.untargetable(c, kind, ctx)
                     && !self.cant_target(p, id)
             })
         };
         match (kind, t) {
+            (_, Target::Player(q)) if self.player_untargetable(q, kind, ctx) => false,
             (TargetKind::AnyTarget, Target::Player(q)) => self.can_target_player(q, source, p),
             (TargetKind::AnyTarget, Target::Object(o)) => permanent(o) && self.map[&o].can_be_dealt_damage(),
             (TargetKind::Permanent(f), Target::Object(o)) => permanent(o) && self.matches(o, f, ctx.pov()),
@@ -529,9 +567,16 @@ impl Look<'_> {
     }
 
     /// Whether something says that a spell or ability like this can't target it.
-    fn untargetable(&self, c: &Characteristics, ctx: &EffectCtx) -> bool {
+    fn untargetable(&self, c: &Characteristics, kind: &TargetKind, ctx: &EffectCtx) -> bool {
         let mut bans = c.untargetable.iter();
-        bans.any(|b| self.comes_from(ctx, &b.rule, Pov::new(b.you, b.source)))
+        bans.any(|b| aims_like(kind, &b.rule) && self.comes_from(ctx, &b.rule, Pov::new(b.you, b.source)))
+    }
+
+    fn player_untargetable(&self, p: PlayerId, kind: &TargetKind, ctx: &EffectCtx) -> bool {
+        self.rules_of(p).any(|r| match &r.rule {
+            PlayerRule::CantBeTargetOf(u) => aims_like(kind, u) && self.comes_from(ctx, u, r.pov()),
+            _ => false,
+        })
     }
 
     /// Whether this spell or ability is such a one.
@@ -541,9 +586,23 @@ impl Look<'_> {
             ctx.ability.is_none()
                 && (self.guise.is_some_and(|g| g.id == ctx.source) || self.g.objects.get(&ctx.source).is_some_and(cast))
         };
-        of.only.is_none_or(|only| (only == SpellsOr::Spells) == spell())
-            && of.by.is(ctx.controller, pov.you)
-            && self.matches(ctx.source, &of.from, pov)
+        let kind = |only| match only {
+            SpellsOr::Spells => spell(),
+            SpellsOr::Abilities => !spell(),
+            SpellsOr::SpellsAndActivated => !ctx.is_trigger(),
+        };
+        of.only.is_none_or(kind) && of.by.is(ctx.controller, pov.you) && self.matches(ctx.source, &of.from, pov)
+    }
+}
+
+/// "Spells that can target only Walls" have to say so.
+fn aims_like(kind: &TargetKind, u: &Untargetable) -> bool {
+    let Some(only) = &u.aimed_only_at else { return true };
+    match kind {
+        TargetKind::Permanent(Filter::All(v)) => v.contains(only),
+        TargetKind::Permanent(f) => f == only,
+        TargetKind::AnyOf(kinds) => kinds.iter().all(|k| aims_like(k, u)),
+        _ => false,
     }
 }
 
@@ -1257,7 +1316,7 @@ impl Game {
                                 if c.kind == CastKind::Spell {
                                     self.expend(p, spent.mana.total());
                                 }
-                                if c.purpose() != Purpose::Other {
+                                if c.purpose() != Purpose::Other || c.is_payment() {
                                     self.note_mana(&mut c.ctx, spent, c.kind == CastKind::Spell);
                                 }
                             }
@@ -1504,6 +1563,14 @@ impl Game {
         ctx.cast.paid_with_life += spent.with_life;
     }
 
+    fn still_watches(&self, p: PlayerId, r: &ManaRule) -> bool {
+        let there = r.source.and_then(|id| self.cache.get(&id));
+        there.is_some_and(|c| {
+            let same = |a: &Arc<Ability>| matches!(&**a, Ability::WhenManaSpent { body, .. } if Some(body) == r.when_spent.as_ref());
+            c.controller == p && c.abilities.iter().any(same)
+        })
+    }
+
     /// "When you spend this mana to cast a creature spell, scry 1."
     fn mana_was_spent(&mut self, p: PlayerId, (item, of): (ObjectId, ObjectId), kind: StackKind, r: &ManaRule) {
         let on = match kind {
@@ -1522,11 +1589,7 @@ impl Game {
                 that: Some(item),
                 ..EffectCtx::new(source, p)
             };
-            self.waiting.push(Waiting {
-                controller: p,
-                ability,
-                ctx,
-            });
+            self.waiting.push(Waiting::new(p, ability, ctx));
         }
     }
 
@@ -1794,6 +1857,7 @@ impl Game {
                     continue;
                 };
                 let total = self.look().value(v, &c.ctx).max(0) as u32;
+                let less = c.parts[part].specs[i].divide_less;
                 while c.parts[part].divided[i].len() < c.parts[part].targets[i].len() {
                     let p = &c.parts[part];
                     let done = p.divided[i].len();
@@ -1803,7 +1867,7 @@ impl Game {
                     let most = remaining.saturating_sub(after);
                     let share = match answer.take() {
                         Some(Choice::Number(n)) => n,
-                        _ if after == 0 || most <= 1 => most,
+                        _ if after == 0 && !less || most <= 1 => most,
                         _ => {
                             let options = (1..=most).map(Choice::Number).collect();
                             let kind = DecisionKind::Divide { target, remaining };
@@ -1827,6 +1891,8 @@ impl Game {
             let face = self.objects[&c.ctx.source].face();
             let ask = |x: &Condition| self.look().condition(x, &c.ctx);
             c.ctx.cast.as_cast = self.db.card(face).as_cast.iter().map(ask).collect();
+            let count = |v: &Value| self.look().value(v, &c.ctx);
+            c.ctx.cast.counted_as_cast = self.db.card(face).counted_as_cast.iter().map(count).collect();
         }
         let targets: Vec<Target> = c
             .parts
@@ -1886,7 +1952,7 @@ impl Game {
                 }
                 (self.new_id(), StackKind::Activated)
             }
-            CastKind::Trigger | CastKind::Payment => (self.new_id(), StackKind::Triggered),
+            CastKind::Trigger | CastKind::Payment => (c.item.unwrap_or_else(|| self.new_id()), StackKind::Triggered),
         };
         match (c.kind, c.ctx.ability.as_deref()) {
             (CastKind::Spell, _) => self.use_up_changes(&c.ctx, Priced::Spell),
@@ -1947,7 +2013,12 @@ impl Game {
                 targets: targets.clone(),
             }),
         }
+        let mut seen = vec![];
         for r in c.spent {
+            if r.watched && (seen.contains(&r.source) || !self.still_watches(p, &r)) {
+                continue;
+            }
+            seen.extend(r.watched.then_some(r.source));
             self.mana_was_spent(p, (id, source), kind, &r);
         }
         if let Some(card) = cycled {

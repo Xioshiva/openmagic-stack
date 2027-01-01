@@ -128,16 +128,25 @@ impl Game {
         let Some(how) = o.face_down else { return vec![] };
         let turn = vec![Effect::TurnFaceUp(Sel::This)];
         let mut out = vec![];
+        // "All morph costs cost {2} more."
+        let less = |r: &PlayerRule| match r {
+            PlayerRule::SpecialAction { name, less, .. } if name == "morph" => *less,
+            _ => 0,
+        };
+        let p = self.cache.get(&id).map_or(o.owner, |c| c.controller);
+        let less: i32 = self.look().rules_of(p).map(|r| less(&r.rule)).sum();
+        let morph = |c: &Costs| c.cheaper(less);
         for k in &self.if_face_up(id).keywords {
             match k {
-                Keyword::Morph(c) | Keyword::Disguise(c) => out.push((c.clone(), turn.clone())),
+                Keyword::Morph(c) => out.push((morph(c), turn.clone())),
+                Keyword::Disguise(c) => out.push((c.clone(), turn.clone())),
                 Keyword::Megamorph(c) => {
                     let grow = Effect::PutCounters {
                         on: Sel::This,
                         kind: counters::PLUS_ONE.into(),
                         count: Value::N(1),
                     };
-                    out.push((c.clone(), vec![grow, Effect::TurnFaceUp(Sel::This)]));
+                    out.push((morph(c), vec![grow, Effect::TurnFaceUp(Sel::This)]));
                 }
                 _ => {}
             }

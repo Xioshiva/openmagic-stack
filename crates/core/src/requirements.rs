@@ -43,6 +43,7 @@ impl Look<'_> {
             CombatRule::MustAttack(a) => CombatRule::MustAttack(of(a)),
             CombatRule::CantAttack(a) => CombatRule::CantAttack(of(a)),
             CombatRule::HasteAgainst(a) => CombatRule::HasteAgainst(of(a)),
+            CombatRule::AttacksDespiteDefender(a) => CombatRule::AttacksDespiteDefender(of(a)),
             CombatRule::MustBlock(s) => CombatRule::MustBlock(these(s)),
             CombatRule::CantBlock(s) => CombatRule::CantBlock(these(s)),
             r => r,
@@ -80,10 +81,12 @@ impl Game {
     /// Whether no rule for this creature forbids attacking this.
     pub(crate) fn may_attack(&self, id: ObjectId, what: Target) -> bool {
         let quick = |d: &CombatDuty| matches!(&d.rule, CombatRule::HasteAgainst(of) if self.is_attack_of(what, of, d));
+        let despite = |d: &CombatDuty| matches!(&d.rule, CombatRule::AttacksDespiteDefender(of) if self.is_attack_of(what, of, d));
         let others = |(ctx, only): &(EffectCtx, Filter)| !self.look().matches(id, only, ctx.pov());
         !self.attack_forbidden(id, what)
             && !self.only_attackers.as_ref().is_some_and(others)
             && (!self.too_new(id) || self.cache[&id].combat.iter().any(quick))
+            && (!self.defends(id) || self.cache[&id].combat.iter().any(despite))
             && self.cache[&id].combat.iter().all(|d| match &d.rule {
                 CombatRule::CantAttack(of) => !self.is_attack_of(what, of, d),
                 CombatRule::AttacksOnlyIf(c) => {

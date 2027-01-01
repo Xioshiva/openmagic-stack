@@ -202,12 +202,8 @@ impl Game {
                 PlayerRule::SpecialAction { name: n, less, .. } if n == name => *less,
                 _ => 0,
             };
-            let less = self.look().rules_of(p).map(|r| less(&r.rule)).sum();
-            for c in &mut s.cost.0 {
-                if let Cost::Mana(m) = c {
-                    *m = m.minus(&ManaCost::generic(less));
-                }
-            }
+            let less: i32 = self.look().rules_of(p).map(|r| less(&r.rule)).sum();
+            s.cost = s.cost.cheaper(less);
         }
         out
     }

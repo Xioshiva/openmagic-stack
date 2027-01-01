@@ -133,8 +133,10 @@ fn join_doors(card: &mut CardDef, doors: &mut [CardDef]) {
             card.colors.get_or_insert_default().extend(c);
         }
     }
-    let all: Vec<&str> = doors.iter().map(|d| &*d.text).collect();
-    card.text = all.join(" // ");
+    if card.text.is_empty() {
+        let all: Vec<&str> = doors.iter().map(|d| &*d.text).collect();
+        card.text = all.join(" // ");
+    }
     card.types = doors[0].types.clone();
     card.subtypes = doors[0].subtypes.clone();
     card.supertypes = doors[0].supertypes.clone();
@@ -388,6 +390,7 @@ impl CardDb {
             card.colors.as_ref().is_some_and(|c| c.is_empty()),
             !card.keywords.is_empty(),
             card.enchant.is_some(),
+            card.enchant_card.is_some(),
             card.enchant_player.is_some(),
             card.companion.is_some(),
             card.beginning.is_some(),

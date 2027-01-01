@@ -194,6 +194,19 @@ impl Game {
 
     // ---- Rules for players ----
 
+    /// Not if it is only for a turn that comes later.
+    pub(crate) fn acts_now(&self, f: &FloatingEffect) -> bool {
+        match &f.until {
+            Duration::NextTurnOf(p) => f.since < self.turn && self.is_about(p),
+            _ => true,
+        }
+    }
+
+    /// Whether these are the active player.
+    pub(crate) fn is_about(&self, p: &Sel) -> bool {
+        matches!(p, Sel::These(p) if p.contains(&Target::Player(self.active)))
+    }
+
     pub(crate) fn rules_for_players(&self) -> Vec<Ruled> {
         let mut out = vec![];
         for (source, c) in self.acting() {
@@ -201,11 +214,7 @@ impl Game {
                 self.rules_from(a, c.controller, source, &mut out);
             }
         }
-        let now = |f: &&FloatingEffect| match &f.until {
-            Duration::NextTurnOf(p) => f.since < self.turn && **p == Sel::These(vec![Target::Player(self.active)]),
-            _ => true,
-        };
-        for f in self.floating.iter().filter(now) {
+        for f in self.floating.iter().filter(|f| self.acts_now(f)) {
             for &player in &f.players {
                 out.extend(f.rules.iter().map(|rule| Ruled {
                     player,
@@ -297,7 +306,20 @@ impl Game {
 
     pub(crate) fn can_sacrifice(&self, p: PlayerId, id: ObjectId) -> bool {
         let safe = |c: &Arc<Characteristics>| c.restricted(Restriction::CantBeSacrificed);
-        !self.cache.get(&id).is_some_and(safe) && !self.spared(p, Forced::Sacrifice)
+        !self.cache.get(&id).is_some_and(safe) && !self.spared(p, Forced::Sacrifice) && !self.spared_by_triggers(id)
+    }
+
+    /// Whether what happens now is a triggered ability of its controller that
+    /// can't make them sacrifice or exile this.
+    pub(crate) fn spared_by_triggers(&self, id: ObjectId) -> bool {
+        let Some(c) = self.cache.get(&id) else { return false };
+        let triggered = |x: &EffectCtx| matches!(x.ability.as_deref(), Some(Ability::Triggered(_)));
+        self.cause()
+            .is_some_and(|x| x.controller == c.controller && triggered(x))
+            && self.any_rule(c.controller, |r| match &r.rule {
+                PlayerRule::SparedByTriggers(f) => self.look().matches(id, f, r.pov()),
+                _ => false,
+            })
     }
 
     /// Whether something forbids playing this face of a land.
@@ -591,6 +613,10 @@ impl Look<'_> {
             },
             PlayerRule::ExiledInsteadOfGraveyard(x) => PlayerRule::ExiledInsteadOfGraveyard(f(x)),
             PlayerRule::CantTarget(x) => PlayerRule::CantTarget(f(x)),
+            PlayerRule::CantBeTargetOf(x) => PlayerRule::CantBeTargetOf(Untargetable {
+                from: f(&x.from),
+                ..x.clone()
+            }),
             PlayerRule::MustTarget(x) => PlayerRule::MustTarget(f(x)),
             PlayerRule::CantPreventDamage(x) => PlayerRule::CantPreventDamage(f(x)),
             PlayerRule::CantPreventCombatDamage(x) => PlayerRule::CantPreventCombatDamage(f(x)),

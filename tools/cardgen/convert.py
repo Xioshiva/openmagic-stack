@@ -617,6 +617,10 @@ class Converter:
                 raise err or Unsupported("trigger: " + whole)
         if "if" in a and later.suspended(a["if"]):
             a["from"], c.it = "exile", "this"
+        if "if" in a and c.it == "that" and isinstance(a["when"], dict) and set(a["when"]) & {"enters", "attacks", "attacks_player"}:
+            # "Whenever a Mountain you control enters, if you control at least
+            # five other Mountains": others than that one.
+            a["if"] = than(a["if"], {"not": {"is": "that"}})
         c.compared = a.get("if")
         a["do"] = self.do(text, c)
         known = (self.x_cost and a["when"] in ({"enters": "this"}, {"casts_spell": {"what": "this"}})
@@ -846,7 +850,7 @@ class Converter:
             star = "*" in card["power"] + card["toughness"]
             self.printed = (card["power"], card["toughness"]) if star else None
             if star and not re.search(r"'s power and toughness are each equal to|'s (?:power|toughness) is equal to|^As (?:this creature|~) enters\b", card["oracle_text"], re.M) \
-                    and card["name"] not in {**by_hand.hand_cards.CARDS, **by_hand.hand_rare.CARDS}:
+                    and card["name"] not in by_hand.CARDS:
                 raise Unsupported("star power: " + card["power"] + "/" + card["toughness"])
             num = lambda x: 0 if "*" in x else int(x)
             try:
@@ -888,6 +892,7 @@ class Converter:
                     problems.append(e)
         if problems:
             raise Problems(problems)
+        self.supports = any(re.search(r"\bsupport (?:\d|X)", x) for x in lines)
         self.finish(d)
         if self.notes:
             d["as_cast"] = self.notes
@@ -908,6 +913,7 @@ class Converter:
                     by_hand.abilities(self, hand, d, "spell")
                     continue
                 if hand is not None:
+                    by_hand.abilities(self, [{"card": hand.get("card", {})}], d, "spell")
                     given.append((hand, x))
                     continue
                 if self.keyword_line(x, d) or self.special(x, d, "spell"):
@@ -976,6 +982,11 @@ class Converter:
 
     def finish(self, d):
         """What some keywords add at the end."""
+        if {"Aura", "Equipment"} & set(d.get("subtypes", [])) and "creature" not in d["types"]:
+            # "Other creatures you control get -1/-1": others than the one that has it.
+            d["abilities"] = [a if self.supports else than(a, {"not": "host"}, creatures) for a in d["abilities"]]
+        if "spell" in d and than(d["spell"], None, lambda f: re.search('"type": "(?:creature|land)"', json.dumps(f))) != d["spell"]:
+            raise Unsupported("other than what: " + json.dumps(d["spell"])[:300])
         def spell_effects():
             if "modes" in d["spell"]:
                 raise Unsupported("keyword: with modes")
@@ -1011,6 +1022,20 @@ class Converter:
                 raise Unsupported("keyword: backup")
             other = {"not": {"matches": [{"target": 0}, "this"]}}
             effects.append({"if": {"is": other, "then": [{"modify": {"what": {"target": 0}, "gives": gives}}]}})
+
+
+def than(x, which, fits=lambda f: True):
+    """ "Other" in the filters of this definition: other than what."""
+    if isinstance(x, list):
+        return [than(y, which, fits) for y in x]
+    if not isinstance(x, dict):
+        return x
+    return {k: [which if y == "other" else than(y, which, fits) for y in v] if k == "all" and isinstance(v, list) and "other" in v and fits(x)
+            else v if k in ("add_ability", "casts_spell") else than(v, which, fits) for k, v in x.items()}
+
+
+def creatures(f):
+    return '"creature"' in json.dumps(f) and not re.search('"(?:artifact|enchantment|Aura|Equipment)"', json.dumps(f))
 
 
 ATTACKED = {"matches": ["this", {"this_turn": {"attacks": "any"}}]}

@@ -176,7 +176,10 @@ fn spell_body(def: &CardDef) -> Body {
     match (&def.spell, &def.enchant) {
         (Some(b), _) => b.clone(),
         (None, Some(f)) => Body {
-            targets: vec![TargetSpec::one(TargetKind::Permanent(f.clone()))],
+            targets: vec![TargetSpec {
+                at_first: def.enchant_at_first.clone(),
+                ..TargetSpec::one(TargetKind::Permanent(f.clone()))
+            }],
             ..Body::default()
         },
         _ => Body {

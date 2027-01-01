@@ -53,6 +53,14 @@ struct ToPick {
     missing: i32,
     /// How much mana each of them saves, if this depends on it.
     saves: Vec<(ObjectId, u32)>,
+    /// What each two of them have to do with each other.
+    pairs: Option<Pairs>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Pairs {
+    DifferentNames,
+    Sharing(Quality),
 }
 
 impl ToPick {
@@ -143,6 +151,7 @@ pub(crate) fn picks_by_x(cost: &Cost) -> bool {
         }
     }
     match cost {
+        Cost::XIsOneOf { .. } => true,
         Cost::Sacrifice { what, .. } | Cost::Discard { what, .. } | Cost::Exile { what, .. } => about_x(what),
         _ => false,
     }
@@ -413,9 +422,18 @@ impl Game {
                     saves.sort_by_key(|s| std::cmp::Reverse(s.1));
                     cands.objects = saves.iter().map(|s| s.0).collect();
                 }
+                let pairs = match costs.get(i + 1) {
+                    Some(Cost::DifferentNames) => Some(Pairs::DifferentNames),
+                    Some(Cost::Sharing(q)) => Some(Pairs::Sharing(*q)),
+                    _ => None,
+                };
+                if self.clash(pairs, have) {
+                    return false;
+                }
                 picks.push(ToPick {
                     missing,
                     saves,
+                    pairs,
                     from: cands,
                 });
                 continue;
@@ -440,6 +458,17 @@ impl Game {
                 }
                 // "Rather than pay this spell's mana cost, you may have an opponent gain 3 life."
                 Cost::Do(effects) => self.can_do(effects, ctx),
+                Cost::XIsOneOf { among, value } => {
+                    let look = self.look();
+                    let is = |t: Target| {
+                        let whom = EffectCtx {
+                            whom: Some(t),
+                            ..ctx.clone()
+                        };
+                        look.value(value, &whom).max(0) as u32 == ctx.x
+                    };
+                    look.select(among, ctx).into_iter().any(is)
+                }
                 _ => true,
             };
             if !ok {
@@ -477,6 +506,11 @@ impl Game {
             let same = |p: &ToPick| {
                 p.from.objects.contains(&a) == p.from.objects.contains(&b)
                     && p.saves(a) == p.saves(b)
+                    && match p.pairs {
+                        None => true,
+                        Some(Pairs::DifferentNames) => self.share_a_name(&[a, b]),
+                        Some(Pairs::Sharing(_)) => false,
+                    }
                     && (p.from.power.is_none() || self.counts_as(a, &p.from) == self.counts_as(b, &p.from))
             };
             picks.iter().all(same) && combiner.alike(a, b)
@@ -514,6 +548,10 @@ impl Game {
             if used.contains(id) || tried.iter().any(|t| alike(*t, *id)) {
                 continue;
             }
+            let before = used.iter().filter(|u| pick.from.objects.contains(u));
+            if before.into_iter().any(|u| self.clash(pick.pairs, &[*u, *id])) {
+                continue;
+            }
             tried.push(*id);
             let worth = pick.from.power.map_or(1, |_| self.counts_as(*id, &pick.from));
             let used = if tapped { &mut r.busy } else { &mut r.leaving };
@@ -528,6 +566,25 @@ impl Game {
             }
         }
         false
+    }
+
+    /// Whether two of these can't be picked together.
+    fn clash(&self, pairs: Option<Pairs>, of: &[ObjectId]) -> bool {
+        match pairs {
+            None => false,
+            Some(Pairs::DifferentNames) => self.share_a_name(of),
+            Some(Pairs::Sharing(q)) => {
+                let mut all = (1..of.len()).flat_map(|i| (0..i).map(move |j| (of[i], of[j])));
+                all.any(|(a, b)| self.look().alike(&[a, b], q) < 2)
+            }
+        }
+    }
+
+    /// Whether two of these don't have different names: they have one in common,
+    /// or one of them has no name (rule 201.2b).
+    fn share_a_name(&self, of: &[ObjectId]) -> bool {
+        let mut pairs = (1..of.len()).flat_map(|i| (0..i).map(move |j| (of[i], of[j])));
+        pairs.any(|(a, b)| self.look().kinds_of(&[a, b], Quality::Name) < 2)
     }
 
     /// 2 if a permanent has to go to add mana, 1 if it adds mana otherwise.
@@ -593,12 +650,23 @@ impl Game {
         o.is_some_and(|o| o.zone == Zone::Battlefield && o.tapped) && !self.sick(id)
     }
 
-    fn exile_by(&mut self, source: ObjectId, all: Vec<ObjectId>) {
+    pub(crate) fn exile_by(&mut self, source: ObjectId, all: Vec<ObjectId>) {
         let exile = |id| Move {
             by: Some(source),
             ..Move::new(id, Zone::Exile)
         };
         self.move_objects(all.into_iter().map(exile).collect());
+    }
+
+    /// Tells what was done with these to pay for something.
+    fn did_all(&mut self, objects: Vec<ObjectId>, word: &str, to: ObjectId) {
+        for object in objects {
+            self.emit(crate::event::Event::Did {
+                object,
+                word: word.into(),
+                to: Some(to),
+            });
+        }
     }
 
     /// Pays everything except mana.
@@ -617,10 +685,13 @@ impl Game {
             | Cost::Waterbend(_)
             | Cost::NonzeroX
             | Cost::XAtMost(_)
+            | Cost::XIsOneOf { .. }
             | Cost::XOf(_)
             | Cost::OnlyChosenColor
             | Cost::ManaXTimes(_)
             | Cost::LessForIt(_)
+            | Cost::DifferentNames
+            | Cost::Sharing(_)
             | Cost::ItsMana { .. } => 3,
             Cost::Do(_) | Cost::LoyaltyMinusX => 4,
             _ => 2,
@@ -646,7 +717,13 @@ impl Game {
                 Cost::DiscardThis => {
                     self.discard(p, vec![source]);
                 }
-                Cost::Sacrifice { .. } => self.sacrifice(p, picked),
+                Cost::Sacrifice { .. } => {
+                    let first = picked.clone();
+                    self.sacrifice(p, picked);
+                    if matches!(costs.get(i + 1), Some(Cost::LessForIt(_))) {
+                        self.did_all(first, "is sacrificed for emerge", source);
+                    }
+                }
                 Cost::Discard { count, random, .. } => {
                     let mut cards = picked;
                     if *random {
@@ -709,7 +786,10 @@ impl Game {
                 Cost::Return { .. } => {
                     self.move_objects(picked.into_iter().map(|id| Move::new(id, Zone::Hand)).collect());
                 }
-                Cost::TapOthers { .. } => picked.into_iter().for_each(|id| self.tap(id)),
+                Cost::TapOthers { .. } => {
+                    picked.iter().for_each(|id| self.tap(*id));
+                    self.did_all(picked, "is tapped for", source);
+                }
                 Cost::UntapOthers { .. } => picked.into_iter().for_each(|id| self.untap(id)),
                 Cost::Unattach { .. } => picked.into_iter().for_each(|id| self.unattach(id)),
                 Cost::Mill(v) | Cost::ExileTop(v) => {
@@ -782,10 +862,13 @@ impl Game {
                 Cost::ItsMana { .. }
                 | Cost::NonzeroX
                 | Cost::XAtMost(_)
+                | Cost::XIsOneOf { .. }
                 | Cost::XOf(_)
                 | Cost::OnlyChosenColor
                 | Cost::ManaXTimes(_)
-                | Cost::LessForIt(_) => {}
+                | Cost::LessForIt(_)
+                | Cost::DifferentNames
+                | Cost::Sharing(_) => {}
             }
         }
         if !paid.is_empty() {

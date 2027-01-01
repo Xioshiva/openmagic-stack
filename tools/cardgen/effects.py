@@ -899,7 +899,10 @@ def r_switch(m, c, p):
 @rule(r"adapt (\d+)")
 def r_adapt(m, c, p):
     has = {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 1]}
-    return [{"if": {"is": {"not": has}, "then": [{"put_counters": {"on": "this", "kind": "+1/+1", "count": int(m[1])}}]}}]
+    # "The next time target creature adapts this turn, it adapts as though it had no +1/+1 counters on it."
+    free = {"matches": ["this", {"marked": "adapts freely"}]}
+    return [{"if": {"is": {"any_of": [{"not": has}, free]}, "then": [
+        {"put_counters": {"on": "this", "kind": "+1/+1", "count": int(m[1])}}, {"unmark": {"what": "this", "word": "adapts freely"}}]}}]
 
 
 @rule(r"reveal the top card of your library, then put it into your hand and (.+)|put the top card of your library into your hand(?: and (.+))?")
@@ -910,11 +913,8 @@ def r_top_to_hand(m, c, p):
 @rule(r"(target player|each player|you|target opponent)? ?shuffles? (?:their|your) (hand and graveyard|graveyard|hand) into (?:their|your) library(?:, then draws? (" + N + r") cards?)?")
 def r_shuffle_all(m, c, p):
     who = player(m[1] or "you", c)
-    zones = m[2].lower().split(" and ")
-    if len(zones) == 2:
-        # One shuffle for each zone; the order of the library is random either way.
-        pass
-    out = [{"shuffle_into_library": {"cards_in": {"zone": z, "who": who, "filter": "any"}}} for z in zones]
+    these = [{"cards_in": {"zone": z, "who": who, "filter": "any"}} for z in m[2].lower().split(" and ")]
+    out = [{"shuffle_into_library": these[0] if len(these) == 1 else {"together": these}}]
     if m[3]:
         e = {"count": number(m[3])}
         if who != "you":
@@ -1057,6 +1057,7 @@ def joined(t, c, p):
         raise first  # Everything after it happens then.
     # Try to split at each joint; both sides have to be understood.
     saved = c.save()
+    timed = re.match(r"until (?:end of turn|your next turn), ", t, re.I)
     q = re.fullmatch(r"(.+?)(?:, then|,? and then|, and| and|,) shuffles?(?: (?:your|their) library)?", t, re.I)
     if q and "search" in q[1].lower():
         try:
@@ -1099,7 +1100,13 @@ def joined(t, c, p):
             # What the second part calls "this way" can be the first part.
             n = len(c.acts)
             c.acts += left
+            mid, done = c.save(), len(c.acts)
             right = joined(b, c, p)
+            if timed and '"forever"' in json.dumps(right):
+                # "Until end of turn, all creatures become black and all lands become Swamps."
+                c.load(mid)
+                del c.acts[done:]
+                right = joined(timed[0] + b, c, p)
             del c.acts[n:]
             return left + right
         except Unsupported:
@@ -1990,12 +1997,15 @@ def places(effects):
                     yield from places(v)
 
 
-def innermost(effects):
+def innermost(effects, now=False):
     """Where the next sentence belongs when it is about the result of an
-    effect that sits inside "you may", "if" or "at the beginning of"."""
+    effect that sits inside "you may", "if" or "at the beginning of". `now`:
+    but not inside what happens later."""
     home = None
     while effects and isinstance(effects[-1], dict):
         k, v = next(iter(effects[-1].items()))
+        if now and k == "later":
+            return effects
         if k in ("may", "later") and not v.get("otherwise"):
             home = effects = v["do"]
         elif k in ("if", "pay") and not v.get("else") and v.get("then"):
@@ -2092,7 +2102,12 @@ def body(t, c, p):
         own_choice = isinstance(first, dict) and "pick" in first and not RESULTS.search(json.dumps(first))
         home = innermost(effects) if RESULTS.search(text) and not own_choice and '"agreed"' not in text and not never or '"shuffle"' in text and '"search"' in json.dumps(effects[-1:]) else None
         at = effects if home is None else home
-        if not at_once(s, more, at):
+        now = innermost(effects, True) if '"exiled_instead_of_leaving"' in text else None
+        if now and "later" in now[-1]:
+            # "Exile it at the beginning of the next end step. If it would leave
+            # the battlefield, exile it instead": that counts from now on.
+            now[-1:] = more + now[-1:]
+        elif not at_once(s, more, at):
             at += more
         if more and isinstance(more[-1], dict) and more[-1].get("repeat", {}).get("do") == []:
             inner = more[-1]["repeat"]["do"]  # "Repeat the following process X times."

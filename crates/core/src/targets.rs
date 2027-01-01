@@ -282,6 +282,7 @@ impl Sel {
                 | Sel::PartnerOf(s)
                 | Sel::Defending(s)
                 | Sel::AttackedBy(s)
+                | Sel::HurtBy(s)
                 | Sel::StartingWith(s)
                 | Sel::LeftOf(s)
                 | Sel::RightOf(s)

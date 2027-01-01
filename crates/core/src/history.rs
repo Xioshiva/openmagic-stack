@@ -52,12 +52,13 @@ impl Event {
             Event::Did { object, to, .. } => [Some(*object), *to].into_iter().flatten().collect(),
             Event::PlayerDid { object, .. } => object.iter().copied().collect(),
             Event::BecameTarget { target, item, .. } => target.object().into_iter().chain([*item]).collect(),
-            Event::AbilityActivated { targets, .. } | Event::AbilityTriggered { targets, .. } if targets.is_empty() => {
-                return None
+            Event::AbilityTriggered { targets, .. } if targets.is_empty() => return None,
+            Event::AbilityTriggered { targets, .. } => targets.iter().filter_map(|t| t.object()).collect(),
+            Event::AbilityActivated { source, targets, .. } => {
+                let objects = targets.iter().filter_map(|t| t.object());
+                objects.chain([*source]).collect()
             }
-            Event::AbilityActivated { targets, .. } | Event::AbilityTriggered { targets, .. } => {
-                targets.iter().filter_map(|t| t.object()).collect()
-            }
+            Event::ManaAbilityUsed { source, .. } => vec![*source],
             Event::LifeGained { .. }
             | Event::LifeLost { .. }
             | Event::Scried { .. }
@@ -384,6 +385,7 @@ pub(crate) fn looks_back(card: &CardDef) -> bool {
         "SpellsCast",
         "LastTurn",
         "FirstEachTurn(",
+        "CastAsNumber(",
     ]
     .iter()
     .any(|w| text.contains(w))

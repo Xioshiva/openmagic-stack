@@ -50,8 +50,17 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         NoManaCost | ThisAbility | Become(_) => Layer::Copy,
         GainControl => Layer::Control,
         SetName(_) | AddWord { .. } => Layer::Text,
-        AddType(_) | RemoveType(_) | SetTypes(_) | AddSubtype(_) | SetCreatureTypes(_) | SetSubtypes(_)
-        | SetLandTypes(_) | EveryCreatureType | AddSupertype(_) | RemoveSupertype(_) => Layer::Type,
+        AddType(_)
+        | RemoveType(_)
+        | SetTypes(_)
+        | AddSubtype(_)
+        | SetCreatureTypes(_)
+        | SetSubtypes(_)
+        | SetCreatureTypesOf(_)
+        | SetLandTypes(_)
+        | EveryCreatureType
+        | AddSupertype(_)
+        | RemoveSupertype(_) => Layer::Type,
         AddColor(_) | SetColors(_) | Chosen(ChosenAs::AddColor | ChosenAs::SetColor) => Layer::Color,
         Chosen(_) => Layer::Type,
         AddKeyword(_)
@@ -70,8 +79,19 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         SetPt(..) => Layer::PtSet,
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
-        Rule(_) | BlockMore(_) | MoreLoyalty(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_)
-        | SaddlePower(_) | CantBeTargetOf(_) | CantBeAttached(_) | EntersWith(_) => Layer::Rules,
+        Rule(_)
+        | BlockMore(_)
+        | MoreLoyalty(_)
+        | BlockedOnlyBy(_)
+        | BlocksOnly(_)
+        | Combat(_)
+        | CrewPower(_)
+        | AttachedOnlyTo(_)
+        | MaxCounters { .. }
+        | SaddlePower(_)
+        | CantBeTargetOf(_)
+        | CantBeAttached(_)
+        | EntersWith(_) => Layer::Rules,
         Mark(_) => Layer::Marks,
     }
 }
@@ -191,6 +211,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Paid(_) => 0,
         Filter::OutsideIdentity => about::COLORS | about::CONTROL,
         Filter::FirstEachTurn(_) => about::CONTROL,
+        Filter::CastAsNumber(_) | Filter::BeganUntapped | Filter::WasExiledWithThis => 0,
         Filter::TargetsOnly(kind) | Filter::Targets(kind) => kind_reads(kind),
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
         Filter::RingBearer | Filter::AttachedToOwn => about::CONTROL,
@@ -232,10 +253,14 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::TopOfGraveyard { who, count, what } => sel_reads(who) | value_reads(count) | filter_reads(what),
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
-        Sel::OwnerOf(s) | Sel::PartnerOf(s) | Sel::Defending(s) | Sel::AttackedBy(s) | Sel::TargetsOf(s) => {
-            sel_reads(s)
-        }
+        Sel::OwnerOf(s)
+        | Sel::PartnerOf(s)
+        | Sel::Defending(s)
+        | Sel::AttackedBy(s)
+        | Sel::TargetsOf(s)
+        | Sel::HurtBy(s) => sel_reads(s),
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
+        Sel::AttachedTo(s) | Sel::Newest(s) => sel_reads(s),
         Sel::Together(all) => all.iter().fold(0, |r, s| r | sel_reads(s)),
         Sel::PlayersWho(s, c) => sel_reads(s) | condition_reads(c),
         // They all look at who controls the source.
@@ -256,6 +281,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Convoked
         | Sel::Promised
         | Sel::Voters(_)
+        | Sel::VotersOfNumber(_)
         | Sel::Voted
         | Sel::MostVoted
         | Sel::VotedAsYou
@@ -310,6 +336,8 @@ fn value_reads(v: &Value) -> u8 {
         | Value::CommandZoneCasts(s)
         | Value::ManaSpentOn(s)
         | Value::XOf(s)
+        | Value::TimesPaidFor { of: s, .. }
+        | Value::HandAtTurnStart(s)
         | Value::SpentOf { on: Some(s), .. } => sel_reads(s),
         Value::UnlockedDoors(f) => filter_reads(f),
         Value::Party(s) => about::TYPES | about::CONTROL | sel_reads(s),
@@ -330,6 +358,9 @@ fn value_reads(v: &Value) -> u8 {
         | Value::TimesPaid(_)
         | Value::ManaSpent
         | Value::Votes(_)
+        | Value::HighestVote
+        | Value::LowestVote
+        | Value::CountedAsCast(_)
         | Value::ColorsSpent
         | Value::ChosenNumber
         | Value::Rolled
@@ -661,7 +692,7 @@ impl Work<'_> {
         let here = |mods: &[Modification]| mods.iter().any(|x| layer_of(x) == layer);
         let mut out = vec![];
         for (i, f) in self.g.floating.iter().enumerate() {
-            if here(&f.gives) && !done.floating.contains(&i) {
+            if here(&f.gives) && !done.floating.contains(&i) && self.g.acts_now(f) {
                 out.push(Candidate {
                     order: (true, f.timestamp),
                     source: Source::Floating(i),
@@ -765,6 +796,7 @@ impl Work<'_> {
                 Modification::AddAbilitiesOf { of, .. } => out |= about::GIVEN | sel_reads(of),
                 Modification::AddKeywordsOf { of, .. } => out |= about::KEYWORDS | sel_reads(of),
                 Modification::AddStickerAbilities(of) => out |= sel_reads(of),
+                Modification::SetCreatureTypesOf(of) => out |= about::TYPES | sel_reads(of),
                 _ => {}
             }
         }
@@ -861,6 +893,7 @@ impl Work<'_> {
                         Modification::AddAbilitiesOf { .. }
                             | Modification::AddKeywordsOf { .. }
                             | Modification::AddStickerAbilities(_)
+                            | Modification::SetCreatureTypesOf(_)
                     )
                 })
                 .flat_map(|g| look.settled_choice(g, pov))
@@ -1062,7 +1095,8 @@ impl Characteristics {
             | Chosen(_)
             | AddAbilitiesOf { .. }
             | AddKeywordsOf { .. }
-            | AddStickerAbilities(_) => {}
+            | AddStickerAbilities(_)
+            | SetCreatureTypesOf(_) => {}
             // It needs to know what says so: see `take_duty`.
             Combat(_) | CantBeTargetOf(_) | CantBeAttached(_) => {}
             SetName(name) => self.name = name.clone(),
@@ -1158,6 +1192,8 @@ impl Characteristics {
             MoreLoyalty(n) => self.more_loyalty += n,
             BlockedOnlyBy(f) => self.blocked_only_by.push(f.clone()),
             BlocksOnly(f) => self.blocks_only.push(f.clone()),
+            AttachedOnlyTo(f) => self.attached_only_to.push(f.clone()),
+            MaxCounters { kind, count } => self.max_counters.push((kind.clone(), *count)),
             CrewPower(n) => self.crew_power += n,
             SaddlePower(n) => self.saddle_power += n,
             EntersWith(how) => self.enters.push((**how).clone()),

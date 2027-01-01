@@ -259,6 +259,43 @@ def AS_AN_AURA(on, ability, loses=True):
         *(["lose_all_abilities"] if loses else []), {"set_types": ["enchantment"]}, {"add_subtype": "Aura"}, {"enchants": on}, {"add_ability": ability}]}}
 
 
+# Numbers that somebody chose in secret.
+HIGHEST_VOTERS, LOWEST_VOTERS = {"voters_of_number": "highest_vote"}, {"voters_of_number": "lowest_vote"}
+SECRET_NUMBERS = {"vote": {"for": {"numbers": [0, 100]}, "choosers": "each_player", "secret": True}}
+LAST_CREATURE = {"newest": cards("exile", every("exiled_with_this", CREATURE), who="each_player")}
+# The player who was chosen last, if there were several.
+LAST_CHOSEN = {"newest": "chosen_player"}
+ANOTHER_PLAYER = {"except": ["each_player", "chosen_player"]}
+DECLARING = {"if": {"during": ["declare_attackers"]}}
+
+NOTED_COLORLESS = {"matches": ["this", {"marked": "noted {C}"}]}
+
+def were_attached(to, what):
+    """Auras and Equipment that were attached to it as it left."""
+    return {"among": {"those": {"attached_to": to}, "what": what}}
+
+
+def reselect(who):
+    return {"may": {"do": [{"reselect": {"what": who}}]}}
+
+
+def everywhere(*gives):
+    """For all cards, spells and permanents."""
+    zones = [{}, {"in": ["stack"]}, {"in": ["hand", "library", "graveyard", "exile", "command"]}]
+    return [{"static": {**z, "affects": "any", "gives": list(gives)}} for z in zones]
+
+
+def another_player(*effects):
+    """Chooses one who wasn't chosen before, if there is one."""
+    return {"if": {"is": {"at_least": [{"count_sel": ANOTHER_PLAYER}, 1]}, "then": [
+        {"choose": {"what": {"player": ANOTHER_PLAYER}, "adds": True}}, *effects]}}
+
+
+def only_color(c):
+    """Of other colours, too, or of others only."""
+    return {"any_of": [{"color": x} for x in "WUBRG" if x != c]}
+
+
 CARDS = {
     "Arcbond": {"9227d7": body(
         {"later": {"when": {"is_dealt_damage": {"is": FIRST}}, "until": "end_of_turn", "every": True, "do": [
@@ -522,9 +559,8 @@ CARDS = {
         {"may": {"do": [{"put_onto_battlefield": {"what": {"among": {"those": "that", "what": {"in_zone": "graveyard"}}}, "yours": True}}]}})]},
     "Desynchronization": {"606367": body({"return_to_hand": {"each": every(
         {"not": LAND}, {"not": {"any_of": [ARTIFACT, {"supertype": "legendary"}, {"subtype": "Saga"}]}})}})},
-    "Tecutlan, the Searing Rift": {
-        "89748a": [activated(["tap"], {"add_mana": {"mana": ["{R}"], "rule": {"to": PERMANENT_CARD, "when_spent": body({"action": {"discover": {"mana_value_of": "that"}}})}}})],
-        "016292": []},
+    "Tecutlan, the Searing Rift": {"016292": [{"when_mana_spent": {
+        "on": PERMANENT_CARD, "do": body({"action": {"discover": {"mana_value_of": "that"}}})}}]},
     "Extraplanar Lens": {"66382f": [when(
         {"taps_for_mana": {"what": every(LAND, {"shares": {"what": "name", "with": cards("exile", "exiled_with_this", "each_player")}})}},
         {"add_mana": {"of": "produced", "who": "that_player"}})]},
@@ -1966,4 +2002,139 @@ CARDS = {
         {"may_play": {"what": "last", "only_cast": True, "any_mana": "color", "until": "forever", "if": {
             "at_least": [{"objects_of": {"attacks": every({"subtype": "Rogue"}, YOURS)}}, 1]}}},
         **{"if": {"at_least": [{"hand_size_of": {"defending": "this"}}, {"plus": [{"hand_size_of": "you"}, 1]}]}})]},
+    "Wheel of Misfortune": {"cacf49": body(
+        SECRET_NUMBERS, {"damage": {"amount": "highest_vote", "to": HIGHEST_VOTERS}},
+        {"discard": {"who": {"except": ["each_player", LOWEST_VOTERS]}, "count": 999}}, {"draw": {"who": {"except": ["each_player", LOWEST_VOTERS]}, "count": 7}})},
+    "Menacing Ogre": {"2d70dc": [when(
+        {"enters": "this"}, SECRET_NUMBERS, {"lose_life": {"who": HIGHEST_VOTERS, "amount": "highest_vote"}},
+        {"if": {"is": {"are_among": ["you", HIGHEST_VOTERS]}, "then": [{"put_counters": {"on": "this", "kind": "+1/+1", "count": 2}}]}})]},
+    "Echoes of Eternity": {"fe9e97": [{"triggers_again": {"of": every("colorless", "other", YOURS), "spells": every("colorless", YOURS)}}]},
+    "Call Forth the Tempest": {"23843b": body({"damage": {
+        "amount": {"total_of": {"casts_spell": {"what": "other"}}}, "to": {"each": every(CREATURE, THEIRS)}}})},
+    "The Great Work": {"185258": [when(
+        {"chapter": [3]}, rules({"may_play": {"from": "graveyard", "what": INSTANT_OR_SORCERY, "anyones": True, "exile_after": True}}),
+        {"exile": "this"}, {"put_onto_battlefield": {"what": "last"}})]},
+    "Mycosynth Lattice": {
+        "766805": everywhere({"set_colors": []}),
+        "c6f24e": [{"any_mana": {"any": "color", "everyone": True}}]},
+    "Painter's Servant": {"bc770c": everywhere({"chosen": "add_color"})},
+    "Barracks of the Thousand": {"16aaa1": [{"when_mana_spent": {
+        "on": {"any_of": [ARTIFACT, CREATURE]}, "do": body(
+            "create a white Gnome Soldier artifact creature token with \"~'s power and toughness are each equal to the number of artifacts and/or creatures you control.\"")}}]},
+    "Firebender Ascension": {"554468": [when(
+        {"causes_trigger": {"by": {"attacks": every(CREATURE, YOURS)}}}, {"put_counters": {"on": "this", "kind": "quest"}},
+        {"if": {"is": {"at_least": [{"counters_on": {"on": "this", "kind": "quest"}}, 4]}, "then": [{"may": {"do": [{"copy_spell": {"what": "that", "new_targets": True}}]}}]}})]},
+    "Aboleth Spawn": {"6ccc26": [when(
+        {"causes_trigger": {"by": {"enters": every(CREATURE, THEIRS)}}}, {"may": {"do": [{"copy_spell": {"what": "that", "new_targets": True}}]}})]},
+    "Aminatou's Augury": {"df28f2": body(
+        {"exile": top(8)}, {"pick": {"from": "last", "what": LAND, "up_to": True}}, {"put_onto_battlefield": {"what": "last"}},
+        *({"may_play": {"what": "rest", "spell": {"type": t}, "count": 1, "free": True, "only_cast": True}}
+          for t in ["artifact", "battle", "creature", "enchantment", "instant", "kindred", "planeswalker", "sorcery"]))},
+    "Zack Fair": {"4d5e1d": [activated(
+        [{"mana": "{1}"}, "sacrifice_this"], modify(FIRST, {"add_keyword": "indestructible"}), {"put_counters_of": {"of": "this", "on": FIRST}},
+        {"pick": {"from": were_attached("this", {"subtype": "Equipment"})}}, {"attach": {"what": "picked", "to": FIRST}}, targets=[permanent(CREATURE, YOURS)])]},
+    "Hateful Eidolon": {"4e98b7": [when(
+        {"dies": every(CREATURE, {"has_attached": {"subtype": "Aura"}})}, {"draw": {"count": {"count_sel": were_attached("that", every({"subtype": "Aura"}, YOURS))}}})]},
+    "Fumble": {"a9c587": body(
+        {"return_to_hand": FIRST}, modify(were_attached(FIRST, AURA_OR_EQUIPMENT), "gain_control", until="forever"),
+        {"pick": {"from": {"each": every(CREATURE, {"not": {"is": FIRST}})}}}, {"attach": {"what": were_attached(FIRST, AURA_OR_EQUIPMENT), "to": "picked"}},
+        targets=[permanent(CREATURE)])},
+    "Murderous Spoils": {"a66187": body(
+        modify(FIRST, {"rule": "cant_be_regenerated"}), {"destroy": FIRST}, modify(were_attached(FIRST, {"subtype": "Equipment"}), "gain_control", until="forever"),
+        targets=[permanent(CREATURE, {"not": {"color": "B"}})])},
+    "Unbound Flourishing": {
+        "bd3a13": [when({"casts_spell": {"what": every(PERMANENT_CARD, "x_in_cost")}}, {"double_x": "that"})],
+        "9dd828": [when({"any_of": [{"casts_spell": {"what": every(INSTANT_OR_SORCERY, "x_in_cost")}},
+                                    {"activates": {"who": "you", "not_mana": True, "x_in_cost": True}}]}, {"copy_spell": {"what": "that", "new_targets": True}})]},
+    "Lifestream's Blessing": {"191029":
+        {"card": {"counted_as_cast": [{"greatest": {"of": {"each": every(CREATURE, YOURS)}, "what": "power"}}]},
+         **body({"draw": {"count": {"counted_as_cast": 0}}},
+                {"if": {"is": {"cast_from": "exile"}, "then": [{"gain_life": {"amount": {"times": [2, {"counted_as_cast": 0}]}}}]}})}},
+    "Emet-Selch of the Third Seat": {"ceba5e": [when(
+        {"loses_life": "opponent"}, {"cast": {"what": FIRST, "free": False, "exile_after": True}}, {"if": {"is": "done", "then": [{"does": {"who": "you", "word": ONCE}}]}},
+        targets=[grave(INSTANT_OR_SORCERY)], one_or_more=True, **NOT_YET)]},
+    "Planetarium of Wan Shi Tong": {"f3c323": [when(
+        {"any_of": [{"scries": "you"}, {"surveils": "you"}]}, {"look_at": top()}, {"cast": {"what": top()}},
+        {"if": {"is": "done", "then": [{"does": {"who": "you", "word": ONCE}}]}}, **NOT_YET)]},
+    "Weathered Sentinels": {"6d6c9f": [{"static": {"affects": "this", "gives": [{"combat": {"attacks_despite_defender": {"player": players(
+        {"last_turn": {"of": "whom", "is": did({"attacks_player": {"what": "any", "whom": "you"}})}})}}}]}}]},
+    "Duplicant": {"198665": [{"static": {
+        "affects": "this", "gives": [{"set_pt": [{"power_of": LAST_CREATURE}, {"toughness_of": LAST_CREATURE}]}, {"set_creature_types_of": LAST_CREATURE},
+                                     {"add_subtype": "Shapeshifter"}], "if": {"at_least": [{"count_sel": LAST_CREATURE}, 1]}}}]},
+    "Misleading Signpost": {"d69603": [when({"enters": "this"}, reselect(FIRST), targets=[permanent(CREATURE, "attacking")], **DECLARING)]},
+    "Portal Mage": {"d69603": [when({"enters": "this"}, reselect(FIRST), targets=[permanent(CREATURE, "attacking")], **DECLARING)]},
+    "Tuvok, Chief Tactical Officer": {"42b60d": [when(
+        {"enters": "this"}, {"for_each": {"of": FIRST, "do": [reselect("that")]}}, targets=[permanent(CREATURE, "attacking", min=0, max=2)], **DECLARING)]},
+    "Windshaper Planetar": {"85c476": [when(
+        {"enters": "this"}, {"for_each": {"of": {"each": every(CREATURE, "attacking")}, "do": [reselect("that")]}}, **DECLARING)]},
+    "Capricopian": {"9ec1d5": [activated(
+        [{"mana": "{2}"}], {"put_counters": {"on": "this", "kind": "+1/+1"}}, {"may": {"do": [{"reselect": {"what": "this", "players": True}}]}},
+        **{"by": {"defending": "this"}, "if": {"during": ["declare_attackers"]}})]},
+    "Biomancer's Familiar": {"196211": [activated(["tap"], modify(FIRST, {"mark": "adapts freely"}), targets=[permanent(CREATURE)])]},
+    "Derevi, Empyrial Tactician": {"6e9736": [activated(
+        [{"mana": "{1}{G}{W}{U}"}], {"put_onto_battlefield": {"what": "this"}}, **{"from": "command"})]},
+    "Lathiel, the Bounteous Dawn": {"e69a94": [when(
+        {"step_begins": {"step": "end", "whose": "any"}}, {"counters_divided": {"targets": 0, "kind": "+1/+1"}},
+        targets=[permanent(CREATURE, "other", min=0, max={"total_of": {"gains_life": "you"}}, divide={"total_of": {"gains_life": "you"}}, divide_less=True)],
+        **{"if": did({"gains_life": "you"})})]},
+    "Xantcha, Sleeper Agent": {
+        "224f26": [{"static": {"affects": "this", "gives": [{"rule": "must_attack"}, {"combat": {"cant_attack": {"near": {"owner_of": "this"}}}}]}}],
+        "c1ccde": [activated([{"mana": "{3}"}], {"lose_life": {"who": {"controller_of": "this"}, "amount": 2}}, {"draw": {}}, by="each_player")]},
+    "Pendant of Prosperity": {"0c0ead": [activated(
+        [{"mana": "{2}"}, "tap"], "draw a card, then you may put a land card from your hand onto the battlefield", {"draw": {"who": {"owner_of": "this"}}},
+        {"pick": {"who": {"owner_of": "this"}, "from": cards("hand", who={"owner_of": "this"}), "what": LAND, "up_to": True}}, {"put_onto_battlefield": {"what": "last"}})]},
+    "Gluntch, the Bestower": {"6ab284": [when(
+        {"step_begins": {"step": "end"}}, {"choose": {"what": {"player": "each_player"}}},
+        {"pick": {"who": "chosen_player", "from": {"each": every(CREATURE, {"controlled_by": "chosen_player"})}}},
+        {"put_counters": {"on": "picked", "kind": "+1/+1", "count": 2}},
+        another_player({"draw": {"who": LAST_CHOSEN}}, another_player({"create_token": {"token": "Treasure", "count": 2, "who": LAST_CHOSEN}})))]},
+    "Oscorp Industries": {"2c1165": [{"in": {"zone": "graveyard", "ability": {"rules_for": {
+        "rules": [{"may_play": {"from": "graveyard", "what": "this"}}], "if": did({"discards_one": {"what": "this"}})}}}}]},
+    "Geode Golem": {"d92181": [when(
+        {"deals_damage": {"source": "this", "to": "player", "combat_only": True}}, {"cast": {"what": cards("command", every("commander", {"owner": "you"})), "count": 1}})]},
+    "Master Biomancer": {"73b42f": [{"static": {"affects": every(CREATURE, "other", YOURS), "gives": [
+        {"enters_with": {"counters": [["+1/+1", {"power_of": "this"}]], "gives": [{"add_subtype": "Mutant"}]}}]}}]},
+    "The Great Synthesis": {"eda35d": [when(
+        {"chapter": [1]}, {"draw": {"count": {"hand_size_of": "you"}}}, rules("no_max_hand_size", until={"while_this": YOURS}))]},
+    "Selective Obliteration": {"173cfa": body(
+        {"vote": {"for": {"words": ["white", "blue", "black", "red", "green"]}, "choosers": "each_player"}},
+        {"exile": {"together": [{"each": every({"controlled_by": {"voters": name}}, only_color(c))}
+                                for name, c in [("white", "W"), ("blue", "U"), ("black", "B"), ("red", "R"), ("green", "G")]]}})},
+    "Stinging Study": {"cd5cd6": body(
+        {"pick": {"from": {"together": [{"each": every("commander", {"owner": "you"})}, cards("command", every("commander", {"owner": "you"}))]}}},
+        {"draw": {"count": {"mana_value_of": "picked"}}}, {"lose_life": {"amount": {"mana_value_of": "picked"}}})},
+    "Transmutation Font": {"094082": [activated(
+        [{"mana": "{3}"}, "tap", {"sacrifice": {"what": every(ARTIFACT, "token"), "count": 3}}, "different_names"],
+        "search your library for an artifact card, put it onto the battlefield, then shuffle", sorcery_speed=True)]},
+    "The Masamune": {"735846": [{"static": {"affects": "host", "gives": [{"add_ability": {"triggers_again": {
+        "of": "this", "emblems": True, "by": {"dies": CREATURE}}}}]}}]},
+    "Prisoner's Dilemma": {"36c572": body(
+        {"vote": {"for": {"words": ["silence", "snitch"]}, "choosers": "each_opponent", "secret": True}},
+        {"if": {"is": {"not": {"at_least": [{"votes": "snitch"}, 1]}}, "then": [{"damage": {"amount": 4, "to": "each_opponent"}}], "else": [
+            {"if": {"is": {"not": {"at_least": [{"votes": "silence"}, 1]}}, "then": [{"damage": {"amount": 8, "to": "each_opponent"}}],
+                    "else": [{"damage": {"amount": 12, "to": {"voters": "silence"}}}]}}]}})},
+    "The Master, Multiplied": {"db9e2e": [rules({"spared_by_triggers": every(CREATURE, "token", YOURS)})]},
+    "Library of Leng": {"8c5db6": [rules("discards_on_library")]},
+    "Nowhere to Run": {"84eafa": [
+        rules({"ignores_hexproof": every(CREATURE, THEIRS)}, who="each_player"), {"stops_triggers": {
+            "by": {"becomes_target": {"what": "any", "by": "any"}}, "of": every(CREATURE, THEIRS), "ward": True}}]},
+    "Flesh Duplicate": {"0681cf": [{"enters_as_copy": {
+        "of": CREATURE, "except": [{"add_keyword": {"vanishing": 3}}], "unless": {"has_keyword": "vanishing"}}}]},
+    "Jeweled Amulet": {
+        "d46be7": [activated(
+            [{"mana": "{1}"}, "tap"], {"put_counters": {"on": "this", "kind": "charge"}}, {"unmark": {"what": "this", "word": "noted {C}"}},
+            {"if": {"is": {"at_least": [{"spent_of": {"what": "C"}}, 1]}, "then": [modify("this", {"mark": "noted {C}"}, until="forever")]}},
+            *({"if": {"is": {"at_least": [{"spent_of": {"what": x}}, 1]}, "then": [{"choose": {"what": {"colors": [x]}}}]}} for x in "WUBRG"),
+            **{"if": {"not": {"matches": ["this", {"has_counter": "charge"}]}}})],
+        "577068": [
+            activated(["tap", {"remove_counters": {"kind": "charge", "count": 1}}], {"add_mana": {"mana": ["{C}"]}}, **{"if": NOTED_COLORLESS}),
+            activated(["tap", {"remove_counters": {"kind": "charge", "count": 1}}], {"add_mana": {"of": "chosen"}}, **{"if": {"not": NOTED_COLORLESS}})]},
+    # Other than the ones before, other than the one that was destroyed.
+    "In Oketra's Name": {"0a83b0": body(
+        modify({"each": every({"subtype": "Zombie"}, YOURS)}, {"add_pt": [2, 1]}),
+        modify({"each": every(CREATURE, YOURS, {"not": {"subtype": "Zombie"}})}, {"add_pt": [1, 1]}))},
+    "Feast of Worms": {"1056a7": body(
+        {"destroy": FIRST}, {"if": {"is": {"matches": [FIRST, {"supertype": "legendary"}]}, "then": [
+            {"sacrifice": {"what": every(LAND, {"not": {"is": FIRST}}), "who": {"controller_of": FIRST}}}]}},
+        targets=[permanent(LAND)])},
 }
