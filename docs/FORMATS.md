@@ -63,7 +63,7 @@ They are data, in `crates/cards/data/magic`:
 
 ```rust
 let formats = rules_formats::formats(MAGIC_FORMATS, MAGIC_POOLS)?; // and the built in ones
-let decks = rules_formats::ready_decks(MAGIC_DECKS);               // (name, text list)
+let decks = formats[0].ready_decks(MAGIC_DECKS, &db);              // (name, text list) of those that fit
 ```
 
 | Id | Deck | Life | Cards |

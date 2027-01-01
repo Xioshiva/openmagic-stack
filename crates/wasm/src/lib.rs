@@ -251,9 +251,7 @@ pub fn ready_decks(text: &str, format_id: &str) -> Outcome<String> {
         name: &'a str,
         list: &'a str,
     }
-    let (format, db) = (format(format_id)?, db());
-    let fits = |list: &str| list.parse().is_ok_and(|deck| format.check(&deck, &db).is_empty());
-    let decks = rules_formats::ready_decks(text).into_iter();
-    let fitting = decks.filter(|d| fits(d.1)).map(|(name, list)| Ready { name, list });
+    let decks = format(format_id)?.ready_decks(text, &db()).into_iter();
+    let fitting = decks.map(|(name, list)| Ready { name, list });
     Ok(write(&fitting.collect::<Vec<_>>()))
 }

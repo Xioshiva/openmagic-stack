@@ -59,16 +59,19 @@ fn ready_made_decks() {
     names.dedup();
     assert_eq!(names.len(), decks.len());
     let formats = all();
-    let fits = |f: &DeckRules, list: &str| f.check(&list.parse().unwrap(), &db()).is_empty();
     for (name, list) in &decks {
-        assert!(
-            formats.iter().any(|f| f.max_copies.is_some() && fits(f, list)),
-            "{name} fits no format"
-        );
+        let deck = list.parse().unwrap();
+        let mut real = formats.iter().filter(|f| f.max_copies.is_some());
+        assert!(real.any(|f| f.check(&deck, &db()).is_empty()), "{name} fits no format");
     }
-    for f in formats.iter().filter(|f| f.id != "limited") {
-        let found = decks.iter().filter(|d| fits(f, d.1)).count();
-        assert!(found >= 3, "only {found} decks for {}", f.name);
+    for f in &formats {
+        let found = f.ready_decks(rules_cards::MAGIC_DECKS, &db());
+        assert!(found.len() >= 3, "only {} decks for {}", found.len(), f.name);
+        for (name, list) in found {
+            let deck: Deck = list.parse().unwrap();
+            assert!(f.check(&deck, &db()).is_empty(), "{name} in {}", f.name);
+            assert_eq!(deck.commanders.is_empty(), !f.commander, "{name} in {}", f.name);
+        }
     }
 }
 
