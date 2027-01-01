@@ -26,4 +26,6 @@ picked from all cards that there are.
 - The seeds come from the date (UTC), so every night plays new games. `--seed` sets the first one.
 - A game is stopped after 120 seconds (`--freeze`). One choice over 3 seconds (`--wait`) or a whole game
   over 90 seconds (`--slow`) counts as very slow.
+- A game of the bots that is stopped after turn 500 is no problem, but the report names it: with a Platinum
+  Angel each, nobody can lose.
 - After 90 minutes no more games are started (`--minutes`).

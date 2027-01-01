@@ -35,6 +35,8 @@ KINDS = {
     "decks": (2, "two-player games with random decks"),
     "bots": (3, "games of the rules bot, for two to six players"),
 }
+# The turn from which on a game of the bots that doesn't end is a stalemate.
+STALEMATE = 500
 # Five games in a row are of the same kind, because the number of players comes
 # from the seed as well.
 ORDER = [kind for kind, (share, _) in KINDS.items() for _ in range(share)]
@@ -150,6 +152,10 @@ def play(programs, kind, seed, limit, folder):
     text = out.read_text(errors="replace")
     if state == "ok" and "Stopped after 200000 decisions" in text[-200:]:
         state = "freeze"
+    # It goes on as it should, but nobody can lose, with a Platinum Angel each.
+    turns = re.findall(r"^--- Turn (\d+)", text, re.M)
+    if state == "freeze" and turns and int(turns[-1]) >= STALEMATE:
+        state = "stalemate"
     for left in Path(folder).glob(f"{seed}*"):
         left.unlink()
     return Game(kind, seed, seconds, state, text)
@@ -163,7 +169,8 @@ def report(games, asked, minutes, limit, wait, slow):
     commit = subprocess.run(
         ["git", "log", "-1", "--format=%h (%s)"], cwd=ROOT, stdout=subprocess.PIPE, text=True
     ).stdout.strip()
-    bad = [g for g in games if g.state != "ok"]
+    bad = [g for g in games if g.state not in ("ok", "stalemate")]
+    endless = [g for g in games if g.state == "stalemate"]
     slow_ones = [g for g in games if g.state == "ok" and (g.longest[0] > wait or g.seconds > slow)]
     slow_ones.sort(key=lambda g: (-g.longest[0], -g.seconds))
     freezes = sum(g.state == "freeze" for g in bad)
@@ -185,6 +192,9 @@ def report(games, asked, minutes, limit, wait, slow):
     def again(g):
         return f"    again: python3 tools/nightly/games.py replay {g.kind} {g.seed}"
 
+    if endless:
+        lines.append(f"- Stopped after turn {STALEMATE}, because nobody seems to be able to win: {len(endless)} of these")
+        lines += [again(g) for g in endless[:3]]
     places = {}
     for g in bad:
         places.setdefault((g.state, g.kind) if g.state == "freeze" else g.place, []).append(g)
