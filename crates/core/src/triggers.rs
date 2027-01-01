@@ -928,6 +928,22 @@ impl Look<'_> {
                     ..About::default()
                 })
             }
+            (
+                Trigger::PutOnStack(f),
+                Event::SpellCast {
+                    player, spell: item, ..
+                }
+                | Event::AbilityActivated { player, item, .. }
+                | Event::AbilityTriggered { player, item, .. }
+                | Event::StackCopied { player, item, .. },
+            ) => {
+                let fits = self.on_stack(*item).is_some_and(|i| self.is_like(i, f, pov));
+                fits.then(|| About {
+                    that: Some(*item),
+                    player: Some(*player),
+                    ..About::default()
+                })
+            }
             (Trigger::ChoosesTargets { who, except_by }, Event::BecameTarget { item, by, .. }) => {
                 let source = self.g.cause().map(|c| c.source);
                 let spared = |f: &Filter| source.is_some_and(|s| self.matches(s, f, pov));

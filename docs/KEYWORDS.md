@@ -175,6 +175,7 @@ with what it is if a card does not say it. An action that takes only one thing g
 | `exert` (`what`: `"this"`) | It does not untap in your next untap step. |
 | `explore` (`what`: `"this"`) | Its controller reveals the top card of their library. A land goes to their hand. Otherwise, this gets a +1/+1 counter, and the card can go to the graveyard. |
 | `harness` (`what`: `"this"`) | It becomes harnessed. |
+| `investigate` (`number`: `1`, `who`: `"you"`) | Create a Clue token, as often as this says. With `who` these players do that. |
 | `learn` | You may discard a card and draw one. If you did not, you may put a Lesson of yours from outside the game into your hand. |
 | `plot` (`what`) | These exiled cards become plotted: their owner may cast them for free on a later turn, as a sorcery. |
 | `populate` | Create a copy of a creature token that you control. |

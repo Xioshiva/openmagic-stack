@@ -234,6 +234,17 @@
     ]
   },
   {
+    "name": "investigate",
+    "takes": {"number": 1, "who": "you"},
+    "text": "Create a Clue token, as often as this says. With `who` these players do that.",
+    "is": [
+      {"repeat": {"times": "$number", "do": [
+        {"create_token": {"token": "Clue", "who": "$who"}},
+        {"does": {"who": "$who", "word": "investigates"}}
+      ]}}
+    ]
+  },
+  {
     "name": "learn",
     "text": "You may discard a card and draw one. If you did not, you may put a Lesson of yours from outside the game into your hand.",
     "is": [

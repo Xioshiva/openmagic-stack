@@ -1020,6 +1020,7 @@ impl<'a> Eval<'a> {
             Value::PowerOf(s) => sum(s, &|c| c.now.pow()),
             Value::StationPowerOf(s) => sum(s, &|c| c.now.pow()),
             Value::ToxicOf(s) => sum(s, &|c| c.now.toxic() as i32),
+            Value::TypesNotedFor(s) => sum(s, &|_| 2),
             Value::KeywordOf { of, .. } => sum(of, &|_| 1),
             Value::ToughnessOf(s) => sum(s, &|c| c.now.tough()),
             Value::BasePowerOf(s) => sum(s, &|c| c.now.base_power.unwrap_or(0)),

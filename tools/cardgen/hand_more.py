@@ -440,7 +440,7 @@ CARDS = {
     "Knowledge Pool": {"7c63a9": [when(
         {"casts_spell": {"who": "any", "what": {"cast_from": ["hand"]}}}, {"exile": "that"},
         if_("done", {"cast": {"who": "that_player", "what": {"except": [WITH_THIS, "last"]}, "free": True, "count": 1}}))]},
-    "Piper Wright, Publick Reporter": {"4bc320": [when(HITS_PLAYER, {"repeat": {"times": "that_much", "do": [{"create_token": {"token": "Clue"}}]}})]},
+    "Piper Wright, Publick Reporter": {"4bc320": [when(HITS_PLAYER, {"repeat": {"times": "that_much", "do": [{"action": "investigate"}]}})]},
     "Kaito Shizuki": {"5e4ce4": [when(ENDS, {"phase_out": {"what": "this"}}, **{"if": ENTERED_THIS_TURN})]},
     "Long River Lurker": {"1abe6d": [when(
         {"enters": "this"}, modify(FIRST, {"rule": "cant_be_blocked"}),
@@ -1636,7 +1636,7 @@ CARDS = {
             for_each({"each": every(ARTIFACT, CREATURE, YOURS)}, {"damage": {"amount": 1, "to": "that_player", "from": "that"}}),
             who="that_player", villainous=True, otherwise=[{"draw": {}}])))]},
     "Mind Funeral": {"2edca7": body({"dig_until": {"who": FIRST, "until": LAND, "count": 4}}, {"put_into_graveyard": "dug"}, targets=[target({"player": "opponent"})])},
-    "Lord Jyscal Guado": {"65e311": [when({"step_begins": {"step": "end", "whose": "any"}}, "create a Clue token", **{
+    "Lord Jyscal Guado": {"65e311": [when({"step_begins": {"step": "end", "whose": "any"}}, {"action": "investigate"}, **{
         "if": did({"gets_counters": {"what": CREATURE, "by": "you"}})})]},
     "She-Hulk, Wallbreaker": {"793500": [when({"becomes_blocked": every({"subtype": "Hero"}, YOURS)}, counters(
         "that", count={"count": every(CREATURE, {"blocks": "that"})}))]},
@@ -2032,7 +2032,7 @@ CARDS = {
     "Vault 21: House Gambit": {"2ef399": [when({"chapter": [3]}, {"pick": {"from": cards("hand", NOT_LAND), "count": 5, "up_to": True, "reveal": True}}, {
         "create_token": {"token": "Treasure", "count": those({"shares": {"what": "mana_value", "with": "picked", "another": True}}, "picked")}})]},
     "Lonis, Genetics Expert": {"cff146": [when(
-        {"gets_counters": {"what": "this", "kind": "+1/+1"}}, {"repeat": {"times": "that_much", "do": [{"create_token": {"token": "Clue"}}]}}, one_or_more=True)]},
+        {"gets_counters": {"what": "this", "kind": "+1/+1"}}, {"repeat": {"times": "that_much", "do": [{"action": "investigate"}]}}, one_or_more=True)]},
     "Bioshift": {"9bfe67": body({"move_counters": {"from": FIRST, "to": SECOND, "kind": "+1/+1", "up_to": True}}, targets=[
         permanent(CREATURE), permanent(CREATURE, {"controlled_by": {"controller_of": FIRST}}, another=True)])},
     "Thermal Flux": {"81a4d0": {"choose": 1, "modes": [body(
@@ -2076,7 +2076,7 @@ CARDS = {
     "The Seventh Doctor": {"d98db6": [when(
         {"attacks": "this"}, {"pick": {"from": cards("hand")}}, {"choose": {"who": "that_player", "what": {"word": ["greater", "not greater"]}}}, if_(
             {"any_of": [{"all": [{"chose": "greater"}, {"not": GREATER}]}, {"all": [{"chose": "not greater"}, GREATER]}]}, {"cast": {"what": "picked", "count": 1}}),
-        if_({"not": {"matches": ["last", {"in_zone": "stack"}]}}, {"create_token": {"token": "Clue"}}))]},
+        if_({"not": {"matches": ["last", {"in_zone": "stack"}]}}, {"action": "investigate"}))]},
     "Aragorn, Company Leader": {
         "893a80": [when({"ring_tempts": "you"}, {"choose": {"what": {"word": HIS_COUNTERS}}}, *[if_({"chose": k}, counters("this", k)) for k in HIS_COUNTERS],
                         **{"if": {"at_least": [{"count": every("ring_bearer", "other", YOURS)}, 1]}})],
@@ -2199,8 +2199,8 @@ CARDS = {
         {"gets_counters": {"what": every(CREATURE, "other"), "by": "you"}}, may({"for_each_kind": {"those": True, "do": [counters("this", "chosen", "that_much")]}}),
         one_or_more=True, **{"if": {"not": {"matches": ["that", {"subtype": "Kree"}]}}})]},
     "Wernog, Rider's Chaplain": {"93ea9d": [when({"any_of": [{"enters": "this"}, {"leaves": "this"}]}, {"may": {
-        "who": "each_opponent", "do": [{"create_token": {"token": "Clue", "who": "that_player"}}], "otherwise": [{"lose_life": {"who": "that_player", "amount": 1}}]}},
-        {"repeat": {"times": {"plus": [{"count_sel": "agreed"}, 1]}, "do": [{"create_token": {"token": "Clue"}}]}})]},
+        "who": "each_opponent", "do": [{"action": {"investigate": {"who": "that_player"}}}], "otherwise": [{"lose_life": {"who": "that_player", "amount": 1}}]}},
+        {"repeat": {"times": {"plus": [{"count_sel": "agreed"}, 1]}, "do": [{"action": "investigate"}]}})]},
     "The First Tyrannic War": {"db05df": [when({"chapter": [1]}, {"pick": {"from": cards("hand"), "what": CREATURE, "up_to": True}}, {"put_onto_battlefield": {
         "what": "picked", "counters": [["+1/+1", {"if": {"is": {"matches": ["picked", "x_in_cost"]}, "then": {"count": every(LAND, YOURS)}, "else": 0}}]]}})]},
     "Gluttonous Hellkite": {"fc67fd": [when(
@@ -2390,7 +2390,7 @@ CARDS = {
     "Invasion Plans": {"293838": [rules("blocks_chosen_by_attacker", who="each_player")]},
     "The Rani": {"6b458e": [when({"any_of": [{"enters": "this"}, {"attacks": "this"}]}, {"create_token": {"token": MARK_OF_THE_RANI, "attached": FIRST}},
                                  targets=[permanent(CREATURE, "other")])]},
-    "Inquisitor Eisenhorn": {"4bc320": [when(HITS_PLAYER, {"repeat": {"times": "that_much", "do": [{"create_token": {"token": "Clue"}}]}})]},
+    "Inquisitor Eisenhorn": {"4bc320": [when(HITS_PLAYER, {"repeat": {"times": "that_much", "do": [{"action": "investigate"}]}})]},
     "Complicate": {"80ee30": [when({"cycles": {"what": "this"}}, may({"counter_unless_pays": {"what": FIRST, "cost": "{1}"}}),
                                    targets=[target({"spell": "any"})], **{"from": "graveyard"})]},
     "Psychic Surgery": {"df2996": [when({"shuffles": "opponent"}, may(
@@ -2481,4 +2481,27 @@ CARDS = {
     "Mystic Reflection": {"fbc508": body({"emblem": {"until": {"end_of_turn_or": {"enters": {"any_of": [CREATURE, WALKER]}}}, "abilities": [static(
         {"any_of": [CREATURE, WALKER]}, {"add_ability": {"enters_as_copy": {"of": {"is": {"now": FIRST}}, "always": True}}})]}},
         targets=[permanent(CREATURE, {"not": {"supertype": "legendary"}})])},
+    "Chef's Kiss": {"a3bcc2": body(
+        modify(FIRST, "gain_control", until="forever"), {"copy_spell": {"what": FIRST, "new_targets": False}}, {"change_targets": {
+            "of": {"together": [FIRST, "last"]}, "random": True, "only": {"any_of": [
+                {"player": "opponent"}, {"permanent": {"not": YOURS}}, {"spell": "any"}, {"ability": "any"}, {"card_in": {"zone": "graveyard", "filter": "any"}}]}}},
+        targets=[target({"spell": {"targets_only": {"any_of": [{"player": "any"}, {"permanent": "any"}]}}})])},
+    "Grip of Chaos": {"31accc": [when(
+        {"put_on_stack": "single_target"}, {"change_targets": {"of": "that", "random": True}}, **{"if": {"matches": ["that", "single_target"]}})]},
+    "Hinata, Dawn-Crowned": {
+        "efe9c4": [{"change_cost": {"spells": "any", "by": -1, "for_targets": "any"}}],
+        "b1befa": [{"change_cost": {"spells": "any", "by": 1, "for_targets": "any", "who": "opponent"}}]},
+    "Vizier of Many Faces": {"affcdc": [
+        {"enters_as_copy": {"of": CREATURE, "if": {"not": {"matches": ["this", {"marked": "embalmed"}]}}}},
+        {"enters_as_copy": {"of": CREATURE, "except": ["no_mana_cost", {"set_colors": ["W"]}, {"add_subtype": "Zombie"}, {"mark": "embalmed"}], "if": {
+            "matches": ["this", {"marked": "embalmed"}]}}}]},
+    "Volo, Itinerant Scholar": {
+        "23d3d9": [when({"enters": "this"}, {"create_token": {"token": {
+            "name": "Volo's Journal", "types": ["artifact"], "supertypes": ["legendary"], "subtypes": ["Book"], "colors": [], "keywords": ["hexproof"],
+            "abilities": [when({"casts_spell": {"what": CREATURE}}, {"choose": {"what": {"new_creature_type_of": "that"}}})]}}})],
+        "6b390e": [activated([{"mana": "{2}"}, "tap"], {"draw": {"count": {"types_noted_for": FIRST}}}, targets=[
+            permanent(YOURS, {"named": "Volo's Journal"})])]},
+    "Pulmonic Sliver": {"f36c1f": [static({"subtype": "Sliver"}, {"add_ability": {
+        "instead_of_graveyard": {"what": "this", "to": "library", "at": "top", "may": True}}})]},
+    "Erdwal Illuminator": {"4d4530": [when({"does": {"who": "you", "word": "investigates"}}, {"action": "investigate"}, nth=1)]},
 }

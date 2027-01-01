@@ -228,6 +228,10 @@ impl Game {
             }
             Task::Shuffle(q) => *q != p,
             Task::NewTargets(t) => t.player != p,
+            Task::Detour(open) => {
+                open.retain(|(q, _)| *q != p);
+                true
+            }
             Task::Merge { player, .. } => *player != p,
             Task::Blockers(players) => {
                 players.retain(|q| *q != p);

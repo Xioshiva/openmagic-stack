@@ -142,7 +142,7 @@ CARDS = {
         {"if": {"is": {"matches": ["that", {"targets": {"any_of": [{"permanent": "any"}, {"player": "any"}]}}]}, "then": [
             {"copy_spell": {"what": "that", "new_targets": True}}, {"if": {"is": {"not": "done"}, "then": [{"draw": {}}]}}], "else": [{"draw": {}}]}}, nth=2)]},
     "Officious Interrogation": {"1977a3": body(
-        {"create_token": {"token": "Clue", "count": {"count": every(CREATURE, {"controlled_by": FIRST})}}},
+        {"action": {"investigate": {"number": {"count": every(CREATURE, {"controlled_by": FIRST})}}}},
         targets=[target({"player": "any"}, min=0, max=99)])},
     "Phyrexian Processor": {
         "feaadf": [{"as_enters": [

@@ -412,24 +412,25 @@ impl Game {
 
     fn what_to_copy(&mut self, a: &Arrival) -> Vec<Task> {
         let base = self.once_there(a, asks_something);
+        let object = a.object;
+        let look = self.look();
+        let who = |index| EffectCtx {
+            giver: base.given_by(index, &self.floating),
+            ..EffectCtx::new(object, a.controller)
+        };
         let mut all = base.abilities.iter().enumerate();
         let found = all.find_map(|(i, x)| match &**x {
-            Ability::EntersAsCopy(c) => Some((i, x, c)),
+            Ability::EntersAsCopy(c) => {
+                let now = c.condition.as_ref().is_none_or(|c| look.condition(c, &who(i)));
+                now.then_some((i, x, c))
+            }
             _ => None,
         });
         let Some((index, ability, copy)) = found else {
             return vec![];
         };
-        let object = a.object;
-        let who = EffectCtx {
-            giver: base.given_by(index, &self.floating),
-            ..EffectCtx::new(object, a.controller)
-        };
+        let who = who(index);
         let pov = who.pov();
-        let look = self.look();
-        if copy.condition.as_ref().is_some_and(|c| !look.condition(c, &who)) {
-            return vec![];
-        }
         let there = self.objects.values().filter(|o| o.zone == copy.from);
         let new = there.map(|o| o.id).filter(|id| !a.copied.contains(id));
         let from = new.filter(|id| look.matches(*id, &copy.of, pov));

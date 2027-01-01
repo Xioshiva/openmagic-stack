@@ -295,6 +295,7 @@ impl<'a> Look<'a> {
         let same = |a: &About| match t {
             Trigger::BecomesTarget { .. }
             | Trigger::ChoosesTargets { .. }
+            | Trigger::PutOnStack(_)
             | Trigger::Moves { .. }
             | Trigger::Enters(_)
             | Trigger::Dies(_)

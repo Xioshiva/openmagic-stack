@@ -49,6 +49,11 @@ pub struct Chosen {
 }
 
 impl Chosen {
+    /// The creature types that were chosen so far, if each has to be new.
+    pub(crate) fn all_types(&self) -> impl Iterator<Item = &String> {
+        self.earlier.iter().chain(&self.creature_types)
+    }
+
     /// The later choices replace the earlier ones of the same kind.
     fn update(&mut self, new: &Chosen) {
         self.take_in(new, false);
@@ -159,10 +164,18 @@ impl Game {
                 let all = CREATURE.iter().filter(|t| !w.iter().any(|w| w == *t));
                 (Topic::CreatureType, all.map(|w| Choice::Word(w.to_string())).collect())
             }
-            ChooseWhat::NewCreatureType => {
+            ChooseWhat::NewCreatureType | ChooseWhat::NewCreatureTypeOf(_) => {
                 let before = look.choices_for(ctx.pov()).unwrap_or_default();
-                let used = |t: &&&str| before.creature_types.iter().chain(&before.earlier).any(|w| w == **t);
-                let all = CREATURE.iter().filter(|t| !used(t));
+                let used = |t: &&&str| before.all_types().any(|w| w == **t);
+                let of = match &what {
+                    ChooseWhat::NewCreatureTypeOf(s) => Some(look.objects(s, ctx)),
+                    _ => None,
+                };
+                let has = |t: &&&str| {
+                    let mut of = of.iter().flatten().filter_map(|id| look.chars(*id));
+                    what == ChooseWhat::NewCreatureType || of.any(|c| c.is_a(t))
+                };
+                let all = CREATURE.iter().filter(|t| has(t) && !used(t));
                 (Topic::CreatureType, all.map(|w| Choice::Word(w.to_string())).collect())
             }
             ChooseWhat::LandType => {
@@ -244,9 +257,9 @@ impl Game {
             earlier: match self
                 .look()
                 .choices_for(ctx.pov())
-                .filter(|_| what == ChooseWhat::NewCreatureType)
+                .filter(|_| matches!(what, ChooseWhat::NewCreatureType | ChooseWhat::NewCreatureTypeOf(_)))
             {
-                Some(c) => c.earlier.iter().chain(&c.creature_types).cloned().collect(),
+                Some(c) => c.all_types().cloned().collect(),
                 None => vec![],
             },
             secret: secret.then_some(player),

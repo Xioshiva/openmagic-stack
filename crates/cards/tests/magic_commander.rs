@@ -151,6 +151,7 @@ fn check(g: &Game, cards: usize) {
             (Zone::Graveyard, &p.graveyard),
             (Zone::Command, &p.command),
             (Zone::Outside, &p.outside),
+            (Zone::Ante, &p.ante),
         ] {
             assert!(!p.lost || list.is_empty(), "{} left and has cards", p.id);
             list.iter().for_each(|id| place(*id, zone, Some(p.id)));

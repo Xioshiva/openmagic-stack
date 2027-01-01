@@ -981,7 +981,8 @@ def r_attach(m, c, p):
 @rule(r"investigate")
 def r_investigate(m, c, p):
     c.moved = None
-    return [{"create_token": {"token": token("Clue token", c, p)}}]
+    token("Clue token", c, p)
+    return [{"action": "investigate"}]
 
 
 def later(when, effects):

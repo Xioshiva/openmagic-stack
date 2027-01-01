@@ -253,6 +253,10 @@ pub enum DecisionKind {
     OrderReplacements {
         damage: DamageSpec,
     },
+    /// Put this on top of its owner's library instead of into a graveyard?
+    OntoLibrary {
+        object: ObjectId,
+    },
     /// Put your commander into the command zone instead of `to`, or from there
     /// if it is a graveyard or exile (rule 903.9).
     CommandZone {

@@ -346,6 +346,7 @@ in the definition. What belongs to it:
   explore, instead it explores, then it explores again". `first` is what you do before that
 - `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent. In full:
   `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION], "with": [{"tapped": true}], "if": CONDITION}}`.
+  A card can have several with different `if`: the first one whose condition is true counts.
   `with` is how it enters then, written as in `enters_with`, on top of what the original says; copies of it don't get that.
   With `until` it is a copy only for that long, and without the exceptions if the original matches `unless`.
   In it, `"this"` is what enters and `"that"` is the original. With `"always": true` nobody is asked whether it does.
@@ -360,7 +361,8 @@ in the definition. What belongs to it:
 - `{"instead_of_dying": {"what": FILTER, "do": [EFFECTS]}}`: the same, and this happens as well. `"that"` is the exiled card
 - `{"instead_of_graveyard": {"what": "this", "to": "library", "dying": true, "at": "top"}}`: "if this would die, put it on
   top of its owner's library instead". Without `dying` it is about every zone it would come from, without `at` ("top" or
-  "bottom") it is shuffled into the library.
+  "bottom") it is shuffled into the library. `"may": true` ("you may put it ...") is only for `"this"` on the battlefield:
+  its controller is asked before anything moves
 - `{"instead_of_graveyard": {"what": FILTER, "to": "exile"}}`: from anywhere, also spells and cards that are
   discarded or milled. `"to": "library"` shuffles them in. With `"what": "this"` it works wherever the card is.
   With `"discarded": true` only as it is discarded, as for madness, and with `"by": "opponent"` only if a spell or ability of
@@ -476,7 +478,7 @@ ability costs {1} less to activate". It says what it is about, and how much.
 | `only_colored` | `less` never takes away generic mana |
 | `less_cost_of` | Less by the mana costs of these objects |
 | `each_target` | `true`: once for each target beyond the first |
-| `for_targets` | a filter: once for each target that matches, `"by": -1` with `{"type": "creature"}` is "costs {1} less for each creature it targets" |
+| `for_targets` | a filter: once for each target that matches (`"any"` counts players as well), `"by": -1` with `{"type": "creature"}` is "costs {1} less for each creature it targets" |
 | `each_symbol` | `"B"`: `more`, `less` and `plus` once for each black mana symbol in the mana cost or the activation cost |
 | `keeps` | It can't take away more than what leaves this much mana |
 | `at_least` | In the end it costs at least this much mana |
@@ -510,7 +512,7 @@ The cost can be anything: mana, life, a sacrifice.
 | `what` | Asked for later with |
 |---|---|
 | `"color"`, `{"colors": ["W", "U"]}` | `{"chosen": "color"}` |
-| `"creature_type"`, `{"creature_types": ["Elf", "Orc"]}`, `{"creature_type_but": ["Wall"]}`, `"new_creature_type"` (one that this hasn't chosen yet) | `{"chosen": "creature_type"}` |
+| `"creature_type"`, `{"creature_types": ["Elf", "Orc"]}`, `{"creature_type_but": ["Wall"]}`, `"new_creature_type"` (one that this hasn't chosen yet), `{"new_creature_type_of": SELECTOR}` (the same, and one that these have) | `{"chosen": "creature_type"}` |
 | `"basic_land_type"`, `"nonbasic_land_type"`, `"land_type"` | `{"chosen": "land_type"}` |
 | `{"card_type": ["artifact", "land"]}` | `{"chosen": "card_type"}` |
 | `{"name": FILTER}`: a card with such types | `{"chosen": "name"}` |
@@ -900,7 +902,8 @@ copies on the stack, and `last` are the copies then. With `"aimed_at": SELECTOR`
 these that the spell could target, and that is its only target. `{"new_targets": SELECTOR}` lets you choose new targets,
 and `{"change_targets": {"of": SELECTOR, "to": SELECTOR, "only": KIND}}` changes all of them, or none if that is
 impossible, and with `"one": true` only one of them: to these, or to
-something of this kind. A copy of a permanent spell becomes a token.
+something of this kind. With `"random": true` each of them becomes any legal one of these at random, which can be the same
+again. A copy of a permanent spell becomes a token.
 
 **Phasing**: `{"phase_out": {"what": SELECTOR}}`. More fields: `until_this_leaves` (it stays away until the source
 leaves), `tapped` (it phases in tapped), and `back` (a filter: phased-out permanents like this phase in at the same time).
@@ -1078,7 +1081,8 @@ lists them. An entry has `name`, `takes`, `text` and `do`, which is a list of ef
   say it, or `null` if it has to. With only one, a card gives it directly.
 - `number`, `what` and `who` are settled before the first effect happens.
 - `{"does": {"word": "explores"}}` in it makes `{"does": {"what": FILTER, "word": "explores"}}` trigger. With
-  `"to": SELECTOR` it says what it was done to, which is `"aimed"` for the ability that triggers.
+  `"to": SELECTOR` it says what it was done to, which is `"aimed"` for the ability that triggers. With `who` it is
+  about a player: "whenever you investigate" is `{"does": {"who": "you", "word": "investigates"}}`.
 
 ## Targets that belong together
 
@@ -1103,6 +1107,7 @@ with {X} in their cost count, with `"only_mana": true` only mana abilities (the 
 `{"becomes_target": {"what": FILTER, "by": "opponent"}}` is about permanents: "whenever a creature you control becomes the
 target of a spell or ability an opponent controls". `"of": FILTER` says of which spells or abilities, and `"player": "you"`
 adds players, and `"spells": true` such spells: "a creature or creature spell you control". `"that"` is the spell or ability, `"that_player"` who controls it, and `"aimed"` the permanent.
+`{"put_on_stack": "single_target"}` is a spell or ability that is put onto the stack, in whatever way, and has one target.
 `{"chooses_targets": {"who": "any"}}` with `"one_or_more": true` is "whenever a player chooses one or more targets", also by
 changing them; `"except_by": FILTER` leaves out what the abilities of such a permanent change.
 
@@ -1325,7 +1330,7 @@ money, friends, or secrets", each of them once.
   `{"counters_on": {"on": SELECTOR, "kind": "+1/+1"}}` (without `kind` all counters), `{"removed_for": "that"}` (how many counters were removed to activate that ability),
   `{"devotion": ["B"]}`, `{"mana_symbols": {"of": SELECTOR, "colors": ["R"]}}` (so many symbols in their mana costs, and with `"phyrexian": true` only those that life can pay for), `"identity_colors"` (how many colours your commanders' identity has), `{"command_zone_casts": SELECTOR}` (how often these commanders were cast from there), `{"party": "you"}`, `"starting_life"`, `"attack_power"` (the total power of the creatures that were
   declared as attackers this combat, as they were then),
-  `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"colors_spent_on": SELECTOR}`, `{"keyword_of": {"of": SELECTOR, "named": "rampage"}}` (the number of such a keyword), `{"station_power_of": SELECTOR}` (as it counts for stationing), `{"x_of": SELECTOR}` (the X that was chosen for this spell), `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
+  `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"colors_spent_on": SELECTOR}`, `{"keyword_of": {"of": SELECTOR, "named": "rampage"}}` (the number of such a keyword), `{"types_noted_for": SELECTOR}` (how many creature types were noted for them), `{"station_power_of": SELECTOR}` (as it counts for stationing), `{"x_of": SELECTOR}` (the X that was chosen for this spell), `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
   In a static ability, `"that"` in a value is what gets it: "+1/+1 for each other creature that shares a type with it".
 - **More values**, about spells, permanents and abilities on the stack: `{"life_paid_for": SELECTOR}`, `{"sacrificed_for": SELECTOR}` (how many
   permanents), `{"modes_chosen": SELECTOR}`. `{"would_be_excess": {"amount": VALUE, "on": SELECTOR}}` is how much of such damage

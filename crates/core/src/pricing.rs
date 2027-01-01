@@ -90,12 +90,18 @@ impl Aims {
         self.chosen.iter().chain(open.flat_map(|o| &o.2))
     }
 
-    /// How many different targets are like that, or can be.
-    fn like(&self, is: impl Fn(&Target) -> bool) -> i32 {
+    /// How many different targets are like that, or can be. If that is not
+    /// wanted, as few as possible.
+    fn like(&self, wanted: bool, is: impl Fn(&Target) -> bool) -> i32 {
         let mut all: Vec<Target> = self.chosen.iter().copied().filter(&is).collect();
-        for (_, most, possible) in &self.open {
+        for (needs, most, possible) in &self.open {
             let new: Vec<Target> = possible.iter().filter(|t| !all.contains(t) && is(t)).copied().collect();
-            all.extend(new.into_iter().take(*most as usize));
+            let others = possible.iter().filter(|t| all.contains(t) || !is(t)).count();
+            let n = match wanted {
+                true => *most as usize,
+                false => (*needs as usize).saturating_sub(others),
+            };
+            all.extend(new.into_iter().take(n));
         }
         all.sort();
         all.dedup();
@@ -318,7 +324,10 @@ impl Game {
             }
             let often = match &c.for_targets {
                 _ if c.each_target => aims().count() as i32 - 1,
-                Some(f) => aims().like(|t| matches!(t, Target::Object(o) if look.matches(*o, f, own.pov()))),
+                Some(f) => aims().like(cheaper, |t| match t {
+                    Target::Object(o) => look.matches(*o, f, own.pov()),
+                    Target::Player(_) => *f == Filter::Any,
+                }),
                 None => 1,
             };
             let symbols = c.each_symbol.map_or(1, |color| {

@@ -147,6 +147,10 @@ impl Game {
                 format!("Pay {cost} so {} is not countered?", name(item))
             }
             DecisionKind::ChooseMana => "Which mana do you add?".into(),
+            DecisionKind::OntoLibrary { object } => {
+                let card = name(object);
+                format!("{card} goes to the graveyard. Put it on top of its owner's library instead?")
+            }
             DecisionKind::CommandZone { object, to } => {
                 let card = name(object);
                 format!("{card} goes to {to:?}. Put it into the command zone instead?")

@@ -140,7 +140,11 @@ impl Game {
         let look = self.look();
         let o = look.object(id)?;
         let mut all = match o.shown() {
-            Some(c) => c.except.clone(),
+            // What was noted about it is not copied: "if this creature was embalmed".
+            Some(c) => {
+                let noted = |m: &&Modification| matches!(m, Modification::Mark(_));
+                c.except.iter().filter(|m| !noted(m)).cloned().collect()
+            }
             None => vec![],
         };
         let mut card = o.face();
@@ -350,6 +354,8 @@ pub(crate) enum Change {
     Must(Option<Vec<Target>>),
     /// The same with only one of them (rule 115.7b).
     One(Option<Vec<Target>>),
+    /// Each one becomes any legal one at random, which can be the same again.
+    Random(Option<Vec<Target>>),
 }
 
 /// Goes through the targets of something on the stack.
@@ -740,6 +746,18 @@ impl Game {
             let new = match answer.take() {
                 Some(Choice::Target(new)) => new,
                 _ if t.change == Change::No => old,
+                _ if matches!(t.change, Change::Random(_)) => {
+                    let Change::Random(only) = &t.change else {
+                        unreachable!()
+                    };
+                    let mut all = self.new_ones(at, &t);
+                    all.extend((!self.clashes(at, &t, &part.targets)).then_some(old));
+                    all.retain(|x| only.as_ref().is_none_or(|only| only.contains(x)));
+                    match all.len() {
+                        0 => old,
+                        n => all[self.rng.below(n)],
+                    }
+                }
                 _ => {
                     let new = match &t.change {
                         Change::Must(only) => self.all_change(at, &t, only.as_deref()),

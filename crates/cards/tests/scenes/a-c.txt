@@ -683,6 +683,51 @@ s
 | Player 2: 13 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Chef's Kiss
+A: Hill Giant; Grizzly Bears
+B: Craw Wurm; Serra Angel
+Bh: Lightning Bolt; Arc Trail
+Ah: Chef's Kiss
+t 2 precombat
+c Arc Trail : Hill Giant | Grizzly Bears
+not c Chef's Kiss
+r
+c Lightning Bolt : A
+c Chef's Kiss : Lightning Bolt
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Chef's Kiss
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Arc Trail, Lightning Bolt
+|   37 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Chef's Kiss without another target
+Bh: Lava Spike
+B: Witchbane Orb
+Ah: Chef's Kiss
+t 2 precombat
+c Lava Spike : A
+c Chef's Kiss : Lava Spike
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 14 life, 30 cards in library
+|   graveyard: Chef's Kiss
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lava Spike
+|   39 of 40 basic lands untapped
+|   Witchbane Orb [Artifact]
+
 == Clara Oswald
 whole
 Ac: Clara Oswald; The Tenth Doctor

@@ -618,6 +618,8 @@ class Say:
             return f"the life total of {self.sel(w)} as this turn began"
         if k == "keyword_of":
             return f"the total {say(w['named'])} number of {self.sel(w['of'])}"
+        if k == "types_noted_for":
+            return f"the number of creature types noted for {self.sel(w)}"
         if k == "toxic_of":
             return f"the total toxic value of {self.sel(w)}"
         if k == "times_paid":
@@ -1197,6 +1199,9 @@ class Say:
             t += f" for each of {s(v['aimed_at'])} that it could target, which is its target" if "aimed_at" in v else ""
             t += f", except it {self.mods(v['except'])}" if v.get("except") else ""
             return t + (", without new targets" if v.get("new_targets") is False else "")
+        if k == "change_targets" and v.get("random"):
+            which = f", of these: {self.kind(v['only'])}" if "only" in v else ""
+            return f"each target of {s(v['of'])} becomes any legal one at random{which}"
         if k == "change_targets":
             t = f"change {'one of ' if v.get('one') else ''}the targets of {s(v['of'])}"
             return t + (f" to {s(v['to'])}" if "to" in v else "") + (f" to another {self.kind(v['only'])}" if "only" in v else "")
@@ -1402,7 +1407,7 @@ class Say:
             return f"{self.sel(v)} gains suspend if it does not have it"
         if k in ("explore", "exert", "harness", "airbend", "clash", "detain"):
             v = {"what": v}
-        elif not isinstance(v, dict) or "number" not in v and k != "connive":
+        elif not isinstance(v, dict) or "number" not in v and k not in ("connive", "investigate"):
             v = {"number": v} if k != "recruit" else {}
         n = self.val(v["number"]) if "number" in v else ""
         who = self.sel(v["what"]) if "what" in v else ""
@@ -1413,6 +1418,9 @@ class Say:
             return f"{who}blight {n}"
         if k in ("earthbend", "airbend", "detain"):
             return f"{k} {n}{' on ' if n else ''}{who}"
+        if k == "investigate":
+            who = "" if v.get("who", "you") == "you" else self.sel(v["who"]) + ": "
+            return f"{who}investigate" + (f" {n} times" if n else "")
         if k == "amass":
             return f"amass {v['word']} {n}"
         return f"{who or 'this'} {k}s {n}".strip() if k in ("explore", "connive", "endure", "exert") else f"{say(k)} {n}".strip()
@@ -1451,6 +1459,8 @@ def offer(w):
         return f"a kind of counter on {PLAIN.sel(v)}"
     if k == "new_counter_kind":
         return f"a kind of counter that {PLAIN.sel(v['without'])} does not have, out of {join(v['of'], 'or')}"
+    if k == "new_creature_type_of":
+        return f"a creature type of {PLAIN.sel(v)} that this hasn't noted yet"
     if k == "creature_type_but":
         return "a creature type except " + join(v, "and")
     return join([COLOR.get(x, x) for x in v], "or")
@@ -1608,6 +1618,8 @@ def when(t):
         return t + (f" that targets {noun(v['targets'])}" if "targets" in v else "")
     if k == "state":
         return f"as soon as {NOW.cond(v)}"
+    if k == "put_on_stack":
+        return f"when a {noun(v).replace('object', 'spell or ability')} is put onto the stack"
     if k == "chooses_targets":
         no = f", unless an ability of {noun(v['except_by'])} changes them" if "except_by" in v else ""
         return f"when {WHO[v.get('who', 'any')]} chooses one or more targets{no}"
@@ -2051,7 +2063,7 @@ def cost_change(v, own=False):
     if "targets" in v:
         t += f" if it targets {str(v['targets_at_least']) + ' ' if 'targets_at_least' in v else ''}{noun(v['targets'])}"
     t += f" if it targets {PLAIN.sel(v['targets_these'])}" if "targets_these" in v else ""
-    t += f" for each {say(v['for_targets'])} that it targets" if "for_targets" in v else ""
+    t += (" for each target" if v["for_targets"] == "any" else f" for each {say(v['for_targets'])} that it targets") if "for_targets" in v else ""
     t += f" if {of.cond(v['if'])}" if "if" in v else ""
     t += " (only colored mana)" if v.get("only_colored") else ""
     t += " (not mana abilities)" if v.get("except_mana") else ""
@@ -2304,6 +2316,7 @@ def ability(a):
         if v.get("by") == "opponent":
             return f"if a spell or ability of an opponent makes you discard this, {to} instead"
         where = "die" if v.get("dying") else "go to a graveyard from anywhere"
+        to = f"you may {to}" if v.get("may") else to
         return f"if {noun(v['what'])} would {where}, {to} instead" + (f", and {none.all(v['then'])}" if v.get("then") else "")
     if k == "instead_of_destroying":
         healed = "all damage is removed from it and " if v.get("healed") else ""

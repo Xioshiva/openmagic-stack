@@ -107,6 +107,8 @@ def multiplied(effects, n):
             out.append({name: {**v, "count": times(n, v.get("count", 1))}})
         elif name == "damage":
             out.append({name: {**v, "amount": times(n, v["amount"])}})  # All of it at once.
+        elif e == {"action": "investigate"}:
+            out.append({"action": {"investigate": {"number": n}}})
         elif name == "extra_turn":
             out.append({"repeat": {"times": n, "do": [e]}})
         elif name in ("gain_life", "lose_life"):

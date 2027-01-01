@@ -225,6 +225,29 @@ s
 |   graveyard: Darksteel Ingot
 |   40 of 40 basic lands untapped
 
+== Grip of Chaos
+A: Grip of Chaos; Hill Giant; Grizzly Bears; Prodigal Sorcerer
+B: Craw Wurm; Serra Angel
+Ah: Shock; Arc Trail
+c Shock : B
+r
+a Prodigal Sorcerer : B
+r
+c Arc Trail : Craw Wurm | Serra Angel
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock, Grizzly Bears
+|   37 of 40 basic lands untapped
+|   Grip of Chaos [R Enchantment]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| stack: Arc Trail
+
 == Grothama, All-Devouring
 A: Grothama, All-Devouring
 B: Hill Giant
@@ -463,6 +486,50 @@ s
 |   Hierophant Bio-Titan 12/12 [G Creature Tyranid] reach, vigilance, ward
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
+
+== Hinata counts a target once
+bare
+A: Hinata, Dawn-Crowned
+B: Forest; Plains; Wastes; Wastes; Grizzly Bears
+Bh: Common Bond
+t 2 precombat
+c Common Bond : Grizzly Bears | Grizzly Bears
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+|   Hinata, Dawn-Crowned 4/4 [W U R Creature Kirin Spirit] flying, trample
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 2 basic lands untapped
+|   Wastes [Land], tapped
+|   Wastes [Land], tapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| stack: Common Bond
+
+== Hinata, Dawn-Crowned
+bare
+A: Hinata, Dawn-Crowned; Grizzly Bears; Mountain; Mountain
+Ah: Arc Trail; Divination
+B: Craw Wurm; Mountain
+Bh: Shock
+not c Divination
+c Arc Trail : Craw Wurm | B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Divination
+|   graveyard: Arc Trail
+|   1 of 2 basic lands untapped
+|   Hinata, Dawn-Crowned 4/4 [W U R Creature Kirin Spirit] flying, trample
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 19 life, 30 cards in library
+|   hand: Shock
+|   1 of 1 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+t 2 precombat
+not c Shock
 
 == Hofri Ghostforge
 A: Hofri Ghostforge; Grizzly Bears

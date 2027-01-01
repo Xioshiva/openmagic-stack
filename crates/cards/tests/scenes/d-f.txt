@@ -490,6 +490,42 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Erdwal Illuminator
+A: Erdwal Illuminator
+Ah: Thraben Inspector; Confirm Suspicions; Shock
+c Shock : B
+c Confirm Suspicions : Shock
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Thraben Inspector
+|   graveyard: Shock, Confirm Suspicions
+|   34 of 40 basic lands untapped
+|   Erdwal Illuminator 1/3 [U Creature Spirit] flying
+|   Clue [Artifact Clue], token
+|   Clue [Artifact Clue], token
+|   Clue [Artifact Clue], token
+|   Clue [Artifact Clue], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Thraben Inspector
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock, Confirm Suspicions
+|   33 of 40 basic lands untapped
+|   Erdwal Illuminator 1/3 [U Creature Spirit] flying
+|   Clue [Artifact Clue], token
+|   Clue [Artifact Clue], token
+|   Clue [Artifact Clue], token
+|   Clue [Artifact Clue], token
+|   Thraben Inspector 1/2 [W Creature Human Soldier]
+|   Clue [Artifact Clue], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Estrid's Invocation
 A: Estrid's Invocation; Estrid, the Masked; Grizzly Bears
 a Estrid, the Masked #1

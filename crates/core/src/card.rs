@@ -1163,6 +1163,8 @@ pub enum ChooseWhat {
     CreatureTypeBut(Vec<String>),
     /// "A creature type that hasn't been noted for this".
     NewCreatureType,
+    /// The same, but one that this has: "one of its creature types".
+    NewCreatureTypeOf(Sel),
     LandType,
     BasicLandType,
     NonbasicLandType,
@@ -1420,6 +1422,8 @@ pub enum Value {
     StationPowerOf(Sel),
     /// The total toxic value.
     ToxicOf(Sel),
+    /// How many creature types were noted for them.
+    TypesNotedFor(Sel),
     /// The numbers of this keyword together, as in "bushido 2".
     KeywordOf {
         of: Sel,
@@ -2216,6 +2220,9 @@ pub enum Ability {
         /// Not shuffled into the library, but put there.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<LibraryEnd>,
+        /// "You may": only for "this", as long as it is on the battlefield.
+        #[serde(default, skip_serializing_if = "is_false")]
+        may: bool,
         /// What else happens then. `that` is the card where it is now.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,
@@ -4216,6 +4223,8 @@ pub enum Trigger {
         #[serde(default, skip_serializing_if = "is_false")]
         spells: bool,
     },
+    /// A matching spell or ability is put onto the stack, in whatever way.
+    PutOnStack(Filter),
     /// Someone chooses one or more targets, or changes them. `that` is the
     /// spell or ability.
     ChoosesTargets {
@@ -5551,6 +5560,9 @@ pub enum Effect {
         /// "Change a target": only one of them (rule 115.7b).
         #[serde(default, skip_serializing_if = "is_false")]
         one: bool,
+        /// "Reselect its target at random", which can be the same one again.
+        #[serde(default, skip_serializing_if = "is_false")]
+        random: bool,
     },
     /// Two players exchange control of these permanents or spells (rule
     /// 701.12b). `last` is what changed hands, nothing if that is impossible.

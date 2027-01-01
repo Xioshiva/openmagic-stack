@@ -362,6 +362,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::TimesMutated(s)
         | Value::StationPowerOf(s)
         | Value::ToxicOf(s)
+        | Value::TypesNotedFor(s)
         | Value::KeywordOf { of: s, .. }
         | Value::LifeOf(s)
         | Value::HandSizeOf(s)

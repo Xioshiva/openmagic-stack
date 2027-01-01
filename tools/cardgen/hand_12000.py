@@ -613,7 +613,7 @@ CARDS |= {
         CAST_THIS, {"counter_unless_pays": {"what": FIRST, "cost": "{1}"}}, targets=[target({"spell": THEIRS})], **{"from": "stack"})]},
     "No Witnesses": {"3359c4": body(
         {"for_each": {"of": {"players_who": ["each_player", {"at_least": [count(CREATURE, {"controlled_by": "whom"}), {
-            "highest": {"among": "each_player", "value": count(CREATURE, {"controlled_by": "that_player"})}}]}]}, "do": [{"create_token": {"token": "Clue", "who": "that_player"}}]}},
+            "highest": {"among": "each_player", "value": count(CREATURE, {"controlled_by": "that_player"})}}]}]}, "do": [{"action": {"investigate": {"who": "that_player"}}}]}},
         {"destroy": {"each": CREATURE}})},
     "Undead Sprinter": {"b614da": [
         {"card": {"ways": [{"name": "from graveyard", "from": "graveyard", "if": did({"dies": every(CREATURE, {"not": {"subtype": "Zombie"}})})}]}},
@@ -724,7 +724,7 @@ CARDS |= {
     "Spiteful Repossession": {"798f30": body(
         {"damage": {"amount": MORE_LANDS, "to": LANDS_DIFFER}}, {"create_token": {"token": "Treasure", "count": {"done_to": "affected"}}})},
     "Innocuous Researcher": {"206532": [when(
-        {"attacks": "this"}, {"reveal": top(1, "each_player")}, {"repeat": {"times": {"count_sel": {"among": {"those": "last", "what": NONLAND}}}, "do": [{"create_token": {"token": "Clue"}}]}},
+        {"attacks": "this"}, {"reveal": top(1, "each_player")}, {"repeat": {"times": {"count_sel": {"among": {"those": "last", "what": NONLAND}}}, "do": [{"action": "investigate"}]}},
         {"draw": {"who": "each_player"}})]},
     "Presumed Dead": {"1aff86": body(modify(FIRST, {"add_pt": [2, 0]}, {"add_ability": when(
         {"dies": "this"}, {"put_onto_battlefield": {"what": "this", "under": {"owner_of": "this"}}}, modify("last", *SUSPECTED, until="forever"))}), targets=[permanent(CREATURE)])},

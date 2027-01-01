@@ -149,6 +149,52 @@ s
 |   Wastes [Land], tapped
 | exile: Wastes
 
+== Pulmonic Sliver
+A: Pulmonic Sliver; Metallic Sliver; Muscle Sliver; Hill Giant; Blood Artist; Viscera Seer
+B: Winged Sliver
+Ah: Wrath of God
+a Viscera Seer : Metallic Sliver
+x Yes
+r
+x Done
+c Wrath of God
+r
+x Yes
+x No
+x Yes
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   graveyard: Muscle Sliver, Hill Giant, Blood Artist, Viscera Seer, Wrath of God
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+
+== Pulmonic Sliver in combat and as a cost
+A: Pulmonic Sliver; Metallic Sliver
+B: Giant Spider; Rest in Peace
+Ah: Altar's Reap
+atk Metallic Sliver
+blk Giant Spider > Metallic Sliver
+p
+p
+x No
+t 1 postcombat
+c Altar's Reap : Pulmonic Sliver
+x Yes
+r
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Pulmonic Sliver, Wastes
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Giant Spider 2/4 [G Creature Spider] reach
+|   Rest in Peace [W Enchantment]
+| exile: Metallic Sliver, Altar's Reap
+
 == Pyxis of Pandemonium
 A: Pyxis of Pandemonium
 Al: Hill Giant; Shock; Grizzly Bears; Forest

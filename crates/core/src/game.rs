@@ -534,6 +534,10 @@ pub(crate) enum Task {
         to: Zone,
         instead: bool,
     },
+    /// Who decides where which permanent goes, see [`crate::detours`].
+    Detour(Vec<(PlayerId, ObjectId)>),
+    /// Does this again with the same answer, now that this is decided.
+    Again(Box<(Task, Option<Choice>)>),
     MayCast(Box<Offer>),
     Sticking(Box<Sticking>),
     /// One of these cards keeps the stickers of the permanent that they were.
@@ -738,6 +742,13 @@ pub struct Game {
     /// Answers for commanders that are about to move, and whether they go to
     /// the command zone instead (rule 903.9b).
     pub(crate) diverted: Vec<(ObjectId, bool)>,
+    /// Whether these permanents go where their controllers may put them instead
+    /// of into a graveyard.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) detours: Vec<(ObjectId, bool)>,
+    /// Whose controllers have to decide that first.
+    #[serde(skip)]
+    pub(crate) undecided: Vec<(PlayerId, ObjectId)>,
     pub(crate) waiting: Vec<Waiting>,
     pub(crate) delayed: Vec<Delayed>,
     pub(crate) combat: Option<Combat>,
@@ -1218,6 +1229,8 @@ impl Game {
             once_each_turn: vec![],
             commanders: vec![],
             diverted: vec![],
+            detours: vec![],
+            undecided: vec![],
             waiting: vec![],
             delayed: vec![],
             combat: None,
@@ -1757,8 +1770,15 @@ impl Game {
                 task,
                 Task::Priority | Task::Cast(_) | Task::Pick(_) | Task::Select(_) | Task::Seen | Task::May { .. }
             );
-            self.run(task, answer.take());
+            let (task, with) = match task {
+                Task::Again(t) => *t,
+                task => (task, answer.take()),
+            };
+            self.undecided.clear();
+            let before = self.before(&task, &with);
+            self.run(task, with);
             self.dirty |= !quiet;
+            self.go_back(before);
         }
         self.refresh();
     }
@@ -1879,6 +1899,8 @@ impl Game {
             Task::Enter(e) => self.enter(e),
             Task::EnchantPlayer { aura, options } => self.enchant_player(aura, options, answer),
             Task::Shuffle(p) => self.shuffle(p),
+            Task::Detour(open) => self.ask_where(open, answer),
+            Task::Again(_) => unreachable!("it is unpacked before"),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
             Task::MayCast(o) => self.may_cast(o, answer),
             Task::Sticking(t) => self.go_on_sticking(*t, answer),
@@ -3030,6 +3052,7 @@ impl Game {
                 }
             }
             if m.to == Zone::Graveyard {
+                self.note_undecided(m.id);
                 let instead = self.instead_of_graveyard(m.id);
                 (m.to, m.by) = (instead.to, m.by.or(instead.by));
                 m.counters.extend(instead.counters);
@@ -3632,9 +3655,11 @@ impl Game {
                 discarded: false,
                 dying,
                 at,
+                may,
                 then,
                 ..
             } if own == (*what == Filter::This)
+                && (!may || self.goes_elsewhere(id))
                 && (!dying || o.zone == Zone::Battlefield && look.chars(id).is_some_and(|c| c.is_creature()))
                 && look.matches(id, what, pov) =>
             {

@@ -355,7 +355,7 @@
     "text": "Exile this card from your graveyard: create a token copy of it that is a white Zombie without a mana cost. Only as a sorcery.",
     "is": {
       "abilities": [
-        {"activated": {"cost": ["$cost", "exile_this"], "from": "graveyard", "sorcery_speed": true, "do": {"effects": [{"create_copy": {"of": "this", "except": ["no_mana_cost", {"set_colors": ["W"]}, {"add_subtype": "Zombie"}]}}]}}}
+        {"activated": {"cost": ["$cost", "exile_this"], "from": "graveyard", "sorcery_speed": true, "do": {"effects": [{"create_copy": {"of": "this", "except": ["no_mana_cost", {"set_colors": ["W"]}, {"add_subtype": "Zombie"}, {"mark": "embalmed"}]}}]}}}
       ]
     }
   },

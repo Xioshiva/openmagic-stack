@@ -696,6 +696,84 @@ s
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance
 |   Craw Wurm 6/4 [G Creature Wurm]
 
+== Vizier of Many Faces
+A: Hill Giant
+B: Craw Wurm
+Ah: Vizier of Many Faces
+Ag: Vizier of Many Faces
+c Vizier of Many Faces
+r
+x Craw Wurm
+a Vizier of Many Faces
+r
+x Craw Wurm
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   31 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Craw Wurm 6/4 [W Creature Wurm Zombie], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Vizier of Many Faces
+
+== Vizier of Many Faces as itself
+A: Glorious Anthem
+B: Craw Wurm
+Ag: Vizier of Many Faces
+Ah: Quasiduplicate
+a Vizier of Many Faces
+r
+x Done
+c Quasiduplicate : Vizier of Many Faces
+r
+x Craw Wurm
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Quasiduplicate
+|   32 of 40 basic lands untapped
+|   Glorious Anthem [W Enchantment]
+|   Vizier of Many Faces 1/1 [W Creature Cleric Shapeshifter Zombie] embalm, token
+|   Craw Wurm 7/5 [G Creature Wurm], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Vizier of Many Faces
+
+== Volo, Itinerant Scholar
+Ah: Volo, Itinerant Scholar; Elvish Mystic; Llanowar Elves; Woodland Changeling
+c Volo, Itinerant Scholar
+r
+c Elvish Mystic
+r1
+x Druid
+r
+c Llanowar Elves
+r
+c Woodland Changeling
+r1
+x Goblin
+r
+t 3
+a Volo, Itinerant Scholar : Volo's Journal
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 26 cards in library
+|   hand: 4 Wastes
+|   38 of 40 basic lands untapped
+|   Volo, Itinerant Scholar 2/3 [U Creature Human Wizard] choose_a_background, tapped
+|   Volo's Journal [Artifact Book] hexproof, token
+|   Elvish Mystic 1/1 [G Creature Druid Elf]
+|   Llanowar Elves 1/1 [G Creature Druid Elf]
+|   Woodland Changeling 2/2 [G Creature Shapeshifter] changeling
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Wan Shi Tong, All-Knowing
 A: Wan Shi Tong, All-Knowing
 Ah: Wan Shi Tong, All-Knowing

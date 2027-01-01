@@ -822,6 +822,11 @@ impl Look<'_> {
                 own * c.station_times.max(1)
             }),
             Value::ToxicOf(s) => sum_chars(s, &|c| c.toxic() as i32),
+            Value::TypesNotedFor(s) => {
+                let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                let types = |o: &Object| BTreeSet::from_iter(o.chosen.iter().flat_map(|c| c.all_types())).len() as i32;
+                of.map(types).sum()
+            }
             Value::KeywordOf { of, named } => {
                 let one = |id: ObjectId| -> i32 {
                     let Some(c) = self.chars(id) else { return 0 };
@@ -2224,7 +2229,13 @@ impl Game {
                 let items = self.look().objects(&s, &ctx);
                 self.agenda.extend(items.into_iter().map(ask));
             }
-            Effect::ChangeTargets { of, to, only, one } => {
+            Effect::ChangeTargets {
+                of,
+                to,
+                only,
+                one,
+                random,
+            } => {
                 let look = self.look();
                 let items = look.objects(&of, &ctx);
                 let mut new = to.as_ref().map(|to| look.select(to, &ctx));
@@ -2233,7 +2244,11 @@ impl Game {
                     all.retain(|t| look.is_kind(&kind, *t, ctx.pov()));
                     new = Some(all);
                 }
-                let change = if one { Change::One(new) } else { Change::Must(new) };
+                let change = match random {
+                    true => Change::Random(new),
+                    false if one => Change::One(new),
+                    false => Change::Must(new),
+                };
                 let ask = |id| Task::NewTargets(Retarget::new(id, ctx.controller, change.clone(), false));
                 self.agenda.extend(items.into_iter().map(ask));
             }

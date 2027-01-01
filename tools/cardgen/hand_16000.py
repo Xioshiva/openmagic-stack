@@ -175,7 +175,7 @@ CARDS = {
         {"later": {"when": {"step_begins": {"step": "end"}}, "do": [{"sacrifice_objects": "last"}]}}, BACK_HOME)]},
     "Tamiyo Meets the Story Circle": {"8f7253": [when(
         {"chapter": [2]}, {"pick": {"from": cards("hand"), "any_number": True}}, {"discard_cards": "picked"},
-        {"repeat": {"times": {"times": [2, number_of("picked")]}, "do": [{"create_token": {"token": "Clue"}}]}})]},
+        {"repeat": {"times": {"times": [2, number_of("picked")]}, "do": [{"action": "investigate"}]}})]},
     "Peace in Our Time": {"026694": [when(
         {"step_begins": {"step": "begin_combat", "whose": "any"}},
         {"may": {"who": "that_player", "do": [
@@ -693,7 +693,7 @@ CARDS = {
         {"any_of": [{"attacks": every(CREATURE, YOURS, "other", EQUIPPED)}, {"dies": every(CREATURE, YOURS, "other", EQUIPPED)}]},
         {"may": {"do": [{"attach": {"what": {"among": {"those": {"attached_to": "that"}, "what": EQUIPMENT}}, "to": "this"}}]}})]},
     "Briarbridge Patrol": {
-        "b3d3f7": [when({"deals_damage": {"source": "this", "to": "creature"}}, {"create_token": {"token": "Clue"}}, one_or_more=True)],
+        "b3d3f7": [when({"deals_damage": {"source": "this", "to": "creature"}}, {"action": "investigate"}, one_or_more=True)],
         "12d0d0": [when(ANY_END, {"pick": {"from": cards("hand"), "what": CREATURE, "up_to": True}}, {"put_onto_battlefield": {"what": "picked"}},
                         **{"if": did({"sacrifices": {"who": "you", "what": {"subtype": "Clue"}}}, 3)})]},
     "Adipose Offspring": {"262337": [when({"enters": "this"}, {"create_token": {
