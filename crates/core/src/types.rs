@@ -34,6 +34,10 @@ id_type!(
 /// what everybody can see.
 pub const SPECTATOR: PlayerId = PlayerId(u8::MAX);
 
+/// Life, damage, power, counters and mana stop growing here, however often
+/// something doubles them. So there is always room to add a few of them up.
+pub(crate) const MOST: i32 = 100_000_000;
+
 impl CardId {
     const SIDE: u32 = 28;
     /// Numbers from here on belong to the rules themselves, not to a card.

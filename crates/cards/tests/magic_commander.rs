@@ -26,6 +26,12 @@ struct Pool {
     lands: Vec<CardId>,
     /// Cards that wait outside the game, for "learn".
     lessons: Vec<CardId>,
+    attractions: Vec<CardId>,
+    sticker_sheets: Vec<CardId>,
+}
+
+fn is_attraction(c: &CardDef) -> bool {
+    c.subtypes.iter().any(|s| s == "Attraction")
 }
 
 impl Pool {
@@ -37,8 +43,17 @@ impl Pool {
             spells: vec![],
             lands: vec![],
             lessons: vec![],
+            attractions: vec![],
+            sticker_sheets: vec![],
         };
-        let fits = |c: &CardDef| !c.token && !c.is(CardType::Conspiracy);
+        for (id, card) in db.iter() {
+            if is_attraction(card) {
+                pool.attractions.push(id);
+            } else if card.stickers.is_some() {
+                pool.sticker_sheets.push(id);
+            }
+        }
+        let fits = |c: &CardDef| !c.token && !c.is(CardType::Conspiracy) && !is_attraction(c);
         for (id, card) in db.iter().filter(|(_, c)| fits(c)) {
             if card.is(CardType::Land) {
                 pool.lands.push(id);
@@ -93,6 +108,8 @@ impl Pool {
         rng.shuffle(&mut rest);
         SeatSetup {
             sideboard: self.pick(&self.lessons, &colors, rng, 2),
+            attractions: self.pick(&self.attractions, &colors, rng, 3),
+            stickers: self.pick(&self.sticker_sheets, &colors, rng, 3),
             life: Some(15),
             hand,
             battlefield,
@@ -138,6 +155,10 @@ fn check(g: &Game, cards: usize) {
         assert!(may_be, "the token {name} is in {zone:?}");
         under += o.cards().saturating_sub((!o.token).into());
         if o.token {
+            return;
+        }
+        // Attractions have a deck of their own, where nobody counts them.
+        if is_attraction(g.db().card(o.card)) {
             return;
         }
         // Emblems and dungeons are no cards of a deck.
@@ -212,7 +233,8 @@ fn settled(g: &Game) {
         assert!(!g.player(c.controller).lost, "{} belongs to nobody", c.name);
         if c.is_creature() {
             assert!(c.tough() > 0, "{} has toughness {}", c.name, c.tough());
-            let dead = o.damage as i32 >= c.tough() && !c.has(&Keyword::Indestructible);
+            let tougher = c.has(&Keyword::Indestructible) || c.restricted(Restriction::SurvivesSharedDamage);
+            let dead = o.damage as i32 >= c.tough() && !tougher;
             assert!(!dead, "{} has {} damage", c.name, o.damage);
         }
         let gone = c.is(CardType::Planeswalker) && counters("loyalty") == 0;

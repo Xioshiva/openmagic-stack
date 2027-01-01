@@ -3445,7 +3445,12 @@ impl Game {
             return self.enters_alone_with(id, more, with);
         }
         let all = std::mem::take(&mut self.battlefield);
-        self.battlefield = all.iter().copied().filter(|i| !others.contains(i)).collect();
+        // Mostly they are the newest, and there can be thousands of tokens.
+        let before = all.len().saturating_sub(others.len() + 1);
+        self.battlefield = match all.split_at(before) {
+            (old, [new @ .., last]) if new == others => [old, &[*last]].concat(),
+            _ => all.iter().copied().filter(|i| !others.contains(i)).collect(),
+        };
         self.enters_alone_with(id, more, with);
         self.battlefield = all;
         self.dirty = true;
@@ -3961,7 +3966,7 @@ impl Game {
         };
         match becomes {
             Some(becomes) if n > 0 => becomes,
-            _ => n >> halves.min(31),
+            _ => (n >> halves.min(31)).min(MOST as u32),
         }
     }
 
@@ -3971,7 +3976,8 @@ impl Game {
         }
         let now = self.tick();
         if let Some(o) = self.objects.get_mut(&id) {
-            *o.counters.entry(kind.into()).or_insert(0) += count;
+            let there = o.counters.entry(kind.into()).or_insert(0);
+            *there = there.saturating_add(count).min(MOST as u32);
             o.counter_times.insert(kind.into(), now);
             self.dirty = true;
             let ev = Event::CountersAdded {
@@ -4104,10 +4110,15 @@ impl Game {
             self.agenda.push(task);
             return 0;
         }
-        self.players[p.0 as usize].life += n as i32;
+        self.change_life(p, n as i32);
         self.dirty = true;
         self.emit(Event::LifeGained { player: p, amount: n });
         n
+    }
+
+    fn change_life(&mut self, p: PlayerId, by: i32) {
+        let life = &mut self.players[p.0 as usize].life;
+        *life = (*life + by).clamp(-MOST, MOST);
     }
 
     /// What happens instead when a player would gain life. The first effect that
@@ -4176,7 +4187,7 @@ impl Game {
         if self.something_instead_of_no_life(p, n) {
             return 0;
         }
-        self.players[p.0 as usize].life -= n as i32;
+        self.change_life(p, -(n as i32));
         self.dirty = true;
         self.emit(Event::LifeLost { player: p, amount: n });
         n

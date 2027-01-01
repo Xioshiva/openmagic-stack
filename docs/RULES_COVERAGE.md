@@ -162,6 +162,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Cards that are flipped onto the table: chance decides where they land. The player aims at a permanent, and out of six
   times one doesn't turn over, one misses, one hits a neighbour instead and one a neighbour as well
 - An endless loop without any choice is a draw. Loops that contain choices are not detected (733)
+- Numbers don't grow without end: X is 999 at most, a pool holds 2,000 mana of each type, one effect makes 10,000 tokens
+  of a kind, and life, damage, power and counters stop at 100 million
 
 - The cards of a merged or melded permanent go to the graveyard or library in a fixed order (731.3a). A permanent that
   is a copy for a while keeps showing the copy when something mutates onto it. If it holds two commanders, only the

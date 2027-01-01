@@ -1318,6 +1318,7 @@ impl Game {
     ) {
         self.dirty = true;
         let pl = &mut self.players[player.0 as usize];
+        let before = pl.mana;
         pl.mana.add(&mana);
         if from != ManaFrom::default() || rule.is_some() {
             for kind in ManaType::ALL {
@@ -1326,7 +1327,8 @@ impl Game {
                     from,
                     rule: rule.clone(),
                 };
-                pl.marked.extend((0..mana.0[kind as usize]).map(|_| one.clone()));
+                let new = pl.mana.0[kind as usize] - before.0[kind as usize];
+                pl.marked.extend((0..new).map(|_| one.clone()));
             }
         }
         self.events

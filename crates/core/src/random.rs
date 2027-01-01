@@ -101,7 +101,8 @@ impl Game {
                 since: self.turn,
             });
         }
-        *self.players[player.0 as usize].counters.entry(kind.into()).or_insert(0) += count;
+        let there = self.players[player.0 as usize].counters.entry(kind.into()).or_insert(0);
+        *there = there.saturating_add(count).min(MOST as u32);
         self.dirty = true;
         if kind == counters::RAD {
             self.add_rule_card(player, builtin::RADIATION);

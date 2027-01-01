@@ -202,6 +202,66 @@ s
 |   0 of 0 basic lands untapped
 | stack: Grizzly Bears
 
+== Jester's Scepter
+Ah: Jester's Scepter
+Bl: Shock; Hill Giant; Opt; Forest; Grizzly Bears; Shock
+Bh: Shock; Craw Wurm
+c Jester's Scepter
+r1
+x B
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Jester's Scepter [Artifact]
+| Player 2: 20 life, 31 cards in library
+|   hand: Shock, Craw Wurm
+|   40 of 40 basic lands untapped
+| exile: 5 a face-down card
+t 2
+c Shock : A
+a Jester's Scepter
+x Shock
+x Shock
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Jester's Scepter [Artifact], tapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Craw Wurm, Shock
+|   graveyard: 2 Shock
+|   39 of 40 basic lands untapped
+| exile: 4 a face-down card
+
+== Jester's Scepter another name
+Ah: Jester's Scepter
+Bl: Shock; Hill Giant; Opt; Forest; Grizzly Bears; Shock
+Bh: Shock; Craw Wurm
+c Jester's Scepter
+r1
+x B
+f
+t 2
+c Craw Wurm
+a Jester's Scepter
+x Craw Wurm
+x Shock
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Jester's Scepter [Artifact], tapped
+| Player 2: 20 life, 30 cards in library
+|   hand: 2 Shock
+|   graveyard: Shock
+|   34 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: 4 a face-down card
+
 == Jester's Scepter counters a spell with the name of the card that is put down
 Ah: Jester's Scepter
 Bl: Shock; Hill Giant; Fire // Ice; Shock; Plains
@@ -285,6 +345,34 @@ s
 |   40 of 40 basic lands untapped
 | exile: Watcher of Hours
 
+== Jihad
+A: Savannah Lions
+B: Grizzly Bears
+Ah: Jihad; Murder
+c Jihad
+r
+x green
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder
+|   37 of 40 basic lands untapped
+|   Savannah Lions 4/2 [W Creature Cat]
+|   Jihad [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+cr Murder : Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Murder, Jihad
+|   34 of 40 basic lands untapped
+|   Savannah Lions 2/1 [W Creature Cat]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+
 == Jinnie Fay, Jetmir's Second
 A: Jinnie Fay, Jetmir's Second
 Ah: Raise the Alarm
@@ -301,6 +389,55 @@ s
 |   Dog 3/1 [G Creature Dog] vigilance, token
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Jodah's Avenger
+A: Jodah's Avenger
+Bh: Shock
+a Jodah's Avenger
+r1
+x red
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Jodah's Avenger 3/3 [U Creature Shapeshifter] protection
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+a Jodah's Avenger
+r1
+x shadow
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Jodah's Avenger 2/2 [U Creature Shapeshifter] protection, shadow
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Jodah's Avenger 4/4 [U Creature Shapeshifter]
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   40 of 40 basic lands untapped
+
+== Juggernaut
+B: Juggernaut; Grizzly Bears
+t 2 end
+s
+| turn 2, End, Player 2
+| Player 1: 15 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Juggernaut 5/3 [Artifact Creature Juggernaut], tapped
+|   Grizzly Bears 2/2 [G Creature Bear]
 
 == Kadena's Silencer
 A: Hill Giant
@@ -407,6 +544,22 @@ s
 |   40 of 40 basic lands untapped
 | exile: Hill Giant
 
+== Kami of Transience
+Ag: Kami of Transience
+Ah: Holy Strength; Murder; Ornithopter
+cr Ornithopter
+cr Holy Strength : Ornithopter
+cr Murder : Ornithopter
+t 1 end
+r
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Kami of Transience, Ornithopter, Murder, Holy Strength
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Karai, Future of the Foot
 A: Ornithopter
 Ag: Grizzly Bears
@@ -457,6 +610,33 @@ s
 |   Karakyk Guardian 6/5 [U R G Creature Dragon] flying, vigilance, trample
 | Player 2: 14 life, 30 cards in library
 |   hand: Terror
+|   40 of 40 basic lands untapped
+
+== Karametra's Blessing
+A: Hill Giant; Grizzly Bears
+Ah: Karametra's Blessing; Karametra's Blessing; Historian's Wisdom
+cr Karametra's Blessing : Hill Giant
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Karametra's Blessing, Historian's Wisdom
+|   graveyard: Karametra's Blessing
+|   39 of 40 basic lands untapped
+|   Hill Giant 5/5 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Historian's Wisdom : Grizzly Bears
+cr Karametra's Blessing : Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Karametra's Blessing
+|   35 of 40 basic lands untapped
+|   Hill Giant 5/5 [R Creature Giant]
+|   Grizzly Bears 6/5 [G Creature Bear] hexproof, indestructible
+|   Historian's Wisdom [G Enchantment Aura], on Grizzly Bears
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Karazikar, the Eye Tyrant
@@ -769,6 +949,28 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Kavu Runner
+B: Serra Angel
+Ah: Kavu Runner; Murder
+cr Kavu Runner
+cr Murder : Serra Angel
+atk Kavu Runner
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Murder
+|   33 of 40 basic lands untapped
+|   Kavu Runner 3/3 [R Creature Kavu] haste, tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   40 of 40 basic lands untapped
+
+== Kavu Runner against a white creature
+B: Serra Angel
+Ah: Kavu Runner
+cr Kavu Runner
+not atk Kavu Runner
+
 == Kaya exiles an Aura
 A: Kaya, Intangible Slayer; Grizzly Bears
 Ah: Holy Strength
@@ -853,6 +1055,30 @@ s
 |   hand: Forest
 |   graveyard: Opt
 |   35 of 40 basic lands untapped
+|   Kenessos, Priest of Thassa 1/3 [U Creature Cleric Merfolk]
+|   Kraken Hatchling 0/4 [U Creature Kraken]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Kenessos, Priest of Thassa 2
+A: Kenessos, Priest of Thassa
+Al: Kraken Hatchling; Hill Giant
+ar Kenessos, Priest of Thassa
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   36 of 40 basic lands untapped
+|   Kenessos, Priest of Thassa 1/3 [U Creature Cleric Merfolk]
+|   Kraken Hatchling 0/4 [U Creature Kraken]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Kenessos, Priest of Thassa
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   32 of 40 basic lands untapped
 |   Kenessos, Priest of Thassa 1/3 [U Creature Cleric Merfolk]
 |   Kraken Hatchling 0/4 [U Creature Kraken]
 | Player 2: 20 life, 30 cards in library
@@ -973,6 +1199,37 @@ s
 |   Kid Loki 2/2 [U Creature God Hero Villain], 1 +1/+1
 |   Hill Giant 4/4 [R Creature Giant], 1 +1/+1
 |   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== A Killer Among Us
+Ah: A Killer Among Us
+c A Killer Among Us
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   A Killer Among Us [G Enchantment]
+|   Human 1/1 [W Creature Human], token
+|   Merfolk 1/1 [U Creature Merfolk], token
+|   Goblin 1/1 [R Creature Goblin], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+x Goblin
+t 3
+atk Goblin; Human
+ar A Killer Among Us : Goblin
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: A Killer Among Us
+|   40 of 40 basic lands untapped
+|   Human 1/1 [W Creature Human], tapped, token
+|   Merfolk 1/1 [U Creature Merfolk], token
+|   Goblin 4/4 [R Creature Goblin] deathtouch, 3 +1/+1, tapped, token
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
@@ -1105,6 +1362,38 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Kitnap
+Ah: Kitnap; Kitnap
+B: Hill Giant; Grizzly Bears
+c Kitnap
+x No
+x Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Kitnap
+|   36 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], 3 stun, tapped, owned by Player 2
+|   Kitnap [U Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+c Kitnap
+x Yes
+x Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   32 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], 3 stun, tapped, owned by Player 2
+|   Grizzly Bears 2/2 [G Creature Bear], owned by Player 2
+|   Kitnap [U Enchantment Aura], on Hill Giant
+|   Kitnap [U Enchantment Aura], on Grizzly Bears
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Knights of the Black Rose
 players 3
 Ah: Knights of the Black Rose
@@ -1203,6 +1492,48 @@ s
 |   Bridled Bighorn 3/4 [W Creature Mount Sheep] vigilance, saddle, haste
 |   Sheep 1/1 [W Creature Sheep], token
 | Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Kosei, Penitent Warlord
+players 3
+A: Kosei, Penitent Warlord; Bonesplitter
+Ah: Battlegrowth; Historian's Wisdom
+cr Battlegrowth : Kosei, Penitent Warlord
+ar Bonesplitter : Kosei, Penitent Warlord
+atk Kosei, Penitent Warlord > B
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Historian's Wisdom
+|   graveyard: Battlegrowth
+|   38 of 40 basic lands untapped
+|   Kosei, Penitent Warlord 3/6 [G Creature Ogre Samurai], 1 +1/+1, tapped
+|   Bonesplitter [Artifact Equipment] equip, on Kosei, Penitent Warlord
+| Player 2: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Historian's Wisdom : Kosei, Penitent Warlord
+f
+t 4
+atk Kosei, Penitent Warlord > B
+t 4 postcombat
+f
+s
+| turn 4, PostcombatMain, Player 1
+| Player 1: 20 life, 23 cards in library
+|   hand: 7 Wastes
+|   graveyard: Battlegrowth
+|   40 of 40 basic lands untapped
+|   Kosei, Penitent Warlord 5/7 [G Creature Ogre Samurai], 1 +1/+1, tapped
+|   Bonesplitter [Artifact Equipment] equip, on Kosei, Penitent Warlord
+|   Historian's Wisdom [G Enchantment Aura], on Kosei, Penitent Warlord
+| Player 2: 12 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| Player 3: 15 life, 29 cards in library
+|   hand: Wastes
 |   40 of 40 basic lands untapped
 
 == Kotis, Sibsig Champion
@@ -1452,6 +1783,36 @@ s
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
 
+== Lambholt Pacifist
+A: Lambholt Pacifist; Grizzly Bears
+Ah: Might of Oaks
+not atk Lambholt Pacifist
+
+== Lambholt Pacifist with four
+A: Lambholt Pacifist; Craw Wurm
+atk Lambholt Pacifist
+t 2 upkeep
+f
+s
+| turn 2, Upkeep, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Lambholt Butcher 4/4 [G Creature Werewolf], tapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3 upkeep
+f
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Lambholt Butcher 4/4 [G Creature Werewolf]
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Lammastide Weave
 Ah: Lammastide Weave
 Al: Craw Wurm; Forest
@@ -1546,6 +1907,27 @@ s
 | Player 2: 20 life, 30 cards in library
 |   graveyard: Healing Salve, White Knight
 |   39 of 40 basic lands untapped
+
+== Lava Storm
+A: Grizzly Bears; Hill Giant
+B: Grizzly Bears
+Ah: Lava Storm
+t 2
+atk Grizzly Bears
+blk Grizzly Bears > Grizzly Bears
+c Lava Storm
+r1
+x block
+s
+| turn 2, DeclareBlockers, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Lava Storm, Grizzly Bears
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
 
 == Lavinia dies: detained until the next turn
 A: Grizzly Bears
@@ -1693,6 +2075,73 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Lich
+A: Lich; Hill Giant; Grizzly Bears
+Ah: Healing Salve; Shock
+Bh: Lightning Bolt; Shock
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Healing Salve, Shock
+|   40 of 40 basic lands untapped
+|   Lich [B Enchantment]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   hand: Lightning Bolt, Shock
+|   40 of 40 basic lands untapped
+c Healing Salve
+x Mode 1
+x A
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: Shock, 3 Wastes
+|   graveyard: Healing Salve
+|   39 of 40 basic lands untapped
+|   Lich [B Enchantment]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   hand: Lightning Bolt, Shock
+|   40 of 40 basic lands untapped
+t 2
+cr Shock : A
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 18 life, 27 cards in library
+|   hand: Shock, 3 Wastes
+|   graveyard: Healing Salve, 2 Plains
+|   38 of 38 basic lands untapped
+|   Lich [B Enchantment]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Lightning Bolt, Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+
+== Lich without enough
+bare
+A: Lich
+B: Mountain
+Bh: Lightning Bolt
+t 2
+cr Lightning Bolt : A
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 17 life, 30 cards in library
+|   graveyard: Lich
+|   0 of 0 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lightning Bolt
+|   0 of 1 basic lands untapped
+| over: Won(PlayerId(1))
+
 == Lich's Mastery
 A: Lich's Mastery
 Ag: Shock
@@ -1759,6 +2208,29 @@ s
 |   hand: Wastes
 |   graveyard: Lava Axe
 |   35 of 40 basic lands untapped
+
+== Lictor
+bare
+Ah: Lictor; Lictor
+A: Forest; Forest; Forest; Forest; Forest; Forest; Forest; Forest
+B: Mountain; Mountain; Mountain; Mountain
+Bh: Hill Giant
+t 2
+cr Lictor
+c Hill Giant
+r
+cr Lictor
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   0 of 8 basic lands untapped
+|   Lictor 3/3 [G Creature Tyranid] flash
+|   Lictor 3/3 [G Creature Tyranid] flash
+|   Tyranid Warrior 3/3 [G Creature Tyranid Warrior] trample, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 4 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Liege of the Hollows
 A: Liege of the Hollows
@@ -1904,6 +2376,23 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 |   Lifeline [Artifact]
+
+== Lifetime Pass Holder, returning on a six
+A: "Lifetime" Pass Holder; Viscera Seer
+Aa: Foam Weapons Kiosk; Balloon Stand; Bounce Chamber
+a Viscera Seer
+x "Lifetime" Pass Holder
+r1
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: "Lifetime" Pass Holder
+|   40 of 40 basic lands untapped
+|   Viscera Seer 1/1 [B Creature Vampire Wizard]
+|   Foam Weapons Kiosk [Artifact Attraction]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Lightning Coils
 A: Lightning Coils; Hill Giant; Grizzly Bears; Craw Wurm; Serra Angel; Ornithopter
@@ -2186,6 +2675,34 @@ s
 |   40 of 40 basic lands untapped
 | exile: Hill Giant
 
+== Loki, God of Mischief
+A: Loki, God of Mischief; Prodigal Sorcerer; Icy Manipulator
+B: Hill Giant
+ar Prodigal Sorcerer : B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Loki, God of Mischief 2/1 [U Creature God Sorcerer Villain]
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard], tapped
+|   Icy Manipulator [Artifact]
+| Player 2: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+ar Icy Manipulator : Hill Giant
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   39 of 40 basic lands untapped
+|   Loki, God of Mischief 2/1 [U Creature God Sorcerer Villain]
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard], tapped
+|   Icy Manipulator [Artifact], tapped
+| Player 2: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+
 == Loki, Lord of Misrule
 A: Loki, Lord of Misrule; Hill Giant; Grizzly Bears
 a Loki, Lord of Misrule : Loki
@@ -2257,6 +2774,28 @@ s
 |   Lucy MacLean, Positively Armed 3/5 [W Creature Human Survivor]
 |   Soldier 1/1 [W Creature Soldier], token
 |   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Lucy MacLean, Positively Armed 2
+players 3
+A: Lucy MacLean, Positively Armed
+Ah: Raise the Alarm
+c Raise the Alarm
+r1
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Raise the Alarm
+|   38 of 40 basic lands untapped
+|   Lucy MacLean, Positively Armed 3/5 [W Creature Human Survivor]
 |   Soldier 1/1 [W Creature Soldier], token
 |   Soldier 1/1 [W Creature Soldier], token
 | Player 2: 20 life, 30 cards in library
@@ -2358,6 +2897,59 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Lumengrid Augur
+A: Lumengrid Augur
+Ah: Ornithopter; Shock
+a Lumengrid Augur : A
+r1
+x Ornithopter
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Ornithopter
+|   39 of 40 basic lands untapped
+|   Lumengrid Augur 2/2 [U Creature Vedalken Wizard]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Lumengrid Augur : A
+r1
+x Shock
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Ornithopter, Shock
+|   38 of 40 basic lands untapped
+|   Lumengrid Augur 2/2 [U Creature Vedalken Wizard], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Lurebound Scarecrow
+A: Grizzly Bears
+Ah: Lurebound Scarecrow; Murder
+c Lurebound Scarecrow
+r
+x green
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Lurebound Scarecrow 4/4 [Artifact Creature Scarecrow]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Murder : Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears, Murder, Lurebound Scarecrow
+|   34 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Luxurious Locomotive
 A: Luxurious Locomotive; Hill Giant; Grizzly Bears
 a Luxurious Locomotive : Hill Giant | Grizzly Bears
@@ -2404,6 +2996,37 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   graveyard: Trespasser's Curse
+|   40 of 40 basic lands untapped
+
+== Lynde, Cheerful Tormentor 2
+A: Lynde, Cheerful Tormentor
+Ah: Curse of Opulence; Disenchant
+c Curse of Opulence : B
+r
+cr Disenchant : Curse of Opulence
+t 1 end
+r
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Disenchant
+|   37 of 40 basic lands untapped
+|   Lynde, Cheerful Tormentor 2/4 [U B R Creature Human Warlock] deathtouch
+|   Curse of Opulence [R Enchantment Aura Curse], on Player 1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3 upkeep
+f
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Disenchant
+|   40 of 40 basic lands untapped
+|   Lynde, Cheerful Tormentor 2/4 [U B R Creature Human Warlock] deathtouch
+|   Curse of Opulence [R Enchantment Aura Curse], on Player 2
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
 |   40 of 40 basic lands untapped
 
 == Lyzolda, the Blood Witch

@@ -3,6 +3,7 @@
 use crate::card::ManaRule;
 use crate::types::*;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::{BTreeMap, VecDeque};
 use std::{fmt, str::FromStr, sync::Arc};
 
 /// One symbol of a cost, apart from numbers and `{X}`.
@@ -373,6 +374,10 @@ impl<'de> Deserialize<'de> for ManaCost {
     }
 }
 
+/// A pool has no room for more, whatever doubles it. X is 999 at most, so
+/// nothing costs that much.
+const MOST_OF_A_TYPE: u32 = 2_000;
+
 /// Amounts of mana in the order W, U, B, R, G, C.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -390,7 +395,7 @@ impl ManaPool {
     }
     pub fn add(&mut self, o: &ManaPool) {
         for i in 0..6 {
-            self.0[i] += o.0[i];
+            self.0[i] = (self.0[i] + o.0[i]).min(MOST_OF_A_TYPE);
         }
     }
     pub fn subtract(&mut self, o: &ManaPool) {
@@ -399,15 +404,16 @@ impl ManaPool {
         }
     }
     pub fn times(&self, n: u32) -> ManaPool {
-        ManaPool(self.0.map(|v| v * n))
+        ManaPool(self.0.map(|v| v.saturating_mul(n).min(MOST_OF_A_TYPE)))
     }
 }
 
 impl fmt::Display for ManaPool {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         for t in ManaType::ALL {
-            for _ in 0..self.0[t as usize] {
-                write!(f, "{{{t:?}}}")?;
+            match self.0[t as usize] {
+                n @ 0..100 => (0..n).try_for_each(|_| write!(f, "{{{t:?}}}"))?,
+                n => write!(f, "{n}x{{{t:?}}}")?,
             }
         }
         Ok(())
@@ -1117,23 +1123,27 @@ impl Budget {
     /// Which mana of the pool is spent: what cannot be used for much first.
     fn spend(&self, units: &[Unit], a: &Assigned) -> Vec<usize> {
         let mut out = vec![];
-        let mut free: Vec<usize> = vec![];
+        // Mana of one type is all the same, apart from what has a mark.
+        let mut free: BTreeMap<(bool, ManaType), VecDeque<usize>> = BTreeMap::new();
         for (u, o) in units.iter().zip(&a.owner) {
             match u.from {
                 Origin::Pool(i) if o.is_some() => out.push(i),
-                Origin::Pool(i) if u.kinds & NOT_GENERIC == 0 => free.push(i),
+                Origin::Pool(i) if u.kinds & NOT_GENERIC == 0 => {
+                    let m = self.pool[i];
+                    free.entry((m.marked.is_none(), m.kind)).or_default().push_back(i);
+                }
                 _ => {}
             }
         }
         for _ in 0..a.generic {
-            let left = |t: ManaType| free.iter().filter(|i| self.pool[**i].kind == t).count();
-            let best = free.iter().enumerate().min_by_key(|(_, i)| {
-                let m = self.pool[**i];
-                let plenty = std::cmp::Reverse(left(m.kind));
-                (m.marked.is_none(), m.kind != ManaType::C, plenty, m.kind)
+            let left = |t: ManaType| free.iter().filter(|x| x.0 .1 == t).map(|x| x.1.len()).sum::<usize>();
+            let some = free.iter().filter(|(_, all)| !all.is_empty());
+            let best = some.map(|(kind, _)| *kind).min_by_key(|(plain, t)| {
+                let plenty = std::cmp::Reverse(left(*t));
+                (*plain, *t != ManaType::C, plenty, *t)
             });
-            let Some((at, _)) = best else { break };
-            out.push(free.remove(at));
+            let Some(best) = best else { break };
+            out.extend(free.get_mut(&best).and_then(VecDeque::pop_front));
         }
         out
     }

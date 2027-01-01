@@ -791,6 +791,10 @@ impl Look<'_> {
     }
 
     pub fn value(&self, v: &Value, ctx: &EffectCtx) -> i32 {
+        self.worked_out(v, ctx).clamp(-MOST, MOST)
+    }
+
+    fn worked_out(&self, v: &Value, ctx: &EffectCtx) -> i32 {
         let sum_chars = |s: &Sel, f: &dyn Fn(&Characteristics) -> i32| -> i32 {
             self.objects(s, ctx)
                 .into_iter()
@@ -1130,7 +1134,7 @@ impl Look<'_> {
                 ctx,
             ),
             Value::Plus(v) => v.iter().map(|v| self.value(v, ctx)).sum(),
-            Value::Times(v) => v.iter().map(|v| self.value(v, ctx)).product(),
+            Value::Times(v) => v.iter().map(|v| self.value(v, ctx)).fold(1, i32::saturating_mul),
         }
     }
 

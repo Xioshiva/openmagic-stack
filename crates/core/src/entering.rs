@@ -132,6 +132,10 @@ pub(crate) struct TokenOrder {
     pub group: usize,
 }
 
+/// So many of a kind are made at once at most, as every one of them takes
+/// memory and time.
+const MOST_TOKENS: u32 = 10_000;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Entering {
     pub all: Vec<Arrival>,
@@ -804,7 +808,7 @@ impl Game {
         };
         let orders = orders.into_iter().enumerate().flat_map(of_group).collect();
         for o in self.changed_tokens(orders) {
-            for _ in 0..o.n {
+            for _ in 0..o.n.min(MOST_TOKENS) {
                 let id = self.new_token(&o);
                 let by = each[o.group].source;
                 self.objects.get_mut(&id).unwrap().created_by = Some(by);
