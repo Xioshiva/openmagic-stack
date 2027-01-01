@@ -651,6 +651,35 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Millikin can't pay for a spell, but its mana can once it resolved
+bare
+A: Millikin; Mountain
+Ah: Goblin Piker
+not c Goblin Piker
+a Millikin
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Goblin Piker
+|   graveyard: Wastes
+|   mana: {C}
+|   1 of 1 basic lands untapped
+|   Millikin 0/1 [Artifact Creature Construct], tapped
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+c Goblin Piker
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   graveyard: Wastes
+|   0 of 1 basic lands untapped
+|   Millikin 0/1 [Artifact Creature Construct], tapped
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
 == Millikin isn't a mana ability, because it mills
 bare
 A: Millikin
@@ -1086,6 +1115,27 @@ s
 |   Grizzly Bears 2/2 [G Creature Bear]
 | Player 2: 20 life, 29 cards in library
 |   hand: Shock, Wastes
+|   40 of 40 basic lands untapped
+
+== Mr. Foxglove dredges instead of drawing
+A: Mr. Foxglove
+Ah: Grizzly Bears
+Ag: Golgari Grave-Troll
+Bh: Shock; Shock
+atk Mr. Foxglove
+r
+x Golgari Grave-Troll
+x Grizzly Bears
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 24 cards in library
+|   hand: Golgari Grave-Troll
+|   graveyard: 6 Wastes
+|   40 of 40 basic lands untapped
+|   Mr. Foxglove 3/5 [W U G Creature Fox Rogue] lifelink, tapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   hand: 2 Shock
 |   40 of 40 basic lands untapped
 
 == Mr. Foxglove has drawn

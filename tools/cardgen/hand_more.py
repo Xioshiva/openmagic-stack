@@ -1067,7 +1067,7 @@ CARDS = {
         rules({"cant_be_attacked": {"by": YOURS}}, who=FIRST, until="end_of_turn"), targets=[target({"player": "opponent"})])},
     "Mr. Foxglove": {"bed97f": [when({"attacks": "this"}, {"draw": {"count": {"plus": [
         {"count_sel": cards("hand", who={"defending": "this"})}, {"times": [-1, {"count_sel": cards("hand")}]}]}}},
-        if_({"not": "done"}, {"pick": {"from": cards("hand", CREATURE), "up_to": True}}, {"put_onto_battlefield": {"what": "picked"}}))]},
+        if_({"not": {"at_least": [{"count_sel": "drawn"}, 1]}}, {"pick": {"from": cards("hand", CREATURE), "up_to": True}}, {"put_onto_battlefield": {"what": "picked"}}))]},
     "Immortal Obligation": {"67db49": body(
         {"put_onto_battlefield": {"what": FIRST, "counters": [["duty", 1]]}},
         modify("last", {"combat": "goaded"}, {"combat": {"cant_attack": {"near": "you"}}}, {"blocks_only": {"not": YOURS}},

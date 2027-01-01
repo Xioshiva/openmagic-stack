@@ -1351,7 +1351,8 @@ money, friends, or secrets", each of them once.
   permanents), `{"modes_chosen": SELECTOR}`. `{"would_be_excess": {"amount": VALUE, "on": SELECTOR}}` is how much of such damage
   from this would be more than what is lethal.
 - **"If you do"**: the condition `"done"` asks whether the effect just before changed anything: something moved, was tapped,
-  turned over, attached and so on. For counters taken away use the value `"counters_removed"`.
+  turned over, attached and so on. For counters taken away use the value `"counters_removed"`. Drawing says nothing here,
+  so "if you drew a card this way" is `{"at_least": [{"count_sel": "drawn"}, 1]}`.
 - **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"prime": VALUE}` (a prime number), `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`, `"cast_off_time"` (when a sorcery couldn't have been cast),
   `{"cast_from": "graveyard"}`, `{"turn_of": SELECTOR}`, `{"during": ["upkeep"]}`,
   `{"are_among": [SELECTOR, SELECTOR]}` (each of the first ones is one of the others: "that player is the chosen player"),

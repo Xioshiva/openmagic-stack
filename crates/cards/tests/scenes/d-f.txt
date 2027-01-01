@@ -278,6 +278,47 @@ s
 |   graveyard: 3 Shock
 |   37 of 40 basic lands untapped
 
+== Deep Gnome Terramancer and a land that Mosswort Bridge plays
+A: Deep Gnome Terramancer
+Al: Plains; Plains; Wastes
+B: Colossal Dreadmaw; Colossal Dreadmaw
+Bh: Mosswort Bridge
+Bl: Wastes; Forest; Island; Swamp; Mountain; Wastes
+t 2
+c Mosswort Bridge
+r
+x Forest
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 33 cards in library
+|   40 of 40 basic lands untapped
+|   Deep Gnome Terramancer 2/2 [W Creature Gnome Wizard] flash
+| Player 2: 20 life, 34 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Colossal Dreadmaw 6/6 [G Creature Dinosaur] trample
+|   Colossal Dreadmaw 6/6 [G Creature Dinosaur] trample
+|   Mosswort Bridge [Land] hideaway, tapped
+| exile: a face-down card
+t 4
+a Mosswort Bridge
+r
+x Play Forest
+r
+s
+| turn 4, PrecombatMain, Player 2
+| Player 1: 20 life, 32 cards in library
+|   hand: Plains
+|   40 of 40 basic lands untapped
+|   Deep Gnome Terramancer 2/2 [W Creature Gnome Wizard] flash
+| Player 2: 20 life, 33 cards in library
+|   hand: 2 Wastes
+|   40 of 41 basic lands untapped
+|   Colossal Dreadmaw 6/6 [G Creature Dinosaur] trample
+|   Colossal Dreadmaw 6/6 [G Creature Dinosaur] trample
+|   Mosswort Bridge [Land] hideaway, tapped
+
 == Deep Gnome Terramancer: a land that is played is no reason
 A: Deep Gnome Terramancer
 Ah: Path to Exile
@@ -1963,6 +2004,27 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: Hill Giant
+
+== Fiery Encore when dredge takes the place of the draw
+A: Hill Giant
+Ah: Fiery Encore; Craw Wurm
+Ag: Golgari Grave-Troll
+B: Colossal Dreadmaw
+c Fiery Encore
+r
+x Golgari Grave-Troll
+x Colossal Dreadmaw
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 24 cards in library
+|   hand: Golgari Grave-Troll
+|   graveyard: Craw Wurm, 6 Wastes, Fiery Encore
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Colossal Dreadmaw
+|   40 of 40 basic lands untapped
 
 == Fiery Gambit: no effect after a lost flip
 seed 5
