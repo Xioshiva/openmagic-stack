@@ -1022,8 +1022,8 @@ fn flesh_duplicate() {
         t.cast(A, "Flesh Duplicate", &[]);
         t.resolve();
         choose(&mut t, what);
-        let all = t.all_on_field(what).into_iter();
-        let copy = all.filter(|id| t.game.controller(*id) == Some(A)).next().expect(what);
+        let mut all = t.all_on_field(what).into_iter();
+        let copy = all.find(|id| t.game.controller(*id) == Some(A)).expect(what);
         assert_eq!(t.game.object(copy).unwrap().counters.get("time"), Some(&time), "{what}");
     }
 }
