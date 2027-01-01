@@ -5,7 +5,8 @@
 //!
 //! `MAGIC_GAMES` sets how many games, and `MAGIC_SEED` the first one. With
 //! `MAGIC_TRACE` every choice is printed before it is made, with the seconds
-//! since the start, for `tools/nightly`.
+//! since the start, for `tools/nightly`. Somebody leaves at one of `MAGIC_LEAVE`
+//! questions.
 #![cfg(feature = "magic")]
 
 use rules_core::*;
@@ -321,7 +322,7 @@ fn check_leaving(g: &Game, seed: u64) {
     let now = g.turn() as u64 * 1009 + g.battlefield().len() as u64 * 31 + d.options.len() as u64;
     let mut rng = Rng::new(seed ^ now << 20);
     // Not at every question, which would take a minute.
-    if rng.below(5) > 0 {
+    if rng.below(number("MAGIC_LEAVE", 5) as usize) > 0 {
         return;
     }
     let who = [d.player, there[rng.below(there.len())]][rng.below(2)];

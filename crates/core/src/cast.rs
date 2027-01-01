@@ -331,6 +331,20 @@ impl Casting {
     pub fn controller(&self) -> PlayerId {
         self.ctx.controller
     }
+    /// Somebody else left who was choosing a target for it or helped to pay. Both
+    /// are asked again from the start (rule 800.4g).
+    pub fn without(&mut self, p: PlayerId) {
+        if self.chooser == Some((self.slots, p)) {
+            self.chooser = None;
+            let all = self.parts.iter_mut().flat_map(|part| &mut part.targets);
+            if let Some(now) = all.into_iter().nth(self.slots) {
+                now.clear();
+            }
+        }
+        if let Some(a) = self.assistant.take_if(|a| a.player == p) {
+            self.mana = self.mana.plus(&a.cost.unwrap_or_default());
+        }
+    }
     pub fn new(kind: CastKind, body: Body, condition: Option<Condition>, ctx: EffectCtx) -> Self {
         Casting {
             kind,
@@ -1851,6 +1865,11 @@ impl Game {
                     ..c.ctx.clone()
                 };
                 let mut all = look.players(by, &so_far);
+                if all.is_empty() && self.players.iter().any(|p| p.lost) {
+                    // It was up to somebody who left.
+                    all = self.seats_from(you);
+                    all.retain(|p| *p != you);
+                }
                 if all.len() > 1 {
                     all.retain(|p| {
                         let ctx = chosen_by(&c.ctx, *p);

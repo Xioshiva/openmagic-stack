@@ -258,3 +258,104 @@ fn no_vote_goes_on_without_its_spell() {
     t.leave(A);
     assert_eq!(t.asked(), "priority");
 }
+
+/// "Two target creatures of an opponent's choice": who chose one already is
+/// gone, so another opponent chooses both.
+#[test]
+fn another_opponent_chooses_the_targets() {
+    let what = json!({"permanent": {"type": "creature"}});
+    let fall = json!({"types": ["instant"], "spell": {
+        "targets": [{"what": what, "min": 2, "max": 2, "chosen_by": "each_opponent"}],
+        "effects": [{"destroy": {"target": 0}}]
+    }});
+    let cards = [top(), vec![card("Fall", fall)]].concat();
+    for (seats, others) in [(4, vec![C, D]), (3, vec![C])] {
+        let mut t = game(cards.clone())
+            .players(seats)
+            .field(A, &TOP)
+            .hand(A, &["Fall"])
+            .start();
+        t.submit(Choice::Cast(t.in_hand(A, "Fall")));
+        t.submit(Choice::Player(B));
+        let aim = |t: &mut Table, who: PlayerId, name: &str| {
+            assert_eq!((t.asked().as_str(), t.player_to_act()), ("choose_target", who));
+            t.submit(Choice::Target(t.target(name)));
+        };
+        aim(&mut t, B, "Cow");
+        t.leave(B);
+        reopened(&mut t);
+        if others.len() > 1 {
+            assert_eq!((t.asked().as_str(), t.player_to_act()), ("choose", A));
+            assert_eq!(players(&t), others);
+            t.submit(Choice::Player(C));
+        }
+        aim(&mut t, C, "Ghost");
+        aim(&mut t, C, "Ox");
+        while !t.has_priority() {
+            t.submit(t.options()[0].clone());
+        }
+        t.resolve();
+        assert!(t.lives("Cow") && !t.lives("Ghost") && !t.lives("Ox"));
+    }
+}
+
+/// The creature's controller chooses, and that is the one who left: then it is
+/// up to another opponent, and without a target nothing happens.
+#[test]
+fn the_player_it_was_up_to_left() {
+    let theirs = json!({"permanent": {"all": [{"type": "creature"}, {"controlled_by": "chosen_player"}]}});
+    let fall = json!({"types": ["instant"], "spell": {
+        "targets": [{"what": theirs, "chosen_by": "each_opponent"}],
+        "effects": [{"destroy": {"target": 0}}]
+    }});
+    let mut t = game([top(), vec![card("Fall", fall)]].concat())
+        .players(3)
+        .field(B, &["Cow"])
+        .hand(A, &["Fall"])
+        .start();
+    t.submit(Choice::Cast(t.in_hand(A, "Fall")));
+    if t.asked() == "choose_target" {
+        assert_eq!(t.player_to_act(), B);
+    }
+    t.leave(B);
+    while !t.has_priority() {
+        assert_ne!(t.player_to_act(), B);
+        t.submit(t.options()[0].clone());
+    }
+}
+
+/// Somebody who helps to pay leaves before or after they said how much. Then
+/// it has to be paid without them, or with somebody else's help.
+#[test]
+fn a_helper_leaves() {
+    let big = json!({"types": ["instant"], "cost": "{2}{R}", "keywords": ["assist"],
+        "spell": {"effects": [{"gain_life": {"amount": 3}}]}});
+    let cards = vec![mana_rock("Ruby", "{R}"), card("Big", big)];
+    for says in [false, true] {
+        let mut t = game(cards.clone())
+            .players(3)
+            .field(A, &["Ruby", "Ruby", "Ruby"])
+            .field(B, &["Ruby", "Ruby", "Ruby"])
+            .field(C, &["Ruby", "Ruby", "Ruby"])
+            .hand(A, &["Big"])
+            .start();
+        t.submit(Choice::Cast(t.in_hand(A, "Big")));
+        t.submit(Choice::Target(Target::Player(B)));
+        assert_eq!((t.asked().as_str(), t.player_to_act()), ("assist", B));
+        if says {
+            t.submit(Choice::Number(2));
+            assert_eq!((t.asked().as_str(), t.player_to_act()), ("pay_mana", B));
+        }
+        t.leave(B);
+        reopened(&mut t);
+        assert_eq!((t.asked().as_str(), t.player_to_act()), ("assist", A));
+        assert_eq!(t.options(), [Choice::Done, Choice::Target(Target::Player(C))]);
+        t.submit(Choice::Done);
+        t.submit(Choice::AutoPay);
+        let all = t.all_on_field("Ruby");
+        let tapped = all.iter().filter(|id| t.game.object(**id).unwrap().tapped);
+        assert_eq!(tapped.count(), 3, "all of it is paid");
+        t.resolve();
+        assert_eq!(t.life(A), 23);
+    }
+}

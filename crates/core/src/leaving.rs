@@ -292,7 +292,10 @@ impl Game {
             }
         }
         self.agenda.retain_mut(|t| match t {
-            Task::Cast(c) => c.controller() != p,
+            Task::Cast(c) => {
+                c.without(p);
+                c.controller() != p
+            }
             Task::Payments(all) => {
                 all.pay.retain(|c| c.controller() != p);
                 all.dont.retain(|(q, _)| *q != p);

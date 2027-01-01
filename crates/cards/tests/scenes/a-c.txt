@@ -9956,6 +9956,29 @@ s
 |   Grizzly Bears 2/2 [G Creature Bear], owned by Player 2
 |   Llanowar Elves 1/1 [G Creature Druid Elf]
 
+== Cuombajj Witches, the opponent who aims leaves
+players 4
+A: Cuombajj Witches; Hill Giant
+a Cuombajj Witches
+x D
+x B
+leave B
+x C
+x Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Cuombajj Witches 1/3 [B Creature Human Wizard], tapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 4: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Cuombajj Witches: the opponent chooses the second target
 A: Cuombajj Witches
 B: Elvish Mystic
