@@ -318,11 +318,7 @@ fn blood_sun_and_lands() {
     cast_from_anywhere(&mut t, "Bojuka Bog");
     assert!(t.has_priority() && t.game.stack().is_empty());
     assert!(!t.object("Bojuka Bog").tapped);
-    assert!(t
-        .now("Mishra's Factory")
-        .subtypes
-        .iter()
-        .any(|x| **x == *"Swamp"));
+    assert!(t.now("Mishra's Factory").subtypes.iter().any(|x| **x == *"Swamp"));
     assert!(t.activations("Mishra's Factory").is_empty());
 }
 
