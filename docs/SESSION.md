@@ -157,6 +157,7 @@ Also there: `game.record()`, `GameSession.fromRecord(text)`, `game.waitingFor()`
 `useCards(text)` (your own card definitions instead of the starter set: a JSON list, or
 a text with one card per line for large sets), `cards()`, `cardNames()`, `card(name)`,
 `useFormats(list, pools)` (more formats), `formats()`, `checkDeck(formatId, deckJson)`,
-`withLeaders(formatId, deckJson)`, `readyDecks(text, formatId)`, `importDeck(text)` (see
+`withLeaders(formatId, deckJson)`, `readyDecks(text, formatId)`, `importDeck(text)`,
+`searchCards(searchJson)`, `prepareSearch(cards)` (see
 [FORMATS.md](FORMATS.md) for all of them) and `bots()`. Everything is JSON text, and
 problems with a setup are thrown as an `Error`.

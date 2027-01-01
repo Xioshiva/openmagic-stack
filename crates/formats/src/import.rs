@@ -98,7 +98,7 @@ impl<'a> Names<'a> {
 }
 
 /// What is left of a name without everything that programs write differently.
-fn key(name: &str) -> String {
+pub(crate) fn key(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for c in name.chars() {
         match c {

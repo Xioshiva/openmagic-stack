@@ -104,7 +104,7 @@ pub use companions::DeckRule;
 pub use conspiracies::Beginning;
 pub use copies::Copied;
 pub use damage::DamageSpec;
-pub use db::{CardDb, Script};
+pub use db::{CardDb, Script, Sides};
 pub use decision::*;
 pub use dice::RollTo;
 pub use drafted::{DraftNote, DraftedBy};

@@ -22,13 +22,13 @@ struct Entry {
     key: String,
     token: bool,
     load: Option<Loader>,
-    ready: OnceLock<Result<Ready, String>>,
+    ready: OnceLock<Result<Sides, String>>,
 }
 
 /// A definition for every side, starting with the card itself.
-type Ready = Vec<(Arc<CardDef>, Arc<Characteristics>)>;
+pub type Sides = Vec<(Arc<CardDef>, Arc<Characteristics>)>;
 
-fn prepare(def: CardDef) -> Result<Ready, String> {
+fn prepare(def: CardDef) -> Result<Sides, String> {
     def.validate()?;
     let mut sides = vec![def];
     sides.extend(sides[0].faces.clone());
@@ -71,7 +71,7 @@ fn prepare(def: CardDef) -> Result<Ready, String> {
     for d in &mut sides {
         write_out(d);
     }
-    let mut out: Ready = vec![];
+    let mut out: Sides = vec![];
     for d in sides {
         let mut base = Characteristics::printed(&d);
         if turns && !out.is_empty() {
@@ -200,7 +200,7 @@ fn join_halves(card: &mut CardDef, halves: &mut [CardDef]) {
 }
 
 impl Entry {
-    fn ready(&self) -> Result<&Ready, String> {
+    fn ready(&self) -> Result<&Sides, String> {
         let load = || match &self.load {
             Some(f) => f().and_then(prepare),
             None => Err("has no definition".into()),
@@ -331,6 +331,11 @@ impl CardDb {
     pub fn find(&self, name: &str) -> Option<CardId> {
         let front = || self.by_name.get(name.split_once(" // ")?.0);
         self.by_name.get(name).or_else(front).copied()
+    }
+
+    /// The [`CardDef::key`] of a card, without reading its definition.
+    pub fn name(&self, id: CardId) -> &str {
+        &self.cards[id.index()].key
     }
 
     /// Whether this is a token, without reading its definition.
@@ -471,6 +476,22 @@ impl CardDb {
     }
     pub fn is_empty(&self) -> bool {
         self.cards.is_empty()
+    }
+    /// A card and its other faces, each with what it is outside a game, such as its
+    /// colours and its mana value. Unlike [`CardDb::read`], this keeps nothing that it
+    /// reads, so it can go through thousands of cards.
+    pub fn faces(&self, id: CardId) -> Result<Sides, String> {
+        let entry = &self.cards[id.index()];
+        let mut sides = match (entry.ready.get(), &entry.load) {
+            (None, Some(load)) => {
+                let read = load().and_then(prepare);
+                read.map_err(|e| format!("{}: {e}", entry.key))?
+            }
+            _ => entry.ready()?.clone(),
+        };
+        // Behind them are forms that no face shows, such as a Room with both doors locked.
+        sides.truncate(1 + sides[0].0.faces.len());
+        Ok(sides)
     }
     /// All keys in order, without reading the definitions.
     pub fn names(&self) -> impl Iterator<Item = (CardId, &str)> {

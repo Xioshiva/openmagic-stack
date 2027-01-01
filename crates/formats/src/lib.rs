@@ -12,10 +12,12 @@ mod commanders;
 mod deck;
 mod import;
 mod pools;
+mod search;
 pub use commanders::Leaders;
 pub use deck::Deck;
 pub use import::{import, Import};
 pub use pools::Pools;
+pub use search::{CardIndex, CardSearch, ColorMatch, FoundCard, FoundCards};
 
 pub trait Format {
     /// Short and stable, for saves and settings.
@@ -197,6 +199,26 @@ impl DeckRules {
 
     fn in_pool(&self, pool: &str, card: &str) -> Option<bool> {
         self.pools.as_ref()?.has(pool, card)
+    }
+
+    /// Whether decks can have this card, as far as that doesn't depend on their other
+    /// cards.
+    pub fn allows(&self, card: &CardDef) -> bool {
+        self.admits(card.key(), Place::of(card))
+    }
+
+    fn admits(&self, name: &str, place: Place) -> bool {
+        let listed = |list: &[String]| list.iter().any(|c| c == name);
+        let has_place = match place {
+            Place::Anywhere | Place::BasicLand | Place::Attractions => true,
+            Place::Conspiracies => self.conspiracies,
+            Place::Ante => self.config.ante,
+            Place::Nowhere => false,
+        };
+        has_place
+            && !listed(&self.banned)
+            && (self.pool.as_ref()).is_none_or(|p| self.in_pool(p, name) != Some(false))
+            && (self.allowed.as_ref()).is_none_or(|a| place == Place::BasicLand || listed(a))
     }
 
     fn check_stickers(&self, deck: &Deck, db: &CardDb, out: &mut Vec<Problem>) {
@@ -444,6 +466,32 @@ impl Format for DeckRules {
         self.check_attractions(deck, db, &mut out);
         self.check_stickers(deck, db, &mut out);
         out
+    }
+}
+
+/// Where a deck can have a card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    Anywhere,
+    /// The same, and short lists of allowed cards don't matter for it.
+    BasicLand,
+    Conspiracies,
+    Attractions,
+    /// Only in games that are played for ante.
+    Ante,
+    Nowhere,
+}
+
+impl Place {
+    fn of(card: &CardDef) -> Place {
+        match card {
+            c if c.token => Place::Nowhere,
+            c if c.only_for_ante => Place::Ante,
+            c if c.is_attraction() => Place::Attractions,
+            c if c.is(CardType::Conspiracy) => Place::Conspiracies,
+            c if c.is(CardType::Land) && c.supertypes.contains(&Supertype::Basic) => Place::BasicLand,
+            _ => Place::Anywhere,
+        }
     }
 }
 

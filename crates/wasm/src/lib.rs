@@ -4,7 +4,7 @@
 use rules_bots::Agent;
 use rules_cards::{CardPack, JsonCards};
 use rules_core::*;
-use rules_formats::{builtin, Deck, DeckRules, Format};
+use rules_formats::{builtin, CardIndex, CardSearch, Deck, DeckRules, Format};
 use rules_session::*;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::cell::RefCell;
@@ -47,6 +47,13 @@ fn write(value: &impl Serialize) -> String {
 }
 
 thread_local!(static DB: RefCell<Option<Arc<CardDb>>> = const { RefCell::new(None) });
+
+thread_local!(static INDEX: RefCell<Option<CardIndex>> = const { RefCell::new(None) });
+
+/// What [`search_cards`] looks through, for the cards in use.
+fn with_index<T>(f: impl FnOnce(&mut CardIndex) -> T) -> T {
+    INDEX.with(|i| f(i.borrow_mut().get_or_insert_with(|| CardIndex::new(db()))))
+}
 
 /// The cards in use: the starter set, unless [`use_cards`] changed that.
 fn db() -> Arc<CardDb> {
@@ -153,6 +160,7 @@ pub fn use_cards(list: Option<String>) -> Outcome<()> {
         None => None,
     };
     DB.with(|d| *d.borrow_mut() = new);
+    INDEX.with(|i| *i.borrow_mut() = None);
     Ok(())
 }
 
@@ -190,6 +198,24 @@ pub fn card(name: &str) -> Outcome<String> {
         .find(name)
         .ok_or_else(|| fail(format!("{name} is not a known card")))?;
     db.read(id).map(|c| write(&**c)).map_err(fail)
+}
+
+/// One page of the cards that fit a search: `{"total", "cards": [{"name", "cost",
+/// "types", "stats", "text", "colors", "mana_value"}]}`. `{}` finds them all. See
+/// `docs/FORMATS.md` for what a search can say.
+#[wasm_bindgen(js_name = searchCards)]
+pub fn search_cards(search: &str) -> Outcome<String> {
+    let search: CardSearch = read(search)?;
+    let found = with_index(|i| i.find(&search, &all_formats()));
+    found.map(|f| write(&f)).map_err(fail)
+}
+
+/// Gets this many more cards ready for [`search_cards`] and returns how many are
+/// left. The first search does that by itself, but with thousands of cards the page
+/// stands still meanwhile. So call it again and again with pauses, until it says 0.
+#[wasm_bindgen(js_name = prepareSearch)]
+pub fn prepare_search(cards: u32) -> u32 {
+    with_index(|i| i.read(cards as usize)) as u32
 }
 
 /// The built-in formats.

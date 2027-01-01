@@ -27,6 +27,14 @@ impl Leaders {
         }
     }
 
+    /// Whether it can lead a deck, alone or together with one that is chosen for it.
+    pub(crate) fn can_come_first(self, d: &CardDef) -> bool {
+        match self {
+            Leaders::Oathbreaker => d.types.contains(&CardType::Planeswalker),
+            _ => self.can_lead(d),
+        }
+    }
+
     /// Whether these two can lead a deck together.
     pub fn can_lead_together(self, a: &CardDef, b: &CardDef) -> bool {
         match self {
