@@ -159,5 +159,10 @@ a text with one card per line for large sets), `cards()`, `cardNames()`, `card(n
 `useFormats(list, pools)` (more formats), `formats()`, `checkDeck(formatId, deckJson)`,
 `withLeaders(formatId, deckJson)`, `readyDecks(text, formatId)`, `importDeck(text)`,
 `searchCards(searchJson)`, `prepareSearch(cards)` (see
-[FORMATS.md](FORMATS.md) for all of them) and `bots()`. Everything is JSON text, and
+[FORMATS.md](FORMATS.md) for all of them), `termsIn(text)` and `bots()`. Everything is JSON text, and
 problems with a setup are thrown as an `Error`.
+
+`termsIn(text)` explains the words on a card for people who are new to the game: give it the `text` of the
+card and the names of its keywords, and it returns `[{"name", "text"}]` in the order in which they stand
+there. In Rust these are `rules_core::terms_in` and `glossary`. The explanations are our own words, in
+`keywords.json`, `actions.json` and `words.json` of `crates/core/src`.

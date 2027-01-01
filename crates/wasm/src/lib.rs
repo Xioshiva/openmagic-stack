@@ -200,6 +200,13 @@ pub fn card(name: &str) -> Outcome<String> {
     db.read(id).map(|c| write(&**c)).map_err(fail)
 }
 
+/// The words in a text that the engine can explain, in their order: `[{"name",
+/// "text"}]`. For what a card says and the keywords that it has.
+#[wasm_bindgen(js_name = termsIn)]
+pub fn terms_in(text: &str) -> String {
+    write(&rules_core::terms_in(text))
+}
+
 /// One page of the cards that fit a search: `{"total", "cards": [{"name", "cost",
 /// "types", "stats", "text", "colors", "identity", "mana_value"}]}`. `{}` finds them
 /// all. See `docs/FORMATS.md` for what a search can say.
