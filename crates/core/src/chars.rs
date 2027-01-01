@@ -615,7 +615,11 @@ impl<'a> Look<'a> {
             Filter::HasKeyword(name) => {
                 // Landcycling and the like are cycling, too (rule 702.29f).
                 let cycling = |a: &Arc<Ability>| matches!(&**a, Ability::Activated(a) if a.cycling);
-                c.has_named(name) || name == "cycling" && c.abilities.iter().any(cycling)
+                // Some stand on the card as a cost: kicker, awaken.
+                let card = || self.g.db.card(o.shown().map_or(o.face(), |c| c.card));
+                c.has_named(name)
+                    || name == "cycling" && c.abilities.iter().any(cycling)
+                    || card().has_cost_called(name)
             }
             Filter::Token => o.token,
             Filter::Tapped => o.tapped,
@@ -811,7 +815,7 @@ impl<'a> Look<'a> {
             }
             Filter::Shares { what, with, another } => {
                 let mut with = self.simple_objects(with, pov).into_iter();
-                with.any(|other| self.alike(&[id, other], *what) == 2 && !(*another && other == id))
+                with.any(|other| !(*another && other == id) && self.share(id, other, *what))
             }
             Filter::HasAttached(f) => self.attached_to(id).iter().any(|a| self.matches(*a, f, pov)),
             Filter::AttachedTo(s) => {

@@ -1088,7 +1088,11 @@ impl Work<'_> {
                 }
                 _ => look.value_for(v, pov, id),
             };
-            let each = |id: ObjectId| numbers(g).map(|v| v.map(|v| number(v, id)));
+            let each = |id: ObjectId| match numbers(g) {
+                // "+X/+X": counting once is enough.
+                [Some(v), Some(w)] if v == w => [Some(number(v, id)); 2],
+                two => two.map(|v| v.map(|v| number(v, id))),
+            };
             let pts: Vec<_> = objects.iter().map(|id| each(*id)).collect();
             for (id, pt) in objects.iter().zip(pts) {
                 let Some(c) = m.get_mut(id) else { continue };

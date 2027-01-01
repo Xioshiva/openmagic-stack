@@ -205,6 +205,15 @@ impl CardDef {
             || self.is_aura()
             || !self.rooms.is_empty()
     }
+
+    /// Whether one of its optional or alternative costs is this ability:
+    /// "awaken", or "kicker" also for multikicker, sticker kicker and each of
+    /// two kickers (rule 702.33).
+    pub(crate) fn has_cost_called(&self, name: &str) -> bool {
+        let kicker = |x: &str| name == "kicker" && (x.starts_with("kicker ") || x == "sticker kicker");
+        self.optional_costs.iter().any(|c| c.name == name || kicker(&c.name))
+            || self.ways.iter().any(|w| w.name == name)
+    }
 }
 
 /// What is on a sheet of stickers (rule 123.1).
@@ -5742,6 +5751,10 @@ pub enum Effect {
         /// Each time, and not only once: "whenever you attack this turn".
         #[serde(default, skip_serializing_if = "is_false")]
         every: bool,
+        /// Once for everything that happens at the same time: "whenever one or
+        /// more creatures you control deal combat damage to a player this turn".
+        #[serde(default, skip_serializing_if = "is_false")]
+        one_or_more: bool,
         /// "If" right after the event.
         #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,

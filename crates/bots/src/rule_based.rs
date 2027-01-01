@@ -19,7 +19,12 @@ pub struct RuleBot {
     blocks: Option<(u32, Vec<(ObjectId, ObjectId)>)>,
     /// Abilities used this turn, so that free ones do not go on forever.
     used: (u32, Vec<(ObjectId, usize)>),
+    /// What it agreed to this turn and how often, by card, so that a loop ends.
+    agreed: (u32, Vec<(CardId, Vec<Effect>, u32)>),
 }
+
+/// How often in a turn it agrees to the same offer.
+const ENOUGH: u32 = 50;
 
 /// Choices for a spell or ability that is about to be announced.
 #[derive(Clone, Debug, Default)]
@@ -69,6 +74,30 @@ impl RuleBot {
             attacks: None,
             blocks: None,
             used: (0, vec![]),
+            agreed: (0, vec![]),
+        }
+    }
+
+    /// Whether to take an offer that is good. Some can be repeated as often as
+    /// a player likes, and then somebody has to stop.
+    fn agree(&mut self, view: &PlayerView, source: ObjectId, effects: &[Effect]) -> bool {
+        let spell = view.stack.iter().find(|s| s.id == source).and_then(|s| s.card);
+        let Some(card) = spell.or(view.card(source).map(|c| c.card)) else {
+            return true;
+        };
+        if self.agreed.0 != view.turn {
+            self.agreed = (view.turn, vec![]);
+        }
+        let before = self.agreed.1.iter_mut().find(|a| a.0 == card && a.1 == effects);
+        match before {
+            Some(a) => {
+                a.2 += 1;
+                a.2 <= ENOUGH
+            }
+            None => {
+                self.agreed.1.push((card, effects.to_vec(), 1));
+                true
+            }
         }
     }
 
@@ -671,6 +700,7 @@ impl Agent for RuleBot {
                     .unwrap_or(options.len() - 1)
             }
             DecisionKind::ChooseTarget { source, index } => self.target(&e, *source, *index, options),
+            DecisionKind::NewTarget { item, old } => new_target(&e, *item, *old, options),
             DecisionKind::PayMana { .. } => first(Choice::AutoPay),
             DecisionKind::DeclareAttackers => self.attack(&e, options),
             DecisionKind::DeclareBlockers => self.block(&e, options),
@@ -801,10 +831,14 @@ impl Agent for RuleBot {
             }
             DecisionKind::May { source, effects, .. } => {
                 let e = e.with_source(view.card(*source));
-                first(if e.effects(effects) < 0.0 {
-                    Choice::No
-                } else {
+                let good = match effects.iter().any(copies_this) {
+                    true => another_copy(&e, *source) > 0.1,
+                    false => e.effects(effects) >= 0.0,
+                };
+                first(if good && self.agree(view, *source, effects) {
                     Choice::Yes
+                } else {
+                    Choice::No
                 })
             }
             DecisionKind::Divide { target, remaining } => self.divide(&e, *target, *remaining, options),
@@ -876,7 +910,8 @@ impl Agent for RuleBot {
                 ..
             } => {
                 let e = e.with_source(view.card(*source));
-                first(if e.effects(then) + e.costs(pay) > e.effects(otherwise) {
+                let good = e.effects(then) + e.costs(pay) > e.effects(otherwise);
+                first(if good && self.agree(view, *source, then) {
                     Choice::Yes
                 } else {
                     Choice::No
@@ -1001,6 +1036,51 @@ fn pick_targets(e: &Eval, specs: &[TargetSpec], effects: &[Effect]) -> (f32, Vec
         }
     }
     (now, e.targets)
+}
+
+/// The best other target for something on the stack.
+fn new_target(e: &Eval, item: ObjectId, old: Target, options: &[Choice]) -> usize {
+    let Some(item) = e.view.stack.iter().find(|i| i.id == item) else {
+        return 0;
+    };
+    let slot = |p: &Part| {
+        let at = |list: &Vec<Target>| list.iter().position(|t| *t == old);
+        p.targets.iter().enumerate().find_map(|(i, list)| Some((i, at(list)?)))
+    };
+    let Some((part, (i, n))) = item.parts.iter().find_map(|p| Some((p, slot(p)?))) else {
+        return 0;
+    };
+    // Somebody else's should do its controller as little good as possible.
+    let sign = if item.controller == e.you { 1.0 } else { -1.0 };
+    let mut e = e.clone();
+    (e.you, e.x, e.cast) = (item.controller, item.x, item.cast.clone());
+    best(options, |c| {
+        let Choice::Target(t) = c else { return 0.0 };
+        let mut targets = part.targets.clone();
+        targets[i][n] = *t;
+        let mut e = e.clone();
+        e.set_targets(&part.specs, targets);
+        sign * e.effects(&part.effects)
+    })
+}
+
+/// Whether the spell that resolves copies itself with this.
+fn copies_this(e: &Effect) -> bool {
+    match e {
+        Effect::CopySpell { what, .. } => *what == Sel::This,
+        Effect::May { effects, .. } => effects.iter().any(copies_this),
+        Effect::Pay { then, .. } => then.iter().any(copies_this),
+        _ => false,
+    }
+}
+
+/// What one more copy of the spell that resolves is worth with the best targets.
+fn another_copy(e: &Eval, spell: ObjectId) -> f32 {
+    let card = e.view.stack.iter().find(|s| s.id == spell).and_then(|s| s.card);
+    let spell = card.and_then(|c| e.db.card(c).spell.as_ref());
+    let Some(body) = spell else { return 1.0 };
+    let once: Vec<Effect> = body.effects.iter().filter(|x| !copies_this(x)).cloned().collect();
+    pick_targets(e, &body.targets, &once).0
 }
 
 /// Optional costs that this much mana can pay for as well.

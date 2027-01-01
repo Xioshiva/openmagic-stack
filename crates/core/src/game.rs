@@ -2259,7 +2259,6 @@ impl Game {
         match s {
             Step::Untap => {
                 self.phases_change(); // Rule 502.1.
-                self.time_goes_by(); // Rule 502.2.
                 self.agenda.push(Task::EndStep);
                 let also = std::mem::take(&mut self.players[p.0 as usize].as_untaps);
                 let also = also.into_iter().map(|(ctx, effects)| Task::Effects {
@@ -2280,6 +2279,8 @@ impl Game {
                 };
                 let before: Vec<Task> = self.look().rules_of(p).filter_map(|r| before(r.clone())).collect();
                 self.agenda.extend(before);
+                // What turns over now may ask something before that.
+                self.time_goes_by(); // Rule 502.2.
                 return;
             }
             Step::Draw => {
@@ -2851,14 +2852,17 @@ impl Game {
         }
     }
 
-    /// A permanent may look at a card somewhere else that looks at the permanents, so this
-    /// goes on until those cards stay what they are.
+    /// A permanent may look at a card somewhere else that looks at the permanents, or at a
+    /// rule for its player ("your devotion is increased by one"), so this goes on until those
+    /// stay what they are.
     fn work_out_all(&mut self) {
         for _ in 0..8 {
             self.cache = Arc::new(self.compute_characteristics());
-            self.rules = self.rules_for_players();
+            let rules = self.rules_for_players();
+            let same_rules = rules == self.rules;
+            self.rules = rules;
             let (now, spells_change) = self.work_out_elsewhere();
-            let same = now == self.defined;
+            let same = same_rules && now == self.defined;
             (self.defined, self.spells_change) = (now, spells_change);
             if same {
                 break;
