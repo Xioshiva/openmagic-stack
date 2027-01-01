@@ -119,6 +119,8 @@ pub(crate) struct About {
     aimed: Option<ObjectId>,
     /// Everything that it is about, if that is not only `that`.
     those: Vec<ObjectId>,
+    /// The chapters that a Saga has reached.
+    chapters: Vec<u32>,
 }
 
 impl About {
@@ -266,9 +268,9 @@ impl Look<'_> {
                 // Rule 702.155a.
                 let skips = self.shared_chars(*o)?.has_named("read_ahead") && self.g.entered_this_turn(*o);
                 let reached = (numbers.iter()).filter(|n| **n <= now && **n + count > now && (!skips || **n == now));
-                let amount = reached.count() as u32;
-                (amount > 0).then(|| About {
-                    amount,
+                let chapters: Vec<u32> = reached.copied().collect();
+                (!chapters.is_empty()).then(|| About {
+                    chapters,
                     ..About::default()
                 })
             }
@@ -1164,15 +1166,24 @@ impl Game {
                     }
                     used.push((id, chars.limited(index)));
                 }
-                // Once for each chapter that was reached.
-                let times = match t.each_counter && !t.is_limited() || !t.when.chapters().is_empty() {
+                let times = match t.each_counter && !t.is_limited() {
                     true => about.amount,
                     false => 1,
                 };
                 let waiting = Waiting::new(you, a.clone(), ctx);
-                own.extend(
-                    (0..times).map(|_| (waiting.clone(), zone, (t.one_or_more || once.is_some()).then_some(key))),
-                );
+                let all = match about.chapters.is_empty() {
+                    true => vec![waiting; times as usize],
+                    // Once for each chapter that was reached, which is its amount.
+                    false => (about.chapters.iter())
+                        .map(|n| {
+                            let mut one = waiting.clone();
+                            one.ctx.amount = *n as i32;
+                            one
+                        })
+                        .collect(),
+                };
+                let key = (t.one_or_more || once.is_some()).then_some(key);
+                own.extend(all.into_iter().map(|w| (w, zone, key)));
             }
         }
         let mut seen = vec![];

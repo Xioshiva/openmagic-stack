@@ -3612,10 +3612,11 @@ impl Game {
         {
             return Some((None, None));
         }
-        let look = self.look();
-        if !gone || !look.chars(id).is_some_and(|c| c.is_creature()) {
+        // Any permanent can die (rule 700.4).
+        if !gone {
             return None;
         }
+        let look = self.look();
         let all = self.acting().filter_map(|(src, c)| {
             c.abilities.iter().find_map(|a| {
                 let fits = |f| look.matches(id, f, Pov::new(c.controller, src));
@@ -4200,7 +4201,7 @@ impl Game {
     }
 
     /// Whether there is anything that lasts until something happens.
-    fn waits_for_events(&self) -> bool {
+    pub(crate) fn waits_for_events(&self) -> bool {
         let until = |d: &Duration| matches!(d, Duration::EndOfTurnOr(_) | Duration::Until(_));
         let passes = |id: &ObjectId| self.objects[id].passes.as_ref().is_some_and(|(d, _)| until(d));
         self.floating.iter().any(|f| until(&f.until))
@@ -4211,7 +4212,7 @@ impl Game {
 
     /// Some effects last until something happens. Leaving looks back at what
     /// was there `before`.
-    fn end_with(&mut self, ev: &Event, before: Option<&CharMap>) {
+    pub(crate) fn end_with(&mut self, ev: &Event, before: Option<&CharMap>) {
         let look = self.look();
         let then = before.map(|map| Look::new(self, map));
         let now = |t: &Trigger, you, source| {

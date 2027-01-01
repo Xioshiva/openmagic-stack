@@ -371,7 +371,7 @@ CARDS = {
         **{"if": {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 2]}})]},
     "Firkraag, Cunning Instigator": {
         "10483f": [when(attacks_player(every(DRAGON, YOURS), "opponent"), modify(FIRST, {"combat": "goaded"}, until="your_next_turn"),
-                        targets=[permanent(CREATURE, {"controlled_by": "that_player"})])],
+                        targets=[permanent(CREATURE, {"controlled_by": "that_player"})], one_or_more=True)],
         "af9d49": [when({"deals_damage": {"source": every(CREATURE, "had_to_attack"), "to": "opponent", "combat_only": True}},
                         counters("this"), {"draw": {}})]},
     "Celes, Rune Knight": {"2874a3": [when(
@@ -498,7 +498,8 @@ CARDS = {
         "token": "2/2 black Zombie Mutant creature token", "count": {"player_counters": {"of": "each_player", "kind": "rad"}}}})]},
     "Cloud, Planet's Champion": {"76aedb": [while_(
         "this", {"all": ["your_turn", {"matches": ["this", {"has_attached": {"subtype": "Equipment"}}]}]},
-        {"add_keyword": "double_strike"}, {"add_keyword": "indestructible"})]},
+        {"add_keyword": "double_strike"}, {"add_keyword": "indestructible"})],
+        "40bf8c": [{"change_cost": {"abilities": "any", "called": "equip", "targets": "this", "by": -2}}]},
     "Rocco, Street Chef": {"9618c8": [when(
         ENDS, {"exile": top(1, who="each_player")},
         for_each("each_player", {"may_play": {"who": "that_player", "until": "your_next_end_step",
@@ -692,7 +693,7 @@ CARDS = {
         {"discards": "you"}, modify(FIRST, {"add_pt": [{"times": [2, "that_much"]}, 0]}),
         {"later": {"when": {"deals_damage": {"source": {"is": FIRST}, "to": "player", "combat_only": True}}, "until": "end_of_turn",
                    "every": True, "do": [{"draw": {}}]}},
-        targets=[permanent(CREATURE)])]},
+        targets=[permanent(CREATURE)], one_or_more=True)]},
     "Shredder, Shadow Master": {"941e85": [when(
         attacks_player("this", "any"),
         for_each({"except": ["each_opponent", "that_player"]}, {"create_copy": {
@@ -806,8 +807,10 @@ CARDS = {
     "Cosima, God of the Voyage": {"598fa2": [when(UPKEEP, may(
         {"exile": "this"}, modify("last", {"add_ability": when(
             {"enters": every(LAND, YOURS)}, may(counters("this", "voyage"), otherwise=[
-                {"put_onto_battlefield": {"what": "this", "counters": [["+1/+1", {"counters_on": {"on": "this", "kind": "voyage"}}]]}},
-                {"draw": {"count": {"counters_on": {"on": "moved", "kind": "voyage"}}}}]), **{"from": "exile"})}, until="forever")))]},
+                # The counters are gone once it has moved.
+                {"choose": {"what": {"number": [{"counters_on": {"on": "this", "kind": "voyage"}}] * 2}}},
+                {"put_onto_battlefield": {"what": "this", "counters": [["+1/+1", "chosen_number"]]}},
+                {"draw": {"count": "chosen_number"}}]), **{"from": "exile", "if": {"matches": ["this", {"in_zone": "exile"}]}})}, until="forever")))]},
     "The Omenkeel": {"4a9a16": [when(
         {"deals_damage": {"source": every({"subtype": "Vehicle"}, YOURS), "to": "player", "combat_only": True}},
         {"exile": top("that_much", who="that_player")},
@@ -872,7 +875,7 @@ CARDS = {
         {"is_dealt_excess": {"what": every(CREATURE, THEIRS), "noncombat_only": True}},
         {"action": {"amass": {"number": "that_much", "word": "Orc", "token": "0/0 black Orc Army creature token"}}})]},
     "Imposing Grandeur": {"3a8f1b": body(
-        {"may": {"who": "each_player", "do": [{"discard": {"who": "that_player", "count": 999}}]}},
+        {"may": {"who": "each_player", "do": [{"discard": {"who": "that_player", "count": {"hand_size_of": "that_player"}}}]}},
         {"draw": {"who": "agreed", "count": {"greatest": {"what": "mana_value", "of": {"together": [
             {"each": every("commander", {"owned_by": "whom"})}, cards("command", "commander", who="whom")]}}}}})},
     "Sawhorn Nemesis": {"042803": [{"change_damage": {
@@ -1405,7 +1408,7 @@ CARDS = {
             "who": "that_player", "cost": [{"sacrifice": {"what": "any", "count": "that_much"}}], "then": [],
             "else": [{"lose_life": {"who": "that_player", "amount": "that_much"}}]}})]},
     "Vaevictis Asmadi, the Dire": {"da8e60": [when(
-        {"attacks": "this"}, {"sacrifice_objects": FIRST}, for_each({"controller_of": "moved"}, {"reveal": top(who="that_player")}, if_(
+        {"attacks": "this"}, {"controller_sacrifices": FIRST}, for_each({"controller_of": "moved"}, {"reveal": top(who="that_player")}, if_(
             {"matches": [top(who="that_player"), PERMANENT_CARD]}, {"put_onto_battlefield": {"what": top(who="that_player")}})),
         targets=[permanent("any", max={"count_sel": "each_player"}, limit={"different": "controller"}, as_many_as_possible=True)])]},
     "The Animus": {

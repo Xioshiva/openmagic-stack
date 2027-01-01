@@ -950,8 +950,9 @@ impl Look<'_> {
                 self.players(s, ctx).into_iter().filter_map(had).sum::<u32>() as i32
             }
             Value::LifeAtTurnStart(s) => {
-                let had = |p: PlayerId| self.g.turn_start.life.get(p.0 as usize).copied();
-                self.players(s, ctx).into_iter().filter_map(had).sum()
+                // Also for a player who has just lost the game.
+                let all = self.select(s, ctx).into_iter().filter_map(Target::player);
+                all.filter_map(|p| self.g.turn_start.life.get(p.0 as usize)).sum()
             }
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
@@ -2496,6 +2497,11 @@ impl Game {
                 let mut from = self.on_battlefield(&from, &ctx);
                 let to = self.on_battlefield(&to, &ctx).first().copied();
                 from.retain(|id| to.is_some_and(|to| to != *id));
+                let any = kind.is_none();
+                let kind = kind.and_then(|k| ctx.counter_kind(k));
+                if kind.is_none() && !any {
+                    return;
+                }
                 let count = count.map(|c| num(self, &c));
                 self.take_from_permanents(from, to, kind.as_ref(), count, up_to, &ctx);
             }

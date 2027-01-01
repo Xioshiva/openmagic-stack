@@ -2364,13 +2364,10 @@ impl Game {
     }
 
     /// Whether this is the chapter ability with the greatest number that a
-    /// Saga has (rule 714.2d).
+    /// Saga has (rule 714.2d). "II, III" are two of them.
     fn is_final_chapter(&self, item: &StackItem) -> bool {
-        let Some(Ability::Triggered(t)) = item.ctx.ability.as_deref().filter(|_| item.chapter) else {
-            return false;
-        };
         let last = self.look().shared_chars(item.source).and_then(|c| c.last_chapter());
-        last.is_some() && t.when.chapters().iter().max().copied() == last
+        item.chapter && last.is_some_and(|n| item.ctx.amount == n as i32)
     }
 
     pub(crate) fn finish_spell(&mut self, id: ObjectId) {
