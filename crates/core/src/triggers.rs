@@ -461,7 +461,10 @@ impl Look<'_> {
                     from,
                     to: now,
                 },
-            ) if looking_back && who.is(*from, you) && to.is_none_or(|w| now.is_some_and(|p| w.is(p, you))) => {
+            ) if looking_back != (*to == Some(Who::You))
+                && who.is(*from, you)
+                && to.is_none_or(|w| now.is_some_and(|p| w.is(p, you))) =>
+            {
                 object(*o, what)
             }
             (

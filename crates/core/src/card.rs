@@ -3868,7 +3868,8 @@ pub enum Trigger {
         who: Who,
         what: Filter,
         /// Only if such a player has it now: "whenever an opponent gains
-        /// control of a permanent from you".
+        /// control of a permanent from you". With "you" it's for whoever has
+        /// it now: "when you gain control of this from another player".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<Who>,
     },

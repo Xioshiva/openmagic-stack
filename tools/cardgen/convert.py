@@ -163,6 +163,8 @@ def clean(card):
     # Nobody plays in teams here, and then a player is their own team.
     t = re.sub(r"\byour team controls\b", "you control", t)
     t = re.sub(r"(~ deals [^\n]*?)\bit also deals\b", r"\1~ deals", t)
+    # "Create three 1/1 red Hamster creature tokens, then it deals ...": several tokens aren't "it".
+    t = re.sub(r"(\bcreate (?:two|three|four|five|x) [^.\n]* tokens, then )it deals\b", r"\1~ deals", t, flags=re.I)
     # "Also" only tells people that it comes on top.
     t = re.sub(r"(?<=[.,] )((?:~|it|that \w+|those \w+|they) )also (?=(?:gains?|gets?|deals?|has|have)\b)", r"\1", t)
     t = re.sub(r"(?<=\. )Also put\b", "Put", t)

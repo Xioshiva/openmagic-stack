@@ -11,6 +11,17 @@ use crate::game::*;
 use crate::types::*;
 use std::sync::Arc;
 
+/// What can be activated on the battlefield can be activated here as well.
+fn from_command(a: Arc<Ability>) -> Arc<Ability> {
+    match &*a {
+        Ability::Activated(own) if own.from == Zone::Battlefield => Arc::new(Ability::Activated(Box::new(Activated {
+            from: Zone::Command,
+            ..(**own).clone()
+        }))),
+        _ => a,
+    }
+}
+
 /// A rule for one player, and where it comes from.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Ruled {
@@ -193,8 +204,8 @@ impl Game {
         let o = self.objects.get_mut(&id).unwrap();
         o.note = text;
         if !abilities.is_empty() {
-            let except = abilities.into_iter().map(Modification::AddAbility).collect();
-            o.copies = Some(Arc::new(Copied::new(card, except)));
+            let except = abilities.into_iter().map(from_command).map(Modification::AddAbility);
+            o.copies = Some(Arc::new(Copied::new(card, except.collect())));
         }
         self.players[owner.0 as usize].command.push(id);
         self.dirty = true;

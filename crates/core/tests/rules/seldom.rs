@@ -1,5 +1,6 @@
 //! Rules that only a few, mostly old, cards need: haunt, landwalk that does not count, mana symbols,
-//! losing control, regenerating "this way", open hands, and spells that can't be copied.
+//! losing and gaining control, abilities of exiled cards and emblems, regenerating "this way", open
+//! hands, and spells that can't be copied.
 
 use crate::table::*;
 use rules_core::*;
@@ -249,6 +250,87 @@ fn losing_control() {
     t.cast_and_resolve(B, "Bolt", &[it]);
     t.resolve_all();
     assert_eq!((t.life(A), t.life(B)), (23, 20));
+}
+
+/// "When you gain control of this from another player" is for whoever has it
+/// now. Only losing it looks back (rule 603.10d).
+#[test]
+fn gaining_control() {
+    let gains = json!({"loses_control": {"who": "opponent", "what": "this", "to": "you"}});
+    let cards = vec![
+        with(
+            creature("Relic", 2, 2),
+            json!({"abilities": [trigger(gains, json!([{"gain_life": {"amount": 3}}]))]}),
+        ),
+        instant(
+            "Steal",
+            &[a_creature()],
+            json!([{"modify": {"what": {"target": 0}, "gives": ["gain_control"]}}]),
+        ),
+    ];
+    let mut t = game(cards).field(A, &["Relic"]).hand(B, &["Steal"]).start();
+    t.resolve_all();
+    assert_eq!((t.life(A), t.life(B)), (20, 20), "nobody had it before");
+    let it = t.target("Relic");
+    t.cast_and_resolve(B, "Steal", &[it]);
+    t.resolve_all();
+    assert_eq!((t.life(A), t.life(B)), (20, 23));
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!((t.life(A), t.life(B)), (23, 23));
+}
+
+/// Abilities that work in exile (rule 113.6): only for its owner, and not while it is anywhere else.
+#[test]
+fn abilities_of_exiled_cards() {
+    let phoenix = with(
+        creature("Phoenix", 3, 1),
+        json!({"abilities": [{"activated": {"from": "exile", "cost": [{"mana": "{0}"}], "do": {"effects": [
+            {"put_onto_battlefield": {"what": "this"}}]}}}]}),
+    );
+    let banish = instant("Banish", &[a_creature()], json!([{"exile": {"target": 0}}]));
+    let mut t = game(vec![phoenix, banish])
+        .field(A, &["Phoenix"])
+        .hand(B, &["Banish"])
+        .start();
+    t.give_priority(A);
+    assert!(t.activations("Phoenix").is_empty(), "not on the battlefield");
+    let it = t.target("Phoenix");
+    t.cast_and_resolve(B, "Banish", &[it]);
+    assert!(t.in_exile("Phoenix"));
+    t.give_priority(B);
+    assert!(t.options().iter().all(|c| !matches!(c, Choice::Activate { .. })));
+    t.go_to_turn(2, Step::Upkeep);
+    t.give_priority(A);
+    let back = (t.options().iter().find(|c| matches!(c, Choice::Activate { .. }))).cloned();
+    t.submit(back.expect("its owner can"));
+    t.resolve_all();
+    assert!(t.lives("Phoenix"));
+}
+
+/// Rule 114.4: also the activated abilities of an emblem work in the command zone.
+#[test]
+fn activated_abilities_of_emblems() {
+    let vow = instant(
+        "Vow",
+        &[],
+        json!([{"emblem": {"text": "In our own words", "abilities": [
+            {"activated": {"cost": [{"pay_life": 2}], "do": {"effects": [{"draw": {"count": 1}}]}}}]}}]),
+    );
+    let mut t = game(vec![vow]).hand(A, &["Vow"]).start();
+    t.cast_and_resolve(A, "Vow", &[]);
+    for spent in [2, 4] {
+        t.give_priority(A);
+        let held = t.hand_size(A);
+        let way = (t.options().iter().find(|c| matches!(c, Choice::Activate { .. }))).cloned();
+        t.submit(way.expect("the emblem has it"));
+        t.resolve_all();
+        assert_eq!((t.life(A), t.hand_size(A)), (20 - spent, held + 1));
+    }
+    t.give_priority(B);
+    assert!(
+        t.options().iter().all(|c| !matches!(c, Choice::Activate { .. })),
+        "it isn't theirs"
+    );
 }
 
 /// "When it regenerates this way": each shield has its own.
