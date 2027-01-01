@@ -134,6 +134,7 @@ mod sagas;
 mod searching;
 mod secrets;
 mod seldom;
+mod seldom_mixed;
 mod seldom_more;
 mod shapes;
 mod solver;
