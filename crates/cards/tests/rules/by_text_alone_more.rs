@@ -742,7 +742,8 @@ fn call_forth_the_tempest() {
     assert_eq!((hit, t.lives("Colossal Dreadmaw")), (4 + 6, false));
 }
 
-/// One mana for a hybrid symbol, of either color (ruling).
+/// One mana for a hybrid symbol, of either color (ruling). It mills, so it
+/// isn't a mana ability (605.1a).
 #[test]
 fn charmed_pendant() {
     for (card, most) in [("Boros Recruit", 1), ("Craw Wurm", 2), ("Figure of Destiny", 1)] {
@@ -750,6 +751,8 @@ fn charmed_pendant() {
             .on_top(A, &[card])
             .start();
         pick(&mut t, "Charmed Pendant");
+        assert_eq!(t.game.player(A).mana.total(), 0);
+        t.resolve();
         while !t.has_priority() {
             t.whatever();
         }

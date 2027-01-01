@@ -573,25 +573,20 @@ impl Look<'_> {
             }),
             (Trigger::Becomes { what, word }, Event::Marked { object: o, word: w }) if word == w => object(*o, what),
             (
-                Trigger::Does {
-                    who: None,
-                    what,
-                    word,
-                    to,
-                },
+                Trigger::Does { who, what, word, to },
                 Event::Did {
                     object: o,
                     word: w,
                     to: whom,
                 },
-            ) if word == w => {
+            ) if word == w && who.is_none_or(|who| self.controller(*o).is_some_and(|p| who.is(p, you))) => {
                 let fits = |f| whom.is_some_and(|o| self.matches(o, f, pov));
                 let about = to.as_ref().is_none_or(fits).then(|| object(*o, what)).flatten();
                 about.map(|a| About { aimed: *whom, ..a })
             }
             (
                 Trigger::Does {
-                    who: Some(who),
+                    who,
                     what,
                     word,
                     to: None,
@@ -602,7 +597,7 @@ impl Look<'_> {
                     object: o,
                     amount,
                 },
-            ) if same_deed(word, w) && who.is(*player, you) => {
+            ) if same_deed(word, w) && who.is_none_or(|who| who.is(*player, you)) => {
                 let fits = |f: &Filter| o.is_some_and(|o| self.matches(o, f, pov));
                 (*what == Filter::Any || fits(what)).then_some(About {
                     that: *o,

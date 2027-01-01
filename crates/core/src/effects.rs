@@ -4062,7 +4062,9 @@ impl Game {
     /// The spell or ability that says what happens now, if it is not a cost or
     /// a rule of the game.
     pub(crate) fn cause(&self) -> Option<&EffectCtx> {
-        match self.agenda.last() {
+        // What a search found is put somewhere before the library is shuffled.
+        let mut tasks = self.agenda.iter().rev().skip_while(|t| matches!(t, Task::Shuffle(_)));
+        match tasks.next() {
             Some(Task::Effects { ctx, .. }) => Some(ctx),
             _ => None,
         }
@@ -4139,7 +4141,8 @@ impl Game {
     }
 
     /// Nobody can choose to do what is impossible (rule 608.2d): sacrifice,
-    /// discard or mill more than there is, or tap what is tapped.
+    /// discard or mill more than there is, tap what is tapped, or put onto the
+    /// battlefield what can't enter.
     fn is_possible(&self, ctx: &EffectCtx, first: Option<&Effect>) -> bool {
         let look = self.look();
         let enough = |who: &Sel, count: &Value, has: &dyn Fn(PlayerId) -> usize| {
@@ -4179,6 +4182,10 @@ impl Game {
             Some(Effect::Tap(what)) => {
                 let ids = self.on_battlefield(what, ctx);
                 ids.is_empty() || ids.iter().any(|id| !self.objects[id].tapped)
+            }
+            Some(Effect::PutOntoBattlefield { what, face_down, .. }) => {
+                let ids = look.live(what, ctx);
+                ids.is_empty() || ids.iter().any(|id| !self.cant_enter(*id, face_down.is_some()))
             }
             _ => true,
         }

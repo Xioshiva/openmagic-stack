@@ -1964,11 +1964,14 @@ impl Game {
                 };
                 self.floating.retain(|f| !over(&f.until, f.controller, f.since));
                 self.permissions.retain(|x| !over(&x.until, x.player, x.since));
-                self.delayed.retain(|d| !over(&d.until, d.waiting.controller, d.since));
                 self.shields.retain(|s| !over(&s.until, s.ctx.controller, s.since));
                 self.effects_pass(|o| matches!(&o.passes, Some((until, since)) if over(until, o.owner, *since)));
                 self.prevent_combat_damage = false;
                 self.dirty = true;
+                // "When you lose control of it this turn" looks back at what
+                // ends now (rule 603.10d).
+                self.refresh();
+                self.delayed.retain(|d| !over(&d.until, d.waiting.controller, d.since));
             }
             Task::End(what) => {
                 if let Settled::Busy = self.settle_state(&Task::End(what)) {

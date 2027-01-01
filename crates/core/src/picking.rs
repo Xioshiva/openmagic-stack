@@ -172,6 +172,21 @@ impl Game {
                 who.push(p);
             }
         }
+        // Nobody can choose a card for the battlefield that can't enter it (rule
+        // 608.2d), but a search can find it.
+        let next = self.agenda.last().and_then(|t| match t {
+            Task::Effects { queue, .. } => queue.front(),
+            _ => None,
+        });
+        let enters = !how.search
+            && matches!(
+                next,
+                Some(Effect::PutOntoBattlefield {
+                    what: Sel::Picked | Sel::Last,
+                    face_down: None,
+                    ..
+                })
+            );
         for p in who.into_iter().rev() {
             let ctx = ctx.about(&how.who, p);
             let look = self.look();
@@ -194,7 +209,7 @@ impl Game {
             let open: Vec<ObjectId> = all
                 .iter()
                 .copied()
-                .filter(|id| look.matches(*id, &how.what, ctx.pov()))
+                .filter(|id| look.matches(*id, &how.what, ctx.pov()) && !(enters && self.cant_enter(*id, false)))
                 .collect();
             // Everybody sees what is not hidden, so that is always found.
             let hidden = |id: &ObjectId| matches!(self.objects[id].zone, Zone::Library | Zone::Hand);

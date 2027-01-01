@@ -143,6 +143,8 @@ impl Scene {
                 object, name: n, by, ..
             } => cast && (n == name || is(object) || *by == name),
             Choice::PlayLandAs { object, name: n, .. } => cast && (n == name || is(object)),
+            // A face-down card has no name here, but whoever turns it up knows it.
+            _ if !cast && game.describe(c).starts_with(&format!("Turn {name} ")) => true,
             Choice::Activate { object, .. } | Choice::Special { object, .. } => !cast && is(object),
             Choice::TapForMana { object, .. } => !cast && is(object) && !BASICS.contains(&name),
             _ => false,
@@ -204,7 +206,12 @@ impl Scene {
             if let Some(c) = self.ways(name, cast).into_iter().nth(nth) {
                 self.submit(&c);
                 self.pay();
-                answers.split(" | ").for_each(|a| self.answer(a));
+                for a in answers.split(" | ").filter(|a| !a.trim().is_empty()) {
+                    if self.has_priority() {
+                        self.stop(&format!("nothing is asked, so {a:?} is no answer"));
+                    }
+                    self.answer(a);
+                }
                 return self.ask();
             }
             // The other player may have priority.
@@ -376,6 +383,9 @@ impl Scene {
                 if !ids.is_empty() {
                     lines.push(format!("  {zone}: {}", names(ids)));
                 }
+            }
+            if p.mana.total() > 0 {
+                lines.push(format!("  mana: {}", p.mana));
             }
             let mine = |o: &&ObjectId| g.controller(**o) == Some(p.id);
             let all: Vec<ObjectId> = g.battlefield().iter().filter(mine).copied().collect();

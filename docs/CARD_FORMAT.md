@@ -417,7 +417,7 @@ chooses their order, and each one is used once. `FILTER` can ask for spells, too
 | `"heals": true` | All damage that it was dealt before is healed first |
 | `"prevent": "that_much"` | How much of it is prevented. With `"per_source": true` that is for everything that one source deals at the same time together |
 | `"aimed": true` | Only damage that a spell or ability deals while it targets who or what is dealt it |
-| `"onto": SELECTOR` | It is dealt to this instead (614.9), if that is still there |
+| `"onto": SELECTOR` | It is dealt to this instead (614.9), if that is still there. `"that"` is the source and `"that_player"` its controller |
 | `"then": [EFFECTS]` | Happens after it. `"that"` is the source, `"that_player"` its controller, `"damaged"` who or what it was for, and `"that_much"` what was prevented, or what there was before the change |
 | `"anyway": true` | "Prevent that damage and mill that many cards": in `then`, `"that_much"` is also what could not be prevented (615.12) |
 
@@ -1170,7 +1170,7 @@ More fields of a triggered ability:
 
 Marks and names tell abilities about each other. `{"becomes": {"what": FILTER, "word": "monstrous"}}` triggers when
 something gets that mark. `{"any_of": [TRIGGER, TRIGGER]}` is one ability with several events. `{"does": {"what": FILTER, "word": "exploits"}}` triggers when the effect
-`{"does": {"word": "exploits"}}` says so. With `who`, it is about what a player does: `{"does": {"who": "you", "word": "wins a clash"}}`. `{"does": {"what": FILTER, "word": "crews", "to": "this"}}` says what it was done to, and that is `"aimed"`. The engine itself says `"is sacrificed for emerge"` and `"is tapped for"` (to pay a cost) about a
+`{"does": {"word": "exploits"}}` says so. With `who`, it is about what that player does, or a permanent that they control: `{"does": {"who": "you", "word": "wins a clash"}}`. `{"does": {"what": FILTER, "word": "crews", "to": "this"}}` says what it was done to, and that is `"aimed"`. The engine itself says `"is sacrificed for emerge"` and `"is tapped for"` (to pay a cost) about a
 permanent, with the spell or the source of the ability in `to`, and `"pays its echo cost"`, `"pays its cumulative upkeep"` (with how much black and red mana was spent as `"that_much"`), `"doesn't pay its cumulative upkeep"`. `"expends 4"` is the fourth mana that a player spends in a turn. `{"loses_counters": {"what": FILTER, "kind": "time", "last": true}}` is for
 "when the last is removed".
 
@@ -1351,7 +1351,8 @@ money, friends, or secrets", each of them once.
   permanents), `{"modes_chosen": SELECTOR}`. `{"would_be_excess": {"amount": VALUE, "on": SELECTOR}}` is how much of such damage
   from this would be more than what is lethal.
 - **"If you do"**: the condition `"done"` asks whether the effect just before changed anything: something moved, was tapped,
-  turned over, attached and so on. For counters taken away use the value `"counters_removed"`.
+  turned over, attached and so on. For counters taken away use the value `"counters_removed"`. Drawing says nothing here,
+  so "if you drew a card this way" is `{"at_least": [{"count_sel": "drawn"}, 1]}`.
 - **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"prime": VALUE}` (a prime number), `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`, `"cast_off_time"` (when a sorcery couldn't have been cast),
   `{"cast_from": "graveyard"}`, `{"turn_of": SELECTOR}`, `{"during": ["upkeep"]}`,
   `{"are_among": [SELECTOR, SELECTOR]}` (each of the first ones is one of the others: "that player is the chosen player"),
