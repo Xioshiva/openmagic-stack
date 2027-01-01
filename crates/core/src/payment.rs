@@ -442,6 +442,8 @@ pub(crate) struct Usable {
     pub price: u32,
     /// The mana that it costs, if it costs some.
     pub cost: Option<ManaCost>,
+    /// What other permanents add to its mana is of no use.
+    pub only_own: bool,
 }
 
 /// All the mana, and the part of it that other permanents add.
@@ -459,6 +461,7 @@ impl Usable {
                 ability: self.ability,
                 mana: m.mana,
                 others: m.others,
+                only_own: self.only_own,
                 snow: self.snow,
                 not_generic: self.rule.as_ref().is_some_and(|r| r.not_generic),
                 bound: is_bound(self.rule.as_ref()),
@@ -698,6 +701,7 @@ impl Game {
                     how,
                     price,
                     cost,
+                    only_own: false,
                 });
             }
         }
@@ -791,7 +795,14 @@ impl Game {
     pub(crate) fn right_mana(&self, b: &Bill, usable: &mut Vec<Usable>) {
         let Some(only) = self.only_mana(b) else { return };
         for u in usable.iter_mut() {
-            let right = |m: &Made| m.others.total() == 0 && m.mana.kinds().all(|k| u.from.is(only, k));
+            let own = |m: &Made| {
+                let (all, others) = (m.mana, m.others);
+                ManaType::ALL
+                    .into_iter()
+                    .filter(move |t| all.0[*t as usize] > others.0[*t as usize])
+            };
+            let right = |m: &Made| own(m).next().is_some() && own(m).all(|k| u.from.is(only, k));
+            u.only_own = true;
             u.gives.iter_mut().for_each(|(_, all)| all.retain(right));
             u.gives.retain(|(_, all)| !all.is_empty());
         }

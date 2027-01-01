@@ -257,6 +257,24 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Ancient Ziggurat and a Signet
+bare
+A: Ancient Ziggurat; Dimir Signet
+Ah: Diabolic Edict; Tidehollow Strix; Suntail Hawk
+not c Diabolic Edict
+not c Tidehollow Strix
+c Suntail Hawk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Diabolic Edict, Tidehollow Strix
+|   0 of 0 basic lands untapped
+|   Ancient Ziggurat [Land], tapped
+|   Dimir Signet [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+| stack: Suntail Hawk
+
 == Angel of Jubilation
 A: Angel of Jubilation; Greater Good; Sol Ring; Zuran Orb; Grizzly Bears
 not a Greater Good
@@ -273,6 +291,96 @@ s
 |   Grizzly Bears 3/3 [G Creature Bear]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Azorius Guildmage and a Signet
+bare
+A: Island; Island; Azorius Signet; Azorius Guildmage
+Ah: Opt
+a Azorius Guildmage : Azorius Guildmage
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Opt
+|   0 of 2 basic lands untapped
+|   Azorius Signet [Artifact], tapped
+|   Azorius Guildmage 2/2 [W U Creature Vedalken Wizard]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+| stack: ability of Azorius Guildmage
+
+== Azorius Signet without other mana
+bare
+A: Dimir Signet; Rakdos Signet; Azorius Signet
+Ah: Opt; Ornithopter
+not c Opt
+cr Ornithopter
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Opt
+|   0 of 0 basic lands untapped
+|   Dimir Signet [Artifact]
+|   Rakdos Signet [Artifact]
+|   Azorius Signet [Artifact]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
+== Cabal Coffers
+bare
+A: Swamp; Swamp; Swamp; Swamp; Swamp; Cabal Coffers
+Ah: Griselbrand; Shock
+not c Shock
+cr Griselbrand
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   0 of 5 basic lands untapped
+|   Cabal Coffers [Land], tapped
+|   Griselbrand 7/7 [B Creature Demon] flying, lifelink
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
+== Cabal Coffers with one Swamp
+bare
+A: Swamp; Cabal Coffers
+Ah: Nantuko Shade; Duress
+not c Nantuko Shade
+c Duress : B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Nantuko Shade
+|   0 of 1 basic lands untapped
+|   Cabal Coffers [Land]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+| stack: Duress
+
+== Chromatic Star
+bare
+A: Mountain; Chromatic Star
+Ah: Llanowar Elves
+c Llanowar Elves
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Chromatic Star
+|   0 of 1 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+| stack: Llanowar Elves, ability of Chromatic Star
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Chromatic Star
+|   0 of 1 basic lands untapped
+|   Llanowar Elves 1/1 [G Creature Druid Elf]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
 
 == The Animus
 A: The Animus; Loki, Lord of Misrule

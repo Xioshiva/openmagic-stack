@@ -1049,6 +1049,26 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 |   Craw Wurm 6/4 [G Creature Wurm]
 
+== Imperiosaur and Mirari's Wake
+bare
+A: Forest; Forest; Forest; Forest; Mirari's Wake
+Ah: Imperiosaur
+c Imperiosaur
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   0 of 4 basic lands untapped
+|   Mirari's Wake [W G Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+| stack: Imperiosaur
+
+== Imperiosaur and Mirari's Wake with two lands
+bare
+A: Forest; Forest; Mirari's Wake
+Ah: Imperiosaur
+not c Imperiosaur
+
 == Imposing Grandeur: a commander on the battlefield
 Ac: Shivan Dragon
 Ah: Imposing Grandeur; Shock

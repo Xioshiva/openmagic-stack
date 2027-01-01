@@ -536,6 +536,8 @@ pub(crate) enum Gives {
         mana: ManaPool,
         /// The part of it that is not from the object itself.
         others: ManaPool,
+        /// That part is of no use for what is paid for.
+        only_own: bool,
         snow: bool,
         /// It can't pay generic costs.
         not_generic: bool,
@@ -558,6 +560,7 @@ impl Offer {
             Gives::Mana {
                 mana,
                 others,
+                only_own,
                 snow,
                 not_generic,
                 bound,
@@ -565,7 +568,10 @@ impl Offer {
             } => {
                 let each = ManaType::ALL.into_iter().zip(mana.0.into_iter().zip(others.0));
                 each.flat_map(|(t, (n, others))| {
-                    (0..n).map(move |i| mana_kind(t, *snow && i >= others) | limits(*not_generic, *bound))
+                    (0..n).map(move |i| match i < others {
+                        true if *only_own => limits(true, true),
+                        other => mana_kind(t, *snow && !other) | limits(*not_generic, *bound),
+                    })
                 })
                 .collect()
             }
@@ -1111,6 +1117,7 @@ mod tests {
             ability: 0,
             mana: cost(a).as_mana(),
             others: ManaPool::default(),
+            only_own: false,
             snow: false,
             not_generic: false,
             bound: false,

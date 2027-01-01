@@ -370,6 +370,21 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 |   Grizzly Bears 2/2 [G Creature Bear]
 
+== Nykthos, Shrine to Nyx
+bare
+A: Nykthos, Shrine to Nyx; Swamp; Swamp; Swamp; Phyrexian Obliterator
+Ah: Gray Merchant of Asphodel
+cr Gray Merchant of Asphodel
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 26 life, 30 cards in library
+|   0 of 3 basic lands untapped
+|   Nykthos, Shrine to Nyx [Land], tapped
+|   Phyrexian Obliterator 5/5 [B Creature Horror Phyrexian] trample
+|   Gray Merchant of Asphodel 2/4 [B Creature Zombie]
+| Player 2: 14 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
 == The Mimeoplasm
 Ah: The Mimeoplasm
 Ag: Serra Angel
