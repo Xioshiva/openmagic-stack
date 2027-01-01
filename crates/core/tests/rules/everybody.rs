@@ -230,34 +230,48 @@ fn who_sits_where() {
     assert_eq!(lives(&t)[0], 2);
 }
 
+/// Also one after the other in a `for_each`, and with "the next opponent in
+/// turn order" in front.
 #[test]
 fn starting_with_somebody_else() {
-    let spell = |name: &str, first: Json| {
-        let who = json!({ "starting_with": first });
-        let pick = json!({"pick": {"from": {"each": {"type": "creature"}}, "who": who}});
-        instant(name, &[], json!([pick, {"tap": "picked"}]))
-    };
-    let cards = [
-        things(),
-        vec![spell("Mine", json!("you")), spell("Next", json!({"left_of": "you"}))],
+    let from_you = json!({"starting_with": "you"});
+    let others = json!({"except": [from_you.clone(), "you"]});
+    let orders = [
+        ("Mine", from_you, vec![B, C, D, A]),
+        ("Left", json!({"starting_with": {"left_of": "you"}}), vec![C, D, A, B]),
+        ("Others", others.clone(), vec![C, D, A]),
+        ("Last", json!({"together": [others, "you"]}), vec![C, D, A, B]),
+        ("Any", json!("each_player"), vec![A, B, C, D]),
     ];
-    let mut t = game(cards.concat())
-        .players(4)
-        .field(A, &["Bear", "Golem"])
-        .hand(B, &["Mine", "Next"])
-        .start();
-    let mut order = |name: &str| {
-        t.cast(B, name, &[]);
-        t.resolve();
-        let mut who = vec![];
-        while !t.has_priority() {
-            who.push(t.asked_player());
-            t.submit(t.options()[0].clone());
+    for (name, who, order) in orders {
+        let pick = |who: Json| json!({"pick": {"from": {"each": {"type": "creature"}}, "who": who}});
+        let cards = [
+            things(),
+            vec![
+                instant("All", &[], json!([pick(who.clone())])),
+                instant(
+                    "Each",
+                    &[],
+                    json!([{"for_each": {"of": who, "do": [pick(json!("that_player"))]}}]),
+                ),
+            ],
+        ];
+        for spell in ["All", "Each"] {
+            let mut t = game(cards.concat())
+                .players(4)
+                .field(A, &["Bear", "Golem"])
+                .hand(B, &[spell])
+                .start();
+            t.cast(B, spell, &[]);
+            t.resolve();
+            let mut asked = vec![];
+            while !t.has_priority() {
+                asked.push(t.asked_player());
+                t.submit(t.options()[0].clone());
+            }
+            assert_eq!(asked, order, "{name} {spell}");
         }
-        who
-    };
-    assert_eq!(order("Mine"), [B, C, D, A]);
-    assert_eq!(order("Next"), [C, D, A, B]);
+    }
 }
 
 /// "For as long as anybody does it, repeat this process", and what was done is

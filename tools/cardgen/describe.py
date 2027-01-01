@@ -347,6 +347,10 @@ class Say:
                     "voted_as_you": "each opponent who voted for a choice that you voted for",
                     "voted_differently": "each opponent who voted for a choice that you did not vote for"}[s]
         k, v = only(s)
+        if s == words.FROM_NEXT:
+            return "each opponent in turn order"
+        if s == words.NEXT_THEN_YOU:
+            return "each player in turn order (you last)"
         if k == "starting_with":
             return "each player, starting with " + self.sel(v)
         if k in ("left_of", "right_of"):

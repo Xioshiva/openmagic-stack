@@ -65,9 +65,16 @@ def craft(cost, what, least=1, *more, count=None):
 
 
 # The player that a creature may attack sits next to its controller. Battles are no longer among what it can attack.
-NEXT_TO_IT = {"all": [{"not": {"matches": ["whom", {"type": "battle"}]}}, {"any_of": [{"all": [
-    {"chose": w}, {"are_among": ["that_player", {f"{w}_of": {"controller_of": "that"}}]}]} for w in ("left", "right")]}]}
-ONLY_NEXT = {"static": {"affects": CREATURE, "gives": [{"combat": {"attacks_only_if": NEXT_TO_IT}}]}}
+def next_to_it(side):
+    return {"are_among": ["that_player", {f"{side}_of": {"controller_of": "that"}}]}
+
+
+def only_attacks(where):
+    return {"combat": {"attacks_only_if": {"all": [{"not": {"matches": ["whom", {"type": "battle"}]}}, where]}}}
+
+
+ONLY_NEXT = {"static": {"affects": CREATURE, "gives": [
+    only_attacks({"any_of": [{"all": [{"chose": w}, next_to_it(w)]} for w in ("left", "right")]})]}}
 LEFT_OR_RIGHT = {"choose": {"what": {"word": ["left", "right"]}}}
 WALKER = {"type": "planeswalker"}
 SAGA = {"subtype": "Saga"}
@@ -163,14 +170,15 @@ AIMED_AT = {"targets_of": "that"}
 
 
 def auction(*then):
-    """Who bids b has 2b + 2 added up, and who passes one less than the high bidder."""
+    """Who bids b has 2b + 2 added up, and who passes one less than the high bidder.
+    So nobody is asked about their own bid."""
     own = {"times": [-1, {"added_up": "that_player"}]}
     least = {"half": {"of": HIGH_BID}}
     bid = [{"choose": {"who": "that_player", "what": {"number": [least, {"plus": [least, 20]}]}}},
            {"add_up": {"plus": [{"times": [2, "chosen_number"]}, 2, own]}}, {"note": "topped"}]
     ask = {"may": {"who": "that_player", "do": bid, "otherwise": [{"add_up": {"plus": [HIGH_BID, -1, own]}}]}}
     winner = players({"at_least": [{"added_up": "whom"}, HIGH_BID]})
-    return [{"repeat": {"do": [{"note": "the bid stands"}, for_each("each_player", if_(
+    return [{"repeat": {"do": [{"note": "the bid stands"}, for_each({"starting_with": "you"}, if_(
         {"not": {"at_least": [{"added_up": "that_player"}, {"plus": [HIGH_BID, -1]}]}}, ask)), if_({"chose": "topped"}, "again")]}},
         {"lose_life": {"who": winner, "amount": {"plus": [{"half": {"of": HIGH_BID}}, -1]}}}, *(t(winner) for t in then)]
 
@@ -253,8 +261,10 @@ CARDS = {
     "Pramikon, Sky Rampart": {"5a9e90": [{"as_enters": [LEFT_OR_RIGHT]}], "463133": [ONLY_NEXT]},
     "Mystic Barrier": {"e092f0": [when({"any_of": [{"enters": "this"}, UPKEEP]}, LEFT_OR_RIGHT)], "4d820d": [
         {"static": {**ONLY_NEXT["static"], "if": {"any_of": [{"chose": "left"}, {"chose": "right"}]}}}]},
-    "Teyo, Geometric Tactician": {"e822e0": [activated([{"loyalty": -2}], LEFT_OR_RIGHT, {"emblem": {
-        "abilities": [ONLY_NEXT], "until": "your_next_turn"}})]},
+    "Teyo, Geometric Tactician": {"e822e0": [activated([{"loyalty": -2}], LEFT_OR_RIGHT, if_(
+        # Each on its own, because nobody knows what was chosen when this is gone.
+        {"chose": "left"}, modify({"each": CREATURE}, only_attacks(next_to_it("left")), until="your_next_turn"),
+        other=[modify({"each": CREATURE}, only_attacks(next_to_it("right")), until="your_next_turn")]))]},
     "Topography Tracker": {"5a9b80": [{"change_action": {"action": "explore", "what": every(CREATURE, YOURS), "more": 1}}]},
     "Twists and Turns": {"ad06d7": [{"change_action": {"action": "explore", "what": every(CREATURE, YOURS), "first": [{"scry": 1}]}}]},
     "Kaya, Geist Hunter": {"1e917e": [activated([{"loyalty": -2}], {"emblem": {"abilities": [{"change_tokens": {"times": 2}}], "until": "end_of_turn"}})]},
@@ -1461,7 +1471,7 @@ CARDS = {
                 {"at_least": [{"player_counters": {"kind": "poison", "of": "whom"}}, 3]}, "each_opponent")})}}, min=0, max=99, limit={"different": "owner"})]),
         "828d11": []},
     "Thieves' Auction": {"ee960b": body({"exile": {"each": {"not": "token"}}}, {"repeat": {"times": {"count_sel": "last"}, "do": [
-        for_each("each_player", {"pick": {"who": "that_player", "from": cards("exile", "exiled_with_this", who="each_player")}},
+        for_each({"starting_with": "you"}, {"pick": {"who": "that_player", "from": cards("exile", "exiled_with_this", who="each_player")}},
                  {"put_onto_battlefield": {"what": "picked", "tapped": True, "under": "that_player"}})]}})},
     "Aphelia, Viper Whisperer": {"af4458": [activated([{"mana": "{4}{B}"}], {"emblem": {"until": "end_of_turn", "abilities": [when(
         {"deals_damage": {"source": every({"any_of": [{"subtype": "Gorgon"}, {"subtype": "Snake"}]}, YOURS), "to": "player", "combat_only": True}},

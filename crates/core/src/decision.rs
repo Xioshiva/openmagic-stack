@@ -96,6 +96,9 @@ pub enum DecisionKind {
         votes: Vec<(PlayerId, Choice)>,
         /// What happens once everybody has voted.
         then: Vec<Effect>,
+        /// Everybody only chooses something, which is no vote.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        no_vote: bool,
     },
     /// Which counters of `object` go away, or to `moved`: a kind for one
     /// counter, or a number if there is only one kind left. When a cost is

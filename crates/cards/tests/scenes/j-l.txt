@@ -426,6 +426,28 @@ s
 |   hand: Shock, Wastes
 |   40 of 40 basic lands untapped
 
+== Judoon Enforcers, two players attacked
+players 3
+A: Grizzly Bears; Hill Giant; Craw Wurm
+B: Judoon Enforcers
+t 1 attackers
+x Attack Player 2 with Grizzly Bears
+not atk Hill Giant > B
+x Attack Player 3 with Hill Giant
+x Attack Player 3 with Craw Wurm
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Judoon Enforcers 8/8 [W R Creature Alien Rhino Soldier] trample, suspend
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Juggernaut
 B: Juggernaut; Grizzly Bears
 t 2 end
@@ -437,6 +459,27 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 |   Juggernaut 5/3 [Artifact Creature Juggernaut], tapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+
+== Juxtapose
+A: Hill Giant; Craw Wurm; Sol Ring
+B: Serra Angel; Air Elemental; Grizzly Bears
+Ah: Juxtapose
+c Juxtapose : B
+r1
+x Serra Angel
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Juxtapose
+|   36 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Sol Ring [Artifact]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, owned by Player 2
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], owned by Player 1
+|   Air Elemental 4/4 [U Creature Elemental] flying
 |   Grizzly Bears 2/2 [G Creature Bear]
 
 == Kadena's Silencer
@@ -674,6 +717,53 @@ s
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Karmic Justice and a spell of its controller
+players 3
+B: Karmic Justice; Sol Ring
+Bh: Naturalize
+A: Mox Opal; Grizzly Bears
+t 2
+c Naturalize : Sol Ring
+r1
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Mox Opal [Artifact]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Sol Ring, Naturalize
+|   38 of 40 basic lands untapped
+|   Karmic Justice [W Enchantment]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Karmic Justice in a game for three
+players 3
+B: Karmic Justice; Sol Ring
+A: Mox Opal; Grizzly Bears
+C: Hill Giant
+Ah: Naturalize
+c Naturalize : Sol Ring
+r1
+x Grizzly Bears
+r1
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Naturalize, Grizzly Bears
+|   38 of 40 basic lands untapped
+|   Mox Opal [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Sol Ring
+|   40 of 40 basic lands untapped
+|   Karmic Justice [W Enchantment]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
 == Karn Liberated
 A: Karn Liberated; Grizzly Bears; Shivan Dragon
 Ah: Craw Wurm
@@ -895,6 +985,31 @@ s
 |   graveyard: 2 Squee's Revenge
 |   34 of 40 basic lands untapped
 
+== Kate Stewart, two permanents get a counter
+A: Kate Stewart; Rotating Fireplace; Rotating Fireplace
+t 3
+a Rotating Fireplace #1
+r1
+x No
+x Yes
+x No
+x Yes
+x Trigger
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   36 of 40 basic lands untapped
+|   Kate Stewart 3/3 [W U R Creature Human Scientist]
+|   Rotating Fireplace [Artifact], 2 time
+|   Rotating Fireplace [Artifact], 2 time, tapped
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Kathril, Aspect Warper
 A: Hill Giant; Grizzly Bears
 Ag: Fencing Ace; Invisible Stalker; Serra Angel; Boggart Brute; Darksteel Colossus; Craw Wurm
@@ -1002,6 +1117,28 @@ s
 |   graveyard: Holy Strength
 |   40 of 40 basic lands untapped
 | exile: Craw Wurm
+
+== Kaya, Spirits' Justice for three
+players 3
+A: Kaya, Spirits' Justice; Grizzly Bears
+B: Hill Giant; Craw Wurm
+C: Serra Angel
+a Kaya, Spirits' Justice #2
+x Grizzly Bears
+x Hill Giant
+x Serra Angel
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Kaya, Spirits' Justice [W B Planeswalker Kaya], 1 loyalty
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Grizzly Bears, Hill Giant, Serra Angel
 
 == Keeper of the Accord
 players 3
@@ -1361,6 +1498,40 @@ s
 |   Grizzly Bears 2/2 [G Creature Bear] indestructible, 1 divinity
 |   Kindred Boon [W Enchantment]
 | Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== King of the Oathbreakers
+players 3
+A: King of the Oathbreakers
+Ah: Giant Growth
+Bh: Shock
+c Giant Growth : King of the Oathbreakers
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Giant Growth
+r1
+t 4
+s
+| turn 4, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Giant Growth
+|   40 of 40 basic lands untapped
+|   King of the Oathbreakers 3/3 [W B Creature Noble Spirit] flying
+|   Spirit 1/1 [W Creature Spirit] flying, tapped, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 29 cards in library
+|   hand: Wastes
 |   40 of 40 basic lands untapped
 
 == Kinsbaile Borderguard with -1/-1 counters as well
@@ -2072,6 +2243,38 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 
+== Last Night Together
+A: Grizzly Bears; Hill Giant; Craw Wurm
+Ah: Last Night Together
+c Last Night Together : Grizzly Bears | Hill Giant
+r
+t 1 attackers
+not atk Craw Wurm > B
+atk Grizzly Bears; Hill Giant > B
+t 1 endcombat
+s
+| turn 1, EndCombat, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Last Night Together
+|   35 of 40 basic lands untapped
+|   Grizzly Bears 4/4 [G Creature Bear] vigilance, indestructible, haste, 2 +1/+1
+|   Hill Giant 5/5 [R Creature Giant] vigilance, indestructible, haste, 2 +1/+1
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 11 life, 30 cards in library
+|   40 of 40 basic lands untapped
+p
+p
+s
+| turn 1, BeginCombat, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Last Night Together
+|   35 of 40 basic lands untapped
+|   Grizzly Bears 4/4 [G Creature Bear] vigilance, indestructible, haste, 2 +1/+1
+|   Hill Giant 5/5 [R Creature Giant] vigilance, indestructible, haste, 2 +1/+1
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 11 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Lasting Tarfire: a creature enters with a counter
 A: Lasting Tarfire
 Ah: Thrive; Servant of the Scale
@@ -2154,6 +2357,29 @@ s
 | Player 2: 20 life, 30 cards in library
 |   graveyard: Lay Bare
 |   36 of 40 basic lands untapped
+
+== Legerdemain
+players 3
+A: Ornithopter; Grizzly Bears
+B: Sol Ring; Hill Giant
+Ah: Legerdemain; Legerdemain
+c Legerdemain : Ornithopter | Sol Ring
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Legerdemain
+|   graveyard: Legerdemain
+|   36 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Sol Ring [Artifact], owned by Player 2
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying, owned by Player 1
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+not c Legerdemain : Grizzly Bears | Sol Ring
 
 == Legion Loyalist
 A: Legion Loyalist; Hill Giant; Grizzly Bears
@@ -2591,6 +2817,37 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Lightning Bolt, a possible target leaves
+players 4
+Ah: Lightning Bolt
+c Lightning Bolt
+leave B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 4: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+x C
+
+== Lightning Bolt, its controller leaves
+players 3
+Ah: Lightning Bolt
+c Lightning Bolt : B
+leave A
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Lightning Coils
 A: Lightning Coils; Hill Giant; Grizzly Bears; Craw Wurm; Serra Angel; Ornithopter
 Ah: Day of Judgment
@@ -2697,6 +2954,40 @@ s
 Ag: Lightwheel Enhancements
 A: Grizzly Bears
 not c Lightwheel Enhancements
+
+== Lilah, Undefeated Slickshot
+players 2
+A: Lilah, Undefeated Slickshot
+Ah: Lightning Helix
+B: Grizzly Bears
+c Lightning Helix : Grizzly Bears
+r
+f
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 23 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Lilah, Undefeated Slickshot 4/4 [U R Creature Human Rogue] prowess
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+| exile: Lightning Helix
+not c Lightning Helix
+t 3
+c Lightning Helix : B
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 26 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lightning Helix
+|   40 of 40 basic lands untapped
+|   Lilah, Undefeated Slickshot 4/4 [U R Creature Human Rogue] prowess
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
 
 == Lilting Refrain
 A: Lilting Refrain
@@ -2938,6 +3229,27 @@ s
 |   Loki, the Deceiver 4/4 [U B R Creature God Sorcerer Villain], tapped
 |   Super-Adaptoid 2/2 [Artifact Creature Robot Villain]
 | Player 2: 14 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Loxodon Warhammer, its owner leaves
+players 3
+A: Loxodon Warhammer; Grizzly Bears
+Bh: Act of Treason
+B: Hill Giant
+ar Loxodon Warhammer : Grizzly Bears
+t 2
+cr Act of Treason : Grizzly Bears
+leave A
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Act of Treason
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Lucy MacLean, Positively Armed

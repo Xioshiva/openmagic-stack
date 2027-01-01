@@ -934,6 +934,7 @@ impl Agent for RuleBot {
                 player,
                 votes,
                 then,
+                ..
             } => {
                 let (card, you) = (view.card(*source), e.you);
                 let whose = card.map_or(e.you, |c| c.now.controller);
