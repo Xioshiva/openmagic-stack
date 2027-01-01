@@ -417,7 +417,7 @@ chooses their order, and each one is used once. `FILTER` can ask for spells, too
 | `"heals": true` | All damage that it was dealt before is healed first |
 | `"prevent": "that_much"` | How much of it is prevented. With `"per_source": true` that is for everything that one source deals at the same time together |
 | `"aimed": true` | Only damage that a spell or ability deals while it targets who or what is dealt it |
-| `"onto": SELECTOR` | It is dealt to this instead (614.9), if that is still there |
+| `"onto": SELECTOR` | It is dealt to this instead (614.9), if that is still there. `"that"` is the source and `"that_player"` its controller |
 | `"then": [EFFECTS]` | Happens after it. `"that"` is the source, `"that_player"` its controller, `"damaged"` who or what it was for, and `"that_much"` what was prevented, or what there was before the change |
 | `"anyway": true` | "Prevent that damage and mill that many cards": in `then`, `"that_much"` is also what could not be prevented (615.12) |
 

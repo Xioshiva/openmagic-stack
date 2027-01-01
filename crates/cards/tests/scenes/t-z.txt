@@ -251,6 +251,66 @@ s
 |   Sol Ring [Artifact]
 | exile: Teferi's Reproach
 
+== Teferi's Talent's emblem
+A: Jace Beleren; The Chain Veil
+Ah: Teferi's Talent; Divination; Divination; Divination; Divination; Divination
+c Teferi's Talent : Jace Beleren
+f
+c Divination
+f
+c Divination
+f
+t 3
+c Divination
+f
+c Divination
+f
+c Divination
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 18 life, 19 cards in library
+|   hand: 11 Wastes
+|   graveyard: 5 Divination
+|   31 of 40 basic lands untapped
+|   Jace Beleren [U Planeswalker Jace], 14 loyalty
+|   The Chain Veil [Artifact]
+|   Teferi's Talent [U Enchantment Aura], on Jace Beleren
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+a Jace Beleren #3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 18 life, 19 cards in library
+|   hand: 11 Wastes
+|   graveyard: 5 Divination
+|   command: Emblem
+|   31 of 40 basic lands untapped
+|   Jace Beleren [U Planeswalker Jace], 2 loyalty
+|   The Chain Veil [Artifact]
+|   Teferi's Talent [U Enchantment Aura], on Jace Beleren
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 4
+a Jace Beleren
+f
+s
+| turn 4, PrecombatMain, Player 2
+| Player 1: 18 life, 18 cards in library
+|   hand: 8 Wastes
+|   graveyard: 5 Divination, 4 Wastes
+|   command: Emblem
+|   31 of 40 basic lands untapped
+|   Jace Beleren [U Planeswalker Jace], 5 loyalty
+|   The Chain Veil [Artifact]
+|   Teferi's Talent [U Enchantment Aura], on Jace Beleren
+| Player 2: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   40 of 40 basic lands untapped
+
 == Teferi, Mage of Zhalfir and a suspended card
 A: Teferi, Mage of Zhalfir
 Bh: Rift Bolt
@@ -417,6 +477,23 @@ s
 |   Gold Myr 1/1 [Artifact Creature Myr]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Thassa's Rebuff
+Ah: Grizzly Bears
+B: Master of Waves
+Bh: Thassa's Rebuff
+c Grizzly Bears
+p
+c Thassa's Rebuff : Grizzly Bears
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Master of Waves 2/1 [U Creature Merfolk Wizard] protection
+| stack: Grizzly Bears, Thassa's Rebuff
 
 == Theorist's Sanctum
 A: Jace Beleren
@@ -1141,6 +1218,50 @@ s
 |   hand: Wastes
 |   graveyard: Hill Giant
 |   0 of 0 basic lands untapped
+
+== Tune Up
+Ag: Smuggler's Copter; Sol Ring
+Ah: Tune Up; Tune Up
+c Tune Up : Smuggler's Copter
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Tune Up
+|   graveyard: Sol Ring, Tune Up
+|   36 of 40 basic lands untapped
+|   Smuggler's Copter 3/3 [Artifact Creature Vehicle] flying, crew
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Tune Up : Sol Ring
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Tune Up
+|   32 of 40 basic lands untapped
+|   Smuggler's Copter 3/3 [Artifact Creature Vehicle] flying, crew
+|   Sol Ring [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Turn the Tables
+A: Craw Wurm; Hill Giant
+Bh: Turn the Tables
+atk Craw Wurm; Hill Giant
+p
+c Turn the Tables : Craw Wurm
+f
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Turn the Tables
+|   35 of 40 basic lands untapped
 
 == Turtles Forever
 Ah: Turtles Forever

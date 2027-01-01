@@ -561,7 +561,11 @@ impl<'a> Look<'a> {
         if let Some(o) = self.g.objects.get(&id) {
             return Some(o.controller);
         }
-        self.g.lki.get(&id).map(|l| l.chars.controller)
+        if let Some(l) = self.g.lki.get(&id) {
+            return Some(l.chars.controller);
+        }
+        // An ability that was countered.
+        self.g.past.iter().find(|i| i.id == id).map(|i| i.controller)
     }
 
     /// The attacks of this combat that an object can be part of. For what has

@@ -573,6 +573,24 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Shield Dancer
+A: Craw Wurm
+B: Shield Dancer
+atk Craw Wurm
+p
+a Shield Dancer : Craw Wurm
+f
+blk Shield Dancer > Craw Wurm
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Shield Dancer 1/3 [W Creature Human Rebel]
+
 == Shifting Shadow
 A: Grizzly Bears
 Ah: Shifting Shadow
@@ -1060,6 +1078,40 @@ s
 |   34 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 
+== Soul Strings
+Ag: Craw Wurm; Hill Giant; Shock
+Ah: Soul Strings; Soul Strings
+c Soul Strings : 3 | Craw Wurm | Hill Giant
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Soul Strings
+|   graveyard: Craw Wurm, Hill Giant, Shock
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Soul Strings
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Soul Strings
+|   graveyard: Craw Wurm, Hill Giant, Shock
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Soul Strings
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Soul Strings
+|   graveyard: Craw Wurm, Hill Giant, Shock, Soul Strings
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+
 == Soulfire Eruption
 Ah: Soulfire Eruption; Mountain
 B: Craw Wurm; Serra Angel
@@ -1157,6 +1209,26 @@ s
 |   Sky Skiff 2/3 [Artifact Creature Vehicle] flying, crew, haste, tapped
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Spell Contortion
+Ah: Grizzly Bears
+Bh: Spell Contortion
+c Grizzly Bears
+p
+c Spell Contortion
+x Yes
+x Yes
+x No
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Spell Contortion
+|   33 of 40 basic lands untapped
 
 == Spellweaver Helix
 Ah: Spellweaver Helix; Divination
@@ -1485,6 +1557,35 @@ s
 | Player 2: 20 life, 30 cards in library
 |   graveyard: Raging Goblin
 |   40 of 40 basic lands untapped
+
+== Stolen Uniform falls off as control ends
+A: Hill Giant
+B: Loxodon Warhammer; Craw Wurm
+Ah: Stolen Uniform
+c Stolen Uniform : Hill Giant | Loxodon Warhammer
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Stolen Uniform
+|   39 of 40 basic lands untapped
+|   Hill Giant 6/3 [R Creature Giant] trample, lifelink
+|   Loxodon Warhammer [Artifact Equipment] equip, on Hill Giant, owned by Player 2
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Stolen Uniform
+|   39 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Loxodon Warhammer [Artifact Equipment] equip
+|   Craw Wurm 6/4 [G Creature Wurm]
 
 == Storage Matrix
 A: Storage Matrix; Grizzly Bears; Sol Ring
