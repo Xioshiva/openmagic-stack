@@ -68,10 +68,12 @@ pub(crate) struct Ready {
 }
 
 impl Ready {
-    /// The most requirements that it can meet. Nobody has to pay for them.
-    fn best(&self) -> u32 {
+    /// The most requirements that it can meet alone, with those for the whole
+    /// attack. Nobody has to pay for them.
+    fn best(&self, sets: &[Vec<Target>]) -> u32 {
         let free = self.at.iter().filter(|(_, _, pay)| !pay);
-        free.map(|(_, n, _)| *n).max().unwrap_or(0)
+        let met = |t: &Target| sets.iter().filter(|s| s.contains(t)).count() as u32;
+        free.map(|(t, n, _)| *n + met(t)).max().unwrap_or(0)
     }
 }
 
@@ -119,6 +121,17 @@ impl Game {
             _ => 0,
         };
         u32::from(c.restricted(Restriction::MustAttack)) + c.combat.iter().map(one).sum::<u32>()
+    }
+
+    /// What the active player has to attack with at least one creature, one
+    /// entry for each rule that says so.
+    pub(crate) fn attacks_with_one(&self) -> Vec<Vec<Target>> {
+        let look = self.look();
+        let rules = look.rules_of(self.active).filter_map(|r| match &r.rule {
+            PlayerRule::MustAttackWithOne(a) => Some(self.what_it_attacks(a, &EffectCtx::new(r.source, r.you))),
+            _ => None,
+        });
+        rules.collect()
     }
 
     /// Whether these creatures have to be looked at together.
@@ -198,13 +211,17 @@ impl Game {
             guards,
             room: self.room_for_attackers(attackers),
             purse: usize::MAX,
+            sets: {
+                let in_it = |w: &Vec<Target>| defenders.iter().map(|d| w.contains(d)).collect();
+                self.attacks_with_one().iter().map(in_it).collect()
+            },
         };
         let mut best = all.free().best();
         let lone = ready
             .iter()
             .filter(|r| attackers.is_empty() && self.attacks_alone(r.id));
         for r in lone.filter(|r| self.has_company(r.id, &[])) {
-            best = best.max(Some(r.best()));
+            best = best.max(Some(r.best(&self.attacks_with_one())));
         }
         Raid { defenders, all, best }
     }
@@ -214,7 +231,9 @@ impl Game {
     pub(crate) fn fits_in(&self, r: &Raid, ready: &[Ready], i: usize, what: (Target, u32)) -> bool {
         if self.attacks_alone(ready[i].id) {
             let first = r.all.guards.iter().all(|g| !g.now.contains(&true));
-            return first && self.has_company(ready[i].id, &[]) && Some(what.1) >= r.best;
+            let sets = self.attacks_with_one();
+            let met = what.1 + sets.iter().filter(|s| s.contains(&what.0)).count() as u32;
+            return first && self.has_company(ready[i].id, &[]) && Some(met) >= r.best;
         }
         let at = r.defenders.iter().position(|d| *d == what.0);
         let then = at.and_then(|at| r.all.with(i, at).best());
@@ -357,11 +376,12 @@ impl Game {
                 CombatRule::MustBeBlocked(f) => {
                     let ctx = duty_ctx(d);
                     let fits = |o: &ObjectId| self.look().matches(*o, f, ctx.pov());
-                    Some(ids.iter().map(fits).collect())
+                    Some((ids.iter().map(fits).collect(), 1))
                 }
+                CombatRule::MustBeBlockedBy(n) => Some((vec![true; ids.len()], *n as u8)),
                 _ => None,
             });
-            let musts: Vec<Vec<bool>> = musts.collect();
+            let musts: Vec<(Vec<bool>, u8)> = musts.collect();
             bound |= !musts.is_empty();
             lines.push(Line { min, max, musts });
         }
@@ -370,6 +390,7 @@ impl Game {
             guards,
             room,
             purse,
+            sets: vec![],
         })
     }
 
@@ -399,8 +420,9 @@ impl Raid {
 struct Line {
     min: usize,
     max: usize,
-    /// For each "must be blocked by ... if able", which creatures count.
-    musts: Vec<Vec<bool>>,
+    /// For each "must be blocked by ... if able", which creatures count, and
+    /// how many of them it takes.
+    musts: Vec<(Vec<bool>, u8)>,
 }
 
 /// A creature that blocks or could block, or the same for an attack.
@@ -429,6 +451,8 @@ pub(crate) struct Wall {
     room: usize,
     /// How many more blocks the player can pay for.
     purse: usize,
+    /// Requirements that any creature meets with any of these lines.
+    sets: Vec<Vec<bool>>,
 }
 
 impl Wall {
@@ -474,7 +498,9 @@ impl Wall {
         // Attackers that nobody needs to think about are left out, except for
         // one that a creature can block just to block something.
         let plain = |l: usize| self.lines[l].min <= 1 && self.lines[l].max == usize::MAX;
-        let matters = |l: &usize| !self.lines[*l].musts.is_empty() || wanted(*l) || count(*l) > 0 || anything;
+        let in_sets = |l: usize| self.sets.iter().any(|s| s[l]);
+        let matters =
+            |l: &usize| !self.lines[*l].musts.is_empty() || in_sets(*l) || wanted(*l) || count(*l) > 0 || anything;
         let all: Vec<usize> = (0..self.lines.len()).filter(matters).collect();
         // The state: how many block each attacker, as far as that matters,
         // which attackers are blocked as they must be, what company there is, how
@@ -492,7 +518,8 @@ impl Wall {
             .collect();
         let (at_musts, at_company) = (all.len(), all.len() + musts.len());
         let at_room = at_company + 2 * company.len();
-        let mut start = vec![0u8; at_room + 2];
+        let at_sets = at_room + 2;
+        let mut start = vec![0u8; at_sets + self.sets.len()];
         let mut score = 0;
         // What one more block changes.
         let block = |s: &mut Vec<u8>, g: usize, k: usize| -> u32 {
@@ -500,10 +527,17 @@ impl Wall {
             s[k] = (s[k] as usize + 1).min(cap(l)) as u8;
             let mut n = self.guards[g].can[l].unwrap_or(0);
             for (i, (of, must)) in musts.iter().enumerate() {
-                if *of == l && self.lines[l].musts[*must][g] && s[at_musts + i] == 0 {
-                    s[at_musts + i] = 1;
-                    n += 1;
+                if *of != l {
+                    continue;
                 }
+                let (fits, needed) = &self.lines[l].musts[*must];
+                if fits[g] && s[at_musts + i] < *needed {
+                    s[at_musts + i] += 1;
+                    n += u32::from(s[at_musts + i] == *needed);
+                }
+            }
+            for (i, _) in self.sets.iter().enumerate().filter(|(_, set)| set[l]) {
+                n += u32::from(std::mem::replace(&mut s[at_sets + i], 1) == 0);
             }
             n
         };
@@ -543,7 +577,8 @@ impl Wall {
                     continue;
                 }
                 // One attacker is enough to block just anything.
-                let dull = plain(l) && guard.can[l] == Some(0) && self.lines[l].musts.is_empty() && !guard.pays[l];
+                let asked = !self.lines[l].musts.is_empty() || in_sets(l);
+                let dull = plain(l) && guard.can[l] == Some(0) && !asked && !guard.pays[l];
                 if dull && std::mem::replace(&mut idle, true) {
                     continue;
                 }
@@ -614,7 +649,9 @@ mod tests {
         let line = |d: &mut Dice| Line {
             min: 1 + [0, 0, 1, 2][d.below(4)],
             max: [usize::MAX, usize::MAX, 1, 2][d.below(4)],
-            musts: (0..[0, 0, 1, 2][d.below(4)]).map(|_| of(d)).collect(),
+            musts: (0..[0, 0, 1, 2][d.below(4)])
+                .map(|_| (of(d), 1 + d.below(2) as u8))
+                .collect(),
         };
         let guard = |d: &mut Dice| Guard {
             left: 1 + [0, 0, 1, 5][d.below(4)],
@@ -635,6 +672,9 @@ mod tests {
             guards: (0..guards).map(|_| guard(d)).collect(),
             room: [usize::MAX, usize::MAX, 1, 2][d.below(4)],
             purse: [usize::MAX, 0, 1, 2][d.below(4)],
+            sets: (0..[0, 0, 1, 2][d.below(4)])
+                .map(|_| (0..lines).map(|_| d.chance(2)).collect())
+                .collect(),
         };
         for (i, g) in w.guards.iter_mut().enumerate() {
             g.company.iter_mut().for_each(|c| c.0[i] = false);
@@ -651,9 +691,14 @@ mod tests {
             if count > 0 && (count < line.min || count > line.max) {
                 return None;
             }
-            let met = |m: &&Vec<bool>| w.guards.iter().zip(*m).any(|(g, fits)| *fits && g.now[l]);
+            let met = |(m, needed): &&(Vec<bool>, u8)| {
+                w.guards.iter().zip(m).filter(|(g, fits)| **fits && g.now[l]).count() >= *needed as usize
+            };
             n += line.musts.iter().filter(met).count() as u32;
         }
+        let taken = |l: usize| w.guards.iter().any(|g| g.now[l]);
+        let met = |s: &&Vec<bool>| s.iter().enumerate().any(|(l, in_it)| *in_it && taken(l));
+        n += w.sets.iter().filter(met).count() as u32;
         for g in w.guards.iter().filter(|g| blocks(g)) {
             let with = |(fits, count): &(Vec<bool>, usize)| {
                 w.guards

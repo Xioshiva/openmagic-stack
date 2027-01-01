@@ -212,7 +212,10 @@ impl Game {
                 let extra = match self.cache.get(&source) {
                     Some(v) if v.is_a("Vehicle") => {
                         c.retain(|id| !self.cache[id].restricted(Restriction::CantCrew));
-                        |c: &Characteristics| c.crew_power + swapped(c, Restriction::CrewsByToughness)
+                        |c: &Characteristics| {
+                            let extra = c.crew_power + swapped(c, Restriction::CrewsByToughness);
+                            extra + (c.pow() + extra) * (c.crew_times.max(1) - 1)
+                        }
                     }
                     Some(c) if c.is_a("Mount") => {
                         |c: &Characteristics| c.saddle_power + swapped(c, Restriction::SaddlesByToughness)
@@ -281,6 +284,11 @@ impl Game {
                 let mut cards = match from {
                     Zone::Hand => hand(what),
                     Zone::Battlefield => mine(what),
+                    // "A spell you control".
+                    Zone::Stack => {
+                        let spells = self.stack.iter().filter(|i| i.is_spell() && i.controller == p);
+                        spells.map(|i| i.id).filter(|id| fits(id, what)).collect()
+                    }
                     _ => self
                         .cards_there(p, *from, false)
                         .into_iter()
@@ -745,6 +753,9 @@ impl Game {
             by: Some(source),
             ..Move::new(id, Zone::Exile)
         };
+        for id in &all {
+            self.off_stack(*id);
+        }
         self.move_objects(all.into_iter().map(exile).collect());
     }
 
@@ -785,6 +796,7 @@ impl Game {
             | Cost::DifferentNames
             | Cost::SameOwner
             | Cost::Sharing(_)
+            | Cost::ToDo { .. }
             | Cost::ItsMana { .. } => 3,
             Cost::Do(_) | Cost::LoyaltyMinusX => 4,
             _ => 2,
@@ -907,7 +919,7 @@ impl Game {
                     }
                 }
                 Cost::PayLife(v) => {
-                    self.lose_life(p, n(self, v));
+                    self.pay_life(p, n(self, v));
                 }
                 Cost::RemoveCounters { kind: None, .. } => {}
                 Cost::RemoveCounters {
@@ -953,6 +965,7 @@ impl Game {
                 }
                 // They were dealt with before.
                 Cost::ItsMana { .. }
+                | Cost::ToDo { .. }
                 | Cost::NonzeroX
                 | Cost::XAtMost(_)
                 | Cost::XIsOneOf { .. }

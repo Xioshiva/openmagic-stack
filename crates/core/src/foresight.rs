@@ -26,24 +26,32 @@ impl Look<'_> {
     }
 
     fn destroys(&self, effects: &[Effect], ctx: &EffectCtx, hit: &dyn Fn(ObjectId) -> bool) -> bool {
+        let mut ctx = ctx.clone();
         effects.iter().any(|e| match e {
-            Effect::Destroy(s) => self.objects(s, ctx).into_iter().any(hit),
+            Effect::Destroy(s) => self.objects(s, &ctx).into_iter().any(hit),
+            // "Destroy all creatures. They can't be regenerated."
+            Effect::Pick(how) if how.all => {
+                let all = self.live(&how.from, &ctx).into_iter();
+                let all = all.filter(|id| self.matches(*id, &how.what, ctx.pov()));
+                ctx.picked = all.map(Target::Object).collect();
+                false
+            }
             Effect::If {
                 condition,
                 then,
                 otherwise,
             } => self.destroys(
-                if self.condition(condition, ctx) {
+                if self.condition(condition, &ctx) {
                     then
                 } else {
                     otherwise
                 },
-                ctx,
+                &ctx,
                 hit,
             ),
-            Effect::Repeat { times, effects } => self.value(times, ctx) > 0 && self.destroys(effects, ctx, hit),
+            Effect::Repeat { times, effects } => self.value(times, &ctx) > 0 && self.destroys(effects, &ctx, hit),
             Effect::ForEach { of, effects, .. } => {
-                let mut each = self.select(of, ctx).into_iter();
+                let mut each = self.select(of, &ctx).into_iter();
                 each.any(|t| {
                     let ctx = EffectCtx {
                         that: t.object().or(ctx.that),

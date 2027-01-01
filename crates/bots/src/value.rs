@@ -31,12 +31,15 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | UntapsAtMost { .. }
         | SpecialAction { .. }
         | AttacksWithAtMost(_)
+        | MustAttackWithOne(_)
         | BlocksWithAtMost(_)
         | BlocksInAll(_)
         | BlockCost(_) => -1.5,
         CantGainLife
         | CantWin
         | CantGetCounters
+        | CantGetMore(_)
+        | CantGainTitle(_)
         | CantPhaseIn
         | DrawLimit(_)
         | CantSearch
@@ -47,6 +50,7 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | ExilesWhatTheyFind
         | SkipsExtraTurns
         | ExiledUnlessCast(_)
+        | ShuffledInsteadOfEntering { .. }
         | CantEnter { .. }
         | ChangeMill { .. } => -0.5,
         InsteadOfDraw(i) if i.effects.is_empty() => -1.5,
@@ -333,6 +337,7 @@ impl<'a> Eval<'a> {
             Filter::FaceDown => c.face_down.is_some(),
             // Only asked about the cards of a deck, before the game.
             Filter::HasActivated
+            | Filter::ActivatedAtLeast(_)
             | Filter::HasOtherAbility
             | Filter::HasTapAbility
             | Filter::HasManaAbility
@@ -355,7 +360,7 @@ impl<'a> Eval<'a> {
             Filter::SummoningSick => c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste),
             Filter::CastAsNumber(n) => *n <= 2,
             Filter::BeganUntapped => !c.tapped,
-            Filter::WasExiledWithThis | Filter::CreatedWithThis => false,
+            Filter::WasExiledWithThis | Filter::CreatedWithThis | Filter::ExiledBy(_) => false,
             Filter::HasEnchant(_) | Filter::Drafted { .. } => false,
             Filter::CouldProduce(_) => c.now.types.contains(&CardType::Land),
             Filter::SingleTarget
@@ -656,7 +661,7 @@ impl<'a> Eval<'a> {
                 Modification::AddStickerAbilities(_) => 0.4,
                 Modification::AddWord { .. } | Modification::ChangeWord(_) | Modification::TextBox(_) => 0.0,
                 Modification::RemoveKeyword(_) | Modification::LoseNamed(_) | Modification::CantHave(_) => -0.8,
-                Modification::LoseAllAbilities => -1.0,
+                Modification::LoseAllAbilities | Modification::LoseNonManaAbilities => -1.0,
                 Modification::LoseThisAbility | Modification::LoseAbility(_) | Modification::Enchants(_) => 0.0,
                 Modification::Rule(Restriction::CantAttack) => -2.0,
                 Modification::Rule(Restriction::CantBlock | Restriction::MustAttack | Restriction::MustBlock) => -1.0,
@@ -669,7 +674,10 @@ impl<'a> Eval<'a> {
                 Modification::Combat(CombatRule::Goaded | CombatRule::MustAttack(_)) => -1.0,
                 Modification::Combat(CombatRule::MinBlockers(_) | CombatRule::MaxBlockers(_)) => 0.8,
                 Modification::Combat(
-                    CombatRule::MustBeBlocked(_) | CombatRule::Lures(_) | CombatRule::BlocksWalkers,
+                    CombatRule::MustBeBlocked(_)
+                    | CombatRule::MustBeBlockedBy(_)
+                    | CombatRule::Lures(_)
+                    | CombatRule::BlocksWalkers,
                 ) => 0.0,
                 Modification::Combat(CombatRule::ReachAgainst(_)) => 0.2,
                 Modification::Combat(CombatRule::Walks(_)) => 0.8,
@@ -807,6 +815,7 @@ impl<'a> Eval<'a> {
             | Sel::ObjectsOf(_)
             | Sel::LastOf(_)
             | Sel::LastNoted
+            | Sel::AllNoted
             | Sel::SplicedOnto(_)
             | Sel::TopCards { .. }
             | Sel::TopOfGraveyard { .. }
@@ -1005,6 +1014,9 @@ impl<'a> Eval<'a> {
                 of.filter_map(over).sum()
             }
             Value::PowerOf(s) => sum(s, &|c| c.now.pow()),
+            Value::StationPowerOf(s) => sum(s, &|c| c.now.pow()),
+            Value::ToxicOf(s) => sum(s, &|c| c.now.toxic() as i32),
+            Value::KeywordOf { of, .. } => sum(of, &|_| 1),
             Value::ToughnessOf(s) => sum(s, &|c| c.now.tough()),
             Value::BasePowerOf(s) => sum(s, &|c| c.now.base_power.unwrap_or(0)),
             Value::BaseToughnessOf(s) => sum(s, &|c| c.now.base_toughness.unwrap_or(0)),
@@ -1065,7 +1077,7 @@ impl<'a> Eval<'a> {
                     Tally::SpellsCast => 1,
                     Tally::ExtraTurns => 0,
                     Tally::RingTemptations => p.status.temptations,
-                    Tally::Dungeons => p.status.completed.len() as u32,
+                    Tally::Dungeons | Tally::DungeonNames => p.status.completed.len() as u32,
                     Tally::CommanderCasts => p.commanders.iter().map(|c| c.casts).sum(),
                 };
                 n as i32
@@ -1098,6 +1110,7 @@ impl<'a> Eval<'a> {
             Value::LowestVote => self.numbers_voted().map(|(_, n)| n).min().unwrap_or(0),
             Value::CountedAsCast(_) => 3,
             Value::ManaSpentOn(s) => sum(s, &|c| c.now.mana_value as i32),
+            Value::ColorsSpentOn(s) => sum(s, &|c| c.now.colors.len() as i32),
             Value::ColorsSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
                 _ => self.cast.spent.0.iter().take(5).filter(|n| **n > 0).count() as i32,
@@ -1148,6 +1161,7 @@ impl<'a> Eval<'a> {
             Condition::StartingPlayer | Condition::FirstUpkeep(_) | Condition::PoolUsed => false,
             Condition::TurnOf(s) => self.select(s).contains(&Target::Player(self.view.active)),
             Condition::During(steps) => steps.contains(&self.view.step),
+            Condition::SharesProducedColor(_) => false,
             Condition::AreAmong(some, all) => {
                 let (some, all) = (self.select(some), self.select(all));
                 !some.is_empty() && some.iter().all(|t| all.contains(t))
@@ -1585,6 +1599,7 @@ impl<'a> Eval<'a> {
             }
             Effect::DoubleX(s) => 2.0 * self.select(s).len().max(1) as f32,
             Effect::Reselect { .. } => 0.2,
+            Effect::NoteCopy(_) => 0.0,
             Effect::MultiplyPt {
                 what,
                 power,
@@ -1720,6 +1735,7 @@ impl<'a> Eval<'a> {
             } => self.effects(if self.condition(condition) { then } else { otherwise }),
             Effect::LoseGame(s) => self.players(s).into_iter().map(|p| -WIN * self.sign(p)).sum(),
             Effect::WinGame => WIN,
+            Effect::DrawGame => 0.0,
             Effect::Regenerate(_) => 0.3,
             Effect::Cast { what, free, .. } | Effect::MayPlay { what, free, .. } => match what {
                 Sel::TopCards { count: n, .. } => count(n) * if *free { 1.5 * CARD } else { 0.8 * CARD },
@@ -1738,8 +1754,10 @@ impl<'a> Eval<'a> {
             }
             Effect::NewTargets(_) | Effect::ChangeTargets { .. } => 0.5,
             Effect::ExchangeControl(_) => 1.0,
-            Effect::ChangeText { .. } | Effect::ExchangeText { .. } => 0.5,
-            Effect::ExileAfter(_) => 0.0,
+            Effect::ChangeText { .. } | Effect::ExchangeText { .. } | Effect::ExchangePower { .. } => 0.5,
+            Effect::ExileAfter(_) | Effect::ResumeSpell(_) => 0.0,
+            // Most of them never come back in time.
+            Effect::ExileSpell { what, .. } => 0.8 * self.effect(&Effect::Counter(what.clone())),
             // Its targets are not known yet, so nothing can be worked out.
             Effect::WhenYouDo(_) => 1.5,
             Effect::Poison { who, count: n } => {
@@ -1772,6 +1790,8 @@ impl<'a> Eval<'a> {
             }
             Effect::ControlPlayer { who, .. } => self.players(who).into_iter().map(|p| -7.0 * self.sign(p)).sum(),
             Effect::SkipTurn(s) => self.players(s).into_iter().map(|p| -6.0 * self.sign(p)).sum(),
+            Effect::ReverseTurnOrder => 0.0,
+            Effect::AsYouUntap(effects) => 0.5 * self.effects(effects),
             Effect::SkipStep { who, .. } => self.players(who).into_iter().map(|p| -1.5 * self.sign(p)).sum(),
             Effect::End(Ending::PaidEffect) => 0.0,
             // It keeps the others from doing more, and us as well.
@@ -1928,6 +1948,7 @@ impl<'a> Eval<'a> {
             | Cost::PlusItsCost
             | Cost::XIsOneOf { .. }
             | Cost::Sharing(_)
+            | Cost::ToDo { .. }
             | Cost::ItsMana { .. } => 0.0,
             Cost::PromiseOpponent => 0.0,
             Cost::Do(effects) => self.effects(effects),

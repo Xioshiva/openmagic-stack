@@ -105,7 +105,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Votes (701.38), also secret ones, extra votes and votes that somebody else chooses
 - Gifts (702.174), and targets that are only there if one was promised (702.174m)
 - What cards do from the opening hand (103.6)
-- What several players choose and do at once, in turn order (101.4), or starting with somebody else
+- What several players choose and do at once, in turn order (101.4), or starting with somebody else, also whether they pay
 - Targets that another player chooses (601.2c)
 - Regeneration (701.19), effects that win or lose the game (104)
 - Entering as a copy, becoming a copy, tokens that are copies, "except ..." (707.2 to 707.9)

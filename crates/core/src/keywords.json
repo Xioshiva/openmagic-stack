@@ -294,7 +294,7 @@
     "text": "As this enters, you may sacrifice any number of these. It gets so many +1/+1 counters for each.",
     "is": {
       "abilities": [
-        {"as_enters": [{"sacrifice": {"what": "$filter", "any_number": true}}, {"choose": {"what": {"number": [{"count_sel": "moved"}, {"count_sel": "moved"}]}}}, {"enter": {"counters": [["+1/+1", {"times": ["$number", "chosen_number"]}]]}}]}
+        {"as_enters": [{"sacrifice": {"what": "$filter", "any_number": true}}, {"choose": {"what": {"number": [{"count_sel": "moved"}, {"count_sel": "moved"}]}}}, {"note_objects": "moved"}, {"enter": {"counters": [["+1/+1", {"times": ["$number", "chosen_number"]}]]}}]}
       ]
     }
   },
@@ -1246,11 +1246,15 @@
     }
   },
   {
+    "name": "space sculptor",
+    "text": "While this is on the battlefield, each creature is in one of three sectors, which its controller chooses."
+  },
+  {
     "name": "station",
     "text": "Tap another untapped creature of yours: put as many charge counters on this as it has power. Only as a sorcery.",
     "is": {
       "abilities": [
-        {"activated": {"cost": [{"tap_others": {"what": {"all": [{"type": "creature"}, "other"]}}}], "sorcery_speed": true, "do": {"effects": [{"put_counters": {"on": "this", "kind": "charge", "count": {"power_of": "paid"}}}]}}}
+        {"activated": {"cost": [{"tap_others": {"what": {"all": [{"type": "creature"}, "other"]}}}], "sorcery_speed": true, "do": {"effects": [{"put_counters": {"on": "this", "kind": "charge", "count": {"station_power_of": "paid"}}}]}}}
       ]
     }
   },

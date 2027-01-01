@@ -177,6 +177,12 @@ pub struct Player {
     /// Steps and turns that they skip the next time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) skips: Vec<Step>,
+    /// The same, but only for this turn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) skips_now: Vec<Step>,
+    /// What happens as they untap their permanents the next time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) as_untaps: Vec<(EffectCtx, Vec<Effect>)>,
     #[serde(default)]
     pub(crate) skip_turns: u32,
     /// What doesn't untap in their next untap step, and because of what.
@@ -252,6 +258,9 @@ pub struct Object {
     /// See [`Effect::NoteMana`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) noted_mana: Option<ManaPool>,
+    /// See [`Effect::ExileSpell`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) was_spell: Option<Box<(StackItem, CastInfo)>>,
     /// What its owner has stuck on it (rule 123).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) stickers: Vec<Placed>,
@@ -315,6 +324,9 @@ pub struct Object {
     /// The source of the effect or cost that exiled it (rule 607.2a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exiled_by: Option<ObjectId>,
+    /// Who controlled that source then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exiled_for: Option<PlayerId>,
     /// The copy of its spell in exile, for a prepared permanent (rule 723.3c).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepared: Option<ObjectId>,
@@ -485,6 +497,8 @@ pub(crate) enum Task {
     Door(DoorTask),
     /// Somebody looked at cards.
     Seen,
+    /// All who were asked to pay have decided.
+    Payments(crate::pay::Payments),
     Proliferate(Proliferating),
     Taking(Taking),
     Sharing(Sharing),
@@ -701,6 +715,12 @@ pub struct Game {
     pub(crate) regular: PlayerId,
     /// Who took the first turn of the game.
     pub(crate) first: PlayerId,
+    /// Whether the turns go round the other way, to the right.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) backwards: bool,
+    /// Whether what resolves has let somebody make piles already.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) piled: bool,
     pub(crate) extra_turns: Vec<ExtraTurn>,
     /// What the turn that comes next is, if it is an extra turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -901,6 +921,8 @@ impl Player {
             drew_from_empty: false,
             upkeeps: [0; 2],
             skips: vec![],
+            skips_now: vec![],
+            as_untaps: vec![],
             keeps_tapped: vec![],
             skip_turns: 0,
             extra_turns: 0,
@@ -1148,6 +1170,8 @@ impl Game {
             active: PlayerId(0),
             regular: PlayerId(0),
             first: PlayerId(0),
+            backwards: false,
+            piled: false,
             extra_turns: vec![],
             next_extra: None,
             is_extra: false,
@@ -1786,6 +1810,7 @@ impl Game {
             Task::Pile(p) => self.take_pile(p, answer),
             Task::Door(t) => self.go_on_with_door(t, answer),
             Task::Seen => {}
+            Task::Payments(all) => self.pay_together(all),
             Task::Proliferate(p) => self.proliferate(p, answer),
             Task::Taking(t) => self.take_picked(t, answer),
             Task::Sharing(s) => self.share_out(s, answer),
@@ -1896,6 +1921,17 @@ impl Game {
                 }
                 return;
             }
+            Some(Choice::Special { object, .. }) => {
+                let p = waiting[0];
+                let used = self.used_at_mulligans(p).into_iter().find(|(card, _)| *card == object);
+                self.agenda.push(Task::Mulligans { waiting, again });
+                if let Some((card, effects)) = used {
+                    let ctx = EffectCtx::new(card, p);
+                    let queue = effects.into();
+                    self.agenda.push(Task::Effects { ctx, queue });
+                }
+                return;
+            }
             Some(_) => again.push(waiting.remove(0)),
             None => {}
         }
@@ -1904,6 +1940,13 @@ impl Game {
             let mut options = vec![Choice::Keep];
             if taken < self.starting_hand(p) {
                 options.push(Choice::Mulligan);
+                self.refresh();
+                let special = |(object, _)| Choice::Special {
+                    object,
+                    action: crate::SpecialAction::AtMulligan,
+                    cost: Costs::default(),
+                };
+                options.extend(self.used_at_mulligans(p).into_iter().map(special));
             }
             self.ask(
                 p,
@@ -2002,8 +2045,14 @@ impl Game {
             o.used_this_turn.clear();
         }
         self.once_each_turn.clear();
+        self.players.iter_mut().for_each(|p| p.skips_now.clear());
         let objects = &self.objects;
         self.permissions.retain(|x| objects.contains_key(&x.object));
+        let mut floating = std::mem::take(&mut self.floating);
+        let mut permissions = std::mem::take(&mut self.permissions);
+        floating.retain(|f| !matches!(&f.until, Duration::TurnOf(s) if self.is_about(s)));
+        permissions.retain(|x| !matches!(&x.until, Duration::TurnOf(s) if self.is_about(s)));
+        (self.floating, self.permissions) = (floating, permissions);
         self.ends_for(p, Duration::YourNextTurn);
         self.events.push(Event::TurnBegan {
             player: p,
@@ -2037,7 +2086,14 @@ impl Game {
         };
         let who = Sel::You;
         let (again, skip) = match step {
-            Some(step) => (Task::BeginStep(step), Effect::SkipStep { who, step }),
+            Some(step) => (
+                Task::BeginStep(step),
+                Effect::SkipStep {
+                    who,
+                    step,
+                    this_turn: false,
+                },
+            ),
             None => (Task::BeginTurn(p), Effect::SkipTurn(who)),
         };
         self.skip_asked.push(source);
@@ -2107,6 +2163,12 @@ impl Game {
                 self.phases_change(); // Rule 502.1.
                 self.time_goes_by(); // Rule 502.2.
                 self.agenda.push(Task::EndStep);
+                let also = std::mem::take(&mut self.players[p.0 as usize].as_untaps);
+                let also = also.into_iter().map(|(ctx, effects)| Task::Effects {
+                    ctx,
+                    queue: effects.into(),
+                });
+                self.agenda.extend(also.rev());
                 let ids = self.permanents_to_untap(p);
                 let may_stay = |id: &ObjectId| self.cache[id].restricted(Restriction::MayStayTapped);
                 let choice: Vec<ObjectId> = ids.iter().copied().filter(may_stay).collect();
@@ -2313,21 +2375,27 @@ impl Game {
             }
         }
         let next = self.next_player(self.regular);
-        let n = self.players.len() as u8;
-        let mut skipped = PlayerId((self.regular.0 + 1) % n);
+        let mut skipped = self.seat_after(self.regular, 1);
         while skipped != next {
             self.skip_turn_of(skipped);
-            skipped = PlayerId((skipped.0 + 1) % n);
+            skipped = self.seat_after(skipped, 1);
         }
         self.regular = next;
         next
     }
 
+    /// The seat that comes so many turns after this one.
+    pub(crate) fn seat_after(&self, p: PlayerId, turns: usize) -> PlayerId {
+        let n = self.players.len();
+        let turns = turns % n;
+        let i = if self.backwards { n - turns } else { turns };
+        PlayerId(((p.0 as usize + i) % n) as u8)
+    }
+
     /// Next player in turn order who is still in the game.
     pub(crate) fn next_player(&self, p: PlayerId) -> PlayerId {
-        let n = self.players.len();
-        (1..=n)
-            .map(|i| PlayerId(((p.0 as usize + i) % n) as u8))
+        (1..=self.players.len())
+            .map(|i| self.seat_after(p, i))
             .find(|q| !self.player(*q).lost)
             .unwrap_or(p)
     }
@@ -2344,9 +2412,8 @@ impl Game {
     /// Everyone who is still in the game in turn order, starting with this
     /// player or whoever comes next.
     pub(crate) fn seats_from(&self, first: PlayerId) -> Vec<PlayerId> {
-        let n = self.players.len();
-        (0..n)
-            .map(|i| PlayerId(((first.0 as usize + i) % n) as u8))
+        (0..self.players.len())
+            .map(|i| self.seat_after(first, i))
             .filter(|p| !self.player(*p).lost)
             .collect()
     }
@@ -2486,15 +2553,7 @@ impl Game {
 
     pub(crate) fn put_land(&mut self, p: PlayerId, id: ObjectId, side: u8, gives: Vec<Modification>) {
         self.players[p.0 as usize].lands_played += 1;
-        // How it enters has to be known before it is there.
-        let (mut enters, mut gives) = (vec![], gives);
-        gives.retain(|m| match m {
-            Modification::EntersWith(how) => {
-                enters.push((**how).clone());
-                false
-            }
-            _ => true,
-        });
+        let (enters, gives) = crate::effects::apart_entering(gives);
         self.enter(Entering {
             all: vec![Arrival {
                 side,
@@ -2791,6 +2850,7 @@ impl Game {
                 lights: vec![],
                 noted: vec![],
                 noted_mana: None,
+                was_spell: None,
                 stickers: vec![],
                 hurt: vec![],
                 was_exiled_by: None,
@@ -2810,6 +2870,7 @@ impl Game {
                 cast: CastInfo::default(),
                 commander: None,
                 exiled_by: None,
+                exiled_for: None,
                 prepared: None,
                 note: String::new(),
             },
@@ -2956,11 +3017,15 @@ impl Game {
                 list.retain(|i| *i != m.id);
             }
             if old.zone == Zone::Battlefield {
+                self.linger(before.get(&m.id).map(|c| &**c));
                 self.remember_fight(m.id);
                 self.remove_from_combat(m.id);
                 self.let_go(m.id);
             }
             let from = old.zone;
+            let whose =
+                m.by.filter(|_| m.to == Zone::Exile)
+                    .and_then(|by| self.look().controller(by));
             // What is left of a merged permanent is its cards.
             let mut parts = old.real_cards();
             if without.contains_key(&m.id) {
@@ -3014,6 +3079,7 @@ impl Game {
                 o.seen_by = m.seen_by.clone();
                 o.seen_with = m.seen_with;
                 o.exiled_by = m.by.filter(|_| m.to == Zone::Exile);
+                o.exiled_for = o.exiled_by.and(whose);
                 let on = matches!(m.to, Zone::Stack | Zone::Battlefield);
                 o.was_exiled_by = old.exiled_by.or(old.was_exiled_by).filter(|_| on);
                 if m.to == Zone::Battlefield {
@@ -3024,6 +3090,7 @@ impl Game {
                         o.made_of = vec![Component { melded, ..whole }];
                     }
                     o.side = m.side;
+                    o.flipped = m.side > 0 && self.db.card(card.front()).layout == Layout::Flip;
                     if from == Zone::Stack {
                         o.copies = m.copies.clone().or(old.copies.clone());
                         o.side = old.side;
@@ -3033,7 +3100,12 @@ impl Game {
                         for f in &mut self.floating {
                             f.objects.iter_mut().filter(|x| **x == m.id).for_each(|x| *x = id);
                         }
+                        // What was exiled to pay for it is exiled with it.
+                        for o in self.objects.values_mut().filter(|o| o.exiled_by == Some(m.id)) {
+                            o.exiled_by = Some(id);
+                        }
                     }
+                    let o = self.objects.get_mut(&id).unwrap();
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.tapped = m.tapped;
                     (o.attached_to, o.on_player) = apart(m.attach);
@@ -3108,6 +3180,7 @@ impl Game {
                 o.seen_by = m.seen_by.clone();
                 o.seen_with = m.seen_with;
                 o.exiled_by = m.by.filter(|_| to == Zone::Exile);
+                o.exiled_for = o.exiled_by.and(whose);
                 if let Some(c) = commander {
                     self.commanders[c as usize].object = id;
                 }
@@ -3154,6 +3227,10 @@ impl Game {
         }
         self.refresh();
         self.bless();
+        let mut ending = match self.waits_for_events() {
+            true => moved.clone(),
+            false => vec![],
+        };
         for ev in moved {
             let Event::Moved { old, from, to, new, .. } = ev else {
                 continue;
@@ -3185,6 +3262,9 @@ impl Game {
             if let Some(p) = self.look().controller(id) {
                 self.unlocked(p, id, door);
             }
+        }
+        for ev in ending.drain(..) {
+            self.end_with(&ev, Some(&before));
         }
         to_shuffle.into_iter().for_each(|p| self.shuffle(p));
         // Whoever looks for what became of it finds all cards (rule 731.3c).
@@ -3261,7 +3341,8 @@ impl Game {
         // What already changes it counts, for example because it is a Mountain
         // there and nothing else (rule 614.12).
         let mut base = self.db.base_of(o).clone();
-        if base.abilities.iter().any(|a| a.about_entering()) || self.gives_ways_to_enter() {
+        let says = |a: &Ability| a.about_entering() || crate::entering::takes_a_text(a);
+        if base.abilities.iter().any(|a| says(a)) || self.gives_ways_to_enter() {
             base = self.compute_characteristics().remove(&id).unwrap_or(base);
         }
         // Rule 702.150a.
@@ -3296,6 +3377,7 @@ impl Game {
                 untapped,
                 counters,
                 kinds_on,
+                counters_of,
                 prepared,
                 under: _,
                 gives,
@@ -3323,6 +3405,9 @@ impl Game {
                 .flat_map(|o| o.counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| k))
                 .collect();
             list.extend(kinds.into_iter().map(|k| (k.clone(), 1)));
+            let same = counters_of.iter().flat_map(|s| look.objects(s, &ctx));
+            let same = same.filter_map(|id| look.object(id)).flat_map(|o| &o.counters);
+            list.extend(same.filter(|(_, n)| **n > 0).map(|(k, n)| (k.clone(), *n)));
             if *tapped {
                 self.objects.get_mut(&id).unwrap().tapped = true;
             }
@@ -3402,7 +3487,7 @@ impl Game {
         if !gone || !look.chars(id).is_some_and(|c| c.is_creature()) {
             return None;
         }
-        self.acting().find_map(|(src, c)| {
+        let all = self.acting().filter_map(|(src, c)| {
             c.abilities.iter().find_map(|a| {
                 let fits = |f| look.matches(id, f, Pov::new(c.controller, src));
                 match &**a {
@@ -3421,7 +3506,9 @@ impl Game {
                     _ => None,
                 }
             })
-        })
+        });
+        // Its own ability comes first (rule 616.1).
+        all.min_by_key(|(by, _)| *by != Some(id))
     }
 
     /// Where something goes that would be put into a graveyard from anywhere.
@@ -3681,6 +3768,7 @@ impl Game {
         change: impl Fn(&Ability, Pov) -> Option<AmountChange>,
     ) -> u32 {
         let (mut times, mut plus, mut halves) = (1u32, 0i32, 0u32);
+        let mut becomes: Option<u32> = None;
         for (id, c) in self.acting() {
             let pov = Pov::new(c.controller, id);
             let changes = c.abilities.iter().filter_map(|a| change(a, pov));
@@ -3692,6 +3780,7 @@ impl Game {
                 times = times.saturating_mul(a.times);
                 plus = plus.saturating_add(a.plus);
                 halves += u32::from(a.half);
+                becomes = a.becomes.map(|n| becomes.map_or(n, |b| b.min(n))).or(becomes);
             }
         }
         let n = match (n, more == (plus > 0)) {
@@ -3699,7 +3788,10 @@ impl Game {
             (_, true) => n.saturating_add_signed(plus).saturating_mul(times),
             (_, false) => n.saturating_mul(times).saturating_add_signed(plus),
         };
-        n >> halves.min(31)
+        match becomes {
+            Some(becomes) if n > 0 => becomes,
+            _ => n >> halves.min(31),
+        }
     }
 
     pub(crate) fn put_counters(&mut self, id: ObjectId, kind: &str, count: u32, by: PlayerId) {
@@ -3853,10 +3945,15 @@ impl Game {
                 ..EffectCtx::new(id, c.controller)
             };
             c.abilities.iter().find_map(|a| match &**a {
-                Ability::ChangeLifeGain { who, change, instead }
-                    if !instead.is_empty()
-                        && who.is(p, c.controller)
-                        && change.condition.as_ref().is_none_or(|c| self.look().condition(c, &ctx)) =>
+                Ability::ChangeLifeGain {
+                    who,
+                    change,
+                    by_own,
+                    instead,
+                } if !instead.is_empty()
+                    && (!by_own || self.cause().is_some_and(|by| by.controller == p))
+                    && who.is(p, c.controller)
+                    && change.condition.as_ref().is_none_or(|c| self.look().condition(c, &ctx)) =>
                 {
                     Some(Task::Effects {
                         ctx: ctx.clone(),
@@ -3887,19 +3984,52 @@ impl Game {
         n
     }
 
+    /// Life as a cost (rule 119.4). Whether there is enough was asked before.
+    pub(crate) fn pay_life(&mut self, p: PlayerId, n: u32) {
+        let source = |r: &crate::players::Ruled| (r.rule == PlayerRule::PaysLifeFromLibrary).then_some(r.source);
+        let by = self.look().rules_of(p).find_map(source);
+        let library = &self.player(p).library;
+        if by.is_none() || n == 0 || library.len() < n as usize {
+            self.lose_life(p, n);
+            return;
+        }
+        let top: Vec<ObjectId> = library.iter().rev().take(n as usize).copied().collect();
+        let away = |id| Move {
+            by,
+            ..Move::new(id, Zone::Exile)
+        };
+        self.move_objects(top.into_iter().map(away).collect());
+    }
+
     /// Records an event and collects the abilities it triggers.
     pub(crate) fn emit(&mut self, ev: Event) {
         self.refresh();
         let now = self.cache.clone();
         self.collect_triggers(&ev, &now, false);
-        self.end_with(&ev);
+        self.end_with(&ev, None);
         self.events.push(ev);
     }
 
-    /// Some effects last until something happens.
-    fn end_with(&mut self, ev: &Event) {
+    /// Whether there is anything that lasts until something happens.
+    fn waits_for_events(&self) -> bool {
+        let until = |d: &Duration| matches!(d, Duration::EndOfTurnOr(_) | Duration::Until(_));
+        let passes = |id: &ObjectId| self.objects[id].passes.as_ref().is_some_and(|(d, _)| until(d));
+        self.floating.iter().any(|f| until(&f.until))
+            || self.phased.iter().any(|x| x.until_event.is_some())
+            || self.held.iter().any(|h| h.until.is_some())
+            || self.players.iter().any(|p| p.command.iter().any(passes))
+    }
+
+    /// Some effects last until something happens. Leaving looks back at what
+    /// was there `before`.
+    fn end_with(&mut self, ev: &Event, before: Option<&CharMap>) {
         let look = self.look();
-        let now = |t: &Trigger, you, source| look.triggers(t, ev, Pov::new(you, source), false).is_some();
+        let then = before.map(|map| Look::new(self, map));
+        let now = |t: &Trigger, you, source| {
+            let pov = Pov::new(you, source);
+            look.triggers(t, ev, pov, false).is_some()
+                || then.as_ref().is_some_and(|l| l.triggers(t, ev, pov, true).is_some())
+        };
         let over: Vec<u64> = (self.floating.iter())
             .filter(
                 |f| matches!(&f.until, Duration::EndOfTurnOr(t) | Duration::Until(t) if now(t, f.controller, f.source)),
@@ -3914,8 +4044,20 @@ impl Game {
         let back: Vec<ObjectId> = self.phased.iter().filter(waits).map(|x| x.object.id).collect();
         let held = |h: &&Held| h.until.as_ref().is_some_and(|(t, you)| now(t, *you, h.by));
         let free: Vec<ObjectId> = self.held.iter().filter(held).map(|h| h.card).collect();
+        let passes = |id: &&ObjectId| {
+            let o = &self.objects[id];
+            let until = o.passes.as_ref().map(|(until, _)| until);
+            matches!(until, Some(Duration::EndOfTurnOr(t) | Duration::Until(t)) if now(t, o.owner, o.id))
+        };
+        let gone: Vec<ObjectId> = (self.players.iter())
+            .flat_map(|p| p.command.iter().filter(passes).copied())
+            .collect();
         if !over.is_empty() {
             self.floating.retain(|f| !over.contains(&f.timestamp));
+            self.dirty = true;
+        }
+        if !gone.is_empty() {
+            self.effects_pass(|o| gone.contains(&o.id));
             self.dirty = true;
         }
         self.event_frees(&back);

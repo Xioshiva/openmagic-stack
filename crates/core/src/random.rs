@@ -2,7 +2,7 @@
 
 use crate::builtin;
 use crate::card::*;
-use crate::chars::Pov;
+use crate::chars::{FloatingEffect, Pov};
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::event::Event;
@@ -63,6 +63,11 @@ impl Game {
             return;
         }
         let good = kind != counters::POISON && kind != counters::RAD;
+        let stop = PlayerRule::CantGetMore(kind.into());
+        if self.has_rule(player, &stop) {
+            return;
+        }
+        let once = std::cell::Cell::new(false);
         let count = self.changed_amount(count, good, |a, pov: Pov| match a {
             Ability::ChangePlayerCounters {
                 who,
@@ -72,12 +77,29 @@ impl Game {
                 && change.by.is_none_or(|w| w.is(by, pov.you))
                 && who.is(player, pov.you) =>
             {
+                once.set(once.get() || change.no_more_this_turn);
                 Some(change.clone())
             }
             _ => None,
         });
         if count == 0 {
             return;
+        }
+        if once.get() {
+            let timestamp = self.tick();
+            self.floating.push(FloatingEffect {
+                timestamp,
+                source: ObjectId(0),
+                controller: player,
+                objects: vec![],
+                matching: None,
+                gives: vec![],
+                players: vec![player],
+                rules: vec![stop],
+                ctx: None,
+                until: Duration::EndOfTurn,
+                since: self.turn,
+            });
         }
         *self.players[player.0 as usize].counters.entry(kind.into()).or_insert(0) += count;
         self.dirty = true;

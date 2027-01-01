@@ -1037,7 +1037,7 @@ impl Game {
             }
             Some(Choice::PayLife(symbol)) => {
                 cost = symbol.pips.first().and_then(|p| cost.without(*p)).unwrap_or(cost);
-                self.lose_life(p, 2);
+                self.pay_life(p, 2);
                 self.life_for_mana += 1;
             }
             Some(Choice::AutoPay) => {
@@ -1060,7 +1060,7 @@ impl Game {
                 }
                 for _ in 0..pay.with_life {
                     self.begin_batch();
-                    self.lose_life(p, 2);
+                    self.pay_life(p, 2);
                     self.life_for_mana += 1;
                 }
                 cost = pay.rest;

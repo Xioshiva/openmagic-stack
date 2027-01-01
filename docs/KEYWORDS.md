@@ -126,6 +126,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"sneak": COST}` | During your declare blockers step, you may cast this for its sneak cost if you also return an unblocked attacker to its owner's hand. A permanent enters tapped and attacking. |
 | `"soulbond"` | When this or another creature enters under your control, you may pair the two if neither is paired. They stay paired as long as you control both. |
 | `{"soulshift": N}` | When this dies, you may return a Spirit card with this mana value or less from your graveyard to your hand. |
+| `"space sculptor"` | While this is on the battlefield, each creature is in one of three sectors, which its controller chooses. |
 | `{"spectacle": COST}` | You may cast this for its spectacle cost if an opponent lost life this turn. |
 | `{"splice": {"cost": COST, "filter": FILTER}}` | As you cast a matching spell, you may show this card in your hand and pay its splice cost as well. The spell then also does what this card says. |
 | `"split_second"` | As long as this is on the stack, nobody can cast spells or activate abilities, except for mana. |

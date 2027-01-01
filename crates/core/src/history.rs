@@ -251,7 +251,10 @@ impl Object {
         let used = |list: &[Limited]| list.iter().filter(|b| **b == a).count() as u32;
         let earlier = (0..index).filter(|i| c.limited(*i).as_ref() == Some(&a)).count() as u32;
         let twice = a.ability.is_called("boast") && c.restricted(Restriction::BoastTwice);
-        let nth = |per: u32| (earlier + 1) * (per + u32::from(twice));
+        let more = c.more_uses.iter().filter(|(called, _)| a.ability.is_called(called));
+        // `None` is without an end.
+        let more = more.map(|(_, n)| *n).sum::<Option<u32>>().unwrap_or(1_000_000);
+        let nth = |per: u32| (earlier + 1) * (per + u32::from(twice) + more);
         each_turn.is_some_and(|n| used(&self.used_this_turn) >= nth(n)) || (only_once && used(&self.used_up) >= nth(1))
     }
 
@@ -286,6 +289,7 @@ impl<'a> Look<'a> {
     pub(crate) fn how_many_so_far(&self, t: &Trigger, now: &About, pov: Pov) -> usize {
         let same = |a: &About| match t {
             Trigger::BecomesTarget { .. }
+            | Trigger::ChoosesTargets { .. }
             | Trigger::Moves { .. }
             | Trigger::Enters(_)
             | Trigger::Dies(_)
@@ -342,7 +346,23 @@ impl<'a> Look<'a> {
 
     /// Everything this turn that would have set off this trigger.
     pub(crate) fn happened<'b>(&'b self, t: &'b Trigger, pov: Pov<'b>) -> impl Iterator<Item = About> + 'b {
-        let of = self.past.unwrap_or(&self.g.this_turn);
+        let mut of = self.past.unwrap_or(&self.g.this_turn);
+        let t = match t {
+            Trigger::WhileHere(t) => {
+                let came = |p: &Arc<Past>| match p.event {
+                    Event::Moved { new, to, .. } => to == Zone::Battlefield && new.is_some() && new == pov.source,
+                    _ => false,
+                };
+                let here = pov
+                    .source
+                    .and_then(|id| self.g.object(id))
+                    .is_some_and(|o| o.zone == Zone::Battlefield);
+                let from = of.iter().rposition(came).map_or(0, |at| at + 1);
+                of = &of[if here { from } else { of.len() }..];
+                t
+            }
+            t => t,
+        };
         of.iter().filter_map(move |p| {
             let then = Look {
                 past: self.past,
@@ -466,7 +486,7 @@ pub(crate) fn reaches_out(card: &CardDef) -> bool {
 fn about_an_object(t: &Trigger) -> bool {
     match t {
         Trigger::AnyOf(l) => return l.iter().all(about_an_object),
-        Trigger::Caused { event, .. } => return about_an_object(event),
+        Trigger::Caused { event, .. } | Trigger::WhileHere(event) => return about_an_object(event),
         _ => {}
     }
     !matches!(

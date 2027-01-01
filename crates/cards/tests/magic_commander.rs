@@ -252,7 +252,9 @@ fn check_views(g: &Game, _: u64) {
     for p in g.players().iter().filter(|p| !p.lost) {
         let v = g.view(p.id);
         assert_eq!(v.decision.as_ref(), Some(d).filter(|d| d.player == p.id));
-        let hands = g.players().iter().filter(|q| q.id != p.id).flat_map(|q| &q.hand);
+        // Whoever controls a player sees what that one sees (rule 724.4).
+        let free = |q: &&Player| q.id != p.id && g.master_of(q.id) == q.id;
+        let hands = g.players().iter().filter(free).flat_map(|q| &q.hand);
         // A spell or ability can show them until it is done.
         for id in hands.filter(|_| d.kind == DecisionKind::Priority) {
             let seen = v.card(*id).is_some() && !plays_open(g);

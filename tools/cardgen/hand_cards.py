@@ -563,7 +563,7 @@ CARDS = {
         "on": PERMANENT_CARD, "do": body({"action": {"discover": {"mana_value_of": "that"}}})}}]},
     "Extraplanar Lens": {"66382f": [when(
         {"taps_for_mana": {"what": every(LAND, {"shares": {"what": "name", "with": cards("exile", "exiled_with_this", "each_player")}})}},
-        {"add_mana": {"of": "produced", "who": "that_player"}})]},
+        {"add_mana": {"of": "produced", "who": {"controller_of": "that"}}})]},
     "Call the Coppercoats": {"397306": body(
         {"create_token": {"token": "1/1 white Human Soldier creature token", "count": {"count": every(CREATURE, {"controlled_by": FIRST})}}},
         targets=[target({"player": "opponent"}, min=0, max=99)])},
@@ -1671,7 +1671,7 @@ CARDS = {
     "Pollen Remedy": {"0ee664": body(
         {"prevent_divided": 0}, targets=[target("any_target", min=0, max=99, divide={"if": {"is": "kicked", "then": 6, "else": 3}})])},
     "Sundering Stroke": {"0ce2d6": body(
-        {"if": {"is": {"at_least": [{"spent_of": {"what": "R"}}, 7]}, "then": [{"damage": {"amount": 7, "to": FIRST}}], "else": [{"damage_divided": 0}]}},
+        {"if": {"is": {"at_least": [{"spent_of": {"what": "R", "word": True}}, 7]}, "then": [{"damage": {"amount": 7, "to": FIRST}}], "else": [{"damage_divided": 0}]}},
         targets=[target("any_target", max=3, divide=7)])},
     "Animate Dead": {"5778e6": [when({"enters": "this"}, *RISEN({"put_onto_battlefield": {"what": "host", "yours": True}}), **{"if": THERE})]},
     "Dance of the Dead": {

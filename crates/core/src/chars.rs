@@ -6,6 +6,7 @@ use crate::effects::EffectCtx;
 use crate::elsewhere::Guise;
 use crate::game::{Game, Object};
 use crate::history::Past;
+use crate::keywords::NamedKeyword;
 use crate::layers::is_defining;
 use crate::mana::ManaCost;
 use crate::subtypes::subtype_of;
@@ -48,6 +49,9 @@ pub struct Characteristics {
     pub extra_blocks: u32,
     /// How many loyalty abilities more than usual can be activated each turn.
     pub more_loyalty: u32,
+    /// See [`Modification::MoreUses`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) more_uses: Vec<(String, Option<u32>)>,
     /// Each blocker has to match all of these.
     #[serde(default)]
     pub blocked_only_by: Vec<Filter>,
@@ -68,6 +72,11 @@ pub struct Characteristics {
     pub crew_power: i32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub saddle_power: i32,
+    /// How many times as great it counts when it crews, or stations. 0 is once.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub crew_times: i32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub station_times: i32,
     /// What others say about how it enters.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) enters: Vec<(EntersWith, Option<ObjectId>)>,
@@ -165,6 +174,7 @@ impl Characteristics {
             restrictions: BTreeSet::new(),
             extra_blocks: 0,
             more_loyalty: 0,
+            more_uses: vec![],
             blocked_only_by: vec![],
             blocks_only: vec![],
             attached_only_to: vec![],
@@ -172,6 +182,8 @@ impl Characteristics {
             combat: vec![],
             crew_power: 0,
             saddle_power: 0,
+            crew_times: 0,
+            station_times: 0,
             enters: vec![],
             marks: BTreeSet::new(),
         };
@@ -220,6 +232,13 @@ impl Characteristics {
         self.keywords.contains(k)
     }
     /// Whether it has the keyword with this name, whatever its number or cost.
+    /// What a keyword that comes with a number, a cost or a filter says.
+    pub(crate) fn named<'b>(&'b self, name: &'b str) -> impl Iterator<Item = &'b NamedKeyword> {
+        self.keywords.iter().filter_map(move |k| match k {
+            Keyword::Named(k) if k.name == name => Some(&**k),
+            _ => None,
+        })
+    }
     pub fn has_named(&self, name: &str) -> bool {
         self.keywords.iter().any(|k| k.name() == name)
     }
@@ -234,6 +253,14 @@ impl Characteristics {
     }
     pub fn tough(&self) -> i32 {
         self.toughness.unwrap_or(0)
+    }
+    /// Its total toxic value (rule 702.164b).
+    pub fn toxic(&self) -> u32 {
+        let values = self.keywords.iter().map(|k| match k {
+            Keyword::Toxic(n) => *n,
+            _ => 0,
+        });
+        values.sum()
     }
     /// The combat damage that it assigns (rule 510.1a).
     pub fn combat_damage(&self) -> i32 {
@@ -644,6 +671,12 @@ impl<'a> Look<'a> {
                 c.is(CardType::Land) && BASIC_LAND_TYPES.iter().any(basic)
                     || c.abilities.iter().any(|a| matches!(**a, Ability::Activated(_)))
             }
+            Filter::ActivatedAtLeast(n) => {
+                let basic = BASIC_LAND_TYPES.iter().filter(|t| c.subtypes.contains(t.0));
+                let basic = if c.is(CardType::Land) { basic.count() } else { 0 };
+                let its = c.abilities.iter().filter(|a| matches!(***a, Ability::Activated(_)));
+                basic + its.count() >= *n as usize
+            }
             Filter::HasTapAbility => {
                 let basic = |t: &(&str, Color)| c.subtypes.contains(t.0);
                 let taps = |a: &Activated| a.cost.contains(&Cost::Tap);
@@ -701,6 +734,7 @@ impl<'a> Look<'a> {
             Filter::ControlledByPlayer(p) => self.controller(id) == Some(*p),
             Filter::InZone(z) => o.zone == *z,
             Filter::ExiledWithThis => o.zone == Zone::Exile && o.exiled_by.is_some() && o.exiled_by == pov.source,
+            Filter::ExiledBy(w) => o.zone == Zone::Exile && o.exiled_for.is_some_and(|p| w.is(p, pov.you)),
             Filter::HasCounters => o.counters.values().any(|n| *n > 0),
             Filter::Goaded => c.is_goaded(),
             Filter::RingBearer => {

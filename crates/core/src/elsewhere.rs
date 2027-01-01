@@ -405,18 +405,22 @@ pub(crate) fn given_keywords<'a>(
     })
 }
 
-fn mana_cost_as(m: &ManaCost, less: &ManaCost, as_generic: bool) -> Cost {
+fn mana_cost_as(m: &ManaCost, less: &ManaCost, as_generic: bool, waterbend: bool) -> Cost {
     let m = match as_generic {
         true => ManaCost::generic(m.mana_value()),
         false => m.clone(),
     };
-    Cost::Mana(m.minus(less))
+    match waterbend {
+        true => Cost::Waterbend(m.minus(less)),
+        false => Cost::Mana(m.minus(less)),
+    }
 }
 
 impl Look<'_> {
     /// Replaces "that spell's mana cost". Without a mana cost it can't be paid.
     pub(crate) fn known_costs<'b>(&self, costs: &'b [Cost], ctx: &EffectCtx) -> Option<Cow<'b, [Cost]>> {
-        if !costs.iter().any(|c| matches!(c, Cost::ItsMana { of: Some(_), .. })) {
+        let unknown = |c: &Cost| matches!(c, Cost::ItsMana { of: Some(_), .. } | Cost::ToDo { .. });
+        if !costs.iter().any(unknown) {
             return Some(Cow::Borrowed(costs));
         }
         let one = |c: &Cost| match c {
@@ -424,15 +428,26 @@ impl Look<'_> {
                 of: Some(s),
                 less,
                 as_generic,
+                waterbend,
             } => {
                 let id = *self.objects(s, ctx).first()?;
                 let x = self.on_stack(id).map_or(0, |i| i.ctx.x);
                 let m = self.g.db.card(self.object(id)?.face()).cost.as_ref()?;
-                Some(mana_cost_as(&m.with_x(x), less, *as_generic))
+                Some(vec![mana_cost_as(&m.with_x(x), less, *as_generic, *waterbend)])
             }
-            c => Some(c.clone()),
+            Cost::ToDo { action, with } => {
+                let c = self.chars(*self.objects(with, ctx).first()?)?;
+                let all = c.keywords.iter().filter_map(|k| match k {
+                    Keyword::Named(k) => Some(&k.parts().special),
+                    _ => None,
+                });
+                let it = all.flatten().find(|s| s.action == *action)?;
+                Some(it.cost.0.clone())
+            }
+            c => Some(vec![c.clone()]),
         };
-        costs.iter().map(one).collect::<Option<Vec<Cost>>>().map(Cow::Owned)
+        let all = costs.iter().map(one).collect::<Option<Vec<Vec<Cost>>>>();
+        all.map(|c| Cow::Owned(c.concat()))
     }
 
     /// The same for the cost of an ability.
@@ -447,7 +462,12 @@ impl Look<'_> {
 /// Replaces "its mana cost". Without a mana cost it cannot be paid (rule 118.6).
 pub(crate) fn own_cost(costs: &[Cost], mana: Option<&ManaCost>) -> Option<Vec<Cost>> {
     let one = |c: &Cost| match c {
-        Cost::ItsMana { less, as_generic, .. } => mana.map(|m| mana_cost_as(m, less, *as_generic)),
+        Cost::ItsMana {
+            less,
+            as_generic,
+            waterbend,
+            ..
+        } => mana.map(|m| mana_cost_as(m, less, *as_generic, *waterbend)),
         c => Some(c.clone()),
     };
     costs.iter().map(one).collect()

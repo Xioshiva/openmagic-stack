@@ -124,6 +124,21 @@ impl Game {
         }
     }
 
+    /// "This cost is reduced by {1} for each instant card in your graveyard."
+    fn less_for_itself(&self, costs: &Costs, id: ObjectId, p: PlayerId) -> Costs {
+        let ctx = EffectCtx::new(id, p);
+        let mut less = 0;
+        let mut out = costs.clone();
+        out.0.retain(|c| match c {
+            Cost::LessForIt(v) => {
+                less += self.look().value(v, &ctx);
+                false
+            }
+            _ => true,
+        });
+        out.cheaper(less)
+    }
+
     /// The costs for which a face-down permanent can be turned up, and what
     /// happens then (rules 702.37e, 702.168d, 701.40b, 701.58b).
     pub(crate) fn turn_up_costs(&self, id: ObjectId) -> Vec<(Costs, Vec<Effect>)> {
@@ -142,7 +157,7 @@ impl Game {
         for k in &self.if_face_up(id).keywords {
             match k {
                 Keyword::Morph(c) => out.push((morph(c), turn.clone())),
-                Keyword::Disguise(c) => out.push((c.clone(), turn.clone())),
+                Keyword::Disguise(c) => out.push((self.less_for_itself(c, id, p), turn.clone())),
                 Keyword::Megamorph(c) => {
                     let grow = Effect::PutCounters {
                         on: Sel::This,

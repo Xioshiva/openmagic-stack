@@ -99,6 +99,13 @@ impl Game {
         self.step == Step::Draw && self.active == p && self.player(p).draws.step == 1
     }
 
+    /// The matching card whose cycling ability lets the player draw right now.
+    fn cycled(&self, p: PlayerId, what: &Filter, r: &Ruled) -> Option<ObjectId> {
+        let ctx = self.cause().filter(|c| c.controller == p)?;
+        let cycling = matches!(ctx.ability.as_deref(), Some(Ability::Activated(a)) if a.cycling);
+        (cycling && self.look().matches(ctx.source, what, r.pov())).then_some(ctx.source)
+    }
+
     /// What can happen instead of the next draw.
     fn instead_of_draw(&self, d: &Drawing) -> Vec<Ruled> {
         let p = d.player;
@@ -115,6 +122,7 @@ impl Game {
             i.at_least.is_none_or(|n| d.whole && d.left >= n)
                 && (!i.first || first)
                 && !(i.except_first_in_draw_step && self.first_of_draw_step(p))
+                && i.cycling.as_ref().is_none_or(|f| self.cycled(p, f, r).is_some())
                 && !d.applied.iter().any(|(id, x)| *id == r.source && x == i)
         };
         let look = self.look();
@@ -249,6 +257,7 @@ impl Game {
         d.left -= n;
         d.whole = false;
         let ctx = EffectCtx {
+            that: (change.cycling.as_ref()).and_then(|f| self.cycled(d.player, f, &r)),
             that_player: Some(d.player),
             amount: n as i32,
             applied,

@@ -219,6 +219,9 @@ impl Game {
             if e.all[i].asked == Asked::Nothing && self.exiled_unless_cast(&e.all[i]) {
                 (e.all[i].instead, e.all[i].asked) = (Some(Zone::Exile), Asked::Everything);
             }
+            if e.all[i].asked == Asked::Nothing && self.shuffled_instead(&e.all[i]) {
+                (e.all[i].instead, e.all[i].asked) = (Some(Zone::Library), Asked::Everything);
+            }
         }
         while let Some(i) = e.all.iter().position(|a| a.asked != Asked::Everything) {
             // Under whose control it enters comes first, also for what has
@@ -277,14 +280,17 @@ impl Game {
     }
 
     /// Those who can get it: "enters under the control of an opponent of your choice".
-    fn enters_under(&self, a: &Arrival) -> Option<Vec<PlayerId>> {
-        let base = self.entering_base(a);
-        let under = |x: &Arc<Ability>| match &**x {
-            Ability::EntersWith(how) => how.under.clone(),
-            _ => None,
-        };
-        let who = base.abilities.iter().find_map(under)?;
-        let ctx = EffectCtx::new(a.object, a.controller);
+    fn enters_under(&mut self, a: &Arrival) -> Option<Vec<PlayerId>> {
+        fn under(a: &Ability) -> Option<&Sel> {
+            match a {
+                Ability::EntersWith(how) => how.under.as_ref(),
+                _ => None,
+            }
+        }
+        let base = self.once_there(a, |a| under(a).is_some());
+        let (i, who) = (base.abilities.iter().enumerate()).find_map(|(i, a)| Some((i, under(a)?.clone())))?;
+        let mut ctx = EffectCtx::new(a.object, a.controller);
+        ctx.giver = base.giver(i);
         Some(self.look().players(&who, &ctx)).filter(|all| !all.is_empty())
     }
 
@@ -314,6 +320,25 @@ impl Game {
         let o = &self.objects[&a.object];
         let cast = o.zone == Zone::Stack && !o.token && o.cast.from.is_some();
         !cast && self.is_unwelcome(a.object, a.controller, &self.entering_base(a))
+    }
+
+    /// "If a creature would enter from exile, its owner shuffles it into their
+    /// library instead."
+    fn shuffled_instead(&self, a: &Arrival) -> bool {
+        let o = &self.objects[&a.object];
+        let from = match o.zone {
+            Zone::Stack => o.cast.from,
+            zone => Some(zone),
+        };
+        let chars = self.entering_base(a);
+        let look = self.look_as(a.controller, a.object, &chars);
+        let mut rules = self.look().rules_of(a.controller);
+        rules.any(|r| match &r.rule {
+            PlayerRule::ShuffledInsteadOfEntering { what, from: zones } => {
+                from.is_some_and(|z| zones.contains(&z)) && look.matches(a.object, what, r.pov())
+            }
+            _ => false,
+        })
     }
 
     /// Whether a rule for this player exiles this instead of letting it enter.
@@ -359,8 +384,7 @@ impl Game {
 
     /// What it would be on the battlefield. Only abilities that it has there
     /// ask something (rule 614.12).
-    fn once_there(&mut self, a: &Arrival) -> Arc<Characteristics> {
-        let asks = |a: &Ability| matches!(a, Ability::AsEnters(_) | Ability::EntersAsCopy(_));
+    fn once_there(&mut self, a: &Arrival, asks: fn(&Ability) -> bool) -> Arc<Characteristics> {
         let mut base = self.entering_base(a);
         let loses = |(gives, _): &(Vec<Modification>, Duration)| gives.contains(&Modification::LoseAllAbilities);
         if a.gives.iter().any(loses) {
@@ -368,7 +392,7 @@ impl Game {
             return base;
         }
         let given = |m: &Modification| granted(m).iter().any(|a| asks(a));
-        if !base.abilities.iter().any(|a| asks(a)) && !self.all_gives().any(given) {
+        if !base.abilities.iter().any(|a| asks(a) || takes_a_text(a)) && !self.all_gives().any(given) {
             return base;
         }
         let now = self.objects[&a.object].clone();
@@ -387,7 +411,7 @@ impl Game {
     }
 
     fn what_to_copy(&mut self, a: &Arrival) -> Vec<Task> {
-        let base = self.once_there(a);
+        let base = self.once_there(a, asks_something);
         let mut all = base.abilities.iter().enumerate();
         let found = all.find_map(|(i, x)| match &**x {
             Ability::EntersAsCopy(c) => Some((i, x, c)),
@@ -403,6 +427,9 @@ impl Game {
         };
         let pov = who.pov();
         let look = self.look();
+        if copy.condition.as_ref().is_some_and(|c| !look.condition(c, &who)) {
+            return vec![];
+        }
         let there = self.objects.values().filter(|o| o.zone == copy.from);
         let new = there.map(|o| o.id).filter(|id| !a.copied.contains(id));
         let from = new.filter(|id| look.matches(*id, &copy.of, pov));
@@ -425,7 +452,7 @@ impl Game {
     }
 
     fn as_it_enters(&mut self, a: &Arrival) -> Vec<Task> {
-        let base = self.once_there(a);
+        let base = self.once_there(a, asks_something);
         let o = &self.objects[&a.object];
         let tasks = base.abilities.iter().filter_map(|x| match &**x {
             Ability::AsEnters(effects) => Some(Task::Effects {
@@ -542,6 +569,13 @@ impl Game {
                     },
                 });
                 let new = self.move_objects(moves.collect());
+                let back = all.iter().zip(&new).filter(|(a, _)| a.instead == Some(Zone::Library));
+                let mut owners: Vec<PlayerId> = back
+                    .filter_map(|(_, id)| Some(self.objects.get(id.as_ref()?)?.owner))
+                    .collect();
+                owners.sort_by_key(|p| p.0);
+                owners.dedup();
+                owners.into_iter().for_each(|p| self.shuffle(p));
                 for (item, new) in items.iter().zip(&new) {
                     if item.is_some() {
                         self.after_entering(*new);
@@ -825,11 +859,11 @@ impl Game {
                 if first || t.as_many {
                     for token in &t.also {
                         let n = if t.as_many { o.n } else { 1 };
-                        orders.extend(self.other_token(&o, token, n));
+                        orders.extend(self.other_token(&o, token, &t, n));
                     }
                 }
                 if !t.into.is_empty() {
-                    let new = t.into.iter().filter_map(|token| self.other_token(&o, token, o.n));
+                    let new = t.into.iter().filter_map(|token| self.other_token(&o, token, &t, o.n));
                     let new: Vec<_> = new.collect();
                     orders.extend(new);
                     orders[*i].n = 0;
@@ -841,10 +875,10 @@ impl Game {
     }
 
     /// The same order for tokens of another kind.
-    fn other_token(&self, o: &TokenOrder, token: &TokenName, n: u32) -> Option<TokenOrder> {
+    fn other_token(&self, o: &TokenOrder, token: &TokenName, by: &TokenChange, n: u32) -> Option<TokenOrder> {
         let card = self.db.find(&token.0)?;
         Some(TokenOrder {
-            copied: Arc::new(Copied::new(card, vec![])),
+            copied: Arc::new(Copied::new(card, by.except.clone())),
             n,
             ..o.clone()
         })
@@ -908,6 +942,11 @@ impl Game {
     }
 }
 
+/// Whether an ability asks its controller something as the permanent enters.
+fn asks_something(a: &Ability) -> bool {
+    matches!(a, Ability::AsEnters(_) | Ability::EntersAsCopy(_))
+}
+
 /// The permanent or the player that something is attached to.
 pub(crate) fn apart(host: Option<Target>) -> (Option<ObjectId>, Option<PlayerId>) {
     (host.and_then(Target::object), host.and_then(Target::player))
@@ -919,4 +958,10 @@ enum Host {
     Clear,
     Nowhere,
     Ask(Box<Task>),
+}
+
+/// Whether it has the full text of another card, which may say how it enters.
+pub(crate) fn takes_a_text(a: &Ability) -> bool {
+    let takes = |m: &Modification| matches!(m, Modification::FullTextOf(_));
+    matches!(a, Ability::Static(s) if s.gives.iter().any(takes))
 }

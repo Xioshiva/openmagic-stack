@@ -182,6 +182,8 @@ pub(crate) struct Offer {
     pub transformed: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub masked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub must: bool,
     #[serde(default)]
     pub any_mana: AnyMana,
     /// Paid on top of its other costs.
@@ -368,6 +370,15 @@ impl Casting {
     }
     pub fn chapter(self, chapter: bool) -> Self {
         Casting { chapter, ..self }
+    }
+    /// The cards for these costs, which are paid in another way.
+    pub fn take_out(&mut self, mut paid: impl FnMut(&Cost, Vec<ObjectId>)) {
+        for (cost, picked) in self.costs.iter_mut().zip(&self.chosen) {
+            if matches!(cost, Cost::Sacrifice { .. } | Cost::Discard { random: false, .. }) {
+                paid(cost, picked.clone());
+                *cost = Cost::Mana(ManaCost::default());
+            }
+        }
     }
     /// Whether a number for X has to be announced.
     fn costs_x(&self) -> bool {
@@ -879,7 +890,9 @@ impl Game {
             }
             return self.set_last(o.cast);
         }
-        options.push(Choice::No);
+        if !o.must {
+            options.push(Choice::No);
+        }
         let kind = DecisionKind::MayCast {
             objects: o.objects.clone(),
             free: o.free,
@@ -1195,6 +1208,10 @@ impl Game {
                     c.costs = price.with(&c.costs).into_owned();
                     c.mana = price.mana;
                     c.chosen = vec![vec![]; c.costs.len()];
+                    // A cost can be about what was chosen.
+                    if let Some(p) = c.parts.first().filter(|p| !p.specs.is_empty()) {
+                        c.ctx.targets = p.targets.clone();
+                    }
                     c.stage = Stage::CostChoices;
                 }
                 Stage::CostChoices => {
@@ -1395,6 +1412,10 @@ impl Game {
                         });
                         return;
                     }
+                    if c.paying.as_ref().is_some_and(|p| p.together) {
+                        self.snapshot = None;
+                        return self.hold_payment(c);
+                    }
                     self.pay_costs(&mut c.ctx, &c.costs, &c.chosen);
                     self.diverted.clear();
                     c.stage = Stage::Finish;
@@ -1411,6 +1432,13 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Pays what was chosen for a payment before.
+    pub(crate) fn pay_the_rest(&mut self, mut c: Casting) -> Option<(PlayerId, Paying, EffectCtx)> {
+        self.pay_costs(&mut c.ctx, &c.costs, &c.chosen);
+        self.diverted.clear();
+        Some((c.ctx.controller, c.paying?, c.ctx))
     }
 
     /// Whether all modes are chosen; if not, a decision is pending. `None` if
@@ -1738,7 +1766,8 @@ impl Game {
         if c.parts.is_empty() {
             for m in c.body.parts(&c.modes) {
                 let specs = look.settled(c.body.part(m).0, ctx);
-                let open = specs.iter().map(|s| (number(&s.min), look.legal_targets(&s.what, ctx)));
+                let open = |s: &TargetSpec| (number(&s.min), number(&s.max), look.legal_targets(&s.what, ctx));
+                let open = specs.iter().map(open);
                 out.open.extend(open);
             }
             return out;
@@ -1747,8 +1776,9 @@ impl Game {
         for (i, (s, chosen)) in slots.enumerate() {
             out.chosen.extend(chosen);
             if i >= c.slots && chosen.len() < number(&s.max) as usize {
-                let needs = number(&s.min).saturating_sub(chosen.len() as u32);
-                out.open.push((needs, look.legal_targets(&s.what, ctx)));
+                let more = |v: &Value| number(v).saturating_sub(chosen.len() as u32);
+                let possible = look.legal_targets(&s.what, ctx);
+                out.open.push((more(&s.min), more(&s.max), possible));
             }
         }
         out
@@ -2150,6 +2180,7 @@ impl Game {
             return;
         };
         let id = item.id;
+        self.piled = false;
         self.reword_spell(&mut item);
         // Rule 608.2a, 608.2b: recheck the "if" and the targets.
         let mut stopped = item

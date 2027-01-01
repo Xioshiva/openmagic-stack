@@ -200,6 +200,10 @@ impl Game {
             let ask = |(player, battle)| Task::Protector { player, battle };
             return Some(unprotected.into_iter().map(ask).collect());
         }
+        let sectors = self.without_a_sector();
+        if !sectors.is_empty() && !over {
+            return Some(sectors);
+        }
         self.kept.clear();
         for p in &mut self.players {
             p.drew_from_empty = false;

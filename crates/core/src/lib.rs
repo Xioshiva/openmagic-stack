@@ -71,6 +71,7 @@ mod requirements;
 mod rng;
 mod sba;
 mod searching;
+mod sectors;
 mod special;
 mod states;
 mod stickers;

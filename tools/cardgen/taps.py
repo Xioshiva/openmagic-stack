@@ -71,8 +71,8 @@ def about_taps(c):
 @fx.rule(r"(?P<who>that player|its controller|the player|they) (?P<may>may )?adds? (?P<what>.+)")
 def r_adds(m, c, p):
     if about_taps(c) and m["who"] == "its controller":
-        # Only its controller can tap it for mana.
-        who = c.they or "you"
+        # With Drain Power or Piracy another player can tap it for mana.
+        who = {"controller_of": "that"} if c.they else "you"
     else:
         who = player("that player" if m["who"] == "the player" else m["who"], c)
     out = fx.one("add " + m["what"], c, p)

@@ -84,6 +84,30 @@ fn words_of(kind: Topic) -> Vec<Choice> {
 /// symbols.
 const NOT_WORDS: [&str; 6] = ["named", "name", "token", "spent_of", "change_mana", "pays_life_for"];
 
+/// Lists that stand for another word, such as "multicolored".
+const LISTS: [&str; 5] = ["any_of", "all", "each_of", "gives", "set_colors"];
+
+const OUTLAWS: [&str; 5] = ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"];
+
+/// What the text calls "multicolored", "a land of each basic land type" or "an
+/// outlaw" is a list of words here, which are not in the text itself.
+fn is_one_word(key: &str, list: &Json) -> bool {
+    fn has(x: &Json, word: &str) -> bool {
+        match x {
+            Json::String(s) => s == word,
+            Json::Array(all) => all.iter().any(|x| has(x, word)),
+            Json::Object(all) => all.values().any(|x| has(x, word)),
+            _ => false,
+        }
+    }
+    let Json::Array(all) = list else { return false };
+    let every = |words: &[&str]| words.iter().all(|w| has(list, w));
+    LISTS.contains(&key)
+        && (every(&Color::ALL.map(letter).each_ref().map(|s| &**s))
+            || every(&BASIC_LAND_TYPES.map(|(w, _)| w))
+            || (all.len() == OUTLAWS.len() && every(&OUTLAWS)))
+}
+
 /// Whether a card changes words in the text of others all the time.
 pub(crate) fn rewords(card: &CardDef) -> bool {
     let changes = |m: &Modification| *m == Modification::Chosen(ChosenAs::ColorWords);
@@ -110,10 +134,12 @@ impl NewWord {
             Json::Array(all) => all.iter_mut().for_each(|x| self.rewrite(x)),
             Json::Object(all) => {
                 for (key, x) in all.iter_mut() {
-                    if !NOT_WORDS.contains(&key.as_str()) {
+                    // "Three white mana" has a word in it, and {W} has none.
+                    let in_words = key == "spent_of" && x["word"] == true;
+                    if in_words || !NOT_WORDS.contains(&key.as_str()) && !is_one_word(key, x) {
                         self.rewrite(x);
                     }
-                    if let ("create_token", Json::Object(token)) = (key.as_str(), x) {
+                    if let ("create_token" | "change_tokens", Json::Object(token)) = (key.as_str(), x) {
                         let except = token.entry("except").or_insert_with(|| json!([]));
                         let new = NewWord {
                             token: true,
@@ -163,11 +189,13 @@ impl NewWord {
     }
 
     pub(crate) fn change(&self, c: &mut Characteristics) {
+        // A token that is called something else than its types keeps that name.
+        let named_after = c.name.split(' ').all(|w| c.subtypes.contains(w));
         if self.of != Topic::Color && c.subtypes.remove(&self.from) {
             c.subtypes.insert(self.to.clone());
         }
         if self.token {
-            if self.of == Topic::CreatureType {
+            if self.of == Topic::CreatureType && named_after {
                 let words = c.name.split(' ');
                 let words = words.map(|w| if w == self.from { &*self.to } else { w });
                 c.name = words.collect::<Vec<_>>().join(" ");
@@ -179,10 +207,21 @@ impl NewWord {
                 }
             }
         }
-        c.keywords = self.rewritten(&c.keywords);
+        // What a keyword stands for is not in the text, only what it is about.
+        let old = std::mem::take(&mut c.keywords);
+        let mut fixed = vec![];
+        for k in old {
+            let new = self.rewritten(&k);
+            if new == k {
+                fixed.extend(keyword_abilities(&k));
+            }
+            c.keywords.push(new);
+        }
         c.enchant = self.rewritten(&c.enchant);
         for a in &mut c.abilities {
-            *a = self.in_ability(a);
+            if !fixed.iter().any(|f| Arc::ptr_eq(f, a)) {
+                *a = self.in_ability(a);
+            }
         }
     }
 
@@ -356,7 +395,8 @@ impl Game {
                 Json::String(s) => out.push(s.clone()),
                 Json::Array(all) => all.iter().for_each(|x| strings(x, db, out)),
                 Json::Object(all) => {
-                    for (key, x) in all.iter().filter(|(k, _)| !NOT_WORDS.contains(&k.as_str())) {
+                    let in_text = |(k, x): &(&String, &Json)| !NOT_WORDS.contains(&k.as_str()) && !is_one_word(k, x);
+                    for (key, x) in all.iter().filter(in_text) {
                         strings(x, db, out);
                         let token = x["token"].as_str().filter(|_| key == "create_token");
                         if let Some(token) = token.and_then(|t| db.find(t)) {

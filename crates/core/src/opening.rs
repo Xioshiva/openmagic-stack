@@ -75,12 +75,37 @@ impl Game {
         }
     }
 
+    /// The cards that do something any time this player could mulligan, with
+    /// what they do (rule 103.5b).
+    pub(crate) fn used_at_mulligans(&self, player: PlayerId) -> Vec<(ObjectId, Vec<Effect>)> {
+        let look = self.look();
+        let mut out = vec![];
+        for &card in &self.player(player).hand {
+            for a in look.chars(card).iter().flat_map(|c| &c.abilities) {
+                if let Ability::OpeningHand {
+                    effects,
+                    any_mulligan: true,
+                    ..
+                } = &**a
+                {
+                    out.push((card, effects.clone()));
+                }
+            }
+        }
+        out
+    }
+
     /// The next card that this player can use.
     fn used_from_opening_hand(&self, player: PlayerId, o: &Opening) -> Option<Used> {
         let look = self.look();
         for &card in &self.player(player).hand {
             for a in look.chars(card).iter().flat_map(|c| &c.abilities) {
-                let Ability::OpeningHand { condition, .. } = &**a else {
+                let Ability::OpeningHand {
+                    condition,
+                    any_mulligan: false,
+                    ..
+                } = &**a
+                else {
                     continue;
                 };
                 let new = (card, a.clone());

@@ -91,7 +91,8 @@ impl Game {
     pub(crate) fn gain_title(&mut self, p: PlayerId, title: Title) {
         let has = self.player(p).has_title(title);
         // Taking the initiative again still leads into the dungeon (rule 727.2).
-        if self.player(p).lost || has && title != Title::Initiative {
+        let never = self.has_rule(p, &PlayerRule::CantGainTitle(title));
+        if self.player(p).lost || never || has && title != Title::Initiative {
             return;
         }
         let card = match title {
@@ -332,6 +333,7 @@ impl Game {
         }
         self.bless();
         self.keep_time();
+        self.forget_sectors();
     }
 
     /// Whoever controls ten permanents gets the city's blessing, any time.

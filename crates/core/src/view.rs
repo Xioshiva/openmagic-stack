@@ -642,6 +642,7 @@ impl Game {
                     SpecialAction::Suspend => format!("Suspend {name} ({cost})"),
                     SpecialAction::Companion => format!("Put {name} into your hand ({cost})"),
                     SpecialAction::Offered => format!("Pay for {name} ({cost})"),
+                    SpecialAction::AtMulligan => format!("Use {name} instead"),
                     SpecialAction::EndEffect => format!("End the effect of {name} ({cost})"),
                     SpecialAction::Unlock(door) => {
                         format!("Unlock {} #{} ({cost})", self.door_name(*object, *door), object.0)
@@ -1032,6 +1033,7 @@ impl std::fmt::Display for Cost {
             Cost::DifferentNames => write!(f, "all of them with different names"),
             Cost::SameOwner => write!(f, "all of them with the same owner"),
             Cost::Sharing(q) => write!(f, "with the same {}", format!("{q:?}").to_lowercase()),
+            Cost::ToDo { action, .. } => write!(f, "its {action:?} cost").map(|_| ()),
             Cost::ItsMana { less, as_generic, .. } => {
                 let what = if *as_generic { "mana value" } else { "mana cost" };
                 write!(f, "its {what}")?;

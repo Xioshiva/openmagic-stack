@@ -49,9 +49,14 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
     match m {
         NoManaCost | ThisAbility | Become(_) => Layer::Copy,
         GainControl => Layer::Control,
-        SetName(_) | EveryCreatureName | AddWord { .. } | ChangeWord(_) | TextBox(_) | FullTextOf(_) | FullText(_) => {
-            Layer::Text
-        }
+        SetName(_)
+        | EveryCreatureName
+        | AddWord { .. }
+        | ChangeWord(_)
+        | TextBox(_)
+        | FullTextOf(_)
+        | FullText(_)
+        | BecomeNoted => Layer::Text,
         Chosen(ChosenAs::ColorWords) => Layer::Text,
         AddType(_)
         | RemoveType(_)
@@ -77,6 +82,7 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         | AddAbilitiesOf { .. }
         | AddKeywordsOf { .. }
         | AddStickerAbilities(_)
+        | LoseNonManaAbilities
         | LoseAllAbilities => Layer::Ability,
         DefinePt(..) => Layer::PtDefine,
         SetPt(..) => Layer::PtSet,
@@ -85,6 +91,7 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         Rule(_)
         | BlockMore(_)
         | MoreLoyalty(_)
+        | MoreUses { .. }
         | BlockedOnlyBy(_)
         | BlocksOnly(_)
         | Combat(_)
@@ -92,10 +99,13 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         | AttachedOnlyTo(_)
         | MaxCounters { .. }
         | SaddlePower(_)
+        | CrewTimes(_)
+        | StationTimes(_)
         | CantBeTargetOf(_)
         | CantBeAttached(_)
         | EntersWith(_) => Layer::Rules,
         Mark(_) => Layer::Marks,
+        LateMark(_) => Layer::Rules,
     }
 }
 
@@ -115,7 +125,7 @@ mod about {
 fn changes(m: &Modification) -> u8 {
     use Modification::*;
     match m {
-        LoseAllAbilities => about::KEYWORDS | about::ABILITIES | about::GIVEN,
+        LoseAllAbilities | LoseNonManaAbilities => about::KEYWORDS | about::ABILITIES | about::GIVEN,
         SetLandTypes(_) | Chosen(ChosenAs::SetLandType) => {
             about::TYPES | about::KEYWORDS | about::ABILITIES | about::GIVEN
         }
@@ -166,9 +176,11 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Odd(_)
         | Filter::OddAsChosen(_)
         | Filter::BaseToughness(_) => about::POWER | about::TYPES,
-        Filter::HasActivated | Filter::HasTapAbility | Filter::HasManaAbility | Filter::HasOtherAbility => {
-            about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN
-        }
+        Filter::HasActivated
+        | Filter::ActivatedAtLeast(_)
+        | Filter::HasTapAbility
+        | Filter::HasManaAbility
+        | Filter::HasOtherAbility => about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN,
         Filter::RepeatsManaSymbol | Filter::ManaCosts(_) => 0,
         Filter::Under { what, .. } => filter_reads(what),
         Filter::Where(c) => condition_reads(c),
@@ -198,6 +210,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::DoubleFaced
         | Filter::Transformed
         | Filter::ExiledWithThis
+        | Filter::ExiledBy(_)
         | Filter::InZone(_)
         | Filter::Goaded
         | Filter::Marked(_)
@@ -270,7 +283,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::OnStack(_) => 0,
         Sel::CardsIn { who, filter, .. } => sel_reads(who) | filter_reads(filter),
         Sel::TopCards { who, count } | Sel::BottomCards { who, count } => sel_reads(who) | value_reads(count),
-        Sel::TopOfGraveyard { who, count, what } => sel_reads(who) | value_reads(count) | filter_reads(what),
+        Sel::TopOfGraveyard { who, count, what, .. } => sel_reads(who) | value_reads(count) | filter_reads(what),
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
         Sel::OwnerOf(s)
@@ -326,6 +339,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::ObjectsOf(_)
         | Sel::LastOf(_)
         | Sel::LastNoted
+        | Sel::AllNoted
         | Sel::EachPlayer => 0,
         Sel::StartingWith(s) | Sel::LeftOf(s) | Sel::RightOf(s) => sel_reads(s),
     }
@@ -341,6 +355,9 @@ fn value_reads(v: &Value) -> u8 {
         | Value::ManaSymbols { of: s, .. }
         | Value::GenericOf(s)
         | Value::TimesMutated(s)
+        | Value::StationPowerOf(s)
+        | Value::ToxicOf(s)
+        | Value::KeywordOf { of: s, .. }
         | Value::LifeOf(s)
         | Value::HandSizeOf(s)
         | Value::PoisonOf(s) => sel_reads(s),
@@ -361,6 +378,7 @@ fn value_reads(v: &Value) -> u8 {
         Value::VotesFor(s)
         | Value::CommandZoneCasts(s)
         | Value::ManaSpentOn(s)
+        | Value::ColorsSpentOn(s)
         | Value::XOf(s)
         | Value::TimesPaidFor { of: s, .. }
         | Value::HandAtTurnStart(s)
@@ -419,6 +437,7 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::Prime(n) => value_reads(n),
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::AreAmong(a, b) => sel_reads(a) | sel_reads(b),
+        Condition::SharesProducedColor(s) => about::COLORS | sel_reads(s),
         Condition::YourTurn | Condition::ExtraTurn | Condition::StartingPlayer | Condition::PoolUsed => about::CONTROL,
         Condition::FirstUpkeep(s) => sel_reads(s),
         Condition::TurnOf(s) => sel_reads(s),
@@ -699,7 +718,7 @@ impl Work<'_> {
             let Some(o) = self.g.objects.get(&id) else { continue };
             for (i, a) in c.abilities.iter().enumerate() {
                 let Ability::Static(s) = &**a else { continue };
-                if !s.zones.is_empty() {
+                if !s.zones.is_empty() && !s.zones.contains(&Zone::Battlefield) {
                     continue; // See `elsewhere.rs`.
                 }
                 let (ptr, nth) = index_of(&c.abilities, i);
@@ -1130,6 +1149,7 @@ impl Characteristics {
             | AddKeywordsOf { .. }
             | AddStickerAbilities(_)
             | FullTextOf(_)
+            | BecomeNoted
             | SetCreatureTypesOf(_) => {}
             // It needs to know what says so: see `take_duty`.
             Combat(_) | CantBeTargetOf(_) | CantBeAttached(_) => {}
@@ -1220,6 +1240,15 @@ impl Characteristics {
                 self.abilities.clear();
                 self.given.clear();
             }
+            LoseNonManaAbilities => {
+                self.keywords.clear();
+                let keeps: Vec<bool> = self.abilities.iter().map(|a| a.is_for_mana()).collect();
+                let at = |i: usize| keeps[..i].iter().filter(|k| **k).count();
+                self.given.retain(|(i, _)| keeps[*i]);
+                self.given.iter_mut().for_each(|(i, _)| *i = at(*i));
+                let mut keep = keeps.iter();
+                self.abilities.retain(|_| *keep.next().unwrap());
+            }
             DefinePt(..) | SetPt(..) => {
                 self.power = p.or(self.power);
                 self.toughness = t.or(self.toughness);
@@ -1235,14 +1264,17 @@ impl Characteristics {
             }
             BlockMore(_) => self.extra_blocks += p.unwrap_or(0).max(0) as u32,
             MoreLoyalty(n) => self.more_loyalty += n,
+            MoreUses { called, times } => self.more_uses.push((called.clone(), *times)),
             BlockedOnlyBy(f) => self.blocked_only_by.push(f.clone()),
             BlocksOnly(f) => self.blocks_only.push(f.clone()),
             AttachedOnlyTo(f) => self.attached_only_to.push(f.clone()),
             MaxCounters { kind, count } => self.max_counters.push((kind.clone(), *count)),
             CrewPower(n) => self.crew_power += n,
             SaddlePower(n) => self.saddle_power += n,
+            CrewTimes(n) => self.crew_times = self.crew_times.max(1) * n,
+            StationTimes(n) => self.station_times = self.station_times.max(1) * n,
             EntersWith(how) => self.enters.push(((**how).clone(), None)),
-            Mark(word) => {
+            Mark(word) | LateMark(word) => {
                 self.marks.insert(word.clone());
             }
         }

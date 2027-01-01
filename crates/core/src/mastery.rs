@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 pub enum Reign {
     NextTurn,
     NextCombat,
+    /// While a spell or ability resolves.
+    Resolving,
 }
 
 /// The later ones overwrite the earlier ones (rule 724.1a).
@@ -27,6 +29,9 @@ pub(crate) struct Mastery {
     /// The turn or phase has begun.
     #[serde(default)]
     pub active: bool,
+    /// What has to resolve for it to count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<ObjectId>,
     /// "After that turn, that player takes an extra turn."
     #[serde(default)]
     pub extra_turn: bool,
@@ -51,8 +56,19 @@ impl Game {
         // Not for long, so it is always the later one.
         let agent = self.agents(p).filter(|_| searching());
         let agent = agent.max_by_key(|(_, source)| self.objects.get(source).map(|o| o.timestamp));
-        let ruled = || self.masteries.iter().rev().find(|m| m.active && m.of == p);
+        let now = |m: &Mastery| m.active && m.of == p && m.item.is_none_or(|i| self.is_resolving(i));
+        let ruled = || self.masteries.iter().rev().find(|m| now(m));
         agent.map(|(by, _)| by).or_else(|| ruled().map(|m| m.by))
+    }
+
+    /// Whether this spell resolves now. What is put onto the battlefield then
+    /// belongs to it.
+    fn is_resolving(&self, item: ObjectId) -> bool {
+        self.agenda.iter().any(|t| match t {
+            Task::FinishSpell(id) => *id == item,
+            Task::Enter(e) => e.all.iter().any(|a| a.object == item),
+            _ => false,
+        })
     }
 
     /// "You control your opponents while they're searching their libraries."
@@ -119,6 +135,11 @@ impl Game {
 
     pub(crate) fn mastery_ends(&mut self, during: Reign) {
         self.masteries.retain(|m| !m.active || m.during != during);
+        // What has left the stack never resolves any more.
+        let there = |m: &Mastery| m.item.is_none_or(|i| self.stack.iter().any(|s| s.id == i));
+        let gone: Vec<bool> = self.masteries.iter().map(|m| !there(m)).collect();
+        let mut gone = gone.into_iter();
+        self.masteries.retain(|_| !gone.next().unwrap());
     }
 
     /// "While an opponent is searching their library, they exile each card they

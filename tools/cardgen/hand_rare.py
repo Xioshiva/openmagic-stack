@@ -2431,9 +2431,9 @@ CARDS = {
     "Minamo's Meddling": {"86704a": body({"counter": FIRST}, {"reveal": hand_of({"controller_of": FIRST})},
                                    {"discard_cards": hand_of({"controller_of": FIRST}, {"shares": {"what": "name", "with": {"spliced_onto": FIRST}}})}, targets=[target({"spell": "any"})])},
     "Adarkar Unicorn": {"dbb89c": [activated(["tap"], {"add_mana": {"mana": ["{U}", "{C}{U}"], "rule": {"only": {"ability_called": "cumulative_upkeep"}}}})]},
-    "Snowfall": {"bb17c6": [when({"taps_for_mana": {"who": "any", "what": {"subtype": "Island"}}}, {"may": {"who": "that_player", "do": [
-        {"if": {"is": {"matches": ["that", SNOW]}, "then": [{"add_mana": {"who": "that_player", "mana": ["{U}{U}"], "rule": {"only": {"ability_called": "cumulative_upkeep"}}}}],
-                "else": [{"add_mana": {"who": "that_player", "mana": ["{U}"], "rule": {"only": {"ability_called": "cumulative_upkeep"}}}}]}}]}})]},
+    "Snowfall": {"bb17c6": [when({"taps_for_mana": {"who": "any", "what": {"subtype": "Island"}}}, {"may": {"who": {"controller_of": "that"}, "do": [
+        {"if": {"is": {"matches": ["that", SNOW]}, "then": [{"add_mana": {"who": {"controller_of": "that"}, "mana": ["{U}{U}"], "rule": {"only": {"ability_called": "cumulative_upkeep"}}}}],
+                "else": [{"add_mana": {"who": {"controller_of": "that"}, "mana": ["{U}"], "rule": {"only": {"ability_called": "cumulative_upkeep"}}}}]}}]}})]},
     "Jandor's Ring": {"d187d5": [activated([{"mana": "{2}"}, "tap", {"discard": {"what": {"is": {"last_of": {"draws": "you"}}}}}], {"draw": {}})]},
     "Butcher Orgg": {"f41992": [static("this", {"rule": "divides_damage"})]},
     "Backdraft": {"cdd655": body({"choose": {"what": {"player": players(happened_to(SORCERIES_CAST, "whom"))}}},
@@ -2468,7 +2468,7 @@ CARDS = {
     "Loot, the Anomaly": {"a3b37e": [static("this", {"rule": "damage_by_absolute_power"})]},
     "Tsabo's Web": {"97c09b": [static(every(LAND, "has_other_ability"), {"rule": "doesnt_untap"})]},
     "Rhystic Cave": {"824b80": [activated(["tap"], {"choose": {"what": "color"}}, *any_player("{1}", otherwise=[{"add_mana": {"of": "chosen"}}]), instant_speed=True)]},
-    "Psychic Rebuttal": {"ecfd3c": body({"counter": FIRST}, {"if": {"is": {"at_least": [{"count_sel": cards("graveyard", INSTANT_OR_SORCERY)}, 2]}, "then": [{"may": {"do": [{"copy_spell": {"what": FIRST, "new_targets": True}}]}}]}},
+    "Psychic Rebuttal": {"ecfd3c": body({"counter": FIRST}, {"if": {"is": {"all": ["done", {"at_least": [{"count_sel": cards("graveyard", INSTANT_OR_SORCERY)}, 2]}]}, "then": [{"may": {"do": [{"copy_spell": {"what": FIRST, "new_targets": True}}]}}]}},
                                          targets=[target({"spell": every(INSTANT_OR_SORCERY, {"targets": {"player": "you"}})})]), "99cee5": {"effects": []}},
     "Swirl the Mists": {"08de9a": [{"as_enters": [{"choose": {"what": "color"}}]}],
                         "44f8b2": [static("any", {"chosen": "color_words"}), static("any", {"chosen": "color_words"}, **{"in": ["stack"]})]},
@@ -2491,7 +2491,7 @@ CARDS = {
                    "41af85": body({"rules_for": {"who": "each_player", "rules": ["blocks_in_piles"]}})},
     "Pygmy Hippo": {"ed6047": [when({"unblocked": "this"}, {"may": {"do": [
         {"use_mana_of": {"who": {"defending": "this"}, "what": LAND}},
-        {"add_up": {"unspent_mana": {"defending": "this"}}}, {"lose_mana": {"defending": "this"}}, modify("this", {"rule": "no_combat_damage"}),
+        {"lose_mana": {"defending": "this"}}, modify("this", {"rule": "no_combat_damage"}),
         {"later": {"when": EACH_MAIN, "until": "end_of_turn", "do": [{"add_mana": {"mana": ["{C}"], "times": {"added_up": "each_player"}}}]}}]}})]},
     "Ice Cauldron": {"16d979": [activated([{"mana": "{X}"}, "tap"], {"may": {"do": [{"pick": {"from": cards("hand", {"not": LAND})}}, {"exile": "picked"}, {"note_objects": "last"},
                                                                   {"may_play": {"what": "last", "until": "forever", "only_cast": True}}]}}, {"put_counters": {"on": "this", "kind": "charge"}}, "note_mana",
@@ -2556,7 +2556,7 @@ CARDS = {
  "90423d": STAKES,
  "da4322": [activated(["tap", "sacrifice_this"], {"pay": {"who": FIRST, "cost": [{"pay_life": 10}], "else": [
    {"pick": {"from": cards("hand", who=FIRST), "random": True, "reveal": True}},
-   {"change_owner": {"what": "this", "to": FIRST}}, {"change_owner": {"what": "picked"}}, {"put_into_graveyard": ELSEWHERE}]}},
+   {"if": {"is": {"at_least": [{"count_sel": "picked"}, 1]}, "then": [{"change_owner": {"what": "this", "to": FIRST}}, {"change_owner": {"what": "picked"}}, {"put_into_graveyard": ELSEWHERE}]}}]}},
    targets=[AN_OPPONENT])],
 },
 "Timmerian Fiends": {

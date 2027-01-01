@@ -56,16 +56,22 @@ impl Game {
         out
     }
 
+    /// The player loses their unspent mana. Returns what they lost, which is
+    /// nothing if it becomes another type of mana instead.
+    pub(crate) fn lose_all_mana(&mut self, p: PlayerId) -> ManaPool {
+        let before = self.player(p).mana;
+        self.lose_mana(p, |_| false, &[]);
+        match self.player(p).mana.total() {
+            0 => before,
+            _ => ManaPool::default(),
+        }
+    }
+
     /// They lose their unspent mana, and the controller of the effect adds it.
     pub(crate) fn take_mana(&mut self, from: Vec<PlayerId>, ctx: &EffectCtx) {
         let mut all = ManaPool::default();
         for p in from {
-            let before = self.player(p).mana;
-            self.lose_mana(p, |_| false, &[]);
-            let after = self.player(p).mana;
-            for (n, (b, a)) in all.0.iter_mut().zip(before.0.iter().zip(after.0)) {
-                *n += b.saturating_sub(a);
-            }
+            all.add(&self.lose_all_mana(p));
         }
         self.add_mana(ctx.controller, ctx.source, all, ManaFrom::default(), None);
     }

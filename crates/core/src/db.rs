@@ -300,7 +300,8 @@ impl CardDb {
             let text = format!("{:?}", entry.ready()?[0].0);
             let named = |marker: &'static str| text.split(marker).skip(1).map(|p| p.split('"').next().unwrap_or(""));
             for t in named("CreateToken { token: \"").chain(named("TokenName(\"")) {
-                match self.find(t).filter(|t| self.is_token(*t)) {
+                // Some tokens are like a card with that name (rule 111.11).
+                match self.find(t) {
                     Some(t) => todo.push(t),
                     None => return Err(format!("{} uses unknown token {t:?}", entry.key)),
                 }

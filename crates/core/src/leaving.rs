@@ -57,7 +57,7 @@ impl Game {
     /// Whether this player already passed since the last action.
     fn has_passed(&self, p: PlayerId) -> bool {
         let n = self.players.len();
-        let before = (1..n).map(|i| PlayerId(((self.priority.0 as usize + n - i) % n) as u8));
+        let before = (1..n).map(|i| self.seat_after(self.priority, n - i));
         let mut passed = before.filter(|q| !self.player(*q).lost).take(self.passes);
         passed.any(|q| q == p)
     }
@@ -194,6 +194,11 @@ impl Game {
         }
         self.agenda.retain_mut(|t| match t {
             Task::Cast(c) => c.controller() != p,
+            Task::Payments(all) => {
+                all.pay.retain(|c| c.controller() != p);
+                all.dont.retain(|(q, _)| *q != p);
+                true
+            }
             Task::May { player, ctx, .. } => *player != p && ctx.controller != p,
             Task::Effects { ctx, .. } | Task::ChooseMana { ctx, .. } => ctx.controller != p,
             Task::MixMana(m) => m.ctx.controller != p,
@@ -285,7 +290,9 @@ impl Game {
             )
         };
         let theirs = |d: &Duration| match d {
-            Duration::NextTurnOf(s) | Duration::UntapStepOf(s) => **s == Sel::These(vec![Target::Player(p)]),
+            Duration::NextTurnOf(s) | Duration::UntapStepOf(s) | Duration::TurnOf(s) => {
+                **s == Sel::These(vec![Target::Player(p)])
+            }
             _ => false,
         };
         self.floating

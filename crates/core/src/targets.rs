@@ -308,7 +308,9 @@ impl Sel {
                 Sel::CardsIn { who, filter, .. } => who.about(like) || filter.about(like),
                 Sel::Among { those, what } => those.about(like) || what.about(like),
                 Sel::TopCards { who, count } | Sel::BottomCards { who, count } => who.about(like) || count.about(like),
-                Sel::TopOfGraveyard { who, count, what } => who.about(like) || count.about(like) || what.about(like),
+                Sel::TopOfGraveyard { who, count, what, .. } => {
+                    who.about(like) || count.about(like) || what.about(like)
+                }
                 Sel::ControllerOf(s)
                 | Sel::OwnerOf(s)
                 | Sel::PartnerOf(s)
@@ -344,10 +346,14 @@ impl Value {
             | Value::ManaSymbols { of: s, .. }
             | Value::GenericOf(s)
             | Value::TimesMutated(s)
+            | Value::StationPowerOf(s)
+            | Value::ToxicOf(s)
+            | Value::KeywordOf { of: s, .. }
             | Value::LifeOf(s)
             | Value::HandSizeOf(s)
             | Value::PoisonOf(s)
             | Value::ManaSpentOn(s)
+            | Value::ColorsSpentOn(s)
             | Value::XOf(s)
             | Value::Party(s)
             | Value::VotesFor(s)

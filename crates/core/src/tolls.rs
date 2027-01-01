@@ -149,6 +149,7 @@ impl Game {
             otherwise: vec![],
             save: None,
             dice: false,
+            together: false,
         };
         let pay = Casting::payment(ctx, &Costs(due.costs), paying).agreed();
         self.agenda.push(Task::Cast(Box::new(pay)));

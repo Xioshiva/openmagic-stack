@@ -613,8 +613,9 @@ struct Assigned {
     with_life: u32,
 }
 
-/// Whether some of this mana could pay for it, with 0 for X.
-pub(crate) fn could_pay(cost: &ManaCost, mana: &ManaPool) -> bool {
+/// Whether some of this mana could pay for it, with 0 for X. Only so much of
+/// it counts if the rest was for something else, such as a tax.
+pub(crate) fn could_pay(cost: &ManaCost, mana: &ManaPool, most: u32) -> bool {
     let of = |t: ManaType| vec![t; mana.0[t as usize] as usize];
     let all = ManaType::ALL.into_iter().flat_map(of);
     let plain = |kind| InPool {
@@ -627,7 +628,8 @@ pub(crate) fn could_pay(cost: &ManaCost, mana: &ManaPool) -> bool {
         pool: all.map(plain).collect(),
         ..Budget::default()
     };
-    b.pay(&[], &[], &cost.with_x(0)).is_some()
+    let paid = b.pay(&[], &[], &cost.with_x(0));
+    paid.is_some_and(|p| p.spend.len() as u32 <= most)
 }
 
 /// Finds a way to pay `cost` that uses as few sources as possible, or proves

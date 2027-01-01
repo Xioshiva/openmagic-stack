@@ -53,7 +53,9 @@ def c_kind_spent(m, c):
 def c_color_spent(m, c):
     if "least" not in m[0] and "more" not in m[0]:
         fail("condition", m[0])
-    return at_least(spent({**COLORS, "colorless": "C"}[m["color"]], m, c), number(m["n"]))
+    v = spent({**COLORS, "colorless": "C"}[m["color"]], m, c)
+    v["spent_of"]["word"] = True  # And no mana symbol, for effects that change words.
+    return at_least(v, number(m["n"]))
 
 
 @rule(r"no colored mana was spent to cast " + IT)

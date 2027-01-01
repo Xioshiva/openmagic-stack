@@ -22,6 +22,17 @@ pub(crate) struct Paying {
     /// It is for the dice that are being rolled.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dice: bool,
+    /// Others decide as well, and then it all happens, see [`Payments`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub together: bool,
+}
+
+/// "Each opponent loses 3 life unless they discard a card": everybody decides,
+/// in turn order, and then all of it happens at the same time (rule 101.4).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Payments {
+    pub pay: Vec<Casting>,
+    pub dont: Vec<(PlayerId, Paying)>,
 }
 
 impl Game {
@@ -40,6 +51,65 @@ impl Game {
         };
         self.agenda
             .push(Task::Cast(Box::new(Casting::payment(ctx, cost, paying))));
+    }
+
+    fn payments(&mut self) -> Option<&mut Payments> {
+        self.agenda.iter_mut().rev().find_map(|t| match t {
+            Task::Payments(all) => Some(all),
+            _ => None,
+        })
+    }
+
+    /// Waits for the others, who know about it.
+    pub(crate) fn hold_payment(&mut self, c: Casting) {
+        self.player_did(c.controller(), "will pay", 1);
+        if let Some(all) = self.payments() {
+            all.pay.push(c);
+        }
+    }
+
+    /// Everybody has decided.
+    pub(crate) fn pay_together(&mut self, mut all: Payments) {
+        // What leaves does so at the same time.
+        let (mut sacrificed, mut discarded) = (vec![], vec![]);
+        for c in &mut all.pay {
+            let p = c.controller();
+            c.take_out(|cost, picked| match cost {
+                Cost::Sacrifice { .. } => sacrificed.push((p, picked)),
+                Cost::Discard { random: false, .. } => discarded.push((p, picked)),
+                _ => {}
+            });
+        }
+        if !sacrificed.is_empty() {
+            self.sacrifice_together(sacrificed);
+        }
+        if !discarded.is_empty() {
+            self.discard_together(discarded);
+        }
+        let mut paid = vec![];
+        for c in all.pay {
+            paid.extend(self.pay_the_rest(c));
+        }
+        // The same for all who don't pay happens to them at once, too.
+        let players: Vec<Target> = all.dont.iter().map(|(p, _)| Target::Player(*p)).collect();
+        if let [(player, first), _, ..] = &all.dont[..] {
+            if let Some(effects) = for_all(&first.otherwise, &players) {
+                let paying = Paying {
+                    otherwise: effects,
+                    ..first.clone()
+                };
+                all.dont = vec![(*player, paying)];
+            }
+        }
+        let paid = paid.into_iter().map(|(p, paying, ctx)| (p, paying, Some(ctx)));
+        let all: Vec<_> = paid.chain(all.dont.into_iter().map(|(p, x)| (p, x, None))).collect();
+        for (player, paying, by) in all.into_iter().rev() {
+            let paying = Paying {
+                together: false,
+                ..paying
+            };
+            self.settle_payment(player, paying, by);
+        }
     }
 
     /// The spell or ability had an {X} of its own to pay, so this is what X is
@@ -70,6 +140,13 @@ impl Game {
 
     /// Goes on after the payment, or after it was not made. `by` is how it was paid.
     pub(crate) fn settle_payment(&mut self, player: PlayerId, p: Paying, by: Option<EffectCtx>) {
+        if p.together {
+            self.player_did(player, "won't pay", 1);
+            if let Some(all) = self.payments() {
+                all.dont.push((player, p));
+            }
+            return;
+        }
         if let Some(item) = p.save {
             if by.is_none() {
                 self.counter(item, None, &p.ctx);
@@ -114,4 +191,25 @@ impl Game {
         let queue = effects.into();
         self.agenda.push(Task::Effects { ctx, queue });
     }
+}
+
+/// The same effect for all of these players instead of "that player", if it
+/// is one that they can have at the same time.
+fn for_all(effects: &[Effect], players: &[Target]) -> Option<Vec<Effect>> {
+    let [only] = effects else { return None };
+    let mut e = only.clone();
+    match &mut e {
+        Effect::LoseLife {
+            who,
+            amount: Value::N(_),
+        }
+        | Effect::Sacrifice {
+            who,
+            count: Value::N(_),
+            among: None,
+            ..
+        } if *who == Sel::ThatPlayer => *who = Sel::These(players.to_vec()),
+        _ => return None,
+    }
+    Some(vec![e])
 }

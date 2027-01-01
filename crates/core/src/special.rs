@@ -36,6 +36,9 @@ pub enum SpecialAction {
     Offered,
     /// Pay {3} to put the companion into the hand (rule 702.139a).
     Companion,
+    /// What a card in the hand offers any time its owner could mulligan. It is
+    /// only an option then (rule 103.5b).
+    AtMulligan,
 }
 
 /// A special action that a player could take.
@@ -231,6 +234,7 @@ impl Game {
             otherwise: vec![],
             save: None,
             dice: false,
+            together: false,
         };
         let pay = Casting::payment(ctx, &s.cost, paying).agreed().for_action(s.action);
         self.agenda.push(Task::Cast(Box::new(pay)));

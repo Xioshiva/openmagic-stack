@@ -14,12 +14,12 @@ use crate::dice::{tally_up, Rerolling};
 use crate::drawing::Applied;
 use crate::elsewhere::own_cost;
 use crate::entering::{Arrival, Asked};
-use crate::event::{Event, LossReason};
+use crate::event::{Event, GameResult, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::history::about_the_past;
 use crate::mana::{ManaPool, Pip};
-use crate::mastery::Mastery;
+use crate::mastery::{Mastery, Reign};
 use crate::pay::Paying;
 use crate::payment::{combinations, Mixing};
 use crate::tapped::Yield;
@@ -58,6 +58,9 @@ pub struct EffectCtx {
     /// What became the target of `that`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aimed: Option<ObjectId>,
+    /// The kind of the counters that a trigger is about.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub counter: String,
     /// Who or what an amount or a condition is about at the moment.
     #[serde(skip)]
     pub whom: Option<Target>,
@@ -161,6 +164,9 @@ impl EffectCtx {
     }
     /// "chosen" is the kind of counter that was chosen, if there is one.
     fn counter_kind(&self, kind: String) -> Option<String> {
+        if kind == "that" {
+            return Some(self.counter.clone()).filter(|k| !k.is_empty());
+        }
         if kind != "chosen" {
             return Some(kind);
         }
@@ -171,6 +177,7 @@ impl EffectCtx {
         EffectCtx {
             source,
             controller,
+            counter: String::new(),
             item: source,
             targets: vec![],
             divided: vec![],
@@ -573,16 +580,29 @@ impl Look<'_> {
                 let last = self.happened(t, ctx.pov()).filter_map(|a| a.that).last();
                 last.map(Target::Object).into_iter().collect()
             }
+            Sel::AllNoted => {
+                let noted = self.object(ctx.source).map(|o| o.noted.clone()).unwrap_or_default();
+                noted.into_iter().map(Target::Object).collect()
+            }
             Sel::LastNoted => obj(self.object(ctx.source).and_then(|o| o.noted.last().copied())),
             Sel::SplicedOnto(s) => {
                 let onto = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 let all = onto.flat_map(|o| &o.cast.spliced);
                 all.map(|id| Target::Object(*id)).collect()
             }
-            Sel::TopOfGraveyard { who, count, what } => {
+            Sel::TopOfGraveyard {
+                who,
+                count,
+                what,
+                bottom,
+            } => {
                 let n = self.value(count, ctx).max(0) as usize;
                 let yards = self.players(who, ctx).into_iter().map(|p| &g.player(p).graveyard);
                 let fits = |id: &&ObjectId| self.matches(**id, what, ctx.pov());
+                if *bottom {
+                    let bottom = yards.flat_map(|y| y.iter().filter(fits).take(n));
+                    return bottom.map(|id| Target::Object(*id)).collect();
+                }
                 let top = yards.flat_map(|y| y.iter().rev().filter(fits).take(n));
                 top.map(|id| Target::Object(*id)).collect()
             }
@@ -611,7 +631,8 @@ impl Look<'_> {
                 };
                 let mut others = g.seats_from(p);
                 others.retain(|q| *q != p);
-                let next = if matches!(s, Sel::LeftOf(_)) {
+                // Where they sit has nothing to do with the order of the turns.
+                let next = if matches!(s, Sel::LeftOf(_)) != g.backwards {
                     others.first()
                 } else {
                     others.last()
@@ -748,6 +769,23 @@ impl Look<'_> {
             Value::DoneTo(s) => amount_to(&ctx.done, self.select(s, ctx)),
             Value::ExcessOn(s) => amount_to(&ctx.excess, self.select(s, ctx)),
             Value::PowerOf(s) => sum_chars(s, &|c| c.pow()),
+            Value::StationPowerOf(s) => sum_chars(s, &|c| {
+                let own = match c.restricted(Restriction::StationsByToughness) {
+                    true => c.tough(),
+                    false => c.pow(),
+                };
+                own * c.station_times.max(1)
+            }),
+            Value::ToxicOf(s) => sum_chars(s, &|c| c.toxic() as i32),
+            Value::KeywordOf { of, named } => {
+                let one = |id: ObjectId| -> i32 {
+                    let Some(c) = self.chars(id) else { return 0 };
+                    let its = EffectCtx::new(id, c.controller);
+                    let numbers = c.named(named).filter_map(|k| k.number.as_ref());
+                    numbers.map(|n| self.value(n, &its)).sum()
+                };
+                self.objects(of, ctx).into_iter().map(one).sum()
+            }
             Value::ToughnessOf(s) => sum_chars(s, &|c| c.tough()),
             Value::BasePowerOf(s) => sum_chars(s, &|c| c.base_power.unwrap_or(0)),
             Value::BaseToughnessOf(s) => sum_chars(s, &|c| c.base_toughness.unwrap_or(0)),
@@ -858,12 +896,13 @@ impl Look<'_> {
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
             Value::PaidWithLife => ctx.cast.paid_with_life as i32,
-            Value::SpentOf { what, on: None } => ctx.cast.spent_of(*what) as i32,
+            Value::SpentOf { what, on: None, .. } => ctx.cast.spent_of(*what) as i32,
             Value::SpentOf {
                 what,
                 on: Some(Sel::Paid),
+                ..
             } => ctx.cast.payment.as_ref().map_or(0, |p| p.spent_of(*what) as i32),
-            Value::SpentOf { what, on: Some(s) } => {
+            Value::SpentOf { what, on: Some(s), .. } => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 of.map(|o| self.cast_info(o).spent_of(*what) as i32).sum()
             }
@@ -908,6 +947,11 @@ impl Look<'_> {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 of.map(|o| self.cast_info(o).spent.total() as i32).sum()
             }
+            Value::ColorsSpentOn(s) => {
+                let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
+                let colors = |o| self.cast_info(o).spent.0[..5].iter().filter(|n| **n > 0).count();
+                of.map(|o| colors(o) as i32).sum()
+            }
             Value::XOf(s) => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 of.map(|o| self.cast_info(o).x as i32).sum()
@@ -946,6 +990,7 @@ impl Look<'_> {
                         Tally::SpellsCast => self.g.spells_cast(p, &Filter::Any, ctx.pov()) as u32,
                         Tally::RingTemptations => s.temptations,
                         Tally::Dungeons => s.completed.len() as u32,
+                        Tally::DungeonNames => BTreeSet::from_iter(&s.completed).len() as u32,
                         Tally::CommanderCasts => {
                             let mine = self.g.commanders().iter().filter(|c| c.owner == p);
                             mine.map(|c| c.casts).sum()
@@ -992,6 +1037,10 @@ impl Look<'_> {
             Condition::PoolUsed => self.g.player(ctx.controller).pool_used,
             Condition::TurnOf(s) => self.select(s, ctx).contains(&Target::Player(self.g.active)),
             Condition::During(steps) => steps.contains(&self.g.step),
+            Condition::SharesProducedColor(s) => {
+                let mut of = self.objects(s, ctx).into_iter().filter_map(|id| self.chars(id));
+                of.any(|c| c.colors.iter().any(|c| ctx.produced.contains(&(*c).into())))
+            }
             Condition::AreAmong(some, all) => {
                 let (some, all) = (self.select(some, ctx), self.select(all, ctx));
                 !some.is_empty() && some.iter().all(|t| all.contains(t))
@@ -1085,6 +1134,20 @@ impl Look<'_> {
     pub fn simple_condition(&self, c: &Condition, pov: Pov) -> bool {
         self.condition(c, &self.plain_ctx(pov))
     }
+}
+
+/// How it enters has to be known before it is there, the rest not.
+pub(crate) fn apart_entering(gives: Vec<Modification>) -> (Vec<EntersWith>, Vec<Modification>) {
+    let mut enters = vec![];
+    let other = |m| match m {
+        Modification::EntersWith(how) => {
+            enters.push(*how);
+            None
+        }
+        m => Some(m),
+    };
+    let rest = gives.into_iter().filter_map(other).collect();
+    (enters, rest)
 }
 
 fn amount_to(all: &[(Target, u32)], these: Vec<Target>) -> i32 {
@@ -1269,6 +1332,20 @@ impl Game {
         let mut tasks = self.agenda.iter_mut().rev();
         if let Some(Task::Effects { ctx, .. }) = tasks.find(|t| matches!(t, Task::Effects { .. })) {
             ctx.rest.extend(more);
+        }
+    }
+
+    /// What one player left and another one took isn't left.
+    pub(crate) fn forget_picked_rest(&mut self) {
+        let mut tasks = self.agenda.iter_mut().rev();
+        if let Some(Task::Effects { ctx, .. }) = tasks.find(|t| matches!(t, Task::Effects { .. })) {
+            let mut rest: Vec<Target> = vec![];
+            for t in ctx.rest.drain(..) {
+                if !ctx.picked.contains(&t) && !rest.contains(&t) {
+                    rest.push(t);
+                }
+            }
+            ctx.rest = rest;
         }
     }
 
@@ -1520,12 +1597,16 @@ impl Game {
                     return self.put_face_down(ids, who, tapped, looks, &ctx);
                 }
                 if transformed {
-                    // Other cards stay where they are (rule 701.28f).
-                    ids.retain(|id| self.db.card(self.objects[id].card).layout == Layout::Transform);
+                    // Other cards stay where they are (rule 701.28f). Flip cards
+                    // come back flipped.
+                    let layout = |id: &ObjectId| self.db.card(self.objects[id].card).layout;
+                    ids.retain(|id| matches!(layout(id), Layout::Transform | Layout::Flip));
                 }
-                let gives = (!gives.is_empty()).then(|| (self.settled(gives, &ctx), Duration::Forever));
+                let (enters, gives) = apart_entering(self.settled(gives, &ctx));
+                let gives = (!gives.is_empty()).then_some((gives, Duration::Forever));
                 let how = Arrival {
                     tapped,
+                    with: (!enters.is_empty()).then_some((enters, ctx.source)),
                     gives: gives.into_iter().collect(),
                     counters: counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect(),
                     side: transformed.into(),
@@ -1631,6 +1712,17 @@ impl Game {
                 for id in self.on_battlefield(&s, &ctx) {
                     self.exert(id, ctx.controller);
                 }
+            }
+            Effect::ExileSpell { what, counters } => {
+                let counters: Vec<_> = counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect();
+                let gone = self.look().objects(&what, &ctx).into_iter();
+                let gone: Vec<_> = gone.filter_map(|id| self.exile_spell(id, counters.clone())).collect();
+                self.set_last(gone.into_iter().map(Target::Object).collect());
+            }
+            Effect::ResumeSpell(s) => {
+                let back = self.look().objects(&s, &ctx).into_iter();
+                let back: Vec<_> = back.filter_map(|id| self.resume_spell(id)).collect();
+                self.set_last(back.into_iter().map(Target::Object).collect());
             }
             Effect::ExileAfter(s) => {
                 for id in self.look().objects(&s, &ctx) {
@@ -1815,6 +1907,7 @@ impl Game {
                             otherwise: vec![],
                             save: Some(item),
                             dice: false,
+                            together: false,
                         };
                         self.offer_to_pay(player, &cost, paying);
                     }
@@ -1841,13 +1934,19 @@ impl Game {
                 };
                 let cost = Costs(cost.0.iter().cloned().cycle().take(n * cost.0.len()).collect());
                 self.note_agreed(None);
-                for player in self.look().players(&who, &ctx).into_iter().rev() {
+                let players = self.look().players(&who, &ctx);
+                let together = players.len() > 1 && !otherwise.is_empty();
+                if together {
+                    self.agenda.push(Task::Payments(Default::default()));
+                }
+                for player in players.into_iter().rev() {
                     let paying = Paying {
                         ctx: ctx.about(&who, player),
                         then: then.clone(),
                         otherwise: otherwise.clone(),
                         save: None,
                         dice: false,
+                        together,
                     };
                     self.offer_to_pay(player, &cost, paying);
                 }
@@ -1969,6 +2068,17 @@ impl Game {
                 until,
             } => self.change_text(&what, words, (to, not), until, &ctx),
             Effect::ExchangeText { what, until } => self.exchange_text(&what, until, &ctx),
+            Effect::ExchangePower { what, until } => {
+                let mut ids: Vec<ObjectId> = what.iter().flat_map(|s| self.on_battlefield(s, &ctx)).collect();
+                ids.dedup();
+                if let [a, b] = ids[..] {
+                    let power = |id: ObjectId| self.cache.get(&id).map_or(0, |c| c.pow());
+                    for (id, n) in [(a, power(b)), (b, power(a))] {
+                        let gives = vec![Modification::SetPt(Some(Value::N(n)), None)];
+                        self.modify(vec![id], None, gives, until.clone(), &ctx);
+                    }
+                }
+            }
             Effect::Cast {
                 who,
                 what,
@@ -1982,6 +2092,7 @@ impl Game {
                 exile_after,
                 transformed,
                 masked,
+                must,
                 any_mana,
                 plus,
             } => {
@@ -1991,7 +2102,7 @@ impl Game {
                         let card = self.objects[id].card.front();
                         let cost = self.db.card(card).cost.as_ref();
                         self.db.card(card).is(CardType::Creature)
-                            && cost.is_some_and(|c| crate::mana::could_pay(c, &ctx.cast.spent))
+                            && cost.is_some_and(|c| crate::mana::could_pay(c, &ctx.cast.spent, ctx.x))
                     });
                 }
                 // The madness cost can be the mana cost of the card itself.
@@ -1999,6 +2110,12 @@ impl Game {
                     .objects
                     .get(&ctx.source)
                     .and_then(|o| self.db.card(o.card).cost.as_ref());
+                let known = cost.map(|c| self.look().known_costs(&c.0, &ctx).map(|c| Costs(c.into_owned())));
+                let cost = match known {
+                    Some(None) => return,
+                    Some(known) => known,
+                    None => None,
+                };
                 let cost = match cost {
                     Some(c) => match own_cost(&c.0, mana) {
                         Some(c) => Some(Costs(c)),
@@ -2022,6 +2139,7 @@ impl Game {
                         exile_after,
                         transformed,
                         masked,
+                        must,
                         any_mana,
                         plus: plus.clone(),
                         cast: vec![],
@@ -2045,6 +2163,7 @@ impl Game {
                 count,
                 condition,
             } => {
+                let until = self.settled_until(until, &ctx);
                 let begins = self.begins(&until, &ctx);
                 let most = count.map(|n| num(self, &n));
                 let offer = most.map(|n| (self.tick(), n));
@@ -2359,6 +2478,13 @@ impl Game {
                 }
                 // Also cards in the graveyard and the like, and spells.
                 let mut objects = self.live(&what, &ctx);
+                if gives
+                    .iter()
+                    .any(|m| matches!(m, Modification::Mark(w) if w == "suspected"))
+                {
+                    let cant = |id: &ObjectId| self.cache[id].restricted(Restriction::CantBecomeSuspected);
+                    objects.retain(|id| !cant(id));
+                }
                 if gives.contains(&Modification::Rule(Restriction::CantPhaseIn)) {
                     let away = self.look().objects(&what, &ctx);
                     objects.extend(away.into_iter().filter(|id| self.is_phased_out(*id)));
@@ -2411,9 +2537,23 @@ impl Game {
                 }
                 self.dirty = true;
             }
-            Effect::Reselect { what, players } => {
+            Effect::Reselect { what, players, to } => {
                 let ids = self.live(&what, &ctx);
-                self.reselect(ctx.controller, ids, players, None);
+                match to {
+                    Some(to) => {
+                        if let [p] = self.look().players(&to, &ctx)[..] {
+                            ids.into_iter()
+                                .for_each(|id| self.attack_instead(id, Target::Player(p)));
+                        }
+                    }
+                    None => self.reselect(ctx.controller, ids, players, None),
+                }
+            }
+            Effect::NoteCopy(s) => {
+                let of = self.live(&s, &ctx);
+                if let Some(copied) = of.first().and_then(|id| self.copy_of(*id, vec![], false)) {
+                    self.note_copy(&ctx, copied);
+                }
             }
             Effect::MultiplyPt {
                 what,
@@ -2728,7 +2868,8 @@ impl Game {
             }
             Effect::LoseMana(who) => {
                 for p in self.look().players(&who, &ctx) {
-                    self.lose_mana(p, |_| false, &[]);
+                    let lost = self.lose_all_mana(p).total();
+                    self.add_up(ctx.item, p, lost);
                 }
             }
             Effect::AddUp(n) => {
@@ -2800,6 +2941,7 @@ impl Game {
                     .collect();
                 self.lose(&losers);
             }
+            Effect::DrawGame => self.finish(GameResult::Draw),
             Effect::PreventAllCombatDamage => self.prevent_combat_damage = true,
             Effect::ExtraTurn(s) => {
                 let turn = |player| ExtraTurn { player, begins: None };
@@ -2817,27 +2959,43 @@ impl Game {
             Effect::ControlPlayer {
                 who,
                 during,
+                spell,
                 extra_turn,
             } => {
+                let items = match spell {
+                    _ if during != Reign::Resolving => vec![None],
+                    None => vec![Some(ctx.item)],
+                    Some(s) => self.look().objects(&s, &ctx).into_iter().map(Some).collect(),
+                };
                 for of in self.look().players(&who, &ctx) {
-                    self.masteries.push(Mastery {
+                    self.masteries.extend(items.iter().map(|item| Mastery {
                         of,
                         by: ctx.controller,
                         during,
-                        active: false,
+                        active: during == Reign::Resolving,
+                        item: *item,
                         extra_turn,
-                    });
+                    }));
                 }
             }
+            Effect::ReverseTurnOrder => self.backwards = !self.backwards,
             Effect::SkipTurn(s) => {
                 for p in self.look().players(&s, &ctx) {
                     self.players[p.0 as usize].skip_turns += 1;
                 }
             }
-            Effect::SkipStep { who, step } => {
+            Effect::SkipStep { who, step, this_turn } => {
                 for p in self.look().players(&who, &ctx) {
-                    self.players[p.0 as usize].skips.push(step);
+                    let p = &mut self.players[p.0 as usize];
+                    match this_turn {
+                        true => p.skips_now.push(step),
+                        false => p.skips.push(step),
+                    }
                 }
+            }
+            Effect::AsYouUntap(effects) => {
+                let p = ctx.controller.0 as usize;
+                self.players[p].as_untaps.push((ctx, effects));
             }
             Effect::ExtraPhases(phases) => {
                 let first = |p: &Phase| match p {
@@ -2994,7 +3152,7 @@ impl Game {
     }
 
     /// Whose turn it is about is known from now on.
-    fn settled_until(&self, until: Duration, ctx: &EffectCtx) -> Duration {
+    pub(crate) fn settled_until(&self, until: Duration, ctx: &EffectCtx) -> Duration {
         let these = |s: &Sel| {
             let p = self.look().players(s, ctx).into_iter().map(Target::Player);
             Box::new(Sel::These(p.collect()))
@@ -3002,7 +3160,29 @@ impl Game {
         match until {
             Duration::NextTurnOf(s) => Duration::NextTurnOf(these(&s)),
             Duration::UntapStepOf(s) => Duration::UntapStepOf(these(&s)),
+            Duration::TurnOf(s) => Duration::TurnOf(these(&s)),
+            Duration::WhileIt(f) => Duration::WhileIt(self.look().settled_filter(&f, ctx.pov())),
+            Duration::While(c) => Duration::While(Box::new(self.settled_condition(*c, ctx))),
             until => until,
+        }
+    }
+
+    /// "For as long as that creature remains tapped": which one is known from
+    /// now on.
+    fn settled_condition(&self, c: Condition, ctx: &EffectCtx) -> Condition {
+        let all = |v: Vec<Condition>| v.into_iter().map(|c| self.settled_condition(c, ctx)).collect();
+        match c {
+            Condition::Matches(s, f) if matches!(s, Sel::Target(_) | Sel::That | Sel::Last | Sel::Picked) => {
+                Condition::Matches(Sel::These(self.look().select(&s, ctx)), f)
+            }
+            Condition::TurnOf(s) => {
+                let players = self.look().players(&s, ctx).into_iter().map(Target::Player);
+                Condition::TurnOf(Sel::These(players.collect()))
+            }
+            Condition::Not(c) => Condition::Not(Box::new(self.settled_condition(*c, ctx))),
+            Condition::All(v) => Condition::All(all(v)),
+            Condition::AnyOf(v) => Condition::AnyOf(all(v)),
+            c => c,
         }
     }
 
@@ -3014,10 +3194,10 @@ impl Game {
         until: Duration,
         ctx: &EffectCtx,
     ) {
+        let until = self.settled_until(until, ctx);
         if !self.begins(&until, ctx) {
             return;
         }
-        let until = self.settled_until(until, ctx);
         let gives = self.settled(gives, ctx);
         if gives.contains(&Modification::GainControl) {
             objects.retain(|id| {
@@ -3035,6 +3215,7 @@ impl Game {
             Modification::Rule(_)
             | Modification::BlockMore(_)
             | Modification::MoreLoyalty(_)
+            | Modification::MoreUses { .. }
             | Modification::BlockedOnlyBy(_)
             | Modification::BlocksOnly(_)
             | Modification::CantBeTargetOf(_)
@@ -3248,7 +3429,7 @@ impl Game {
         self.sacrifice_together(vec![(player, ids)]);
     }
 
-    fn sacrifice_together(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>) {
+    pub(crate) fn sacrifice_together(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>) {
         self.begin_batch();
         for (player, ids) in &each {
             for id in ids {
@@ -3444,6 +3625,11 @@ impl Game {
 
     /// Turns a double-faced permanent over (rule 701.28), or flips a flip card.
     pub(crate) fn transform(&mut self, id: ObjectId) {
+        let flips = self.db.card(self.objects[&id].true_face().front()).layout == Layout::Flip;
+        let stuck = |c: &Arc<Characteristics>| c.restricted(Restriction::CantTransform);
+        if !flips && self.cache.get(&id).is_some_and(stuck) {
+            return;
+        }
         if self.turn_over(id) {
             self.refresh();
             let card = self.objects[&id].face();

@@ -155,7 +155,15 @@ impl Game {
             self.note_picked(None);
         }
         self.set_rest(vec![]);
-        for p in self.look().players(&how.who, ctx).into_iter().rev() {
+        // The controller of two permanents is one player.
+        let mut who = self.look().players(&how.who, ctx);
+        let all = who.clone();
+        let mut at = 0;
+        who.retain(|p| {
+            at += 1;
+            !all[..at - 1].contains(p)
+        });
+        for p in who.into_iter().rev() {
             let ctx = ctx.about(&how.who, p);
             let look = self.look();
             let mut all = look.live(&how.from, &ctx);
@@ -341,6 +349,9 @@ impl Game {
         self.add_last(targets(&s.picked));
         self.note_picked(Some(targets(&s.picked)));
         self.add_rest(targets(&rest));
+        if s.apart {
+            self.forget_picked_rest();
+        }
     }
 
     /// What the resolving spell or ability does next.
@@ -359,6 +370,9 @@ impl Game {
         let Some(player) = self.look().players(who, ctx).first().copied() else {
             return;
         };
+        if !std::mem::replace(&mut self.piled, true) {
+            self.player_did(ctx.controller, "makes piles", 0);
+        }
         let look = self.look();
         let piles = [look.objects(&Sel::Last, ctx), look.objects(&Sel::Rest, ctx)];
         self.agenda.push(Task::Pile(Piles {

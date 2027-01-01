@@ -3,6 +3,7 @@
 
 use crate::card::*;
 use crate::chars::{basic_land_ability, Look, Pov};
+use crate::copies::Copied;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
@@ -24,6 +25,9 @@ pub struct Chosen {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub creature_types: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// Creature types that were chosen before these, if each has to be new.
+    pub earlier: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub land_types: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub card_types: Vec<CardType>,
@@ -36,6 +40,9 @@ pub struct Chosen {
     /// Words that stand for something on the card.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<String>,
+    /// What a copy of something was at that moment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy: Option<Arc<Copied>>,
     /// Only this player knows what was chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub secret: Option<PlayerId>,
@@ -62,6 +69,7 @@ impl Chosen {
         }
         list(&mut self.colors, &new.colors, adds);
         list(&mut self.creature_types, &new.creature_types, adds);
+        list(&mut self.earlier, &new.earlier, false);
         list(&mut self.land_types, &new.land_types, adds);
         list(&mut self.card_types, &new.card_types, adds);
         list(&mut self.names, &new.names, adds);
@@ -151,6 +159,12 @@ impl Game {
                 let all = CREATURE.iter().filter(|t| !w.iter().any(|w| w == *t));
                 (Topic::CreatureType, all.map(|w| Choice::Word(w.to_string())).collect())
             }
+            ChooseWhat::NewCreatureType => {
+                let before = look.choices_for(ctx.pov()).unwrap_or_default();
+                let used = |t: &&&str| before.creature_types.iter().chain(&before.earlier).any(|w| w == **t);
+                let all = CREATURE.iter().filter(|t| !used(t));
+                (Topic::CreatureType, all.map(|w| Choice::Word(w.to_string())).collect())
+            }
             ChooseWhat::LandType => {
                 let all = LAND.iter().map(|w| Choice::Word(w.to_string()));
                 (Topic::LandType, all.collect())
@@ -212,6 +226,14 @@ impl Game {
             return;
         }
         let mut chosen = Chosen {
+            earlier: match self
+                .look()
+                .choices_for(ctx.pov())
+                .filter(|_| what == ChooseWhat::NewCreatureType)
+            {
+                Some(c) => c.earlier.iter().chain(&c.creature_types).cloned().collect(),
+                None => vec![],
+            },
             secret: secret.then_some(player),
             ..Chosen::default()
         };
@@ -308,6 +330,19 @@ impl Game {
         }
     }
 
+    /// The source remembers what a copy of this would be, see
+    /// [`Modification::BecomeNoted`].
+    pub(crate) fn note_copy(&mut self, ctx: &EffectCtx, copied: Arc<Copied>) {
+        let note =
+            |old: &mut Option<Arc<Chosen>>| Arc::make_mut(old.get_or_insert_default()).copy = Some(copied.clone());
+        if let Some(a) = self.arrival(ctx.source) {
+            note(&mut a.chosen);
+        } else if let Some(o) = self.objects.get_mut(&ctx.source) {
+            note(&mut o.chosen);
+        }
+        self.dirty = true;
+    }
+
     /// The rest of the effect knows it, and so does the permanent.
     fn keep_choice(&mut self, c: &Choosing) {
         let update = |old: &mut Option<Arc<Chosen>>| {
@@ -389,6 +424,13 @@ impl Look<'_> {
         all.find(|w| !w.is_empty()).is_some_and(|w| w.iter().any(|w| w == word))
     }
 
+    /// The types of mana that this makes of others.
+    pub(crate) fn mana_into(&self, m: &ManaChange, pov: Pov) -> Vec<ManaType> {
+        let chosen = if m.into_chosen { self.chosen_colors(pov) } else { vec![] };
+        let chosen = chosen.into_iter().map(ManaType::from);
+        m.into.iter().copied().chain(chosen).collect()
+    }
+
     pub(crate) fn chosen_colors(&self, pov: Pov) -> Vec<Color> {
         let mut all = self.chosen(pov).map(|c| &c.colors);
         all.find(|p| !p.is_empty()).cloned().unwrap_or_default()
@@ -438,6 +480,7 @@ impl Look<'_> {
             Filter::All(v) => Filter::All(all(v)),
             Filter::AnyOf(v) => Filter::AnyOf(all(v)),
             Filter::Not(f) => Filter::Not(Box::new(self.settled_filter(f, pov))),
+            Filter::HasAttached(f) => Filter::HasAttached(Box::new(self.settled_filter(f, pov))),
             Filter::ControlledBy(s) => {
                 let players = self.simple_players(s, pov);
                 Filter::AnyOf(players.into_iter().map(Filter::ControlledByPlayer).collect())

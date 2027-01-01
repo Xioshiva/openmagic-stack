@@ -114,6 +114,17 @@ impl Object {
     }
 }
 
+/// No mana was spent on a copy (rule 707.10), and it was not cast: from nowhere,
+/// and nothing was true "as you cast this spell".
+fn not_cast(c: &mut CastInfo) {
+    c.no_mana();
+    c.gained.clear();
+    c.from = None;
+    c.off_time = false;
+    c.as_cast.clear();
+    c.counted_as_cast.clear();
+}
+
 impl Game {
     /// Whether it has another face that it can turn over to.
     pub(crate) fn double_faced(&self, o: &Object) -> bool {
@@ -256,6 +267,7 @@ impl Game {
     }
 
     pub(crate) fn become_copy(&mut self, what: Vec<ObjectId>, copied: Arc<Copied>, until: Duration, ctx: &EffectCtx) {
+        let until = self.settled_until(until, ctx);
         if what.is_empty() || !self.begins(&until, ctx) {
             return;
         }
@@ -281,16 +293,35 @@ impl Game {
         }
     }
 
+    /// "Enchanted creature is a copy of the chosen creature": since when, which
+    /// one, and what it is a copy of.
+    fn noted_copies(&self) -> Vec<(u64, ObjectId, Arc<Copied>)> {
+        let says = |a: &Arc<Ability>| match &**a {
+            Ability::Static(s) => s.affects == Filter::Host && s.gives.contains(&Modification::BecomeNoted),
+            _ => false,
+        };
+        let one = |id: &ObjectId| {
+            let o = &self.objects[id];
+            let copy = o.chosen.as_ref()?.copy.clone()?;
+            let acts = self.db.base_of(o).abilities.iter().any(says);
+            acts.then_some((o.timestamp, o.attached_to?, copy))
+        };
+        self.battlefield.iter().filter_map(one).collect()
+    }
+
     /// Finds out which permanents are copies because of an effect now.
     pub(crate) fn note_copies(&mut self) {
-        let mut now: BTreeMap<ObjectId, &Arc<Copied>> = BTreeMap::new();
+        let noted = self.noted_copies();
+        let mut all: Vec<(u64, ObjectId, &Arc<Copied>)> = noted.iter().map(|x| (x.0, x.1, &x.2)).collect();
         for f in &self.floating {
             for g in &f.gives {
                 if let Modification::Become(c) = g {
-                    now.extend(f.objects.iter().map(|id| (*id, c)));
+                    all.extend(f.objects.iter().map(|id| (f.timestamp, *id, c)));
                 }
             }
         }
+        all.sort_by_key(|x| x.0);
+        let now: BTreeMap<ObjectId, &Arc<Copied>> = all.into_iter().map(|(_, id, c)| (id, c)).collect();
         if now.is_empty() && !self.copying {
             return;
         }
@@ -579,20 +610,9 @@ impl Game {
             o.token = true;
             o.copies = copies;
             o.face_down = old.face_down;
-            // No mana was spent on a copy (rule 707.10).
-            let unpaid = |c: &mut CastInfo| {
-                c.no_mana();
-                c.gained.clear();
-                // It was not cast: from nowhere, and nothing was true "as you cast
-                // this spell".
-                c.from = None;
-                c.off_time = false;
-                c.as_cast.clear();
-                c.counted_as_cast.clear();
-            };
             o.cast = old.cast;
-            unpaid(&mut o.cast);
-            unpaid(&mut copy.ctx.cast);
+            not_cast(&mut o.cast);
+            not_cast(&mut copy.ctx.cast);
             copy.source = id;
             copy.ctx.source = id;
             // Something may say what spells are like.
@@ -610,6 +630,47 @@ impl Game {
         self.dirty = true;
         self.emit(Event::StackCopied { player, item: id, of });
         Some(id)
+    }
+
+    /// Exiles a spell and keeps what was chosen for it. Nothing comes back of
+    /// what is no card.
+    pub(crate) fn exile_spell(&mut self, id: ObjectId, counters: Vec<(String, u32)>) -> Option<ObjectId> {
+        let item = self.stack.iter().find(|i| i.id == id && i.is_spell())?.clone();
+        let cast = self.objects[&id].cast.clone();
+        self.off_stack(id);
+        let to = Move {
+            counters,
+            ..Move::new(id, Zone::Exile)
+        };
+        let new = self.move_objects(vec![to])[0]?;
+        let o = self.objects.get_mut(&new).filter(|o| o.zone == Zone::Exile)?;
+        o.was_spell = Some(Box::new((item, cast)));
+        Some(new)
+    }
+
+    /// Puts it onto the stack as a copy of the spell that it was.
+    pub(crate) fn resume_spell(&mut self, id: ObjectId) -> Option<ObjectId> {
+        let old = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Exile)?;
+        let (mut item, mut cast) = *old.was_spell.take()?;
+        let (side, player) = (self.look().object(item.id).map_or(0, |o| o.side), item.controller);
+        let to = Move {
+            controller: Some(player),
+            side,
+            ..Move::new(id, Zone::Stack)
+        };
+        let new = self.move_objects(vec![to])[0]?;
+        for c in [&mut cast, &mut item.ctx.cast] {
+            not_cast(c);
+        }
+        self.objects.get_mut(&new).unwrap().cast = cast;
+        for (p, old) in item.parts.iter_mut().zip(item.printed.take().into_iter().flatten()) {
+            (p.specs, p.effects) = (old.specs, old.effects);
+        }
+        (item.id, item.source) = (new, new);
+        (item.ctx.source, item.ctx.item) = (new, new);
+        self.stack.push(item);
+        self.dirty = true;
+        Some(new)
     }
 
     /// Everything that it targets is `t` now.

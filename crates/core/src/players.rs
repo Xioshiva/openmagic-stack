@@ -201,6 +201,18 @@ impl Game {
         id
     }
 
+    /// Effects of a permanent that leaves which go on until the turn ends.
+    pub(crate) fn linger(&mut self, was: Option<&Characteristics>) {
+        let Some(c) = was else { return };
+        for a in &c.abilities {
+            if matches!(&**a, Ability::Static(s) if s.lingers) {
+                let id = self.make_emblem(c.controller, crate::builtin::EFFECT, vec![a.clone()], String::new());
+                let passes = Some((Duration::EndOfTurn, self.turn));
+                self.objects.get_mut(&id).unwrap().passes = passes;
+            }
+        }
+    }
+
     // ---- Rules for players ----
 
     /// Not if it is only for a turn that comes later.
@@ -313,8 +325,9 @@ impl Game {
             )
     }
 
+    /// Only what the player controls (rule 701.21a).
     pub(crate) fn can_sacrifice(&self, p: PlayerId, id: ObjectId) -> bool {
-        let safe = |c: &Arc<Characteristics>| c.restricted(Restriction::CantBeSacrificed);
+        let safe = |c: &Arc<Characteristics>| c.restricted(Restriction::CantBeSacrificed) || c.controller != p;
         !self.cache.get(&id).is_some_and(safe) && !self.spared(p, Forced::Sacrifice) && !self.spared_by_triggers(id)
     }
 
@@ -481,6 +494,11 @@ impl Game {
         }
         let skips = &mut self.players[p.0 as usize].skips;
         let at = skips.iter().position(|x| *x == s);
+        if at.map(|at| skips.remove(at)).is_some() {
+            return true;
+        }
+        let skips = &mut self.players[p.0 as usize].skips_now;
+        let at = skips.iter().position(|x| *x == s);
         at.map(|at| skips.remove(at)).is_some()
     }
 
@@ -573,6 +591,8 @@ impl Look<'_> {
             PlayerRule::IgnoresShroud(x) => PlayerRule::IgnoresShroud(f(x)),
             PlayerRule::ChangeMana(m) => PlayerRule::ChangeMana(ManaChange {
                 what: f(&m.what),
+                into: self.mana_into(m, ctx.pov()),
+                into_chosen: false,
                 ..m.clone()
             }),
             PlayerRule::MaxHandSize(x) => PlayerRule::MaxHandSize(v(x)),
@@ -636,6 +656,10 @@ impl Look<'_> {
             PlayerRule::HitsAsUnblocked(x) => PlayerRule::HitsAsUnblocked(f(x)),
             PlayerRule::NoLegendRule(x) => PlayerRule::NoLegendRule(f(x)),
             PlayerRule::ExiledUnlessCast(x) => PlayerRule::ExiledUnlessCast(f(x)),
+            PlayerRule::ShuffledInsteadOfEntering { what, from } => PlayerRule::ShuffledInsteadOfEntering {
+                what: f(what),
+                from: from.clone(),
+            },
             PlayerRule::CantEnter { what, from } => PlayerRule::CantEnter {
                 what: f(what),
                 from: from.clone(),

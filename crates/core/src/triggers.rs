@@ -158,6 +158,7 @@ impl Look<'_> {
                 })
             }
             (Trigger::AnyOf(l), _) => l.iter().find_map(|t| self.triggers(t, ev, pov, looking_back)),
+            (Trigger::WhileHere(t), _) => self.triggers(t, ev, pov, looking_back),
             (
                 Trigger::Enters(f),
                 Event::Moved {
@@ -227,7 +228,11 @@ impl Look<'_> {
                         return None;
                     }
                 }
-                object(*o, what).map(|a| About { amount: *count, ..a })
+                object(*o, what).map(|a| About {
+                    amount: *count,
+                    player: Some(*player),
+                    ..a
+                })
             }
             (
                 Trigger::Chapter(numbers),
@@ -442,7 +447,8 @@ impl Look<'_> {
                 about(Some(*card), Some(*player), 1)
             }
             (Trigger::BecomesAttached { what, to }, Event::Attached { object: o, to: host }) => {
-                object(*host, to).filter(|_| self.matches(*o, what, pov))
+                let about = object(*host, to).filter(|_| self.matches(*o, what, pov));
+                about.map(|a| About { aimed: Some(*o), ..a })
             }
             (Trigger::BecomesUnattached { what, from }, Event::Unattached { object: o, from: host }) => {
                 let fits = self.matches(*o, what, pov) && (*from == Filter::Any || self.matches(*host, from, pov));
@@ -889,6 +895,16 @@ impl Look<'_> {
                     ..About::default()
                 })
             }
+            (Trigger::ChoosesTargets { who, except_by }, Event::BecameTarget { item, by, .. }) => {
+                let source = self.g.cause().map(|c| c.source);
+                let spared = |f: &Filter| source.is_some_and(|s| self.matches(s, f, pov));
+                let fits = who.is(*by, you) && !except_by.as_ref().is_some_and(spared);
+                fits.then(|| About {
+                    that: Some(*item),
+                    player: Some(*by),
+                    ..About::default()
+                })
+            }
             _ => None,
         }
     }
@@ -1036,6 +1052,14 @@ impl Game {
                     those: about.all(),
                     those_players: about.player.into_iter().collect(),
                     aimed: about.aimed,
+                    counter: match ev {
+                        Event::CountersAdded { kind, .. } => kind.clone(),
+                        _ => String::new(),
+                    },
+                    produced: match ev {
+                        Event::TappedForMana { mana, .. } => mana.kinds().collect(),
+                        _ => vec![],
+                    },
                     damaged: match ev {
                         Event::Damage { to, .. } => vec![*to],
                         _ => vec![],

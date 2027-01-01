@@ -76,6 +76,17 @@ impl Triggered {
     }
 }
 
+impl Ability {
+    /// An activated or a triggered mana ability.
+    pub(crate) fn is_for_mana(&self) -> bool {
+        match self {
+            Ability::Activated(a) => a.is_mana_ability(),
+            Ability::Triggered(t) => t.is_mana_ability(),
+            _ => false,
+        }
+    }
+}
+
 impl Body {
     /// Perhaps only if something is true, or if somebody chooses so.
     pub(crate) fn could_add_mana(&self) -> bool {
@@ -232,13 +243,14 @@ impl Game {
                     stays.0[t as usize] = old.0[t as usize];
                 }
                 let n = old.total() - stays.total();
-                if n == 0 || n < m.at_least || m.into.is_empty() {
+                let into = look.mana_into(m, pov);
+                if n == 0 || n < m.at_least || into.is_empty() {
                     add(old.times(if n < m.at_least { 1 } else { m.times }));
                     continue;
                 }
                 let n = if m.only_one { 1 } else { n * m.times };
-                for t in &m.into {
-                    let mut new = ManaPool::one(*t).times(n);
+                for t in into {
+                    let mut new = ManaPool::one(t).times(n);
                     new.add(&stays);
                     add(new);
                 }

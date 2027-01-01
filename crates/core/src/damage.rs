@@ -43,6 +43,9 @@ pub(crate) struct DamageEvent {
     /// What the spell or ability that deals it targets.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     aimed_at: Vec<Target>,
+    /// Somebody is asked whether to apply this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    asked: Option<usize>,
 }
 
 impl DamageEvent {
@@ -108,7 +111,9 @@ impl Look<'_> {
             }
         };
         let number = |v: &Value| self.value(v, ctx);
-        to && how.combat.is_none_or(|c| c == d.combat)
+        let hurt = d.target.player().or_else(|| self.controller(d.target.object()?));
+        to && (!how.across || hurt != self.controller(d.source))
+            && how.combat.is_none_or(|c| c == d.combat)
             && self.matches(d.source, &how.from, ctx.pov())
             && how.at_least.as_ref().is_none_or(|v| d.amount as i32 >= number(v))
             && how.at_most.as_ref().is_none_or(|v| d.amount as i32 <= number(v))
@@ -130,7 +135,7 @@ impl Look<'_> {
 impl DamageChange {
     /// It prevents all of the damage, and nothing else.
     fn just_stops(&self) -> bool {
-        self.prevent == Some(Value::ThatMuch) && self.then.is_empty()
+        self.prevent == Some(Value::ThatMuch) && self.then.is_empty() && !self.may
     }
 }
 
@@ -149,14 +154,20 @@ impl Game {
             prevented: vec![],
             changed: vec![],
             aimed_at: self.cause().map_or(vec![], |x| x.targets.concat()),
+            asked: None,
         }));
     }
 
     /// Applies replacement and prevention effects (rule 616.1), then deals.
     pub(crate) fn run_damage(&mut self, mut e: DamageEvent, answer: Option<Choice>) {
+        let mut agreed = match answer {
+            Some(Choice::Yes) => Some(true),
+            Some(Choice::No) => Some(false),
+            _ => None,
+        };
         let mut pick = match answer {
             Some(Choice::Replacement { index, .. }) => Some(index),
-            _ => None,
+            _ => e.asked.take(),
         };
         while let Some(&d) = e.specs.get(e.at) {
             let affected = match d.target {
@@ -218,6 +229,25 @@ impl Game {
                 None => 0,
             };
             let changer = open[index];
+            if let Some((how, ctx)) = self.changer(changer, d.amount).filter(|(how, _)| how.may) {
+                let Some(yes) = agreed.take() else {
+                    let amount = how.prevent.as_ref().map_or(0, |v| self.look().value(v, &ctx));
+                    let kind = DecisionKind::May {
+                        source: ctx.source,
+                        effects: vec![Effect::PreventDamage {
+                            to: Sel::These(vec![d.target]),
+                            amount: Value::N(amount.min(d.amount as i32)),
+                        }],
+                        triggered: false,
+                    };
+                    e.asked = Some(index);
+                    return self.ask(ctx.controller, kind, vec![Choice::Yes, Choice::No], Task::DealDamage(e));
+                };
+                if !yes {
+                    e.used.push(changer);
+                    continue;
+                }
+            }
             e.used.push(changer);
             match changer {
                 Changer::Ability(..) => {
@@ -394,6 +424,11 @@ impl Game {
             e.prevented(d.target, prevented);
         }
         let target = onto.unwrap_or(d.target);
+        if let Target::Object(id) = target {
+            if let Some(o) = self.objects.get_mut(&id).filter(|_| how.heals && amount > 0) {
+                o.heal();
+            }
+        }
         e.specs[e.at] = DamageSpec { amount, target, ..d };
         e.changed.push(Changed {
             by,
@@ -524,6 +559,7 @@ impl Game {
     fn order_matters(&self, open: &[Changer]) -> bool {
         let kind = |c: &Changer| match self.changer(*c, 0) {
             None => 4,
+            Some((how, _)) if how.may => 3,
             Some((how, _)) if how.becomes.is_some() || how.onto.is_some() || !how.then.is_empty() => 3,
             Some((how, _)) => match (how.prevent.is_some(), how.times, how.plus) {
                 (true, 1, Value::N(0)) => 0,
@@ -604,11 +640,8 @@ impl Game {
                         self.players[p.0 as usize].life = left;
                     }
                     if d.combat {
-                        let toxic = source.iter().flat_map(|c| &c.keywords).map(|k| match k {
-                            Keyword::Toxic(n) => *n,
-                            _ => 0,
-                        });
-                        self.give_counters(p, counters::POISON, toxic.sum(), by);
+                        let toxic = source.as_ref().map_or(0, |c| c.toxic());
+                        self.give_counters(p, counters::POISON, toxic, by);
                         let commander = self.look().object(d.source).and_then(|o| o.commander);
                         if let Some(c) = commander {
                             self.commanders[c as usize].damage[p.0 as usize] += d.amount;

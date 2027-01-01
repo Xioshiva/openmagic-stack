@@ -127,7 +127,10 @@ impl Game {
             _ => None,
         };
         let players = self.living();
-        for &p in &players {
+        // Who lost it while others went on took everything with them. Those
+        // cards are still here, where they were before.
+        let left = |p: &PlayerId| !g.objects.values().any(|o| o.owner == *p);
+        for &p in players.iter().filter(|p| !left(p)) {
             for id in std::mem::take(&mut self.players[p.0 as usize].library) {
                 self.objects.remove(&id);
             }

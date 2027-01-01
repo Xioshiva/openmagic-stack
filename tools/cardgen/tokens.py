@@ -24,6 +24,8 @@ ORDINARY_TOKENS = {
     "junk": {"name": "Junk", "types": ["artifact"], "subtypes": ["Junk"], "colors": [], "abilities": [
         {"activated": {"cost": ["tap", "sacrifice_this"], "sorcery_speed": True,
                        "do": {"effects": [{"exile": {"top_cards": {}}}, {"may_play": {"what": "last"}}]}}}]},
+    "shard": {"name": "Shard", "types": ["enchantment"], "subtypes": ["Shard"], "colors": [], "abilities": [
+        {"activated": {"cost": [{"mana": "{2}"}, "sacrifice_this"], "do": {"effects": [{"scry": 1}, {"draw": {}}]}}}]},
     "lander": {"name": "Lander", "types": ["artifact"], "subtypes": ["Lander"], "colors": [], "abilities": [
         {"activated": {"cost": [{"mana": "{2}"}, "tap", "sacrifice_this"], "do": {"effects": [
             {"search": {"what": {"all": [{"type": "land"}, {"supertype": "basic"}]}, "to": "battlefield", "tapped": True}}]}}}]},

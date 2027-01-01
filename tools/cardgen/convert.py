@@ -605,7 +605,7 @@ class Converter:
         if m and "activates" in a["when"]:
             a["when"]["activates"]["not_mana"] = True
             text = text[m.end():]
-        if re.match(r"if (?!you do|able)", text, re.I):
+        if re.match(r"if (?!you do\b|able)", text, re.I):
             parts = text[3:].split(", ")
             err = None
             for n in range(1, len(parts)):
@@ -858,7 +858,7 @@ class Converter:
             if star and not re.search(r"'s power and toughness are each equal to|'s (?:power|toughness) is equal to|^As (?:this creature|~) enters\b", card["oracle_text"], re.M) \
                     and card["name"] not in by_hand.CARDS:
                 raise Unsupported("star power: " + card["power"] + "/" + card["toughness"])
-            num = lambda x: 0 if "*" in x else int(x)
+            num = lambda x: int((re.findall(r"\d+", x) or ["0"])[0]) if "*" in x else int(x)  # "1+*", "*+1", "7-*"
             try:
                 d["power"], d["toughness"] = num(card["power"]), num(card["toughness"])
             except ValueError:

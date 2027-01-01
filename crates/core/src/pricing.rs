@@ -67,8 +67,9 @@ impl Price {
 #[derive(Default)]
 pub(crate) struct Aims {
     pub chosen: Vec<Target>,
-    /// How many each open slot still needs, and what is possible for it.
-    pub open: Vec<(u32, Vec<Target>)>,
+    /// How many each open slot still needs, how many more it can have, and
+    /// what is possible for it.
+    pub open: Vec<(u32, u32, Vec<Target>)>,
 }
 
 impl Aims {
@@ -76,7 +77,7 @@ impl Aims {
     /// not wanted, it is not.
     fn any(&self, wanted: bool, is: impl Fn(&Target) -> bool) -> bool {
         self.chosen.iter().any(&is)
-            || self.open.iter().any(|(needs, all)| match wanted {
+            || self.open.iter().any(|(needs, _, all)| match wanted {
                 true => all.iter().any(&is),
                 false => (all.iter().filter(|t| !is(t)).count() as u32) < *needs,
             })
@@ -85,7 +86,19 @@ impl Aims {
     /// What the target can be, for something with one target.
     fn each(&self) -> impl Iterator<Item = &Target> {
         let open = self.open.iter().filter(|_| self.chosen.is_empty());
-        self.chosen.iter().chain(open.flat_map(|o| &o.1))
+        self.chosen.iter().chain(open.flat_map(|o| &o.2))
+    }
+
+    /// How many different targets are like that, or can be.
+    fn like(&self, is: impl Fn(&Target) -> bool) -> i32 {
+        let mut all: Vec<Target> = self.chosen.iter().copied().filter(&is).collect();
+        for (_, most, possible) in &self.open {
+            let new: Vec<Target> = possible.iter().filter(|t| !all.contains(t) && is(t)).copied().collect();
+            all.extend(new.into_iter().take(*most as usize));
+        }
+        all.sort();
+        all.dedup();
+        all.len() as i32
     }
 
     fn count(&self) -> u32 {
@@ -198,13 +211,10 @@ fn no_less_than_nothing(look: Look, v: &Value, ctx: &EffectCtx) -> i32 {
 impl Look<'_> {
     /// Before anything is chosen. A mode that is not chosen needs no targets.
     pub(crate) fn open_aims(&self, b: &Body, ctx: &EffectCtx) -> Aims {
+        let number = |v: &Value| self.value(v, ctx).max(0) as u32;
         let one = |s: &TargetSpec, chosen: bool| {
-            let least = if chosen {
-                self.value(&s.min, ctx).max(0) as u32
-            } else {
-                0
-            };
-            (least, self.legal_targets(&s.what, ctx))
+            let least = if chosen { number(&s.min) } else { 0 };
+            (least, number(&s.max), self.legal_targets(&s.what, ctx))
         };
         let first = b.targets.iter().map(|s| one(s, true));
         let modes = b.modes.iter().flat_map(|m| &m.targets).map(|s| one(s, false));
@@ -298,9 +308,10 @@ impl Game {
             if !c.condition.as_ref().is_none_or(|c| look.condition(c, own)) || !c.targets.as_ref().is_none_or(is) {
                 return;
             }
-            let often = match c.each_target {
-                true => aims().count() as i32 - 1,
-                false => 1,
+            let often = match &c.for_targets {
+                _ if c.each_target => aims().count() as i32 - 1,
+                Some(f) => aims().like(|t| matches!(t, Target::Object(o) if look.matches(*o, f, own.pov()))),
+                None => 1,
             };
             let symbols = c.each_symbol.map_or(1, |color| {
                 let own = self.objects.get(&it).map(|o| self.db.card(o.face()));

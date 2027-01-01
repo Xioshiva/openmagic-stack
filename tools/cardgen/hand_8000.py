@@ -551,7 +551,7 @@ CARDS = {
     "Invasion of Alara": {"38d4eb": [when(
         {"enters": "this"}, {"dig_until": {"until": every({"not": LAND}, {"mana_value_at_most": 4}), "count": 2, "exile": True}},
         {"cast": {"what": "last", "free": True, "count": 1, "rest": True}}, {"pick": {"from": "rest"}}, {"return_to_hand": "picked"},
-        {"put_on_library": {"what": {"except": ["dug", "picked"]}, "bottom": True, "random": True}})]},
+        {"put_on_library": {"what": {"except": [{"except": ["dug", "picked"]}, "rest"]}, "bottom": True, "random": True}})]},
     "Awaken the Maelstrom": {
         "743b68": [{"static": {"affects": "this", "gives": [{"set_colors": list("WUBRG")}]}}],
         "faf386": body(

@@ -469,7 +469,7 @@ CARDS = {
                         **{"if": did({"moves": {"what": YOURS, "from": "battlefield"}})})],
         "cae5cf": [activated(["tap", {"sacrifice": {"what": {"subtype": "Rat"}, "count": 3}}], {"put_onto_battlefield": {"tapped": True, "what": {"together": [
             FIRST, cards("graveyard", {"shares": {"what": "name", "with": FIRST}})]}}}, targets=[grave(CREATURE)])]},
-    "Exponential Growth": {"22277c": body({"repeat": {"times": "x", "do": [modify(FIRST, {"add_pt": [{"power_of": FIRST}, 0]})]}}, targets=[permanent(CREATURE)])},
+    "Exponential Growth": {"22277c": body({"repeat": {"times": "x", "do": [{"multiply_pt": {"what": FIRST, "power": True}}]}}, targets=[permanent(CREATURE)])},
     "Dack Fayden": {"d2abfd": [activated([{"loyalty": -6}], {"emblem": {"text": "When you cast a spell with a permanent as a target: gain control of these permanents.", "abilities": [when(
         {"casts_spell": {"who": "you", "what": {"targets": {"permanent": "any"}}}},
         modify({"among": {"those": {"targets_of": "that"}, "what": "on_battlefield"}}, "gain_control", until="forever"))]}})]},

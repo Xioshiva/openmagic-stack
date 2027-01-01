@@ -205,7 +205,7 @@ CARDS = {
         "57055f": [{"static": {"affects": "this", "gives": [{"rule": "cant_be_countered"}], "if": HELLBENT}}]},
     "Outmuscle": {"449e4b": [], "511b09": body(
         {"put_counters": {"on": FIRST, "kind": COUNTER}}, {"fight": [FIRST, SECOND]},
-        {"if": {"is": {"at_least": [{"spent_of": {"what": "G"}}, 3]}, "then": [modify(FIRST, {"add_keyword": "indestructible"})]}},
+        {"if": {"is": {"at_least": [{"spent_of": {"what": "G", "word": True}}, 3]}, "then": [modify(FIRST, {"add_keyword": "indestructible"})]}},
         targets=[permanent(CREATURE, YOURS), permanent(CREATURE, {"not": YOURS})])},
     "Arachnoform": {"c9f6a4": [{"static": {"affects": "host", "gives": [{"add_pt": [2, 2]}, {"add_keyword": "reach"}, "every_creature_type"]}}]},
     # Whatever is not in the chosen pile stays at home, also what comes later.

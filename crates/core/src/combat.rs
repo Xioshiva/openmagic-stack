@@ -490,7 +490,7 @@ impl Game {
         let each = ready.iter().flat_map(each);
         let attack = |(attacker, defender, _)| Choice::Attack { attacker, defender };
         let ids = attackers.iter().map(|a| a.id).chain(ready.iter().map(|r| r.id));
-        if !self.attack_is_bound(ids) {
+        if !self.attack_is_bound(ids) && self.attacks_with_one().is_empty() {
             return std::iter::once(Choice::Done).chain(each.map(attack)).collect();
         }
         if attackers.iter().any(|a| self.attacks_alone(a.id)) {
@@ -670,13 +670,7 @@ impl Game {
     /// on, whatever it could have attacked (rule 508.7).
     pub(crate) fn reselect(&mut self, p: PlayerId, mut ids: Vec<ObjectId>, players: bool, answer: Option<Choice>) {
         if let Some(Choice::Attack { attacker, defender }) = answer {
-            let defending = self.defending_player(defender);
-            let whose = defender.object().and_then(|o| self.look().controller(o));
-            let mut all = self.combat.iter_mut().flat_map(|c| &mut c.attackers);
-            if let (Some(a), Some(defending)) = (all.find(|a| a.id == attacker), defending) {
-                (a.defender, a.defending, a.whose) = (defender, defending, whose);
-                self.dirty = true;
-            }
+            self.attack_instead(attacker, defender);
             ids.retain(|id| *id != attacker);
         }
         let attacks = |id: &ObjectId| self.combat.iter().flat_map(|c| &c.attackers).any(|a| a.id == *id);
@@ -687,6 +681,17 @@ impl Game {
             let options = all.into_iter().map(|defender| Choice::Attack { attacker, defender });
             let kind = DecisionKind::AttackWhat { attacker };
             self.ask(p, kind, options.collect(), Task::Reselect(p, ids, players));
+        }
+    }
+
+    /// This attacker attacks that from now on. Nothing triggers.
+    pub(crate) fn attack_instead(&mut self, attacker: ObjectId, defender: Target) {
+        let defending = self.defending_player(defender);
+        let whose = defender.object().and_then(|o| self.look().controller(o));
+        let mut all = self.combat.iter_mut().flat_map(|c| &mut c.attackers);
+        if let (Some(a), Some(defending)) = (all.find(|a| a.id == attacker), defending) {
+            (a.defender, a.defending, a.whose) = (defender, defending, whose);
+            self.dirty = true;
         }
     }
 

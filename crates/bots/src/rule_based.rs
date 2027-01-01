@@ -197,7 +197,9 @@ impl RuleBot {
                     SpecialAction::Plot => (0.5 * e.card(def), When::AfterCombat),
                     SpecialAction::Suspend => (0.6 * e.card(def), When::AfterCombat),
                     SpecialAction::Companion => (0.8 * e.card(def), When::AfterCombat),
-                    SpecialAction::EndEffect | SpecialAction::Offered => (-0.1, When::AfterCombat),
+                    SpecialAction::EndEffect | SpecialAction::Offered | SpecialAction::AtMulligan => {
+                        (-0.1, When::AfterCombat)
+                    }
                     SpecialAction::Unlock(door) => {
                         let half = e.db.card(card.card.front().on_side(*door as u8 + 1));
                         (e.card(half), When::Early)
@@ -635,11 +637,14 @@ impl Agent for RuleBot {
         let wanted = |o: &ObjectId| self.wanted(&e, *o);
         let first = |c: Choice| find(options, &c).unwrap_or(0);
         match &d.kind {
-            DecisionKind::Mulligan { taken } => first(if self.keep(view, *taken) {
-                Choice::Keep
-            } else {
-                Choice::Mulligan
-            }),
+            DecisionKind::Mulligan { taken } => {
+                // A new hand that costs nothing is better than a mulligan.
+                let free = options.iter().find(|c| matches!(c, Choice::Special { .. })).cloned();
+                first(match self.keep(view, *taken) {
+                    true => Choice::Keep,
+                    false => free.unwrap_or(Choice::Mulligan),
+                })
+            }
             DecisionKind::Priority => self.priority(view, options),
             DecisionKind::ChooseMode => {
                 let count = |list: &[usize], m: &usize| list.iter().filter(|n| *n == m).count();
