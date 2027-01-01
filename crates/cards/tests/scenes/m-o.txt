@@ -4611,6 +4611,35 @@ s
 |   hand: Forest
 |   40 of 40 basic lands untapped
 
+== Oblivion Ring, three of them
+Ah: Oblivion Ring; Oblivion Ring; Oblivion Ring
+c Oblivion Ring
+f
+c Oblivion Ring
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Oblivion Ring
+|   34 of 40 basic lands untapped
+|   Oblivion Ring [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Oblivion Ring
+c Oblivion Ring
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   31 of 40 basic lands untapped
+|   Oblivion Ring [W Enchantment]
+|   Oblivion Ring [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Oblivion Ring
+| stack: ability of Oblivion Ring
+| over: Draw
+
 == Oblivious Bookworm face down
 A: Oblivious Bookworm
 Ah: Exalted Angel; Shock

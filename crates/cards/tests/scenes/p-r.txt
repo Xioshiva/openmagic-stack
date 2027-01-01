@@ -865,6 +865,88 @@ s
 | Player 2: 17 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Polyraptor with Impact Tremors
+A: Marauding Raptor; Impact Tremors
+Ah: Polyraptor
+Bn: 60
+c Polyraptor
+f
+f
+f
+f
+f
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   33 of 40 basic lands untapped
+|   Marauding Raptor 120/3 [R Creature Dinosaur]
+|   Impact Tremors [R Enchantment]
+|   Polyraptor 5/5 [G Creature Dinosaur]
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+|   Polyraptor 5/5 [G Creature Dinosaur], token
+| Player 2: 0 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: ability of Marauding Raptor
+| over: Won(PlayerId(0))
+
 == Ponder
 Ah: Ponder
 Al: Shock; Forest; Hill Giant; Divination

@@ -57,6 +57,7 @@ mod keywords;
 mod land_mana;
 mod layers;
 mod leaving;
+mod loops;
 mod mana;
 mod mastery;
 mod merging;

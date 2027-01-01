@@ -2,7 +2,7 @@
 
 use crate::table::*;
 use rules_core::*;
-use serde_json::json;
+use serde_json::{json, Value};
 
 /// S1, rule 104.4a: everybody losing at once is a draw.
 #[test]
@@ -15,6 +15,85 @@ fn both_players_at_zero_is_a_draw() {
     let mut t = game(vec![doom]).hand(A, &["Doom"]).start();
     t.cast_and_resolve(A, "Doom", &[]);
     assert_eq!(t.game.result(), Some(GameResult::Draw));
+}
+
+fn ring() -> Value {
+    json!({"name": "Ring", "types": ["enchantment"], "cost": "{0}", "abilities": [
+        {"triggered": {"when": {"enters": "this"}, "do": {
+            "effects": [{"exile": {"target": 0}}],
+            "targets": [{"what": {"permanent": {"all": [{"not": {"type": "land"}}, "other"]}}}]}}},
+        {"triggered": {"when": {"leaves": "this"}, "do": {"effects": [{"put_onto_battlefield": {
+            "what": {"cards_in": {"zone": "exile", "who": "each_player", "filter": "exiled_with_this"}}}}]}}}]})
+}
+
+/// Rule 104.4b: three of these exile each other for ever, and nobody can do
+/// anything about it but pass.
+#[test]
+fn passing_for_ever_is_a_draw() {
+    let mut t = game(vec![ring()]).hand(A, &["Ring", "Ring", "Ring"]).start();
+    for draw in [false, false, true] {
+        assert_eq!(t.game.result(), None);
+        t.cast(A, "Ring", &[]);
+        for _ in 0..2000 {
+            let Some(d) = t.game.decision() else { break };
+            if d.kind == DecisionKind::Priority && t.game.stack().is_empty() {
+                break;
+            }
+            let pass = d.options.iter().position(|c| *c == Choice::Pass).unwrap_or(0);
+            t.game.choose(pass).unwrap();
+        }
+        assert_eq!(t.game.result().is_some(), draw);
+    }
+    assert_eq!(t.game.result(), Some(GameResult::Draw));
+}
+
+/// The same when there is one more token each time, or only more life.
+#[test]
+fn growing_for_ever_is_a_draw() {
+    let more = |name: &str, when: Value, does: &Value| {
+        json!({"name": name, "types": ["enchantment"], "cost": "{0}", "abilities": [
+            {"triggered": {"when": when, "do": {"effects": [does]}}}]})
+    };
+    let rat = json!({"create_token": {"token": "Rat"}});
+    let life = json!({"gain_life": {"amount": 1}});
+    let cards = vec![
+        more("Nest", json!({"enters": {"type": "creature"}}), &rat),
+        more("Well", json!({"gains_life": "you"}), &life),
+        instant("Litter", &[], json!([rat])),
+        instant("Sip", &[], json!([life])),
+        with(creature("Rat", 1, 1), json!({"token": true})),
+    ];
+    for (field, spell) in [("Nest", "Litter"), ("Well", "Sip")] {
+        let mut t = game(cards.clone()).field(A, &[field]).hand(A, &[spell]).start();
+        t.cast(A, spell, &[]);
+        for _ in 0..20_000 {
+            let Some(d) = t.game.decision() else { break };
+            let pass = d.options.iter().position(|c| *c == Choice::Pass).unwrap();
+            t.game.choose(pass).unwrap();
+        }
+        assert_eq!(t.game.result(), Some(GameResult::Draw), "{field}");
+    }
+}
+
+/// What gets on, however slowly, is no endless loop.
+#[test]
+fn passing_for_long_is_not() {
+    let drain = json!({"name": "Drain", "types": ["enchantment"], "cost": "{0}", "abilities": [
+        {"triggered": {"when": {"gains_life": "you"}, "do": {"effects": [
+            {"lose_life": {"who": "each_opponent", "amount": 1}}, {"gain_life": {"amount": 1}}]}}}]});
+    let sip = instant("Sip", &[], json!([{"gain_life": {"amount": 1}}]));
+    let mut t = game(vec![drain, sip])
+        .field(A, &["Drain"])
+        .hand(A, &["Sip"])
+        .life(B, 900)
+        .start();
+    t.cast(A, "Sip", &[]);
+    while t.game.decision().is_some() {
+        let d = t.game.decision().unwrap();
+        let pass = d.options.iter().position(|c| *c == Choice::Pass).unwrap();
+        t.game.choose(pass).unwrap();
+    }
+    assert_eq!(t.game.result(), Some(GameResult::Won(A)));
 }
 
 /// S2, rule 704.4: what happens in the middle of a resolution is not checked.
@@ -46,7 +125,7 @@ fn drawing_from_an_empty_library_loses() {
     assert_eq!(t.game.result(), Some(GameResult::Won(B)));
 }
 
-fn change(name: &str, p: i32, t: i32) -> serde_json::Value {
+fn change(name: &str, p: i32, t: i32) -> Value {
     instant(
         name,
         &[a_creature()],
@@ -54,7 +133,7 @@ fn change(name: &str, p: i32, t: i32) -> serde_json::Value {
     )
 }
 
-fn hurt(n: i32) -> serde_json::Value {
+fn hurt(n: i32) -> Value {
     instant(
         "Hurt",
         &[a_creature()],

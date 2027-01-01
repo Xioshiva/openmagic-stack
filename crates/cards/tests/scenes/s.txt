@@ -411,6 +411,28 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Sanguine Bond with Exquisite Blood
+A: Sanguine Bond; Exquisite Blood
+Ah: Shock
+Bn: 400
+c Shock : B
+f
+f
+f
+f
+f
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 418 life, 30 cards in library
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Sanguine Bond [B Enchantment]
+|   Exquisite Blood [B Enchantment]
+| Player 2: 0 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| over: Won(PlayerId(0))
+
 == Sapling of Colfenor
 A: Sapling of Colfenor
 Al: Craw Wurm
