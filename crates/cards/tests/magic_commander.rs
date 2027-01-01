@@ -389,6 +389,10 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
         }
         let events = g.choose(i).unwrap();
         events.iter().for_each(|e| drop(g.describe_event(e)));
+        // It could not be paid for, so taking back means what was before it.
+        if events.iter().any(|e| matches!(e, Event::ActionTakenBack { .. })) {
+            announced = None;
+        }
         if let Some(mut l) = loaded {
             same(&events, &l.choose(i).unwrap(), "what happens after loading");
             same(&g, &l, "the game after loading");
@@ -396,7 +400,9 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
         if g.can_take_back() && rng.below(4) == 0 {
             let mut back = g.clone();
             back.take_back().unwrap();
-            same(announced.as_ref().unwrap(), &back, "the game after taking back");
+            if let Some(before) = &announced {
+                same(before, &back, "the game after taking back");
+            }
         }
     }
     if let Some(start) = trace {

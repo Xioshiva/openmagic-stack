@@ -223,6 +223,24 @@ pub struct CardDb {
     names: Arc<Mutex<BTreeMap<String, Arc<Vec<String>>>>>,
 }
 
+/// A number for what is written to it, the same on every platform.
+pub(crate) struct Fnv(pub u64);
+
+impl Default for Fnv {
+    fn default() -> Self {
+        Fnv(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl std::fmt::Write for Fnv {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        for b in s.bytes() {
+            self.0 = (self.0 ^ b as u64).wrapping_mul(0x100_0000_01b3);
+        }
+        Ok(())
+    }
+}
+
 impl CardDb {
     pub fn new() -> Self {
         Self::default()
@@ -551,16 +569,7 @@ impl CardDb {
     /// opened with other ones.
     pub(crate) fn fingerprint(&self, cards: &[CardId]) -> u64 {
         use std::fmt::Write;
-        struct Fnv(u64);
-        impl Write for Fnv {
-            fn write_str(&mut self, s: &str) -> std::fmt::Result {
-                for b in s.bytes() {
-                    self.0 = (self.0 ^ b as u64).wrapping_mul(0x100_0000_01b3);
-                }
-                Ok(())
-            }
-        }
-        let mut h = Fnv(0xcbf2_9ce4_8422_2325);
+        let mut h = Fnv::default();
         for c in cards {
             let _ = write!(h, "{:?}", self.card(*c));
         }

@@ -34,6 +34,7 @@ use crate::face_down::FaceDown;
 use crate::held::Held;
 use crate::history::{looks_back, reaches_out, watches_mana, works_outside, Batch, Limited, Past};
 use crate::layers::defines_power;
+use crate::loops::Watch;
 use crate::mana::{AnyMana, Mana, ManaPool};
 use crate::mastery::{Mastery, Reign};
 use crate::merging::Component;
@@ -822,6 +823,9 @@ pub struct Game {
     resume: Option<Step>,
     pub(crate) priority: PlayerId,
     pub(crate) passes: usize,
+    /// What tells an endless loop, see [`crate::loops`].
+    #[serde(default)]
+    pub(crate) watch: Watch,
     pub(crate) next_id: u32,
     clock: u64,
     pub(crate) agenda: Vec<Task>,
@@ -1277,6 +1281,7 @@ impl Game {
             resume: None,
             priority: PlayerId(0),
             passes: 0,
+            watch: Watch::default(),
             next_id: 1,
             clock: 1,
             agenda: vec![],
@@ -1535,6 +1540,9 @@ impl Game {
             early = Some(Box::new(EarlyTaps { before, at: vec![] }));
         }
         let (at, stack, rng) = (self.history.len(), self.stack.len(), self.rng.clone());
+        if !Game::is_idle(d, &choice) {
+            self.watch = Watch::default();
+        }
         self.pending = None;
         self.history.push(index as u32);
         self.advance(Some(choice));
@@ -2232,6 +2240,7 @@ impl Game {
     }
 
     fn begin_step(&mut self, s: Step) {
+        self.watch = Watch::default();
         let p = self.active;
         // The starting player of a two-player game skips the first draw step.
         let first = s == Step::Draw && self.turn == 1 && self.players.len() == 2 && self.resume.is_none();
@@ -2601,6 +2610,10 @@ impl Game {
                 self.priority = self.next_player(self.priority);
             }
             self.shown.clear();
+            if self.goes_on_for_ever() {
+                self.finish(GameResult::Draw);
+                return;
+            }
             let options = self.priority_options(self.priority);
             self.ask(self.priority, DecisionKind::Priority, options, Task::Priority);
             return;

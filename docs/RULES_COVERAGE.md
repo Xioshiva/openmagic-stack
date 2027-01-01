@@ -163,7 +163,10 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   reveals a companion or puts anything at stake in it
 - Cards that are flipped onto the table: chance decides where they land. The player aims at a permanent, and out of six
   times one doesn't turn over, one misses, one hits a neighbour instead and one a neighbour as well
-- An endless loop without any choice is a draw. Loops that contain choices are not detected (733)
+- An endless loop is a draw when nobody has anything to choose, or when everybody only passes and the same game
+  comes up again twenty times (104.4b). If there is more of something each time, such as tokens, it takes 300 or
+  2,000 times, and if somebody loses life or cards each time, it goes on. Loops in which somebody has to choose
+  something are not detected (733)
 - Numbers don't grow without end: X is 999 at most, a pool holds 2,000 mana of each type, one effect makes 10,000 tokens
   of a kind, and life, damage, power and counters stop at 100 million
 

@@ -5817,6 +5817,27 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Worldgorger Dragon with Animate Dead
+Ag: Worldgorger Dragon
+Ah: Animate Dead
+c Animate Dead
+f
+f
+f
+f
+f
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Worldgorger Dragon
+|   40 of 40 basic lands untapped
+|   Animate Dead [B Enchantment Aura], on Worldgorger Dragon
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: ability of Animate Dead
+| over: Draw
+
 == Worms of the Earth and a Clone of Dryad Arbor
 A: Dryad Arbor; Worms of the Earth
 Ah: Clone
