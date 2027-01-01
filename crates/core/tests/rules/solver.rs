@@ -40,6 +40,8 @@ struct Makes {
     give: Option<&'static str>,
     tap_creature: bool,
     creatures_only: bool,
+    /// Mana that it costs.
+    price: Option<Symbol>,
     adds: Vec<Vec<u8>>,
 }
 
@@ -63,6 +65,10 @@ fn kinds() -> Vec<Kind> {
         artifact: true,
         makes,
         ..Kind::default()
+    };
+    let costs = |price, makes| Makes {
+        price: Some(price),
+        ..makes
     };
     let sacrifice = |what, adds| Makes {
         give: Some(what),
@@ -154,6 +160,38 @@ fn kinds() -> Vec<Kind> {
             creature: true,
             ..artifact("Golem", vec![])
         },
+        // A Signet, which is a land here, so that nothing sacrifices it.
+        land("Signet", vec![costs(Symbol::Any, tap(vec![vec![U, BLACK]]))]),
+        land(
+            "Graven Ruins",
+            vec![
+                tap(one(&[COLORLESS])),
+                costs(
+                    Symbol::Either(U, BLACK),
+                    tap(vec![vec![U, U], vec![U, BLACK], vec![BLACK, BLACK]]),
+                ),
+            ],
+        ),
+        land(
+            "Star",
+            vec![costs(
+                Symbol::Any,
+                Makes {
+                    leave: true,
+                    ..tap(one(&[G, U, BLACK]))
+                },
+            )],
+        ),
+        land(
+            "Weaver",
+            vec![costs(
+                Symbol::Color(G),
+                Makes {
+                    adds: one(&[U, BLACK]),
+                    ..Makes::default()
+                },
+            )],
+        ),
     ]
 }
 
@@ -191,6 +229,9 @@ impl Kind {
 impl Makes {
     fn definition(&self, in_hand: bool) -> Json {
         let mut cost = vec![];
+        if let Some(price) = self.price {
+            cost.push(json!({"mana": price.text()}));
+        }
         if self.tap {
             cost.push(json!("tap"));
         }
@@ -348,8 +389,14 @@ impl Search<'_> {
                             .collect()
                     }
                 };
-                for other in others {
+                let paid = self.after_price(&s, m.price);
+                let turns = others
+                    .iter()
+                    .flat_map(|o| paid.iter().map(move |p| (*o, p.clone())))
+                    .collect::<Vec<_>>();
+                for (other, pool) in turns {
                     let mut next = s.clone();
+                    next.pool = pool;
                     next.tapped[i] |= m.tap;
                     next.gone[i] |= m.leave;
                     next.counters[i] -= u8::from(m.counter);
@@ -372,6 +419,32 @@ impl Search<'_> {
             }
         }
         false
+    }
+
+    /// What can be left of the mana after paying for a mana ability. Mana for
+    /// creature spells can't be spent on it.
+    fn after_price(&self, s: &State, price: Option<Symbol>) -> Vec<Vec<(u8, bool, bool)>> {
+        let Some(price) = price else {
+            return vec![s.pool.clone()];
+        };
+        let pays = |(color, _, creatures): &(u8, bool, bool)| {
+            !creatures
+                && match price {
+                    Symbol::Any => true,
+                    Symbol::Color(c) => *color == c,
+                    Symbol::Either(a, b) => *color == a || *color == b,
+                    _ => false,
+                }
+        };
+        let mut out = vec![];
+        for i in (0..s.pool.len()).filter(|i| pays(&s.pool[*i])) {
+            let mut pool = s.pool.clone();
+            pool.remove(i);
+            if !out.contains(&pool) {
+                out.push(pool);
+            }
+        }
+        out
     }
 
     /// Rule 601.2h: the costs, in any order. Something can be tapped first and
@@ -750,6 +823,88 @@ fn every_offer_leads_somewhere() {
         ("{G}", None, &["Elf", "Altar"]),
         ("{G}", None, &["Drum", "Fish", "Altar"]),
     ]);
+}
+
+/// Rules 605.3a, 605.3c: abilities that cost mana can be used while something
+/// is paid for, but not for their own cost.
+#[test]
+fn signets_and_filter_lands_help_to_pay() {
+    check(&[
+        ("{U}{B}", None, &["Woods", "Signet"]),
+        ("{U}{B}{1}{1}", None, &["Ring", "Signet", "Signet"]),
+        ("{B}{B}{1}", None, &["Drift", "Graven Ruins", "Woods"]),
+        ("{U}{U}{B}", None, &["Woods", "Signet", "Graven Ruins", "Woods"]),
+        // One after the other, and only in the right order.
+        ("{U}{U}", None, &["Woods", "Signet", "Graven Ruins"]),
+        ("{B}", None, &["Woods", "Star"]),
+        ("{U}{B}{B}", None, &["Woods", "Woods", "Weaver", "Signet"]),
+        // Nothing to begin with.
+        ("{1}", None, &["Signet", "Signet"]),
+        ("{U}", None, &["Graven Ruins"]),
+    ]);
+}
+
+/// Picking one by hand pays for it with other mana, and leaves enough for the rest.
+#[test]
+fn a_signet_that_is_picked_by_hand() {
+    let signet = json!({"types": ["artifact"], "abilities": [{"activated": {"cost": [{"mana": "{1}"}, "tap"],
+        "do": {"effects": [{"add_mana": {"mana": ["{U}{B}"]}}]}}}]});
+    let cards = vec![
+        card("Signet", signet),
+        mana_rock("Green Rock", "{G}"),
+        mana_rock("Blue Rock", "{U}"),
+        with(creature("Ox", 2, 2), json!({"cost": "{G}{B}"})),
+    ];
+    let mut t = game(cards)
+        .field(A, &["Signet", "Green Rock", "Blue Rock"])
+        .hand(A, &["Ox"])
+        .start();
+    t.submit(Choice::Cast(t.in_hand(A, "Ox")));
+    let signet = t.on_field("Signet");
+    let (green, blue) = (t.on_field("Green Rock"), t.on_field("Blue Rock"));
+    let of = |t: &Table, id: ObjectId| {
+        let uses = |c: &&Choice| matches!(c, Choice::TapForMana { object, .. } if *object == id);
+        t.options().iter().find(uses).cloned()
+    };
+    t.submit(of(&t, signet).expect("it can be used while paying"));
+    // The green mana is still needed.
+    assert!(t.object("Signet").tapped && t.game.object(blue).unwrap().tapped);
+    assert!(!t.game.object(green).unwrap().tapped);
+    t.submit(of(&t, green).expect("the rest"));
+    t.resolve_all();
+    assert!(t.lives("Ox"));
+}
+
+/// Something makes mana abilities more expensive.
+#[test]
+fn mana_abilities_that_cost_more() {
+    let tax = json!({"types": ["enchantment"], "abilities": [
+        {"change_cost": {"abilities": {"type": "artifact"}, "by": 1}}]});
+    let ox = |name: &str, cost: &str| with(creature(name, 2, 2), json!({"cost": cost}));
+    let stone = json!({"types": ["land"], "abilities": [
+        {"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{C}"]}}]}}}]});
+    let cards = || {
+        vec![
+            card("Tax", tax.clone()),
+            card("Stone", stone.clone()),
+            mana_rock("Rock", "{C}{C}"),
+            mana_rock("Small Rock", "{C}"),
+            ox("One", "{1}"),
+            ox("Two", "{2}"),
+            ox("Three", "{3}"),
+        ]
+    };
+    for (field, can) in [
+        (vec!["Stone", "Rock"], 3),
+        (vec!["Tax", "Stone", "Rock"], 2),
+        (vec!["Tax", "Stone", "Small Rock"], 1),
+        (vec!["Tax", "Rock", "Small Rock"], 0),
+    ] {
+        let t = game(cards()).field(A, &field).hand(A, &["One", "Two", "Three"]).start();
+        for (n, name) in ["One", "Two", "Three"].iter().enumerate() {
+            assert_eq!(t.castable(name), n < can, "{name} with {field:?}");
+        }
+    }
 }
 
 /// Rules 118.3, 601.2f to 601.2h, 702.51, 702.66, 702.126: a spell can be cast

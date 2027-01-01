@@ -738,7 +738,10 @@ impl Game {
         let Some(c) = self.cache.get(&id) else { return 0 };
         let (look, ctx) = (self.look(), EffectCtx::new(id, c.controller));
         let one = |a: &Arc<Ability>| match &**a {
-            Ability::Activated(a) => simple_mana(look, a, &ctx).map_or(0, |s| if s.goes { 2 } else { 1 }),
+            Ability::Activated(a) => {
+                let simple = simple_mana(look, a, &ctx).filter(|s| s.is_free());
+                simple.map_or(0, |s| if s.goes { 2 } else { 1 })
+            }
             _ => 0,
         };
         c.abilities.iter().map(one).max().unwrap_or(0)

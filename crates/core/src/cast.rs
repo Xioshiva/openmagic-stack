@@ -11,7 +11,7 @@ use crate::event::Event;
 use crate::game::*;
 use crate::mana::{AnyMana, ManaCost, ManaPool, Pip};
 use crate::pay::Paying;
-use crate::payment::{assisting, simple_mana, Bill, Paid, Purpose, Reserved, Spent};
+use crate::payment::{assisting, Bill, Paid, Purpose, Reserved, Spent};
 use crate::prepared::PREPARED;
 use crate::pricing::{Aims, Price, Priced};
 use crate::special::SpecialAction;
@@ -722,7 +722,7 @@ impl Game {
                 giver: c.giver(i),
                 ..EffectCtx::new(id, p)
             };
-            if simple_mana(look, a, &ctx).is_some() {
+            if self.is_one_step(&c.abilities[i], &ctx) {
                 continue;
             }
             if self.split_second() && !a.is_mana_ability() {

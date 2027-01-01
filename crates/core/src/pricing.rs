@@ -11,6 +11,11 @@ use crate::types::*;
 use std::borrow::Cow;
 use std::cell::OnceCell;
 
+/// Whether something in it changes what abilities cost.
+pub(crate) fn changes_prices(card: &CardDef) -> bool {
+    format!("{card:?}").contains("abilities: Some(")
+}
+
 /// What has a cost.
 #[derive(Clone, Copy)]
 pub(crate) enum Priced<'a> {

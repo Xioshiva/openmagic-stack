@@ -70,6 +70,7 @@ objects (rule 603.10). Damage goes through `Game::deal_damage` the same way.
 | `special.rs` | Special actions: turning a card face up, foretell, plot |
 | `triggers.rs`, `sba.rs` | Triggered abilities, state-based actions |
 | `mana.rs` | Costs, pools and the payment solver |
+| `payment.rs`, `combine.rs`, `convert.rs` | What a player can pay with, what of it goes together, and mana abilities that cost mana |
 | `decision.rs`, `event.rs`, `view.rs` | What the outside sees |
 | `subgame.rs`, `ante.rs`, `thrown.rs` | A game within the game, cards at stake, cards that are flipped onto the table |
 | `question.rs` | Each decision as a question in plain English |
