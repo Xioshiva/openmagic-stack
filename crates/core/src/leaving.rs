@@ -180,12 +180,111 @@ impl Game {
         self.refresh();
     }
 
+    /// Rule 800.4g: what a spell or ability of somebody else made the player
+    /// choose, another player chooses. Its controller says who. Where everybody
+    /// chooses something, the others just go on, and what a spell or ability of
+    /// this player asked of others, nobody chooses any more.
+    fn let_others_choose(&mut self, p: PlayerId) {
+        let look = self.look();
+        let gone = |o: &&Object| o.owner == p && o.zone != Zone::Ante || look.controller(o.id) == Some(p);
+        let gone: Vec<ObjectId> = self.objects.values().filter(gone).map(|o| o.id).collect();
+        // What is chosen is for the effects that come after it.
+        let mut now = None;
+        let mut each = false;
+        let mut i = 0;
+        while i < self.agenda.len() {
+            let (player, by, source, alone) = match &self.agenda[i] {
+                Task::Effects { ctx, .. } => {
+                    now = Some(ctx.controller);
+                    each = ctx.each;
+                    i += 1;
+                    continue;
+                }
+                Task::Select(s) => (s.player, Some(s.ctx.controller), s.ctx.source, !s.ctx.each),
+                Task::Pile(x) => (x.player, now, x.source, !each),
+                Task::Choosing(c) => {
+                    let (player, source, alone) = (c.player, c.source, !(each || c.each));
+                    let enters = self.arrival(source).map(|a| a.controller);
+                    (player, enters.or(now), source, alone)
+                }
+                Task::InTheirPlace { by, source, .. } => (*by, Some(*by), *source, true),
+                _ => {
+                    i += 1;
+                    continue;
+                }
+            };
+            let t = &mut self.agenda[i];
+            let left = match t {
+                _ if player != p => by != Some(p),
+                _ if by == Some(p) || !alone => false,
+                Task::Select(s) => s.without(p, &gone),
+                Task::Pile(x) => x.without(&gone),
+                _ => true,
+            };
+            match by {
+                _ if !left => drop(self.agenda.remove(i)),
+                Some(by) if player == p => {
+                    let task = Box::new(std::mem::replace(t, Task::Priority));
+                    *t = Task::InTheirPlace { by, source, task };
+                    i += 1;
+                }
+                _ => i += 1,
+            }
+        }
+    }
+
+    /// Who makes the choice of a player who left. It was up to an opponent, so
+    /// it goes to another one.
+    pub(crate) fn in_their_place(
+        &mut self,
+        by: PlayerId,
+        source: ObjectId,
+        mut task: Box<Task>,
+        answer: Option<Choice>,
+    ) {
+        let mut others = self.seats_from(by);
+        others.retain(|q| *q != by);
+        let other = match (answer, &others[..]) {
+            (Some(Choice::Player(q)), _) => q,
+            (_, [only]) => *only,
+            _ => {
+                let kind = DecisionKind::Choose {
+                    source,
+                    topic: Topic::Player,
+                    flips: vec![],
+                };
+                let options = others.into_iter().map(Choice::Player).collect();
+                return self.ask(by, kind, options, Task::InTheirPlace { by, source, task });
+            }
+        };
+        match &mut *task {
+            Task::Select(s) => s.player = other,
+            Task::Pile(x) => x.player = other,
+            Task::Choosing(c) => c.player = other,
+            _ => {}
+        }
+        self.agenda.push(*task);
+    }
+
     /// Removes what the player was doing or being asked from the agenda.
     fn drop_tasks(&mut self, p: PlayerId) {
+        self.let_others_choose(p);
         let mut damage = false;
         for t in &mut self.agenda {
             let rest = match t {
                 Task::Pick(x) if x.player == p => x.rest(),
+                Task::Choosing(c) => {
+                    c.options.retain(|o| *o != Choice::Player(p));
+                    None
+                }
+                Task::HandOver(_, _, who) => {
+                    who.retain(|q| *q != p);
+                    None
+                }
+                Task::EnchantPlayer { options, .. } => {
+                    options.retain(|o| *o != Choice::Player(p));
+                    None
+                }
                 _ => None,
             };
             if let Some(rest) = rest {
@@ -207,7 +306,7 @@ impl Game {
             Task::Drawing(x) => x.player != p,
             Task::InsteadOfLosing(x, _) => *x != p,
             Task::OneByOne(x) => x.ctx.controller != p,
-            Task::Choosing(c) => c.player != p,
+            Task::Choosing(c) => c.player != p && !c.options.is_empty(),
             Task::Rewording(r) => r.player != p,
             Task::Protector { player, .. } => *player != p,
             Task::Rolling(r) => r.leaves(p),
@@ -219,6 +318,13 @@ impl Game {
             Task::Door(x) => x.player != p,
             Task::Proliferate(x) => x.player != p,
             Task::Taking(t) => t.player != p,
+            Task::Sharing(s) => s.player != p,
+            Task::OtherTokens { player, .. } => *player != p,
+            Task::HandOver(_, q, _) | Task::Reselect(q, ..) | Task::JoinAttack(.., q) => *q != p,
+            Task::DealDamage(e) => {
+                e.ask_again();
+                true
+            }
             Task::Venture(v) => v.player != p,
             Task::BlockPiles(x) => x.player != p,
             Task::UseManaOf(q, _) => *q != p,
@@ -258,10 +364,7 @@ impl Game {
                 again.retain(|q| *q != p);
                 true
             }
-            Task::Voting(v) => {
-                v.leaves(p);
-                true
-            }
+            Task::Voting(v) => v.leaves(p),
             Task::Opening(o) => {
                 let waiting = o.waiting.iter().copied().filter(|q| *q != p).collect();
                 if o.waiting.first() == Some(&p) {

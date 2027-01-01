@@ -105,16 +105,19 @@ impl Chosen {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Choosing {
     pub player: PlayerId,
-    source: ObjectId,
+    pub source: ObjectId,
     item: ObjectId,
     topic: Topic,
-    options: Vec<Choice>,
+    pub options: Vec<Choice>,
     count: u32,
     #[serde(default)]
     or_more: bool,
     /// Somebody chose before for the same effect.
     #[serde(default)]
     adds: bool,
+    /// Several players choose, each for themselves.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub each: bool,
     chosen: Chosen,
 }
 
@@ -138,6 +141,10 @@ impl Game {
             }
         }
         let players = self.look().players(who, ctx);
+        let ctx = &EffectCtx {
+            each: ctx.each || players.len() > 1,
+            ..ctx.clone()
+        };
         for (i, p) in players.into_iter().enumerate().rev() {
             self.one_chooses(p, what.clone(), (count, or_more), (random, adds || i > 0, secret), ctx);
         }
@@ -279,6 +286,7 @@ impl Game {
             count: if random { 0 } else { count },
             or_more,
             adds,
+            each: ctx.each,
             chosen,
         };
         self.agenda.push(Task::Choosing(choosing));

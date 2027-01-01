@@ -77,6 +77,12 @@ impl Game {
                 };
                 format!("Choose for {}{more}.", name(source))
             }
+            DecisionKind::Vote {
+                source, no_vote: true, ..
+            } => match d.options.first() {
+                Some(Choice::Number(_)) => format!("Choose a number for {}.", name(source)),
+                _ => format!("Choose one for {}.", name(source)),
+            },
             DecisionKind::Vote { source, player, .. } if *player == d.player => format!("Vote for {}.", name(source)),
             DecisionKind::Vote { source, player, .. } => format!("How does {player} vote for {}?", name(source)),
             DecisionKind::WhichNext { source, .. } => format!("Which one is next for {}?", name(source)),

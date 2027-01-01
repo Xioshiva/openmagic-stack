@@ -521,6 +521,12 @@ pub(crate) enum Task {
     Rolled(Rolled),
     Select(Selecting),
     Pile(Piles),
+    /// This player says who chooses instead of somebody who left (rule 800.4g).
+    InTheirPlace {
+        by: PlayerId,
+        source: ObjectId,
+        task: Box<Task>,
+    },
     Door(DoorTask),
     /// Somebody looked at cards.
     Seen,
@@ -1923,6 +1929,7 @@ impl Game {
             Task::Rolled(r) => self.choose_roll(r, answer),
             Task::Select(s) => self.select_some(s, answer),
             Task::Pile(p) => self.take_pile(p, answer),
+            Task::InTheirPlace { by, source, task } => self.in_their_place(by, source, task, answer),
             Task::Door(t) => self.go_on_with_door(t, answer),
             Task::Seen => {}
             Task::Payments(all) => self.pay_together(all),

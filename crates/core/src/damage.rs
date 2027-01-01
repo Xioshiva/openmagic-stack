@@ -144,6 +144,13 @@ impl DamageChange {
     }
 }
 
+impl DamageEvent {
+    /// Somebody left, so that other effects may change it now.
+    pub fn ask_again(&mut self) {
+        self.asked = None;
+    }
+}
+
 impl Game {
     /// Deals all of this damage at the same time, before anything else happens.
     pub(crate) fn deal_damage(&mut self, specs: Vec<DamageSpec>) {

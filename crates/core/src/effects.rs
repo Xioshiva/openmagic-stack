@@ -64,6 +64,10 @@ pub struct EffectCtx {
     /// The kind of the counters that a trigger is about.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub counter: String,
+    /// `that_player` is one of several who each do it. So nobody does it in the
+    /// place of one who leaves.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub each: bool,
     /// Who or what an amount or a condition is about at the moment.
     #[serde(skip)]
     pub whom: Option<Target>,
@@ -198,6 +202,7 @@ impl EffectCtx {
             those_players: vec![],
             aimed: None,
             kinds: vec![],
+            each: false,
             whom: None,
             amount: 0,
             ability: None,
@@ -1321,6 +1326,17 @@ fn leftovers(s: &Sel) -> bool {
         Sel::Dug | Sel::Rest => true,
         Sel::Among { those, .. } => leftovers(those),
         Sel::Except(all, _) => leftovers(all),
+        _ => false,
+    }
+}
+
+/// "Starting with you, each player": these players are in an order of their own,
+/// whoever's turn it is.
+fn says_who_begins(s: &Sel) -> bool {
+    match s {
+        Sel::StartingWith(_) => true,
+        Sel::Except(all, _) => says_who_begins(all),
+        Sel::Together(all) => all.iter().any(says_who_begins),
         _ => false,
     }
 }
@@ -3094,6 +3110,7 @@ impl Game {
                         Target::Object(id) => ctx.that = Some(id),
                         Target::Player(p) => {
                             ctx.that_player = Some(p);
+                            ctx.each = true;
                             if as_them {
                                 ctx.controller = p;
                             }
@@ -3102,11 +3119,13 @@ impl Game {
                     ctx
                 };
                 let mut all = self.look().select(&of, &ctx);
-                let order = self.apnap();
-                all.sort_by_key(|t| match t {
-                    Target::Player(p) => order.iter().position(|q| q == p).map_or(order.len(), |i| i + 1),
-                    Target::Object(_) => 0,
-                });
+                if !says_who_begins(&of) {
+                    let order = self.apnap();
+                    all.sort_by_key(|t| match t {
+                        Target::Player(p) => order.iter().position(|q| q == p).map_or(order.len(), |i| i + 1),
+                        Target::Object(_) => 0,
+                    });
+                }
                 let each: Vec<_> = all.into_iter().map(about).collect();
                 // Tokens for all of them are created at the same time.
                 if let [first @ (Effect::CreateToken { .. } | Effect::CreateCopy { .. } | Effect::CreateTogether(_)), then @ ..] =
