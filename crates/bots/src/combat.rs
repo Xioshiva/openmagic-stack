@@ -178,6 +178,9 @@ pub fn outcome(lanes: &Lanes, lives: Lives) -> (f32, Vec<ObjectId>) {
     (total(&clashes).worth(lives), dead)
 }
 
+/// A blocker, and the attacker that it takes instead of the one before.
+type Move = (usize, Option<usize>);
+
 /// Blocks for the defender, found by improving one step at a time. Returns
 /// the attacker each blocker takes, and the score for the attacker.
 pub fn best_blocks(
@@ -192,7 +195,7 @@ pub fn best_blocks(
         .collect();
     let mut at: Vec<Option<usize>> = vec![None; blockers.len()];
     // Who blocks this attacker after a few of the blockers have moved.
-    let who = |at: &[Option<usize>], moved: &[(usize, Option<usize>)], a: usize| -> Vec<&Fighter> {
+    let who = |at: &[Option<usize>], moved: &[Move], a: usize| -> Vec<&Fighter> {
         let goes = |b: usize| moved.iter().find(|m| m.0 == b).map_or(at[b], |m| m.1);
         (0..blockers.len())
             .filter(|b| goes(*b) == Some(a))
@@ -207,8 +210,8 @@ pub fn best_blocks(
     let pairs = blockers.len() * blockers.len() * attackers.len() <= 600;
     let mut lost = vec![];
     for _ in 0..blockers.len() + 4 {
-        let mut best: Option<(f32, Vec<(usize, Option<usize>)>)> = None;
-        let mut consider = |moved: &[(usize, Option<usize>)]| {
+        let mut best: Option<(f32, Vec<Move>)> = None;
+        let mut consider = |moved: &[Move]| {
             let mut sum = all;
             let goals = moved.iter().flat_map(|(b, a)| [at[*b], *a]).flatten();
             let mut seen = [None; 4];

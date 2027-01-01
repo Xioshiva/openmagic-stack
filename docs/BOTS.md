@@ -21,7 +21,8 @@ hidden cards and never looks at card names, so new cards work without changes he
 
 - `value.rs` puts a number on creatures, cards and effects, from the card format's building blocks.
 - `combat.rs` plays out fights. It assumes that the defender blocks well, and counts
-  what the opponent's next attack would cost.
+  what the opponent's next attack would cost. With several opponents it attacks the one where it
+  gains most, rather somebody with strong creatures, and the next player if all are the same.
 - `rule_based.rs` turns this into choices: which spells are worth most for the
   mana, when to use them, and what to aim at.
 
