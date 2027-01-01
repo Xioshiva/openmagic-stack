@@ -48,6 +48,7 @@ mod drawing;
 mod drawing_more;
 mod each_of_them;
 mod early_taps;
+mod early_taps_more;
 mod elsewhere;
 mod endings;
 mod endings_more;

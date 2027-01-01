@@ -26,7 +26,6 @@ fn buried(t: &Table, p: PlayerId, name: &str) -> Target {
 /// "Whenever you put an art sticker on a creature": a creature is on the battlefield, unlike
 /// creature spells and creature cards (rule 109.2).
 #[test]
-#[ignore = "card: triggers on creature spells and creature cards too"]
 fn unlawful_entry() {
     let a: Side = (&["Wicker Picker"], &["Grizzly Bears", "Scampire", "Glitterflitter"]);
     let mut t = with(a, (&[], &[]), &["Unlawful Entry", "Hill Giant"]);

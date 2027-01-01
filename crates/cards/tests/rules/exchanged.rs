@@ -252,7 +252,6 @@ fn the_valeyard() {
 /// What is impossible can be chosen (rule 701.55b), and an artifact creature that becomes a
 /// "1/1 white Human creature" isn't an artifact any more (205.1a).
 #[test]
-#[ignore = "card: keeps the other card types"]
 fn hunted_by_the_family() {
     let mut t = duel((&[], &["Hunted by The Family"]), (&["Ornithopter", "Serra Angel"], &[]));
     let two = [t.target("Ornithopter"), t.target("Serra Angel")];

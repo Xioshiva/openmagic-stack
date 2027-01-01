@@ -9,7 +9,6 @@ use rules_core::*;
 /// It is still the first instant if there was an answer to the trigger
 /// (603.4).
 #[test]
-#[ignore = "card: counts the instants again as it resolves"]
 fn alania_and_a_quick_answer() {
     let mut t = duel((&["Alania, Divergent Storm"], &["Lightning Bolt", "Shock"]), (&[], &[]));
     t.cast(A, "Lightning Bolt", &[Target::Player(B); 2]);
@@ -37,7 +36,6 @@ fn autumns_veil_covers_what_comes_later() {
 
 /// "They don't enter as noncreature permanents and then become creatures."
 #[test]
-#[ignore = "card: they become creatures after they have entered"]
 fn dance_of_the_manse_and_who_is_watching() {
     for (x, life) in [(5, 20), (6, 22)] {
         let mut s = setup_and(
@@ -67,7 +65,6 @@ fn dance_of_the_manse_and_who_is_watching() {
 
 /// "Becomes a 1/1 white Human creature": it is nothing else any more (205.1a).
 #[test]
-#[ignore = "card: it stays an artifact too"]
 fn hunted_by_the_family_and_an_artifact() {
     let mut t = duel((&[], &["Hunted by The Family"]), (&["Ornithopter"], &[]));
     let bird = t.target("Ornithopter");
@@ -81,7 +78,6 @@ fn hunted_by_the_family_and_an_artifact() {
 
 /// What it is after it has returned is what counts, and a token doesn't return.
 #[test]
-#[ignore = "card: looks at the creature that was exiled"]
 fn splash_portal_and_a_clone() {
     for (first, then, cards) in [
         ("Grizzly Bears", "Typhoid Rats", 1),
@@ -115,7 +111,6 @@ fn newest(t: &Table, name: &str) -> Target {
 
 /// The two spells have to have the same mana value, not the card.
 #[test]
-#[ignore = "card: compares the mana value of the card"]
 fn powerbalance_and_the_other_half() {
     for (theirs, giant, stomp) in [
         ("Grizzly Bears", false, true),
@@ -284,7 +279,6 @@ fn akiri_and_two_players() {
 /// Two cards that go on top together: their owner likes one of the orders
 /// (401.4).
 #[test]
-#[ignore = "card: moves them one by one"]
 fn aetherspouts_in_which_order() {
     let mut tops = std::collections::BTreeSet::new();
     for first in [0, 1] {
@@ -327,7 +321,6 @@ fn heirloom_blade_and_a_clone() {
 
 /// Tokens "for each card put into your graveyard this way".
 #[test]
-#[ignore = "card: counts cards that went to exile again too"]
 fn glimpse_the_impossible_without_a_graveyard() {
     for (rest, tokens) in [(false, 3), (true, 0)] {
         let field: &[&str] = if rest { &["Rest in Peace"] } else { &[] };
@@ -432,7 +425,6 @@ fn vizier_of_the_menagerie_and_forests() {
 
 /// Main phases are counted, and there is only one second one (505.1b).
 #[test]
-#[ignore = "card: triggers in each postcombat main phase"]
 fn the_second_main_phase_and_no_other() {
     // In the second main phase it adds a third one.
     let mut t = setup((&["Lost Monarch of Ifnir"], &["Relentless Assault"]), (&[], &[]))
@@ -451,7 +443,6 @@ fn the_second_main_phase_and_no_other() {
 
 /// It is always the first of the additional ones, too.
 #[test]
-#[ignore = "card: triggers in each postcombat main phase"]
 fn the_second_main_phase_can_be_an_extra_one() {
     let mut t = setup((&["Lost Monarch of Ifnir"], &["Relentless Assault"]), (&[], &[]))
         .library_size(A, 40)
@@ -578,7 +569,6 @@ fn arahbo_and_a_weak_cat() {
 
 /// A permanent that is gone can't be tapped any more.
 #[test]
-#[ignore = "card: tapping what is gone counts as done"]
 fn charismatic_conqueror_and_a_dead_elf() {
     let mut t = duel((&["Charismatic Conqueror"], &["Shock"]), (&[], &["Llanowar Elves"]));
     t.go_to_turn(2, Step::PrecombatMain);
@@ -615,7 +605,6 @@ fn the_death_of_gwen_stacy() {
 
 /// The first one paid for with a Treasure, not the first one (and only that).
 #[test]
-#[ignore = "card: each spell has cascade until one was paid for with a Treasure"]
 fn rain_of_riches() {
     let mut t = duel(
         (&[], &["Rain of Riches", "Grizzly Bears", "Craw Wurm", "Hill Giant"]),
@@ -951,7 +940,6 @@ fn perch_protection_with_the_gift() {
 
 /// Damage "for each card put into its owner's graveyard".
 #[test]
-#[ignore = "card: counts cards that stay in exile too"]
 fn valakut_exploration_without_a_graveyard() {
     for (rest, life) in [(false, 19), (true, 20)] {
         let field: &[&str] = match rest {

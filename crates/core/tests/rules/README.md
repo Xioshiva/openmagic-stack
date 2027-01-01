@@ -45,6 +45,8 @@ Some files mix two or more rules on purpose:
 - `named_more.rs`: the keywords of `keywords.json` with countered spells, stolen, copied and returned creatures,
   lost abilities, several instances, planeswalkers and creatures that are gone
 - `actions_more.rs`: the keyword actions of `actions.json` with older rules: who is gone, stolen or copied
+- `early_taps.rs`, `early_taps_more.rs`: tapping for mana early and taking that back, how much of the mana is lost as
+  each step ends, and texts that tell two triggers apart
 - `tapped.rs`: permanents that are tapped for mana: what triggers then, and what changes the mana
 - `aiming.rs`: becoming the target of spells or abilities, entering untapped or as something else, and being put into a graveyard from anywhere
 - `mixed.rs`: mana in any combination and of several colours, devotion, and counters of any kind
