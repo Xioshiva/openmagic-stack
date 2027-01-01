@@ -3694,6 +3694,29 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Bear Umbra and deathtouch
+A: Grizzly Bears
+Ah: Bear Umbra
+B: Typhoid Rats
+cr Bear Umbra : Grizzly Bears
+t 3
+atk Grizzly Bears
+r
+p
+blk Typhoid Rats > Grizzly Bears
+t 3 postcombat
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Bear Umbra
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Typhoid Rats
+|   40 of 40 basic lands untapped
+
 == Beastmaster's Magemark
 A: Hill Giant; Grizzly Bears
 B: Wall of Stone; Wall of Wood
@@ -4893,6 +4916,34 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Breeches, Brazen Plunderer and a land
+A: Breeches, Brazen Plunderer
+Bl: Wastes; Snow-Covered Forest
+t 3
+atk Breeches, Brazen Plunderer
+t 3 postcombat
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Breeches, Brazen Plunderer 3/3 [R Creature Goblin Pirate] menace, partner, tapped
+| Player 2: 17 life, 30 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Snow-Covered Forest
+c Snow-Covered Forest
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Breeches, Brazen Plunderer 3/3 [R Creature Goblin Pirate] menace, partner, tapped
+|   Snow-Covered Forest [Land Forest], owned by Player 2
+| Player 2: 17 life, 30 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
 
 == Breena, the Demagogue
 players 3

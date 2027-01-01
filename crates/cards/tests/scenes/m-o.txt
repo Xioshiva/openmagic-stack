@@ -317,6 +317,62 @@ s
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 
+== Malcolm, Keen-Eyed Navigator with Breeches
+players 4
+A: Malcolm, Keen-Eyed Navigator; Breeches, Brazen Plunderer; Kitesail Corsair; Daring Buccaneer
+Bl: Shock; Shock
+Cl: Craw Wurm; Craw Wurm
+Dl: Forest; Forest
+B: Wall of Stone
+t 5
+atk Malcolm, Keen-Eyed Navigator > B
+r
+t 5 postcombat
+s
+| turn 5, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Malcolm, Keen-Eyed Navigator 2/2 [U Creature Pirate Siren] flying, partner, tapped
+|   Breeches, Brazen Plunderer 3/3 [R Creature Goblin Pirate] menace, partner
+|   Kitesail Corsair 2/1 [U Creature Human Pirate]
+|   Daring Buccaneer 2/2 [R Creature Human Pirate]
+|   Treasure [Artifact Treasure], token
+| Player 2: 18 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+|   Wall of Stone 0/8 [R Creature Wall] defender
+| Player 3: 20 life, 31 cards in library
+|   hand: Craw Wurm
+|   40 of 40 basic lands untapped
+| Player 4: 20 life, 31 cards in library
+|   hand: Forest
+|   40 of 40 basic lands untapped
+| exile: Shock
+c Shock : D
+r
+s
+| turn 5, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   39 of 40 basic lands untapped
+|   Malcolm, Keen-Eyed Navigator 2/2 [U Creature Pirate Siren] flying, partner, tapped
+|   Breeches, Brazen Plunderer 3/3 [R Creature Goblin Pirate] menace, partner
+|   Kitesail Corsair 2/1 [U Creature Human Pirate]
+|   Daring Buccaneer 2/2 [R Creature Human Pirate]
+|   Treasure [Artifact Treasure], token
+| Player 2: 18 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+|   Wall of Stone 0/8 [R Creature Wall] defender
+| Player 3: 20 life, 31 cards in library
+|   hand: Craw Wurm
+|   40 of 40 basic lands untapped
+| Player 4: 18 life, 31 cards in library
+|   hand: Forest
+|   40 of 40 basic lands untapped
+
 == Mana Maze and colourless spells
 A: Mana Maze
 Ah: Ponder; Lotus Petal; Lotus Petal; Opt
@@ -1656,6 +1712,24 @@ s
 |   40 of 40 basic lands untapped
 | exile: Serra Angel, Craw Wurm
 
+== Mind Grind against two
+players 3
+Ah: Mind Grind
+Bl: Hill Giant; Forest; Craw Wurm; Plains; Shock
+Cl: Forest; Forest; Shock
+cr Mind Grind : 2
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mind Grind
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 31 cards in library
+|   graveyard: Hill Giant, Forest, Craw Wurm, Plains
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 31 cards in library
+|   graveyard: 2 Forest
+|   40 of 40 basic lands untapped
+
 == Mindbender Spores
 A: Mindbender Spores
 B: Serra Angel; Craw Wurm
@@ -2681,6 +2755,18 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 | exile: 4 a face-down card
+
+== Morality Shift
+Ag: Hill Giant; Craw Wurm
+Ah: Morality Shift
+cr Morality Shift
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 2 cards in library
+|   graveyard: 30 Wastes, Morality Shift
+|   33 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Moraug, Fury of Akoum
 A: Moraug, Fury of Akoum; Hill Giant; Grizzly Bears
@@ -5399,6 +5485,47 @@ s
 |   Deepglow Skate 3/3 [U Creature Fish]
 | Player 2: 20 life, 27 cards in library
 |   hand: 3 Wastes
+|   40 of 40 basic lands untapped
+
+== Out of Time
+A: Hill Giant; Animate Dead
+B: Craw Wurm; Serra Angel
+Ah: Out of Time; Disenchant
+c Out of Time
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Disenchant
+|   graveyard: Animate Dead
+|   37 of 40 basic lands untapped
+|   Out of Time [W Enchantment] vanishing, 3 time
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Disenchant : Out of Time
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Animate Dead, Out of Time, Disenchant
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Outlaws' Merriment
+A: Outlaws' Merriment
+t 3 upkeep
+r
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Outlaws' Merriment [W R Enchantment]
+|   Human Warrior 3/1 [W R Creature Human Warrior] trample, haste, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
 |   40 of 40 basic lands untapped
 
 == Over the Top

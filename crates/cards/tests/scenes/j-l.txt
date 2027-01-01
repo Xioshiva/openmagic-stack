@@ -1003,6 +1003,95 @@ s
 |   40 of 40 basic lands untapped
 | exile: Craw Wurm
 
+== Keeper of the Accord
+players 3
+A: Keeper of the Accord
+B: Hill Giant; Craw Wurm
+t 2 end
+r
+s
+| turn 2, End, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Keeper of the Accord 3/4 [W Creature Human Soldier]
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3 end
+r
+s
+| turn 3, End, Player 3
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Keeper of the Accord 3/4 [W Creature Human Soldier]
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 3: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Keeper of the Dead
+players 3
+A: Keeper of the Dead
+Ag: Hill Giant; Craw Wurm; Grizzly Bears
+B: Serra Angel; Drudge Skeletons
+Bg: Grizzly Bears
+C: Shivan Dragon
+Cg: Grizzly Bears; Hill Giant
+t 4
+not a Keeper of the Dead : C
+a Keeper of the Dead : B | Serra Angel
+r
+s
+| turn 4, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Hill Giant, Craw Wurm, Grizzly Bears
+|   39 of 40 basic lands untapped
+|   Keeper of the Dead 1/2 [B Creature Human Wizard], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Grizzly Bears, Serra Angel
+|   40 of 40 basic lands untapped
+|   Drudge Skeletons 1/1 [B Creature Skeleton]
+| Player 3: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Grizzly Bears, Hill Giant
+|   40 of 40 basic lands untapped
+|   Shivan Dragon 5/5 [R Creature Dragon] flying
+
+== Keeper of the Mind
+players 3
+A: Keeper of the Mind; Mindslicer
+Bh: Shock; Shock; Shock
+Ah: Murder
+t 4
+a Keeper of the Mind : B
+c Murder : Mindslicer
+r
+s
+| turn 4, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Wastes
+|   graveyard: Mindslicer, Murder, Wastes
+|   36 of 40 basic lands untapped
+|   Keeper of the Mind 1/2 [U Creature Human Wizard], tapped
+| Player 2: 20 life, 29 cards in library
+|   graveyard: 3 Shock, Wastes
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 29 cards in library
+|   graveyard: Wastes
+|   40 of 40 basic lands untapped
+
 == Kefnet the Mindful
 A: Kefnet the Mindful
 Ah: Shock; Shock; Shock; Shock; Shock; Shock
@@ -1417,6 +1506,74 @@ s
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Kodama of the East Tree and its chain
+A: Kodama of the East Tree
+Ah: Craw Wurm; Forest; Sol Ring; Hill Giant; Plains
+c Craw Wurm
+r1
+r1
+x Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Forest, Sol Ring, Plains
+|   34 of 40 basic lands untapped
+|   Kodama of the East Tree 6/6 [G Creature Spirit] reach, partner
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Kodama of the East Tree and tokens
+A: Kodama of the East Tree
+Ah: Raise the Alarm; Forest; Mox Opal; Hill Giant
+c Raise the Alarm
+r1
+r1
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hill Giant
+|   graveyard: Raise the Alarm
+|   39 of 41 basic lands untapped
+|   Kodama of the East Tree 6/6 [G Creature Spirit] reach, partner
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Mox Opal [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Kodama of the East Tree, two of them
+A: Kodama of the East Tree; Mirror Gallery
+Ah: Clone; Forest; Hill Giant; Grizzly Bears; Plains
+c Clone
+r1
+x Kodama of the East Tree
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Forest, Hill Giant, Grizzly Bears, Plains
+|   36 of 40 basic lands untapped
+|   Kodama of the East Tree 6/6 [G Creature Spirit] reach, partner
+|   Mirror Gallery [Artifact]
+|   Kodama of the East Tree 6/6 [G Creature Spirit] reach, partner
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hill Giant, Grizzly Bears
+|   38 of 42 basic lands untapped
+|   Kodama of the East Tree 6/6 [G Creature Spirit] reach, partner
+|   Mirror Gallery [Artifact]
+|   Kodama of the East Tree 6/6 [G Creature Spirit] reach, partner
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Koh, the Face Stealer
 Ah: Koh, the Face Stealer; Murder
 B: Prodigal Sorcerer; Hill Giant; Serra Angel
@@ -1824,6 +1981,48 @@ s
 |   hand: Forest
 |   graveyard: Craw Wurm, Lammastide Weave
 |   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Laquatus's Champion that dies
+A: Cloudshift
+Ah: Laquatus's Champion; Act of Treason; Murder
+c Laquatus's Champion
+r1
+x B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Act of Treason, Murder
+|   34 of 40 basic lands untapped
+|   Cloudshift [W Instant]
+|   Laquatus's Champion 6/3 [B Creature Horror Nightmare]
+| Player 2: 14 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Murder : Laquatus's Champion
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Act of Treason
+|   graveyard: Laquatus's Champion, Murder
+|   31 of 40 basic lands untapped
+|   Cloudshift [W Instant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Laquatus's Champion that leaves first
+Ah: Laquatus's Champion; Murder
+c Laquatus's Champion
+r1
+x B
+c Murder : Laquatus's Champion
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Laquatus's Champion, Murder
+|   31 of 40 basic lands untapped
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
