@@ -92,6 +92,12 @@ pub struct CastInfo {
     /// The costs contain {X}.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub costs_x: bool,
+    /// They contain {C}.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub costs_c: bool,
+    /// Cards that were spliced onto it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spliced: Vec<ObjectId>,
     /// Mana could be spent on it as though it were something else.
     #[serde(default, skip_serializing_if = "crate::card::is_no")]
     pub any_mana: AnyMana,
@@ -186,6 +192,12 @@ pub(crate) fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
+/// Whether an amount depends on targets that are chosen before. It's worked out
+/// once they are.
+fn about_targets(v: &Value) -> bool {
+    v.about(&|s| matches!(s, Sel::Target(_)))
+}
+
 impl CastInfo {
     /// How often this cost was paid. "kicker" is about every kicker, also
     /// about "kicker {R}" of a card with two of them (rule 702.33c).
@@ -222,6 +234,7 @@ impl CastInfo {
         self.desert_spent = 0;
         self.cave_spent = 0;
         self.costs_x = false;
+        self.costs_c = false;
     }
     pub fn kicked(&self) -> bool {
         self.times_paid("kicker") > 0
@@ -489,7 +502,10 @@ impl Look<'_> {
                 true => Value::N(self.value(&s.max, ctx).min(there(s))),
                 false => fix(&s.min),
             },
-            max: fix(&s.max),
+            max: match about_targets(&s.max) {
+                true => s.max.clone(),
+                false => fix(&s.max),
+            },
             ..s.clone()
         };
         specs.iter().map(one).collect()
@@ -658,10 +674,17 @@ impl Game {
         let mut out = vec![];
         for (i, a) in c.abilities.iter().enumerate() {
             let Ability::Activated(a) = &**a else { continue };
-            if a.from != o.zone || simple_mana(a).is_some() {
+            if a.from != o.zone {
                 continue;
             }
             if !self.may_activate(a, id, p) || self.use_forbidden(p, id, a) {
+                continue;
+            }
+            let ctx = EffectCtx {
+                giver: c.giver(i),
+                ..EffectCtx::new(id, p)
+            };
+            if simple_mana(look, a, &ctx).is_some() {
                 continue;
             }
             if self.split_second() && !a.is_mana_ability() {
@@ -684,6 +707,7 @@ impl Game {
             };
             let a = &*a;
             ctx.cast.costs_x = a.mana_cost().x > 0 || uses_x(&a.cost);
+            ctx.cast.costs_c = a.mana_cost().asks_for_colorless();
             let what = Purpose::Ability;
             let payable = |x: u32| {
                 let ctx = &ctx.with_x(x);
@@ -879,6 +903,7 @@ impl Game {
     fn can_pay_x(&self, c: &Casting, x: u32, x_known: bool) -> bool {
         let mut ctx = c.ctx.with_x(x);
         ctx.cast.costs_x |= c.costs_x();
+        ctx.cast.costs_c |= c.mana.asks_for_colorless();
         let price = self.final_price(c, x);
         let bill = Bill {
             x_known,
@@ -1316,6 +1341,7 @@ impl Game {
                             again.mana = mana;
                             Task::Cast(again)
                         };
+                        c.ctx.cast.costs_c = c.mana.asks_for_colorless();
                         match self.pay_mana(c.purpose(), &c.ctx, c.mana.clone(), &r, answer.take(), again) {
                             Paid::Yes(spent) => {
                                 c.spent = spent.rules.clone();
@@ -1462,7 +1488,8 @@ impl Game {
         }
         if c.body.unchosen.is_some() {
             let (body, turn) = (Arc::new(c.body.clone()), self.turn);
-            if let Some(o) = self.objects.get_mut(&c.ctx.source) {
+            let gone = self.lki.get_mut(&c.ctx.source).map(|l| &mut l.object);
+            if let Some(o) = self.objects.get_mut(&c.ctx.source).or(gone) {
                 o.modes_chosen.extend(c.modes.iter().map(|m| (body.clone(), *m, turn)));
             }
         }
@@ -1491,6 +1518,7 @@ impl Game {
             any_number: false,
         });
         with.spliced.push(card);
+        with.ctx.cast.spliced.push(card);
         with.body.spliced.push(Mode {
             text: self.name(card),
             targets: text.targets,
@@ -1774,10 +1802,22 @@ impl Game {
                 }
                 let chosen = &c.parts[part].targets;
                 let n = chosen[i].len() as u32;
+                // "Where X is the number of black permanents that player controls."
+                let most = match about_targets(&s.max) {
+                    true => {
+                        let targets = chosen.clone();
+                        let ctx = EffectCtx {
+                            targets,
+                            ..c.ctx.clone()
+                        };
+                        self.look().value(&s.max, &ctx).max(0) as u32
+                    }
+                    false => number(&s.max),
+                };
                 // Every target of a divided amount needs at least 1.
                 let max = match &s.divide {
-                    Some(v) => number(&s.max).min(self.look().value(v, &c.ctx).max(1) as u32),
-                    None => number(&s.max),
+                    Some(v) => most.min(self.look().value(v, &c.ctx).max(1) as u32),
+                    None => most,
                 };
                 let mut options: Vec<Choice> = vec![];
                 if !finished && n < max {
@@ -1930,7 +1970,7 @@ impl Game {
             .iter()
             .flat_map(|p| p.targets.iter().flatten().copied())
             .collect();
-        c.ctx.cast.costs_x = false;
+        (c.ctx.cast.costs_x, c.ctx.cast.costs_c) = (false, false);
         let mut cycled = None;
         let called = match c.ctx.ability.as_deref() {
             Some(Ability::Activated(a)) if a.is_loyalty() => "loyalty".into(),
@@ -2004,6 +2044,7 @@ impl Game {
             condition: c.condition,
             chapter: c.chapter,
             parts: c.parts,
+            printed: None,
             ctx: c.ctx,
         });
         match c.kind {

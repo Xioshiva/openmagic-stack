@@ -432,6 +432,17 @@ impl Game {
         })
     }
 
+    /// Whether an effect makes it assign its combat damage as though nothing
+    /// blocked it.
+    pub(crate) fn hits_as_unblocked(&self, id: ObjectId) -> bool {
+        self.controller(id).is_some_and(|p| {
+            self.any_rule(p, |r| match &r.rule {
+                PlayerRule::HitsAsUnblocked(what) => self.look().matches(id, what, r.pov()),
+                _ => false,
+            })
+        })
+    }
+
     pub(crate) fn cannot_be_prevented(&self, source: ObjectId, combat: bool) -> bool {
         self.rules.iter().any(|r| match &r.rule {
             PlayerRule::CantPreventDamage(from) => self.look().matches(source, from, r.pov()),
@@ -604,6 +615,7 @@ impl Look<'_> {
                 ..(**a).clone()
             })),
             PlayerRule::BlockCost(t) => PlayerRule::BlockCost(self.settled_toll(t, ctx)),
+            PlayerRule::HitsAsUnblocked(x) => PlayerRule::HitsAsUnblocked(f(x)),
             PlayerRule::NoLegendRule(x) => PlayerRule::NoLegendRule(f(x)),
             PlayerRule::ExiledUnlessCast(x) => PlayerRule::ExiledUnlessCast(f(x)),
             PlayerRule::CantEnter { what, from } => PlayerRule::CantEnter {

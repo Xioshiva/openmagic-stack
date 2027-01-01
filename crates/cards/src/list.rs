@@ -139,7 +139,7 @@ pub fn keyword_list() -> String {
 #[cfg(feature = "magic")]
 pub fn name_list(db: &CardDb, total: usize) -> String {
     let count = |token| {
-        let same = |c: &CardDef| c.token == token && c.stickers.is_none();
+        let same = |c: &CardDef| c.token == token && c.stickers.is_none() && c.rooms.is_empty();
         db.iter().filter(|(_, c)| same(c)).count()
     };
     let mut out = String::from("# Real Magic cards that the engine can play\n\n");

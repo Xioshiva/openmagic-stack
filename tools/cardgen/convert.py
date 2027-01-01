@@ -25,12 +25,14 @@ import attractions
 import conspiracy
 import copying  # noqa: F401
 import trading  # noqa: F401
+import wording  # noqa: F401
 import costs
 import counters  # noqa: F401
 import curses
 import decks
 import defending
 import soulbond
+import dungeons
 import stickers
 import twopiles  # noqa: F401
 import damage  # noqa: F401
@@ -507,9 +509,10 @@ class Converter:
         c.attacks = any(re.fullmatch(r"activate only if (?:~|this card) is attacking", x, re.I) for x in limits.found)
         c.has_x = False
         frm = None
-        if re.search(r"(?:exile|reveal|put) ~ from your graveyard", cost, re.I):
-            frm = "graveyard"
-        elif re.search(r"discard ~|(?:exile|reveal|put) ~ from your hand", cost, re.I):
+        where = re.search(r"(?:exile|reveal|put) ~ from your (graveyard|hand)", cost, re.I)
+        if where:
+            frm = where[1].lower()
+        elif re.search(r"discard ~", cost, re.I):
             frm = "hand"
         elif re.search(r"return ~ from your graveyard|put ~ from your graveyard", limits.text, re.I):
             frm = "graveyard"
@@ -660,9 +663,9 @@ class Converter:
         m = re.fullmatch(r"(?:as long as|during your turn) ?(.*?), (.+)", t, re.I)
         c = self.ctx(it="this")
         c.attacks = bool(re.search(r"\bas long as (?:~|it)(?: is|'s) attacking\b", t, re.I))
-        m0 = re.fullmatch(r"during your turn, (.+)", t, re.I)
+        m0 = re.fullmatch(r"during (your turn|turns other than yours), (.+)", t, re.I)
         if m0:
-            cond, t = "your_turn", m0[1]
+            cond, t = "your_turn" if m0[1].lower() == "your turn" else {"not": "your_turn"}, m0[2]
         elif m:
             cond, t = self.while_(m[1], c), m[2]
         else:
@@ -1177,7 +1180,10 @@ def main():
         a.failed.write_text(json.dumps(failed, indent=0, ensure_ascii=False))
     if a.out:
         import output
-        output.write(a.out, cards, done, tokens, sticky)
+        conv = Converter()
+        below = list(dungeons.cards(conv))
+        tokens.update(conv.tokens.defs)
+        output.write(a.out, cards, done, tokens, sticky, below)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 //! Cards that are exiled until something leaves the battlefield (rule 610.3).
 
-use crate::card::{Sel, Trigger};
+use crate::card::{Filter, Sel, Trigger};
 use crate::effects::EffectCtx;
 use crate::entering::{Arrival, Entering, Then};
 use crate::game::*;
@@ -25,10 +25,16 @@ impl Game {
 
     /// Without an event it is about the source leaving the battlefield.
     pub(crate) fn exile_until(&mut self, what: &Sel, until: Option<Trigger>, ctx: &EffectCtx) {
-        if until.is_none() && !self.cache.contains_key(&ctx.source) {
+        // "Until target enchantment leaves the battlefield": that holds it then.
+        let (by, until) = match until {
+            Some(Trigger::Leaves(Filter::Is(s))) => (self.live(&s, ctx).first().copied(), None),
+            until => (Some(ctx.source), until),
+        };
+        let by = by.filter(|by| until.is_some() || self.cache.contains_key(by));
+        let Some(by) = by else {
             self.set_last(vec![]);
             return self.set_moved(vec![]);
-        }
+        };
         let mut ids = self.live(what, ctx);
         ids.retain(|id| !self.spared_by_triggers(*id));
         let from: Vec<Zone> = ids.iter().map(|id| self.objects[id].zone).collect();
@@ -41,12 +47,11 @@ impl Game {
         for (to, card) in from.zip(new) {
             if let Some(card) = card.filter(|id| self.objects[id].zone == Zone::Exile) {
                 let until = until.clone().map(|t| (Box::new(t), ctx.controller));
-                let by = ctx.source;
                 self.held.push(Held { by, until, card, to });
             }
         }
-        if until.is_none() && !self.battlefield.contains(&ctx.source) {
-            self.let_go(ctx.source); // It exiled itself, too.
+        if until.is_none() && !self.battlefield.contains(&by) {
+            self.let_go(by); // It exiled itself, too.
         }
     }
 

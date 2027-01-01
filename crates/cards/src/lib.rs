@@ -130,6 +130,7 @@ pub fn magic_cards() -> Vec<CardPack> {
         CardPack::new(include_str!("../data/magic/tokens.jsonl")),
         CardPack::new(include_str!("../data/magic/cards.jsonl")),
         CardPack::new(include_str!("../data/magic/stickers.jsonl")),
+        CardPack::new(include_str!("../data/magic/dungeons.jsonl")),
     ]
 }
 

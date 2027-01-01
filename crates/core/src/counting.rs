@@ -38,7 +38,59 @@ impl Taking {
     }
 }
 
+/// Counters that a player distributes as an effect says so.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Sharing {
+    pub player: PlayerId,
+    kind: String,
+    left: u32,
+    /// What can still get some.
+    open: Vec<ObjectId>,
+    shares: Vec<(ObjectId, u32)>,
+}
+
+impl Sharing {
+    pub(crate) fn new(player: PlayerId, kind: String, left: u32, open: Vec<ObjectId>) -> Self {
+        Sharing {
+            player,
+            kind,
+            left,
+            open,
+            shares: vec![],
+        }
+    }
+
+    fn give(&mut self, n: u32) {
+        let n = n.min(self.left);
+        self.left -= n;
+        self.shares.push((self.open.remove(0), n));
+    }
+}
+
 impl Game {
+    /// Asks for one permanent after the other, and then puts all counters on
+    /// them at the same time. The last one gets what is left.
+    pub(crate) fn share_out(&mut self, mut s: Sharing, answer: Option<Choice>) {
+        if let Some(Choice::Number(n)) = answer {
+            s.give(n);
+        }
+        if s.left > 0 && s.open.len() > 1 {
+            let kind = DecisionKind::Divide {
+                target: Target::Object(s.open[0]),
+                remaining: s.left,
+            };
+            let options = (0..=s.left).map(Choice::Number).collect();
+            return self.ask(s.player, kind, options, Task::Sharing(s));
+        }
+        if !s.open.is_empty() {
+            s.give(s.left);
+        }
+        self.begin_batch();
+        for (id, n) in s.shares.into_iter().filter(|(_, n)| *n > 0) {
+            self.add_counters(id, &s.kind, n, s.player);
+        }
+    }
+
     /// Counters go away from each of these permanents, or onto `to`.
     pub(crate) fn take_from_permanents(
         &mut self,

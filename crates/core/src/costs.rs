@@ -140,6 +140,15 @@ impl Cost {
             _ => false,
         }
     }
+
+    /// The source moves for it.
+    fn takes_the_source(&self) -> bool {
+        use Cost::*;
+        matches!(
+            self,
+            SacrificeThis | ExileThis | ReturnThis | DiscardThis | ThisToBottom
+        )
+    }
 }
 
 /// "A blue card with mana value X": what can be picked depends on X, so a
@@ -214,7 +223,7 @@ impl Game {
             }
             Cost::UntapOthers { what, count } => {
                 let all = self.battlefield.iter().copied();
-                let tapped = all.filter(|id| self.objects[id].tapped && fits(id, what));
+                let tapped = all.filter(|id| self.objects[id].tapped && !self.stuck(*id) && fits(id, what));
                 found(tapped.collect(), count, Use::Kept)
             }
             Cost::Behold { what, count, exile } => {
@@ -555,8 +564,13 @@ impl Game {
         let mut tried: Vec<ObjectId> = vec![];
         let tapped = pick.from.how == Use::Tapped;
         for (i, id) in pick.from.objects.iter().enumerate().skip(from) {
-            let too_few = pick.from.power.is_none() && pick.from.objects.len() - i < missing as usize;
-            if *tries == 0 || too_few {
+            let taken = if tapped { &r.busy } else { &r.leaving };
+            if *tries == 0 {
+                return false;
+            }
+            if self.still_there(pick, i, taken) < missing {
+                // What was picked for the costs before this one leaves too little.
+                *tries -= tried.is_empty() as u32;
                 return false;
             }
             let used = if tapped { &r.busy } else { &r.leaving };
@@ -588,6 +602,30 @@ impl Game {
         false
     }
 
+    /// How much of this cost the objects from `first` on can pay at most, next to
+    /// those that are taken. Without it, too few cards with different names or
+    /// too little power would be tried in every combination.
+    fn still_there(&self, pick: &ToPick, first: usize, taken: &[ObjectId]) -> i32 {
+        let free = pick.from.objects[first..]
+            .iter()
+            .filter(|id| !taken.contains(id))
+            .copied();
+        match (pick.from.power, pick.pairs) {
+            (Some(_), _) => free.map(|id| self.counts_as(id, &pick.from)).sum(),
+            (None, None) => free.count() as i32,
+            (None, pairs) => {
+                let picked: Vec<ObjectId> =
+                    (pick.from.objects.iter().filter(|id| taken.contains(id)).copied()).collect();
+                let fits = free.filter(|id| !picked.iter().any(|p| self.clash(pairs, &[*p, *id])));
+                let fits: Vec<ObjectId> = fits.collect();
+                match pairs {
+                    Some(Pairs::DifferentNames) => self.look().kinds_of(&fits, Quality::Name),
+                    _ => fits.len() as i32,
+                }
+            }
+        }
+    }
+
     /// Whether two of these can't be picked together.
     fn clash(&self, pairs: Option<Pairs>, of: &[ObjectId]) -> bool {
         match pairs {
@@ -611,8 +649,9 @@ impl Game {
     /// 2 if a permanent has to go to add mana, 1 if it adds mana otherwise.
     fn worth_as_mana(&self, id: ObjectId) -> u32 {
         let Some(c) = self.cache.get(&id) else { return 0 };
+        let (look, ctx) = (self.look(), EffectCtx::new(id, c.controller));
         let one = |a: &Arc<Ability>| match &**a {
-            Ability::Activated(a) => simple_mana(a).map_or(0, |s| if s.goes { 2 } else { 1 }),
+            Ability::Activated(a) => simple_mana(look, a, &ctx).map_or(0, |s| if s.goes { 2 } else { 1 }),
             _ => 0,
         };
         c.abilities.iter().map(one).max().unwrap_or(0)
@@ -687,7 +726,7 @@ impl Game {
     }
     fn can_untap(&self, id: ObjectId) -> bool {
         let o = self.objects.get(&id);
-        o.is_some_and(|o| o.zone == Zone::Battlefield && o.tapped) && !self.sick(id)
+        o.is_some_and(|o| o.zone == Zone::Battlefield && o.tapped) && !self.sick(id) && !self.stuck(id)
     }
 
     pub(crate) fn exile_by(&mut self, source: ObjectId, all: Vec<ObjectId>) {
@@ -922,6 +961,7 @@ impl Game {
             ctx.last = paid.iter().map(|o| Target::Object(*o)).collect();
         }
         ctx.paid = paid;
+        ctx.left |= costs.iter().any(Cost::takes_the_source);
         ctx.removed = removed;
         // What a cost moved can be found in its new zone (rule 400.7j).
         if !self.objects.contains_key(&source) {

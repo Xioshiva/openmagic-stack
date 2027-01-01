@@ -281,6 +281,7 @@ impl Game {
         let found = OnceCell::new();
         let aims = || found.get_or_init(aims);
         let about_them = |source: ObjectId, you: PlayerId| EffectCtx {
+            that: Some(it),
             that_player: Some(p),
             ..EffectCtx::new(source, you)
         };
@@ -301,7 +302,15 @@ impl Game {
                 true => aims().count() as i32 - 1,
                 false => 1,
             };
-            let times = often * look.value(&c.times, own);
+            let symbols = c.each_symbol.map_or(1, |color| {
+                let own = self.objects.get(&it).map(|o| self.db.card(o.face()));
+                let of = match what {
+                    Priced::Spell => own.and_then(|d| d.cost.clone()).unwrap_or_default(),
+                    Priced::Ability(a) => a.mana_cost(),
+                };
+                of.pips.iter().filter(|p| p.any_of(&[color])).count() as i32
+            });
+            let times = often * symbols * look.value(&c.times, own);
             let of = |m: &Option<ManaCost>| m.as_ref().map(|m| m.times(times)).unwrap_or_default();
             for _ in 0..times {
                 plus.extend(c.plus.rest().cloned());

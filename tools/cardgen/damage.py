@@ -389,7 +389,10 @@ def follow(t, c, p, it):
                 c.it, c.they, c.amount, c.last, c.event, c.about_spell = keep
         if kind == "from":
             f = kind_of_source(m["from"].lower() + " source", c) if m["source"] else exact_noun(m["from"].lower(), c=c)
-            return [{"if": {"is": {"matches": ["that", f]}, "then": after([text], c, p, "that")}}]
+            out = after([text], c, p, "that")
+            if t.lower().startswith("whenever"):
+                out = [{"when_you_do": {"effects": out}}]
+            return [{"if": {"is": {"matches": ["that", f]}, "then": out}}]
         out = after([text], c, p, it)
         if kind == "if" and '"that_much"' not in json.dumps(out):
             out = [{"if": {"is": conditions.at_least("that_much", 1), "then": out}}]

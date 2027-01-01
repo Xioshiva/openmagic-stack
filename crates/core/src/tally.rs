@@ -3,9 +3,12 @@
 use crate::card::*;
 use crate::chars::*;
 use crate::effects::EffectCtx;
+use crate::event::Event;
+use crate::history::Past;
 use crate::subtypes::subtype_of;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 impl Look<'_> {
     fn numbers(&self, of: &Sel, what: Quality, ctx: &EffectCtx) -> Vec<i32> {
@@ -18,6 +21,13 @@ impl Look<'_> {
             Quality::Power => self.chars(id)?.power,
             Quality::Toughness => self.chars(id)?.toughness,
             Quality::ManaValue => Some(self.mana_value(id) as i32),
+            Quality::DamageDealt => {
+                let by = |e: &Arc<Past>| match e.event {
+                    Event::Damage { source, amount, .. } if source == id => amount as i32,
+                    _ => 0,
+                };
+                Some(self.past.unwrap_or(&self.g.this_turn).iter().map(by).sum())
+            }
             _ => None,
         };
         self.objects(of, ctx).into_iter().filter_map(number).collect()
@@ -139,7 +149,11 @@ impl Look<'_> {
             Quality::Power => number(c.power),
             Quality::Toughness => number(c.toughness),
             Quality::ManaValue => number(Some(self.mana_value(id) as i32)),
-            Quality::Life => BTreeSet::new(),
+            Quality::ManaCost => {
+                let cost = self.object(id).and_then(|o| self.g.db.card(o.face()).cost.as_ref());
+                cost.map(|c| c.in_order().to_string()).into_iter().collect()
+            }
+            Quality::Life | Quality::DamageDealt => BTreeSet::new(),
             Quality::Counter => self
                 .object(id)
                 .map(|o| {
@@ -155,6 +169,14 @@ impl Look<'_> {
 
     /// The most of them that have one in common.
     pub(crate) fn alike(&self, of: &[ObjectId], what: Quality) -> usize {
+        if let (Quality::Name, [a, b]) = (what, of) {
+            let (Some(c), Some(d)) = (self.chars(*a), self.chars(*b)) else {
+                return of.len().min(1);
+            };
+            if self.g.db.share_a_name(c, d) {
+                return 2;
+            }
+        }
         let any = |id: &&ObjectId| {
             let all = what == Quality::CreatureType;
             all && self.chars(**id).is_some_and(|c| c.every_creature_type)

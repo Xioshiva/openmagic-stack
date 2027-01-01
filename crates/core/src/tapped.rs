@@ -72,7 +72,45 @@ impl Triggered {
         matches!(self.when, Trigger::TapsForMana { .. })
             && self.body.targets.is_empty()
             && self.body.modes.is_empty()
-            && self.body.effects.iter().any(|e| matches!(e, Effect::AddMana { .. }))
+            && self.body.could_add_mana()
+    }
+}
+
+impl Body {
+    /// Perhaps only if something is true, or if somebody chooses so.
+    pub(crate) fn could_add_mana(&self) -> bool {
+        fn could(all: &[Effect]) -> bool {
+            all.iter().any(|e| match e {
+                Effect::AddMana { .. } => true,
+                Effect::If { then, otherwise, .. } | Effect::Pay { then, otherwise, .. } => {
+                    could(then) || could(otherwise)
+                }
+                Effect::May { effects, otherwise, .. } => could(effects) || could(otherwise),
+                _ => false,
+            })
+        }
+        could(&self.effects)
+    }
+}
+
+impl Look<'_> {
+    /// What these effects come to now, if it is one "if" for all of it.
+    pub(crate) fn branch<'a>(&self, all: &'a [Effect], ctx: &EffectCtx) -> &'a [Effect] {
+        match all {
+            [Effect::If {
+                condition,
+                then,
+                otherwise,
+            }] => self.branch(
+                if self.condition(condition, ctx) {
+                    then
+                } else {
+                    otherwise
+                },
+                ctx,
+            ),
+            _ => all,
+        }
     }
 }
 
@@ -133,9 +171,13 @@ impl Game {
             of,
             times,
             mixed: false,
-            ..
-        }, ..] = &t.body.effects[..]
+            rule,
+        }, ..] = look.branch(&t.body.effects, &w.ctx)
         {
+            // What it can be spent on is not known where these are added up.
+            if rule.as_ref().is_some_and(|r| r.only.is_some()) {
+                return vec![None];
+            }
             let gets = look.players(who, &w.ctx);
             if gets[..] == [w.ctx.that_player.unwrap_or(w.ctx.controller)] {
                 let times = look.value(times, &w.ctx).max(0) as u32;
@@ -282,7 +324,7 @@ impl Game {
         let mut tasks = vec![];
         for (w, mana) in y.more {
             let Ability::Triggered(t) = &*w.ability else { continue };
-            let mut queue = t.body.effects.clone();
+            let mut queue = self.look().branch(&t.body.effects, &w.ctx).to_vec();
             if let (Some(mana), [Effect::AddMana { rule, .. }, ..]) = (mana, &queue[..]) {
                 let look = self.look();
                 let from = look.chars(w.ctx.source).map(|c| self.mana_from(c)).unwrap_or_default();

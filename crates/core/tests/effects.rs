@@ -246,3 +246,32 @@ fn an_effect_can_win_the_game() {
     t.pass_both();
     assert_eq!(t.0.result(), Some(GameResult::Won(PlayerId(0))));
 }
+
+/// What nobody understands must not be skipped: the card would play wrongly.
+#[test]
+fn a_field_that_does_not_exist_is_refused() {
+    let with = |effect: &str| {
+        let card = format!(r#"{{"name": "A", "types": ["sorcery"], "spell": {{"effects": [{effect}]}}}}"#);
+        serde_json::from_str::<CardDef>(&card)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    for right in [
+        r#"{"draw": {"count": 2}}"#,
+        r#"{"flip_coins": {"count": 1, "win": [{"draw": {}}]}}"#,
+        r#"{"destroy": {"each": {"all": [{"type": "land"}]}}}"#,
+        r#"{"modify": {"what": "this", "gives": [{"add_keyword": "haste"}]}}"#,
+    ] {
+        assert_eq!(with(right), Ok(()), "{right}");
+    }
+    for wrong in [
+        r#"{"draw": {"number": 2}}"#,
+        r#"{"flip_coins": {"count": 1, "wins": [{"draw": {}}]}}"#,
+        r#"{"pick": {"from": {"top_cards": {"counts": 2}}}}"#,
+        r#"{"pick": {"from": {"top_cards": {"count": 2}}, "optional": true}}"#,
+        r#"{"later": {"when": {"deals_damage": {"from": "this"}}, "do": []}}"#,
+    ] {
+        let said = with(wrong).expect_err(wrong);
+        assert!(said.contains("unknown field"), "{wrong}: {said}");
+    }
+}

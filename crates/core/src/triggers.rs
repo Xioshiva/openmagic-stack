@@ -142,14 +142,17 @@ impl Look<'_> {
         let much =
             |n: u32, least: Option<u32>, most: Option<u32>| least.is_none_or(|m| n >= m) && most.is_none_or(|m| n <= m);
         match (t, ev) {
-            (Trigger::Caused { by, of, event }, _) if self.past.is_none() => {
-                let cause = self.g.cause()?;
-                let fits = by.is(cause.controller, you) && (*of == Filter::Any || self.matches(cause.source, of, pov));
+            (Trigger::Caused { by, of, event }, _) => {
+                let (source, controller) = match self.then {
+                    Some(past) => past.cause?,
+                    None => self.g.cause().map(|c| (c.source, c.controller))?,
+                };
+                let fits = by.is(controller, you) && (*of == Filter::Any || self.matches(source, of, pov));
                 let about = self.triggers(event, ev, pov, looking_back).filter(|_| fits)?;
                 Some(match by {
                     Who::Any => about,
                     _ => About {
-                        player: Some(cause.controller),
+                        player: Some(controller),
                         ..about
                     },
                 })
@@ -261,12 +264,22 @@ impl Look<'_> {
                 })
             }
             (Trigger::PlayersFinishVoting, Event::VotingFinished { .. }) => about(None, None, 0),
-            (Trigger::Scries(w), Event::Scried { player, surveil: false })
-            | (Trigger::Surveils(w), Event::Scried { player, surveil: true })
-                if w.is(*player, you) =>
-            {
-                about(None, Some(*player), 0)
-            }
+            (
+                Trigger::Scries(w),
+                Event::Scried {
+                    player,
+                    surveil: false,
+                    count,
+                },
+            )
+            | (
+                Trigger::Surveils(w),
+                Event::Scried {
+                    player,
+                    surveil: true,
+                    count,
+                },
+            ) if w.is(*player, you) => about(None, Some(*player), *count),
             (Trigger::SearchesLibrary(w), Event::Searched { player, whose })
                 if player == whose && w.is(*player, you) =>
             {
@@ -650,10 +663,12 @@ impl Look<'_> {
                 if right(*combat)
                     && much(*amount, *at_least, *at_most)
                     && self.hits(*to, *hit, you)
-                    && self.matches(*s, source, pov)
+                    && (Look { dealing: true, ..*self }).matches(*s, source, pov)
                 {
-                    // "That" is the damaged object if there is one.
-                    let that = hit.object().or(Some(*s));
+                    // "That" is the damaged object if there is one, but the
+                    // source for all damage of it together.
+                    let hit_object = hit.object().filter(|_| *to != DamageTo::Anything);
+                    let that = hit_object.or(Some(*s));
                     return about(that, hit.player(), *amount);
                 }
                 None
@@ -762,8 +777,9 @@ impl Look<'_> {
                     of,
                     called: name,
                     targets,
-                    with_tap,
                     x_in_cost,
+                    with_tap,
+                    from,
                     ..
                 },
                 Event::AbilityActivated {
@@ -779,15 +795,21 @@ impl Look<'_> {
                     let mut objects = chosen.iter().filter_map(|t| t.object());
                     objects.any(|o| self.matches(o, f, pov))
                 });
-                let with_x = || {
-                    let ability = self.on_stack(*item).and_then(|i| i.ctx.ability.as_deref());
-                    matches!(ability, Some(Ability::Activated(a)) if a.mana_cost().x > 0)
+                let ability = match self.on_stack(*item).and_then(|i| i.ctx.ability.as_deref()) {
+                    Some(Ability::Activated(a)) => Some(a),
+                    _ => None,
+                };
+                let with_x = || ability.is_some_and(|a| a.mana_cost().x > 0);
+                // The card may have left the zone to pay for it.
+                let fits_source = || match from.is_empty() {
+                    true => self.has_ability_like(*source, of, pov),
+                    false => ability.is_some_and(|a| from.allow(a.from)) && self.matches(*source, of, pov),
                 };
                 let fits = aimed
                     && who.is(*player, you)
                     && name.as_ref().is_none_or(|n| n == called)
                     && with_tap.is_none_or(|t| t == *taps);
-                match fits && (!x_in_cost || with_x()) && self.has_ability_like(*source, of, pov) {
+                match fits && (!x_in_cost || with_x()) && fits_source() {
                     true => Some(About {
                         that: Some(*item),
                         player: Some(*player),
@@ -806,6 +828,7 @@ impl Look<'_> {
                     x_in_cost: false,
                     not_mana: false,
                     with_tap,
+                    from,
                 },
                 Event::ManaAbilityUsed {
                     player,
@@ -813,7 +836,8 @@ impl Look<'_> {
                     called,
                     taps,
                 },
-            ) if who.is(*player, you)
+            ) if from.is_empty()
+                && who.is(*player, you)
                 && name.as_ref().is_none_or(|n| n == called)
                 && with_tap.is_none_or(|t| t == *taps) =>
             {
@@ -1116,6 +1140,10 @@ impl Game {
                 now.ctx.amount = about.amount as i32;
                 now.ctx.follow = about.follow;
                 now.ctx.aimed = about.aimed;
+            } else if about.amount > 0 {
+                // Somebody gained life: who it was and how much is news too.
+                now.ctx.that_player = about.player;
+                now.ctx.amount = about.amount as i32;
             }
             let true_now = t.condition.as_ref().is_none_or(|c| look.condition(c, &now.ctx));
             true_now.then_some(Ok((now, key)))

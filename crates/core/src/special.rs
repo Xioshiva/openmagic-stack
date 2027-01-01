@@ -61,6 +61,7 @@ impl Special {
         let mut ctx = self.ctx.clone().unwrap_or_else(own);
         ctx.controller = p;
         ctx.cast.costs_x = self.cost.mana().x > 0;
+        ctx.cast.costs_c = self.cost.mana().asks_for_colorless();
         ctx
     }
 }

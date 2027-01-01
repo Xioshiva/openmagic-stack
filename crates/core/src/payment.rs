@@ -134,7 +134,9 @@ pub(crate) struct SimpleMana<'a> {
     with: Option<&'a Cost>,
 }
 
-pub(crate) fn simple_mana(a: &Activated) -> Option<SimpleMana<'_>> {
+/// A mana ability that only needs to be described by what it costs and the mana
+/// that it adds now.
+pub(crate) fn simple_mana<'a>(look: Look, a: &'a Activated, ctx: &EffectCtx) -> Option<SimpleMana<'a>> {
     let [Effect::AddMana {
         who: Sel::You,
         mana,
@@ -142,7 +144,7 @@ pub(crate) fn simple_mana(a: &Activated) -> Option<SimpleMana<'_>> {
         times,
         mixed,
         rule,
-    }, more @ ..] = &a.body.effects[..]
+    }, more @ ..] = look.branch(&a.body.effects, ctx)
     else {
         return None;
     };
@@ -508,7 +510,9 @@ impl Game {
                 if a.from != o.zone {
                     continue;
                 }
-                let Some(s) = simple_mana(a) else { continue };
+                let mut ctx = EffectCtx::new(id, p);
+                ctx.giver = c.giver(ability);
+                let Some(s) = simple_mana(look, a, &ctx) else { continue };
                 let stays = a.cost.contains(&Cost::SacrificeThis) && !self.can_sacrifice(p, id);
                 if stays || (s.taps && !self.can_tap(id)) || o.used_up(c, ability) || !self.may_activate(a, id, p) {
                     continue;
@@ -516,8 +520,6 @@ impl Game {
                 if self.use_forbidden(p, id, a) {
                     continue;
                 }
-                let mut ctx = EffectCtx::new(id, p);
-                ctx.giver = c.giver(ability);
                 let n = |v: &Value, ctx: &EffectCtx| look.value(v, ctx).max(0) as u32;
                 let harm = harm(s.more);
                 let life = s.life.map_or(0, |v| n(v, &ctx)) + harm;
@@ -605,8 +607,9 @@ impl Game {
         let Some(Ability::Activated(a)) = look.chars(*object).map(|c| &*c.abilities[*ability]) else {
             return 0;
         };
-        let life = simple_mana(a).and_then(|s| s.life);
-        life.map_or(0, |v| look.value(v, &EffectCtx::new(*object, self.priority)))
+        let ctx = EffectCtx::new(*object, self.priority);
+        let life = simple_mana(look, a, &ctx).and_then(|s| s.life);
+        life.map_or(0, |v| look.value(v, &ctx))
     }
 
     /// Whether mana with this rule can be spent on this.
@@ -620,8 +623,13 @@ impl Game {
         match on {
             SpendOn::Spell(f) => matches!(b.what, Purpose::Spell | Purpose::Assist) && is(f),
             SpendOn::Ability(f) => b.what == Purpose::Ability && is(f),
-            SpendOn::AbilityCalled(name) => b.what == Purpose::Ability && named(name),
+            SpendOn::AbilityCalled(name) => match b.what {
+                Purpose::Ability => named(name),
+                Purpose::Other => look.is_of_keyword(b.ctx, name),
+                _ => false,
+            },
             SpendOn::CostsWithX => b.ctx.cast.costs_x,
+            SpendOn::CostsWithColorless => b.ctx.cast.costs_c,
             SpendOn::Foretell => b.what == Purpose::Action(SpecialAction::Foretell),
             SpendOn::AnythingElse => matches!(b.what, Purpose::Other | Purpose::Action(_)),
             SpendOn::Unlock => matches!(b.what, Purpose::Action(SpecialAction::Unlock(_))),
@@ -882,12 +890,12 @@ impl Game {
         let (used, giver) = (chars.limited(ability), chars.giver(ability));
         let ability = chars.abilities[ability].clone();
         let Ability::Activated(a) = &*ability else { return None };
-        let s = simple_mana(a)?;
-        let from = self.mana_from(&chars);
         let mut ctx = EffectCtx::new(object, p);
+        ctx.giver = giver;
+        let s = simple_mana(self.look(), a, &ctx)?;
+        let from = self.mana_from(&chars);
         let rule = self.look().settled_mana(s.rule, ctx.pov());
         ctx.paid = with.into_iter().collect();
-        ctx.giver = giver;
         let given = match self.watches_taps {
             true => {
                 let look = self.look();

@@ -268,20 +268,34 @@ impl Filter {
     }
 }
 
+impl TargetKind {
+    fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
+        match self {
+            TargetKind::Permanent(f) | TargetKind::Spell(f) | TargetKind::Ability(f) => f.about(like),
+            TargetKind::CardIn { filter, .. } => filter.about(like),
+            TargetKind::PlayerWho(w) => w.one_of.about(like),
+            TargetKind::AnyOf(all) => all.iter().any(|k| k.about(like)),
+            TargetKind::AnyTarget | TargetKind::Player(_) => false,
+        }
+    }
+}
+
 impl Sel {
     pub(crate) fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
         like(self)
             || match self {
                 Sel::Each(f) => f.about(like),
+                Sel::OnStack(kind) => kind.about(like),
                 Sel::CardsIn { who, filter, .. } => who.about(like) || filter.about(like),
                 Sel::Among { those, what } => those.about(like) || what.about(like),
-                Sel::TopCards { who, count } => who.about(like) || count.about(like),
+                Sel::TopCards { who, count } | Sel::BottomCards { who, count } => who.about(like) || count.about(like),
                 Sel::TopOfGraveyard { who, count, what } => who.about(like) || count.about(like) || what.about(like),
                 Sel::ControllerOf(s)
                 | Sel::OwnerOf(s)
                 | Sel::PartnerOf(s)
                 | Sel::Defending(s)
                 | Sel::Now(s)
+                | Sel::SplicedOnto(s)
                 | Sel::AttackedBy(s)
                 | Sel::HurtBy(s)
                 | Sel::StartingWith(s)

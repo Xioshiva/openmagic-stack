@@ -348,6 +348,23 @@ impl CardDb {
     pub fn card(&self, id: CardId) -> &Arc<CardDef> {
         &self.side(id).0
     }
+    /// Whether this is the name of a nonlegendary creature card.
+    pub(crate) fn is_common(&self, name: &str) -> bool {
+        let card = self.find(name).map(|id| self.card(id));
+        card.is_some_and(|c| c.is(CardType::Creature) && !c.supertypes.contains(&Supertype::Legendary))
+    }
+    /// Whether they have a name in common (rule 201.2a).
+    pub(crate) fn share_a_name(&self, a: &Characteristics, b: &Characteristics) -> bool {
+        let names = |c: &Characteristics| -> Vec<String> {
+            let all = c.name.split(" // ").filter(|n| !n.is_empty());
+            all.map(String::from).collect()
+        };
+        let (x, y) = (names(a), names(b));
+        x.iter().any(|n| y.contains(n))
+            || a.every_creature_name && b.every_creature_name
+            || a.every_creature_name && y.iter().any(|n| self.is_common(n))
+            || b.every_creature_name && x.iter().any(|n| self.is_common(n))
+    }
     /// What this side of the card says. The card itself has the whole text, in
     /// which the other sides come after their names.
     pub(crate) fn text(&self, id: CardId) -> &str {

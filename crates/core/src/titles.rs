@@ -12,6 +12,7 @@ use crate::decision::*;
 use crate::effects::{Pick, PickThen};
 use crate::event::Event;
 use crate::game::*;
+use crate::history::Past;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -178,7 +179,15 @@ impl Game {
     /// Rule 701.49. The marker moves on, or the player begins a new dungeon.
     pub(crate) fn venture(&mut self, v: Venturing, answer: Option<Choice>) {
         let p = v.player;
-        if self.player(p).lost {
+        let so_far = |e: &&Arc<Past>| matches!(e.event, Event::Ventured { player, .. } if player == p);
+        let limits = self.look().rules_of(p).filter_map(|r| match r.rule {
+            PlayerRule::VentureLimit(n) => Some(n as usize),
+            _ => None,
+        });
+        let full = limits
+            .min()
+            .is_some_and(|n| self.this_turn.iter().filter(so_far).count() >= n);
+        if self.player(p).lost || full && answer.is_none() {
             return;
         }
         if let Some((id, room)) = self.player(p).status.dungeon {

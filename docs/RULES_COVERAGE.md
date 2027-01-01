@@ -11,7 +11,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Paying while something resolves (118.12, 608.2f)
 - Transforming and modal double-faced cards (712), split cards with fuse and aftermath (709), Adventures (716),
   Omens (721), prototypes (719), flip cards (710) and Rooms with their doors (709.5)
-- Mana abilities (605) with other costs and effects
+- Mana abilities (605) with other costs and effects, also those that only add mana, or other mana, if something is true
 - Costs of spells and abilities that change (118.7, 601.2f): by generic or coloured mana, for targets, for equip or other
   named abilities, for how something is cast, up to a least amount, or for the next spell only
 - Hybrid, Phyrexian, snow and `{2/W}` symbols (107.4), convoke, improvise and delve (702.51, 702.126, 702.66), mana that can
@@ -19,7 +19,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   once it is spent, mana that stays, changes or hurts as steps end (106.4), spending mana
   as though it were of another colour or type (609.4b)
 - Resolving, illegal targets, last known information (608)
-- Combat with planeswalkers, free division among blockers, trample, first and double strike (508 to 510),
+- Combat with planeswalkers, free division among blockers, or among more creatures and the player if a card says so, trample, first and double strike (508 to 510),
   anything that attacking or blocking can cost (508.1h, 509.1d), limits on how many creatures attack or block, goad (701.15), creatures that must or can't attack or block, with as many requirements
   obeyed as possible (508.1c, 508.1d, 509.1b, 509.1c), creatures that enter attacking (508.4) or blocking (509.4), attackers that
   become blocked by an effect (509.3c), banding and "bands with other" (702.22), blocking several attackers (509.1, 510.1d)
@@ -100,6 +100,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Assist (702.132), see below
 - Reconfigure (702.151) and other ways to take Equipment off (701.3d), teamwork (702.194), behold (701.4), cards that go from
   exile back into a graveyard, and other rarer costs (118)
+- Effects that change words in a text, or exchange two text boxes (612), of permanents and of spells on the stack
 - Dilemmas (700.17)
 - Votes (701.38), also secret ones, extra votes and votes that somebody else chooses
 - Gifts (702.174), and targets that are only there if one was promised (702.174m)
@@ -123,7 +124,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Phasing (702.26, 502.1), and Sagas with read ahead (702.155)
 - Battles and Sieges (310), with whoever protects them (704.5w, x) and the other side cast for free
 - Mutate and merged permanents (702.140, 731), meld cards (701.42, 713)
-- Layers 1, 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
+- Layers 1 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
   abilities that define characteristics in every zone (604.3), keyword counters (122.1b),
   shield, stun, finality and hone counters (122.1c, d, h, j)
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule

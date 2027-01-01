@@ -81,6 +81,7 @@ mod types;
 mod view;
 mod voting;
 mod ways;
+mod wording;
 
 pub use actions::{action_table, ActionInfo, NamedAction};
 pub use attractions::name_and_lights;
@@ -112,3 +113,4 @@ pub use stickers::StickerView;
 pub use titles::Status;
 pub use types::*;
 pub use view::*;
+pub use wording::{NewWord, TextBox};

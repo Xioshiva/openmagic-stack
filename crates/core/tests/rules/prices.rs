@@ -326,7 +326,7 @@ fn cheaper_spells_this_turn() {
     let sale = instant(
         "Sale",
         &[],
-        json!([{"rules_for": {"players": "you", "rules": [{"change_cost": {"spells": {"type": "creature"}, "by": -2}}], "until": "end_of_turn"}}]),
+        json!([{"rules_for": {"who": "you", "rules": [{"change_cost": {"spells": {"type": "creature"}, "by": -2}}], "until": "end_of_turn"}}]),
     );
     let ogre = with(creature("Ogre", 3, 3), json!({"cost": "{3}"}));
     let mut t = table(vec![sale, ogre])

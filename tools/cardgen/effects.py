@@ -267,7 +267,7 @@ def r_return(m, c, p):
     if m[3]:
         e["attacking"] = True
     # Whoever puts it there controls it if nothing else is said (rule 110.2a).
-    if m[4] or "control" not in m[0] and "graveyard" not in m[0]:
+    if m[4] or not re.search(r"control|graveyard", m[0], re.I):
         e["yours"] = True
     c.moved, c.it, c.last = None, "last", "moved"
     return [{"put_onto_battlefield": e}]

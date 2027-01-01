@@ -138,6 +138,54 @@ impl Game {
         self.dirty = true;
     }
 
+    fn taps_to_attack(&self, id: ObjectId) -> bool {
+        let c = &self.cache[&id];
+        !c.has(&Keyword::Vigilance) && !c.restricted(Restriction::AttacksUntapped)
+    }
+
+    /// See [`Effect::SwapBlocks`].
+    pub(crate) fn swap_blocks(&mut self, a: ObjectId, b: ObjectId) {
+        let all = self.combat.iter().flat_map(|c| &c.attackers);
+        let blockers = |id: ObjectId| all.clone().find(|x| x.id == id).map(|x| x.blockers.clone());
+        if let (Some(of_a), Some(of_b)) = (blockers(a), blockers(b)) {
+            let could = of_a.iter().all(|x| self.can_block(*x, b)) && of_b.iter().all(|x| self.can_block(*x, a));
+            if !could {
+                return;
+            }
+            let new = [(a, &of_a, &of_b), (b, &of_b, &of_a)].map(|(id, own, other)| {
+                let stay = own.iter().filter(|x| other.contains(x));
+                let come = other.iter().filter(|x| !own.contains(x));
+                (id, stay.chain(come).copied().collect::<Vec<_>>())
+            });
+            for (id, blockers) in new {
+                let all = self.combat.iter_mut().flat_map(|c| &mut c.attackers);
+                for x in all.filter(|x| x.id == id) {
+                    x.blocked_by.clone_from(&blockers);
+                    x.blockers = blockers.clone();
+                }
+            }
+            self.dirty = true;
+            return;
+        }
+        let blocked = |id: ObjectId| -> Vec<ObjectId> {
+            let its = all.clone().filter(|x| x.blockers.contains(&id));
+            its.map(|x| x.id).collect()
+        };
+        let (by_a, by_b) = (blocked(a), blocked(b));
+        let could = |id: ObjectId, what: &[ObjectId]| what.iter().all(|x| self.can_block(id, *x));
+        if by_a.is_empty() || by_b.is_empty() || !could(a, &by_b) || !could(b, &by_a) {
+            return;
+        }
+        // What they blocked stays blocked until they do the other way round.
+        self.stop_fighting(a);
+        self.stop_fighting(b);
+        for (blocker, what) in [(a, by_b), (b, by_a)] {
+            for attacker in what {
+                self.become_blocked(&[attacker], Some(blocker));
+            }
+        }
+    }
+
     /// See [`Effect::BlocksNow`].
     pub(crate) fn blocks_now(&mut self, blocker: ObjectId, attacker: ObjectId) {
         let Some(c) = &self.combat else { return };
@@ -226,6 +274,11 @@ impl Game {
         if let (Some(Choice::Attack { attacker, defender }), Some(defending)) = (&answer, defending) {
             self.add_attacker(*attacker, *defender, defending);
         }
+        if self.turn_start.able_to_attack.is_empty() {
+            let all = self.defenders();
+            let able = |id: &ObjectId| self.can_attack(*id) && all.iter().any(|d| self.may_attack(*id, *d));
+            self.turn_start.able_to_attack = self.battlefield.iter().copied().filter(able).collect();
+        }
         let mut options = if done { vec![] } else { self.attacks(chooser) };
         if chooser != self.active {
             let mut seen = vec![];
@@ -294,7 +347,7 @@ impl Game {
             return vec![];
         }
         // Attackers are tapped before anything is paid.
-        let taps = |id: &ObjectId| !self.cache[id].has(&Keyword::Vigilance);
+        let taps = |id: &ObjectId| self.taps_to_attack(*id);
         let busy: Vec<ObjectId> = declared.iter().copied().filter(taps).collect();
         let mut defenders = self.defenders();
         defenders.retain(|d| self.room_to_attack(&attackers, *d));
@@ -337,7 +390,7 @@ impl Game {
             }
         }
         for a in &attackers {
-            if !self.cache[&a.id].has(&Keyword::Vigilance) {
+            if self.taps_to_attack(a.id) {
                 self.tap(a.id);
             }
         }
@@ -942,7 +995,64 @@ impl Game {
             // An attacked permanent may have left (rule 506.4c).
             let defender = self.still_attacked(&a);
             let trample = self.cache[&id].has(&Keyword::Trample);
-            if !a.blocked || (a.blockers.is_empty() && trample) {
+            // "You may assign its combat damage to a creature", or divide it.
+            let c = &self.cache[&id];
+            let divides = c.restricted(Restriction::DividesDamage);
+            let special = divides || !a.blocked && c.restricted(Restriction::MayHitCreature);
+            if special && !t.split.as_ref().is_some_and(|s| s.asked) {
+                let mut s = t.split.take().unwrap_or_else(|| Split {
+                    over: None,
+                    blockers: self.controlled_by(a.defending).collect(),
+                    remaining: self.power(id),
+                    asked: false,
+                });
+                s.blockers.retain(|b| self.cache[b].is_creature());
+                let player = Target::Player(a.defending);
+                let whole = s.remaining == self.power(id);
+                let next = s.blockers.first().copied().map(Target::Object);
+                // All of it to the player, or as usual among the blockers.
+                let to = next.or((a.blocked && whole).then_some(player));
+                match (to, answer.take()) {
+                    (Some(to), None) if s.remaining > 0 => {
+                        let kind = DecisionKind::AssignDamage {
+                            attacker: id,
+                            to,
+                            remaining: s.remaining,
+                        };
+                        let some = (1..s.remaining).filter(|_| divides && next.is_some());
+                        let some = [0, s.remaining].into_iter().chain(some);
+                        let options = some.map(Choice::Number).collect();
+                        t.split = Some(s);
+                        self.ask(self.active, kind, options, Task::Damage(t));
+                        return;
+                    }
+                    (Some(to), Some(n)) => {
+                        if n > 0 {
+                            t.assigned.push(self.hit(id, to, n));
+                            s.remaining -= n;
+                        }
+                        if next.is_some() {
+                            s.blockers.remove(0);
+                        } else if n == 0 {
+                            (s.asked, s.blockers) = (true, a.blockers.clone());
+                        }
+                        t.split = Some(s);
+                    }
+                    _ => {
+                        let rest = if whole {
+                            defender
+                        } else {
+                            defender.filter(|_| !divides).or(Some(player))
+                        };
+                        if let (Some(d), true) = (rest, s.remaining > 0) {
+                            t.assigned.push(self.hit(id, d, s.remaining));
+                        }
+                        t.attackers.remove(0);
+                    }
+                }
+                continue;
+            }
+            if !a.blocked || (a.blockers.is_empty() && trample) || self.hits_as_unblocked(id) {
                 if let Some(d) = defender {
                     t.assigned.push(self.hit(id, d, self.power(id)));
                 }
@@ -982,7 +1092,9 @@ impl Game {
                 continue;
             }
             // Against a band the defending player decides, among the blockers.
-            let banded = self.divides_for_it(&a.blockers);
+            let chooses = |p| self.has_rule(p, &PlayerRule::AssignsAttackersDamage);
+            let defends = a.defender.player().is_some_and(chooses);
+            let banded = self.divides_for_it(&a.blockers) || defends;
             let decides = if banded { a.defending } else { self.active };
             let Some(over) = s.over else {
                 // First: how much goes over the blockers.

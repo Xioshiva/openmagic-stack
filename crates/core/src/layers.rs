@@ -49,7 +49,7 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
     match m {
         NoManaCost | ThisAbility | Become(_) => Layer::Copy,
         GainControl => Layer::Control,
-        SetName(_) | AddWord { .. } => Layer::Text,
+        SetName(_) | EveryCreatureName | AddWord { .. } | ChangeWord(_) | TextBox(_) => Layer::Text,
         AddType(_)
         | RemoveType(_)
         | SetTypes(_)
@@ -147,6 +147,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::AttackingPlayer(s)
         | Filter::AttackingNear(s)
         | Filter::ProtectedBy(s)
+        | Filter::CouldBeTargetOf(s)
         | Filter::Is(s)
         | Filter::CouldEnchant(s)
         | Filter::EnchantableBy(s)
@@ -161,7 +162,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Odd(_)
         | Filter::OddAsChosen(_)
         | Filter::BaseToughness(_) => about::POWER | about::TYPES,
-        Filter::HasActivated | Filter::HasTapAbility | Filter::HasManaAbility => {
+        Filter::HasActivated | Filter::HasTapAbility | Filter::HasManaAbility | Filter::HasOtherAbility => {
             about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN
         }
         Filter::RepeatsManaSymbol | Filter::ManaCosts(_) => 0,
@@ -214,6 +215,7 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::CastAsNumber(_)
         | Filter::BeganUntapped
         | Filter::NewlyControlled
+        | Filter::CouldAttack
         | Filter::WasExiledWithThis
         | Filter::CreatedWithThis => 0,
         Filter::HasEnchant(_) => about::ABILITIES,
@@ -248,15 +250,22 @@ fn quality_reads(q: Quality) -> u8 {
         Quality::Color => about::COLORS,
         Quality::Power | Quality::Toughness => about::POWER,
         Quality::Controller => about::CONTROL,
-        Quality::Name | Quality::ManaValue | Quality::Owner | Quality::Life | Quality::Counter => 0,
+        Quality::Name
+        | Quality::ManaValue
+        | Quality::ManaCost
+        | Quality::Owner
+        | Quality::Life
+        | Quality::Counter
+        | Quality::DamageDealt => 0,
     }
 }
 
 fn sel_reads(s: &Sel) -> u8 {
     match s {
         Sel::Each(f) => filter_reads(f),
+        Sel::OnStack(_) => 0,
         Sel::CardsIn { who, filter, .. } => sel_reads(who) | filter_reads(filter),
-        Sel::TopCards { who, count } => sel_reads(who) | value_reads(count),
+        Sel::TopCards { who, count } | Sel::BottomCards { who, count } => sel_reads(who) | value_reads(count),
         Sel::TopOfGraveyard { who, count, what } => sel_reads(who) | value_reads(count) | filter_reads(what),
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
@@ -264,6 +273,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::PartnerOf(s)
         | Sel::Defending(s)
         | Sel::Now(s)
+        | Sel::SplicedOnto(s)
         | Sel::AttackedBy(s)
         | Sel::TargetsOf(s)
         | Sel::HurtBy(s) => sel_reads(s),
@@ -309,6 +319,8 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Whom
         | Sel::AttackedPlayers
         | Sel::NotedPlayers(_)
+        | Sel::ObjectsOf(_)
+        | Sel::LastOf(_)
         | Sel::EachPlayer => 0,
         Sel::StartingWith(s) | Sel::LeftOf(s) | Sel::RightOf(s) => sel_reads(s),
     }
@@ -399,6 +411,7 @@ fn value_reads(v: &Value) -> u8 {
 fn condition_reads(c: &Condition) -> u8 {
     match c {
         Condition::AtLeast(a, b) => value_reads(a) | value_reads(b),
+        Condition::Prime(n) => value_reads(n),
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::AreAmong(a, b) => sel_reads(a) | sel_reads(b),
         Condition::YourTurn | Condition::ExtraTurn | Condition::StartingPlayer | Condition::PoolUsed => about::CONTROL,
@@ -957,7 +970,7 @@ impl Work<'_> {
         self.note_grants(&m, &c, &objects);
         self.apply(&mut m, layer, &c, &objects);
         self.m = m;
-        self.stale |= matches!(layer, Layer::Type | Layer::Ability);
+        self.stale |= matches!(layer, Layer::Text | Layer::Type | Layer::Ability);
         match c.source {
             Source::Floating(i) => {
                 done.floating.insert(i);
@@ -1114,7 +1127,10 @@ impl Characteristics {
             // It needs to know what says so: see `take_duty`.
             Combat(_) | CantBeTargetOf(_) | CantBeAttached(_) => {}
             SetName(name) => self.name = name.clone(),
+            EveryCreatureName => self.every_creature_name = true,
             AddWord { word, after } => self.name = with_word(&self.name, word, *after),
+            ChangeWord(word) => word.change(self),
+            TextBox(text) => text.replace(self),
             NoManaCost => self.mana_value = 0,
             GainControl => self.controller = you,
             AddType(t) => {

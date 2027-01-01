@@ -27,6 +27,8 @@ pub(crate) struct Paying {
 impl Game {
     /// Asks `player` to pay, before anything else that is waiting.
     pub(crate) fn offer_to_pay(&mut self, player: PlayerId, cost: &Costs, mut paying: Paying) {
+        let fixed = self.x_is_known(&paying.ctx).then(|| cost.with_mana_x(paying.ctx.x));
+        let cost = fixed.as_ref().unwrap_or(cost);
         let rest: Vec<Cost> = cost.rest().cloned().collect();
         if cost.mana().x > 0 || uses_x(&rest) {
             // From now on X is how much was paid.
@@ -38,6 +40,17 @@ impl Game {
         };
         self.agenda
             .push(Task::Cast(Box::new(Casting::payment(ctx, cost, paying))));
+    }
+
+    /// The spell or ability had an {X} of its own to pay, so this is what X is
+    /// for everybody (rule 107.3a). Otherwise whoever pays chooses it.
+    fn x_is_known(&self, ctx: &EffectCtx) -> bool {
+        let printed = || {
+            let source = self.look().object(ctx.source);
+            let cost = source.and_then(|o| self.db.card(o.face()).cost.as_ref());
+            ctx.ability.is_none() && cost.is_some_and(|c| c.x > 0)
+        };
+        !ctx.is_trigger() && (ctx.cast.costs_x || printed())
     }
 
     pub(crate) fn payment_kind(&self, pay: Costs, p: &Paying) -> DecisionKind {
@@ -75,6 +88,7 @@ impl Game {
             let spent = by.cast.spent_since(&ctx.cast);
             ctx.cast.payment = (spent.spent.total() > 0).then(|| Box::new(spent));
             (ctx.x, ctx.paid, ctx.last, ctx.removed) = (by.x, by.paid, by.last, by.removed);
+            ctx.left |= by.left;
         }
         self.go_on_with(ctx, player, effects);
     }
@@ -86,6 +100,7 @@ impl Game {
             if let Some(Task::Effects { ctx: rest, queue }) = self.agenda.last_mut() {
                 if (rest.source, rest.item, rest.that_player) == (ctx.source, ctx.item, ctx.that_player) {
                     (rest.x, rest.paid, rest.last, rest.removed) = (ctx.x, ctx.paid, ctx.last, ctx.removed);
+                    rest.left |= ctx.left;
                     rest.cast.payment = ctx.cast.payment;
                     for e in effects.into_iter().rev() {
                         queue.push_front(e);

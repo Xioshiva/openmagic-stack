@@ -27,6 +27,9 @@ pub struct Characteristics {
     /// It has every creature type, on top of `subtypes` (rule 702.73).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub every_creature_type: bool,
+    /// It also has all names of nonlegendary creature cards.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub every_creature_name: bool,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     /// Before anything was added to it or switched (rule 208.4b).
@@ -147,6 +150,7 @@ impl Characteristics {
             supertypes: def.supertypes.iter().copied().collect(),
             subtypes: def.subtypes.iter().cloned().collect(),
             every_creature_type: false,
+            every_creature_name: false,
             cant_have: BTreeSet::new(),
             enchant: def.enchant.clone(),
             untargetable: vec![],
@@ -237,6 +241,8 @@ impl Characteristics {
             0
         } else if self.restricted(Restriction::DamageByToughness) {
             self.tough()
+        } else if self.restricted(Restriction::DamageByAbsolutePower) {
+            self.pow().abs()
         } else {
             self.pow()
         }
@@ -436,12 +442,16 @@ pub(crate) struct Look<'a> {
     pub map: &'a CharMap,
     /// What happened in another turn, when that is asked for instead of this one.
     pub past: Option<&'a [Arc<Past>]>,
+    /// The event that is looked back at.
+    pub then: Option<&'a Past>,
     /// What is not as printed outside the battlefield.
     pub beside: &'a CharMap,
     /// A card that is looked at as a spell.
     pub guise: Option<Guise<'a>>,
     /// A spell that is on its way, with what is announced so far.
     pub being_cast: Option<&'a EffectCtx>,
+    /// It is about sources of damage.
+    pub dealing: bool,
 }
 
 impl<'a> Look<'a> {
@@ -450,9 +460,11 @@ impl<'a> Look<'a> {
             g,
             map,
             past: None,
+            then: None,
             beside: &g.defined,
             guise: None,
             being_cast: None,
+            dealing: false,
         }
     }
 
@@ -547,6 +559,8 @@ impl<'a> Look<'a> {
             Filter::Type(t) => c.types.contains(t),
             Filter::Supertype(t) => c.supertypes.contains(t),
             Filter::Subtype(s) => c.is_a(s),
+            Filter::Color(_) if self.dealing && c.restricted(Restriction::ColorlessDamage) => false,
+            Filter::Colorless if self.dealing && c.restricted(Restriction::ColorlessDamage) => true,
             Filter::Color(x) => c.colors.contains(x),
             Filter::Colorless => c.colors.is_empty(),
             Filter::NoAbilities => c.keywords.is_empty() && c.abilities.is_empty() && !c.more_abilities,
@@ -647,6 +661,13 @@ impl<'a> Look<'a> {
                         _ => false,
                     })
             }
+            Filter::HasOtherAbility => c.abilities.iter().any(|a| AbilityKind::ActivatedNotMana.is(a)),
+            Filter::CouldAttack => self.g.turn_start.able_to_attack.contains(&id),
+            Filter::CouldBeTargetOf(s) => {
+                let of = self.simple_objects(s, pov).into_iter();
+                of.filter_map(|x| self.on_stack(x))
+                    .any(|i| self.could_aim_at(i, Target::Object(id)))
+            }
             Filter::RepeatsManaSymbol => {
                 let cost = &self.g.db.card(o.face()).cost;
                 cost.as_ref().is_some_and(ManaCost::repeats)
@@ -663,9 +684,11 @@ impl<'a> Look<'a> {
             Filter::OddAsChosen(_) => self.matches(id, &self.settled_filter(f, pov), pov),
             Filter::ManaValueAtLeast(n) => self.mana_value(id) as i32 >= self.simple_value(n, pov),
             Filter::ManaValueAtMost(n) => self.mana_value(id) as i32 <= self.simple_value(n, pov),
-            Filter::Named(n) => c.name.split(" // ").any(|name| name == n),
+            Filter::Named(n) => {
+                c.name.split(" // ").any(|name| name == n) || c.every_creature_name && self.g.db.is_common(n)
+            }
             Filter::HasCounter(k) => o.counters.get(k).is_some_and(|n| *n > 0),
-            Filter::FaceDown => o.face_down.is_some(),
+            Filter::FaceDown => o.face_down.is_some() || self.guise.is_some_and(|g| g.id == id && g.hidden),
             Filter::CardType(t) => self.g.db.card(o.card.on_side(o.side)).is(*t),
             Filter::HasLockedDoor => !self.g.doors(id, false).is_empty(),
             Filter::DoubleFaced => self.g.db.is_double_faced(o.card),

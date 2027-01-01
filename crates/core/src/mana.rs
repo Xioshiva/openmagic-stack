@@ -124,6 +124,10 @@ pub struct ManaCost {
 }
 
 impl ManaCost {
+    /// Whether {C} is a part of it.
+    pub(crate) fn asks_for_colorless(&self) -> bool {
+        self.pips.contains(&Pip::One(ManaType::C))
+    }
     pub fn generic(n: u32) -> Self {
         ManaCost {
             generic: n,
@@ -169,6 +173,12 @@ impl ManaCost {
         r.x_taps += o.x_taps;
         r.least = r.least.max(o.least);
         r.pips.extend(&o.pips);
+        r
+    }
+    /// The same symbols in an order that does not depend on how it was written.
+    pub(crate) fn in_order(&self) -> ManaCost {
+        let mut r = self.clone();
+        r.pips.sort_by_key(|p| p.to_string());
         r
     }
     /// Whether the same symbol is there more than once.

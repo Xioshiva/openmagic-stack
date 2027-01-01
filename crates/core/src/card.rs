@@ -10,6 +10,7 @@ use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
 use crate::mastery::Reign;
 use crate::types::*;
+use crate::wording::{NewWord, TextBox};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -402,6 +403,15 @@ impl Costs {
     pub fn mana(&self) -> ManaCost {
         mana_in(&self.0)
     }
+    /// With this much mana for every {X}.
+    pub(crate) fn with_mana_x(&self, x: u32) -> Costs {
+        let mana = |c: &Cost| match c {
+            Cost::Mana(m) => Cost::Mana(m.with_x(x)),
+            Cost::Waterbend(m) => Cost::Waterbend(m.with_x(x)),
+            c => c.clone(),
+        };
+        Costs(self.0.iter().map(mana).collect())
+    }
     /// With so much less generic mana, or more if it is negative.
     pub(crate) fn cheaper(&self, less: i32) -> Costs {
         let mut out = self.clone();
@@ -620,6 +630,7 @@ pub struct TargetSpec {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum TargetKind {
     /// Creature, player or planeswalker.
     AnyTarget,
@@ -671,6 +682,7 @@ impl TargetSpec {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Who {
     You,
     Opponent,
@@ -681,6 +693,7 @@ pub enum Who {
 /// `keywords.rs`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", remote = "Self")]
+#[serde(deny_unknown_fields)]
 pub enum Keyword {
     Deathtouch,
     Defender,
@@ -842,6 +855,7 @@ impl Who {
 /// A condition on one object, read from the point of view of the source.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Filter {
     Any,
     /// The source itself.
@@ -909,6 +923,12 @@ pub enum Filter {
     HasTapAbility,
     /// One of its abilities is a mana ability.
     HasManaAbility,
+    /// An activated ability that is no mana ability.
+    HasOtherAbility,
+    /// It could have been declared as an attacker this turn.
+    CouldAttack,
+    /// One of these spells or abilities could have this as its only target.
+    CouldBeTargetOf(Box<Sel>),
     /// A mana symbol is more than once in its mana cost.
     RepeatsManaSymbol,
     /// It has one of these mana costs: "an artifact card with mana cost {0}
@@ -1059,8 +1079,9 @@ pub enum Filter {
 }
 
 /// What a choice is about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Topic {
     Color,
     CreatureType,
@@ -1070,11 +1091,16 @@ pub enum Topic {
     Player,
     Number,
     Word,
+    /// The word in a text that another one replaces, see [`Effect::ChangeText`].
+    OldWord,
+    /// The one that takes its place.
+    NewWord,
 }
 
 /// What [`Effect::Choose`] offers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum ChooseWhat {
     Color,
     /// Only these.
@@ -1085,6 +1111,7 @@ pub enum ChooseWhat {
     CreatureTypeBut(Vec<String>),
     LandType,
     BasicLandType,
+    NonbasicLandType,
     CardType(Vec<CardType>),
     /// The name of a card that matches. Looks at types and supertypes only.
     Name(Filter),
@@ -1121,6 +1148,7 @@ pub enum ChosenAs {
 /// Selects objects or players while an effect runs.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Sel {
     This,
     /// The targets chosen for the n-th entry of `targets`, from 0.
@@ -1180,9 +1208,9 @@ pub enum Sel {
     /// The permanent whose static ability gives this ability, such as the
     /// Equipment in `Equipped creature has "Sacrifice this Equipment: ..."`.
     Giver,
-    /// The permanent that became a target, if the trigger is about that. For
-    /// "whenever a player activates an ability" it is what the ability is from,
-    /// and for [`Trigger::Does`] what it was done to.
+    /// The permanent that became a target, if the trigger is about that, or
+    /// what was crewed, saddled and so on, see [`Trigger::Does`]. For
+    /// "whenever a player activates an ability" it is what the ability is from.
     Aimed,
     /// Every matching permanent.
     Each(Filter),
@@ -1201,6 +1229,14 @@ pub enum Sel {
         #[serde(default = "boxed_one")]
         count: Box<Value>,
     },
+    /// Every object that such an event was about this turn, once each, in the
+    /// order of these events: "the sorcery spells they cast this turn".
+    ObjectsOf(Box<Trigger>),
+    /// The object that the last such event this turn was about: "the last card
+    /// you drew this turn".
+    LastOf(Box<Trigger>),
+    /// Cards that were spliced onto these spells.
+    SplicedOnto(Box<Sel>),
     /// The top matching cards of each chosen player's graveyard: those that
     /// were put there last.
     TopOfGraveyard {
@@ -1211,6 +1247,16 @@ pub enum Sel {
         #[serde(default = "any_filter")]
         what: Filter,
     },
+    /// The cards at the bottom of each chosen player's library.
+    BottomCards {
+        #[serde(default = "boxed_you")]
+        who: Box<Sel>,
+        #[serde(default = "boxed_one")]
+        count: Box<Value>,
+    },
+    /// Every spell or ability on the stack like this, without targeting it,
+    /// except for the one that says so.
+    OnStack(Box<TargetKind>),
     You,
     /// The commanders that you own, wherever they are.
     YourCommanders,
@@ -1279,6 +1325,7 @@ pub enum Sel {
 /// A number. Plain JSON numbers work, as do the computed forms.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Value {
     X,
     /// The amount in the trigger, such as damage dealt or life gained.
@@ -1554,12 +1601,16 @@ pub enum Quality {
     Power,
     Toughness,
     ManaValue,
+    /// The symbols of the whole cost. What has none is not counted.
+    ManaCost,
     Controller,
     Owner,
     /// Of players.
     Life,
     /// Kinds of counters.
     Counter,
+    /// How much damage it dealt this turn.
+    DamageDealt,
 }
 
 /// From when on [`Condition::LastTurn`] looks.
@@ -1574,8 +1625,11 @@ pub enum Since {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Condition {
     AtLeast(Value, Value),
+    /// This is a prime number.
+    Prime(Value),
     /// Short for `{"paid": "kicker"}`.
     Kicked,
     /// This optional cost was paid.
@@ -1648,8 +1702,14 @@ pub enum Condition {
     AnyOf(Vec<Condition>),
 }
 
+/// For `Condition::Prime`.
+pub fn is_prime(n: i32) -> bool {
+    n > 1 && (2..).take_while(|d| d * d <= n).all(|d| n % d != 0)
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Cost {
     Mana(ManaCost),
     /// The same, but for each generic mana in it an untapped artifact or
@@ -1871,6 +1931,9 @@ pub struct EntersWith {
     pub untapped: bool,
     #[serde(default)]
     pub counters: Vec<(String, Value)>,
+    /// A counter of each kind that is on one of these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds_on: Option<Sel>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub prepared: bool,
     /// Under the control of one of these players: "an opponent of your choice".
@@ -1886,6 +1949,7 @@ pub struct EntersWith {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Ability {
     Activated(Box<Activated>),
     Triggered(Box<Triggered>),
@@ -2113,6 +2177,7 @@ pub enum Ability {
 /// Something that is different for a player.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum PlayerRule {
     Hexproof,
     Shroud,
@@ -2241,9 +2306,18 @@ pub enum PlayerRule {
     CantLoseLife,
     /// Damage leaves them with 1 life or more.
     SurviveDamage,
+    /// How often they can venture into the dungeon each turn.
+    VentureLimit(u32),
+    /// They assign the combat damage of creatures attacking them, among the
+    /// creatures blocking each of them, instead of the attacking player.
+    AssignsAttackersDamage,
+    /// The same for more life: who has so much is left with that.
+    DamageLeaves(i32),
     /// They don't lose for having 0 or less life.
     NoLossFromLife,
     CantLose,
+    /// "If you would lose the game, instead ...", but not for giving up.
+    InsteadOfLosing(Arc<InsteadOfLosing>),
     CantWin,
     CantGetCounters,
     /// No more cards than this each turn.
@@ -2326,6 +2400,9 @@ pub enum PlayerRule {
     ManaBecomes(ManaType),
     /// They lose as much life as the unspent mana they lose.
     ManaBurns,
+    /// Matching creatures of theirs assign their combat damage as though nothing
+    /// blocked them, whether they like it or not.
+    HitsAsUnblocked(Filter),
     /// The legend rule leaves matching permanents of theirs alone.
     NoLegendRule(Filter),
     /// What would be put into their graveyard is exiled instead, if it matches.
@@ -2376,6 +2453,7 @@ pub enum PlayerRule {
 /// What players can vote for (rule 701.38).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum VoteFor {
     Words(Vec<String>),
     Objects(Sel),
@@ -2452,6 +2530,7 @@ pub struct TokenChange {
 /// What `create_token` calls a token.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
+#[serde(deny_unknown_fields)]
 pub struct TokenName(pub String);
 
 impl Default for TokenChange {
@@ -2502,6 +2581,13 @@ pub struct DamageChange {
     /// It is dealt to this instead.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub onto: Option<Sel>,
+    /// Only damage that a spell or ability deals while this is one of its
+    /// targets.
+    #[serde(skip_serializing_if = "is_false")]
+    pub aimed: bool,
+    /// `prevent` is for all damage of one source at the same time together.
+    #[serde(skip_serializing_if = "is_false")]
+    pub per_source: bool,
     /// What happens after the damage. `that_much` is how much was prevented, or
     /// the damage that there was before the change. `that` is what dealt it,
     /// `that_player` controls that, and `damaged` is who or what it was for.
@@ -2526,6 +2612,8 @@ impl Default for DamageChange {
             plus: Value::N(0),
             becomes: None,
             onto: None,
+            aimed: false,
+            per_source: false,
             then: vec![],
             anyway: false,
         }
@@ -2659,6 +2747,18 @@ pub struct Unless {
     pub cost: Costs,
 }
 
+/// What happens instead when a player would lose the game. In the effects, it
+/// is `that_player`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InsteadOfLosing {
+    /// "The next time": the rule ends then.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub once: bool,
+    #[serde(rename = "do")]
+    pub effects: Vec<Effect>,
+}
+
 /// What happens instead when a player would draw a card. In the effects, it is
 /// `that_player`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2727,6 +2827,10 @@ pub struct CostChange {
     /// This mana on top.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub more: Option<ManaCost>,
+    /// `more`, `less` and `plus` count once for each mana symbol of this colour
+    /// in the mana cost of the spell or the activation cost of the ability.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub each_symbol: Option<Color>,
     /// Less by this mana. What is too much of a colour takes away generic mana.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub less: Option<ManaCost>,
@@ -2768,6 +2872,7 @@ impl Default for CostChange {
             condition: None,
             targets: None,
             each_target: false,
+            each_symbol: None,
             by: Value::N(0),
             more: None,
             less: None,
@@ -2806,6 +2911,7 @@ pub enum Phase {
 /// What to enter as a copy of. Only a filter means a permanent, as it is.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "CopyForm")]
+#[serde(deny_unknown_fields)]
 pub struct CopyWhat {
     pub of: Filter,
     /// Where the original is: the battlefield or a graveyard.
@@ -3002,15 +3108,20 @@ impl Default for ManaRule {
 /// What mana can be spent on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum SpendOn {
     /// To cast a matching spell.
     Spell(Filter),
     /// To activate an ability of a matching object.
     Ability(Filter),
-    /// To activate an ability with this name, such as "equip" or "power_up".
+    /// To activate an ability with this name, such as "equip" or "power_up",
+    /// or for what a triggered ability of this keyword asks for, such as
+    /// "cumulative_upkeep".
     AbilityCalled(String),
     /// On costs that contain {X}, whatever they are for.
     CostsWithX,
+    /// On costs that contain {C}.
+    CostsWithColorless,
     /// To foretell a card.
     Foretell,
     /// For whatever is neither a spell nor an ability, such as ward.
@@ -3084,7 +3195,7 @@ impl Activated {
         !library
             && self.body.targets.is_empty()
             && self.body.modes.is_empty()
-            && self.body.effects.iter().any(|e| matches!(e, Effect::AddMana { .. }))
+            && self.body.could_add_mana()
             && !self.is_loyalty()
     }
     pub fn is_loyalty(&self) -> bool {
@@ -3194,6 +3305,7 @@ fn is_any(f: &Filter) -> bool {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Trigger {
     /// Whichever of these happens, for one ability with several events that
     /// "triggers only once each turn".
@@ -3583,6 +3695,10 @@ pub enum Trigger {
         /// Only with, or only without, {T} in its cost.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         with_tap: Option<bool>,
+        /// Only abilities that work in one of these zones, such as those of
+        /// cards in a graveyard. Without it `of` names permanents only.
+        #[serde(default, skip_serializing_if = "Zones::is_empty")]
+        from: Zones,
     },
     PlaysLand {
         #[serde(default = "yes_you")]
@@ -3614,6 +3730,7 @@ fn any_filter() -> Filter {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum DamageTo {
     Player,
     You,
@@ -3645,6 +3762,7 @@ pub enum AbilityKind {
     Activated,
     Loyalty,
     ActivatedNotLoyalty,
+    ActivatedNotMana,
     Triggered,
 }
 
@@ -3654,6 +3772,7 @@ impl AbilityKind {
             (AbilityKind::Activated, Ability::Activated(_)) => true,
             (AbilityKind::Loyalty, Ability::Activated(a)) => a.is_loyalty(),
             (AbilityKind::ActivatedNotLoyalty, Ability::Activated(a)) => !a.is_loyalty(),
+            (AbilityKind::ActivatedNotMana, Ability::Activated(a)) => !a.is_mana_ability(),
             (AbilityKind::Triggered, Ability::Triggered(_)) => true,
             _ => false,
         }
@@ -3664,9 +3783,12 @@ impl AbilityKind {
 /// that rule 613.1 gives it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Modification {
     /// Layer 1, only inside of `except`: its name is something else.
     SetName(String),
+    /// All names of nonlegendary creature cards in addition to its own.
+    EveryCreatureName,
     /// Only inside of `except`: it has no mana cost.
     NoManaCost,
     /// The ability that this is written in, as in "except it has this ability".
@@ -3722,6 +3844,11 @@ pub enum Modification {
     },
     /// "It has all abilities of ability stickers on this Equipment."
     AddStickerAbilities(Sel),
+    /// Set by [`Effect::ChangeText`]: one word of its text is another one
+    /// (rule 612).
+    ChangeWord(Box<NewWord>),
+    /// Set by [`Effect::ExchangeText`]: the text box of another creature.
+    TextBox(Arc<TextBox>),
     /// Another word in its name, after so many of those that it has. Name
     /// stickers do that (rule 123.6).
     AddWord {
@@ -3796,6 +3923,7 @@ pub enum Ending {
 /// 508.1d, 509.1b, 509.1c). Read from the point of view of what says so.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum CombatRule {
     /// It attacks each combat if able, and a player other than you if able
     /// (rule 701.15).
@@ -3864,6 +3992,7 @@ pub struct Toll {
 /// What others pay for creatures that attack a player, or what the player
 /// controls.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AttackToll {
     #[serde(flatten)]
     pub toll: Toll,
@@ -3881,6 +4010,7 @@ pub struct AttackToll {
 
 /// Others that have to attack or block too.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Company {
     #[serde(default = "any_filter")]
     pub what: Filter,
@@ -3909,6 +4039,7 @@ pub struct Untargetable {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum SpellsOr {
     Spells,
     Abilities,
@@ -3935,6 +4066,22 @@ pub enum Restriction {
     /// Its controller may have it assign its combat damage as though it
     /// weren't blocked.
     AsThoughUnblocked,
+    /// If it is unblocked, its combat damage can go to a creature that the
+    /// defending player controls instead.
+    MayHitCreature,
+    /// Its combat damage can be divided among the defending player and any
+    /// number of creatures they control.
+    DividesDamage,
+    /// Assigns combat damage as though its power was not negative: 2 for -2.
+    DamageByAbsolutePower,
+    /// Attacking doesn't cause it to tap.
+    AttacksUntapped,
+    /// Lethal damage only destroys it if one source dealt that much.
+    SurvivesSharedDamage,
+    /// Damage to it can't be prevented or dealt to something else instead.
+    DamageForSure,
+    /// As a source of damage it is colourless.
+    ColorlessDamage,
     /// It assigns combat damage equal to its toughness, not its power.
     DamageByToughness,
     /// It assigns no combat damage.
@@ -3944,6 +4091,8 @@ pub enum Restriction {
     /// The same for Mounts that it saddles.
     SaddlesByToughness,
     DoesntUntap,
+    /// Nothing untaps it, whatever a cost or an effect says.
+    CantBecomeUntapped,
     CantBeCountered,
     /// No copies of this spell can be made.
     CantBeCopied,
@@ -3984,6 +4133,7 @@ pub enum Restriction {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Duration {
     #[default]
     EndOfTurn,
@@ -4029,6 +4179,7 @@ pub enum Duration {
 /// See [`PlayerRule::CantBeMadeTo`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Forced {
     Sacrifice,
     Discard,
@@ -4037,6 +4188,7 @@ pub enum Forced {
 /// Of two piles, those that the player who chooses doesn't see.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum FaceDownPiles {
     #[default]
     None,
@@ -4053,6 +4205,7 @@ impl FaceDownPiles {
 
 /// What was chosen is `last` afterwards, and the others are `rest`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PickSome {
     /// Who chooses. If they are several, each of them does.
     #[serde(default = "sel_you", skip_serializing_if = "is_you")]
@@ -4106,6 +4259,7 @@ pub struct PickSome {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum PickLimit {
     /// "With total mana value 4 or less."
     Total { of: Quality, at_most: Value },
@@ -4195,6 +4349,7 @@ fn zero() -> Value {
 
 /// "10-19 | Draw a card."
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RollResult {
     pub from: u32,
     /// No limit if left out.
@@ -4206,6 +4361,7 @@ pub struct RollResult {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Luck {
     Dice,
     Coins,
@@ -4251,6 +4407,7 @@ pub struct ChangeRolls {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum RollChange {
     /// Any number of the dice are rolled again.
     Reroll,
@@ -4291,6 +4448,7 @@ pub enum ManaOf {
 /// what enters blocking instead (rule 509.4).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(from = "AttackForm", into = "AttackForm")]
+#[serde(deny_unknown_fields)]
 pub enum Attacking {
     #[default]
     No,
@@ -4300,6 +4458,7 @@ pub enum Attacking {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum AttackOf {
     /// This player.
     Player(Sel),
@@ -4343,6 +4502,7 @@ impl Attacking {
 /// One instruction of a spell or ability.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum Effect {
     Damage {
         amount: Value,
@@ -4479,6 +4639,12 @@ pub enum Effect {
     /// The same for blockers. What nothing else blocked in this combat becomes
     /// unblocked.
     StopBlocking(Sel),
+    /// Between two attacking creatures: what blocks only one of them blocks the
+    /// other one instead, if all of it could. Between two blocking creatures:
+    /// each one blocks what the other one was blocking, if both could.
+    SwapBlocks(Sel),
+    /// Effects that goaded them end.
+    NoLongerGoaded(Sel),
     /// The first blocks the second now, if it could block it.
     BlocksNow {
         what: Sel,
@@ -4747,6 +4913,29 @@ pub enum Effect {
     /// Two players exchange control of these permanents or spells (rule
     /// 701.12b). `last` is what changed hands, nothing if that is impossible.
     ExchangeControl(Vec<Sel>),
+    /// "Change the text of target spell or permanent by replacing all instances
+    /// of one color word with another or one basic land type with another"
+    /// (rule 612). Its controller chooses the two words.
+    ChangeText {
+        what: Sel,
+        /// The kinds of words: `color`, `land_type` and `creature_type`.
+        words: Vec<Topic>,
+        /// The new word, if it is not a choice.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
+        /// What the new word can't be.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        not: Vec<String>,
+        #[serde(default = "forever")]
+        until: Duration,
+    },
+    /// Two creatures exchange their text boxes (rule 612.5). The selectors are
+    /// for both together.
+    ExchangeText {
+        what: Vec<Sel>,
+        #[serde(default = "forever")]
+        until: Duration,
+    },
     /// You may choose new targets for a spell or ability (rule 115.7d).
     NewTargets(Sel),
     /// `who` may cast these cards now, in any order. `last` is what was cast.
@@ -4969,6 +5158,14 @@ pub enum Effect {
         targets: usize,
         kind: String,
     },
+    /// You say how many of these counters go to each of these permanents, without
+    /// targets. All of them have to go somewhere.
+    DistributeCounters {
+        among: Sel,
+        kind: String,
+        #[serde(default = "value_one")]
+        count: Value,
+    },
     Modify {
         what: Sel,
         gives: Vec<Modification>,
@@ -5151,6 +5348,10 @@ pub enum Effect {
         /// active player first (rules 701.44d, 701.50c).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         in_chosen_order: bool,
+        /// For players: each of them is "you" in it, as in "its controller
+        /// manifests dread".
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        as_them: bool,
         #[serde(rename = "do")]
         effects: Vec<Effect>,
     },
@@ -5521,6 +5722,7 @@ impl CardDef {
             PlayerRule::MayDo { effects, .. }
             | PlayerRule::MaySkipStep { effects, .. }
             | PlayerRule::MaySkipTurn { effects } => Some(effects),
+            PlayerRule::InsteadOfLosing(i) => Some(&i.effects),
             _ => None,
         });
         for effects in entering.chain(instead) {

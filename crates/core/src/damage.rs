@@ -40,6 +40,9 @@ pub(crate) struct DamageEvent {
     /// What was prevented so far, for each player and permanent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     prevented: Vec<(Target, u32)>,
+    /// What the spell or ability that deals it targets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aimed_at: Vec<Target>,
 }
 
 impl DamageEvent {
@@ -142,6 +145,7 @@ impl Game {
             shielded: vec![],
             prevented: vec![],
             changed: vec![],
+            aimed_at: self.cause().map_or(vec![], |x| x.targets.concat()),
         }));
     }
 
@@ -167,11 +171,12 @@ impl Game {
                 e.used = e.rest.pop().unwrap_or_default();
                 continue;
             };
+            let dealing = self.look_at_sources();
             let protected = match d.target {
-                Target::Object(o) => self.protected(o, d.source),
-                Target::Player(p) => self.look().player_protected(p, d.source),
+                Target::Object(o) => dealing.protected(o, d.source),
+                Target::Player(p) => dealing.player_protected(p, d.source),
             };
-            let stoppable = !d.for_sure && !self.cannot_be_prevented(d.source, d.combat);
+            let stoppable = self.is_stoppable(&d);
             if stoppable && (protected || (d.combat && self.prevent_combat_damage)) {
                 e.prevented(d.target, d.amount);
                 e.specs[e.at].amount = 0;
@@ -224,7 +229,7 @@ impl Game {
                     e.shielded.push(d.target);
                     let mut stopped = 0;
                     for d in e.specs.iter_mut().filter(|x| x.target == d.target && x.amount > 0) {
-                        if !d.for_sure && !self.cannot_be_prevented(d.source, d.combat) {
+                        if self.is_stoppable(d) {
                             stopped += std::mem::take(&mut d.amount);
                         }
                     }
@@ -356,7 +361,12 @@ impl Game {
         let plus = look.value(&how.plus, ctx);
         amount = amount.saturating_mul(how.times).saturating_add_signed(plus);
         let most = left.unwrap_or(u32::MAX).min(d.amount);
-        let prevented = how.prevent.as_ref().filter(|_| stoppable).map_or(0, number).min(most);
+        let mut prevented = how.prevent.as_ref().filter(|_| stoppable).map_or(0, number);
+        if how.per_source {
+            let same = e.changed.iter().filter(|c| c.by == by && c.source == d.source);
+            prevented = prevented.saturating_sub(same.map(|c| c.amount).sum());
+        }
+        prevented = prevented.min(most);
         amount = amount.saturating_sub(prevented);
         let onto = how.onto.as_ref().and_then(|s| look.select(s, ctx).first().copied());
         let there = |t: &Target| match t {
@@ -451,7 +461,10 @@ impl Game {
 
     /// Effects that can still change this damage.
     fn changers(&self, d: &DamageSpec, e: &DamageEvent, stoppable: bool) -> Vec<Changer> {
-        let look = self.look();
+        let look = self.look_at_sources();
+        // It can't be dealt to something else instead.
+        let fixed = |how: &DamageChange| how.onto.is_some() && self.is_hit_for_sure(d.target);
+        let fits = |how: &DamageChange| !fixed(how) && (!how.aimed || e.aimed_at.contains(&d.target));
         let mut out = vec![];
         for (id, c) in self.acting() {
             for (i, a) in c.abilities.iter().enumerate() {
@@ -463,7 +476,7 @@ impl Game {
                     giver: c.giver(i),
                     ..EffectCtx::new(id, c.controller)
                 };
-                if look.changes(how, d, &ctx) {
+                if fits(how) && look.changes(how, d, &ctx) {
                     out.push(Changer::Ability(id, i));
                 }
             }
@@ -474,7 +487,7 @@ impl Game {
             if s.left == Some(0) || !stoppable && limited && s.how.prevent.is_some() {
                 continue;
             }
-            if look.changes(&s.how, d, &s.ctx) {
+            if fits(&s.how) && look.changes(&s.how, d, &s.ctx) {
                 out.push(Changer::Shield(i));
             }
         }
@@ -484,6 +497,24 @@ impl Game {
         }
         out.retain(|c| !e.used.contains(c));
         out
+    }
+
+    /// The game with what sources of damage look like to what it is dealt to.
+    fn look_at_sources(&self) -> Look<'_> {
+        Look {
+            dealing: true,
+            ..self.look()
+        }
+    }
+
+    /// Damage to this can't be prevented or dealt to something else instead.
+    fn is_hit_for_sure(&self, t: Target) -> bool {
+        let c = t.object().and_then(|id| self.cache.get(&id));
+        c.is_some_and(|c| c.restricted(Restriction::DamageForSure))
+    }
+
+    fn is_stoppable(&self, d: &DamageSpec) -> bool {
+        !d.for_sure && !self.cannot_be_prevented(d.source, d.combat) && !self.is_hit_for_sure(d.target)
     }
 
     /// Effects of one kind give the same result in any order.
@@ -560,6 +591,11 @@ impl Game {
                         let mut left = life - self.life_to_lose(p, d.amount) as i32;
                         if life > 0 && self.has_rule(p, &PlayerRule::SurviveDamage) {
                             left = left.max(1);
+                        }
+                        for r in self.look().rules_of(p) {
+                            if let PlayerRule::DamageLeaves(n) = r.rule {
+                                left = if life >= n { left.max(n) } else { left };
+                            }
                         }
                         lost[at] = (life - left) as u32;
                         self.players[p.0 as usize].life = left;

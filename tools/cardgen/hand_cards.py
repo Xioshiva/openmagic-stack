@@ -2139,4 +2139,30 @@ CARDS = {
         {"destroy": FIRST}, {"if": {"is": {"matches": [FIRST, {"supertype": "legendary"}]}, "then": [
             {"sacrifice": {"what": every(LAND, {"not": {"is": FIRST}}), "who": {"controller_of": FIRST}}}]}},
         targets=[permanent(LAND)])},
+    "Artificial Evolution": {"262fc3": body(
+        {"change_text": {"what": FIRST, "words": ["creature_type"], "not": ["Wall"]}}, targets=[target({"any_of": [{"spell": "any"}, {"permanent": "any"}]})])},
+    "Exchange of Words": {"0b6400": [when({"enters": "this"}, {"exchange_text": {
+        "what": [FIRST], "until": {"while_this": "any"}}}, targets=[permanent(CREATURE, min=2, max=2)])]},
+    "Deadpool, Trading Card": {"75604b": [{"as_enters": [{"may": {"do": [
+        {"pick": {"from": {"each": every(CREATURE, "other")}}}, {"exchange_text": {"what": ["this", "picked"]}}]}}]}]},
+    "Balduvian Shaman": {"73c1dc": [activated(
+        ["tap"], {"change_text": {"what": FIRST, "words": ["color"]}},
+        modify(FIRST, {"add_keyword": {"cumulative_upkeep": "{1}"}}, until="forever"),
+        targets=[permanent(ENCHANTMENT, {"color": "W"}, YOURS, {"not": {"has_keyword": "cumulative_upkeep"}})])]},
+    # Once from the battlefield, and once from the command zone.
+    "Edgar Markov": {"67ae6a": [when(
+        {"casts_spell": {"what": every({"subtype": "Vampire"}, "other")}}, "create a 1/1 black Vampire creature token", **more, **{"if": {"at_least": [x, 1]}}) for more, x in (
+            ({}, {"count": {"is": "this"}}), ({"from": "command"}, {"count_sel": cards("command", {"is": "this"})}))]},
+    "Mjölnir, Hammer of Thor": {"40fd34": [activated(
+        [{"mana": "{1}"}], {"attach": {"what": "this", "to": FIRST}}, called="equip", sorcery_speed=True,
+        targets=[permanent(CREATURE, {"supertype": "legendary"}, {"not": {"subtype": "Villain"}}, {"any_of": [{"color": "W"}, {"color": "R"}]}, YOURS)])]},
+    "Titan's Presence": {"c55bce": body(
+        {"if": {"is": {"at_least": [{"power_of": "paid"}, {"power_of": FIRST}]}, "then": [{"exile": FIRST}]}}, targets=[permanent(CREATURE)])},
+    "Master of Cruelties": {"4d3408": [when(
+        {"unblocked": "this"}, {"set_life": {"who": "that_player", "to": 1}}, modify("this", {"rule": "no_combat_damage"}, until="end_of_combat"),
+        **{"while": {"matches": ["this", {"attacking_player": "each_player"}]}})]},
+    "Illusionist's Gambit": {"c647cc": body(
+        {"pick": {"from": {"each": every(CREATURE, "attacking")}, "all": True}}, {"remove_from_combat": "picked"}, {"untap": "picked"},
+        {"extra_phases": ["combat"]}, {"later": {"when": {"step_begins": {"step": "begin_combat", "whose": "any"}}, "do": [
+            modify("picked", {"rule": "must_attack"}, {"combat": {"cant_attack": {"near": "you"}}}, until="end_of_combat")]}})},
 }

@@ -857,7 +857,12 @@ impl Game {
 
     /// The game as if this card looked like the spell that it would be.
     fn as_cast<'a>(&'a self, p: PlayerId, id: ObjectId, w: &'a CastWay) -> Look<'a> {
-        self.look_as(p, id, &w.chars)
+        let mut look = self.look_as(p, id, &w.chars);
+        look.guise = look.guise.map(|g| Guise {
+            hidden: w.face_down.is_some(),
+            ..g
+        });
+        look
     }
 
     pub(crate) fn look_as<'a>(&'a self, you: PlayerId, id: ObjectId, chars: &'a Characteristics) -> Look<'a> {
@@ -867,6 +872,7 @@ impl Game {
                 you,
                 chars,
                 more: 0,
+                hidden: false,
             }),
             ..self.look()
         }
@@ -939,6 +945,7 @@ impl Game {
         ctx.cast.any_mana = w.any_mana;
         ctx.cast.way = w.name.clone();
         ctx.cast.costs_x = w.mana.x > 0 || uses_x(&w.costs);
+        ctx.cast.costs_c = w.mana.asks_for_colorless();
         let all = look.open_x(&ctx, &w.costs, w.fits, |ctx| look.body_possible(&w.body, ctx));
         if all.is_empty() {
             // "If the gift was promised, instead ..." can have other targets.

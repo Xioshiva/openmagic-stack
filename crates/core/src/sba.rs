@@ -10,6 +10,23 @@ use crate::types::*;
 use std::collections::BTreeMap;
 
 impl Game {
+    /// Much damage doesn't destroy it, because no source alone dealt enough.
+    fn shrugs_off(&self, id: ObjectId) -> bool {
+        let c = &self.cache[&id];
+        if !c.restricted(Restriction::SurvivesSharedDamage) {
+            return false;
+        }
+        let mut by: BTreeMap<ObjectId, i32> = BTreeMap::new();
+        for e in &self.this_turn {
+            if let Event::Damage { source, to, amount, .. } = e.event {
+                if to == Target::Object(id) {
+                    *by.entry(source).or_default() += amount as i32;
+                }
+            }
+        }
+        by.values().all(|n| *n < c.tough())
+    }
+
     /// Performs everything that applies right now as one event. `None` means
     /// nothing did. The list holds choices players still have to make.
     pub(crate) fn state_based_actions(&mut self) -> Option<Vec<Task>> {
@@ -40,6 +57,17 @@ impl Game {
             };
             losers.extend(reason.map(|r| (p.id, r)));
         }
+        // What happens instead comes first. It can change everything else.
+        let saved = self.saved(&mut losers);
+        if !saved.is_empty() {
+            for p in &mut self.players {
+                p.drew_from_empty = false;
+            }
+            if !losers.is_empty() {
+                self.lose(&losers);
+            }
+            return Some(saved);
+        }
 
         let mut gone: Vec<ObjectId> = vec![];
         let mut destroyed: Vec<ObjectId> = vec![];
@@ -59,7 +87,8 @@ impl Game {
                     gone.push(id);
                     continue;
                 }
-                if !sturdy && (o.damage as i32 >= c.tough() || o.deathtouched) {
+                let lethal = o.damage as i32 >= c.tough() && !self.shrugs_off(id);
+                if !sturdy && (lethal || o.deathtouched) {
                     destroyed.push(id);
                     continue;
                 }
@@ -132,7 +161,8 @@ impl Game {
             let legend = c.supertypes.contains(&Supertype::Legendary) && !c.name.is_empty();
             if legend && !self.ignores_legend_rule(c.controller, id) {
                 // One name in common is enough (rule 201.2b).
-                for name in c.name.split(" // ") {
+                let every = c.every_creature_name.then_some("*");
+                for name in c.name.split(" // ").chain(every) {
                     legends.entry((c.controller, name.to_string())).or_default().push(id);
                 }
             }

@@ -88,6 +88,9 @@ pub enum Event {
     Scried {
         player: PlayerId,
         surveil: bool,
+        /// How many cards they looked at.
+        #[serde(default)]
+        count: u32,
     },
     Shuffled {
         player: PlayerId,

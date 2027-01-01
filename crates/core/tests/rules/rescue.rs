@@ -225,7 +225,7 @@ fn life_for_each_symbol() {
     let cards = vec![
         watcher("Wound", json!({"loses_life": "you"})),
         with(
-            does("Rust", json!([{"draw": {"amount": 1}}])),
+            does("Rust", json!([{"draw": {"count": 1}}])),
             json!({"cost": "{B/P}{B/P}"}),
         ),
     ];
