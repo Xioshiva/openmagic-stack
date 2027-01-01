@@ -82,6 +82,29 @@ fn power_and_counters() {
     assert_eq!(t.life(B), 20 - MOST);
 }
 
+/// Many of them together are more than a number has room for.
+#[test]
+fn added_up() {
+    let all = json!({"each": {"type": "creature"}});
+    let cheer = instant(
+        "Cheer",
+        &[],
+        json!([{"modify": {"what": all, "gives": [{"add_pt": [MANY, 0]}], "until": "forever"}}]),
+    );
+    let feast = instant("Feast", &[], json!([{"gain_life": {"amount": {"power_of": all}}}]));
+    let flood = instant("Flood", &[], json!([{"damage": {"amount": MANY, "to": all}}]));
+    let flood = with(flood, json!({"keywords": ["lifelink"]}));
+    for (spell, n) in [("Feast", 50), ("Flood", 24), ("Flood", 50)] {
+        let mut t = game(vec![cheer.clone(), feast.clone(), flood.clone(), creature("Ox", 1, 1)])
+            .field(A, &vec!["Ox"; n])
+            .hand(A, &["Cheer", spell])
+            .start();
+        t.cast_and_resolve(A, "Cheer", &[]);
+        t.cast_and_resolve(A, spell, &[]);
+        assert_eq!(t.life(A), MOST, "{spell} {n}");
+    }
+}
+
 /// There is an end to the mana in a pool as well, also to mana for one purpose.
 #[test]
 fn mana() {

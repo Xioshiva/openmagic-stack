@@ -4117,7 +4117,7 @@ impl Game {
 
     /// Gives back how much it was in the end.
     pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) -> u32 {
-        let n = self.life_to_gain(p, n);
+        let n = self.life_to_gain(p, n.min(MOST as u32));
         if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantGainLife) {
             return 0;
         }

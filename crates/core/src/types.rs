@@ -38,6 +38,17 @@ pub const SPECTATOR: PlayerId = PlayerId(u8::MAX);
 /// something doubles them. So there is always room to add a few of them up.
 pub(crate) const MOST: i32 = 100_000_000;
 
+/// Adding up numbers that can all be that large, and many of them.
+pub(crate) trait AddUp: Iterator + Sized {
+    fn add_up(self) -> i32
+    where
+        Self: Iterator<Item = i32>,
+    {
+        self.fold(0, i32::saturating_add)
+    }
+}
+impl<I: Iterator> AddUp for I {}
+
 impl CardId {
     const SIDE: u32 = 28;
     /// Numbers from here on belong to the rules themselves, not to a card.

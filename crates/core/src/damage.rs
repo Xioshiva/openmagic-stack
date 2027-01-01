@@ -648,7 +648,7 @@ impl Game {
             if to.is_empty() {
                 continue;
             }
-            let total: u32 = to.iter().map(|d| d.amount).sum();
+            let total: u32 = to.iter().map(|d| d.amount).fold(0, u32::saturating_add);
             let deadly = |d: &DamageSpec| self.look().chars(d.source).is_some_and(|c| c.has(&Keyword::Deathtouch));
             let mut over = vec![];
             if c.is_creature() {
@@ -803,7 +803,7 @@ impl Game {
             }
             if let (true, Some(p)) = (link, look.controller(d.source)) {
                 let all = dealt.iter().filter(|x| x.source == d.source);
-                self.gain_life(p, all.map(|x| x.amount).sum());
+                self.gain_life(p, all.map(|x| x.amount).fold(0, u32::saturating_add));
             }
         }
     }
