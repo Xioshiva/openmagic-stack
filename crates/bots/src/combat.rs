@@ -3,6 +3,8 @@
 
 use crate::value::{life_value, Eval};
 use rules_core::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 /// Score for winning the game on the spot.
 pub const WIN: f32 = 1000.0;
@@ -141,14 +143,26 @@ pub struct Lives {
     pub defender: i32,
 }
 
-/// How good a combat is for the attacker.
-fn total(clashes: &[Clash], lives: Lives) -> f32 {
-    let through: i32 = clashes.iter().map(|c| c.through).sum();
-    let up: i32 = clashes.iter().map(|c| c.attacker_gains).sum();
-    let down: i32 = clashes.iter().map(|c| c.defender_gains).sum();
-    let trade: f32 = clashes.iter().map(|c| c.trade).sum();
-    trade + life_value(lives.defender) - life_value(lives.defender - through + down) + life_value(lives.attacker + up)
-        - life_value(lives.attacker)
+impl Clash {
+    fn and(self, other: &Clash, sign: i32) -> Clash {
+        Clash {
+            trade: self.trade + other.trade * sign as f32,
+            through: self.through + other.through * sign,
+            attacker_gains: self.attacker_gains + other.attacker_gains * sign,
+            defender_gains: self.defender_gains + other.defender_gains * sign,
+        }
+    }
+
+    /// How good it is for the attacker, if this is the whole combat.
+    fn worth(&self, lives: Lives) -> f32 {
+        let after = lives.defender - self.through + self.defender_gains;
+        self.trade + life_value(lives.defender) - life_value(after) + life_value(lives.attacker + self.attacker_gains)
+            - life_value(lives.attacker)
+    }
+}
+
+fn total(clashes: &[Clash]) -> Clash {
+    clashes.iter().fold(Clash::default(), |all, c| all.and(c, 1))
 }
 
 /// Attackers with their blockers.
@@ -161,8 +175,11 @@ pub fn outcome(lanes: &Lanes, lives: Lives) -> (f32, Vec<ObjectId>) {
         .iter()
         .map(|(a, b)| clash(a, &b.iter().collect::<Vec<_>>(), &mut dead))
         .collect();
-    (total(&clashes, lives), dead)
+    (total(&clashes).worth(lives), dead)
 }
+
+/// A blocker, and the attacker that it takes instead of the one before.
+type Move = (usize, Option<usize>);
 
 /// Blocks for the defender, found by improving one step at a time. Returns
 /// the attacker each blocker takes, and the score for the attacker.
@@ -177,59 +194,70 @@ pub fn best_blocks(
         .map(|b| attackers.iter().map(|a| can(b, a)).collect())
         .collect();
     let mut at: Vec<Option<usize>> = vec![None; blockers.len()];
-    let fight = |at: &[Option<usize>], a: usize, dead: &mut Vec<ObjectId>| {
-        let who: Vec<&Fighter> = (0..blockers.len())
-            .filter(|b| at[*b] == Some(a))
+    // Who blocks this attacker after a few of the blockers have moved.
+    let who = |at: &[Option<usize>], moved: &[Move], a: usize| -> Vec<&Fighter> {
+        let goes = |b: usize| moved.iter().find(|m| m.0 == b).map_or(at[b], |m| m.1);
+        (0..blockers.len())
+            .filter(|b| goes(*b) == Some(a))
             .map(|b| &blockers[b])
-            .collect();
-        clash(&attackers[a], &who, dead)
+            .collect()
     };
-    let mut lanes: Vec<Clash> = (0..attackers.len()).map(|a| fight(&at, a, &mut vec![])).collect();
-    let mut score = total(&lanes, lives);
+    let fight = |who: &[&Fighter], a: usize, dead: &mut Vec<ObjectId>| clash(&attackers[a], who, dead);
+    let mut lanes: Vec<Clash> = (0..attackers.len()).map(|a| fight(&[], a, &mut vec![])).collect();
+    let mut all = total(&lanes);
+    let mut score = all.worth(lives);
     // Trying pairs finds double blocks, but costs too much on huge boards.
     let pairs = blockers.len() * blockers.len() * attackers.len() <= 600;
+    let mut lost = vec![];
     for _ in 0..blockers.len() + 4 {
-        let mut moves: Vec<Vec<(usize, Option<usize>)>> = vec![];
+        let mut best: Option<(f32, Vec<Move>)> = None;
+        let mut consider = |moved: &[Move]| {
+            let mut sum = all;
+            let goals = moved.iter().flat_map(|(b, a)| [at[*b], *a]).flatten();
+            let mut seen = [None; 4];
+            for (n, a) in goals.enumerate() {
+                if seen.contains(&Some(a)) {
+                    continue;
+                }
+                seen[n] = Some(a);
+                let who = who(&at, moved, a);
+                if attackers[a].menace && who.len() == 1 {
+                    return;
+                }
+                lost.clear();
+                sum = sum.and(&lanes[a], -1).and(&fight(&who, a, &mut lost), 1);
+            }
+            let s = sum.worth(lives);
+            if s < score - 0.05 && best.as_ref().is_none_or(|b| s < b.0) {
+                best = Some((s, moved.to_vec()));
+            }
+        };
         for b in 0..blockers.len() {
             if at[b].is_some() {
-                moves.push(vec![(b, None)]);
+                consider(&[(b, None)]);
             }
             for a in (0..attackers.len()).filter(|a| able[b][*a] && at[b] != Some(*a)) {
-                moves.push(vec![(b, Some(a))]);
+                consider(&[(b, Some(a))]);
                 if pairs {
                     let partners = (b + 1..blockers.len()).filter(|c| able[*c][a] && at[*c] != Some(a));
-                    moves.extend(partners.map(|c| vec![(b, Some(a)), (c, Some(a))]));
+                    partners.for_each(|c| consider(&[(b, Some(a)), (c, Some(a))]));
                 }
             }
         }
-        let mut best: Option<(f32, Vec<Option<usize>>, Vec<Clash>)> = None;
-        for m in moves {
-            let mut to = at.clone();
-            let mut touched = vec![];
-            for (b, a) in m {
-                touched.extend(to[b]);
-                touched.extend(a);
-                to[b] = a;
-            }
-            let count = |a: usize| to.iter().filter(|x| **x == Some(a)).count();
-            if touched.iter().any(|a| attackers[*a].menace && count(*a) == 1) {
-                continue;
-            }
-            let mut l = lanes.clone();
-            for a in touched {
-                l[a] = fight(&to, a, &mut vec![]);
-            }
-            let s = total(&l, lives);
-            if s < score - 0.05 && best.as_ref().is_none_or(|b| s < b.0) {
-                best = Some((s, to, l));
-            }
+        let Some((_, moved)) = best else { break };
+        let touched: Vec<usize> = moved.iter().flat_map(|(b, a)| [at[*b], *a]).flatten().collect();
+        for (b, a) in moved {
+            at[b] = a;
         }
-        let Some((s, to, l)) = best else { break };
-        (score, at, lanes) = (s, to, l);
+        for a in touched {
+            lanes[a] = fight(&who(&at, &[], a), a, &mut vec![]);
+        }
+        all = total(&lanes);
+        score = all.worth(lives);
     }
     let mut dead = vec![];
     for a in 0..attackers.len() {
-        fight(&at, a, &mut dead);
+        fight(&who(&at, &[], a), a, &mut dead);
     }
     (at, score, dead)
 }
@@ -304,103 +332,197 @@ pub fn takes_best(e: &Eval, by: ObjectId, damage: u32) -> Option<ObjectId> {
     all.min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
 }
 
-/// What the opponent's next attack would cost, if only `home` can block.
-/// `gone` are creatures that died before that.
-fn swing_back(e: &Eval, foe: PlayerId, gone: &[ObjectId], home: &[Fighter], lives: Lives) -> f32 {
-    let theirs = e.creatures(foe).filter(|c| {
-        !gone.contains(&c.id) && !c.now.has(&Keyword::Defender) && !c.now.restricted(Restriction::CantAttack)
-    });
-    let mut attackers: Vec<Fighter> = theirs.map(|c| Fighter::new(e, c, None)).collect();
-    let can = |b: &Fighter, a: &Fighter| can_block(e, b.id, a.id);
-    let (at, all_in, _) = best_blocks(&attackers, home, &can, lives);
-    // They would leave the creatures at home that only die.
-    let mut i = 0;
-    attackers.retain(|a| {
-        let who: Vec<&Fighter> = (0..home.len())
-            .filter(|b| at[*b] == Some(i))
-            .map(|b| &home[b])
-            .collect();
-        i += 1;
-        let c = clash(a, &who, &mut vec![]);
-        c.trade + c.through as f32 * 0.6 >= 0.0
-    });
-    let (_, picked, _) = best_blocks(&attackers, home, &can, lives);
-    all_in.max(picked).max(0.0)
+/// What an attack needs to know about all creatures. Most of it takes long to find
+/// out and is needed again for the next idea.
+struct Field<'a> {
+    e: &'a Eval<'a>,
+    /// For each opponent, the creatures that could attack in their next turn.
+    raiders: HashMap<PlayerId, Vec<Fighter>>,
+    can: RefCell<HashMap<(ObjectId, ObjectId), bool>>,
+    /// What the attack of somebody costs against these blockers.
+    backs: RefCell<HashMap<(PlayerId, Vec<ObjectId>), f32>>,
 }
 
-/// Decides who attacks. `able` are the creatures that may attack.
-pub fn plan_attack(e: &Eval, able: &[ObjectId], foe: PlayerId) -> Vec<ObjectId> {
-    let me = e.you;
-    let life = |p: PlayerId| e.view.players[p.0 as usize].life;
-    let lives = Lives {
-        attacker: life(me),
-        defender: life(foe),
-    };
-    let mine: Vec<&CardView> = e.creatures(me).collect();
-    let fighters: Vec<Fighter> = mine.iter().map(|c| Fighter::new(e, c, None)).collect();
-    let blockers: Vec<Fighter> = e
-        .creatures(foe)
-        .filter(|c| !c.tapped)
-        .map(|c| Fighter::new(e, c, None))
-        .collect();
-    let can = |b: &Fighter, a: &Fighter| can_block(e, b.id, a.id);
-    let score = |set: &[bool]| -> f32 {
-        let attackers: Vec<Fighter> = (0..mine.len())
-            .filter(|i| set[*i])
-            .map(|i| fighters[i].clone())
-            .collect();
-        let (_, now, dead) = best_blocks(&attackers, &blockers, &can, lives);
+impl<'a> Field<'a> {
+    fn new(e: &'a Eval<'a>) -> Self {
+        let raids = |c: &&CardView| !c.now.has(&Keyword::Defender) && !c.now.restricted(Restriction::CantAttack);
+        let of = |p: PlayerId| {
+            let theirs = e.creatures(p).filter(raids);
+            theirs.map(|c| Fighter::new(e, c, None)).collect()
+        };
+        Field {
+            e,
+            raiders: e.opponents().map(|p| (p.id, of(p.id))).collect(),
+            can: RefCell::default(),
+            backs: RefCell::default(),
+        }
+    }
+
+    fn can(&self, b: &Fighter, a: &Fighter) -> bool {
+        let mut known = self.can.borrow_mut();
+        *(known.entry((b.id, a.id))).or_insert_with(|| can_block(self.e, b.id, a.id))
+    }
+
+    fn life(&self, p: PlayerId) -> i32 {
+        self.e.view.players[p.0 as usize].life
+    }
+
+    /// What the next attack of this opponent would cost, if only `home` can block.
+    /// `gone` are creatures that died before that.
+    fn swing_back(&self, foe: PlayerId, gone: &[ObjectId], home: &[Fighter]) -> f32 {
+        let lives = Lives {
+            attacker: self.life(foe),
+            defender: self.life(self.e.you),
+        };
+        let there = self.raiders[&foe].iter().filter(|f| !gone.contains(&f.id));
+        let mut attackers: Vec<Fighter> = there.cloned().collect();
+        let can = |b: &Fighter, a: &Fighter| self.can(b, a);
+        let (at, all_in, _) = best_blocks(&attackers, home, &can, lives);
+        // They would leave the creatures at home that only die.
+        let mut i = 0;
+        attackers.retain(|a| {
+            let who: Vec<&Fighter> = (0..home.len())
+                .filter(|b| at[*b] == Some(i))
+                .map(|b| &home[b])
+                .collect();
+            i += 1;
+            let c = clash(a, &who, &mut vec![]);
+            c.trade + c.through as f32 * 0.6 >= 0.0
+        });
+        let (_, picked, _) = best_blocks(&attackers, home, &can, lives);
+        all_in.max(picked).max(0.0)
+    }
+}
+
+/// An attack on one player.
+struct Attack<'a> {
+    field: &'a Field<'a>,
+    foe: PlayerId,
+    lives: Lives,
+    mine: Vec<&'a CardView>,
+    /// The same creatures.
+    fighters: Vec<Fighter>,
+    /// Places in `mine` of those that may attack.
+    able: Vec<usize>,
+    blockers: Vec<Fighter>,
+    /// The one of the other opponents with the most power.
+    other: Option<PlayerId>,
+}
+
+impl<'a> Attack<'a> {
+    fn new(field: &'a Field<'a>, able: &[ObjectId], foe: PlayerId) -> Self {
+        let e = field.e;
+        let force = |p: &PlayerId| field.raiders[p].iter().map(|f| f.power).sum::<i32>();
+        let others = e.opponents().map(|p| p.id).filter(|p| *p != foe);
+        let mine: Vec<&CardView> = e.creatures(e.you).collect();
+        let fighter = |c: &CardView| Fighter::new(e, c, None);
+        Attack {
+            field,
+            foe,
+            lives: Lives {
+                attacker: field.life(e.you),
+                defender: field.life(foe),
+            },
+            fighters: mine.iter().map(|c| fighter(c)).collect(),
+            able: (0..mine.len()).filter(|i| able.contains(&mine[*i].id)).collect(),
+            blockers: e.creatures(foe).filter(|c| !c.tapped).map(fighter).collect(),
+            other: others.max_by_key(force),
+            mine,
+        }
+    }
+
+    /// How good it is if these attack, by their places in `mine`.
+    fn score(&self, set: &[bool]) -> f32 {
+        let chosen = |of: &dyn Fn(usize) -> bool| -> Vec<Fighter> {
+            let places = (0..self.mine.len()).filter(|i| of(*i));
+            places.map(|i| self.fighters[i].clone()).collect()
+        };
+        let attackers = chosen(&|i| set[i]);
+        let can = |b: &Fighter, a: &Fighter| self.field.can(b, a);
+        let (_, now, dead) = best_blocks(&attackers, &self.blockers, &can, self.lives);
         if now > WIN / 2.0 {
             return now;
         }
-        let home: Vec<Fighter> = (0..mine.len())
-            .filter(|i| {
-                let c = mine[*i];
-                !dead.contains(&c.id) && !c.tapped && (!set[*i] || c.now.has(&Keyword::Vigilance))
-            })
-            .map(|i| fighters[i].clone())
-            .collect();
-        let back = swing_back(
-            e,
-            foe,
-            &dead,
-            &home,
-            Lives {
-                attacker: lives.defender,
-                defender: lives.attacker,
-            },
-        );
+        let home = chosen(&|i| {
+            let c = self.mine[i];
+            !dead.contains(&c.id) && !c.tapped && (!set[i] || c.now.has(&Keyword::Vigilance))
+        });
+        // Somebody else can use it, too, if too few stay at home.
+        let other = self.other.map_or(0.0, |p| {
+            let key = (p, home.iter().map(|f| f.id).collect());
+            let mut known = self.field.backs.borrow_mut();
+            *(known.entry(key)).or_insert_with(|| self.field.swing_back(p, &[], &home))
+        });
+        let back = self.field.swing_back(self.foe, &dead, &home).max(other);
         // Attacking a little too often beats waiting forever.
         now - 0.6 * back + 0.1 * attackers.len() as f32
-    };
-    let choosable: Vec<usize> = (0..mine.len()).filter(|i| able.contains(&mine[*i].id)).collect();
-    let mut best: (f32, Vec<bool>) = (f32::MIN, vec![]);
-    // Climb from "nobody" and from "everybody", changing one creature at a time.
-    for start in [false, true] {
-        let mut set = vec![false; mine.len()];
-        for &i in &choosable {
-            set[i] = start;
-        }
-        let mut s = score(&set);
-        for _ in 0..choosable.len().min(8) {
-            let mut step: Option<(f32, usize)> = None;
-            for &i in choosable.iter().take(16) {
-                set[i] = !set[i];
-                let t = score(&set);
-                set[i] = !set[i];
-                if t > s + 0.01 && step.is_none_or(|b| t > b.0) {
-                    step = Some((t, i));
-                }
+    }
+
+    /// About how much better an attack is than none: each creature alone, or all
+    /// of them together.
+    fn gain(&self) -> f32 {
+        let set = |which: &[usize]| (0..self.mine.len()).map(|i| which.contains(&i)).collect::<Vec<_>>();
+        let nobody = self.score(&set(&[]));
+        let gain = |which: &[usize]| (self.score(&set(which)) - nobody).max(0.0);
+        let alone: f32 = self.able.iter().take(16).map(|i| gain(&[*i])).sum();
+        alone.max(gain(&self.able))
+    }
+
+    /// Decides who attacks.
+    fn plan(&self) -> Vec<ObjectId> {
+        let mut best: (f32, Vec<bool>) = (f32::MIN, vec![]);
+        // Climb from "nobody" and from "everybody", changing one creature at a time.
+        for start in [false, true] {
+            let mut set = vec![false; self.mine.len()];
+            for &i in &self.able {
+                set[i] = start;
             }
-            let Some((t, i)) = step else { break };
-            set[i] = !set[i];
-            s = t;
+            let mut s = self.score(&set);
+            for _ in 0..self.able.len().min(8) {
+                let mut step: Option<(f32, usize)> = None;
+                for &i in self.able.iter().take(16) {
+                    set[i] = !set[i];
+                    let t = self.score(&set);
+                    set[i] = !set[i];
+                    if t > s + 0.01 && step.is_none_or(|b| t > b.0) {
+                        step = Some((t, i));
+                    }
+                }
+                let Some((t, i)) = step else { break };
+                set[i] = !set[i];
+                s = t;
+            }
+            if s > best.0 {
+                best = (s, set);
+            }
         }
-        if s > best.0 {
-            best = (s, set);
+        let chosen = (0..self.mine.len()).filter(|i| best.1[*i]);
+        chosen.map(|i| self.mine[i].id).collect()
+    }
+}
+
+/// Whom to attack and with which creatures. `able` are those that may attack.
+///
+/// With several opponents it is the one where an attack gains most, and a gain
+/// counts for more against somebody whose creatures are a large part of all. That
+/// one is the greater danger, and whoever is weakest is not hit by everybody. If
+/// all are the same, it is the next player.
+pub fn plan_attack(e: &Eval, able: &[ObjectId]) -> Option<(PlayerId, Vec<ObjectId>)> {
+    let field = Field::new(e);
+    let foes: Vec<PlayerId> = e.opponents().map(|p| p.id).collect();
+    let mut foe = *foes.first()?;
+    if foes.len() > 1 {
+        let board = |p: PlayerId| e.creatures(p).map(|c| e.permanent(c).max(0.0)).sum::<f32>();
+        let all = foes.iter().map(|p| board(*p)).sum::<f32>().max(1.0);
+        let mut most = f32::MIN;
+        for p in foes {
+            let worth = Attack::new(&field, able, p).gain() * (1.0 + board(p) / all);
+            if worth > most {
+                (most, foe) = (worth, p);
+            }
         }
     }
-    (0..mine.len()).filter(|i| best.1[*i]).map(|i| mine[i].id).collect()
+    Some((foe, Attack::new(&field, able, foe).plan()))
 }
 
 /// Decides who blocks what, as `(blocker, attacker)` pairs.

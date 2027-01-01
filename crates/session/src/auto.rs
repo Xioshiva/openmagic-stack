@@ -14,6 +14,9 @@ use crate::*;
 pub struct Prefs {
     pub stops: Stops,
     pub stop_at: StopAt,
+    /// Their own turn only goes past its last main phase when they say so, even
+    /// if nothing is left to do. Skipping is saying so.
+    pub end_turn: bool,
     /// Everything is asked, except how to pay if `auto_pay` says so.
     pub full_control: bool,
     pub auto_pay: AutoPay,
@@ -181,7 +184,8 @@ pub fn automatic(game: &Game, seat: PlayerId, prefs: &Prefs, tapped: bool) -> Op
     let way = prefs.skip.as_ref().map_or(Way::Past, |s| s.way(game));
     let skipping = way == Way::Before;
     let past_all = skipping && prefs.skip.as_ref().is_some_and(|s| s.whatever_happens);
-    let marked = match game.active_player() == whose {
+    let own = game.active_player() == whose;
+    let marked = match own {
         true => &prefs.stop_at.mine,
         false => &prefs.stop_at.theirs,
     };
@@ -212,7 +216,8 @@ pub fn automatic(game: &Game, seat: PlayerId, prefs: &Prefs, tapped: bool) -> Op
         let asks = !past_all && (theirs && can_act || loses);
         return pass.filter(|_| !asks);
     }
-    if prefs.stops == Stops::Always || way == Way::There || loses || tapped && fleeting {
+    let ends = prefs.end_turn && own && top.is_none() && game.step() == Step::PostcombatMain;
+    if prefs.stops == Stops::Always || way == Way::There || loses || tapped && fleeting || ends {
         return None;
     }
     if !can_act {
@@ -224,7 +229,7 @@ pub fn automatic(game: &Game, seat: PlayerId, prefs: &Prefs, tapped: bool) -> Op
     if top.is_some() {
         return pass.filter(|_| !theirs);
     }
-    let useful = match game.active_player() == whose {
+    let useful = match own {
         true => [Step::PrecombatMain, Step::DeclareBlockers, Step::PostcombatMain],
         false => [Step::DeclareAttackers, Step::DeclareBlockers, Step::End],
     };

@@ -119,6 +119,67 @@ fn attacks_when_it_wins_and_not_into_a_wall() {
     assert!(!log.contains("attacks"), "{log}");
 }
 
+/// Whom the bot in seat `me` attacks, or hits with a spell, in its first turn with
+/// four players.
+fn victim(me: usize, sides: [Side; 4]) -> Option<usize> {
+    let names = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let seats = sides.map(|s| SeatSetup {
+        life: Some(s.life),
+        hand: names(s.hand),
+        battlefield: names(s.battlefield),
+        library: names(&["Plains"; 10]),
+        ..Default::default()
+    });
+    let mut g = Game::from_position(db(), GameConfig::default(), &seats, 1).unwrap();
+    let mut bots = [bot(), bot(), bot(), bot()];
+    while let Some(d) = g.decision().cloned().filter(|_| g.turn() <= me as u32 + 1) {
+        let i = bots[d.player.0 as usize].choose(&g.view(d.player), &d);
+        match &d.options[i] {
+            Choice::Attack { defender: t, .. } | Choice::Target(t) if d.player.0 as usize == me => {
+                return t.player().map(|p| p.0 as usize);
+            }
+            _ => {}
+        }
+        g.choose(i).unwrap();
+    }
+    None
+}
+
+/// Nobody is attacked because of their seat.
+#[test]
+fn chooses_whom_to_attack() {
+    for me in 0..4 {
+        let seat = |n: usize| (me + n) % 4;
+        // `special` is the one in this seat, and the others have nothing.
+        let table =
+            |hand: &'static [&str], mine: &'static [&str], special: usize, life: i32, theirs: &'static [&str]| {
+                std::array::from_fn(|i| match i {
+                    i if i == me => side(20, hand, mine),
+                    i if i == special => side(life, &[], theirs),
+                    _ => side(20, &[], &[]),
+                })
+            };
+        // All the same: the next player.
+        assert_eq!(victim(me, table(&[], &["Mist Drake"], me, 20, &[])), Some(seat(1)));
+        for n in 1..4 {
+            // Somebody who can be finished off.
+            let weak = table(&[], &["Mist Drake"], seat(n), 2, &[]);
+            assert_eq!(victim(me, weak), Some(seat(n)));
+            let weak = table(&["Ember Bolt"], &["Mountain"], seat(n), 2, &[]);
+            assert_eq!(victim(me, weak), Some(seat(n)));
+            // The greatest danger.
+            let strong = table(
+                &[],
+                &["Mist Drake", "Stone Giant"],
+                seat(n),
+                20,
+                &["Grove Mystic", "Grove Mystic"],
+            );
+            assert_eq!(victim(me, strong), Some(seat(n)));
+        }
+    }
+}
+
 #[test]
 fn keeps_a_blocker_home_when_the_swing_back_is_lethal() {
     let log = turn(side(2, &[], &["Mist Drake"]), side(20, &[], &["Dawn Recruit"]));

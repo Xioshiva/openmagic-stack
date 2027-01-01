@@ -3616,23 +3616,24 @@ impl Game {
         }
     }
 
+    /// Whether it matters in which order these go into the libraries of their
+    /// owners. That of equal cards does not.
+    pub(crate) fn have_an_order(&self, ids: &[ObjectId]) -> bool {
+        let kind = |id: &ObjectId| (self.objects[id].owner, self.objects[id].card);
+        let differs = |a: &ObjectId| ids.iter().any(|b| kind(a).0 == kind(b).0 && kind(a).1 != kind(b).1);
+        ids.iter().any(differs)
+    }
+
     /// Two or more cards go into a library in the order that their owner likes
     /// (rule 401.4), or whoever puts them back where they were.
     fn put_on_library(&mut self, mut ids: Vec<ObjectId>, bottom: bool, random: bool, ordered: bool, you: PlayerId) {
         if random {
             self.rng.shuffle(&mut ids);
         }
-        let kind = |id: &ObjectId| (self.objects[id].owner, self.objects[id].card);
-        let mut owners: Vec<PlayerId> = ids.iter().map(|id| kind(id).0).collect();
+        let mut owners: Vec<PlayerId> = ids.iter().map(|id| self.objects[id].owner).collect();
         owners.sort();
         owners.dedup();
-        // The order of equal cards does not matter.
-        let alike = |p: &PlayerId| {
-            let mut of = ids.iter().map(kind).filter(|k| k.0 == *p);
-            let first = of.next();
-            of.all(|k| Some(k) == first)
-        };
-        if random || owners.iter().all(alike) {
+        if random || !self.have_an_order(&ids) {
             self.move_and_remember(ids, |id| Move {
                 bottom,
                 ..Move::new(id, Zone::Library)
@@ -3648,7 +3649,7 @@ impl Game {
             let back = self.objects[&mine[0]].zone == Zone::Library;
             let pick = Pick::new(
                 if back || ordered { you } else { p },
-                DecisionKind::OrderTop,
+                DecisionKind::OrderTop { bottom },
                 mine,
                 0,
                 n,
@@ -4143,7 +4144,7 @@ impl Game {
     /// Nobody can choose to do what is impossible (rule 608.2d): sacrifice,
     /// discard or mill more than there is, tap what is tapped, or put onto the
     /// battlefield what can't enter.
-    fn is_possible(&self, ctx: &EffectCtx, first: Option<&Effect>) -> bool {
+    pub(crate) fn is_possible(&self, ctx: &EffectCtx, first: Option<&Effect>) -> bool {
         let look = self.look();
         let enough = |who: &Sel, count: &Value, has: &dyn Fn(PlayerId) -> usize| {
             self.amounts(who, count, ctx)
@@ -4408,7 +4409,7 @@ impl Game {
                     let n = rest.len() as u32;
                     self.agenda.push(Task::Pick(Pick::new(
                         p.player,
-                        DecisionKind::OrderTop,
+                        DecisionKind::OrderTop { bottom: false },
                         rest,
                         n,
                         n,

@@ -9,6 +9,15 @@ use crate::game::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
+/// What the next effect does for somebody who looks at cards.
+#[derive(Clone, Copy, PartialEq)]
+enum Next {
+    /// It asks them something while they see the cards.
+    Asks,
+    /// It also shows them the cards, even if there is nothing to choose.
+    Shows,
+}
+
 /// Choosing some of these, one at a time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Selecting {
@@ -122,7 +131,8 @@ impl Game {
         self.set_last(targets(&ids));
         self.note_picked(None);
         self.note_picked(Some(targets(&ids)));
-        let new = self.show(ctx.controller, &ids);
+        let next = self.question_about(s, &ids, ctx);
+        let new = next != Some(Next::Shows) && self.show(ctx.controller, &ids);
         for id in &ids {
             let Some(o) = self.objects.get_mut(id) else { continue };
             // Rule 406.3: they may look at it again.
@@ -130,9 +140,45 @@ impl Game {
                 o.seen_by.push(ctx.controller);
             }
         }
-        if new {
+        if new && next.is_none() {
             let kind = DecisionKind::Look { source: ctx.source };
             self.ask(ctx.controller, kind, vec![Choice::Done], Task::Seen);
+        }
+    }
+
+    /// Whether the player who looks at these cards is asked about them right
+    /// away. Then they need not say first that they have seen them.
+    fn question_about(&self, s: &Sel, ids: &[ObjectId], ctx: &EffectCtx) -> Option<Next> {
+        let Some(Task::Effects { queue, .. }) = self.agenda.last() else {
+            return None;
+        };
+        let these = |x: &Sel| matches!(x, Sel::Last | Sel::Picked) || x == s;
+        match queue.front()? {
+            Effect::PutOnLibrary {
+                what,
+                random: false,
+                shuffled: false,
+                under: Value::N(0),
+                by: None,
+                ..
+            } => {
+                let back = ids.iter().all(|id| self.objects[id].zone == Zone::Library);
+                (these(what) && back && self.have_an_order(ids)).then_some(Next::Asks)
+            }
+            Effect::May {
+                who: Sel::You,
+                effects,
+                villainous: false,
+                ..
+            } => self.is_possible(ctx, effects.first()).then_some(Next::Asks),
+            Effect::Pick(how) => {
+                let simple = how.who == Sel::You && how.chosen_by.is_none() && how.limit.is_none();
+                let special = how.all || how.most || how.random || how.more || how.apart || how.search;
+                let n = self.look().value(&how.count, ctx).max(0) as usize;
+                let open = how.any_number || n > 0 && (how.up_to || how.what == Filter::Any && ids.len() > n);
+                (these(&how.from) && simple && !special && open).then_some(Next::Shows)
+            }
+            _ => None,
         }
     }
 
