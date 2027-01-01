@@ -818,7 +818,7 @@ impl Agent for RuleBot {
                 })
             }
             DecisionKind::WhichNext { .. } => 0,
-            DecisionKind::InsteadOfDraw { instead } => {
+            DecisionKind::InsteadOfDraw { instead } | DecisionKind::InsteadOfLosing { instead } => {
                 let worth = |c: &Choice| {
                     let (Choice::Object(o) | Choice::Replacement { source: o, .. }) = c else {
                         return CARD;
@@ -1122,7 +1122,12 @@ fn spell_timing(b: &Body, instant: bool) -> When {
     if all().any(animates) {
         return When::Early;
     }
-    if all().any(|x| matches!(x, Effect::PutCounters { .. } | Effect::CountersDivided { .. })) {
+    if all().any(|x| {
+        matches!(
+            x,
+            Effect::PutCounters { .. } | Effect::CountersDivided { .. } | Effect::DistributeCounters { .. }
+        )
+    }) {
         return When::Early; // Growing helps from this turn's attack on.
     }
     match (all().any(trick), instant) {

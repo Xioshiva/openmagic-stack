@@ -291,7 +291,7 @@ fn excess_damage() {
 /// "Deals combat damage to a player or battle" and "attacks a battle".
 #[test]
 fn abilities_about_battles() {
-    let hits = json!({"deals_damage": {"source": "this", "to": "player_or_battle", "combat": true}});
+    let hits = json!({"deals_damage": {"source": "this", "to": "player_or_battle", "combat_only": true}});
     let bear = with(
         creature("Bear", 1, 1),
         json!({"abilities": [

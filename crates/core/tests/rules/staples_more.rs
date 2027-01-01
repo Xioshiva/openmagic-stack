@@ -381,7 +381,7 @@ fn each_mode_another_player() {
     let bend = instant(
         "Bend",
         &[json!({"spell": "any"})],
-        json!([{"change_targets": {"of": {"target": 0}, "new": true}}]),
+        json!([{"change_targets": {"of": {"target": 0}}}]),
     );
     let players = |t: &Table| -> Vec<PlayerId> {
         let who = |c: &Choice| match c {

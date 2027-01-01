@@ -17,6 +17,10 @@ pub(crate) struct Past {
     event: Event,
     pub(crate) chars: CharMap,
     looking_back: bool,
+    /// The source and the controller of the spell or ability that did it, if it
+    /// was neither a cost nor a rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) cause: Option<(ObjectId, PlayerId)>,
 }
 
 impl Event {
@@ -40,9 +44,12 @@ impl Event {
                 let objects = targets.iter().filter_map(|t| t.object());
                 objects.chain([*spell]).collect()
             }
-            Event::Sacrificed { object, .. } | Event::TurnedFaceUp { object, .. } | Event::Unlocked { object, .. } => {
-                vec![*object]
-            }
+            Event::Sacrificed { object, .. }
+            | Event::Destroyed { object }
+            | Event::TurnedFaceUp { object, .. }
+            | Event::Unlocked { object, .. } => vec![*object],
+            Event::Countered { item } => vec![*item],
+            Event::TappedForMana { source, .. } => vec![*source],
             Event::TokenCreated { token, .. } => vec![*token],
             Event::Blocked { blocker, attacker, .. } => vec![*blocker, *attacker],
             Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
@@ -83,6 +90,7 @@ impl Game {
     pub(crate) fn remember(&mut self, event: &Event, map: &CharMap, looking_back: bool) {
         let Some(ids) = event.worth_remembering() else { return };
         let look = Look::new(self, map);
+        let cause = self.cause().map(|c| (c.source, c.controller));
         let as_it_is = |id: ObjectId| {
             let (mut chars, who) = (look.shared_chars(id)?, look.controller(id)?);
             if chars.controller != who {
@@ -90,11 +98,15 @@ impl Game {
             }
             Some((id, chars))
         };
-        let chars = ids.into_iter().filter_map(as_it_is).collect();
+        let chars = { ids.into_iter() }
+            .chain(cause.map(|(source, _)| source))
+            .filter_map(as_it_is)
+            .collect();
         self.this_turn.push(Arc::new(Past {
             event: event.clone(),
             chars,
             looking_back,
+            cause,
         }));
         // Static abilities can depend on it.
         self.dirty |= self.looks_back;
@@ -331,6 +343,7 @@ impl<'a> Look<'a> {
         of.iter().filter_map(move |p| {
             let then = Look {
                 past: self.past,
+                then: Some(p),
                 ..Look::new(self.g, &p.chars)
             };
             then.triggers(t, &p.event, pov, p.looking_back)

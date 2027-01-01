@@ -217,7 +217,16 @@ def s_cost(m, c, p):
         cast = happened({"casts_spell": {} if f == "any" else {"what": f}})
         k = {"first": 0, "second": 1}[m["nth"].lower()]
         e["if"] = {"not": {"at_least": [cast, 1]}} if k == 0 else {"all": [{"at_least": [cast, k]}, {"not": {"at_least": [cast, k + 1]}}]}
-    return [{"change_cost": change(e, m, m["rest"], c)}]
+    return [{"change_cost": x} for x in own_graveyard(m["from"], change(e, m, m["rest"], c))]
+
+
+def own_graveyard(where, e):
+    """Not what you cast from the graveyard of somebody else."""
+    if "your graveyard" not in (where or "").lower():
+        return [e]
+    yours = {**e, "spells": all_of([e["spells"], {"owner": "you"}]), "from": ["graveyard"]}
+    rest = [z for z in e["from"] if z != "graveyard"]
+    return [yours] + ([{**e, "from": rest}] if rest else [])
 
 
 def spells(m, c):

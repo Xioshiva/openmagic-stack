@@ -20,7 +20,7 @@ fn all() -> Vec<Json> {
     all.extend([
         mind("Mind"),
         mind("Second Mind"),
-        does("Draw", &[], json!([{"draw": {"amount": 1}}])),
+        does("Draw", &[], json!([{"draw": {"count": 1}}])),
         does("Gain", &[], json!([{"gain_life": {"amount": 1}}])),
         does(
             "Burn",

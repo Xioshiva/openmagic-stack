@@ -255,7 +255,7 @@ CAST_THIS_TURN = every("on_battlefield", {"this_turn": {"enters": "any"}}, {"cas
 
 def AS_AN_AURA(on, ability, loses=True):
     """It comes back as an Aura, with this ability."""
-    return {"put_onto_battlefield": {"what": "this", "gives": [
+    return {"put_onto_battlefield": {"what": "this", "yours": True, "gives": [
         *(["lose_all_abilities"] if loses else []), {"set_types": ["enchantment"]}, {"add_subtype": "Aura"}, {"enchants": on}, {"add_ability": ability}]}}
 
 
@@ -790,7 +790,7 @@ CARDS = {
     "Nine-Lives Familiar": {"2bc738": [when(
         {"dies": "this"},
         {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [
-            {"put_onto_battlefield": {"what": "that", "counters": [["revival", minus({"counters_on": {"on": "this", "kind": "revival"}}, 1)]]}}]}},
+            {"put_onto_battlefield": {"what": "that", "yours": True, "counters": [["revival", minus({"counters_on": {"on": "this", "kind": "revival"}}, 1)]]}}]}},
         **{"if": {"matches": ["this", {"has_counter": "revival"}]}})]},
     "Zul Ashur, Lich Lord": {"fec958": [activated(
         ["tap"], {"may_play": {"what": FIRST, "until": "end_of_turn", "only_cast": True}}, targets=[grave({"subtype": "Zombie"}, CREATURE)])]},
@@ -1601,8 +1601,8 @@ CARDS = {
     "Doubling Cube": {"30ce70": [activated([{"mana": "{3}"}, "tap"], *(
         {"add_mana": {"mana": ["{%s}" % k], "times": {"unspent_mana_of": {"kinds": [k]}}}} for k in "WUBRGC"))]},
     "Judgment of Alexander": {"c936e1": body({"change_damage": {"how": {"from": {"all": [{"controller": "opponent"}]}, "to": "you", "prevent": "that_much", "then": [
-        {"if": {"is": {"matches": ["that", CREATURE]}, "then": [{"damage": {
-            "amount": {"power_of": "whom"}, "to": "that", "from": {"each": every(CREATURE, "commander", YOURS)}, "each": True}}]}}]}}})},
+        {"if": {"is": {"matches": ["that", CREATURE]}, "then": [{"when_you_do": {"effects": [{"damage": {
+            "amount": {"power_of": "whom"}, "to": "that", "from": {"each": every(CREATURE, "commander", YOURS)}, "each": True}}]}}]}}]}}})},
     "Dead Man's Chest": {"d48ba5": [when(
         {"dies": "host"}, {"exile": top({"power_of": "that"}, who={"owner_of": "that"})},
         {"may_play": {"what": "last", "until": "forever", "only_cast": True, "any_mana": "type"}})]},
@@ -1966,7 +1966,7 @@ CARDS = {
     "Myrkul, Lord of Bones": {"43338b": [when(
         {"dies": every(CREATURE, "other", {"not": "token"}, YOURS)},
         {"may": {"do": [{"exile": "that"}, {"if": {"is": {"at_least": [{"count_sel": "moved"}, 1]}, "then": [
-            {"create_copy": {"of": "that", "except": [{"set_types": ["enchantment"]}]}}]}}]}})]},
+            {"create_copy": {"of": "moved", "except": [{"set_types": ["enchantment"]}]}}]}}]}})]},
     "Bronzehide Lion": {"12d420": [when({"dies": "this"}, AS_AN_AURA(
         every(CREATURE, YOURS), activated([{"mana": "{G}{W}"}], modify("host", {"add_keyword": "indestructible"}))))]},
     "Harold and Bob, First Numens": {"2ed59e": [when({"dies": "this"}, AS_AN_AURA(
@@ -1989,7 +1989,7 @@ CARDS = {
         {"put_on_library": {"what": {"among": {"those": "dug", "what": {"in_zone": "library"}}}, "bottom": True, "random": True}},
         {"cast": {"what": "picked"}})},
     "Gift of Doom": {"5c1ada": [{"as_turned_face_up": [
-        {"pick": {"from": {"each": CREATURE}, "up_to": True}}, {"attach": {"what": "this", "to": "picked"}}]}]},
+        {"pick": {"from": {"each": every(CREATURE, {"enchantable_by": "this"})}, "up_to": True}}, {"attach": {"what": "this", "to": "picked"}}]}]},
     "Cecil, Dark Knight": {"705242": [when(
         {"deals_damage": {"source": "this", "to": "anything"}}, {"lose_life": {"amount": "that_much"}},
         {"if": {"is": {"at_least": ["starting_life", {"times": [2, {"life_of": "you"}]}]}, "then": [{"untap": "this"}, {"transform": "this"}]}})]},
@@ -2137,4 +2137,30 @@ CARDS = {
         {"destroy": FIRST}, {"if": {"is": {"matches": [FIRST, {"supertype": "legendary"}]}, "then": [
             {"sacrifice": {"what": every(LAND, {"not": {"is": FIRST}}), "who": {"controller_of": FIRST}}}]}},
         targets=[permanent(LAND)])},
+    "Artificial Evolution": {"262fc3": body(
+        {"change_text": {"what": FIRST, "words": ["creature_type"], "not": ["Wall"]}}, targets=[target({"any_of": [{"spell": "any"}, {"permanent": "any"}]})])},
+    "Exchange of Words": {"0b6400": [when({"enters": "this"}, {"exchange_text": {
+        "what": [FIRST], "until": {"while_this": "any"}}}, targets=[permanent(CREATURE, min=2, max=2)])]},
+    "Deadpool, Trading Card": {"75604b": [{"as_enters": [{"may": {"do": [
+        {"pick": {"from": {"each": every(CREATURE, "other")}}}, {"exchange_text": {"what": ["this", "picked"]}}]}}]}]},
+    "Balduvian Shaman": {"73c1dc": [activated(
+        ["tap"], {"change_text": {"what": FIRST, "words": ["color"]}},
+        modify(FIRST, {"add_keyword": {"cumulative_upkeep": "{1}"}}, until="forever"),
+        targets=[permanent(ENCHANTMENT, {"color": "W"}, YOURS, {"not": {"has_keyword": "cumulative_upkeep"}})])]},
+    # Once from the battlefield, and once from the command zone.
+    "Edgar Markov": {"67ae6a": [when(
+        {"casts_spell": {"what": every({"subtype": "Vampire"}, "other")}}, "create a 1/1 black Vampire creature token", **more, **{"if": {"at_least": [x, 1]}}) for more, x in (
+            ({}, {"count": {"is": "this"}}), ({"from": "command"}, {"count_sel": cards("command", {"is": "this"})}))]},
+    "Mjölnir, Hammer of Thor": {"40fd34": [activated(
+        [{"mana": "{1}"}], {"attach": {"what": "this", "to": FIRST}}, called="equip", sorcery_speed=True,
+        targets=[permanent(CREATURE, {"supertype": "legendary"}, {"not": {"subtype": "Villain"}}, {"any_of": [{"color": "W"}, {"color": "R"}]}, YOURS)])]},
+    "Titan's Presence": {"c55bce": body(
+        {"if": {"is": {"at_least": [{"power_of": "paid"}, {"power_of": FIRST}]}, "then": [{"exile": FIRST}]}}, targets=[permanent(CREATURE)])},
+    "Master of Cruelties": {"4d3408": [when(
+        {"unblocked": "this"}, {"set_life": {"who": "that_player", "to": 1}}, modify("this", {"rule": "no_combat_damage"}, until="end_of_combat"),
+        **{"while": {"matches": ["this", {"attacking_player": "each_player"}]}})]},
+    "Illusionist's Gambit": {"c647cc": body(
+        {"pick": {"from": {"each": every(CREATURE, "attacking")}, "all": True}}, {"remove_from_combat": "picked"}, {"untap": "picked"},
+        {"extra_phases": ["combat"]}, {"later": {"when": {"step_begins": {"step": "begin_combat", "whose": "any"}}, "do": [
+            modify("picked", {"rule": "must_attack"}, {"combat": {"cant_attack": {"near": "you"}}}, until="end_of_combat")]}})},
 }

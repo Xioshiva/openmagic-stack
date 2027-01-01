@@ -99,6 +99,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Assist (702.132), see below
 - Reconfigure (702.151) and other ways to take Equipment off (701.3d), teamwork (702.194), behold (701.4), cards that go from
   exile back into a graveyard, and other rarer costs (118)
+- Effects that change words in a text, or exchange two text boxes (612), of permanents and of spells on the stack
 - Dilemmas (700.17)
 - Votes (701.38), also secret ones, extra votes and votes that somebody else chooses
 - Gifts (702.174), and targets that are only there if one was promised (702.174m)
@@ -122,7 +123,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Phasing (702.26, 502.1), and Sagas with read ahead (702.155)
 - Battles and Sieges (310), with whoever protects them (704.5w, x) and the other side cast for free
 - Mutate and merged permanents (702.140, 731), meld cards (701.42, 713)
-- Layers 1, 2 and 4 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
+- Layers 1 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
   abilities that define characteristics in every zone (604.3), keyword counters (122.1b),
   shield, stun, finality and hone counters (122.1c, d, h, j)
 - Tokens, counters, Auras, Equipment, planeswalkers and the legend rule

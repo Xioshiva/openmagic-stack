@@ -93,7 +93,7 @@ fn odd_cards() -> Vec<(&'static str, Json)> {
         ),
         (
             "may_pay",
-            effects(json!([{"pay": {"cost": {"pay_life": 1}, "do": [{"draw": {}}]}}])),
+            effects(json!([{"pay": {"cost": {"pay_life": 1}, "then": [{"draw": {}}]}}])),
         ),
         (
             "pay_mana",

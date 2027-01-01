@@ -271,6 +271,7 @@ impl Game {
         let found = OnceCell::new();
         let aims = || found.get_or_init(aims);
         let about_them = |source: ObjectId, you: PlayerId| EffectCtx {
+            that: Some(it),
             that_player: Some(p),
             ..EffectCtx::new(source, you)
         };

@@ -865,17 +865,16 @@ impl Game {
 
 impl std::fmt::Display for Costs {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let real = self.0.iter().filter(|c| {
-            !matches!(
-                c,
-                Cost::Named(_)
-                    | Cost::Do(_)
-                    | Cost::NonzeroX
-                    | Cost::XAtMost(_)
-                    | Cost::XIsOneOf { .. }
-                    | Cost::XOf(_)
-                    | Cost::OnlyChosenColor
-            )
+        let real = self.0.iter().filter(|c| match c {
+            // What is noted tells two ways of paying apart.
+            Cost::Do(effects) => matches!(effects[..], [Effect::Note(_)]),
+            Cost::Named(_)
+            | Cost::NonzeroX
+            | Cost::XAtMost(_)
+            | Cost::XIsOneOf { .. }
+            | Cost::XOf(_)
+            | Cost::OnlyChosenColor => false,
+            _ => true,
         });
         let parts: Vec<String> = real.map(|c| c.to_string()).collect();
         write!(f, "{}", parts.join(", "))
@@ -926,7 +925,10 @@ impl std::fmt::Display for Cost {
             }
             Cost::RevealThis => write!(f, "reveal it"),
             Cost::PromiseOpponent => write!(f, "promise it to an opponent"),
-            Cost::Do(_) => Ok(()),
+            Cost::Do(effects) => match &effects[..] {
+                [Effect::Note(word)] => write!(f, "{word}"),
+                _ => Ok(()),
+            },
             Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
             Cost::Exile {
                 mana_value: Some(v),

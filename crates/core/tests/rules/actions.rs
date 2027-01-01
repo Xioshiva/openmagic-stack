@@ -406,6 +406,28 @@ fn collecting_evidence() {
     }
 }
 
+/// "You may exile any number of creature cards from your graveyard. This costs
+/// {1} less for each." With a full graveyard there are too many ways to try all.
+#[test]
+fn many_cards_to_exile_for_a_cost() {
+    let eater = with(
+        costing("Eater", "{2}{B}{B}"),
+        json!({
+            "optional_costs": [{"name": "fuel", "cost": [{"exile": {"what": {"type": "creature"}}}], "any_number": true}],
+            "abilities": [{"change_cost": {"spells": "this", "by": {"times": [-1, {"times_paid": "fuel"}]}}}]
+        }),
+    );
+    let names: Vec<String> = (0..25).map(|n| format!("Dead {n}")).collect();
+    let mut cards: Vec<Json> = names.iter().map(|n| creature(n, 1, 1)).collect();
+    cards.extend([eater, with(land("Bog"), json!({"subtypes": ["Swamp"]}))]);
+    for (lands, can) in [(1, false), (2, true)] {
+        let mut s = game(cards.clone()).field(A, &vec!["Bog"; lands]).hand(A, &["Eater"]);
+        s.seat(A).graveyard = names.clone();
+        let t = s.start();
+        assert_eq!(t.castable("Eater"), can, "{lands}");
+    }
+}
+
 // ---- Again ----
 
 /// Rule 608.2c: the same instructions once more, as often as they say so.

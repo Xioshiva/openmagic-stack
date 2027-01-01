@@ -29,7 +29,6 @@ fn null_summoner() {
 /// Gone at the cleanup only if it was its own permission that let it be cast at
 /// a time when a sorcery could not have been.
 #[test]
-#[ignore = "card: it is sacrificed although something else let it be cast"]
 fn necromancy_at_other_times() {
     let cases = [
         ("plainly", "", true),
@@ -122,7 +121,6 @@ fn two_animate_deads() {
 
 /// Only its controller's own graveyard counts, and any card in exile.
 #[test]
-#[ignore = "card: cards in an opponent's graveyard cost less, too"]
 fn doc_aurlock() {
     let mut s = setup_and(
         (&["Doc Aurlock, Grizzled Genius", "Tinybones, the Pickpocket"], &[]),
@@ -324,7 +322,6 @@ fn tezzeret_and_mana_abilities() {
 /// It can be attached to any creature that a black Aura may enchant, and not to
 /// itself.
 #[test]
-#[ignore = "card: it can be put on a creature with protection from black"]
 fn gift_of_doom() {
     let mut t = duel(
         (&["Grizzly Bears", "Merfolk of the Pearl Trident"], &["Gift of Doom"]),
@@ -441,7 +438,6 @@ fn ghireds_belligerence() {
 
 /// Whoever controlled it gets it back, and it enchants a creature of theirs.
 #[test]
-#[ignore = "card: its owner gets it back"]
 fn bronzehide_lion_stolen() {
     let mut t = duel(
         (&["Grizzly Bears"], &["Act of Treason", "Murder"]),
@@ -497,7 +493,6 @@ fn bronzehide_lion_and_a_clone() {
 
 /// Whoever controlled them when they died puts them onto the battlefield.
 #[test]
-#[ignore = "card: their owner gets them back"]
 fn others_that_come_back_to_a_thief() {
     for name in ["Harold and Bob, First Numens", "Nine-Lives Familiar"] {
         let mut t = setup((&[], &["Act of Treason", "Murder"]), (&[], &[name]))
@@ -518,7 +513,6 @@ fn others_that_come_back_to_a_thief() {
 
 /// The same with the Forest. The lands and the abilities are the controller's.
 #[test]
-#[ignore = "card: its owner gets it back"]
 fn old_growth_troll_stolen() {
     let mut t = duel((&[], &["Act of Treason", "Murder"]), (&["Old-Growth Troll"], &[]));
     let troll = t.target("Old-Growth Troll");
@@ -973,7 +967,6 @@ fn smoke_and_a_creature_that_stays_tapped() {
 
 /// The copy is one of the card, which has its front face up.
 #[test]
-#[ignore = "card: it copies the creature and not the card"]
 fn myrkul_and_a_transformed_creature() {
     let mut t = setup(
         (&["Myrkul, Lord of Bones", "Village Messenger"], &["Murder"]),
@@ -1078,7 +1071,6 @@ fn harold_and_bob() {
 /// "Whenever damage from a creature is prevented this way" triggers, so a
 /// commander that dies in the same combat is not there any more (rule 603.3).
 #[test]
-#[ignore = "card: the damage is dealt at once and not by a trigger"]
 fn judgment_of_alexander_comes_too_late() {
     let mut t = setup(
         (&[], &["Judgment of Alexander", "Isamaru, Hound of Konda"]),
@@ -1125,7 +1117,6 @@ fn blaster_combat_dj() {
 /// What Clone itself is, not what it had copied: the token can copy something
 /// else, and then it is no enchantment.
 #[test]
-#[ignore = "card: it copies the creature and not the card"]
 fn myrkul_and_a_clone() {
     let mut t = duel(
         (&["Myrkul, Lord of Bones", "Craw Wurm"], &["Clone", "Murder"]),
@@ -1165,7 +1156,6 @@ fn mathemagics_with_a_large_x() {
 /// That the life comes back is a trigger, too, and too late for somebody who
 /// loses the rest in the same combat.
 #[test]
-#[ignore = "card: the life comes at once and not by a trigger"]
 fn samite_ministration_comes_too_late() {
     for (life, over) in [(6, true), (7, false)] {
         let mut t = setup((&[], &["Samite Ministration"]), (&["Craw Wurm", "Gray Ogre"], &[]))

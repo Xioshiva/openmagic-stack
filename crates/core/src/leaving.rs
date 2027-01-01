@@ -2,9 +2,12 @@
 
 use crate::card::*;
 use crate::chars::FloatingEffect;
+use crate::decision::*;
+use crate::effects::EffectCtx;
 use crate::event::*;
 use crate::game::*;
 use crate::opening::Opening;
+use crate::players::Ruled;
 use crate::types::*;
 
 impl Game {
@@ -52,6 +55,52 @@ impl Game {
         let before = (1..n).map(|i| PlayerId(((self.priority.0 as usize + n - i) % n) as u8));
         let mut passed = before.filter(|q| !self.player(*q).lost).take(self.passes);
         passed.any(|q| q == p)
+    }
+
+    /// Takes out those who can do something instead of losing (rule 614.1a), and
+    /// returns that as what comes next.
+    pub(crate) fn saved(&self, losers: &mut Vec<(PlayerId, LossReason)>) -> Vec<Task> {
+        let acts = |p| self.any_rule(p, |r| matches!(r.rule, PlayerRule::InsteadOfLosing(_)));
+        let (saved, gone) = losers.iter().partition(|(p, _)| acts(*p));
+        *losers = gone;
+        let saved: Vec<(PlayerId, LossReason)> = saved;
+        saved
+            .into_iter()
+            .map(|(p, reason)| Task::InsteadOfLosing(p, reason))
+            .collect()
+    }
+
+    /// The player would lose. Several changes are up to them (rule 616.1).
+    pub(crate) fn instead_of_losing(&mut self, p: PlayerId, reason: LossReason, answer: Option<Choice>) {
+        let about = |r: &Ruled| match &r.rule {
+            PlayerRule::InsteadOfLosing(i) => Some((r.clone(), i.clone())),
+            _ => None,
+        };
+        let mut all: Vec<_> = self.look().rules_of(p).filter_map(about).collect();
+        let options: Vec<Choice> = all.iter().map(|(r, _)| Choice::Object(r.source)).collect();
+        let i = match answer {
+            Some(c) => options.iter().position(|o| *o == c).unwrap_or(0),
+            None if all.len() > 1 => {
+                let instead = all.iter().map(|(_, i)| i.effects.clone()).collect();
+                let kind = DecisionKind::InsteadOfLosing { instead };
+                return self.ask(p, kind, options, Task::InsteadOfLosing(p, reason));
+            }
+            None if all.is_empty() => return self.lose(&[(p, reason)]),
+            None => 0,
+        };
+        let (r, change) = all.swap_remove(i);
+        if change.once {
+            self.floating.retain(|f| Some(f.timestamp) != r.lasting);
+            self.dirty = true;
+        }
+        let ctx = EffectCtx {
+            that_player: Some(p),
+            ..r.ctx()
+        };
+        self.agenda.push(Task::Effects {
+            ctx,
+            queue: change.effects.clone().into(),
+        });
     }
 
     pub(crate) fn lose(&mut self, losers: &[(PlayerId, LossReason)]) {
@@ -144,8 +193,10 @@ impl Game {
             Task::MayCast(o) => o.player != p,
             Task::Pick(x) => x.player != p,
             Task::Drawing(x) => x.player != p,
+            Task::InsteadOfLosing(x, _) => *x != p,
             Task::OneByOne(x) => x.ctx.controller != p,
             Task::Choosing(c) => c.player != p,
+            Task::Rewording(r) => r.player != p,
             Task::Protector { player, .. } => *player != p,
             Task::Rolling(r) => r.leaves(p),
             Task::Flipping(f) => f.leaves(p),

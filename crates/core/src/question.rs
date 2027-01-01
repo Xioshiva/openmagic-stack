@@ -69,6 +69,7 @@ impl Game {
             DecisionKind::Vote { source, player, .. } => format!("How does {player} vote for {}?", name(source)),
             DecisionKind::WhichNext { source, .. } => format!("Which one is next for {}?", name(source)),
             DecisionKind::InsteadOfDraw { .. } => "You would draw a card. What do you do instead?".into(),
+            DecisionKind::InsteadOfLosing { .. } => "You would lose the game. What happens instead?".into(),
             DecisionKind::ChoosePile { source, piles, .. } => {
                 let pile = |ids: &Vec<ObjectId>| match ids.len() {
                     0 => "nothing".into(),
@@ -91,6 +92,8 @@ impl Game {
                     Topic::Player => "a player",
                     Topic::Number => "a number",
                     Topic::Word => "one",
+                    Topic::OldWord => "the word that is replaced",
+                    Topic::NewWord => "the word that takes its place",
                 };
                 format!("Choose {what} for {}.", name(source))
             }

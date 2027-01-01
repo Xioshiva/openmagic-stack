@@ -155,6 +155,11 @@ impl Game {
                 let all = BASIC_LAND_TYPES.iter().map(|(w, _)| Choice::Word(w.to_string()));
                 (Topic::LandType, all.collect())
             }
+            ChooseWhat::NonbasicLandType => {
+                let basic = |w: &&&str| BASIC_LAND_TYPES.iter().any(|(b, _)| b == *w);
+                let all = LAND.iter().filter(|w| !basic(w));
+                (Topic::LandType, all.map(|w| Choice::Word(w.to_string())).collect())
+            }
             ChooseWhat::CardType(t) => {
                 let all = t.iter().map(|t| Choice::Word(t.word()));
                 (Topic::CardType, all.collect())
@@ -257,11 +262,18 @@ impl Game {
     }
 
     /// The effect remembers a word, which [`Condition::Chose`] asks for.
-    pub(crate) fn note(&mut self, item: ObjectId, word: String) {
+    pub(crate) fn note(&mut self, ctx: &EffectCtx, word: String) {
+        if ctx.for_cost {
+            // What was done to pay for it: the spell or ability knows it later.
+            let paid = self.stack.last_mut().filter(|i| i.source == ctx.source);
+            paid.into_iter().for_each(|i| {
+                Arc::make_mut(i.ctx.chosen.get_or_insert_default()).words = vec![word.clone()];
+            });
+        }
         for t in &mut self.agenda {
             match t {
-                Task::Effects { ctx, .. } if ctx.item == item => {
-                    Arc::make_mut(ctx.chosen.get_or_insert_default()).words = vec![word.clone()];
+                Task::Effects { ctx: other, .. } if other.item == ctx.item => {
+                    Arc::make_mut(other.chosen.get_or_insert_default()).words = vec![word.clone()];
                 }
                 _ => {}
             }
@@ -375,7 +387,7 @@ impl Look<'_> {
                 Filter::ManaValueAtLeast(Box::new(Value::ChosenNumber)),
                 Filter::ManaValueAtMost(Box::new(Value::ChosenNumber)),
             ]),
-            Topic::Word => Filter::AnyOf(vec![]),
+            Topic::Word | Topic::OldWord | Topic::NewWord => Filter::AnyOf(vec![]),
         }
     }
 

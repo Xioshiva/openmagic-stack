@@ -180,6 +180,12 @@ pub(crate) fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
+/// Whether an amount depends on targets that are chosen before. It's worked out
+/// once they are.
+fn about_targets(v: &Value) -> bool {
+    v.about(&|s| matches!(s, Sel::Target(_)))
+}
+
 impl CastInfo {
     /// How often this cost was paid. "kicker" is about every kicker, also
     /// about "kicker {R}" of a card with two of them (rule 702.33c).
@@ -482,7 +488,10 @@ impl Look<'_> {
                 true => Value::N(self.value(&s.max, ctx).min(there(s))),
                 false => fix(&s.min),
             },
-            max: fix(&s.max),
+            max: match about_targets(&s.max) {
+                true => s.max.clone(),
+                false => fix(&s.max),
+            },
             ..s.clone()
         };
         specs.iter().map(one).collect()
@@ -1431,7 +1440,8 @@ impl Game {
         }
         if c.body.unchosen.is_some() {
             let (body, turn) = (Arc::new(c.body.clone()), self.turn);
-            if let Some(o) = self.objects.get_mut(&c.ctx.source) {
+            let gone = self.lki.get_mut(&c.ctx.source).map(|l| &mut l.object);
+            if let Some(o) = self.objects.get_mut(&c.ctx.source).or(gone) {
                 o.modes_chosen.extend(c.modes.iter().map(|m| (body.clone(), *m, turn)));
             }
         }
@@ -1743,10 +1753,22 @@ impl Game {
                 }
                 let chosen = &c.parts[part].targets;
                 let n = chosen[i].len() as u32;
+                // "Where X is the number of black permanents that player controls."
+                let most = match about_targets(&s.max) {
+                    true => {
+                        let targets = chosen.clone();
+                        let ctx = EffectCtx {
+                            targets,
+                            ..c.ctx.clone()
+                        };
+                        self.look().value(&s.max, &ctx).max(0) as u32
+                    }
+                    false => number(&s.max),
+                };
                 // Every target of a divided amount needs at least 1.
                 let max = match &s.divide {
-                    Some(v) => number(&s.max).min(self.look().value(v, &c.ctx).max(1) as u32),
-                    None => number(&s.max),
+                    Some(v) => most.min(self.look().value(v, &c.ctx).max(1) as u32),
+                    None => most,
                 };
                 let mut options: Vec<Choice> = vec![];
                 if !finished && n < max {
@@ -1973,6 +1995,7 @@ impl Game {
             condition: c.condition,
             chapter: c.chapter,
             parts: c.parts,
+            printed: None,
             ctx: c.ctx,
         });
         match c.kind {

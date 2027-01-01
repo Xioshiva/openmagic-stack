@@ -139,6 +139,10 @@ impl Look<'_> {
             Quality::Power => number(c.power),
             Quality::Toughness => number(c.toughness),
             Quality::ManaValue => number(Some(self.mana_value(id) as i32)),
+            Quality::ManaCost => {
+                let cost = self.object(id).and_then(|o| self.g.db.card(o.face()).cost.as_ref());
+                cost.map(|c| c.in_order().to_string()).into_iter().collect()
+            }
             Quality::Life => BTreeSet::new(),
             Quality::Counter => self
                 .object(id)

@@ -86,7 +86,7 @@ fn no_way_around_it() {
         &[],
         json!([{"cast": {"what": {"cards_in": {"zone": "hand", "who": "you"}}, "spell": {"type": "sorcery"}, "count": 1}}]),
     );
-    let drop = instant("Drop", &[], json!([{"discard": {"what": {"type": "sorcery"}}}]));
+    let drop = instant("Drop", &[], json!([{"discard": {}}]));
     let mut s = game(vec![rally, quick, play, drop])
         .field(B, &["Quick"])
         .hand(B, &["Rally", "Rally", "Play", "Drop"]);

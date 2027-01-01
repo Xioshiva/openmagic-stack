@@ -114,6 +114,7 @@ impl Symbols {
                     self.costs(cost);
                     self.effects(effects);
                 }
+                PlayerRule::InsteadOfLosing(i) => self.effects(&i.effects),
                 PlayerRule::ChangeCost(c) => self.cost_change(c),
                 PlayerRule::AttackCost(a) => self.costs(&a.toll.cost),
                 PlayerRule::BlockCost(t) => self.costs(&t.cost),

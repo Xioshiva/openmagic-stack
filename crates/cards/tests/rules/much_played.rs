@@ -32,6 +32,15 @@ fn playable(t: &Table, name: &str) -> bool {
     t.options().iter().any(of)
 }
 
+/// Pays what is left to pay, with the first of what there is to choose.
+fn pay(t: &mut Table) {
+    while !t.has_priority() {
+        let auto = t.options().contains(&Choice::AutoPay);
+        let c = if auto { Choice::AutoPay } else { t.options()[0].clone() };
+        t.submit(c);
+    }
+}
+
 /// Casts it, and everything that asks for a target gets this one.
 fn cast_at(t: &mut Table, p: PlayerId, name: &str, whom: PlayerId) {
     t.give_priority(p);
@@ -1060,4 +1069,97 @@ fn wulfgar_and_you() {
     t.attack(&["Grizzly Bears"]);
     t.resolve_all();
     assert_eq!(t.hand_size(A), 2);
+}
+
+#[test]
+fn another_vampire_spell_from_both_places() {
+    for commander in [true, false] {
+        let names = ["Edgar Markov", "Vampire Nighthawk", "Grizzly Bears"];
+        let setup = real(&names).hand(A, &["Vampire Nighthawk", "Grizzly Bears"]);
+        let mut t = match commander {
+            true => setup.field(A, &lands_and(&[])).commanders(A, &["Edgar Markov"]).start(),
+            false => setup.field(A, &lands_and(&["Edgar Markov"])).start(),
+        };
+        t.cast(A, "Grizzly Bears", &[]);
+        t.resolve_all();
+        assert!(t.all_on_field("Vampire").is_empty());
+        t.cast(A, "Vampire Nighthawk", &[]);
+        t.resolve_all();
+        assert_eq!(t.all_on_field("Vampire").len(), 1, "{commander}");
+    }
+}
+
+#[test]
+fn only_the_worthy_lift_the_hammer() {
+    let names = [
+        "Mjölnir, Hammer of Thor",
+        "Isamaru, Hound of Konda",
+        "Savannah Lions",
+        "Ezuri, Renegade Leader",
+    ];
+    let mut t = duel((&names, &["Mjölnir, Hammer of Thor"]), (&["Grizzly Bears"], &[]));
+    let to = |t: &Table, name: &str| Choice::Target(t.target(name));
+    let equip = t.activations("Mjölnir, Hammer of Thor")[0].clone();
+    t.submit(equip);
+    if t.asked() == "choose_target" {
+        assert_eq!(t.options(), [to(&t, "Isamaru, Hound of Konda")]);
+        let it = to(&t, "Isamaru, Hound of Konda");
+        t.submit(it);
+    }
+    pay(&mut t);
+    t.resolve();
+    t.attack(&["Isamaru, Hound of Konda"]);
+    let life = t.life(B);
+    t.to(Step::EndCombat);
+    assert_eq!(t.life(B), life - 4);
+}
+
+#[test]
+fn no_more_power_than_the_revealed_card() {
+    for (shown, dies) in [("Ornithopter", false), ("Darksteel Colossus", true)] {
+        let mut t = duel((&[], &["Titan's Presence", shown]), (&["Hill Giant"], &[]));
+        let giant = t.target("Hill Giant");
+        t.cast(A, "Titan's Presence", &[giant]);
+        pay(&mut t);
+        t.resolve();
+        assert_eq!(t.in_exile("Hill Giant"), dies, "{shown}");
+        assert!(t.holds(A, shown));
+    }
+}
+
+#[test]
+fn one_life_left_and_no_damage() {
+    let mut t = duel((&["Master of Cruelties"], &[]), (&["Grizzly Bears"], &[]));
+    t.attack(&["Master of Cruelties"]);
+    t.to(Step::DeclareBlockers);
+    t.resolve_all();
+    assert_eq!(t.life(B), 1);
+    t.to(Step::EndCombat);
+    assert_eq!(t.life(B), 1);
+}
+
+#[test]
+fn attackers_that_start_again_against_somebody_else() {
+    let names = ["Illusionist's Gambit", "Hill Giant", "Savannah Lions"];
+    let setup = real(&names).players(3).hand(B, &["Illusionist's Gambit"]);
+    let mut t = setup
+        .field(A, &["Hill Giant", "Savannah Lions"])
+        .field(B, &lands_and(&[]))
+        .start();
+    t.attack_what(Target::Player(B), &["Hill Giant"]);
+    t.to(Step::DeclareBlockers);
+    t.cast(B, "Illusionist's Gambit", &[]);
+    t.resolve();
+    assert!(!t.object("Hill Giant").tapped);
+    let life = t.life(B);
+    t.until(|t| t.asked() == "declare_attackers");
+    assert_eq!(t.life(B), life, "it was removed from combat");
+    let giant = t.on_field("Hill Giant");
+    let lions = t.on_field("Savannah Lions");
+    let can = |t: &Table, attacker, p| {
+        let defender = Target::Player(p);
+        t.options().contains(&Choice::Attack { attacker, defender })
+    };
+    assert!(!can(&t, giant, B) && can(&t, giant, C));
+    assert!(can(&t, lions, B));
 }

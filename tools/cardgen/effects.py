@@ -266,7 +266,8 @@ def r_return(m, c, p):
         e["tapped"] = True
     if m[3]:
         e["attacking"] = True
-    if m[4]:
+    # Who returns it gets it, also if somebody else owns it (rule 110.2a).
+    if m[4] or re.fullmatch(r"~|it|this card|that card|those cards|them", low) and not re.search(r"control|graveyard", m[0], re.I):
         e["yours"] = True
     c.moved, c.it, c.last = None, "last", "moved"
     return [{"put_onto_battlefield": e}]

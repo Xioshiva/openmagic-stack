@@ -15,7 +15,7 @@ use crate::combat::{Combat, DamageTask};
 use crate::commander::Commander;
 use crate::conspiracies::Hands;
 use crate::copies::{Copied, Retarget};
-use crate::counting::Taking;
+use crate::counting::{Sharing, Taking};
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
@@ -47,6 +47,7 @@ use crate::titles::{is_ordinary, Status, Venturing};
 use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
 use crate::voting::Voting;
+use crate::wording::Rewording;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -363,6 +364,9 @@ pub struct StackItem {
     /// A chapter ability of a Saga.
     pub(crate) chapter: bool,
     pub parts: Vec<Part>,
+    /// The same before an effect changed the text of the spell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) printed: Option<Vec<Part>>,
     pub(crate) ctx: EffectCtx,
 }
 
@@ -439,7 +443,10 @@ pub(crate) enum Task {
     Pick(Pick),
     OneByOne(Box<OneByOne>),
     Drawing(Drawing),
+    /// This player would lose the game.
+    InsteadOfLosing(PlayerId, LossReason),
     Choosing(Choosing),
+    Rewording(Box<Rewording>),
     Voting(Box<Voting>),
     Rolling(Box<Rolling>),
     Flipping(Box<Flipping>),
@@ -452,6 +459,7 @@ pub(crate) enum Task {
     Seen,
     Proliferate(Proliferating),
     Taking(Taking),
+    Sharing(Sharing),
     Venture(Venturing),
     /// Permanents that enter once everything about them is known.
     Enter(Entering),
@@ -1649,7 +1657,9 @@ impl Game {
             Task::Pick(p) => self.pick(p, answer),
             Task::OneByOne(all) => self.do_next(all),
             Task::Drawing(d) => self.go_on_drawing(d, answer),
+            Task::InsteadOfLosing(p, reason) => self.instead_of_losing(p, reason, answer),
             Task::Choosing(c) => self.go_on_choosing(c, answer),
+            Task::Rewording(r) => self.go_on_rewording(*r, answer),
             Task::Voting(v) => self.go_on_voting(*v, answer),
             Task::Protector { battle, .. } => self.choose_protector(battle, answer),
             Task::Rolling(r) => self.go_on_rolling(*r, answer),
@@ -1662,6 +1672,7 @@ impl Game {
             Task::Seen => {}
             Task::Proliferate(p) => self.proliferate(p, answer),
             Task::Taking(t) => self.take_picked(t, answer),
+            Task::Sharing(s) => self.share_out(s, answer),
             Task::Venture(v) => self.venture(v, answer),
             Task::Enter(e) => self.enter(e),
             Task::EnchantPlayer { aura, options } => self.enchant_player(aura, options, answer),
@@ -2350,9 +2361,19 @@ impl Game {
 
     pub(crate) fn put_land(&mut self, p: PlayerId, id: ObjectId, side: u8, gives: Vec<Modification>) {
         self.players[p.0 as usize].lands_played += 1;
+        // How it enters has to be known before it is there.
+        let (mut enters, mut gives) = (vec![], gives);
+        gives.retain(|m| match m {
+            Modification::EntersWith(how) => {
+                enters.push((**how).clone());
+                false
+            }
+            _ => true,
+        });
         self.enter(Entering {
             all: vec![Arrival {
                 side,
+                with: (!enters.is_empty()).then_some((enters, id)),
                 gives: match gives.is_empty() {
                     true => vec![],
                     false => vec![(gives, Duration::Forever)],
@@ -3315,7 +3336,8 @@ impl Game {
             let steps = &mut self.objects.get_mut(&id).unwrap().stays_tapped;
             let held = *steps > 0 || exerted.contains(&id);
             *steps = steps.saturating_sub(1);
-            if self.objects[&id].tapped && !held && !self.cache[&id].restricted(Restriction::DoesntUntap) {
+            let stays = self.cache[&id].restricted(Restriction::DoesntUntap) || self.stuck(id);
+            if self.objects[&id].tapped && !held && !stays {
                 out.push(id);
             }
         }
@@ -3524,7 +3546,16 @@ impl Game {
         }
     }
 
+    /// Whether it can't become untapped. Then its stun counters stay, too.
+    pub(crate) fn stuck(&self, id: ObjectId) -> bool {
+        let c = self.cache.get(&id);
+        c.is_some_and(|c| c.restricted(Restriction::CantBecomeUntapped))
+    }
+
     pub(crate) fn untap(&mut self, id: ObjectId) {
+        if self.stuck(id) {
+            return;
+        }
         if self.has_counter(id, counters::STUN) && self.objects[&id].tapped {
             if self.cache[&id].restricted(Restriction::KeepsStunCounters) {
                 return;

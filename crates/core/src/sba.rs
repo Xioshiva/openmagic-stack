@@ -40,6 +40,17 @@ impl Game {
             };
             losers.extend(reason.map(|r| (p.id, r)));
         }
+        // What happens instead comes first. It can change everything else.
+        let saved = self.saved(&mut losers);
+        if !saved.is_empty() {
+            for p in &mut self.players {
+                p.drew_from_empty = false;
+            }
+            if !losers.is_empty() {
+                self.lose(&losers);
+            }
+            return Some(saved);
+        }
 
         let mut gone: Vec<ObjectId> = vec![];
         let mut destroyed: Vec<ObjectId> = vec![];

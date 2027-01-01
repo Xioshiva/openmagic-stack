@@ -522,6 +522,10 @@ impl Game {
         except: &[Modification],
     ) -> Option<ObjectId> {
         let mut copy = self.stack.iter().chain(&self.past).find(|i| i.id == of)?.clone();
+        // Effects that changed the text of the spell are not copied.
+        for (p, old) in copy.parts.iter_mut().zip(copy.printed.take().into_iter().flatten()) {
+            (p.specs, p.effects) = (old.specs, old.effects);
+        }
         if self.cant_be_copied(&copy) {
             return None;
         }

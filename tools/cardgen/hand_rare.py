@@ -1866,8 +1866,6 @@ CARDS = {
         targets=[permanent(CREATURE, {"controlled_by": {"defending": "this"}}, min=0)])}]}})]},
     "Seasinger": {"82491b": [activated(["tap"], modify(FIRST, "gain_control", until={"while_this": every(YOURS, "tapped")}), targets=[permanent(CREATURE, {"controlled_by": players({"at_least": [{"count": every({"subtype": "Island"}, {"controlled_by": "whom"})}, 1]}, "each_player")})])]},
     "Dancing Sword": {"db0a79": [when({"dies": "host"}, {"may": {"do": [modify("this", {"set_types": ["artifact", "creature"]}, {"set_subtypes": ["Construct"]}, {"set_pt": [2, 1]}, {"add_keyword": "flying"}, {"add_keyword": {"ward": "{1}"}}, until="forever")]}})]},
-    "Sol'Kanar the Tainted": {"677f76": [{"triggered": {"when": END_STEP, "do": {"unchosen": "ever", "modes": [body({"draw": {}}), body({"lose_life": {"who": "each_opponent", "amount": 2}}, {"gain_life": {"amount": 2}}),
-        body({"damage": {"amount": 3, "to": FIRST}}, targets=[permanent(WALKER_TOO, "other", min=0)]), body({"exile": "this"}, {"choose": {"what": {"player": "each_opponent"}}}, {"put_onto_battlefield": {"what": "last"}}, {"give_control": {"what": "last", "to": "chosen_player", "until": "forever"}})]}}}]},
     "Voidpouncer": {"44e407": [{"enters_with": {"counters": [["+1/+1", 2], ["trample", 1]], "if": "kicked"}}, static("this", {"add_keyword": "haste"}, **{"if": "kicked"})]},
     "Inspire Awe": {"ff2b0b": body({"change_damage": {"how": {"from": {"not": every(CREATURE, {"any_of": [ENCHANTMENT, {"has_attached": {"subtype": "Aura"}}]})}, "combat": True, "prevent": "that_much"}}}, {"scry": 2})},
     "Carrionette": {"5d8447": [activated([{"mana": "{2}{B}{B}"}], {"pay": {"who": {"controller_of": FIRST}, "cost": "{2}", "else": [{"exile": {"together": ["this", FIRST]}}]}}, targets=[permanent(CREATURE)], **{"from": "graveyard"})]},
@@ -1883,7 +1881,7 @@ CARDS = {
     "Deadly Dancer": {"422bdf": [when({"transforms": "this"}, {"add_mana": {"mana": ["{R}{R}"], "rule": {"keeps": True}}})], "9ef0d7": [activated([{"mana": "{R}{R}"}], modify({"together": ["this", FIRST]}, {"add_pt": [1, 0]}), targets=[permanent(CREATURE, "other")])]},
     "Ensign Pavel Chekov": {"60592d": [when({"enters": "this"}, {"exile": {"top_cards": {"who": "each_opponent", "count": {"kinds": {"of": {"each": every(LAND, YOURS)}, "what": "name"}}}}},
         {"for_each": {"of": "each_opponent", "do": [{"pick": {"from": {"among": {"those": "last", "what": every(LAND, {"owned_by": "that_player"})}}}}, {"may_play": {"what": "picked", "until": "forever"}}]}})]},
-    "Kaervek's Torch": {"b319c6": [rules({"change_cost": {"spells": {"targets": {"spell": {"is": "this"}}}, "by": 2}}, who="each_player", **{"in": ["stack"]})]},
+    "Kaervek's Torch": {"b319c6": [{"in": {"zone": "stack", "ability": {"change_cost": {"spells": "any", "targets": {"is": "this"}, "who": "any", "by": 2}}}}]},
     "Double Negative": {"05e3c3": body({"counter": FIRST}, targets=[target({"spell": "any"}, min=0, max=2)])},
     "Elvish Soultiller": {"5fdbfb": [when({"dies": "this"}, {"choose": {"what": "creature_type"}}, {"shuffle_into_library": cards("graveyard", every(CREATURE, {"chosen": "creature_type"}))})]},
     "Eidolon of Obstruction": {"6b8673": [{"change_cost": {"abilities": every({"type": "planeswalker"}, THEIRS), "called": "loyalty", "who": "any", "by": 1}}]},
@@ -2198,7 +2196,7 @@ CARDS = {
     "Marooned": {"3a834c": [static("host", {"rule": "doesnt_untap"}, {"mark": "stranded"})]},
     "Cycle of Life": {"39d04c": [activated(["return_this"], modify(FIRST, {"set_pt": [0, 1]}, until="your_next_upkeep"),
         {"later": {"when": UPKEEP, "do": [{"put_counters": {"on": FIRST, "kind": "+1/+1"}}]}}, targets=[permanent(CAST_THIS_TURN)])]},
-    "H.M.S. Bounty, Unlikely Timeship": {"06da63": [when({"deals_damage": {"source": "this", "to": "player", "combat": True}}, {"draw": {}}, {"if": {"is": {"all": [
+    "H.M.S. Bounty, Unlikely Timeship": {"06da63": [when({"deals_damage": {"source": "this", "to": "player", "combat_only": True}}, {"draw": {}}, {"if": {"is": {"all": [
         {"at_least": [{"count": every({"subtype": "Whale"}, YOURS)}, 1]}, {"not": {"at_least": [{"tally": {"of": "extra_turns"}}, 1]}}]}, "then": [{"extra_turn": "you"}]}})]},
     "Jack of Hearts, Volatile Hero": {"bdf7ec": [when({"dies": "this"}, {"damage": {"amount": {"power_of": "this"}, "to": {"each": CREATURE}}})], "751d65": [
         {"activated": {"cost": [{"mana": "{4}{R}{R}"}], "called": "power_up", "only_once": True, "costs": [{"if": {"matches": ["this", {"this_turn": {"enters": "any"}}]}, "less_cost_of": "this"}],

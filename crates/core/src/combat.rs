@@ -935,7 +935,7 @@ impl Game {
             // An attacked permanent may have left (rule 506.4c).
             let defender = self.still_attacked(&a);
             let trample = self.cache[&id].has(&Keyword::Trample);
-            if !a.blocked || (a.blockers.is_empty() && trample) {
+            if !a.blocked || (a.blockers.is_empty() && trample) || self.hits_as_unblocked(id) {
                 if let Some(d) = defender {
                     t.assigned.push(self.hit(id, d, self.power(id)));
                 }

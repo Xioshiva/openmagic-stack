@@ -305,7 +305,7 @@ fn not_the_player() {
     let bird = with(
         creature("Bird", 1, 1),
         json!({"keywords": ["melee", "dethrone", "flying"], "abilities": [
-            trigger(json!({"deals_damage": {"source": "this", "to": "player", "combat": true}}), json!([gain(100)]))]}),
+            trigger(json!({"deals_damage": {"source": "this", "to": "player", "combat_only": true}}), json!([gain(100)]))]}),
     );
     let mut t = table(vec![bird, fortress()]).field(A, &["Fortress", "Bird"]).start();
     let fortress = t.target("Fortress");

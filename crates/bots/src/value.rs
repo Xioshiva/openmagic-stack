@@ -50,7 +50,7 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | CantEnter { .. }
         | ChangeMill { .. } => -0.5,
         InsteadOfDraw(i) if i.effects.is_empty() => -1.5,
-        CantLose | CantLoseLife | SurviveDamage | NoLossFromLife => 3.0,
+        CantLose | CantLoseLife | SurviveDamage | DamageLeaves(_) | NoLossFromLife | InsteadOfLosing(_) => 3.0,
         MaxHandSize(_)
         | ChangeHandSize(_)
         | CantPreventDamage(_)
@@ -364,7 +364,7 @@ impl<'a> Eval<'a> {
                 Quality::Name => c.now.name == o.now.name,
                 Quality::Power => c.now.power == o.now.power,
                 Quality::Toughness => c.now.toughness == o.now.toughness,
-                Quality::ManaValue => c.now.mana_value == o.now.mana_value,
+                Quality::ManaValue | Quality::ManaCost => c.now.mana_value == o.now.mana_value,
                 Quality::Supertype => !c.now.supertypes.is_disjoint(&o.now.supertypes),
                 Quality::Subtype | Quality::CreatureType | Quality::BasicLandType => {
                     !c.now.subtypes.is_disjoint(&o.now.subtypes)
@@ -412,7 +412,7 @@ impl<'a> Eval<'a> {
             Topic::Name => chosen.names.contains(&c.now.name),
             Topic::Player => chosen.players.contains(&c.now.controller),
             Topic::Number => chosen.number == Some(c.now.mana_value),
-            Topic::Word => false,
+            Topic::Word | Topic::OldWord | Topic::NewWord => false,
         }
     }
 
@@ -642,7 +642,7 @@ impl<'a> Eval<'a> {
                 Modification::AddKeyword(Keyword::Defender) => -1.5,
                 Modification::AddKeyword(_) | Modification::AddAbility(_) => 0.8,
                 Modification::AddStickerAbilities(_) => 0.4,
-                Modification::AddWord { .. } => 0.0,
+                Modification::AddWord { .. } | Modification::ChangeWord(_) | Modification::TextBox(_) => 0.0,
                 Modification::RemoveKeyword(_) | Modification::LoseNamed(_) | Modification::CantHave(_) => -0.8,
                 Modification::LoseAllAbilities => -1.0,
                 Modification::LoseThisAbility | Modification::LoseAbility(_) | Modification::Enchants(_) => 0.0,
@@ -662,7 +662,7 @@ impl<'a> Eval<'a> {
                 Modification::Combat(CombatRule::ReachAgainst(_)) => 0.2,
                 Modification::Combat(CombatRule::Walks(_)) => 0.8,
                 Modification::Combat(_) => -0.5,
-                Modification::Rule(Restriction::DoesntUntap) => -2.0,
+                Modification::Rule(Restriction::DoesntUntap | Restriction::CantBecomeUntapped) => -2.0,
                 Modification::Rule(Restriction::CantBeBlocked) => 1.5,
                 Modification::Rule(Restriction::NoCombatDamage) => -2.0,
                 Modification::CantBeTargetOf(_) => 0.6,
@@ -784,16 +784,18 @@ impl<'a> Eval<'a> {
             Sel::That | Sel::Those => self.that.into_iter().filter(|t| t.object().is_some()).collect(),
             Sel::ThatPlayer | Sel::ThosePlayers => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
             Sel::Moved | Sel::MovedTo(_) => self.moved.clone(),
-            Sel::Affected | Sel::Damaged | Sel::Drawn => self.done.iter().map(|(t, _)| *t).collect(),
             Sel::AttachedTo(_) => vec![],
             Sel::Newest(s) => self.select(s).into_iter().last().into_iter().collect(),
+            Sel::Affected | Sel::Damaged | Sel::Drawn => self.done.iter().map(|(t, _)| *t).collect(),
             Sel::Paid
             | Sel::Convoked
             | Sel::Dug
             | Sel::Giver
             | Sel::Aimed
             | Sel::TopCards { .. }
-            | Sel::TopOfGraveyard { .. } => vec![],
+            | Sel::TopOfGraveyard { .. }
+            | Sel::BottomCards { .. }
+            | Sel::OnStack(_) => vec![],
             Sel::These(all) => all.clone(),
             Sel::Searched | Sel::Agreed => vec![],
             Sel::Promised => vec![],
@@ -1115,6 +1117,7 @@ impl<'a> Eval<'a> {
     fn condition(&self, c: &Condition) -> bool {
         match c {
             Condition::AtLeast(a, b) => self.number(a) >= self.number(b),
+            Condition::Prime(n) => is_prime(self.number(n)),
             Condition::Kicked => self.cast.kicked(),
             Condition::Done => true,
             Condition::Paid(name) => self.cast.times_paid(name) > 0,
@@ -1418,6 +1421,11 @@ impl<'a> Eval<'a> {
                 let each: f32 = self.cards(of).iter().map(|c| self.all_counters(c)).sum();
                 self.cards(on).iter().map(|c| self.sign(c.now.controller) * each).sum()
             }
+            Effect::DistributeCounters { among, kind, count: n } => {
+                let to = self.cards(among);
+                let side = to.iter().map(|c| self.sign(c.now.controller)).fold(0.0, f32::max);
+                count(n) * counter_worth(kind) * side
+            }
             Effect::CountersDivided { targets, kind } => {
                 let to = self.targets.get(*targets).cloned().unwrap_or_default();
                 let all = self.divided.get(*targets).copied().unwrap_or(0) as f32;
@@ -1474,13 +1482,20 @@ impl<'a> Eval<'a> {
             Effect::Action(a) => self.effects(a.effects()),
             Effect::Repeat { times, effects } => count(times) * self.effects(effects),
             Effect::LoseMana(_) | Effect::Again | Effect::Note(_) | Effect::AddUp(_) => 0.0,
-            Effect::ForEach { of, effects, .. } => {
+            Effect::ForEach {
+                of, effects, as_them, ..
+            } => {
                 let about = |t: Target| Eval {
                     that: Some(t),
                     ..self.clone()
                 };
                 let each = self.select(of).into_iter();
-                each.map(|t| about(t).effects(effects)).sum()
+                let worth = |t: Target| match t {
+                    // What is good for somebody else is bad for you.
+                    Target::Player(you) if *as_them && you != self.you => -Eval { you, ..about(t) }.effects(effects),
+                    t => about(t).effects(effects),
+                };
+                each.map(worth).sum()
             }
             Effect::PutCounters { on, kind, count: n } => {
                 let each = counter_worth(kind);
@@ -1702,6 +1717,7 @@ impl<'a> Eval<'a> {
             }
             Effect::NewTargets(_) | Effect::ChangeTargets { .. } => 0.5,
             Effect::ExchangeControl(_) => 1.0,
+            Effect::ChangeText { .. } | Effect::ExchangeText { .. } => 0.5,
             Effect::ExileAfter(_) => 0.0,
             // Its targets are not known yet, so nothing can be worked out.
             Effect::WhenYouDo(_) => 1.5,

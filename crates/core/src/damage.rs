@@ -561,6 +561,11 @@ impl Game {
                         if life > 0 && self.has_rule(p, &PlayerRule::SurviveDamage) {
                             left = left.max(1);
                         }
+                        for r in self.look().rules_of(p) {
+                            if let PlayerRule::DamageLeaves(n) = r.rule {
+                                left = if life >= n { left.max(n) } else { left };
+                            }
+                        }
                         lost[at] = (life - left) as u32;
                         self.players[p.0 as usize].life = left;
                     }

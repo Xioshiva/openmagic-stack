@@ -242,7 +242,7 @@ def both_until(t, c, p, before):
 
 
 TIDY = [
-    (r"\bconvert (it|~|them)\b", r"transform \1"),
+    (r"\bconvert (it|~|them)(?!\w)", r"transform \1"),
     (r"(?<=or more instant )and(?= sorcery spells this turn)", "and/or"),
     (r"\b(each opponent|that player) also (discards|loses|sacrifices|mills)\b", r"\1 \2"),
     (r"\b(destroy all creatures), then (create an? x/x [^.]+, where x is the number of creatures destroyed this way)", r"\1. \2"),
@@ -369,7 +369,7 @@ def chosen_to_grow(t, c, p, before):
         return None
     f = exact_noun(m[1].lower(), c=c)
     c.it, c.moved, c.last = "picked", None, "chosen"
-    return ["proliferate", {"pick": {"from": {"among": {"those": "last", "what": f}}, "count": {"count_sel": "last"}, "optional": True}}]
+    return ["proliferate", {"pick": {"from": {"among": {"those": "last", "what": f}}, "count": {"count_sel": "last"}, "up_to": True}}]
 
 
 # ---- Excess damage ----

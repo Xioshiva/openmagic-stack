@@ -436,6 +436,8 @@ pub(crate) struct Look<'a> {
     pub map: &'a CharMap,
     /// What happened in another turn, when that is asked for instead of this one.
     pub past: Option<&'a [Arc<Past>]>,
+    /// The event that is looked back at.
+    pub then: Option<&'a Past>,
     /// What is not as printed outside the battlefield.
     pub beside: &'a CharMap,
     /// A card that is looked at as a spell.
@@ -450,6 +452,7 @@ impl<'a> Look<'a> {
             g,
             map,
             past: None,
+            then: None,
             beside: &g.defined,
             guise: None,
             being_cast: None,

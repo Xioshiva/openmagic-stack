@@ -60,6 +60,8 @@ def learn_subtypes(cards):
     for c in cards:
         for f in c.get("card_faces") or [c]:
             NAMES[f["name"].lower()] = f["name"]
+            for x in re.findall(r"create ([A-Z][^.\n]{2,40}?), an? legendary ", f.get("oracle_text") or ""):
+                NAMES.setdefault(x.lower(), x)  # Of a token.
             line = f.get("type_line", "")
             if "\u2014" not in line or "Plane " in line:
                 continue
@@ -325,6 +327,7 @@ SUFFIXES = [
     (r"with (%s) (?:or|and/or) (%s)" % (KW_OR_NAME, KW_OR_NAME), lambda m, c: any_of([with_keyword(w) for w in m.groups()])),
     (r"(?:with|that has|that have) (%s)" % KW_OR_NAME, lambda m, c: with_keyword(m[1])),
     (r"with (toxic|flashback|cycling|morph)(?: abilit(?:y|ies))?", lambda m, c: {"has_keyword": m[1]}),
+    (r"with a (flashback|cycling|morph) ability", lambda m, c: {"has_keyword": m[1]}),
     (r"with a mana ability", lambda m, c: "has_mana_ability"),
     (r"without (%s)" % KW_OR_NAME, lambda m, c: {"not": with_keyword(m[1])}),
     (r"(?:that's|that are) (white|blue|black|red|green)(?: or (white|blue|black|red|green))?",

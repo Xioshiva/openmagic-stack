@@ -113,6 +113,11 @@ pub enum DecisionKind {
     InsteadOfDraw {
         instead: Vec<Vec<Effect>>,
     },
+    /// You would lose the game: which of these happens instead? Options are
+    /// what they are from, and `instead` is what each of them does.
+    InsteadOfLosing {
+        instead: Vec<Vec<Effect>>,
+    },
     /// Which of the two piles is chosen. Options are "the first pile" and "the
     /// second pile"; the other one is `rest` in `then`.
     ChoosePile {

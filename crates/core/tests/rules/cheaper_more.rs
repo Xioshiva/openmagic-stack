@@ -112,7 +112,7 @@ fn the_creature_helps_one_last_time() {
         json!({"abilities": [
             {"change_cost": {"spells": {"type": "creature"}, "by": -1}},
             {"rules_for": {"rules": [{"may_play": {"what": {"type": "creature"}, "flash": true}}]}},
-            {"triggered": {"when": {"casts_spell": {"by": "you"}}, "do": {"effects": [{"gain_life": {"amount": 5}}]}}}
+            {"triggered": {"when": {"casts_spell": {"who": "you"}}, "do": {"effects": [{"gain_life": {"amount": 5}}]}}}
         ]}),
     );
     let mut t = game(vec![crab(), elf, rock()])
