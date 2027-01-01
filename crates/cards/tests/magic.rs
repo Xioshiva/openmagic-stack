@@ -4,6 +4,7 @@
 
 use rules_cards::full_db;
 use rules_core::*;
+use std::time::Instant;
 
 #[test]
 fn every_real_card_is_valid() {
@@ -42,7 +43,8 @@ impl Rng {
 
 /// Plays random games with decks of random cards. `MAGIC_GAMES` sets how many.
 /// Half of the cards are those in the file `MAGIC_NAMES`, if there is one, with a
-/// name in each line.
+/// name in each line. With `MAGIC_TRACE` every choice is printed before it is
+/// made, with the seconds since the start, for `tools/nightly`.
 #[test]
 fn random_games_with_random_cards() {
     let db = full_db();
@@ -127,6 +129,7 @@ fn play(db: std::sync::Arc<CardDb>, from: [&[String]; 4], seed: u64) {
     };
     let mut log = vec![];
     let guard = Report(seed, format!("{seats:?}"));
+    let trace = std::env::var_os("MAGIC_TRACE").map(|_| Instant::now());
     let mut g = Game::with_seats(db, config, &seats, seed).unwrap();
     for _ in 0..6000 {
         let Some(d) = g.decision() else { break };
@@ -141,7 +144,14 @@ fn play(db: std::sync::Arc<CardDb>, from: [&[String]; 4], seed: u64) {
             i = d.options.iter().position(|c| *c == Choice::Pass).unwrap_or(i);
         }
         log.push(i);
+        if let Some(start) = trace {
+            let (at, what) = (start.elapsed().as_secs_f32(), g.describe(&d.options[i]));
+            eprintln!("[{at:.3}] turn {}, {:?}, {}: {what}", g.turn(), g.step(), d.player);
+        }
         g.choose(i).unwrap();
+    }
+    if let Some(start) = trace {
+        eprintln!("[{:.3}] done", start.elapsed().as_secs_f32());
     }
     std::mem::forget(guard);
 }
