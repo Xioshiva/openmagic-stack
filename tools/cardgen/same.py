@@ -61,6 +61,8 @@ def repeated(effects, t, whole):
     for k in names(t):
         if k in KEYWORDS and isinstance(KEYWORDS[k], str):
             out += replace(effects, first, KEYWORDS[k])
+            if k == "hexproof" and "draft_removed" not in text:  # And "hexproof from white".
+                out += [whatever_they_have(e, first, "hexproof_from", whole) for e in effects]
         elif keywords.named(k) is not None:
             out += replace(effects, first, keywords.named(k), {"has_keyword": words.BY_NAME[k]})
         elif k == "protection from any color":

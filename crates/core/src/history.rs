@@ -54,6 +54,7 @@ impl Event {
             Event::TokenCreated { token, .. } => vec![*token],
             Event::Blocked { blocker, attacker, .. } => vec![*blocker, *attacker],
             Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
+            Event::Attached { object, to } => vec![*object, *to],
             Event::CountersAdded { object, .. }
             | Event::CountersRemoved { object, .. }
             | Event::ControlChanged { object, .. }

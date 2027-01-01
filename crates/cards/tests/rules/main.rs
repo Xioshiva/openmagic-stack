@@ -101,6 +101,7 @@ mod rooms;
 mod rooms_more;
 mod scenes;
 mod searching;
+mod side_by_side;
 mod spending;
 mod stakes_and_subgames;
 mod stickers;

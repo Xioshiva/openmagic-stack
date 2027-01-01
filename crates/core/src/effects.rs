@@ -664,16 +664,15 @@ impl Look<'_> {
                 };
                 next.map(|p| Target::Player(*p)).into_iter().collect()
             }
-            Sel::ControllerOf(s) => self
-                .select(s, ctx)
-                .into_iter()
-                .filter_map(|t| match t {
+            // Once, however many of them a player has.
+            Sel::ControllerOf(s) => {
+                let all = self.select(s, ctx).into_iter().filter_map(|t| match t {
                     // "That player or that planeswalker's controller".
                     Target::Player(p) => Some(p),
                     Target::Object(id) => self.controller(id),
-                })
-                .map(Target::Player)
-                .collect(),
+                });
+                each_once(all)
+            }
             Sel::Among { those, what } => {
                 let mut all = self.select(those, ctx);
                 if matches!(what, Filter::InZone(_)) && **those != Sel::Moved {
@@ -772,11 +771,10 @@ impl Look<'_> {
                     .map(Target::Object)
                     .collect()
             }
-            Sel::OwnerOf(s) => self
-                .select(s, ctx)
-                .into_iter()
-                .filter_map(|t| self.object(t.object()?).map(|o| Target::Player(o.owner)))
-                .collect(),
+            Sel::OwnerOf(s) => {
+                let all = self.select(s, ctx).into_iter();
+                each_once(all.filter_map(|t| self.object(t.object()?).map(|o| o.owner)))
+            }
         }
     }
 
@@ -1513,6 +1511,14 @@ impl Game {
         if let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() {
             ctx.done = done;
         }
+    }
+
+    /// Puts counters on it, and says how many really got there.
+    fn counters_put(&mut self, id: ObjectId, kind: &str, count: u32, by: PlayerId) -> u32 {
+        let on = |g: &Game| g.objects.get(&id).map_or(0, |o| counters_on(o, kind));
+        let had = on(self);
+        self.add_counters(id, kind, count, by);
+        on(self).saturating_sub(had)
     }
 
     /// An amount for each of them. It can depend on whom it is for.
@@ -2595,6 +2601,7 @@ impl Game {
                 effects,
                 until,
                 every,
+                one_or_more,
                 condition,
                 targets,
                 unless,
@@ -2608,6 +2615,7 @@ impl Game {
                 };
                 let trigger = Triggered {
                     condition,
+                    one_or_more,
                     ..Triggered::new(when, body)
                 };
                 let made = Some(self.new_id());
@@ -2642,9 +2650,11 @@ impl Game {
                     self.give_counters(t.player().unwrap(), &kind, n, ctx.controller);
                 }
                 let on = objs(self.with_counters(&on, &ctx).into_iter().map(Some).collect());
+                let mut done = vec![];
                 for (t, n) in self.each_amount(&count, on, &ctx) {
-                    self.add_counters(t.object().unwrap(), &kind, n, ctx.controller);
+                    done.push((t, self.counters_put(t.object().unwrap(), &kind, n, ctx.controller)));
                 }
+                self.set_done(done);
             }
             Effect::RemoveCounters {
                 from,
@@ -2681,10 +2691,7 @@ impl Game {
                 let mut done = vec![];
                 for (t, n) in ctx.divided.get(targets).cloned().unwrap_or_default() {
                     if let (Target::Object(id), true) = (t, legal.contains(&t)) {
-                        let had = self.objects.get(&id).map_or(0, |o| counters_on(o, &kind));
-                        self.add_counters(id, &kind, n, ctx.controller);
-                        let has = self.objects.get(&id).map_or(0, |o| counters_on(o, &kind));
-                        done.push((t, has.saturating_sub(had)));
+                        done.push((t, self.counters_put(id, &kind, n, ctx.controller)));
                     }
                 }
                 self.set_done(done);
@@ -4486,6 +4493,10 @@ impl Game {
                 if_it,
                 when_you_do,
             } => {
+                // Without a copy, another ability may still have something to copy.
+                if let Some(a) = self.arrival(object) {
+                    a.asked = Asked::Nothing;
+                }
                 let Some(id) = picked.first().copied() else { return };
                 let pov = Pov::new(p.player, object);
                 if unless.is_some_and(|f| self.look().matches(id, &f, pov)) {
@@ -4494,8 +4505,10 @@ impl Game {
                 for (_, more) in if_it.into_iter().filter(|(f, _)| self.look().matches(id, f, pov)) {
                     except.extend(more);
                 }
-                let copies = self.copy_of(id, except, false);
-                if let Some(body) = when_you_do.filter(|_| copies.is_some()) {
+                let Some(copies) = self.copy_of(id, except, false) else {
+                    return;
+                };
+                if let Some(body) = when_you_do {
                     let ability = Arc::new(Ability::from(Triggered::new(Trigger::WhenYouDo, *body)));
                     let ctx = EffectCtx {
                         that: Some(id),
@@ -4506,13 +4519,10 @@ impl Game {
                 if let Some(a) = self.arrival(object) {
                     // What it is now may be able to copy something again. The
                     // extra is lost then (rules 707.5, 707.9e).
-                    if copies.is_some() {
-                        a.copied.push(id);
-                        a.asked = Asked::Nothing;
-                    }
-                    a.with = (copies.is_some() && !with.is_empty()).then_some((with, id));
-                    a.until = until.filter(|_| copies.is_some());
-                    a.copies = copies;
+                    a.copied.push(id);
+                    a.passed = 0;
+                    a.with = (!with.is_empty()).then_some((with, id));
+                    (a.until, a.copies) = (until, Some(copies));
                 }
             }
             PickThen::AttachTo { aura } => {
@@ -4534,6 +4544,17 @@ impl Game {
             }
         }
     }
+}
+
+/// These players, each of them once.
+fn each_once(all: impl Iterator<Item = PlayerId>) -> Vec<Target> {
+    let mut out = vec![];
+    for p in all.map(Target::Player) {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
 }
 
 /// Whether doing this twice is the same as only the second time.
