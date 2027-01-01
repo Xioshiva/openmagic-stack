@@ -99,6 +99,9 @@ pub struct FoundCard {
     /// What it does, in the engine's own words.
     pub text: String,
     pub colors: Vec<Color>,
+    /// The colours that a commander needs to have this card in its deck. Of a
+    /// commander, those that its deck can have (rule 903.4).
+    pub identity: Vec<Color>,
     pub mana_value: u32,
 }
 
@@ -134,7 +137,9 @@ impl CardIndex {
     pub fn new(db: Arc<CardDb>) -> Self {
         let cards = db.names().filter(|(id, _)| !db.is_token(*id));
         let mut left: Vec<_> = cards.map(|(id, name)| (key(name), id)).collect();
-        left.sort_by(|a, b| b.cmp(a));
+        // Names that begin with a number or a sign come after those with a letter.
+        left.sort_by_cached_key(|(name, id)| (!name.starts_with(char::is_alphabetic), name.clone(), *id));
+        left.reverse();
         CardIndex {
             db,
             cards: vec![],
@@ -222,6 +227,7 @@ impl CardIndex {
             stats: card.stats(),
             text: card.text.clone(),
             colors: outside.colors.iter().copied().collect(),
+            identity: card.color_identity().into_iter().collect(),
             mana_value: outside.mana_value,
         })
     }
@@ -324,6 +330,10 @@ const OTHER_WORDS: &[(&str, &[&str])] = &[
     ("an", &[""]),
     ("the", &[""]),
     ("of", &[""]),
+    ("all", &["every", "each"]),
+    ("each", &["every"]),
+    ("from", &["in"]),
+    ("your", &["you", "owner"]),
     ("another", &["other"]),
     ("whenever", &["when"]),
     ("battlefield", &["enters"]),

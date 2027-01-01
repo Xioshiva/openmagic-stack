@@ -60,6 +60,8 @@ fn the_text_is_found_in_the_words_of_printed_cards() {
     assert!(has("Draw two cards.", "Divination") && !has("Draw two cards.", "Opt"));
     assert!(has("{T}: Add {G}", "Llanowar Elves"));
     assert!(has("deals three damage", "Lightning Bolt"));
+    assert!(has("destroy all creatures", "Wrath of God"));
+    assert!(has("return target creature card from your graveyard", "Raise Dead"));
     // In quotes only the engine's own words count, one after the other.
     assert!(has("\"draw 2\"", "Divination") && !has("\"2 draw\"", "Divination"));
 }
@@ -140,6 +142,12 @@ fn cards_with_several_faces() {
         "{adventure:?}"
     );
     assert_eq!(adventure.stats, "3/1");
+    // No green in its cost, but an ability with it.
+    let king = one("Kenrith, the Returned King");
+    assert_eq!(
+        (&king.colors[..], &king.identity[..]),
+        (&[Color::W][..], &Color::ALL[..])
+    );
     let walker = one("Jace, the Mind Sculptor");
     assert_eq!(walker.stats, "loyalty 3");
     // The land on its back counts as well.

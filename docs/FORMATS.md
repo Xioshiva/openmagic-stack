@@ -186,8 +186,8 @@ matter:
 - The text is the engine's own, not that of the printed card. Outside quotes it understands common
   words of printed cards: `draws two cards` finds `draw 2`.
 - The answer has the number of all cards that fit in `total`, and in `cards` for each one on the page
-  `name`, `cost`, `types`, `stats` (such as `3/3`), `text`, `colors` and `mana_value`. For everything else
-  there is `CardDb::read`.
+  `name`, `cost`, `types`, `stats` (such as `3/3`), `text`, `colors`, `identity` and `mana_value`. For
+  everything else there is `CardDb::read`.
 - Tokens are not among them.
 - Before the first search, every definition has to be read once, which takes about a second with all
   cards. `index.read(1000)` reads some of them and returns how many are left, so that a program can go on

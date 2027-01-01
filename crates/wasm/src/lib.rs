@@ -201,8 +201,8 @@ pub fn card(name: &str) -> Outcome<String> {
 }
 
 /// One page of the cards that fit a search: `{"total", "cards": [{"name", "cost",
-/// "types", "stats", "text", "colors", "mana_value"}]}`. `{}` finds them all. See
-/// `docs/FORMATS.md` for what a search can say.
+/// "types", "stats", "text", "colors", "identity", "mana_value"}]}`. `{}` finds them
+/// all. See `docs/FORMATS.md` for what a search can say.
 #[wasm_bindgen(js_name = searchCards)]
 pub fn search_cards(search: &str) -> Outcome<String> {
     let search: CardSearch = read(search)?;
