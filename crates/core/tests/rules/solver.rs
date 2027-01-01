@@ -889,6 +889,8 @@ fn mana_for_symbols_only() {
         ("{1}", None, &["Spring"]),
         ("{U}{B}", None, &["Spring", "Signet"]),
         ("{G}{G}", None, &["Spring", "Brook"]),
+        // It can pay for abilities whose mana is for everything.
+        ("{1}{1}", None, &["Spring", "Weaver", "Spring"]),
     ]);
 }
 
