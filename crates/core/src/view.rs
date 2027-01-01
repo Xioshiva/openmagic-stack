@@ -206,12 +206,27 @@ fn no_cards(n: &usize) -> bool {
     *n == 0
 }
 
+fn one() -> usize {
+    1
+}
+
+fn is_one(n: &usize) -> bool {
+    *n == 1
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AttackView {
     pub attacker: ObjectId,
     pub defender: Target,
     pub blockers: Vec<ObjectId>,
     pub blocked: bool,
+    /// Fewer creatures than this can't block it, as with menace. Left out if one
+    /// is enough.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub min_blockers: usize,
+    /// More creatures than this can't block it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_blockers: Option<usize>,
     /// Attackers with the same number are a band.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub band: Option<u32>,
@@ -529,7 +544,10 @@ impl Game {
                 .combat
                 .iter()
                 .flat_map(|c| &c.attackers)
-                .map(|a| AttackView {
+                .map(|a| (a, self.cache.get(&a.id).map(|_| self.blockers_needed(a.id))))
+                .map(|(a, needed)| AttackView {
+                    min_blockers: needed.map_or(1, |n| n.0),
+                    max_blockers: needed.map(|n| n.1).filter(|n| *n < usize::MAX),
                     attacker: a.id,
                     defender: a.defender,
                     blockers: a.blockers.clone(),

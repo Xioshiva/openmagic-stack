@@ -210,6 +210,7 @@ fn who_can_lead() {
     assert!(leaders("modern", list).is_empty());
     assert_eq!(problems("limited", said), ["this format has no commanders"]);
     assert!(leaders("commander", "100 Forest").is_empty());
+    assert!(leaders("commander", "0 Krenko, Mob Boss\n99 Mountain").is_empty());
 }
 
 #[test]
@@ -223,6 +224,18 @@ fn own_formats() {
         formats(list, "").unwrap_err(),
         "Ours needs the unknown card pool \"best\""
     );
+    // With the line ends of Windows.
+    let pools = Pools::new("best=b all=*\r\nb Forest\r\n- Island\r\nb Swamp\r\n").unwrap();
+    for (card, best, all) in [
+        ("Forest", true, true),
+        ("Island", false, true),
+        ("Plains", false, false),
+    ] {
+        assert_eq!(
+            (pools.has("best", card), pools.has("all", card)),
+            (Some(best), Some(all))
+        );
+    }
     assert!(Pools::new("a=a\n- Island\n- Forest\n").unwrap_err().contains("Forest"));
     assert!(Pools::new("a=letters\n").is_err());
 }
