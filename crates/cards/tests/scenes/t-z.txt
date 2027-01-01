@@ -644,6 +644,33 @@ s
 |   hand: 3 Wastes
 |   40 of 40 basic lands untapped
 
+== Teferi's Veil
+A: Teferi's Veil; Rancor; Hill Giant
+Ah: Clone; Murder
+t 3
+atk Hill Giant
+t 3 postcombat
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Clone, Murder, Rancor, Wastes
+|   40 of 40 basic lands untapped
+|   Teferi's Veil [U Enchantment]
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 5 upkeep
+s
+| turn 5, Upkeep, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Clone, Murder, Rancor, Wastes
+|   40 of 40 basic lands untapped
+|   Teferi's Veil [U Enchantment]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 17 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
 == Teferi, Mage of Zhalfir and a suspended card
 A: Teferi, Mage of Zhalfir
 Bh: Rift Bolt
@@ -3643,6 +3670,39 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 |   Urza's Saga [Enchantment Land Mountain Saga], 2 lore
+|   Blood Moon [R Enchantment]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
+== Urza's Saga with Blood Moon
+A: Urza's Saga; Blood Moon
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Urza's Saga [Enchantment Land Mountain Saga], 1 lore
+|   Blood Moon [R Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Urza's Saga [Enchantment Land Mountain Saga], 1 lore
+|   Blood Moon [R Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 5
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Urza's Saga [Enchantment Land Mountain Saga], 1 lore
 |   Blood Moon [R Enchantment]
 | Player 2: 20 life, 28 cards in library
 |   hand: 2 Wastes

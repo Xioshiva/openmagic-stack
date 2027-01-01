@@ -2380,6 +2380,51 @@ s
 | Player 2: 18 life, 31 cards in library
 |   40 of 40 basic lands untapped
 
+== Rashmi, Eternities Crafter and a second spell
+A: Rashmi, Eternities Crafter
+Ah: Hill Giant; Shock
+Al: Shock; Craw Wurm; Forest
+c Hill Giant
+r1
+x Cast Shock
+x B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Shock
+|   graveyard: Shock
+|   36 of 40 basic lands untapped
+|   Rashmi, Eternities Crafter 2/3 [U G Creature Druid Elf]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Shock : B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   graveyard: 2 Shock
+|   35 of 40 basic lands untapped
+|   Rashmi, Eternities Crafter 2/3 [U G Creature Druid Elf]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 16 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Rashmi, Eternities Crafter with a land on top
+A: Rashmi, Eternities Crafter
+Ah: Hill Giant
+Al: Forest
+cr Hill Giant
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Forest
+|   36 of 40 basic lands untapped
+|   Rashmi, Eternities Crafter 2/3 [U G Creature Druid Elf]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Rasputin Dreamweaver
 A: Rasputin Dreamweaver
 Bh: Shock

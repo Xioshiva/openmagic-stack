@@ -801,6 +801,22 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Scrap Trawler when everything dies
+A: Scrap Trawler; Mind Stone; Ashnod's Altar; Sol Ring
+Ag: Ornithopter; Mind Stone; Hedron Archive
+Ah: Shatterstorm
+c Shatterstorm
+r1
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Ornithopter
+|   graveyard: Mind Stone, Hedron Archive, Scrap Trawler, Mind Stone, Ashnod's Altar, Sol Ring, Shatterstorm
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Scythe Specter
 players 3
 A: Scythe Specter
@@ -2480,6 +2496,34 @@ s
 |   Treasure [Artifact Treasure], token
 | Player 2: 18 life, 30 cards in library
 |   graveyard: Hill Giant, Craw Wurm
+|   40 of 40 basic lands untapped
+
+== Snake Umbra or regeneration
+A: Drudge Skeletons
+Ah: Snake Umbra; Murder; Murder
+cr Snake Umbra : Drudge Skeletons
+ar Drudge Skeletons
+c Murder : Drudge Skeletons
+r1
+x Snake Umbra
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder
+|   graveyard: Snake Umbra, Murder
+|   33 of 40 basic lands untapped
+|   Drudge Skeletons 1/1 [B Creature Skeleton]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Murder : Drudge Skeletons
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Snake Umbra, 2 Murder
+|   30 of 40 basic lands untapped
+|   Drudge Skeletons 1/1 [B Creature Skeleton], tapped
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Snowfall
@@ -4520,6 +4564,69 @@ s
 |   40 of 40 basic lands untapped
 | exile: Serra Angel, Hill Giant
 
+== Suncleanser on a creature
+Ah: Suncleanser; Murder; Burst of Strength; Battlegrowth
+B: Triskelion
+c Suncleanser
+r1
+x #0
+x Triskelion
+r
+cr Battlegrowth : Triskelion
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder, Burst of Strength
+|   graveyard: Battlegrowth
+|   37 of 40 basic lands untapped
+|   Suncleanser 1/4 [W Creature Cleric Human]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Triskelion 1/1 [Artifact Creature Construct]
+cr Murder : Suncleanser
+cr Burst of Strength : Triskelion
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Battlegrowth, Suncleanser, Murder, Burst of Strength
+|   33 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Triskelion 2/2 [Artifact Creature Construct], 1 +1/+1
+
+== Suncleanser on a player
+players 3
+Ah: Suncleanser; Ichor Rats; Ichor Rats; Murder
+cr Ichor Rats
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 1 poison, 30 cards in library
+|   hand: Suncleanser, Ichor Rats, Murder
+|   37 of 40 basic lands untapped
+|   Ichor Rats 2/1 [B Creature Phyrexian Rat] infect
+| Player 2: 20 life, 1 poison, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 1 poison, 30 cards in library
+|   40 of 40 basic lands untapped
+c Suncleanser
+r1
+x #1
+x B
+r
+cr Ichor Rats
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 2 poison, 30 cards in library
+|   hand: Murder
+|   32 of 40 basic lands untapped
+|   Ichor Rats 2/1 [B Creature Phyrexian Rat] infect
+|   Suncleanser 1/4 [W Creature Cleric Human]
+|   Ichor Rats 2/1 [B Creature Phyrexian Rat] infect
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 2 poison, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Sundial of the Infinite and Final Fortune
 A: Sundial of the Infinite
 Ah: Final Fortune
@@ -4722,6 +4829,22 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 | exile: Hill Giant, Shock
+
+== Switcheroo of a creature that is gone
+A: Hill Giant
+B: Craw Wurm
+Ah: Switcheroo; Murder
+c Switcheroo : Hill Giant | Craw Wurm
+c Murder : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Hill Giant, Murder, Switcheroo
+|   32 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
 
 == Synthetic Destiny
 A: Elvish Mystic; Grizzly Bears
