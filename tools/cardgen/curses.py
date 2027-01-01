@@ -42,7 +42,8 @@ def on_this_player(got):
     for e, a in got:
         if a.get("they") != "that_player" or "while" in e:
             fail("trigger", "enchanted player")
-        out.append(({**e, "while": ON}, {**a, "they": "enchanted_player"}))
+        # Still "that player" when the Aura is on somebody else by then.
+        out.append(({**e, "while": ON}, a))
     return out
 
 

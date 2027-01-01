@@ -9,7 +9,6 @@ use rules_core::*;
 /// "If the creature would leave the battlefield, exile it instead" is true from
 /// the moment that it returns.
 #[test]
-#[ignore = "card: has the replacement only from the end step on"]
 fn whip_of_erebos() {
     for answer in ["Murder", "Unsummon", ""] {
         let mut s = setup_and(
@@ -35,7 +34,6 @@ fn whip_of_erebos() {
 
 /// Both parts end with the turn.
 #[test]
-#[ignore = "card: the first strike lasts forever"]
 fn legion_leadership() {
     let mut t = duel((&["Grizzly Bears"], &["Legion Leadership"]), (&[], &[]));
     let bears = t.target("Grizzly Bears");
@@ -49,7 +47,6 @@ fn legion_leadership() {
 
 /// The same for the second half of a sentence.
 #[test]
-#[ignore = "card: the haste and the Swamps last forever"]
 fn until_end_of_turn_and_what_follows() {
     let mut t = duel((&[], &["Grab the Reins", "Nightcreep"]), (&["Hill Giant"], &[]));
     let giant = t.target("Hill Giant");
@@ -82,7 +79,6 @@ fn swamps(t: &Table) -> usize {
 
 /// Five others than the one that enters, not than the land that counts them.
 #[test]
-#[ignore = "card: counts the land that enters as another one"]
 fn five_other_mountains() {
     for (land, basic) in [
         ("Valakut, the Molten Pinnacle", "Mountain"),
@@ -118,7 +114,6 @@ fn five_other_mountains() {
 
 /// No other than the creature that attacks: it doesn't have to be Jin Sakai.
 #[test]
-#[ignore = "card: counts the attacking creature as another one"]
 fn jin_sakai_and_someone_else() {
     for (who, happens) in [
         (&["Grizzly Bears"][..], true),
@@ -140,7 +135,6 @@ fn jin_sakai_and_someone_else() {
 
 /// "Any other target" than the enchanted creature, not than the Aura.
 #[test]
-#[ignore = "card: can target the enchanted creature"]
 fn pain_for_all() {
     let mut t = duel((&["Grizzly Bears"], &["Pain for All"]), (&["Hill Giant"], &[]));
     let bears = t.target("Grizzly Bears");
@@ -155,7 +149,6 @@ fn pain_for_all() {
 
 /// "Other creatures you control" than the enchanted one.
 #[test]
-#[ignore = "card: counts the counters on the enchanted creature too"]
 fn gleam_of_authority() {
     let mut t = duel(
         (
@@ -174,7 +167,6 @@ fn gleam_of_authority() {
 
 /// "Other creatures you control get -1/-1" than the enchanted one.
 #[test]
-#[ignore = "card: the enchanted creature gets -1/-1 too"]
 fn vampirism() {
     let mut t = duel(
         (&["Hill Giant", "Gray Ogre", "Craw Wurm"], &["Vampirism"]),
@@ -188,7 +180,6 @@ fn vampirism() {
 
 /// Zombies get the one, and other creatures than Zombies the other.
 #[test]
-#[ignore = "card: Zombies are among the other creatures"]
 fn in_oketras_name() {
     let mut t = duel(
         (&["Grizzly Bears", "Walking Corpse"], &["In Oketra's Name"]),
@@ -347,7 +338,6 @@ fn cycled_and_not_in_the_graveyard() {
 
 /// The hand and the graveyard at once: each library is shuffled one time.
 #[test]
-#[ignore = "card: shuffles each library twice"]
 fn timetwister() {
     let mut s = setup_and(
         (&["Psychogenic Probe"], &["Timetwister", "Murder"]),
@@ -366,7 +356,6 @@ fn timetwister() {
 }
 
 #[test]
-#[ignore = "card: shuffles the library twice"]
 fn midnight_clock() {
     let mut s = setup_and(
         (&["Midnight Clock", "Psychogenic Probe"], &["Shock"]),

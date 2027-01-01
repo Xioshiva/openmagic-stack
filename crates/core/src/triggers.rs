@@ -20,6 +20,9 @@ pub(crate) struct Waiting {
     pub controller: PlayerId,
     pub ability: Arc<Ability>,
     pub ctx: EffectCtx,
+    /// What it will be on the stack, if another ability is about that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<ObjectId>,
 }
 
 /// A trigger that an effect has set up (rule 603.7).
@@ -34,6 +37,20 @@ pub(crate) struct Delayed {
 }
 
 impl Waiting {
+    pub fn new(controller: PlayerId, ability: Arc<Ability>, ctx: EffectCtx) -> Self {
+        let item = None;
+        Waiting {
+            controller,
+            ability,
+            ctx,
+            item,
+        }
+    }
+    /// It has triggered because another ability did, and is put on the stack
+    /// after the others (rule 603.3b).
+    fn comes_later(&self) -> bool {
+        matches!(&*self.ability, Ability::Triggered(t) if matches!(t.when, Trigger::CausesTrigger { .. }))
+    }
     pub fn is_chapter(&self) -> bool {
         matches!(&*self.ability, Ability::Triggered(t) if !t.when.chapters().is_empty())
     }
@@ -702,7 +719,8 @@ impl Look<'_> {
                     objects.any(|o| self.matches(o, f, pov))
                 });
                 if aimed && who.is(*player, you) && self.matches(*spell, what, pov) {
-                    return about(Some(*spell), Some(*player), 0);
+                    // "The total mana value of the spells you've cast this turn."
+                    return about(Some(*spell), Some(*player), self.mana_value(*spell));
                 }
                 None
             }
@@ -712,6 +730,7 @@ impl Look<'_> {
                     of,
                     called: name,
                     targets,
+                    x_in_cost,
                     ..
                 },
                 Event::AbilityActivated {
@@ -726,8 +745,12 @@ impl Look<'_> {
                     let mut objects = chosen.iter().filter_map(|t| t.object());
                     objects.any(|o| self.matches(o, f, pov))
                 });
+                let with_x = || {
+                    let ability = self.on_stack(*item).and_then(|i| i.ctx.ability.as_deref());
+                    matches!(ability, Some(Ability::Activated(a)) if a.mana_cost().x > 0)
+                };
                 let fits = aimed && who.is(*player, you) && name.as_ref().is_none_or(|n| n == called);
-                match fits && self.has_ability_like(*source, of, pov) {
+                match fits && (!x_in_cost || with_x()) && self.has_ability_like(*source, of, pov) {
                     true => about(Some(*item), Some(*player), 0),
                     false => None,
                 }
@@ -738,6 +761,7 @@ impl Look<'_> {
                     of,
                     called: name,
                     targets: None,
+                    x_in_cost: false,
                     not_mana: false,
                 },
                 Event::ManaAbilityUsed { player, source, called },
@@ -795,32 +819,45 @@ impl Look<'_> {
 }
 
 /// Permanents that something is about, and who says so.
-type Meddler<'a> = (Pov<'a>, &'a Filter);
+type Meddler<'a> = (Pov<'a>, &'a Filter, bool);
 
 impl<'a> Look<'a> {
     /// What makes abilities trigger once more because of this event, and what
     /// stops them.
-    fn meddlers(&self, ev: &Event, looking_back: bool) -> (Vec<Meddler<'a>>, Vec<Meddler<'a>>) {
+    fn meddlers(&self, ev: &Event, looking_back: bool) -> (Vec<(Pov<'a>, &'a Ability)>, Vec<Meddler<'a>>) {
         let (mut more, mut less) = (vec![], vec![]);
         for (id, c) in self.map.iter().chain(&self.g.beyond) {
             for a in &c.abilities {
                 let pov = Pov::new(c.controller, *id);
-                let caused = |by: &Trigger| self.triggers(by, ev, pov, looking_back).is_some();
+                let caused = |by: &Trigger| self.causes(by, None, ev, pov, looking_back);
                 match &**a {
-                    Ability::TriggersAgain { of, by, condition }
+                    Ability::TriggersAgain { of, by, condition, .. }
                         if by.as_ref().is_none_or(caused)
                             && condition
                                 .as_ref()
                                 .is_none_or(|x| self.condition(x, &EffectCtx::new(*id, c.controller))) =>
                     {
-                        more.push((pov, of));
+                        more.push((pov, &**a));
                     }
-                    Ability::StopsTriggers { by, of } if caused(by) => less.push((pov, of)),
+                    Ability::StopsTriggers { by, of, ward } if caused(by) => less.push((pov, of, *ward)),
                     _ => {}
                 }
             }
         }
         (more, less)
+    }
+
+    /// Whether this event is what `by` says, about `of` if there is one. "A
+    /// creature attacking" also makes "whenever you attack" trigger.
+    fn causes(&self, by: &Trigger, of: Option<ObjectId>, ev: &Event, pov: Pov, looking_back: bool) -> bool {
+        let this = |id: Option<ObjectId>| of.is_none() || of == id;
+        match (by, ev) {
+            (Trigger::AnyOf(all), _) => all.iter().any(|t| self.causes(t, of, ev, pov, looking_back)),
+            (Trigger::Attacks(f), Event::AttackersDeclared { attackers, .. }) => {
+                attackers.iter().any(|a| this(Some(*a)) && self.matches(*a, f, pov))
+            }
+            _ => self.triggers(by, ev, pov, looking_back).is_some_and(|x| this(x.that)),
+        }
     }
 }
 
@@ -897,7 +934,9 @@ impl Game {
                     Trigger::GetsCounters { .. } => about.that.map(Target::Object),
                     _ => None,
                 };
-                let stops = |(at, of): &(Pov, &Filter)| **of == Filter::Any || look.matches(id, of, *at);
+                let stops = |(at, of, ward): &(Pov, &Filter, bool)| {
+                    (!ward || t.is_ward()) && (**of == Filter::Any || look.matches(id, of, *at))
+                };
                 if less.iter().any(stops) {
                     continue;
                 }
@@ -953,12 +992,7 @@ impl Game {
                 if !true_now(&t.condition) {
                     let past = t.condition.as_ref().is_some_and(counts_events);
                     if past && !t.once_per_turn && t.nth.is_none() && !together {
-                        let (controller, ability) = (you, a.clone());
-                        unsure.push(Waiting {
-                            controller,
-                            ability,
-                            ctx,
-                        });
+                        unsure.push(Waiting::new(you, a.clone(), ctx));
                     }
                     continue;
                 }
@@ -978,11 +1012,7 @@ impl Game {
                     true => about.amount,
                     false => 1,
                 };
-                let waiting = Waiting {
-                    controller: you,
-                    ability: a.clone(),
-                    ctx,
-                };
+                let waiting = Waiting::new(you, a.clone(), ctx);
                 own.extend(
                     (0..times).map(|_| (waiting.clone(), zone, (t.one_or_more || once.is_some()).then_some(key))),
                 );
@@ -990,11 +1020,21 @@ impl Game {
         }
         let mut seen = vec![];
         for (w, zone, key) in own {
-            let again = |(at, of): &&(Pov, &Filter)| look.matches(w.ctx.source, of, *at);
-            let times = match zone {
-                Zone::Battlefield => 1 + more.iter().filter(again).count(),
-                _ => 1,
+            let id = w.ctx.source;
+            let again = |(at, a): &&(Pov, &Ability)| {
+                let Ability::TriggersAgain {
+                    of, spells, emblems, ..
+                } = a
+                else {
+                    return false;
+                };
+                match zone {
+                    Zone::Battlefield if map.contains_key(&id) => look.matches(id, of, *at),
+                    Zone::Stack => spells.as_ref().is_some_and(|f| look.matches(id, f, *at)),
+                    _ => *emblems && look.object(id).is_some_and(|o| o.is_emblem() && o.owner == at.you),
+                }
             };
+            let times = 1 + more.iter().filter(again).count();
             if let Some(key) = key {
                 seen.push((key, self.waiting.len() + found.len(), times));
             }
@@ -1040,6 +1080,7 @@ impl Game {
                 Err(more) => again.push(more),
             }
         }
+        self.those_caused(&mut found, ev, map, looking_back);
         self.waiting.extend(found);
         self.batch.seen.extend(seen);
         self.batch.unsure = unsure;
@@ -1059,6 +1100,43 @@ impl Game {
         }
     }
 
+    /// Abilities that trigger because these ones do.
+    fn those_caused(&mut self, found: &mut Vec<Waiting>, ev: &Event, map: &CharMap, looking_back: bool) {
+        let look = Look::new(self, map);
+        let mut caused: Vec<(usize, Waiting)> = vec![];
+        for (id, c) in map.iter() {
+            for (index, a) in c.abilities.iter().enumerate() {
+                let Ability::Triggered(t) = &**a else { continue };
+                let Trigger::CausesTrigger { by } = &t.when else {
+                    continue;
+                };
+                let pov = Pov::new(c.controller, *id);
+                for (i, w) in found.iter().enumerate() {
+                    let of = w.ctx.source;
+                    if !map.contains_key(&of) || !look.causes(by, Some(of), ev, pov, looking_back) {
+                        continue;
+                    }
+                    let ctx = EffectCtx {
+                        that_player: Some(w.controller),
+                        ability: Some(a.clone()),
+                        giver: c.giver(index),
+                        ..EffectCtx::new(*id, c.controller)
+                    };
+                    if t.condition.as_ref().is_none_or(|x| look.condition(x, &ctx)) {
+                        caused.push((i, Waiting::new(c.controller, a.clone(), ctx)));
+                    }
+                }
+            }
+        }
+        for (i, mut w) in caused {
+            let item = found[i].item.unwrap_or_else(|| self.new_id());
+            found[i].item = Some(item);
+            w.ctx.that = Some(item);
+            w.ctx.those = vec![item];
+            found.push(w);
+        }
+    }
+
     /// Puts one waiting trigger on the stack, in APNAP order (rule 603.3b).
     /// The caller has already put the task that comes next on the agenda.
     pub(crate) fn place_trigger(&mut self, chosen: Option<usize>) {
@@ -1066,15 +1144,17 @@ impl Game {
         let index = match chosen {
             Some(i) => i,
             None => {
+                let later = self.waiting.iter().all(|w| w.comes_later());
+                let ready = |w: &Waiting| later || !w.comes_later();
                 let Some(player) = self
                     .apnap()
                     .into_iter()
-                    .find(|p| self.waiting.iter().any(|w| w.controller == *p))
+                    .find(|p| self.waiting.iter().any(|w| ready(w) && w.controller == *p))
                 else {
                     return;
                 };
                 let mine: Vec<usize> = (0..self.waiting.len())
-                    .filter(|&i| self.waiting[i].controller == player)
+                    .filter(|&i| ready(&self.waiting[i]) && self.waiting[i].controller == player)
                     .collect();
                 let first = &self.waiting[mine[0]];
                 // The order of identical triggers makes no difference.
@@ -1107,6 +1187,7 @@ impl Game {
         let chapter = w.is_chapter();
         let Ability::Triggered(t) = &*w.ability else { return };
         let c = Casting::new(CastKind::Trigger, t.body.clone(), t.condition.clone(), w.ctx);
-        self.agenda.push(Task::Cast(Box::new(c.chapter(chapter))));
+        self.agenda
+            .push(Task::Cast(Box::new(c.chapter(chapter).called(w.item))));
     }
 }

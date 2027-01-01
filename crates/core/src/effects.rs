@@ -25,7 +25,7 @@ use crate::tapped::Yield;
 use crate::titles::Venturing;
 use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
-use crate::voting::{count_votes, opponents_who_voted, voted, Votes};
+use crate::voting::{count_votes, numbers_voted, opponents_who_voted, voted, Votes};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -258,6 +258,13 @@ pub(crate) struct Together {
 pub(crate) enum PickThen {
     Discard(Together),
     Sacrifice(Together),
+    /// All that players discard, who was asked already, and the cards that go
+    /// on top of a library. So do the picked ones.
+    DiscardOnTop {
+        each: Vec<(PlayerId, Vec<ObjectId>)>,
+        asked: Vec<PlayerId>,
+        on_top: Vec<ObjectId>,
+    },
     HandToBottom,
     /// Scry and surveil: the cards looked at; the picked ones go away and the
     /// rest is ordered on top.
@@ -302,6 +309,8 @@ pub(crate) enum PickThen {
     EnterAsCopy {
         object: ObjectId,
         except: Vec<Modification>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unless: Option<Filter>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         with: Vec<EntersWith>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -436,6 +445,33 @@ impl Look<'_> {
                 let order = g.apnap();
                 all.sort_by_key(|p| order.iter().position(|q| q == p));
                 all.into_iter().map(Target::Player).collect()
+            }
+            Sel::AttachedTo(s) => {
+                let on = |id: ObjectId| match g.lki.get(&id) {
+                    Some(l) if !g.battlefield.contains(&id) => l.attached.clone(),
+                    _ => {
+                        let on_it = |a: &&ObjectId| g.objects[*a].attached_to == Some(id);
+                        g.battlefield.iter().filter(on_it).copied().collect()
+                    }
+                };
+                self.objects(s, ctx)
+                    .into_iter()
+                    .flat_map(on)
+                    .map(Target::Object)
+                    .collect()
+            }
+            Sel::Newest(s) => {
+                let all = self.select(s, ctx).into_iter().enumerate();
+                let last = all.max_by_key(|(i, t)| match t {
+                    Target::Object(id) => (g.objects.get(id).map(|o| o.came), id.0 as usize),
+                    Target::Player(_) => (None, *i),
+                });
+                last.into_iter().map(|(_, t)| t).collect()
+            }
+            Sel::VotersOfNumber(v) => {
+                let n = self.value(v, ctx);
+                let those = numbers_voted(&ctx.votes).filter(|(_, x)| *x == n);
+                those.map(|(p, _)| Target::Player(p)).collect()
             }
             Sel::Voted => voted(&ctx.votes, false),
             Sel::MostVoted => voted(&ctx.votes, true),
@@ -747,6 +783,9 @@ impl Look<'_> {
                 of.map(|i| self.g.commanders()[i as usize].casts as i32).sum()
             }
             Value::Votes(w) => count_votes(&ctx.votes, &Choice::Word(w.clone())),
+            Value::HighestVote => numbers_voted(&ctx.votes).map(|(_, n)| n).max().unwrap_or(0),
+            Value::LowestVote => numbers_voted(&ctx.votes).map(|(_, n)| n).min().unwrap_or(0),
+            Value::CountedAsCast(n) => ctx.cast.counted_as_cast.get(*n).copied().unwrap_or(0),
             Value::VotesFor(s) => {
                 let vote = |t: Target| match t {
                     Target::Object(id) => Choice::Object(id),
@@ -1229,7 +1268,8 @@ impl Game {
                 self.set_moved(ids);
             }
             Effect::Exile(s) => {
-                let ids = self.live(&s, &ctx);
+                let mut ids = self.live(&s, &ctx);
+                ids.retain(|id| !self.spared_by_triggers(*id));
                 self.move_and_remember(ids, |id| Move {
                     by: ctx.exiler.or(Some(ctx.source)),
                     ..Move::new(id, Zone::Exile)
@@ -1782,15 +1822,12 @@ impl Game {
             Effect::WhenYouDo(_) if !ctx.did => {}
             Effect::WhenYouDo(body) => {
                 let ability = Arc::new(Ability::from(Triggered::new(Trigger::WhenYouDo, body)));
-                self.waiting.push(Waiting {
-                    controller: ctx.controller,
-                    ability,
-                    ctx: EffectCtx {
-                        targets: vec![],
-                        divided: vec![],
-                        ..ctx
-                    },
-                });
+                let ctx = EffectCtx {
+                    targets: vec![],
+                    divided: vec![],
+                    ..ctx
+                };
+                self.waiting.push(Waiting::new(ctx.controller, ability, ctx));
             }
             Effect::Poison { who, count } => {
                 for (p, n) in self.amounts(&who, &count, &ctx) {
@@ -1976,11 +2013,11 @@ impl Game {
                 };
                 let made = Some(self.new_id());
                 self.delayed.push(Delayed {
-                    waiting: Waiting {
-                        controller: ctx.controller,
-                        ability: Arc::new(Ability::from(trigger)),
-                        ctx: EffectCtx { made, ..ctx },
-                    },
+                    waiting: Waiting::new(
+                        ctx.controller,
+                        Arc::new(Ability::from(trigger)),
+                        EffectCtx { made, ..ctx },
+                    ),
                     until,
                     since: self.turn,
                     every,
@@ -2090,6 +2127,22 @@ impl Game {
                     !e.objects.is_empty()
                 });
                 self.dirty = true;
+            }
+            Effect::DoubleX(s) => {
+                for id in self.look().objects(&s, &ctx) {
+                    if let Some(item) = self.stack.iter_mut().find(|i| i.id == id) {
+                        item.ctx.x *= 2;
+                        item.ctx.cast.x *= 2;
+                    }
+                    if let Some(o) = self.objects.get_mut(&id) {
+                        o.cast.x *= 2;
+                    }
+                }
+                self.dirty = true;
+            }
+            Effect::Reselect { what, players } => {
+                let ids = self.live(&what, &ctx);
+                self.reselect(ctx.controller, ids, players, None);
             }
             Effect::MultiplyPt {
                 what,
@@ -2871,7 +2924,15 @@ impl Game {
         self.discard_together(vec![(player, ids)])
     }
 
-    pub(crate) fn discard_together(&mut self, mut each: Vec<(PlayerId, Vec<ObjectId>)>) -> Vec<Target> {
+    pub(crate) fn discard_together(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>) -> Vec<Target> {
+        self.discard_onto(each, &[])
+    }
+
+    /// The same, but these go on top of the library, one after the other.
+    fn discard_onto(&mut self, mut each: Vec<(PlayerId, Vec<ObjectId>)>, on_top: &[ObjectId]) -> Vec<Target> {
+        for (_, ids) in &mut each {
+            ids.sort_by_key(|id| on_top.iter().position(|x| x == id));
+        }
         each.retain(|(p, _)| !self.spared(*p, Forced::Discard));
         let who: Vec<PlayerId> = each.iter().flat_map(|(p, ids)| ids.iter().map(|_| *p)).collect();
         // Madness (rule 702.35a), and cards that an opponent better doesn't touch.
@@ -2889,6 +2950,9 @@ impl Game {
             _ => None,
         };
         let to = |(p, id): (PlayerId, ObjectId)| {
+            if on_top.contains(&id) {
+                return Move::new(id, Zone::Library);
+            }
             let mut own = look
                 .chars(id)
                 .into_iter()
@@ -2916,8 +2980,40 @@ impl Game {
     }
 
     pub(crate) fn discard_and_remember(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>) {
+        self.discard_where(each, vec![], vec![]);
+    }
+
+    /// Asks who may put cards on top of their library instead, and then all of
+    /// them are discarded.
+    fn discard_where(&mut self, each: Vec<(PlayerId, Vec<ObjectId>)>, asked: Vec<PlayerId>, on_top: Vec<ObjectId>) {
+        let free = |p: PlayerId| !asked.contains(&p) && !self.spared(p, Forced::Discard);
+        let may = |p: PlayerId| {
+            let mut rules = self.rules.iter().filter(|r| r.player == p);
+            rules
+                .find(|r| r.rule == PlayerRule::DiscardsOnLibrary)
+                .map(|r| r.source)
+        };
+        let mut next = each.iter().filter(|(p, ids)| !ids.is_empty() && free(*p));
+        let next = next.find_map(|(p, ids)| Some((*p, ids.clone(), may(*p)?)));
+        if let Some((p, ids, source)) = next.filter(|_| self.cause().is_some()) {
+            let n = ids.len() as u32;
+            let kind = DecisionKind::Pick {
+                source,
+                left: n,
+                then: vec![Effect::PutOnLibrary {
+                    what: Sel::Last,
+                    bottom: false,
+                    random: false,
+                    ordered: true,
+                    shuffled: false,
+                    under: Value::N(0),
+                }],
+            };
+            let then = PickThen::DiscardOnTop { each, asked, on_top };
+            return self.agenda.push(Task::Pick(Pick::new(p, kind, ids, 0, n, then)));
+        }
         let ids = each.iter().flat_map(|(_, ids)| ids.clone()).collect();
-        let new = self.discard_together(each);
+        let new = self.discard_onto(each, &on_top);
         self.set_last(new);
         self.set_moved(ids);
     }
@@ -3387,6 +3483,15 @@ impl Game {
                     self.set_moved(ids);
                 }
             }
+            PickThen::DiscardOnTop {
+                each,
+                mut asked,
+                mut on_top,
+            } => {
+                asked.push(p.player);
+                on_top.extend(picked);
+                self.discard_where(each, asked, on_top);
+            }
             PickThen::HandToBottom => {
                 let moves = picked.into_iter().map(|id| Move {
                     bottom: true,
@@ -3500,11 +3605,16 @@ impl Game {
             }
             PickThen::EnterAsCopy {
                 object,
-                except,
+                mut except,
+                unless,
                 with,
                 until,
             } => {
                 let Some(id) = picked.first().copied() else { return };
+                let pov = Pov::new(p.player, object);
+                if unless.is_some_and(|f| self.look().matches(id, &f, pov)) {
+                    except.clear();
+                }
                 let copies = self.copy_of(id, except, false);
                 if let Some(a) = self.arrival(object) {
                     // What it is now may be able to copy something again. The

@@ -161,6 +161,10 @@ impl Game {
                 let all = self.look().objects(s, &v.ctx);
                 all.into_iter().map(Choice::Object).collect()
             }
+            VoteFor::Numbers(a, b) => {
+                let n = |x: &Value| self.look().value(x, &v.ctx).max(0) as u32;
+                (n(a)..=n(b)).map(Choice::Number).collect()
+            }
             VoteFor::Players => players().map(Choice::Player).collect(),
             VoteFor::OtherPlayers => players().filter(|p| *p != player).map(Choice::Player).collect(),
         }
@@ -180,6 +184,14 @@ impl Game {
 /// How many votes there are for this.
 pub(crate) fn count_votes(votes: &[(PlayerId, Choice)], what: &Choice) -> i32 {
     votes.iter().filter(|(_, v)| v == what).count() as i32
+}
+
+/// The numbers that got votes.
+pub(crate) fn numbers_voted(votes: &[(PlayerId, Choice)]) -> impl Iterator<Item = (PlayerId, i32)> + '_ {
+    votes.iter().filter_map(|(p, v)| match v {
+        Choice::Number(n) => Some((*p, *n as i32)),
+        _ => None,
+    })
 }
 
 /// What got votes, once each, or only what got the most.

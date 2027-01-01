@@ -53,6 +53,8 @@ struct ToPick {
     missing: i32,
     /// How much mana each of them saves, if this depends on it.
     saves: Vec<(ObjectId, u32)>,
+    /// All of them have different names.
+    apart: bool,
 }
 
 impl ToPick {
@@ -412,9 +414,14 @@ impl Game {
                     saves.sort_by_key(|s| std::cmp::Reverse(s.1));
                     cands.objects = saves.iter().map(|s| s.0).collect();
                 }
+                let apart = matches!(costs.get(i + 1), Some(Cost::DifferentNames));
+                if apart && self.share_a_name(have) {
+                    return false;
+                }
                 picks.push(ToPick {
                     missing,
                     saves,
+                    apart,
                     from: cands,
                 });
                 continue;
@@ -476,6 +483,7 @@ impl Game {
             let same = |p: &ToPick| {
                 p.from.objects.contains(&a) == p.from.objects.contains(&b)
                     && p.saves(a) == p.saves(b)
+                    && (!p.apart || self.share_a_name(&[a, b]))
                     && (p.from.power.is_none() || self.counts_as(a, &p.from) == self.counts_as(b, &p.from))
             };
             picks.iter().all(same) && combiner.alike(a, b)
@@ -513,6 +521,10 @@ impl Game {
             if used.contains(id) || tried.iter().any(|t| alike(*t, *id)) {
                 continue;
             }
+            let before = used.iter().filter(|u| pick.from.objects.contains(u));
+            if pick.apart && before.into_iter().any(|u| self.share_a_name(&[*u, *id])) {
+                continue;
+            }
             tried.push(*id);
             let worth = pick.from.power.map_or(1, |_| self.counts_as(*id, &pick.from));
             let used = if tapped { &mut r.busy } else { &mut r.leaving };
@@ -527,6 +539,13 @@ impl Game {
             }
         }
         false
+    }
+
+    /// Whether two of these don't have different names: they have one in common,
+    /// or one of them has no name (rule 201.2b).
+    fn share_a_name(&self, of: &[ObjectId]) -> bool {
+        let mut pairs = (1..of.len()).flat_map(|i| (0..i).map(move |j| (of[i], of[j])));
+        pairs.any(|(a, b)| self.look().kinds_of(&[a, b], Quality::Name) < 2)
     }
 
     /// 2 if a permanent has to go to add mana, 1 if it adds mana otherwise.
@@ -620,6 +639,7 @@ impl Game {
             | Cost::OnlyChosenColor
             | Cost::ManaXTimes(_)
             | Cost::LessForIt(_)
+            | Cost::DifferentNames
             | Cost::ItsMana { .. } => 3,
             Cost::Do(_) | Cost::LoyaltyMinusX => 4,
             _ => 2,
@@ -784,7 +804,8 @@ impl Game {
                 | Cost::XOf(_)
                 | Cost::OnlyChosenColor
                 | Cost::ManaXTimes(_)
-                | Cost::LessForIt(_) => {}
+                | Cost::LessForIt(_)
+                | Cost::DifferentNames => {}
             }
         }
         if !paid.is_empty() {

@@ -57,7 +57,6 @@ fn cast_for(t: &mut Table, p: PlayerId, name: &str, x: u32, target: Option<Targe
 /// Two spells in response to each other: both times that player is dealt the damage, wherever
 /// the Aura is by then.
 #[test]
-#[ignore = "card: the damage follows the Aura"]
 fn maddening_hex_and_two_spells() {
     let mut t = setup((&[], &["Maddening Hex"]), (&[], &["Shock", "Shock"]))
         .players(3)

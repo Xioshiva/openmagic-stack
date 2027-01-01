@@ -52,6 +52,9 @@ pub(crate) struct Arrival {
     /// It enters attacking one of these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<Target>,
+    /// It enters under the control of another player, and that is settled.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handed_over: bool,
     /// It goes there instead.
     pub instead: Option<Zone>,
     /// It stays where it is.
@@ -79,6 +82,7 @@ impl Arrival {
             until: None,
             melds: None,
             attacks: vec![],
+            handed_over: false,
             instead: None,
             stays: false,
             asked: Asked::Nothing,
@@ -202,6 +206,16 @@ impl Game {
             }
         }
         while let Some(i) = e.all.iter().position(|a| a.asked != Asked::Everything) {
+            // Under whose control it enters comes first, also for what has
+            // become a copy just now (rules 616.1b, 616.1c).
+            if !e.all[i].handed_over && e.all[i].asked != Asked::AsItEnters {
+                if let Some(who) = self.enters_under(&e.all[i]) {
+                    e.all[i].handed_over = true;
+                    let (object, p) = (e.all[i].object, e.all[i].controller);
+                    self.agenda.push(Task::Enter(e));
+                    return self.hand_over(object, p, who, None);
+                }
+            }
             let a = &mut e.all[i];
             let tasks = match a.asked {
                 Asked::Nothing => {
@@ -233,6 +247,39 @@ impl Game {
             }
         }
         self.arrive(e);
+    }
+
+    /// Those who can get it: "enters under the control of an opponent of your choice".
+    fn enters_under(&self, a: &Arrival) -> Option<Vec<PlayerId>> {
+        let base = self.entering_base(a);
+        let under = |x: &Arc<Ability>| match &**x {
+            Ability::EntersWith(how) => how.under.clone(),
+            _ => None,
+        };
+        let who = base.abilities.iter().find_map(under)?;
+        let ctx = EffectCtx::new(a.object, a.controller);
+        Some(self.look().players(&who, &ctx)).filter(|all| !all.is_empty())
+    }
+
+    /// The player who would get it says who gets it.
+    pub(crate) fn hand_over(&mut self, id: ObjectId, p: PlayerId, who: Vec<PlayerId>, answer: Option<Choice>) {
+        let chosen = match (&who[..], answer) {
+            (_, Some(Choice::Player(to))) => Some(to),
+            ([only], _) => Some(*only),
+            _ => None,
+        };
+        match (chosen, self.arrival(id)) {
+            (Some(to), Some(a)) => a.controller = to,
+            (Some(_), None) => {}
+            (None, _) => {
+                let kind = DecisionKind::Choose {
+                    source: id,
+                    topic: Topic::Player,
+                };
+                let options = who.iter().copied().map(Choice::Player).collect();
+                self.ask(p, kind, options, Task::HandOver(id, p, who));
+            }
+        }
     }
 
     /// "If a creature would enter and it wasn't cast, exile it instead."
@@ -314,6 +361,7 @@ impl Game {
         let then = PickThen::EnterAsCopy {
             object,
             except: self.settled(copy.except.clone(), &ctx),
+            unless: copy.unless.clone(),
             with: copy.with.clone(),
             until: copy.until.clone(),
         };

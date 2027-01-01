@@ -289,7 +289,20 @@ impl Game {
 
     pub(crate) fn can_sacrifice(&self, p: PlayerId, id: ObjectId) -> bool {
         let safe = |c: &Arc<Characteristics>| c.restricted(Restriction::CantBeSacrificed);
-        !self.cache.get(&id).is_some_and(safe) && !self.spared(p, Forced::Sacrifice)
+        !self.cache.get(&id).is_some_and(safe) && !self.spared(p, Forced::Sacrifice) && !self.spared_by_triggers(id)
+    }
+
+    /// Whether what happens now is a triggered ability of its controller that
+    /// can't make them sacrifice or exile this.
+    pub(crate) fn spared_by_triggers(&self, id: ObjectId) -> bool {
+        let Some(c) = self.cache.get(&id) else { return false };
+        let triggered = |x: &EffectCtx| matches!(x.ability.as_deref(), Some(Ability::Triggered(_)));
+        self.cause()
+            .is_some_and(|x| x.controller == c.controller && triggered(x))
+            && self.any_rule(c.controller, |r| match &r.rule {
+                PlayerRule::SparedByTriggers(f) => self.look().matches(id, f, r.pov()),
+                _ => false,
+            })
     }
 
     /// Whether something forbids playing this face of a land.

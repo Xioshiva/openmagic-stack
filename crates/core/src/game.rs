@@ -311,6 +311,9 @@ pub(crate) struct Lki {
     /// The other cards of a melded or merged permanent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub others: Vec<ObjectId>,
+    /// What was attached to it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attached: Vec<ObjectId>,
     /// The zone it went to, where a token doesn't become anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went: Option<Zone>,
@@ -462,6 +465,10 @@ pub(crate) enum Task {
     AttackersDeclared,
     /// It can attack one of these.
     JoinAttack(ObjectId, Vec<Target>),
+    /// Under whose control this enters.
+    HandOver(ObjectId, PlayerId, Vec<PlayerId>),
+    /// What these attackers attack from now on, see [`Effect::Reselect`].
+    Reselect(PlayerId, Vec<ObjectId>, bool),
     /// Some of the declared attackers may form bands.
     Bands,
     Blockers(Vec<PlayerId>),
@@ -1624,6 +1631,8 @@ impl Game {
             Task::AttackWhom(left) => self.attack_whom(left, answer),
             Task::AttackersDeclared => self.attackers_declared(),
             Task::JoinAttack(id, what) => self.join_attack(id, what, answer),
+            Task::HandOver(id, p, who) => self.hand_over(id, p, who, answer),
+            Task::Reselect(p, ids, players) => self.reselect(p, ids, players, answer),
             Task::Bands => self.form_bands(answer),
             Task::Blockers(p) => self.declare_blockers(p, answer),
             Task::Damage(d) => self.combat_damage(d, answer),
@@ -1847,11 +1856,7 @@ impl Game {
                 ..Body::default()
             };
             let ability = Arc::new(Ability::from(Triggered::new(Trigger::WhenYouDo, body)));
-            self.waiting.push(Waiting {
-                controller: ctx.controller,
-                ability,
-                ctx,
-            });
+            self.waiting.push(Waiting::new(ctx.controller, ability, ctx));
         }
         match s {
             Step::Untap => {
@@ -2544,6 +2549,7 @@ impl Game {
             chars,
             became: None,
             others: vec![],
+            attached: vec![],
             went: None,
         };
         Some((id, lki))
@@ -2608,6 +2614,8 @@ impl Game {
                 m.to = Zone::Command;
             }
         }
+        let on = |id: &ObjectId| Some((self.objects[id].attached_to?, *id));
+        let attached: Vec<_> = self.battlefield.iter().filter_map(on).collect();
         let mut origin = Origin::default();
         for m in &plan {
             let o = self.objects.get(&m.id).filter(|_| m.to == Zone::Battlefield);
@@ -2629,6 +2637,8 @@ impl Game {
                 continue;
             }
             let (_, mut lki) = self.last_known(m.id).unwrap();
+            let on_it = attached.iter().filter(|(to, _)| *to == m.id);
+            lki.attached = on_it.map(|(_, id)| *id).collect();
             self.objects.remove(&m.id);
             if let Some(list) = self.zone_list(old.zone, old.owner) {
                 list.retain(|i| *i != m.id);
@@ -2953,6 +2963,8 @@ impl Game {
                 untapped,
                 counters,
                 prepared,
+                under: _,
+                gives,
                 condition,
             } = how;
             // What it will be there counts as well: "if it's a creature".
@@ -2975,11 +2987,18 @@ impl Game {
                 self.objects.get_mut(&id).unwrap().tapped = true;
             }
             stays_untapped |= *untapped;
+            let lasting: Vec<_> = (!gives.is_empty())
+                .then(|| self.settled(gives.clone(), &ctx))
+                .into_iter()
+                .collect();
             if *prepared {
                 self.prepare(id);
             }
             for (k, n) in list {
                 self.add_counters(id, &k, n, you);
+            }
+            for gives in lasting {
+                self.modify(vec![id], None, gives, Duration::Forever, &ctx);
             }
         }
         if stays_untapped {

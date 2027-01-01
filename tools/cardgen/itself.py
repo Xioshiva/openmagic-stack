@@ -73,6 +73,11 @@ def i_cast_only(conv, m, d, c):
 
 # ---- Entering ----
 
+@rule(r"~ enters under the control of an opponent of your choice")
+def i_under(conv, m, d, c):
+    enters(d, under="each_opponent")
+
+
 @rule(r"~ enters(?: the battlefield)? tapped")
 def i_tapped(conv, m, d, c):
     enters(d, tapped=True)

@@ -40,6 +40,7 @@ it, so 35,000 cards load in about a tenth of a second.
 | `ways`, `flashback` | See [Other ways to cast](#other-ways-to-cast) |
 | `cast_if` | A condition: "Cast this spell only during combat". It counts for every way to cast it |
 | `as_cast` | Conditions that the spell remembers from the moment it was cast. See [Other times](#other-times) |
+| `counted_as_cast` | The same for numbers: a list of values, and `{"counted_as_cast": 0}` is the first of them as the spell was cast |
 | `layout`, `faces` | See [Cards with several faces](#cards-with-several-faces) |
 | `enchant`, `enchant_player` | For Auras: a filter, or `"any"` or `"opponent"` for Auras that enchant players. See [Auras on players](#auras-on-players) |
 | `enchant_card` | For Auras that enchant a card in a graveyard: a filter. `"host"` is that card |
@@ -109,6 +110,7 @@ More about a target:
 
 To divide damage while casting, add `"divide": 3`, or any other value, to the target and use the effect
 `{"damage_divided": 0}`, or `{"prevent_divided": 0}` for "prevent the next 3 damage ..., divided as you choose".
+With `"divide_less": true` it can be less: "distribute up to that many counters".
 
 ## Costs
 
@@ -123,6 +125,7 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `{"untap_others": {"what": FILTER, "count": 1}}` | Tapped permanents, also those of other players unless the filter says `{"controller": "you"}` |
 | `{"unattach": {"what": "this", "count": 1}}` | They stay on the battlefield, attached to nothing |
 | `{"discard": {"what": FILTER, "count": 1, "random": false}}`, `"discard_hand"`, `reveal`, `"reveal_hand"` | Other cards from the hand, or all of them |
+| `"different_names"` | Not a cost: what is picked for the part before it has different names |
 | `{"behold": {"what": FILTER, "count": 1, "exile": false}}` | Reveal such cards from the hand or choose such permanents of yours |
 | `{"exile": {"what": FILTER, "from": "graveyard", "count": 1}}` | Other cards of the player. With `"top": true` those nearest to the top |
 | `{"put": {"what": FILTER, "count": 1, "from": "graveyard", "to": "library", "bottom": true}}` | From one zone into another. With `"anyones": true` also cards that other players own |
@@ -216,8 +219,11 @@ such as those that cost mana, work too, but players have to activate them before
 | `keeps` | `true`: it does not go away until the end of the turn |
 | `in_combat` | `true`: it stays until the end of combat |
 
+"Whenever mana produced by this is spent to cast a creature spell" is the ability `{"when_mana_spent": {"on": FILTER, "do": BODY}}`:
+it triggers once for each spell, however much of the mana it was, and only if the permanent is still there. `"that"` is the spell.
+
 "You may spend mana as though it were mana of any colour" is the ability `{"any_mana": {"any": "color"}}`, or `"type"`
-for any type. `on` limits it like `only` above. `may_play` has a field `any_mana` for the cards that it is about.
+for any type. `on` limits it like `only` above, and `"everyone": true` is for all players. `may_play` has a field `any_mana` for the cards that it is about.
 The values `"mana_spent"`, `"colors_spent"` and `"snow_spent"` ask what a spell was paid with, and
 `"paid_with_life"` for how many symbols like {B/P} life was paid. `{"spent_of": {"what": "W"}}` is how much of it was of this kind: a colour, `"C"`, `"snow"`, `"treasure"`, `"creature"`, `"artifact"`, `"desert"` or `"cave"`. With
 `on`, it is about other spells: `{"spent_of": {"what": "creature", "on": "that"}}`. Nothing was spent on a copy.
@@ -306,11 +312,13 @@ in the definition. What belongs to it:
   enter tapped" is a modification with the same name, `{"static": {"affects": FILTER, "gives": [{"enters_with": ...}]}}`.
   `"untapped": true` in it means "enter untapped", whatever else says that they enter tapped. As an effect
   (`{"modify": {"what": {"each": FILTER}, "gives": [{"enters_with": ...}], "until": "your_next_turn"}}`) it is about whatever
-  enters while it lasts; its numbers are counted once, as the effect begins
+  enters while it lasts; its numbers are counted once, as the effect begins. `"under": SELECTOR` lets you choose one of these
+  players who controls it ("enters under the control of an opponent of your choice"), and `gives` are modifications that it
+  has for as long as it stays
 - `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent. In full:
   `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION], "with": [{"tapped": true}]}}`.
   `with` is how it enters then, written as in `enters_with`, on top of what the original says; copies of it don't get that.
-  With `until` it is a copy only for that long.
+  With `until` it is a copy only for that long, and without the exceptions if the original matches `unless`.
   In it, `"this"` is what enters and `"that"` is the original
 - `{"as_turned_face_up": [EFFECTS]}`: see [Face-down cards](#face-down-cards). `{"as_transforms": [EFFECTS]}` is the same for
   what transforms into this face
@@ -381,7 +389,9 @@ land for mana" is `{"taps_for_mana": {"who": "you", "what": FILTER}}`: what it a
 triggered mana ability. `{"add_mana": {"of": "produced"}}` is one mana of a type that was produced.
 
 `{"triggers_again": {"of": FILTER, "by": TRIGGER}}`: abilities of these permanents trigger an additional time, if `by` is what
-makes them trigger. `{"stops_triggers": {"by": TRIGGER, "of": FILTER}}`: they don't trigger at all.
+makes them trigger. `"spells": FILTER` adds such abilities of spells ("when you cast this spell"), and `"emblems": true` those
+of your emblems. `{"stops_triggers": {"by": TRIGGER, "of": FILTER}}`: they don't trigger at all. With `"ward": true` only ward
+abilities don't.
 
 ### What costs more or less
 
@@ -613,6 +623,8 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"no_max_hand_size"`, `{"max_hand_size": VALUE}`, `{"change_hand_size": VALUE}` | |
 | `{"extra_lands": 1}`, `"any_number_of_lands"`, `"cant_play_lands"` | On each of their turns |
 | `{"cant_play": FILTER}` | Lands like this |
+| `{"spared_by_triggers": FILTER}` | Their own triggered abilities can't cause them to sacrifice or exile these permanents of theirs |
+| `"discards_on_library"` | If an effect causes them to discard a card, they may put it on top of their library |
 | `{"cant_be_made_to": ["sacrifice", "discard"]}` | Spells and abilities of opponents can't cause them to do it, also not as a choice or a cost |
 | `{"cant_cast": {"what": FILTER, "from": ["graveyard"], "limit": 1}}` | Every part can be left out. With `limit`, not more than that many each turn. `"that_player"` in the filter is who would cast it |
 | `{"spells_gain": {"what": FILTER, "gives": [MODIFICATION], "next": true}}` | Spells like that have it as they are cast. With `next` only the next one |
@@ -919,7 +931,11 @@ What a triggered ability waits for: `{"enters": FILTER}`, `dies`, `leaves`, `att
 `{"gains_life": "you"}`, `{"sacrifices": {"what": FILTER}}`, `{"attack_with": {"what": FILTER, "at_least": 2}}`,
 `{"moves": {"what": FILTER, "from": "graveyard"}}`, `{"cycles": {"what": "this"}}`, `{"searches_library": "opponent"}`,
 `{"activates": {"who": "you", "of": FILTER, "called": "exhaust", "targets": FILTER, "not_mana": true}}` (where every
-part can be left out; `"that"` is the ability on the stack) and more; see `enum Trigger`.
+part can be left out; `"that"` is the ability on the stack) and more; see `enum Trigger`. With `"x_in_cost": true` only abilities
+with {X} in their cost count.
+
+`{"causes_trigger": {"by": TRIGGER}}`: "whenever a creature entering causes a triggered ability of that creature to trigger".
+`"that"` is this ability on the stack.
 
 `{"becomes_target": {"what": FILTER, "by": "opponent"}}` is about permanents: "whenever a creature you control becomes the
 target of a spell or ability an opponent controls". `"of": FILTER` says of which spells or abilities, and `"player": "you"`
@@ -1063,14 +1079,16 @@ draws that many cards" are two effects, and not a `for_each`.
 ### Votes
 
 `{"vote": {"for": {"words": ["death", "taxes"]}}}`: you vote first and then the others in turn order (rule 701.38). With
-`{"objects": SELECTOR}`, `"players"` or `"other_players"` they vote for permanents, cards or players. `"secret": true` keeps the votes
+`{"objects": SELECTOR}`, `"players"` or `"other_players"` they vote for permanents, cards or players, and with
+`{"numbers": [VALUE, VALUE]}` for a number from the first to the second. `"secret": true` keeps the votes
 hidden until all of them are there, and with `"optional": true` they can vote for nothing. For the effects after it:
 
 | | |
 |---|---|
 | `{"votes": "death"}`, `{"votes_for": SELECTOR}` | Values: how many there were for a word, or for these players or objects |
 | `"voted"`, `"most_voted"` | What got votes, or the most of them or tied |
-| `{"voters": "death"}` | Who voted for it, once for each vote |
+| `{"voters": "death"}`, `{"voters_of_number": VALUE}` | Who voted for it, once for each vote |
+| `"highest_vote"`, `"lowest_vote"` | The highest and the lowest number with a vote |
 | `"voted_as_you"`, `"voted_differently"` | The opponents who voted for something that you voted for, or did not vote for |
 
 The trigger `"players_finish_voting"` knows the same. With `"choosers": "each_opponent"` it is no vote: "each opponent chooses
@@ -1087,6 +1105,8 @@ money, friends, or secrets", each of them once.
   `"has_counters"`, `{"is": SELECTOR}`, `"no_abilities"`, `"x_in_cost"`, `"has_adventure"`, `"on_battlefield"`, `"summoning_sick"`, `{"in_zone": "graveyard"}`, `{"owner": "you"}`, `{"controlled_by": SELECTOR}` and `{"owned_by": SELECTOR}` ("target creature that player controls"), `{"has_attached": {"subtype": "Equipment"}}`, `{"attached_to": SELECTOR}`, `"attached_to_own"` (to a permanent of its own controller),
   `{"mana_costs": ["{0}", "{1}"]}` (one of these mana costs), `"has_mana_ability"`, `"has_tap_ability"` (an activated ability with {T} in its cost), `{"where": CONDITION}` (anything else about it, which is `"whom"` in the condition: "with power equal to its toughness"),
   `"outside_identity"` (a colour that is not in the colour identity of your commanders), combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
+- **More selectors**: `{"attached_to": SELECTOR}` (Auras and Equipment attached to these, or that were as it left) and
+  `{"newest": SELECTOR}` (the one of these that came to its zone last, or the player who was chosen last).
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
   `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`, `{"targets_of": SELECTOR}` (what a spell targets),
@@ -1114,7 +1134,7 @@ money, friends, or secrets", each of them once.
   `"lose_all_abilities"`, `{"remove_keyword": "flying"}`, `{"lose_named": "ward"}` (whatever its cost), `{"cant_have": "flying"}` (nothing
   can give it that either), `"gain_control"`, `{"rule": "cant_block"}`, `{"block_more": 1}`, `{"blocked_only_by": FILTER}`, `{"blocks_only": FILTER}` ...
   Types: `{"add_type": "artifact"}`, `{"remove_type": "creature"}`, `{"set_types": ["land"]}`, `{"add_subtype": "Zombie"}`,
-  `{"set_creature_types": ["Frog"]}`, `"every_creature_type"`, `{"add_supertype": "legendary"}`, `remove_supertype`.
+  `{"set_creature_types": ["Frog"]}`, `{"set_creature_types_of": SELECTOR}`, `"every_creature_type"`, `{"add_supertype": "legendary"}`, `remove_supertype`.
   `{"set_land_types": ["Mountain"]}` also takes the other abilities away (rule 305.7); "in addition to its other
   types" is `add_subtype`.
   `{"set_subtypes": ["Treasure"]}` replaces only the subtypes of the same kind ("it's a Treasure artifact").
@@ -1133,6 +1153,10 @@ money, friends, or secrets", each of them once.
   `min_blockers` and `max_blockers`. `{"crew_power": 2}` and `{"saddle_power": 2}` count when it crews or saddles,
   and the rules `crews_by_toughness` and `saddles_by_toughness` use its toughness. `damage_by_toughness` and
   `no_combat_damage` are rules for the damage it deals
+- **Attacking in spite of defender**: `{"attacks_despite_defender": ...}`, with the same words as `cant_attack`.
+- **Attacking somebody else**: the effect `{"reselect": {"what": SELECTOR, "players": true}}` lets you choose anew what these
+  attackers attack; with `players` only which player.
+- **X of something on the stack**: `{"double_x": SELECTOR}`.
 - **As though it had haste**, but without having it: `{"rule": "attacks_with_haste"}`, `{"rule": "abilities_with_haste"}` for its
   abilities with {T}, and `{"combat": {"haste_against": {"near": SELECTOR}}}` for attacking only these players
 - **What can't target it**: `{"cant_be_target_of": {"only": "spells", "from": {"color": "U"}, "by": "opponent"}}`, where every

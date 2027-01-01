@@ -101,6 +101,8 @@ pub struct CastInfo {
     /// Which of the conditions in `as_cast` of the card were true.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub as_cast: Vec<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counted_as_cast: Vec<i32>,
     /// It is exiled instead of going anywhere else from the stack.
     pub exile_after: bool,
     /// What happens right after the permanent entered, see [`Way::then`].
@@ -236,6 +238,9 @@ pub(crate) struct Casting {
     spent: Vec<Arc<ManaRule>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     assistant: Option<Assistant>,
+    /// What a triggered ability will be on the stack, see [`Waiting::item`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    item: Option<ObjectId>,
 }
 
 /// The same with this one as the chosen player.
@@ -283,7 +288,11 @@ impl Casting {
             fits: ANY_X,
             spent: vec![],
             assistant: None,
+            item: None,
         }
+    }
+    pub fn called(self, item: Option<ObjectId>) -> Self {
+        Casting { item, ..self }
     }
     pub fn payment(ctx: EffectCtx, cost: &Costs, paying: Paying) -> Self {
         Casting {
@@ -1497,6 +1506,14 @@ impl Game {
         ctx.cast.paid_with_life += spent.with_life;
     }
 
+    fn still_watches(&self, p: PlayerId, r: &ManaRule) -> bool {
+        let there = r.source.and_then(|id| self.cache.get(&id));
+        there.is_some_and(|c| {
+            let same = |a: &Arc<Ability>| matches!(&**a, Ability::WhenManaSpent { body, .. } if Some(body) == r.when_spent.as_ref());
+            c.controller == p && c.abilities.iter().any(same)
+        })
+    }
+
     /// "When you spend this mana to cast a creature spell, scry 1."
     fn mana_was_spent(&mut self, p: PlayerId, (item, of): (ObjectId, ObjectId), kind: StackKind, r: &ManaRule) {
         let on = match kind {
@@ -1515,11 +1532,7 @@ impl Game {
                 that: Some(item),
                 ..EffectCtx::new(source, p)
             };
-            self.waiting.push(Waiting {
-                controller: p,
-                ability,
-                ctx,
-            });
+            self.waiting.push(Waiting::new(p, ability, ctx));
         }
     }
 
@@ -1739,6 +1752,7 @@ impl Game {
                     continue;
                 };
                 let total = self.look().value(v, &c.ctx).max(0) as u32;
+                let less = c.parts[part].specs[i].divide_less;
                 while c.parts[part].divided[i].len() < c.parts[part].targets[i].len() {
                     let p = &c.parts[part];
                     let done = p.divided[i].len();
@@ -1748,7 +1762,7 @@ impl Game {
                     let most = remaining.saturating_sub(after);
                     let share = match answer.take() {
                         Some(Choice::Number(n)) => n,
-                        _ if after == 0 || most <= 1 => most,
+                        _ if after == 0 && !less || most <= 1 => most,
                         _ => {
                             let options = (1..=most).map(Choice::Number).collect();
                             let kind = DecisionKind::Divide { target, remaining };
@@ -1772,6 +1786,8 @@ impl Game {
             let face = self.objects[&c.ctx.source].face();
             let ask = |x: &Condition| self.look().condition(x, &c.ctx);
             c.ctx.cast.as_cast = self.db.card(face).as_cast.iter().map(ask).collect();
+            let count = |v: &Value| self.look().value(v, &c.ctx);
+            c.ctx.cast.counted_as_cast = self.db.card(face).counted_as_cast.iter().map(count).collect();
         }
         let targets: Vec<Target> = c
             .parts
@@ -1831,7 +1847,7 @@ impl Game {
                 }
                 (self.new_id(), StackKind::Activated)
             }
-            CastKind::Trigger | CastKind::Payment => (self.new_id(), StackKind::Triggered),
+            CastKind::Trigger | CastKind::Payment => (c.item.unwrap_or_else(|| self.new_id()), StackKind::Triggered),
         };
         match (c.kind, c.ctx.ability.as_deref()) {
             (CastKind::Spell, _) => self.use_up_changes(&c.ctx, Priced::Spell),
@@ -1891,7 +1907,12 @@ impl Game {
                 targets: targets.clone(),
             }),
         }
+        let mut seen = vec![];
         for r in c.spent {
+            if r.watched && (seen.contains(&r.source) || !self.still_watches(p, &r)) {
+                continue;
+            }
+            seen.extend(r.watched.then_some(r.source));
             self.mana_was_spent(p, (id, source), kind, &r);
         }
         if let Some(card) = cycled {

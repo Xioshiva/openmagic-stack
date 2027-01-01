@@ -40,7 +40,7 @@ def r_once_more(m, c, p):
 
 @static(r"(?:planeswalkers' )?loyalty abilities you activate cost an additional \[\+(\d+)\] to activate")
 def s_costs_more(m, c, p):
-    return [{"change_cost": {"abilities": "any", **OFTEN, "plus": [{"loyalty": int(m[1])}]}}]
+    return [{"change_cost": {"abilities": {"type": "planeswalker"}, **OFTEN, "plus": [{"loyalty": int(m[1])}]}}]
 
 
 @clause(SUBJECT + r" can't activate (?:planeswalkers' )?loyalty abilities" + TIME)

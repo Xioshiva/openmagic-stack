@@ -614,9 +614,13 @@ impl Game {
 
     fn any_mana(&self, b: &Bill) -> AnyMana {
         let p = b.ctx.controller;
-        let given = self.acting_for(p).flat_map(|(_, c)| &c.abilities);
-        let given = given.filter_map(|a| match &**a {
-            Ability::AnyMana { on, any } if on.as_ref().is_none_or(|on| self.may_spend(b, on)) => Some(*any),
+        let given = self
+            .acting()
+            .flat_map(|(_, c)| c.abilities.iter().map(move |a| (c.controller == p, a)));
+        let given = given.filter_map(|(own, a)| match &**a {
+            Ability::AnyMana { on, any, everyone } if own || *everyone => {
+                on.as_ref().is_none_or(|on| self.may_spend(b, on)).then_some(*any)
+            }
             _ => None,
         });
         let own = match b.ctx.ability.as_deref() {

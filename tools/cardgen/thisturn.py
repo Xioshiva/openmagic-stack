@@ -196,6 +196,11 @@ def c_countered(m, c):
     return at_least(happened({"gets_counters": w}), 1)
 
 
+@rule(r"(you've cast " + N + r" or more instant) and (sorcery spells this turn)")
+def c_cast_kinds(m, c):
+    return condition(f"{m[1]} and/or {m[2]}", c)
+
+
 @rule(r"you've cast both (an? .+? spell) and (an? .+? spell) this turn")
 def c_cast_both(m, c):
     return both(*(at_least(happened({"casts_spell": {"what": exact_noun(re.sub("^an? ", "", x), "stack", c=c)}}), 1) for x in m.groups()))

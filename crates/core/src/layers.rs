@@ -50,8 +50,17 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         NoManaCost | ThisAbility | Become(_) => Layer::Copy,
         GainControl => Layer::Control,
         SetName(_) | AddWord { .. } => Layer::Text,
-        AddType(_) | RemoveType(_) | SetTypes(_) | AddSubtype(_) | SetCreatureTypes(_) | SetSubtypes(_)
-        | SetLandTypes(_) | EveryCreatureType | AddSupertype(_) | RemoveSupertype(_) => Layer::Type,
+        AddType(_)
+        | RemoveType(_)
+        | SetTypes(_)
+        | AddSubtype(_)
+        | SetCreatureTypes(_)
+        | SetSubtypes(_)
+        | SetCreatureTypesOf(_)
+        | SetLandTypes(_)
+        | EveryCreatureType
+        | AddSupertype(_)
+        | RemoveSupertype(_) => Layer::Type,
         AddColor(_) | SetColors(_) | Chosen(ChosenAs::AddColor | ChosenAs::SetColor) => Layer::Color,
         Chosen(_) => Layer::Type,
         AddKeyword(_)
@@ -232,6 +241,7 @@ fn sel_reads(s: &Sel) -> u8 {
             sel_reads(s)
         }
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
+        Sel::AttachedTo(s) | Sel::Newest(s) => sel_reads(s),
         Sel::Together(all) => all.iter().fold(0, |r, s| r | sel_reads(s)),
         Sel::PlayersWho(s, c) => sel_reads(s) | condition_reads(c),
         // They all look at who controls the source.
@@ -251,6 +261,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Convoked
         | Sel::Promised
         | Sel::Voters(_)
+        | Sel::VotersOfNumber(_)
         | Sel::Voted
         | Sel::MostVoted
         | Sel::VotedAsYou
@@ -324,6 +335,9 @@ fn value_reads(v: &Value) -> u8 {
         | Value::TimesPaid(_)
         | Value::ManaSpent
         | Value::Votes(_)
+        | Value::HighestVote
+        | Value::LowestVote
+        | Value::CountedAsCast(_)
         | Value::ColorsSpent
         | Value::ChosenNumber
         | Value::Rolled
@@ -758,6 +772,7 @@ impl Work<'_> {
                 Modification::AddAbilitiesOf { of, .. } => out |= about::GIVEN | sel_reads(of),
                 Modification::AddKeywordsOf { of, .. } => out |= about::KEYWORDS | sel_reads(of),
                 Modification::AddStickerAbilities(of) => out |= sel_reads(of),
+                Modification::SetCreatureTypesOf(of) => out |= about::TYPES | sel_reads(of),
                 _ => {}
             }
         }
@@ -854,6 +869,7 @@ impl Work<'_> {
                         Modification::AddAbilitiesOf { .. }
                             | Modification::AddKeywordsOf { .. }
                             | Modification::AddStickerAbilities(_)
+                            | Modification::SetCreatureTypesOf(_)
                     )
                 })
                 .flat_map(|g| look.settled_choice(g, pov))
@@ -1051,7 +1067,8 @@ impl Characteristics {
             | Chosen(_)
             | AddAbilitiesOf { .. }
             | AddKeywordsOf { .. }
-            | AddStickerAbilities(_) => {}
+            | AddStickerAbilities(_)
+            | SetCreatureTypesOf(_) => {}
             // It needs to know what says so: see `take_duty`.
             Combat(_) | CantBeTargetOf(_) => {}
             SetName(name) => self.name = name.clone(),

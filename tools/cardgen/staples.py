@@ -243,6 +243,7 @@ def both_until(t, c, p, before):
 
 TIDY = [
     (r"\bconvert (it|~|them)\b", r"transform \1"),
+    (r"(?<=or more instant )and(?= sorcery spells this turn)", "and/or"),
     (r"\b(each opponent|that player) also (discards|loses|sacrifices|mills)\b", r"\1 \2"),
     (r"\b(destroy all creatures), then (create an? x/x [^.]+, where x is the number of creatures destroyed this way)", r"\1. \2"),
     (r"\breturn that card under your control with\b", "return that card to the battlefield under your control with"),

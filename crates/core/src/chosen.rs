@@ -427,6 +427,26 @@ impl Look<'_> {
     /// The same for what mana can be spent on, which is asked from the point
     /// of view of the spell or ability that it is spent on.
     pub(crate) fn settled_mana(&self, rule: &Option<Arc<ManaRule>>, pov: Pov) -> Option<Arc<ManaRule>> {
+        let watched = pov.source.and_then(|id| self.chars(id)).and_then(|c| {
+            c.abilities.iter().find_map(|a| match &**a {
+                Ability::WhenManaSpent { on, body } => Some((on, body)),
+                _ => None,
+            })
+        });
+        let own = rule.as_ref().is_some_and(|r| r.when_spent.is_some());
+        if let (Some((on, body)), false) = (watched, own) {
+            let r = rule.as_deref().cloned().unwrap_or_default();
+            // What the mana gives spells is for others than those that are watched.
+            let also = r.gives.is_empty();
+            return Some(Arc::new(ManaRule {
+                only: r.only.as_ref().map(|on| self.settled_purpose(on, pov)),
+                to: self.settled_filter(if also { on } else { &r.to }, pov),
+                source: pov.source,
+                when_spent: Some(body.clone()),
+                watched: true,
+                ..r
+            }));
+        }
         let r = rule.as_ref()?;
         if !r.only.as_ref().is_some_and(depends) && !chooses(&r.to) && r.when_spent.is_none() {
             return Some(r.clone());
@@ -487,6 +507,19 @@ impl Look<'_> {
                 };
                 let all = self.abilities_of(&of, *only).into_iter();
                 all.map(|a| Cow::Owned(AddAbility(paid_with_any(a)))).collect()
+            }
+            SetCreatureTypesOf(of) => {
+                let of = self.simple_objects(of, pov);
+                let all = Vec::from_iter(of.into_iter().filter_map(|id| self.chars(id)));
+                let types = all.iter().flat_map(|c| &c.subtypes);
+                let types = types
+                    .filter(|t| crate::subtypes::subtype_of(t) == CardType::Creature)
+                    .cloned();
+                let mut out = vec![Cow::Owned(SetCreatureTypes(types.collect()))];
+                if all.iter().any(|c| c.every_creature_type) {
+                    out.push(Cow::Owned(EveryCreatureType));
+                }
+                out
             }
             AddStickerAbilities(of) => {
                 let all = self.sticker_abilities(of, pov).into_iter();

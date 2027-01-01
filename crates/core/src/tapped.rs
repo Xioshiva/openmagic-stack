@@ -204,11 +204,7 @@ impl Game {
                 };
                 let conditions = t.condition.iter().chain(&t.only_while);
                 if conditions.into_iter().all(|c| look.condition(c, &ctx)) {
-                    found.push(Waiting {
-                        controller: you,
-                        ability: a.clone(),
-                        ctx,
-                    });
+                    found.push(Waiting::new(you, a.clone(), ctx));
                 }
             }
         }

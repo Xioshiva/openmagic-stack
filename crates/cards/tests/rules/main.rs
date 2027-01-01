@@ -46,6 +46,7 @@ mod merged_more;
 mod merging;
 mod most_of_all;
 mod most_played;
+mod much_played;
 mod names_and_pairs;
 mod new_ways;
 mod next_by_hand;

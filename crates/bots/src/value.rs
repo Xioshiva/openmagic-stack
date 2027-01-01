@@ -56,6 +56,8 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | CantPreventDamage(_)
         | CantPreventCombatDamage(_)
         | MayLookAt(_)
+        | SparedByTriggers(_)
+        | DiscardsOnLibrary
         | SeesTopCard { .. }
         | NoMaxHandSize => 0.3,
         _ => 1.0,
@@ -172,6 +174,13 @@ impl<'a> Eval<'a> {
     }
     pub fn with_source(&self, source: Option<&'a CardView>) -> Self {
         Eval { source, ..self.clone() }
+    }
+
+    fn numbers_voted(&self) -> impl Iterator<Item = (PlayerId, i32)> + '_ {
+        self.votes.iter().filter_map(|(p, v)| match v {
+            Choice::Number(n) => Some((*p, *n as i32)),
+            _ => None,
+        })
     }
 
     fn votes_for(&self, t: Target) -> usize {
@@ -763,6 +772,8 @@ impl<'a> Eval<'a> {
             Sel::ThatPlayer | Sel::ThosePlayers => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
             Sel::Moved | Sel::MovedTo(_) => self.moved.clone(),
             Sel::Affected | Sel::Damaged => self.done.iter().map(|(t, _)| *t).collect(),
+            Sel::AttachedTo(_) => vec![],
+            Sel::Newest(s) => self.select(s).into_iter().last().into_iter().collect(),
             Sel::Paid | Sel::Convoked | Sel::Dug | Sel::Giver | Sel::Aimed | Sel::TopCards { .. } => vec![],
             Sel::These(all) => all.clone(),
             Sel::Searched | Sel::Agreed => vec![],
@@ -773,6 +784,11 @@ impl<'a> Eval<'a> {
                     .iter()
                     .filter(|(_, v)| matches!(v, Choice::Word(x) if x == w));
                 all.map(|(p, _)| Target::Player(*p)).collect()
+            }
+            Sel::VotersOfNumber(v) => {
+                let n = self.number(v);
+                let all = self.numbers_voted().filter(|(_, x)| *x == n);
+                all.map(|(p, _)| Target::Player(p)).collect()
             }
             Sel::Voted | Sel::MostVoted => {
                 let count = |v: &Choice| self.votes.iter().filter(|(_, w)| w == v).count();
@@ -1034,6 +1050,9 @@ impl<'a> Eval<'a> {
                 self.votes.iter().filter(|(_, v)| word(v)).count() as i32
             }
             Value::VotesFor(s) => self.select(s).into_iter().map(|t| self.votes_for(t) as i32).sum(),
+            Value::HighestVote => self.numbers_voted().map(|(_, n)| n).max().unwrap_or(0),
+            Value::LowestVote => self.numbers_voted().map(|(_, n)| n).min().unwrap_or(0),
+            Value::CountedAsCast(_) => 3,
             Value::ManaSpentOn(s) => sum(s, &|c| c.now.mana_value as i32),
             Value::ColorsSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.colors.len() as i32),
@@ -1504,6 +1523,8 @@ impl<'a> Eval<'a> {
             Effect::Modify { what, gives, until } => {
                 self.cards(what).into_iter().map(|c| self.modify(c, gives, until)).sum()
             }
+            Effect::DoubleX(s) => 2.0 * self.select(s).len().max(1) as f32,
+            Effect::Reselect { .. } => 0.2,
             Effect::MultiplyPt {
                 what,
                 power,
@@ -1838,6 +1859,7 @@ impl<'a> Eval<'a> {
             | Cost::XOf(_)
             | Cost::OnlyChosenColor
             | Cost::LessForIt(_)
+            | Cost::DifferentNames
             | Cost::ItsMana { .. } => 0.0,
             Cost::PromiseOpponent => 0.0,
             Cost::Do(effects) => self.effects(effects),

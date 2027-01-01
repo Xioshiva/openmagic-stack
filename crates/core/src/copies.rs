@@ -532,6 +532,7 @@ impl Game {
                 c.from = None;
                 c.off_time = false;
                 c.as_cast.clear();
+                c.counted_as_cast.clear();
             };
             o.cast = old.cast;
             unpaid(&mut o.cast);
