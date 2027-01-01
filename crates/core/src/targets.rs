@@ -268,12 +268,20 @@ impl Filter {
             | Filter::ManaValueAtLeast(v)
             | Filter::ManaValueAtMost(v) => v.about(like),
             Filter::Where(is) => is.about(like),
-            Filter::ThisTurn(t) => match &**t {
-                Trigger::BlocksOne { who, what } => who.about(like) || what.about(like),
-                Trigger::BlockedBy { who, by } => who.about(like) || by.about(like),
-                Trigger::DealsDamage { source, .. } => source.about(like),
-                _ => false,
-            },
+            Filter::ThisTurn(t) => t.about(like),
+            _ => false,
+        }
+    }
+}
+
+impl Trigger {
+    fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
+        match self {
+            Trigger::AnyOf(all) => all.iter().any(|t| t.about(like)),
+            Trigger::Attacks(f) | Trigger::Blocks(f) | Trigger::BecomesTapped(f) => f.about(like),
+            Trigger::BlocksOne { who, what } => who.about(like) || what.about(like),
+            Trigger::BlockedBy { who, by } => who.about(like) || by.about(like),
+            Trigger::DealsDamage { source, .. } => source.about(like),
             _ => false,
         }
     }
@@ -378,6 +386,7 @@ impl Value {
                 then,
                 otherwise,
             } => condition.about(like) || then.about(like) || otherwise.about(like),
+            Value::Happened(t) => t.about(like),
             Value::Stickers(v) => v.on.about(like),
             _ => false,
         }

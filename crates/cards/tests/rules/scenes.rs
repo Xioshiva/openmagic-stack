@@ -107,6 +107,7 @@ impl Scene {
             Choice::Number(n) => word == n.to_string(),
             Choice::Player(p) | Choice::Target(Target::Player(p)) => player(&word.to_uppercase()) == Some(*p),
             Choice::Object(o) | Choice::Target(Target::Object(o)) => self.game.name(*o).to_lowercase() == word,
+            Choice::Word(w) => w.to_lowercase() == word,
             _ => false,
         }
     }
@@ -495,6 +496,8 @@ impl Start {
                     "g" => seat.graveyard = list,
                     "l" => drop(seat.library.splice(0..0, list)),
                     "s" => seat.sideboard = list,
+                    "a" => seat.attractions = list,
+                    "k" => seat.stickers = list,
                     "c" => seat.commanders = list,
                     "n" => seat.life = Some(rest.trim().parse().expect("a number")),
                     other => panic!("what is {other:?}?"),

@@ -10,8 +10,7 @@ use crate::types::ObjectId;
 
 /// Whether a card has such an ability, or gives one.
 pub(crate) fn watches_states(card: &CardDef) -> bool {
-    let watches = |a: &Ability| matches!(a, Ability::Triggered(t) if matches!(t.when, Trigger::State(_)));
-    card.all_abilities().any(|a| watches(a))
+    format!("{card:?}").contains("when: State(")
 }
 
 impl Game {

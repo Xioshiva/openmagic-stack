@@ -1802,7 +1802,7 @@ def only_if(t, cond, c, p, no=False):
     if re.match(r"it\b.* with that (?:permanent|creature|card)$", cond):
         fail("condition", cond)  # two things, and both would be "it"
     keep, n = c.branch, len(c.targets)
-    if re.search(r"\b(?:target|enchanted|equipped) ", t) and re.match(r"(?:it|its|it's|that \w+)\b", cond):
+    if re.search(r"\b(?:target|enchanted|equipped) ", t) and re.match(r"(?:it|its|it's|that \w+)\b|no mana was spent to cast it$", cond):
         # "Counter target spell if it's blue": it is the target.
         then = joined(t, c, p)
         after = c.it, c.moved, c.last, c.pool

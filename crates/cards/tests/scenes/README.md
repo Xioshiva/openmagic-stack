@@ -64,6 +64,7 @@ on the battlefield and a library of 30 Wastes, and begins with these:
 | `A: Shivan Dragon; Opal Mox` | On the battlefield of player A (B, C and D for the others). |
 | `Ah:` `Ag:` `Al:` `As:` `Ac:` | In the hand, the graveyard, on top of the library (first card on top), in the sideboard, as commanders. |
 | `An: 5` | The life of player A. |
+| `Aa: …`, `Ak: …` | The Attractions and the sticker sheets of player A. |
 | `players 3` | How many players there are, if not two. |
 | `bare` | Nobody has lands. |
 | `whole` | The rules of Commander, also without commanders. |

@@ -90,6 +90,39 @@ fn again_and_again() {
     assert!(!t.lives("Eater"));
 }
 
+/// Also when something else gives that ability, and no card in the game has
+/// one of its own.
+#[test]
+fn a_state_ability_from_elsewhere() {
+    let alone = when(none_of(json!({"type": "artifact"})), json!([{"exile": "this"}]));
+    let charm = instant(
+        "Charm",
+        &[a_creature()],
+        json!([{"modify": {"what": {"target": 0}, "gives": [{"add_ability": alone}], "until": "forever"}}]),
+    );
+    let smash = instant(
+        "Smash",
+        &[json!({"permanent": {"type": "artifact"}})],
+        json!([{"destroy": {"target": 0}}]),
+    );
+    let mut t = game(vec![
+        charm,
+        smash,
+        creature("Bat", 1, 1),
+        creature("Cat", 1, 1),
+        mana_rock("Rock", "{C}"),
+    ])
+    .field(A, &["Bat", "Cat", "Rock"])
+    .hand(A, &["Charm", "Smash"])
+    .start();
+    let (bat, rock) = (t.target("Bat"), t.target("Rock"));
+    t.cast_and_resolve(A, "Charm", &[bat]);
+    assert!(t.lives("Bat"));
+    t.cast(A, "Smash", &[rock]);
+    t.resolve_all();
+    assert!(!t.lives("Bat") && t.lives("Cat"));
+}
+
 /// Life changes nothing that anybody can see on the battlefield, and the
 /// intervening "if" is checked as always.
 #[test]
