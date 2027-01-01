@@ -167,14 +167,24 @@ fn agathas_soul_cauldron() {
 #[test]
 fn odric() {
     let mut t = duel(
-        (&["Odric, Lunarch Marshal", "Serra Angel", "Grizzly Bears"], &[]),
+        (
+            &[
+                "Odric, Lunarch Marshal",
+                "Serra Angel",
+                "Grizzly Bears",
+                "Knight of Grace",
+            ],
+            &[],
+        ),
         (&["Craw Wurm"], &[]),
     );
     t.to(Step::BeginCombat);
     t.resolve_all();
     let bears = t.now("Grizzly Bears");
     assert!(bears.has(&Keyword::Flying) && bears.has(&Keyword::Vigilance));
-    assert!(!bears.has(&Keyword::FirstStrike) && !t.now("Craw Wurm").has(&Keyword::Flying));
+    assert!(!bears.has(&Keyword::DoubleStrike) && !t.now("Craw Wurm").has(&Keyword::Flying));
+    // "Hexproof from black" is hexproof, too.
+    assert!(!bears.has(&Keyword::Hexproof) && bears.has_named("hexproof_from"));
     t.go_to_turn(2, Step::PrecombatMain);
     assert!(!t.now("Grizzly Bears").has(&Keyword::Flying));
 }

@@ -551,6 +551,30 @@ s
 |   graveyard: Shock
 |   38 of 40 basic lands untapped
 
+== Lim-Dûl's Hex
+A: Lim-Dûl's Hex
+t 3 upkeep
+r
+x No
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Lim-Dûl's Hex [B Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+x Yes
+x Mode 1
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Lim-Dûl's Hex [B Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   39 of 40 basic lands untapped
+
 == Lucy MacLean, Positively Armed
 players 3
 A: Lucy MacLean, Positively Armed

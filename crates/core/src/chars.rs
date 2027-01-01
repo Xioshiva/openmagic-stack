@@ -615,7 +615,11 @@ impl<'a> Look<'a> {
             Filter::HasKeyword(name) => {
                 // Landcycling and the like are cycling, too (rule 702.29f).
                 let cycling = |a: &Arc<Ability>| matches!(&**a, Ability::Activated(a) if a.cycling);
-                c.has_named(name) || name == "cycling" && c.abilities.iter().any(cycling)
+                // Some stand on the card as a cost: kicker, awaken.
+                let card = || self.g.db.card(o.shown().map_or(o.face(), |c| c.card));
+                c.has_named(name)
+                    || name == "cycling" && c.abilities.iter().any(cycling)
+                    || card().has_cost_called(name)
             }
             Filter::Token => o.token,
             Filter::Tapped => o.tapped,

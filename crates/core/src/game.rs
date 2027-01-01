@@ -2259,7 +2259,6 @@ impl Game {
         match s {
             Step::Untap => {
                 self.phases_change(); // Rule 502.1.
-                self.time_goes_by(); // Rule 502.2.
                 self.agenda.push(Task::EndStep);
                 let also = std::mem::take(&mut self.players[p.0 as usize].as_untaps);
                 let also = also.into_iter().map(|(ctx, effects)| Task::Effects {
@@ -2280,6 +2279,8 @@ impl Game {
                 };
                 let before: Vec<Task> = self.look().rules_of(p).filter_map(|r| before(r.clone())).collect();
                 self.agenda.extend(before);
+                // What turns over now may ask something before that.
+                self.time_goes_by(); // Rule 502.2.
                 return;
             }
             Step::Draw => {

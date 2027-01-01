@@ -1095,7 +1095,10 @@ CARDS = {
     "Tariff": {"95ae1e": body({"for_each": {"of": "each_player", "do": [
         {"pick": {"who": "that_player", "from": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "what": {"mana_value_at_least": {"greatest": {
             "of": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "what": "mana_value"}}}}},
-        {"pay": {"who": "that_player", "cost": [{"its_mana": {"of": "picked"}}], "else": [{"controller_sacrifices": "picked"}]}}]}})},
+        {"pay": {"who": "that_player", "cost": [{"its_mana": {"of": "picked"}}], "else": [modify("picked", {"mark": "unpaid"}, until="forever")]}}]}},
+        {"controller_sacrifices": {"each": {"marked": "unpaid"}}}, {"unmark": {"what": {"each": {"marked": "unpaid"}}, "word": "unpaid"}})},
+    # Everybody decides first, then the damage is dealt at once (rule 101.4).
+    "Lim-D\u00fbl's Hex": {"d4d58a": [when(UPKEEP, {"pay": {"who": "each_player", "cost": [{"one_of": ["{B}", "{3}"]}], "else": [{"damage": {"amount": 1, "to": "that_player"}}]}})]},
     "Ice Cave": {"50972c": [when({"casts_spell": {"who": "any"}}, {"pay": {"who": {"except": ["each_player", "that_player"]}, "cost": [{"its_mana": {"of": "that"}}]}},
                            {"if": {"is": SOMEBODY, "then": [{"counter": "that"}]}})]},
     "Merseine": {"8fd46b": [activated([{"its_mana": {"of": "host"}}], {"remove_counters": {"from": "this", "kind": "net"}}, by={"controller_of": "host"})]},

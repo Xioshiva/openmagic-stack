@@ -600,7 +600,9 @@ class Converter:
             text = (f"if {buried[1]}, " if buried[1] else "") + text[buried.end():]
             c.it = "this"  # "... you may return it to your hand"
         elif re.search(r"~ from your graveyard", text, re.I) and "this" not in dict(a["when"] if isinstance(a["when"], dict) else {}).values() and "from" not in a:
-            a["from"] = "graveyard"
+            # An Aura still lies on the battlefield when what it enchants dies.
+            if a["when"] != {"dies": "host"}:
+                a["from"] = "graveyard"
         m = re.match(r"if it isn't a mana ability, ", text, re.I)
         if m and "activates" in a["when"]:
             a["when"]["activates"]["not_mana"] = True

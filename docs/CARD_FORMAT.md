@@ -1123,7 +1123,7 @@ spell or ability an opponent controls causes you to discard this". `{"countered"
 - `{"state": CONDITION}`: "when you control no Islands" (rule 603.8). It triggers as soon as that is true, and again only
   after it has left the stack
 - `{"becomes_attached": {"what": FILTER, "to": FILTER}}` and `{"becomes_unattached": {"what": "this"}}`: `"that"` is the
-  permanent on the other side
+  permanent on the other side. What enters attached to something became attached to it
 - `{"is_dealt": {"what": "this", "by": FILTER, "combat_only": true, "at_least": 3}}`. With `"source": true` it is
   "whenever a source deals damage to this": once for each source, which is `"that"`. With `"aimed": true` it is only
   about damage from spells and abilities that target it. Also `at_least` and `at_most` in
@@ -1216,6 +1216,7 @@ These selectors and values are for the effects after it, in the same spell or ab
 - `"last"` are the cards in their new zone, so use it to do something with them: "return the exiled cards"
 - `"affected"`: the players and permanents that the latest effect dealt damage to, or that lost or gained life or drew.
   `{"done_to": SELECTOR}` is how much: "you gain life equal to the life lost this way" is `{"done_to": "affected"}`.
+  After `put_counters` it is how many counters each one got
   `{"excess_on": SELECTOR}` is the excess damage (rule 120.10)
 - `"agreed"`: the players who said yes to the latest `may` or `pay`
 
@@ -1437,8 +1438,8 @@ money, friends, or secrets", each of them once.
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`
   happens once and remembers this effect's targets and `"last"`. With `"until": "end_of_turn"` it waits only so long, and with
-  `"every": true` too it triggers each time: "whenever you cast a spell this turn". `if` and `targets` work as in other
-  triggered abilities, and the trigger can ask for `{"is": {"target": 0}}`: "when that creature dies this turn".
+  `"every": true` too it triggers each time: "whenever you cast a spell this turn". `if`, `one_or_more` and `targets` work
+  as in other triggered abilities, and the trigger can ask for `{"is": {"target": 0}}`: "when that creature dies this turn".
   `"unless": {"who": SELECTOR, "cost": COST}` lets that player pay before it happens, as a special action: "unless they pay {2} before that step".
 - **Again**: `{"repeat": {"times": 3, "do": [EFFECTS]}}`. In the effects, `"again"` does it all one more time: "if you
   win, repeat this process".
