@@ -182,6 +182,19 @@ impl DeckRules {
 }
 
 impl DeckRules {
+    /// The decks of a text that this format allows, as name and list. If it allows any
+    /// deck, those with a commander are left out, for its numbers are not made for them.
+    pub fn ready_decks<'a>(&self, text: &'a str, db: &CardDb) -> Vec<(&'a str, &'a str)> {
+        let fits = |list: &str| {
+            let deck: Deck = list.parse().ok()?;
+            let led = !deck.commanders.is_empty();
+            Some(led == self.commander && self.check(&deck, db).is_empty())
+        };
+        let mut decks = ready_decks(text);
+        decks.retain(|(_, list)| fits(list) == Some(true));
+        decks
+    }
+
     fn in_pool(&self, pool: &str, card: &str) -> Option<bool> {
         self.pools.as_ref()?.has(pool, card)
     }
@@ -466,8 +479,8 @@ pub fn formats(list: &str, pools: impl Into<Cow<'static, str>>) -> Result<Vec<De
     Ok(all)
 }
 
-/// Ready-made decks from one text: a line `== Name` before each list. Offer the ones
-/// that the chosen format allows, see [`Format::check`].
+/// Ready-made decks from one text: a line `== Name` before each list. See
+/// [`DeckRules::ready_decks`] for those of one format.
 pub fn ready_decks(text: &str) -> Vec<(&str, &str)> {
     let parts = text.split("\n== ").map(|p| p.strip_prefix("== ").unwrap_or(p));
     let decks = parts.filter_map(|p| p.split_once('\n'));

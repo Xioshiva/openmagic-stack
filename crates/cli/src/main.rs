@@ -135,10 +135,9 @@ fn formats() -> Vec<DeckRules> {
 /// Names of the decks that fit a format.
 fn decks_for(format: &DeckRules, db: &CardDb) -> Vec<&'static str> {
     let mut all = decks();
-    let ready = rules_formats::ready_decks(rules_cards::MAGIC_DECKS).into_iter();
-    all.extend(ready.map(|(name, list)| (name, list.parse().expect("ready-made decks are valid"))));
-    all.retain(|(_, deck)| format.check(deck, db).is_empty());
-    all.into_iter().map(|d| d.0).collect()
+    all.retain(|(_, deck)| format.commander != deck.commanders.is_empty() && format.check(deck, db).is_empty());
+    let ready = format.ready_decks(rules_cards::MAGIC_DECKS, db);
+    all.iter().map(|d| d.0).chain(ready.iter().map(|d| d.0)).collect()
 }
 
 fn find_deck(name: &str, db: &CardDb) -> Result<Deck, String> {
