@@ -352,15 +352,83 @@ fn arranging_the_library_of_another_player() {
     ));
     let mut t = game(all).on_top(B, &["Bear", "Ox"]).hand(A, &["Vision"]).start();
     begin(&mut t, "Vision", &[Target::Player(B)]);
+    // They see the cards while they put them in order, without a question before it.
     assert_eq!(
-        (t.asked(), looking_at(&t, A)),
-        ("look".into(), vec!["Bear".to_string(), "Ox".into()])
+        (t.player_to_act(), t.asked(), looking_at(&t, A)),
+        (A, "order_top".into(), vec!["Bear".to_string(), "Ox".into()])
     );
-    t.submit(Choice::Done);
-    assert_eq!((t.player_to_act(), t.asked()), (A, "order_top".into()));
     choose(&mut t, "Bear");
     t.resolve_all();
     assert_eq!(library(&t, B)[..2], ["Ox".to_string(), "Bear".into()]);
+}
+
+/// Whoever looks at cards says that they have seen them, but only if the next
+/// question isn't about these cards anyway.
+#[test]
+fn looking_is_no_question_of_its_own() {
+    let look = |n: u32| json!({"look_at": top(n)});
+    let back = |bottom: bool| json!({"put_on_library": {"what": "last", "bottom": bottom}});
+    let take = |what: Json| json!({"pick": {"from": "last", "what": what, "up_to": true}});
+    let away = json!({"may": {"do": [{"put_into_graveyard": "last"}]}});
+    let all = json!({"pick": {"from": "last", "all": true}});
+    let draw = json!({"draw": {}});
+    for (on_top, effects, asked) in [
+        (["Bear", "Ox"], vec![look(2), back(false)], "order_top"),
+        (["Bear", "Ox"], vec![look(2), back(true)], "order_top"),
+        // Nothing to put in order.
+        (["Bear", "Bear"], vec![look(2), back(false)], "look"),
+        (["Bear", "Ox"], vec![look(1), back(false)], "look"),
+        (["Bear", "Ox"], vec![look(2), take(json!({"type": "creature"}))], "pick"),
+        // Nothing to choose, and no choice.
+        (["Bear", "Ox"], vec![look(2), take(json!({"type": "artifact"}))], "look"),
+        (["Bear", "Ox"], vec![look(2), all.clone()], "look"),
+        (["Bear", "Ox"], vec![look(1), away.clone()], "may"),
+        (["Bear", "Ox"], vec![look(1), draw.clone(), away], "look"),
+    ] {
+        let n = effects[0]["look_at"]["top_cards"]["count"].as_u64().unwrap() as usize;
+        let mut t = game(with_spell("Gaze", json!(effects)))
+            .on_top(A, &on_top)
+            .hand(A, &["Gaze"])
+            .start();
+        begin(&mut t, "Gaze", &[]);
+        assert_eq!(
+            (t.asked(), looking_at(&t, A).len()),
+            (asked.to_string(), n),
+            "{effects:?}"
+        );
+        // Once is enough.
+        if asked == "look" {
+            t.submit(Choice::Done);
+            assert_ne!(t.asked(), "look", "{effects:?}");
+        }
+    }
+}
+
+/// The question says whether the cards go on top or to the bottom. The last one
+/// is above the others both times.
+#[test]
+fn in_order_on_top_or_at_the_bottom() {
+    for bottom in [false, true] {
+        let effects = json!([{"look_at": top(3)}, {"put_on_library": {"what": "last", "bottom": bottom}}]);
+        let mut t = game(with_spell("Gaze", effects))
+            .on_top(A, &["Bear", "Ox", "Hut"])
+            .hand(A, &["Gaze"])
+            .start();
+        begin(&mut t, "Gaze", &[]);
+        let d = t.game.decision().unwrap().clone();
+        assert_eq!(
+            serde_json::to_value(&d.kind).unwrap(),
+            json!({"order_top": {"bottom": bottom}})
+        );
+        assert_eq!(t.game.question(&d).contains("on the bottom"), bottom);
+        for name in ["Ox", "Hut"] {
+            choose(&mut t, name);
+        }
+        t.resolve_all();
+        let cards = library(&t, A);
+        let at = if bottom { cards.len() - 3 } else { 0 };
+        assert_eq!(cards[at..at + 3], ["Bear".to_string(), "Hut".into(), "Ox".into()]);
+    }
 }
 
 /// "Return a creature card at random from your graveyard to your hand."

@@ -65,7 +65,8 @@ impl Pools {
                 .rposition(|b| *b == b'\n')
                 .map_or(low, |n| low + n + 1);
             let stop = end(start);
-            let (letters, name) = split(&self.text[start..stop])?;
+            // Git can write the file with other line ends on Windows.
+            let (letters, name) = split(self.text[start..stop].trim_end_matches('\r'))?;
             match name.cmp(card) {
                 std::cmp::Ordering::Equal => return Some(letters),
                 std::cmp::Ordering::Less => low = stop + 1,

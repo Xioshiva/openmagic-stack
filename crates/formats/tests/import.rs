@@ -186,6 +186,15 @@ fn other_piles_and_lines_that_are_no_cards() {
     assert_eq!(read("(\n[\n] )\n1 \n1 [\n1 []\n*F*").deck.size(), 1);
 }
 
+/// Somebody gives the file of the web page instead of the list.
+#[test]
+fn a_web_page_in_one_line() {
+    let page = format!("{}\n1 Shock\n", "<b>1 Forest</b>".repeat(20_000));
+    let found = read(&page);
+    assert_eq!(found.deck.main, cards(&[("Shock", 1)]));
+    assert_eq!(found.notes.len(), 1);
+}
+
 /// Every ready deck and every card survives the way through a list.
 #[test]
 fn all_cards_keep_their_names() {

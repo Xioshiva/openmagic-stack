@@ -62,7 +62,8 @@ impl DeckRules {
             return vec![];
         }
         let deck = &deck.with_short_names(db);
-        let names: Vec<&String> = deck.commanders.iter().chain(deck.main.iter().map(|c| &c.0)).collect();
+        let main = deck.main.iter().filter(|c| c.1 > 0).map(|c| &c.0);
+        let names: Vec<&String> = deck.commanders.iter().chain(main).collect();
         let cards: Vec<(&String, &CardDef)> = names
             .iter()
             .enumerate()

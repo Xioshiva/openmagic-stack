@@ -326,6 +326,44 @@ fn settings_answer_for_a_player() {
     assert_eq!(s.automatic(p, &full), None);
 }
 
+/// With nothing but lands, a turn is over by itself after the land. With
+/// `end_turn` it waits for the player, unless they are skipping.
+#[test]
+fn a_turn_that_waits_for_its_player() {
+    let quick = prefs(json!({"stops": "useful"}));
+    let keeps = prefs(json!({"stops": "useful", "end_turn": true}));
+    let lands = || vec![seat("Ann", "60 Forest"), seat("Bob", "60 Forest")];
+    let mut s = Session::start(rules_cards::starter_db(), &DeckRules::sixty_card(), lands(), 8).unwrap();
+    let asked = play_with(&mut s, &[keeps.clone(), quick], 400);
+    let ends = |seat: PlayerId| {
+        asked
+            .iter()
+            .filter(|a| **a == (seat, Step::PostcombatMain, true))
+            .count()
+    };
+    assert!(ends(P0) >= 8 && ends(P0) > 2 * ends(PlayerId(1)), "{asked:?}");
+    assert!(asked.iter().all(|(_, _, own)| *own), "{asked:?}");
+
+    while (s.game().active_player(), s.game().step()) != (P0, Step::PostcombatMain) {
+        let p = s.waiting_for().unwrap();
+        let pass = s
+            .game()
+            .decision()
+            .unwrap()
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass);
+        s.choose(p, pass.unwrap_or(0)).unwrap();
+    }
+    let skip = Some(Skip {
+        turn: s.game().turn(),
+        step: None,
+        whatever_happens: false,
+    });
+    assert_eq!(s.automatic(P0, &keeps), None);
+    assert!(s.automatic(P0, &Prefs { skip, ..keeps }).is_some());
+}
+
 #[test]
 fn skipping_to_a_step() {
     let mut s = start(4);

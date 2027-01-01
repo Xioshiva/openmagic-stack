@@ -21,6 +21,10 @@ pub struct Import {
     pub notes: Vec<String>,
 }
 
+/// No list has longer lines, even with many tags. A whole web page in one line
+/// would take minutes, because remarks are taken off one by one.
+const LONGEST_LINE: usize = 1000;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Part {
     Main,
@@ -260,6 +264,11 @@ impl Reader<'_> {
         self.out.notes.push(text);
     }
 
+    fn left_out_line(&mut self, line: &str) {
+        let short: String = line.chars().take(60).collect();
+        self.note(format!("this line is not a card and was left out: {short}"));
+    }
+
     fn read(&mut self, text: &str) {
         let mut part = Part::Main;
         let mut group = 0;
@@ -283,6 +292,10 @@ impl Reader<'_> {
                 if let Some(name) = line.strip_prefix("Name ") {
                     self.out.name = Some(name.trim().to_string());
                 }
+                continue;
+            }
+            if line.len() > LONGEST_LINE {
+                self.left_out_line(line);
                 continue;
             }
             let (count, rest) = counted(line);
@@ -320,8 +333,7 @@ impl Reader<'_> {
                     part = Part::Main;
                 }
             } else {
-                let short: String = line.chars().take(60).collect();
-                self.note(format!("this line is not a card and was left out: {short}"));
+                self.left_out_line(line);
             }
         }
         if !headings {

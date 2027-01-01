@@ -215,9 +215,22 @@ impl<'a> Eval<'a> {
         all.filter(move |c| c.now.is_creature() && c.now.controller == p)
     }
 
+    /// Everybody who is still in the game in turn order, beginning with the next
+    /// player. Where several are as good, the first is not the same one for all bots.
+    pub fn around(&self) -> impl Iterator<Item = &'a PlayerSummary> {
+        let (before, after) = self.view.players.split_at(self.you.0 as usize + 1);
+        after.iter().chain(before).filter(|p| !p.lost)
+    }
+
     pub fn opponents(&self) -> impl Iterator<Item = &'a PlayerSummary> {
         let you = self.you;
-        self.view.players.iter().filter(move |p| p.id != you && !p.lost)
+        self.around().filter(move |p| p.id != you)
+    }
+
+    /// Next to nothing, and more the later it is this player's turn.
+    pub fn late(&self, p: PlayerId) -> f32 {
+        let n = self.view.players.len();
+        0.001 * ((p.0 as usize + n - self.you.0 as usize) % n) as f32
     }
 
     fn sign(&self, p: PlayerId) -> f32 {
@@ -463,7 +476,7 @@ impl<'a> Eval<'a> {
                 }
                 _ => 0.0,
             },
-            Choice::Player(p) if *p != self.you => 100.0 - v.players[p.0 as usize].life as f32,
+            Choice::Player(p) if *p != self.you => 100.0 - v.players[p.0 as usize].life as f32 - self.late(*p),
             Choice::Number(n) => *n as f32,
             _ => 0.0,
         }
@@ -501,7 +514,7 @@ impl<'a> Eval<'a> {
     /// Targets that look legal. The engine has the last word.
     pub fn legal_targets(&self, kind: &TargetKind) -> Vec<Target> {
         let players = |ok: &dyn Fn(PlayerId) -> bool| -> Vec<Target> {
-            let living = self.view.players.iter().filter(|p| !p.lost && ok(p.id));
+            let living = self.around().filter(|p| ok(p.id));
             living.map(|p| Target::Player(p.id)).collect()
         };
         let permanents = |ok: &dyn Fn(&CardView) -> bool| -> Vec<Target> {

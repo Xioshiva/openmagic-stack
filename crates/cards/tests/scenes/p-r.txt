@@ -237,6 +237,40 @@ s
 |   graveyard: Shock
 |   39 of 40 basic lands untapped
 
+== Ponder
+Ah: Ponder
+Al: Shock; Forest; Hill Giant; Divination
+c Ponder
+r1
+x Hill Giant
+x Shock
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Forest
+|   graveyard: Ponder
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Ponder with a shuffle
+Ah: Ponder
+Al: Shock; Forest; Hill Giant; Divination
+c Ponder
+r1
+x Hill Giant
+x Shock
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Wastes
+|   graveyard: Ponder
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == The Peregrine Dynamo
 A: The Peregrine Dynamo; Arcanis the Omnipotent
 a Arcanis the Omnipotent #0
@@ -3272,7 +3306,6 @@ A: Runo Stromkirk; Hill Giant
 Al: Craw Wurm
 t 3 upkeep
 r1
-x Done
 x Yes
 s
 | turn 3, Upkeep, Player 1

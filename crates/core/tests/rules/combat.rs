@@ -207,6 +207,34 @@ fn menace_needs_two_blockers() {
     assert_eq!(t.life(B), 17);
 }
 
+/// The view says how many creatures have to block an attacker, and how many can, so
+/// that nobody has to find out while they declare them one by one.
+#[test]
+fn how_many_can_block() {
+    let bound = |name: &str, fields: Json| with(creature(name, 2, 2), fields);
+    let rule = |rule: Json| json!({"abilities": [{"static": {"affects": "this", "gives": [{"combat": rule}]}}]});
+    let mut t = game(vec![
+        creature("Bear", 2, 2),
+        bound("Brute", json!({"keywords": ["menace"]})),
+        bound("Giant", rule(json!({"min_blockers": 3}))),
+        bound("Fox", rule(json!({"max_blockers": 1}))),
+        creature("Wall", 0, 4),
+    ])
+    .field(A, &["Bear", "Brute", "Giant", "Fox"])
+    .field(B, &["Wall", "Wall", "Wall"])
+    .start();
+    t.attack(&["Bear", "Brute", "Giant", "Fox"]);
+    t.go_to_blockers();
+    let view = t.game.view(B);
+    let found: Vec<_> = view.combat.iter().map(|a| (a.min_blockers, a.max_blockers)).collect();
+    assert_eq!(found, [(1, None), (2, None), (3, None), (1, Some(1))]);
+    let json = serde_json::to_value(&view.combat).unwrap();
+    assert_eq!(
+        (&json[0]["min_blockers"], &json[2]["min_blockers"]),
+        (&Json::Null, &json!(3))
+    );
+}
+
 fn sage() -> Json {
     card("Sage", json!({"types": ["planeswalker"], "loyalty": 3}))
 }

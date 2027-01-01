@@ -1292,7 +1292,6 @@ A: Runo Stromkirk; Hill Giant; Giant Octopus
 Al: Craw Wurm
 t 3 upkeep
 r1
-x Done
 x Yes
 t 3
 atk Krothuss, Lord of the Deep; Giant Octopus
@@ -1634,7 +1633,6 @@ t 2
 c Grizzly Bears
 r1
 x Yes
-x Done
 x Shock
 s
 | turn 2, PrecombatMain, Player 2
