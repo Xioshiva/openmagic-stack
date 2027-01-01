@@ -1,9 +1,10 @@
 // Plays a whole game through the bindings: crates/wasm/build.sh nodejs && node crates/wasm/smoke-test.cjs
 const assert = require('node:assert')
-const { GameSession, cards, formats, bots, parseDeck, checkDeck, useCards, cardNames, card } = require('./pkg/rules_wasm.js')
+const { GameSession, cards, formats, bots, parseDeck, importDeck, checkDeck, useCards, cardNames, card } = require('./pkg/rules_wasm.js')
 
 const deck = JSON.parse(parseDeck('24 Forest\n4 Timber Bear\n4 Trampling Boar\n4 Grove Mystic\n24 Mountain'))
 assert.deepEqual(JSON.parse(checkDeck('sixty_card', JSON.stringify(deck))), [])
+assert.deepEqual(JSON.parse(importDeck('4 timber bear (ABC) 12 *F*')).deck.main, [['Timber Bear', 4]])
 assert.equal(JSON.parse(checkDeck('sixty_card', '{"main": [["Forest", 1]]}')).length, 1)
 assert(JSON.parse(cards()).some(c => c.name === 'Forest'))
 assert(JSON.parse(formats()).some(f => f.id === 'sixty_card'))

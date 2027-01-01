@@ -45,7 +45,9 @@ impl Deck {
 /// Reads the usual text form: one `4 Card Name` (or `4x Card Name`) per line
 /// and the sideboard after a line that says `Sideboard`, a commander after
 /// `Commander`, Attractions after `Attractions` and sheets of stickers after
-/// `Stickers`. `//` and `#` start comment lines.
+/// `Stickers`. `//` and `#` start comment lines. For lists from elsewhere, see [`import`].
+///
+/// [`import`]: crate::import
 impl FromStr for Deck {
     type Err = String;
 
@@ -62,7 +64,8 @@ impl FromStr for Deck {
                     part = "main";
                     continue;
                 }
-                "sideboard" => {
+                // A companion is in the sideboard (rule 702.139a).
+                "sideboard" | "companion" => {
                     part = "side";
                     continue;
                 }

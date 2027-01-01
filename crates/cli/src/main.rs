@@ -130,7 +130,11 @@ fn find_deck(name: &str) -> Result<Deck, String> {
     }
     let text = std::fs::read_to_string(name)
         .map_err(|_| format!("no deck or file {name:?}, the decks are: {}", names.join(", ")))?;
-    text.parse().map_err(|e| format!("{name}: {e}"))
+    let found = rules_formats::import(&text, &rules_cards::full_db());
+    for note in &found.notes {
+        println!("{name}: {note}");
+    }
+    Ok(found.deck)
 }
 
 fn one_game(o: &Options, person: bool) -> Result<(), String> {
