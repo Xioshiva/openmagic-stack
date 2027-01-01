@@ -67,6 +67,29 @@ fn devotion() {
     assert_eq!(t.life(A), 26);
 }
 
+/// "Your devotion to each color is increased by one": what depends on it is
+/// larger at once, and smaller again when that ends.
+#[test]
+fn more_devotion_counts_at_once() {
+    let herd = json!({"devotion": ["B"]});
+    let priest = json!({"cost": "{B}{B}", "abilities": [
+        {"static": {"affects": "this", "gives": [{"define_pt": [2, herd]}]}}]});
+    let altar = json!({"types": ["artifact"], "abilities": [{"rules_for": {"rules": [{"more_devotion": 1}]}}]});
+    let crush = instant(
+        "Crush",
+        &[json!({"permanent": {"type": "artifact"}})],
+        json!([{"destroy": {"target": 0}}]),
+    );
+    let cards = vec![with(creature("Priest", 0, 0), priest), card("Altar", altar), crush];
+    let mut t = game(cards).field(A, &["Priest"]).hand(A, &["Altar", "Crush"]).start();
+    assert_eq!(t.pt("Priest"), (2, 2));
+    t.cast_and_resolve(A, "Altar", &[]);
+    assert_eq!(t.pt("Priest"), (2, 3));
+    let altar = t.target("Altar");
+    t.cast_and_resolve(A, "Crush", &[altar]);
+    assert_eq!(t.pt("Priest"), (2, 2));
+}
+
 /// Each opponent is looked at on their own.
 #[test]
 fn one_player_has_to_fit() {
