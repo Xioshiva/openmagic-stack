@@ -87,8 +87,8 @@ impl Game {
             let ([(None, made)], Some(price)) = (&u.gives[..], &u.cost) else {
                 continue;
             };
-            // Nothing pays for itself.
-            if for_mana && u.object == b.ctx.source {
+            // Nothing pays for itself, and some give no mana now.
+            if for_mana && u.object == b.ctx.source || made.is_empty() {
                 continue;
             }
             let often = if u.alone() {
@@ -111,6 +111,9 @@ impl Game {
             all.swap(0, at);
             let gives = |o: &Offer| matches!(&o.gives, Gives::Mana { mana: m, .. } if *m == mana);
             all[0].offers.retain(gives);
+            if all[0].offers.is_empty() {
+                return None;
+            }
         }
         let fixed = usize::from(first.is_some()).min(all.len());
         all[fixed..].sort_by_key(|t| (t.u.price, t.cost.pips.len(), std::cmp::Reverse(t.gain())));
