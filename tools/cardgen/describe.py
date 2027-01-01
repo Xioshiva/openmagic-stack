@@ -1167,6 +1167,7 @@ class Say:
             else:
                 t = re.sub(r"^at (each|your) ", r"at \1 next ", t).replace("at each next", "at the next")
             t += self.until(v["until"]) if "until" in v else ""
+            t += ", once for all of them" if v.get("one_or_more") else ""
             t += f", if {self.cond(v['if'])}" if "if" in v else ""
             does = body({"effects": v["do"], "targets": v["targets"]}) if "targets" in v else self.all(v["do"])
             if "unless" in v:

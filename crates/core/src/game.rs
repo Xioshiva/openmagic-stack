@@ -443,6 +443,8 @@ pub(crate) enum Task {
     BeginTurn(PlayerId),
     BeginStep(Step),
     EndStep,
+    /// The active player's permanents untap, once day or night has come.
+    UntapAll,
     Priority,
     Resolve,
     /// Puts a resolved instant or sorcery where it goes.
@@ -1746,6 +1748,7 @@ impl Game {
             Task::BeginTurn(p) => self.begin_turn(p),
             Task::BeginStep(s) => self.begin_step(s),
             Task::EndStep => self.end_step(),
+            Task::UntapAll => self.untap_all(self.active),
             Task::Priority => self.priority_task(answer),
             Task::Resolve => self.resolve_top(),
             Task::FinishSpell(id) => self.finish_spell(id),
@@ -2161,29 +2164,10 @@ impl Game {
         match s {
             Step::Untap => {
                 self.phases_change(); // Rule 502.1.
-                self.time_goes_by(); // Rule 502.2.
                 self.agenda.push(Task::EndStep);
-                let also = std::mem::take(&mut self.players[p.0 as usize].as_untaps);
-                let also = also.into_iter().map(|(ctx, effects)| Task::Effects {
-                    ctx,
-                    queue: effects.into(),
-                });
-                self.agenda.extend(also.rev());
-                let ids = self.permanents_to_untap(p);
-                let may_stay = |id: &ObjectId| self.cache[id].restricted(Restriction::MayStayTapped);
-                let choice: Vec<ObjectId> = ids.iter().copied().filter(may_stay).collect();
-                if choice.is_empty() {
-                    return self.untap_these(p, ids);
-                }
-                let n = choice.len() as u32;
-                self.agenda.push(Task::Pick(Pick::new(
-                    p,
-                    DecisionKind::LeaveTapped,
-                    choice,
-                    0,
-                    n,
-                    PickThen::UntapRest { ids },
-                )));
+                self.agenda.push(Task::UntapAll);
+                // What turns over now may ask something first.
+                self.time_goes_by(); // Rule 502.2.
                 return;
             }
             Step::Draw => {
@@ -3643,6 +3627,31 @@ impl Game {
         let mut seen = BTreeSet::new();
         out.retain(|id| seen.insert(*id));
         out
+    }
+
+    /// Rule 502.3.
+    fn untap_all(&mut self, p: PlayerId) {
+        let also = std::mem::take(&mut self.players[p.0 as usize].as_untaps);
+        let also = also.into_iter().map(|(ctx, effects)| Task::Effects {
+            ctx,
+            queue: effects.into(),
+        });
+        self.agenda.extend(also.rev());
+        let ids = self.permanents_to_untap(p);
+        let may_stay = |id: &ObjectId| self.cache[id].restricted(Restriction::MayStayTapped);
+        let choice: Vec<ObjectId> = ids.iter().copied().filter(may_stay).collect();
+        if choice.is_empty() {
+            return self.untap_these(p, ids);
+        }
+        let n = choice.len() as u32;
+        self.agenda.push(Task::Pick(Pick::new(
+            p,
+            DecisionKind::LeaveTapped,
+            choice,
+            0,
+            n,
+            PickThen::UntapRest { ids },
+        )));
     }
 
     /// They all untap at the same time, once the player has chosen among those

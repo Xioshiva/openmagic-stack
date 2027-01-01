@@ -122,7 +122,7 @@ def draw_some(t, c, p, before):
         return None
     who = fx.asked(m[1], c) if m[1] else "you"
     if fx.is_group(who):
-        whom, one = {"for_each": {"of": who}}, "that"
+        whom, one = {"for_each": {"of": who}}, "that_player"
     else:
         whom, one = None, who
     e = {"what": {"number": [0, value(m[2], c)]}}

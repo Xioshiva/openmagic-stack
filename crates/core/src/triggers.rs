@@ -59,6 +59,27 @@ impl Waiting {
     }
 }
 
+/// Each player who is attacked or dealt damage counts on their own, and so does
+/// each permanent or player with new counters.
+fn group_of(t: &Triggered, ev: &Event, about: &About) -> Option<Target> {
+    match t.when {
+        _ if t.players_too && t.one_or_more => None,
+        _ if t.players_too => about.that.map(Target::Object),
+        // The player and each of their planeswalkers.
+        Trigger::AttacksPlayer { .. } | Trigger::AttacksA { .. } => match ev {
+            Event::Attacked { defender, .. } => Some(*defender),
+            _ => None,
+        },
+        Trigger::DealsDamage { .. }
+        | Trigger::DiscardsOne { .. }
+        | Trigger::Sacrifices { .. }
+        | Trigger::Mills { .. }
+        | Trigger::PlayerGetsCounters { .. } => about.player.map(Target::Player),
+        Trigger::GetsCounters { .. } => about.that.map(Target::Object),
+        _ => None,
+    }
+}
+
 /// Damage from or to one thing at one time counts once, however many others
 /// were part of it: this is that thing. "Whenever this is dealt damage" is about
 /// what is dealt damage, "whenever this deals damage" about the source.
@@ -1005,27 +1026,8 @@ impl Game {
                 let Some(about) = look.triggers(&t.when, ev, pov, looking_back) else {
                     continue;
                 };
-                // Each player who is attacked or dealt damage counts on their
-                // own, and so does each permanent or player with new counters.
                 let once = (!t.one_or_more).then(|| hit_at_once(&t.when, ev)).flatten();
-                let attacked = match ev {
-                    Event::Attacked { defender, .. } => Some(*defender),
-                    _ => None,
-                };
-                let group = match t.when {
-                    _ if once.is_some() => once,
-                    _ if t.players_too && t.one_or_more => None,
-                    _ if t.players_too => about.that.map(Target::Object),
-                    // The player and each of their planeswalkers.
-                    Trigger::AttacksPlayer { .. } | Trigger::AttacksA { .. } => attacked,
-                    Trigger::DealsDamage { .. }
-                    | Trigger::DiscardsOne { .. }
-                    | Trigger::Sacrifices { .. }
-                    | Trigger::Mills { .. }
-                    | Trigger::PlayerGetsCounters { .. } => about.player.map(Target::Player),
-                    Trigger::GetsCounters { .. } => about.that.map(Target::Object),
-                    _ => None,
-                };
+                let group = once.or_else(|| group_of(t, ev, &about));
                 let stops = |(at, of, ward): &(Pov, &Filter, bool)| {
                     (!ward || t.is_ward()) && (**of == Filter::Any || look.matches(id, of, *at))
                 };
@@ -1150,8 +1152,10 @@ impl Game {
             }
             let mut now = d.waiting.clone();
             let about = look.triggers(&t.when, ev, now.ctx.pov(), looking_back)?;
-            let once = hit_at_once(&t.when, ev);
-            let key = once.map(|what| (now.ctx.source, Arc::as_ptr(&d.waiting.ability) as usize, Some(what)));
+            let once = (!t.one_or_more).then(|| hit_at_once(&t.when, ev)).flatten();
+            let together = t.one_or_more || once.is_some();
+            let group = once.or_else(|| group_of(t, ev, &about));
+            let key = together.then_some((now.ctx.source, Arc::as_ptr(&d.waiting.ability) as usize, group));
             if let Some(at) = key.and_then(|key| self.batch.waiting(key)) {
                 return Some(Err((at, about.amount, about, None)));
             }
