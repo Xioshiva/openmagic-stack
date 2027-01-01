@@ -134,26 +134,33 @@ fn hidden_cards_stay_hidden() {
         let mut rng = Rng::new(seed);
         // Ids of cards while they were in a hidden zone, by owner.
         let mut secret = [std::collections::BTreeSet::new(), std::collections::BTreeSet::new()];
-        while s.result().is_none() {
+        let mut seen = [0, 0];
+        loop {
             for p in s.game().players() {
                 secret[p.id.0 as usize].extend(p.hand.iter().chain(&p.library).map(|o| o.0));
             }
-            step(&mut s, &mut rng);
-        }
-        for p in [P0, P1] {
-            let theirs = &secret[1 - p.0 as usize];
-            for line in s.update(p, 0).events {
-                let e = &line.event;
-                let fields: &[&str] = match e["type"].as_str().unwrap() {
-                    "moved" => &["old", "new"],
-                    "drew" => &["card"],
-                    _ => &[],
-                };
-                for f in fields {
-                    let id = e[f].as_u64();
-                    assert!(id.is_none_or(|i| !theirs.contains(&(i as u32))), "{p} sees {e}");
+            // At once: after a spell was taken back, another card may get its id.
+            for p in [P0, P1] {
+                let theirs = &secret[1 - p.0 as usize];
+                let news = s.update(p, seen[p.0 as usize]);
+                seen[p.0 as usize] = news.seen;
+                for line in news.events {
+                    let e = &line.event;
+                    let fields: &[&str] = match e["type"].as_str().unwrap() {
+                        "moved" => &["old", "new"],
+                        "drew" => &["card"],
+                        _ => &[],
+                    };
+                    for f in fields {
+                        let id = e[f].as_u64();
+                        assert!(id.is_none_or(|i| !theirs.contains(&(i as u32))), "{p} sees {e}");
+                    }
                 }
             }
+            if s.result().is_some() {
+                break;
+            }
+            step(&mut s, &mut rng);
         }
     }
 }

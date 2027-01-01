@@ -329,10 +329,13 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
             l.attach_db(pool.db.clone()).unwrap();
             l
         });
-        if matches!(
+        let announces = matches!(
             d.options[i],
             Choice::Cast(_) | Choice::CastAs { .. } | Choice::Activate { .. } | Choice::Special { .. }
-        ) {
+        );
+        // With priority, mana can be taken back as well.
+        let taps = d.kind == DecisionKind::Priority && matches!(d.options[i], Choice::TapForMana { .. });
+        if announces || taps {
             announced = Some(g.clone());
         }
         let events = g.choose(i).unwrap();
