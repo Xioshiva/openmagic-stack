@@ -815,7 +815,7 @@ impl<'a> Look<'a> {
             }
             Filter::Shares { what, with, another } => {
                 let mut with = self.simple_objects(with, pov).into_iter();
-                with.any(|other| self.alike(&[id, other], *what) == 2 && !(*another && other == id))
+                with.any(|other| !(*another && other == id) && self.share(id, other, *what))
             }
             Filter::HasAttached(f) => self.attached_to(id).iter().any(|a| self.matches(*a, f, pov)),
             Filter::AttachedTo(s) => {

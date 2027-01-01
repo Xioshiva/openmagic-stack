@@ -190,7 +190,7 @@ def report(games, asked, minutes, limit, wait, slow):
         places.setdefault((g.state, g.kind) if g.state == "freeze" else g.place, []).append(g)
     for place, same in sorted(places.items(), key=lambda p: -len(p[1])):
         freeze = same[0].state == "freeze"
-        what = f"FREEZE, not done after {limit} s" if freeze else f"CRASH, {place}"
+        what = f"FREEZE, no end after {limit} s or 200000 choices" if freeze else f"CRASH, {place}"
         lines.append(f"\n{what}: {len(same)} of the games")
         for message in list(dict.fromkeys(g.message for g in same))[:3]:
             lines += [f"  {cut(message)}"] if message else []
@@ -216,7 +216,7 @@ def main():
     parser.add_argument("--minutes", type=float, default=90, help="start no more games after this time")
     parser.add_argument("--freeze", type=int, default=120, help="seconds after which a game is stopped")
     parser.add_argument("--wait", type=float, default=3, help="seconds for one choice that make a game very slow")
-    parser.add_argument("--slow", type=int, default=60, help="seconds for the whole game that do so")
+    parser.add_argument("--slow", type=int, default=90, help="seconds for the whole game that do so")
     parser.add_argument("--save", help="also write the report to this file")
     o = parser.parse_args()
     programs = build()
