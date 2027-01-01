@@ -192,6 +192,26 @@ impl Look<'_> {
         of.iter().filter(any).count() + seen.into_values().max().unwrap_or(0)
     }
 
+    /// Whether these two have one in common. Coat of Arms and its like ask this
+    /// for every two creatures, so the usual questions have a quick answer.
+    pub(crate) fn share(&self, a: ObjectId, b: ObjectId, what: Quality) -> bool {
+        let (Some(c), Some(d)) = (self.chars(a), self.chars(b)) else {
+            return false;
+        };
+        let creature = |s: &String| subtype_of(s) == CardType::Creature;
+        match what {
+            Quality::CreatureType => match (c.every_creature_type, d.every_creature_type) {
+                (true, true) => true,
+                (true, false) => d.subtypes.iter().any(creature),
+                (false, true) => c.subtypes.iter().any(creature),
+                (false, false) => c.subtypes.iter().any(|s| d.subtypes.contains(s) && creature(s)),
+            },
+            Quality::Color => c.colors.iter().any(|x| d.colors.contains(x)),
+            Quality::CardType => c.types.iter().any(|t| d.types.contains(t)),
+            _ => self.alike(&[a, b], what) == 2,
+        }
+    }
+
     /// Whether these can be chosen together.
     pub(crate) fn within(&self, limit: &PickLimit, all: &[ObjectId], ctx: &EffectCtx) -> bool {
         match limit {

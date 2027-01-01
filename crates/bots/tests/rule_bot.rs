@@ -32,7 +32,13 @@ const EXTRA: &str = r#"[
   {"name": "Ashen Duke", "cost": "{1}{R}{G}", "types": ["creature"], "supertypes": ["legendary"], "power": 4, "toughness": 3, "keywords": ["haste"]},
   {"name": "Big Kick", "cost": "{R}", "kicker": "{2}", "types": ["sorcery"], "spell": {
     "targets": [{"what": "any_target"}], "effects": [{"if": {"is": "kicked", "then": [{"damage": {"amount": 4, "to": {"target": 0}}}],
-      "else": [{"damage": {"amount": 1, "to": {"target": 0}}}]}}]}}
+      "else": [{"damage": {"amount": 1, "to": {"target": 0}}}]}}]}},
+  {"name": "Passed On", "cost": "{R}", "types": ["sorcery"], "spell": {"targets": [{"what": {"player": "any"}}], "effects": [
+    {"discard": {"who": {"target": 0}, "count": 2}},
+    {"may": {"who": {"target": 0}, "do": [{"copy_spell": {"what": "this", "who": "that_player"}}]}}]}},
+  {"name": "Endless Gain", "cost": "{R}", "types": ["enchantment"], "abilities": [
+    {"triggered": {"when": {"gains_life": "you"}, "do": {"effects": [{"may": {"do": [{"gain_life": {"amount": 1}}]}}]}}},
+    {"triggered": {"when": {"step_begins": {"step": "end"}}, "do": {"effects": [{"gain_life": {"amount": 1}}]}}}]}
 ]"#;
 
 fn db() -> Arc<CardDb> {
@@ -217,6 +223,18 @@ fn a_band_saves_the_best_creature() {
 fn free_abilities_do_not_go_on_forever() {
     let log = turn(side(20, &[], &["Free Pump"]), side(20, &[], &[]));
     assert_eq!(log.matches("uses Free Pump").count(), 5, "{log}");
+}
+
+/// A chain that anybody may copy goes on only while it takes cards from
+/// somebody, and an offer that can be repeated for ever is not.
+#[test]
+fn loops_that_a_player_may_end_do_end() {
+    let hand = ["Passed On", "Stone Giant", "Stone Giant"];
+    let log = turn(side(20, &hand, &["Mountain"]), side(20, &["Stone Giant"; 3], &[]));
+    let copies = log.matches("copies Passed On").count();
+    assert!((1..=3).contains(&copies), "{copies}: {log}");
+    let log = turn(side(20, &[], &["Endless Gain"]), side(20, &[], &[]));
+    assert_eq!(log.matches("gains 1 life").count(), 51, "{log}");
 }
 
 /// Every answer has to be a listed option and every game has to end, with
