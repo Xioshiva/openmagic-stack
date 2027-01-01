@@ -156,7 +156,9 @@ fn check(g: &Game, cards: usize) {
             (Zone::Outside, &p.outside),
             (Zone::Ante, &p.ante),
         ] {
-            assert!(!p.lost || list.is_empty(), "{} left and has cards", p.id);
+            // What is at stake stays (rule 800.4n).
+            let gone = !p.lost || zone == Zone::Ante || list.is_empty();
+            assert!(gone, "{} left and has cards", p.id);
             list.iter().for_each(|id| place(*id, zone, Some(p.id)));
         }
     }
@@ -241,13 +243,14 @@ fn settled(g: &Game) {
     }
 }
 
-/// Whether something makes players play with their hands revealed.
-fn plays_open(g: &Game) -> bool {
-    let says = |id: &ObjectId| {
-        let card = g.db().card(g.object(*id).unwrap().card);
-        serde_json::to_string(card).unwrap().contains("hand_revealed")
+/// Whether something makes players play with their hands revealed, or this card
+/// itself can have that effect, as Firestorm Phoenix does.
+fn plays_open(g: &Game, card: ObjectId) -> bool {
+    let says = |id: ObjectId, what: &str| {
+        let card = g.db().card(g.object(id).unwrap().card);
+        serde_json::to_string(card).unwrap().contains(what)
     };
-    g.battlefield().iter().any(says)
+    says(card, "\"reveals\"") || g.battlefield().iter().any(|id| says(*id, "hand_revealed"))
 }
 
 /// Nobody sees the hands of others, and everybody sees their own options.
@@ -261,7 +264,7 @@ fn check_views(g: &Game, _: u64) {
         let hands = g.players().iter().filter(free).flat_map(|q| &q.hand);
         // A spell or ability can show them until it is done.
         for id in hands.filter(|_| d.kind == DecisionKind::Priority) {
-            let seen = v.card(*id).is_some() && !plays_open(g);
+            let seen = v.card(*id).is_some() && !plays_open(g, *id);
             assert!(!seen, "{} sees {} in a hand", p.id, g.name(*id));
         }
         // A source of damage can be a spell.

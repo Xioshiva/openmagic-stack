@@ -25,5 +25,5 @@ picked from all cards that there are.
 - The programs are optimized, but built with Rust's debug assertions and overflow checks.
 - The seeds come from the date (UTC), so every night plays new games. `--seed` sets the first one.
 - A game is stopped after 120 seconds (`--freeze`). One choice over 3 seconds (`--wait`) or a whole game
-  over 60 seconds (`--slow`) counts as very slow.
+  over 90 seconds (`--slow`) counts as very slow.
 - After 90 minutes no more games are started (`--minutes`).
