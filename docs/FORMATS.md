@@ -63,6 +63,26 @@ Deck
 ...
 ```
 
+## Lists from elsewhere
+
+`import(text, &db)` reads lists as Moxfield, Archidekt, MTGTop8, MTGGoldfish, Deckstats, TappedOut,
+Arena and Magic Online write them: with set codes, collector numbers, foil marks, tags, categories and
+headings. In JavaScript it is `importDeck(text)`. It doesn't load anything from the internet.
+
+| Field | What is in it |
+|---|---|
+| `deck` | the deck, with the names that the cards have here. Equal cards of different sets are one entry |
+| `list` | the same deck as a text list, to show it or to send it to a server |
+| `name` | what the deck is called, if the list says so (Arena does) |
+| `unknown` | cards that are not in the database. They are in the deck, too, so `check` reports them |
+| `notes` | for people: what was guessed and what was left out |
+
+- Accents, capitals and the sign between two faces don't matter: `Lim-Dul's Vault` and `Fire/Ice` are found.
+- Maybeboards and tokens are left out. A companion goes into the sideboard.
+- If nothing but an empty line stands between 40 or more cards and up to 15 others, those are the sideboard.
+- If 100 cards have no commander, it takes the one or two cards of the sideboard, or those at the beginning
+  or the end of the list, or the only card in the list that has all its colours. A note says so.
+
 ## Ready-made decks
 
 `crates/cards/decks` holds text lists that come with the cards, at the moment four

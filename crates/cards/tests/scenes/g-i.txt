@@ -1281,6 +1281,59 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Impulse
+Ah: Impulse
+Al: Shock; Forest; Hill Giant; Divination
+c Impulse
+r1
+x Hill Giant
+x Divination
+x Shock
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant
+|   graveyard: Impulse
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Impulse with four equal cards
+Ah: Impulse
+Al: Forest; Forest; Forest; Forest
+c Impulse
+r1
+x Forest
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Forest
+|   graveyard: Impulse
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Index
+Ah: Index; Opt
+Al: Shock; Forest; Hill Giant; Divination; Island
+c Index
+r1
+x Divination
+x Hill Giant
+x Forest
+x Island
+c Opt
+r1
+x Done
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Shock
+|   graveyard: Index, Opt
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == The Golden Throne
 A: The Golden Throne
 An: 2

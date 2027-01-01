@@ -9,7 +9,9 @@ use std::ops::RangeInclusive;
 
 mod commanders;
 mod deck;
+mod import;
 pub use deck::Deck;
+pub use import::{import, Import};
 
 pub trait Format {
     /// Short and stable, for saves and settings.

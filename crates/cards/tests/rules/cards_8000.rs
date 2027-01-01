@@ -1327,8 +1327,6 @@ fn dubious_challenge() {
     .start();
     t.cast(A, "Dubious Challenge", &[Target::Player(B)]);
     t.resolve_all();
-    assert_eq!(t.asked(), "look");
-    t.submit(t.options()[0].clone());
     choose(&mut t, "Hill Giant");
     choose(&mut t, "Craw Wurm");
     assert_eq!(t.asked_player(), B);

@@ -130,9 +130,14 @@ impl Game {
             DecisionKind::Sacrifice => "Sacrifice a permanent.".into(),
             DecisionKind::Search => "Choose a card you found.".into(),
             DecisionKind::ChooseToManifest => "Which card do you manifest? The other goes to your graveyard.".into(),
-            DecisionKind::ToBottom => "Choose a card for the bottom of your library.".into(),
+            DecisionKind::ToBottom => {
+                "Choose a card for the bottom of your library; the last one ends up lowest.".into()
+            }
             DecisionKind::ToGraveyard => "Choose a card for your graveyard.".into(),
-            DecisionKind::OrderTop => "Put these back; the last one ends up on top.".into(),
+            DecisionKind::OrderTop { bottom: false } => "Put these back; the last one ends up on top.".into(),
+            DecisionKind::OrderTop { bottom: true } => {
+                "Put these on the bottom of the library; the last one ends up above the others.".into()
+            }
             DecisionKind::RingBearer => "The Ring tempts you. Which creature is your Ring-bearer?".into(),
             DecisionKind::Venture { enter: true } => "Which dungeon do you enter?".into(),
             DecisionKind::Venture { enter: false } => "Which room do you go to?".into(),
