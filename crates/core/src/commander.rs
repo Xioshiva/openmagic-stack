@@ -3,6 +3,7 @@
 use crate::card::*;
 use crate::chars::Look;
 use crate::chosen::Chosen;
+use crate::db::CardDb;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
@@ -47,6 +48,11 @@ impl Commander {
             asked: None,
             bound_for: None,
         }
+    }
+
+    fn is_spell(&self, db: &CardDb) -> bool {
+        let card = db.card(self.card);
+        card.is(CardType::Instant) || card.is(CardType::Sorcery)
     }
 
     /// What was chosen for it stays chosen in every zone (rule 607.2p).
@@ -167,8 +173,28 @@ impl Game {
 
     /// Whether one commander has dealt this player too much combat damage.
     pub(crate) fn too_much_commander_damage(&self, p: PlayerId) -> bool {
+        let enough = self.config.commander_damage;
         let most = self.commanders.iter().map(|c| c.damage[p.0 as usize]).max();
-        most.is_some_and(|n| n >= self.config.commander_damage)
+        enough > 0 && most.is_some_and(|n| n >= enough)
+    }
+
+    /// In the Oathbreaker format, a planeswalker leads the deck together with an
+    /// instant or sorcery, its signature spell. That one is always on the stack
+    /// or in the command zone.
+    pub(crate) fn is_signature_spell(&self, id: ObjectId) -> bool {
+        let commander = self.objects.get(&id).and_then(|o| o.commander);
+        commander.is_some_and(|c| self.commanders[c as usize].is_spell(&self.db))
+    }
+
+    /// Whether its owner may cast it from the command zone: a commander always, and
+    /// a signature spell while they control their planeswalker.
+    pub(crate) fn commander_is_ready(&self, o: &Object) -> bool {
+        let leads = |c: &&Commander| c.owner == o.owner && !c.is_spell(&self.db);
+        let there = |c: &Commander| {
+            let on_field = self.objects.get(&c.object).is_some_and(|x| x.zone == Zone::Battlefield);
+            on_field && self.controller(c.object) == Some(o.owner)
+        };
+        o.commander.is_some() && (!self.is_signature_spell(o.id) || self.commanders.iter().filter(leads).any(there))
     }
 
     /// Rule 903.9a: commanders that have just been put into a graveyard or

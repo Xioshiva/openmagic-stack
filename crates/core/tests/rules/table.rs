@@ -133,6 +133,12 @@ impl Setup {
         self
     }
 
+    /// Other numbers than usual.
+    pub fn config(mut self, config: GameConfig) -> Self {
+        self.config = config;
+        self
+    }
+
     pub fn db(&self) -> Arc<CardDb> {
         let mut db = CardDb::new();
         let pebble = json!({"name": PEBBLE, "types": ["land"]});
@@ -271,7 +277,7 @@ impl Table {
     }
 
     /// Answers target and payment questions until the spell or ability is on the stack.
-    fn announce(&mut self, targets: &[Target]) {
+    pub fn announce(&mut self, targets: &[Target]) {
         let mut targets = targets.iter();
         while let Some(d) = self.game.decision() {
             let c = match d.kind {

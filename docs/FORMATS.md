@@ -21,9 +21,16 @@ Left out limits do not apply. `max_copies` counts main deck and sideboard
 together and does not apply to basic lands. For anything else, implement the
 `Format` trait.
 
-With `"commander": true` every deck needs a legendary creature as its commander, or two
-that can lead a deck together: with partner and its variants, a Background or a Doctor.
-They count for `min_main` and `max_main`, and all cards must fit their colours.
+With `"commander": true` every deck needs a commander, or two that can lead a deck together.
+They count for `min_main` and `max_main`, and all cards must fit their colours. `leaders` says
+which cards these are:
+
+| `leaders` | Who leads the deck |
+|---|---|
+| `commander` (if left out) | a legendary creature, or two cards with partner and its variants, a Background or a Doctor |
+| `brawl` | planeswalkers as well. Without colours, the deck may have basic lands of one type |
+| `oathbreaker` | a planeswalker together with an instant or sorcery, its signature spell. That one can only be cast while its owner controls the planeswalker, and always goes back to the command zone |
+
 Cards that say so can be there in greater numbers than `max_copies`.
 
 `"conspiracies": true` allows conspiracies in the sideboard, where they don't count for its size.
@@ -34,10 +41,75 @@ An Attraction deck (`attractions`) needs at least `min_attractions` cards. In fo
 Whoever plays with stickers brings at least `min_stickers` sheets of them, all different, and at most
 `max_stickers`. The game chooses three of them at random if there are more.
 
+`restricted` are cards of which a deck can only have one, and `banned_companions` those that may be
+in a deck but not beside it. `allowed` is a short list of the only cards that a format has; a long one
+is a `pool`, see below. Of the numbers in `config`, `multiplayer_life` counts instead of
+`starting_life` with more than two players, and `commander_damage` 0 switches that rule off.
+
 Built in: `sixty_card` (at least 60 cards, sideboard up to 15, up to four copies),
-`commander` (two to six players, 100 cards with the commander, one copy of each, 40
-life), `limited` (at least 40 cards, with everything else in the sideboard, as after a
-draft) and `open` (any known cards, for tests).
+`commander` (100 cards with the commander, one copy of each, 40 life), `limited` (at least 40
+cards, with everything else in the sideboard, as after a draft), all three for two to six players,
+and `open` (any known cards, for tests).
+
+## The formats of real cards
+
+They are data, in `crates/cards/data/magic`:
+
+| File | In Rust | What is in it |
+|---|---|---|
+| `formats.json` | `rules_cards::MAGIC_FORMATS` | a list of `DeckRules` with the banned and restricted cards |
+| `pools.txt` | `rules_cards::MAGIC_POOLS` | which cards belong to which format |
+| `decks.txt` | `rules_cards::MAGIC_DECKS` | ready-made decks, at least three for each format |
+
+```rust
+let formats = rules_formats::formats(MAGIC_FORMATS, MAGIC_POOLS)?; // and the built in ones
+let decks = rules_formats::ready_decks(MAGIC_DECKS);               // (name, text list)
+```
+
+| Id | Deck | Life | Cards |
+|---|---|---|---|
+| `commander` | 100 with the commander, one of each | 40 | all, also those of the starter set |
+| `standard`, `pioneer`, `modern` | 60 or more, up to four of each, sideboard of 15 | 20 | of the sets in the format |
+| `legacy`, `vintage` | the same. In Vintage some cards are restricted instead of banned | 20 | all |
+| `pauper` | the same | 20 | that were printed as commons |
+| `brawl` | 100 with the commander, one of each | 25, or 30 with more than two players | those on Arena |
+| `standard_brawl` | 60 with the commander, one of each | like `brawl` | of the sets in Standard |
+| `oathbreaker` | 60 with both leaders, one of each | 20 | all |
+
+All are for two to six players here, also those that tournaments only know for two. Not there:
+Alchemy and Historic, which have cards that only exist on Arena, and formats with a deck for the
+whole table or for a team, such as Planechase or Two-Headed Giant.
+
+**Bringing them up to date** after a new set or an announcement of bans:
+
+```sh
+python3 tools/formats/update.py              # or with a file of Scryfall's card objects
+cargo test -p rules-formats
+```
+
+It writes `pools.txt` and the lists of banned and restricted cards, and prints every change. The test
+tells which ready-made decks are not allowed any more. Cards that the engine refuses in every format
+because of what they are, such as conspiracies and cards for ante, are not in the lists. The
+sources are Scryfall's legalities. On January 1, 2027, they agreed with the lists on
+https://magic.wizards.com/en/banned-restricted-list, apart from bans that only count in Arena's
+games with one win, and two cards in Brawl that only Scryfall has as banned.
+
+**A text with pools** begins with a line that gives each pool a letter, and `*` means every card in the
+text. The other lines are sorted by name and have the letters of a card, or `-`, and its name:
+
+```
+best=b every=*
+b Forest
+- Island
+```
+
+## Who leads the deck
+
+`format.with_leaders(&deck, &db)` gives the deck once with each card that can lead it. What the list
+says comes first, and then those whose colours fit the most cards. Interfaces can offer them to a player
+whose list doesn't name a commander.
+
+## Text lists
 
 `Deck` also reads and writes text lists:
 
@@ -85,10 +157,26 @@ headings. In JavaScript it is `importDeck(text)`. It doesn't load anything from 
 
 ## Ready-made decks
 
-`crates/cards/decks` holds text lists that come with the cards, at the moment four
+Decks of real cards are in `decks.txt`, see above: a line `== Name` before each list. Those for the
+formats with the most cards stand first, so that the decks made for a format come before those that are
+only allowed there. A test checks that each is legal somewhere. `crates/cards/decks` holds the lists of starter cards, at the moment four
 Commander decks. A new `.txt` file there is picked up without code changes: every program
 finds it in `rules_cards::DECKS` as name and text, and a test checks that it is legal.
 
 ```sh
+cargo run -p rules-cli -- formats
+cargo run -p rules-cli -- --format modern --deck "Blue: merfolk" --against my-list.txt
 cargo run -p rules-cli -- --deck commander-life --against commander-rot --players 4
+```
+
+## In JavaScript
+
+The browser loads the same files and passes them on (`docs/SESSION.md` has the rest):
+
+```js
+useCards(tokens + cards)
+useFormats(formatsJson, poolsText)   // without arguments only the built in ones
+JSON.parse(formats())                // everything about each, to show what it asks for
+JSON.parse(readyDecks(decksText, 'modern'))       // [{"name", "list"}]
+JSON.parse(withLeaders('commander', deckJson))    // [{"deck", "list"}], the likeliest first
 ```

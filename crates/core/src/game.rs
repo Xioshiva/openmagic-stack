@@ -62,6 +62,10 @@ use std::sync::Arc;
 #[serde(default)]
 pub struct GameConfig {
     pub starting_life: i32,
+    /// Starting life in a game with more than two players, if that is another
+    /// number (rule 903.12f).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub multiplayer_life: Option<i32>,
     pub starting_hand: u32,
     pub max_hand_size: u32,
     pub poison_to_lose: u32,
@@ -71,6 +75,7 @@ pub struct GameConfig {
     /// Who starts. Random if empty.
     pub first_player: Option<PlayerId>,
     /// Combat damage from one commander that makes a player lose (rule 903.10a).
+    /// With 0 it never does (rule 903.12h).
     pub commander_damage: u32,
     /// How many cards a deck needs, for a companion that wants more.
     pub min_deck: u32,
@@ -84,6 +89,7 @@ impl Default for GameConfig {
     fn default() -> Self {
         GameConfig {
             starting_life: 20,
+            multiplayer_life: None,
             starting_hand: 7,
             max_hand_size: 7,
             poison_to_lose: 10,
@@ -1316,6 +1322,12 @@ impl Game {
             used.push(db.find(&name).ok_or_else(|| format!("unknown card {name:?}"))?);
         }
         let used = db.with_tokens(&used)?;
+        let life = config.multiplayer_life.filter(|_| seats.len() > 2);
+        let config = GameConfig {
+            starting_life: life.unwrap_or(config.starting_life),
+            multiplayer_life: None,
+            ..config
+        };
         let mut g = Game::blank(db, config, used, seed);
         for (i, seat) in seats.iter().enumerate() {
             let id = PlayerId(i as u8);
@@ -3075,6 +3087,9 @@ impl Game {
             let gone = m.to != Zone::Battlefield && self.objects.get(&m.id).is_some_and(|o| o.cast.exile_after);
             if gone && self.objects[&m.id].zone == Zone::Stack {
                 m.to = Zone::Exile; // Flashback and the like (rule 702.34a).
+            }
+            if !matches!(m.to, Zone::Command | Zone::Stack) && self.is_signature_spell(m.id) {
+                m.to = Zone::Command;
             }
             if m.to == Zone::Battlefield && m.face_down.is_some() {
                 let p = m.controller.unwrap_or(self.objects[&m.id].owner);

@@ -1,6 +1,6 @@
 // Plays a whole game through the bindings: crates/wasm/build.sh nodejs && node crates/wasm/smoke-test.cjs
 const assert = require('node:assert')
-const { GameSession, cards, formats, bots, parseDeck, importDeck, checkDeck, useCards, cardNames, card } = require('./pkg/rules_wasm.js')
+const { GameSession, cards, formats, bots, parseDeck, importDeck, checkDeck, useCards, useFormats, withLeaders, readyDecks, cardNames, card } = require('./pkg/rules_wasm.js')
 
 const deck = JSON.parse(parseDeck('24 Forest\n4 Timber Bear\n4 Trampling Boar\n4 Grove Mystic\n24 Mountain'))
 assert.deepEqual(JSON.parse(checkDeck('sixty_card', JSON.stringify(deck))), [])
@@ -60,3 +60,21 @@ useCards()
 assert(JSON.parse(cards()).some(c => c.name === 'Timber Bear'))
 
 console.log(`ok: ${steps} choices, ${seen} events`)
+
+// The real cards with their formats and ready-made decks.
+const data = name => require('node:fs').readFileSync(`${__dirname}/../cards/data/magic/${name}`, 'utf8')
+useCards(data('tokens.jsonl') + data('cards.jsonl'))
+useFormats(data('formats.json'), data('pools.txt'))
+assert.equal(JSON.parse(formats())[0].id, 'commander')
+const ready = JSON.parse(readyDecks(data('decks.txt'), 'commander'))
+assert(ready.length > 3)
+const krenko = JSON.parse(importDeck('1 Krenko, Mob Boss\n1 Goblin Guide\n98 Mountain')).deck
+assert.deepEqual(JSON.parse(withLeaders('commander', JSON.stringify(krenko)))[0].deck.commanders, ['Krenko, Mob Boss'])
+const led = ready.slice(0, 2).map(d => ({ name: d.name, deck: JSON.parse(parseDeck(d.list)), bot: 'rules' }))
+const commander = new GameSession(JSON.stringify({ format: 'commander', seed: 5, seats: led }))
+commander.runBots(100000)
+assert.equal(commander.waitingFor(), undefined)
+assert.throws(() => useFormats('[{"id": "a", "name": "A", "pool": "none"}]'), /none/)
+useFormats()
+assert.equal(JSON.parse(formats())[0].id, 'sixty_card')
+useCards()

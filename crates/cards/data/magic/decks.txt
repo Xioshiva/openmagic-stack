@@ -1,0 +1,1269 @@
+== Artifacts: machines from the workshop
+4 Mishra's Workshop
+4 Ancient Tomb
+4 Wasteland
+2 Mishra's Factory
+1 Strip Mine
+1 Tolarian Academy
+1 Black Lotus
+1 Mox Emerald
+1 Mox Jet
+1 Mox Pearl
+1 Mox Ruby
+1 Mox Sapphire
+1 Sol Ring
+1 Mana Crypt
+1 Mana Vault
+4 Walking Ballista
+4 Arcbound Ravager
+4 Steel Overseer
+4 Foundry Inspector
+3 Phyrexian Revoker
+4 Stonecoil Serpent
+1 Lodestone Golem
+3 Wurmcoil Engine
+4 Sphere of Resistance
+1 Thorn of Amethyst
+1 Trinisphere
+1 Chalice of the Void
+1 Umezawa's Jitte
+
+== Blue and red: spells and moxes
+4 Volcanic Island
+2 Steam Vents
+4 Scalding Tarn
+4 Island
+2 Mountain
+1 Strip Mine
+1 Black Lotus
+1 Mox Ruby
+1 Mox Sapphire
+4 Delver of Secrets
+4 Dragon's Rage Channeler
+3 Young Pyromancer
+3 Murktide Regent
+1 Ancestral Recall
+1 Time Walk
+1 Brainstorm
+4 Ponder
+4 Preordain
+1 Gitaxian Probe
+4 Lightning Bolt
+4 Force of Will
+1 Mental Misstep
+1 Flusterstorm
+2 Spell Pierce
+1 Treasure Cruise
+1 Dig Through Time
+
+== White and blue: fliers and control
+11 Plains
+11 Island
+3 Storm Crow
+2 Leonin Skyhunter
+3 Cloudkin Seer
+2 Man-o'-War
+4 Serra Angel
+1 Baneslayer Angel
+2 Air Elemental
+3 Counterspell
+3 Mana Leak
+3 Swords to Plowshares
+2 Pacifism
+2 Unsummon
+3 Divination
+2 Day of Judgment
+1 Glorious Anthem
+1 Control Magic
+1 Jace Beleren
+
+== Blue and red: spells
+9 Island
+9 Mountain
+4 Izzet Guildgate
+4 Monastery Swiftspear
+4 Young Pyromancer
+3 Guttersnipe
+2 Prodigal Sorcerer
+4 Lightning Bolt
+4 Opt
+3 Counterspell
+3 Unsummon
+3 Divination
+2 Pyroclasm
+2 Blaze
+2 Flametongue Kavu
+2 Air Elemental
+
+== Red: goblins with Goblin Lackey
+18 Mountain
+4 Wasteland
+4 Aether Vial
+4 Goblin Lackey
+4 Goblin Piledriver
+4 Mogg War Marshal
+4 Goblin Warchief
+4 Goblin Matron
+4 Goblin Ringleader
+3 Gempalm Incinerator
+2 Goblin Chieftain
+2 Siege-Gang Commander
+3 Lightning Bolt
+
+== White: small creatures and big swords
+17 Plains
+4 Wasteland
+2 Karakas
+4 Aether Vial
+4 Swords to Plowshares
+4 Mother of Runes
+4 Thalia, Guardian of Thraben
+4 Stoneforge Mystic
+3 Serra Avenger
+2 Phyrexian Revoker
+4 Flickerwisp
+3 Skyclave Apparition
+2 Mirran Crusader
+1 Umezawa's Jitte
+1 Sword of Fire and Ice
+1 Batterskull
+
+== Red: goblins
+22 Mountain
+4 Raging Goblin
+4 Mogg Fanatic
+4 Goblin Piker
+4 Goblin Chieftain
+3 Krenko, Mob Boss
+3 Siege-Gang Commander
+4 Lightning Bolt
+4 Shock
+2 Goblin Bombardment
+2 Act of Treason
+2 Shivan Dragon
+2 Arc Lightning
+
+== Green: elves and big creatures
+22 Forest
+4 Llanowar Elves
+4 Elvish Visionary
+3 Elvish Archdruid
+4 Grizzly Bears
+3 Troll Ascetic
+2 Eternal Witness
+2 Giant Spider
+2 Thragtusk
+2 Colossal Dreadmaw
+4 Giant Growth
+3 Rampant Growth
+2 Prey Upon
+2 Overrun
+1 Garruk Wildspeaker
+
+== Black: creatures and removal
+23 Swamp
+4 Typhoid Rats
+3 Diregraf Ghoul
+4 Vampire Nighthawk
+3 Hypnotic Specter
+2 Blood Artist
+3 Gravedigger
+2 Nantuko Shade
+2 Grave Titan
+4 Doom Blade
+2 Murder
+2 Diabolic Edict
+2 Sign in Blood
+2 Phyrexian Arena
+1 Zombify
+1 Mind Rot
+
+== Blue: merfolk
+18 Island
+4 Mutavault
+4 Cursecatcher
+4 Silvergill Adept
+4 Lord of Atlantis
+4 Master of the Pearl Trident
+4 Merfolk Trickster
+4 Merrow Reejerey
+2 Svyelun of Sea and Sky
+4 Spreading Seas
+4 Mana Leak
+4 Vapor Snag
+
+== Red: lightning and lava
+20 Mountain
+4 Goblin Guide
+4 Monastery Swiftspear
+4 Eidolon of the Great Revel
+4 Lightning Bolt
+4 Lava Spike
+4 Rift Bolt
+4 Searing Blaze
+4 Skewer the Critics
+4 Skullcrack
+4 Light Up the Stage
+
+== Red: burn and quick creatures
+18 Mountain
+4 Ramunap Ruins
+4 Monastery Swiftspear
+4 Soul-Scar Mage
+2 Kari Zev, Skyship Raider
+4 Eidolon of the Great Revel
+4 Viashino Pyromancer
+4 Wild Slash
+4 Play with Fire
+4 Lightning Strike
+4 Skewer the Critics
+4 Light Up the Stage
+
+== White: humans
+20 Plains
+1 Castle Ardenvale
+4 Thraben Inspector
+4 Dauntless Bodyguard
+2 Kytheon, Hero of Akros
+4 Thalia's Lieutenant
+4 Hopeful Initiate
+3 Thalia, Guardian of Thraben
+4 Coppercoat Vanguard
+3 Benalish Marshal
+4 Brutal Cathar
+3 Adeline, Resplendent Cathar
+4 Portable Hole
+
+== Red: goblins with haste
+22 Mountain
+4 Reckless Lackey
+4 Fanatical Firebrand
+4 Searslicer Goblin
+4 Goblin-town Flunkies
+4 Howlsquad Heavy
+4 Dropkick Bomber
+4 Krenko, Mob Boss
+2 Krenko, Baron of Tin Street
+4 Burst Lightning
+4 Lightning Strike
+
+== Green: elves that make mana
+22 Forest
+4 Llanowar Elves
+4 Virulent Emissary
+4 Dwynen's Elite
+3 Druid of the Cowl
+4 Elvish Archdruid
+4 Imperious Perfect
+2 Reclamation Sage
+3 Dwynen, Gilt-Leaf Daen
+3 Champions of the Perfect
+3 Elvish Regrower
+2 Craterhoof Behemoth
+2 Overrun
+
+== White: angels and life
+23 Plains
+4 Hinterland Sanctifier
+4 Ajani's Pridemate
+4 Inspiring Overseer
+4 Angel of Vitality
+2 Aerith Gainsborough
+3 Resplendent Angel
+3 Exemplar of Light
+3 Lyra Dawnbringer
+3 Get Lost
+3 Sheltered by Ghosts
+2 Authority of the Consuls
+2 Day of Judgment
+
+== Black: vampires and demons
+24 Swamp
+4 Vampire Nighthawk
+3 Qarsi Revenant
+4 Umbral Collar Zealot
+4 Bloodghast
+2 Bloodletter of Aclazotz
+3 Bloodthirsty Conqueror
+2 Massacre Wurm
+2 Rune-Scarred Demon
+1 Maha, Its Feathers Night
+4 Hero's Downfall
+3 Bitter Triumph
+2 Murder
+2 Phyrexian Arena
+
+== White: soldiers and birds
+22 Plains
+4 Thraben Inspector
+4 Doomed Traveler
+4 Squadron Hawk
+4 Kor Skyfisher
+4 Veteran Armorer
+4 Attended Knight
+4 Battle Screech
+4 Journey to Nowhere
+3 Rally the Peasants
+3 Guardians' Pledge
+
+== Red: goblins and bolts
+21 Mountain
+4 Foundry Street Denizen
+4 Goblin Tomb Raider
+4 Voldaren Epicure
+4 Mogg War Marshal
+4 Burning-Tree Emissary
+4 Goblin Bushwhacker
+4 Lightning Bolt
+4 Chain Lightning
+3 Rally at the Hornburg
+4 Fireblast
+
+== Green: a crowd of elves
+20 Forest
+4 Llanowar Elves
+4 Fyndhorn Elves
+4 Elvish Mystic
+2 Quirion Ranger
+4 Nettle Sentinel
+4 Priest of Titania
+4 Timberwatch Elf
+4 Elvish Vanguard
+3 Wellwisher
+3 Lead the Stampede
+4 Winding Way
+
+== Red: goblins with Krenko
+Commander
+1 Krenko, Mob Boss
+
+Deck
+1 Abrade
+1 Arcane Signet
+1 Battle Hymn
+1 Beetleback Chief
+1 Blasphemous Act
+1 Brightstone Ritual
+1 Castle Embereth
+1 Chaos Warp
+1 Coat of Arms
+1 Door of Destinies
+1 Dragon Fodder
+1 Empty the Warrens
+1 Faithless Looting
+1 Fire Diamond
+1 Foundry Street Denizen
+1 Frenzied Goblin
+1 Gempalm Incinerator
+1 Goblin Bombardment
+1 Goblin Burrows
+1 Goblin Bushwhacker
+1 Goblin Chainwhirler
+1 Goblin Chieftain
+1 Goblin Cratermaker
+1 Goblin Grenade
+1 Goblin Guide
+1 Goblin Instigator
+1 Goblin King
+1 Goblin Lackey
+1 Goblin Matron
+1 Goblin Piledriver
+1 Goblin Rabblemaster
+1 Goblin Ringleader
+1 Goblin Sharpshooter
+1 Goblin Trashmaster
+1 Goblin Warchief
+1 Goblin Wizard
+1 Hellrider
+1 Hordeling Outburst
+1 Ib Halfheart, Goblin Tactician
+1 Impact Tremors
+1 Inferno Titan
+1 Krenko's Command
+1 Legion Loyalist
+1 Legion Warboss
+1 Lightning Bolt
+1 Lightning Greaves
+1 Mind Stone
+1 Mogg Fanatic
+1 Mogg War Marshal
+1 Obelisk of Urd
+1 Ogre Battledriver
+1 Pashalik Mons
+1 Purphoros, God of the Forge
+1 Raid Bombardment
+1 Rogue's Passage
+1 Ruby Medallion
+1 Shared Animosity
+1 Siege-Gang Commander
+1 Skirk Prospector
+1 Skullclamp
+1 Sol Ring
+1 Solemn Simulacrum
+1 Sparksmith
+1 Swiftfoot Boots
+1 Vandalblast
+1 Vanquisher's Banner
+33 Mountain
+
+== Green: elves with Ezuri
+Commander
+1 Ezuri, Renegade Leader
+
+Deck
+1 Arbor Elf
+1 Arcane Signet
+1 Avenger of Zendikar
+1 Beast Whisperer
+1 Beast Within
+1 Coat of Arms
+1 Copperhorn Scout
+1 Craterhoof Behemoth
+1 Cultivate
+1 Dwynen's Elite
+1 Dwynen, Gilt-Leaf Daen
+1 Elvish Archdruid
+1 Elvish Champion
+1 Elvish Mystic
+1 Elvish Promenade
+1 Elvish Visionary
+1 Elvish Warmaster
+1 Essence Warden
+1 Eternal Witness
+1 Farhaven Elf
+1 Fyndhorn Elves
+1 Garruk Wildspeaker
+1 Garruk, Primal Hunter
+1 Guardian Project
+1 Harmonize
+1 Heroic Intervention
+1 Hornet Queen
+1 Immaculate Magistrate
+1 Imperious Perfect
+1 Joraga Treespeaker
+1 Joraga Warcaller
+1 Kodama's Reach
+1 Krosan Grip
+1 Lightning Greaves
+1 Llanowar Elves
+1 Llanowar Tribe
+1 Lys Alana Huntmaster
+1 Marwyn, the Nurturer
+1 Mind Stone
+1 Myriad Landscape
+1 Nissa, Who Shakes the World
+1 Oran-Rief, the Vastwood
+1 Overrun
+1 Overwhelming Stampede
+1 Prey Upon
+1 Priest of Titania
+1 Rampant Growth
+1 Rancor
+1 Reclamation Sage
+1 Regal Force
+1 Return of the Wildspeaker
+1 Return to Nature
+1 Shamanic Revelation
+1 Skullclamp
+1 Sol Ring
+1 Solemn Simulacrum
+1 Soul of the Harvest
+1 Swiftfoot Boots
+1 Thragtusk
+1 Timberwatch Elf
+1 Triumph of the Hordes
+1 Vanquisher's Banner
+1 Wellwisher
+1 Wolverine Riders
+1 Wood Elves
+34 Forest
+
+== White: angels with Giada
+Commander
+1 Giada, Font of Hope
+
+Deck
+1 Always Watching
+1 Angel of Condemnation
+1 Angel of Destiny
+1 Angel of Finality
+1 Angel of Serenity
+1 Bruna, the Fading Light
+1 Gisela, the Broken Blade
+1 Angel of Jubilation
+1 Angel of Invention
+1 Angel of Sanctions
+1 Angel of Vitality
+1 Angel of the Dire Hour
+1 Angelic Field Marshal
+1 Arcane Signet
+1 Archangel of Thune
+1 Archangel of Tithes
+1 Avacyn, Angel of Hope
+1 Baneslayer Angel
+1 Banishing Light
+1 Battle Angels of Tyr
+1 Bishop of Wings
+1 Cathars' Crusade
+1 Commander's Sphere
+1 Condemn
+1 Day of Judgment
+1 Emeria Angel
+1 Emeria, the Sky Ruin
+1 Exalted Angel
+1 Generous Gift
+1 Glorious Anthem
+1 Herald of War
+1 Herald's Horn
+1 Inspiring Overseer
+1 Legion Angel
+1 Lightning Greaves
+1 Linvala, Keeper of Silence
+1 Lyra Dawnbringer
+1 Marble Diamond
+1 Marshal's Anthem
+1 Mind Stone
+1 Mother of Runes
+1 Oblivion Ring
+1 Path to Exile
+1 Pearl Medallion
+1 Platinum Angel
+1 Requiem Angel
+1 Resplendent Angel
+1 Righteous Valkyrie
+1 Rogue's Passage
+1 Secluded Courtyard
+1 Segovian Angel
+1 Sephara, Sky's Blade
+1 Seraph Sanctuary
+1 Serra Angel
+1 Sol Ring
+1 Starnheim Aspirant
+1 Sunblast Angel
+1 Swiftfoot Boots
+1 Sword of Vengeance
+1 Swords to Plowshares
+1 Thraben Inspector
+1 True Conviction
+1 Unexpectedly Absent
+1 Wall of Omens
+1 Worn Powerstone
+1 Wrath of God
+1 Youthful Valkyrie
+32 Plains
+
+== Blue: spells and drakes with Talrand
+Commander
+1 Talrand, Sky Summoner
+
+Deck
+1 Aetherize
+1 Air Elemental
+1 Arcane Denial
+1 Arcane Signet
+1 Archmage Emeritus
+1 Augur of Bolas
+1 Baral, Chief of Compliance
+1 Blue Sun's Zenith
+1 Brainstorm
+1 Cancel
+1 Chart a Course
+1 Cloudkin Seer
+1 Concentrate
+1 Consecrated Sphinx
+1 Consider
+1 Counterspell
+1 Cryptic Serpent
+1 Curious Homunculus
+1 Cyclonic Rift
+1 Deep Analysis
+1 Delver of Secrets
+1 Dismiss
+1 Dissolve
+1 Divination
+1 Docent of Perfection
+1 Essence Scatter
+1 Evacuation
+1 Exclude
+1 Fact or Fiction
+1 Favorable Winds
+1 Halimar Depths
+1 Haughty Djinn
+1 Into the Roil
+1 Jace's Ingenuity
+1 Lonely Sandbar
+1 Man-o'-War
+1 Mana Leak
+1 Mind Stone
+1 Mulldrifter
+1 Murmuring Mystic
+1 Mystic Confluence
+1 Mystic Sanctuary
+1 Negate
+1 Nezahal, Primal Tide
+1 Opt
+1 Ponder
+1 Pongify
+1 Preordain
+1 Rapid Hybridization
+1 Reality Shift
+1 Remand
+1 Remote Isle
+1 Repulse
+1 Sapphire Medallion
+1 Serum Visions
+1 Sky Diamond
+1 Snapcaster Mage
+1 Sol Ring
+1 Spellstutter Sprite
+1 Sphinx of Uthuun
+1 Thing in the Ice
+1 Think Twice
+1 Tidings
+1 Tolarian Terror
+1 Unsummon
+1 Vapor Snag
+33 Island
+
+== Blue and black: zombies with Wilhelt
+Commander
+1 Wilhelt, the Rotcleaver
+
+Deck
+1 Arcane Signet
+1 Army of the Damned
+1 Carrion Feeder
+1 Cavern of Souls
+1 Cemetery Reaper
+1 Champion of the Perished
+1 Coat of Arms
+1 Command Tower
+1 Corpse Augur
+1 Counterspell
+1 Cryptbreaker
+1 Damnation
+1 Death Baron
+1 Dimir Guildgate
+1 Dimir Signet
+1 Diregraf Captain
+1 Diregraf Colossus
+1 Diregraf Ghoul
+1 Dismal Backwater
+1 Doom Blade
+1 Dread Summons
+1 Drowned Catacomb
+1 Endless Ranks of the Dead
+1 Evolving Wilds
+1 Exotic Orchard
+1 Feed the Swarm
+1 Fleshbag Marauder
+1 Gempalm Polluter
+1 Geralf's Messenger
+1 Ghoulcaller Gisa
+1 Go for the Throat
+1 Graveborn Muse
+1 Gravecrawler
+1 Gravedigger
+1 Gray Merchant of Asphodel
+1 Headless Rider
+1 Hero's Downfall
+1 Josu Vess, Lich Knight
+1 Kindred Dominance
+1 Lich Lord of Unx
+1 Lightning Greaves
+1 Liliana's Mastery
+1 Liliana's Standard Bearer
+1 Liliana, Untouched by Death
+1 Lord of the Accursed
+1 Merciless Executioner
+1 Midnight Reaper
+1 Mind Stone
+1 Murder
+1 Night's Whisper
+1 Noxious Ghoul
+1 Path of Ancestry
+1 Phyrexian Arena
+1 Plague Belcher
+1 Read the Bones
+1 Reality Shift
+1 Relentless Dead
+1 Rooftop Storm
+1 Rotlung Reanimator
+1 Shepherd of Rot
+1 Sign in Blood
+1 Skinrender
+1 Sol Ring
+1 Stitcher's Supplier
+1 Talisman of Dominance
+1 Temple of Deceit
+1 Tomb Tyrant
+1 Undead Augur
+1 Undead Warchief
+1 Unholy Grotto
+1 Vanquisher's Banner
+1 Vengeful Dead
+1 Watery Grave
+1 Zombie Master
+14 Swamp
+11 Island
+
+== White, black and red: vampires with Edgar
+Commander
+1 Edgar Markov
+
+Deck
+1 Adanto Vanguard
+1 Anowon, the Ruin Sage
+1 Arcane Signet
+1 Blasphemous Act
+1 Blood Artist
+1 Blood Crypt
+1 Bloodfell Caves
+1 Bloodghast
+1 Bloodline Keeper
+1 Bloodthirsty Adversary
+1 Boros Signet
+1 Call the Bloodline
+1 Captivating Vampire
+1 Cavern of Souls
+1 Champion of Dusk
+1 Clifftop Retreat
+1 Command Tower
+1 Cruel Celebrant
+1 Door of Destinies
+1 Dragonskull Summit
+1 Drana, Liberator of Malakir
+1 Dusk Legion Zealot
+1 Evolving Wilds
+1 Exotic Orchard
+1 Exquisite Blood
+1 Falkenrath Aristocrat
+1 Falkenrath Gorger
+1 Falkenrath Noble
+1 Gifted Aetherborn
+1 Godless Shrine
+1 Impact Tremors
+1 Indulgent Aristocrat
+1 Insolent Neonate
+1 Isolated Chapel
+1 Kalitas, Traitor of Ghet
+1 Kindred Charge
+1 Knight of the Ebon Legion
+1 Legion Lieutenant
+1 Legion's Landing
+1 Lightning Greaves
+1 Lightning Helix
+1 Malakir Bloodwitch
+1 Markov Baron
+1 Martyr of Dusk
+1 Mavren Fein, Dusk Apostle
+1 Mortify
+1 Night's Whisper
+1 Nomad Outpost
+1 Olivia Voldaren
+1 Orzhov Signet
+1 Path of Ancestry
+1 Path to Exile
+1 Patron of the Vein
+1 Rakdos Signet
+1 Rakish Heir
+1 Read the Bones
+1 Sacred Foundry
+1 Sanctum Seeker
+1 Sanguine Bond
+1 Scoured Barrens
+1 Shared Animosity
+1 Skullclamp
+1 Sol Ring
+1 Stromkirk Captain
+1 Stromkirk Noble
+1 Swords to Plowshares
+1 Terminate
+1 Vampire Cutthroat
+1 Vampire Nighthawk
+1 Vampire Nocturnus
+1 Vampire of the Dire Moon
+1 Viscera Seer
+1 Vito, Thorn of the Dusk Rose
+1 Vona's Hunger
+1 Welcoming Vampire
+1 Wind-Scarred Crag
+1 Yahenni, Undying Partisan
+9 Swamp
+7 Mountain
+6 Plains
+
+== Red: goblins with Muxus
+Commander
+1 Muxus, Goblin Grandee
+
+Deck
+35 Mountain
+1 Castle Embereth
+1 Rogue's Passage
+1 Abrade
+1 Arcane Signet
+1 Beetleback Chief
+1 Blasphemous Act
+1 Brash Taunter
+1 Breeches, Eager Pillager
+1 Chaos Warp
+1 Conspicuous Snoop
+1 Dragon Fodder
+1 Empty the Warrens
+1 Faithless Looting
+1 Foundry Street Denizen
+1 Frenzied Goblin
+1 Gempalm Incinerator
+1 General Kreat, the Boltbringer
+1 Goblin Bombardment
+1 Goblin Bushwhacker
+1 Goblin Chainwhirler
+1 Goblin Chieftain
+1 Goblin Cratermaker
+1 Goblin Engineer
+1 Goblin Grenade
+1 Goblin Instigator
+1 Goblin Matron
+1 Goblin Negotiation
+1 Goblin Piledriver
+1 Goblin Rabblemaster
+1 Goblin Ringleader
+1 Goblin Sharpshooter
+1 Goblin Surprise
+1 Goblin Trashmaster
+1 Goblin Warchief
+1 Goro-Goro, Disciple of Ryusei
+1 Guttersnipe
+1 Hellrider
+1 Hexing Squelcher
+1 Hordeling Outburst
+1 Howlsquad Heavy
+1 Impact Tremors
+1 Inferno Titan
+1 Kiki-Jiki, Mirror Breaker
+1 Krenko's Command
+1 Krenko, Mob Boss
+1 Krenko, Tin Street Kingpin
+1 Legion Loyalist
+1 Legion Warboss
+1 Lightning Bolt
+1 Lightning Greaves
+1 Mind Stone
+1 Ogre Battledriver
+1 Pashalik Mons
+1 Purphoros, God of the Forge
+1 Raid Bombardment
+1 Ruby Medallion
+1 Shared Animosity
+1 Siege-Gang Commander
+1 Skirk Prospector
+1 Solemn Simulacrum
+1 Squee, the Immortal
+1 Swiftfoot Boots
+1 Vanquisher's Banner
+1 You See a Pair of Goblins
+
+== White: angels with Lyra
+Commander
+1 Lyra Dawnbringer
+
+Deck
+36 Plains
+1 Rogue's Passage
+1 Secluded Courtyard
+1 Always Watching
+1 Angel of Destiny
+1 Angel of Finality
+1 Angel of Invention
+1 Angel of Sanctions
+1 Angel of Vitality
+1 Angel of the Dire Hour
+1 Arcane Signet
+1 Archangel of Thune
+1 Archangel of Tithes
+1 Avacyn, Angel of Hope
+1 Baneslayer Angel
+1 Banishing Light
+1 Bishop of Wings
+1 Bruna, the Fading Light
+1 Cathars' Crusade
+1 Day of Judgment
+1 Dazzling Angel
+1 Exalted Sunborn
+1 Exemplar of Light
+1 Giada, Font of Hope
+1 Gisela, the Broken Blade
+1 Glorious Anthem
+1 Glorious Protector
+1 Grand Abolisher
+1 Guardian of Ghirapur
+1 Herald of Eternal Dawn
+1 Herald of War
+1 Herald's Horn
+1 Inspiring Overseer
+1 Legion Angel
+1 Lightning Greaves
+1 Linvala, Keeper of Silence
+1 Metropolis Reformer
+1 Mind Stone
+1 Mother of Runes
+1 Path to Exile
+1 Pearl Medallion
+1 Platinum Angel
+1 Requiem Angel
+1 Resplendent Angel
+1 Restoration Angel
+1 Righteous Valkyrie
+1 Segovian Angel
+1 Sephara, Sky's Blade
+1 Serra Angel
+1 Serra Paragon
+1 Serra's Emissary
+1 Starfield Shepherd
+1 Starnheim Aspirant
+1 Swiftfoot Boots
+1 Sword of Vengeance
+1 Swords to Plowshares
+1 Thraben Inspector
+1 Thraben Watcher
+1 Valkyrie Harbinger
+1 Wall of Omens
+1 Wojek Investigator
+1 Worn Powerstone
+1 Wrath of God
+1 Youthful Valkyrie
+
+== Blue: spells with Jace, the Mind Sculptor
+Commander
+1 Jace, the Mind Sculptor
+
+Deck
+36 Island
+1 Lonely Sandbar
+1 Mystic Sanctuary
+1 Aetherize
+1 Air Elemental
+1 An Offer You Can't Refuse
+1 Arcane Signet
+1 Archmage Emeritus
+1 Augur of Bolas
+1 Baral, Chief of Compliance
+1 Blue Sun's Zenith
+1 Borne Upon a Wind
+1 Brainstorm
+1 Cancel
+1 Chart a Course
+1 Cloudkin Seer
+1 Concentrate
+1 Consider
+1 Counterspell
+1 Cryptic Serpent
+1 Curious Homunculus
+1 Cyclonic Rift
+1 Deep Analysis
+1 Delver of Secrets
+1 Dismiss
+1 Distant Melody
+1 Divination
+1 Docent of Perfection
+1 Essence Scatter
+1 Exclude
+1 Favorable Winds
+1 Flusterstorm
+1 Force of Negation
+1 Frantic Search
+1 Haughty Djinn
+1 Into the Flood Maw
+1 Into the Roil
+1 Man-o'-War
+1 Mana Leak
+1 Mind Stone
+1 Mulldrifter
+1 Murmuring Mystic
+1 Mystic Confluence
+1 Negate
+1 Nezahal, Primal Tide
+1 Opt
+1 Ponder
+1 Pongify
+1 Preordain
+1 Pull from Tomorrow
+1 Rapid Hybridization
+1 Remand
+1 Repulse
+1 Sapphire Medallion
+1 Snapcaster Mage
+1 Spell Pierce
+1 Swan Song
+1 Talrand, Sky Summoner
+1 Thing in the Ice
+1 Think Twice
+1 Thoughtcast
+1 Tolarian Terror
+1 Treasure Cruise
+1 Unsummon
+
+== Red: goblins with Krenko, 60 cards
+Commander
+1 Krenko, Mob Boss
+
+Deck
+24 Mountain
+1 Abrade
+1 Arcane Signet
+1 Boneclub Berserker
+1 Burnout Bashtronaut
+1 Burst Lightning
+1 Devoted Duelist
+1 Dragon Fodder
+1 Dropkick Bomber
+1 Enterprising Scallywag
+1 Etali, Primal Storm
+1 Fanatical Firebrand
+1 Frenzied Goblin
+1 Goblin Glasswright
+1 Goblin Negotiation
+1 Goblin Surprise
+1 Goblin-town Flunkies
+1 Gristle Glutton
+1 Guttersnipe
+1 Hexing Squelcher
+1 Howlsquad Heavy
+1 Impact Tremors
+1 Krenko, Baron of Tin Street
+1 Lightning Strike
+1 Misty Mountains Raider
+1 Molten-Core Maestro
+1 Reckless Lackey
+1 Redcap Gutter-Dweller
+1 Scuzzback Scrounger
+1 Searslicer Goblin
+1 Shock
+1 Shock Brigade
+1 Stadium Headliner
+1 Swiftfoot Boots
+1 Underfoot Underdogs
+1 Volley Veteran
+
+== White: angels with Giada, 60 cards
+Commander
+1 Giada, Font of Hope
+
+Deck
+23 Plains
+1 Rogue's Passage
+1 Secluded Courtyard
+1 Angel of Finality
+1 Angel of Vitality
+1 Arcane Signet
+1 Archangel of Tithes
+1 Archway Angel
+1 Astelli Reclaimer
+1 Aurelia's Vindicator
+1 Banishing Light
+1 Day of Judgment
+1 Dazzling Angel
+1 Erode
+1 Exalted Sunborn
+1 Exemplar of Light
+1 Get Lost
+1 Guardian of the Great Door
+1 Herald of Eternal Dawn
+1 Herald of Faith
+1 Holy Cow
+1 Inspiring Overseer
+1 Lightstall Inquisitor
+1 Lyra Dawnbringer
+1 Lyra, Archangel of Dawn
+1 Moonshaker Cavalry
+1 Resplendent Angel
+1 Serra Angel
+1 Serra Redeemer
+1 Starfield Shepherd
+1 Stroke of Midnight
+1 Swiftfoot Boots
+1 Sword of Vengeance
+1 Valorous Stance
+1 Vanguard Seraph
+1 Wojek Investigator
+1 Youthful Valkyrie
+
+== Green: elves with Dwynen, 60 cards
+Commander
+1 Dwynen, Gilt-Leaf Daen
+
+Deck
+24 Forest
+1 Arcane Signet
+1 Bloom Tender
+1 Champions of the Perfect
+1 Craterhoof Behemoth
+1 Dawn's Light Archer
+1 Druid of the Cowl
+1 Dwynen's Elite
+1 Elvish Archdruid
+1 Elvish Regrower
+1 Emeritus of Abundance
+1 Emil, Vastlands Roamer
+1 Fierce Empath
+1 Formidable Speaker
+1 Imperious Perfect
+1 Llanowar Elves
+1 Lys Alana Dignitary
+1 Marwyn, the Preserver
+1 Mirkwood Pathmaker
+1 Moon-Vigil Adherents
+1 Morcant's Eyes
+1 Overgrown Zealot
+1 Overrun
+1 Reclamation Sage
+1 Selfless Safewright
+1 Simulacrum Shaper
+1 Solemn Simulacrum
+1 Springbloom Druid
+1 Swiftfoot Boots
+1 Thornweald Archer
+1 Topiary Lecturer
+1 Tyvar, the Pummeler
+1 Virulent Emissary
+1 Wildborn Preserver
+1 Wood Elves
+1 Woodland Weavemaster
+
+== Green: elves with Garruk and Overrun
+Commander
+1 Garruk Wildspeaker
+1 Overrun
+
+Deck
+21 Forest
+1 Myriad Landscape
+1 Oran-Rief, the Vastwood
+1 Arbor Elf
+1 Arcane Signet
+1 Avenger of Zendikar
+1 Beast Whisperer
+1 Copperhorn Scout
+1 Craterhoof Behemoth
+1 Cultivate
+1 Dwynen's Elite
+1 Dwynen, Gilt-Leaf Daen
+1 Elvish Archdruid
+1 Elvish Champion
+1 Elvish Mystic
+1 Elvish Promenade
+1 Elvish Visionary
+1 Elvish Warmaster
+1 Essence Warden
+1 Eternal Witness
+1 Ezuri, Renegade Leader
+1 Fyndhorn Elves
+1 Harmonize
+1 Heroic Intervention
+1 Hornet Queen
+1 Immaculate Magistrate
+1 Imperious Perfect
+1 Joraga Treespeaker
+1 Joraga Warcaller
+1 Kodama's Reach
+1 Lightning Greaves
+1 Llanowar Elves
+1 Llanowar Tribe
+1 Lys Alana Huntmaster
+1 Marwyn, the Nurturer
+1 Priest of Titania
+1 Timberwatch Elf
+1 Wellwisher
+
+== Red: goblins with Chandra and Fiery Confluence
+Commander
+1 Chandra, Torch of Defiance
+1 Fiery Confluence
+
+Deck
+20 Mountain
+1 Castle Embereth
+1 Goblin Burrows
+1 Rogue's Passage
+1 Abrade
+1 Arcane Signet
+1 Beetleback Chief
+1 Blasphemous Act
+1 Chaos Warp
+1 Dragon Fodder
+1 Empty the Warrens
+1 Faithless Looting
+1 Fire Diamond
+1 Foundry Street Denizen
+1 Frenzied Goblin
+1 Gempalm Incinerator
+1 Goblin Bombardment
+1 Goblin Bushwhacker
+1 Goblin Chainwhirler
+1 Goblin Chieftain
+1 Goblin Cratermaker
+1 Goblin Grenade
+1 Goblin Guide
+1 Goblin Instigator
+1 Goblin King
+1 Goblin Lackey
+1 Goblin Matron
+1 Goblin Piledriver
+1 Goblin Rabblemaster
+1 Goblin Ringleader
+1 Goblin Sharpshooter
+1 Goblin Trashmaster
+1 Goblin Warchief
+1 Hellrider
+1 Hordeling Outburst
+1 Krenko, Mob Boss
+1 Lightning Bolt
+1 Siege-Gang Commander
+1 Skirk Prospector
+
+== White: angels with Elspeth and Swords to Plowshares
+Commander
+1 Elspeth, Sun's Champion
+1 Swords to Plowshares
+
+Deck
+20 Plains
+1 Emeria, the Sky Ruin
+1 Rogue's Passage
+1 Secluded Courtyard
+1 Seraph Sanctuary
+1 Always Watching
+1 Angel of Destiny
+1 Angel of Finality
+1 Angel of Invention
+1 Angel of Jubilation
+1 Angel of Sanctions
+1 Angel of Serenity
+1 Angel of Vitality
+1 Angel of the Dire Hour
+1 Angelic Field Marshal
+1 Arcane Signet
+1 Archangel of Thune
+1 Avacyn, Angel of Hope
+1 Baneslayer Angel
+1 Banishing Light
+1 Battle Angels of Tyr
+1 Bishop of Wings
+1 Bruna, the Fading Light
+1 Cathars' Crusade
+1 Day of Judgment
+1 Emeria Angel
+1 Exalted Angel
+1 Giada, Font of Hope
+1 Gisela, the Broken Blade
+1 Glorious Anthem
+1 Herald of War
+1 Inspiring Overseer
+1 Legion Angel
+1 Lightning Greaves
+1 Linvala, Keeper of Silence
+1 Lyra Dawnbringer
+1 Marble Diamond
+1 Restoration Angel
+1 Serra Angel

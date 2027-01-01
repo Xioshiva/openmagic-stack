@@ -22,7 +22,7 @@ Outside the engine, `tools/cardgen` writes the real cards. `tools/nightly` plays
 | Graphics, sound | Draw `PlayerView`; animate and play sounds from the `Event` list |
 | Players (people, bots, language models, remote) | Answer `Decision`s, for example through the `Agent` trait or [a program](BOTS.md) |
 | Networking | Carry the JSON messages of [a session](SESSION.md) |
-| Deck formats | Write [`DeckRules`](FORMATS.md) as data, or implement `Format` |
+| Deck formats | Write [`DeckRules`](FORMATS.md) as data, as those for real cards, or implement `Format` |
 | Card data | Implement `CardSource`, or fill a `CardDb` yourself |
 | Storage | Implement `Storage`; `crates/storage/tests` shows what it has to do |
 | Unusual cards | `CardDb::register_script` |
