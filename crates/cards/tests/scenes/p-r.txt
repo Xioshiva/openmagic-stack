@@ -72,6 +72,22 @@ s
 |   40 of 40 basic lands untapped
 |   Blastoderm 5/5 [G Creature Beast] shroud, fading, 3 fade
 
+== Parallectric Feedback
+Ah: Serra Angel
+Bh: Parallectric Feedback
+c Serra Angel
+p
+c Parallectric Feedback : Serra Angel
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 15 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Parallectric Feedback
+|   36 of 40 basic lands untapped
+
 == Parting Thoughts counts the counters before it dies
 Ah: Parting Thoughts
 B: Fertilid
@@ -149,6 +165,34 @@ s
 |   Arcanis the Omnipotent 3/4 [U Creature Wizard], tapped
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Perplex
+Ah: Serra Angel; Shock; Shock
+Bh: Perplex; Perplex
+c Serra Angel
+p
+c Perplex : Serra Angel
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: 2 Shock
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Perplex
+|   37 of 40 basic lands untapped
+| stack: Serra Angel, Perplex
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Shock
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Perplex
+|   graveyard: Perplex
+|   37 of 40 basic lands untapped
+| stack: Serra Angel
 
 == Phantasmal Image as a legendary creature
 A: Silver Knight
@@ -249,6 +293,65 @@ s
 |   38 of 40 basic lands untapped
 |   Wall of Omens 1/5 [W Creature Wall] defender, 1 +1/+1
 | Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Plasm Capture
+Ah: Serra Angel
+Bh: Plasm Capture
+c Serra Angel
+p
+c Plasm Capture : Serra Angel
+f
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Plasm Capture
+|   40 of 40 basic lands untapped
+| stack: ability of Plasm Capture
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Plasm Capture
+|   mana: {W}{W}{W}{W}{W}
+|   40 of 40 basic lands untapped
+
+== Plasm Capture in the own main phase
+Ah: Plasm Capture; Shock
+A: Vedalken Orrery
+c Shock : B
+c Plasm Capture : Shock
+f
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock, Plasm Capture
+|   35 of 40 basic lands untapped
+|   Vedalken Orrery [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock, Plasm Capture
+|   mana: {W}
+|   40 of 40 basic lands untapped
+|   Vedalken Orrery [Artifact]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
 |   40 of 40 basic lands untapped
 
 == Platinum Angel and life to pay at -10
@@ -1106,6 +1209,22 @@ s
 |   graveyard: Disenchant, Hill Giant
 |   38 of 40 basic lands untapped
 
+== Rebound
+Ah: Lightning Bolt
+Bh: Rebound
+c Lightning Bolt : B
+p
+c Rebound : Lightning Bolt
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 17 life, 30 cards in library
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Rebound
+|   38 of 40 basic lands untapped
+
 == Reckless Blaze
 A: Craw Wurm; Grizzly Bears; Yargle, Glutton of Urborg; Colossal Dreadmaw
 Ah: Reckless Blaze; Murder; Shock
@@ -1164,6 +1283,26 @@ s
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 
+== Reflect Damage
+Ah: Lava Axe
+Bh: Reflect Damage
+B: Grizzly Bears
+c Lava Axe : B
+p
+c Reflect Damage
+r1
+x Lava Axe
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 15 life, 30 cards in library
+|   graveyard: Lava Axe
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Reflect Damage
+|   35 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+
 == Refraction Trap for its other cost
 Ah: Refraction Trap
 Bh: Lightning Bolt
@@ -1183,6 +1322,53 @@ s
 |   hand: Wastes
 |   graveyard: Lightning Bolt
 |   39 of 40 basic lands untapped
+
+== Reinterpret
+Ah: Grizzly Bears
+Bh: Reinterpret; Craw Wurm; Shock; Runeclaw Bear
+c Grizzly Bears
+p
+c Reinterpret : Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 18 life, 30 cards in library
+|   graveyard: Grizzly Bears
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Craw Wurm, Runeclaw Bear
+|   graveyard: Reinterpret, Shock
+|   36 of 40 basic lands untapped
+
+== Render Silent
+Ah: Serra Angel; Shock
+Bh: Render Silent
+c Serra Angel
+p
+c Render Silent : Serra Angel
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Render Silent
+|   37 of 40 basic lands untapped
+not c Shock
+t 2
+c Shock : B
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   34 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Render Silent
+|   40 of 40 basic lands untapped
+| stack: Shock
 
 == Rendmaw, Creaking Nest
 A: Hill Giant
@@ -1308,6 +1494,21 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 
+== Rethink
+Ah: Grizzly Bears
+Bh: Rethink
+c Grizzly Bears
+p
+c Rethink : Grizzly Bears
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+| stack: Grizzly Bears, Rethink
+
 == Retribution of the Ancients from two creatures
 A: Retribution of the Ancients; Triskelion; Grizzly Bears
 B: Craw Wurm
@@ -1356,6 +1557,22 @@ s
 |   Retriever Phoenix 2/2 [R Creature Phoenix] flying, haste
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Reverberation: the sorcery is dealt back to who cast it
+Ah: Lava Axe
+Bh: Reverberation
+c Lava Axe : B
+p
+c Reverberation : Lava Axe
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 15 life, 30 cards in library
+|   graveyard: Lava Axe
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Reverberation
+|   36 of 40 basic lands untapped
 
 == Reverse the Sands
 players 3

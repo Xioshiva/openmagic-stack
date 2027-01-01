@@ -353,6 +353,15 @@ impl Game {
         }
     }
 
+    /// "That source" and "its controller".
+    fn about_source(&self, source: ObjectId, ctx: EffectCtx) -> EffectCtx {
+        EffectCtx {
+            that: Some(source),
+            that_player: self.look().controller(source),
+            ..ctx
+        }
+    }
+
     /// The effect that changes damage, and what it knows.
     fn changer(&self, c: Changer, amount: u32) -> Option<(Box<DamageChange>, EffectCtx)> {
         let amount = amount as i32;
@@ -406,7 +415,10 @@ impl Game {
         }
         prevented = prevented.min(most);
         amount = amount.saturating_sub(prevented);
-        let onto = how.onto.as_ref().and_then(|s| look.select(s, ctx).first().copied());
+        let onto = how.onto.as_ref().and_then(|s| {
+            let ctx = self.about_source(d.source, ctx.clone());
+            look.select(s, &ctx).first().copied()
+        });
         let there = |t: &Target| match t {
             Target::Player(p) => !self.player(*p).lost,
             Target::Object(o) => {
@@ -472,12 +484,9 @@ impl Game {
             let Some((how, ctx)) = self.changer(c.by, c.amount) else {
                 continue;
             };
-            let that_player = self.look().controller(c.source);
             let ctx = EffectCtx {
-                that: Some(c.source),
-                that_player,
                 damaged: vec![c.target],
-                ..ctx
+                ..self.about_source(c.source, ctx)
             };
             tasks.push(Task::Effects {
                 ctx,
@@ -588,7 +597,8 @@ impl Game {
         if how.becomes.is_some() {
             out.push("another amount".into());
         }
-        if let Some(to) = how.onto.as_ref().map(|to| self.look().select(to, &ctx)) {
+        if let Some(to) = &how.onto {
+            let to = self.look().select(to, &self.about_source(d.source, ctx));
             let to: Vec<String> = to.into_iter().map(|t| self.target_name(t)).collect();
             out.push(format!("dealt to {} instead", to.join(", ")));
         }

@@ -169,6 +169,37 @@ s
 |   Taiga [Land Forest Mountain], tapped
 |   Llanowar Elves 1/1 [G Creature Druid Elf]
 
+== Mandate of Peace
+A: Craw Wurm
+Bh: Mandate of Peace; Shock
+Ah: Shock
+atk Craw Wurm
+p
+c Mandate of Peace
+f
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock
+|   38 of 40 basic lands untapped
+| exile: Mandate of Peace
+not c Shock
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   40 of 40 basic lands untapped
+| exile: Mandate of Peace
+
 == Marauding Raptor with a Dinosaur and a Bear
 A: Marauding Raptor
 Ah: Grizzly Bears; Raptor Hatchling
@@ -822,6 +853,25 @@ s
 |   hand: Wastes
 |   graveyard: Grizzly Bears, Hill Giant, Serra Angel
 |   40 of 40 basic lands untapped
+
+== Mirror Strike: its damage is dealt to its own controller
+A: Craw Wurm; Hill Giant
+Bh: Mirror Strike
+atk Craw Wurm; Hill Giant
+t 1 blockers
+p
+c Mirror Strike : Craw Wurm
+f
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 14 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 17 life, 30 cards in library
+|   graveyard: Mirror Strike
+|   36 of 40 basic lands untapped
 
 == Mirrorweave on an animated Mutavault
 A: Mutavault; Serra Angel
@@ -2169,6 +2219,22 @@ s
 |   graveyard: Polluted Delta
 |   40 of 40 basic lands untapped
 
+== Oppressive Will
+Ah: Grizzly Bears
+Bh: Oppressive Will; Shock; Shock
+c Grizzly Bears
+p
+c Oppressive Will : Grizzly Bears
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: 2 Shock
+|   37 of 40 basic lands untapped
+| stack: Grizzly Bears, Oppressive Will
+
 == Optimus Prime, Hero
 Ah: Optimus Prime, Hero
 A: Grizzly Bears
@@ -2223,6 +2289,25 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: Shock, Lightning Bolt, Fireball
+
+== Orim's Thunder kicked
+B: Wurmcoil Engine; Craw Wurm; Glorious Anthem
+Ah: Orim's Thunder
+c Orim's Thunder
+x Yes
+x Glorious Anthem
+x Craw Wurm
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Orim's Thunder
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Glorious Anthem
+|   40 of 40 basic lands untapped
+|   Wurmcoil Engine 6/6 [Artifact Creature Phyrexian Wurm] deathtouch, lifelink
+|   Craw Wurm 6/4 [G Creature Wurm]
 
 == Oriss, Samite Guardian
 A: Oriss, Samite Guardian; Grizzly Bears

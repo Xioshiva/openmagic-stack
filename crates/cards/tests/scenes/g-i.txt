@@ -305,6 +305,89 @@ s
 |   graveyard: Craw Wurm
 |   40 of 40 basic lands untapped
 
+== Glyph of Delusion
+A: Craw Wurm
+B: Wall of Stone
+Bh: Glyph of Delusion
+atk Craw Wurm
+blk Wall of Stone > Craw Wurm
+p
+c Glyph of Delusion : Wall of Stone | Craw Wurm
+f
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], 6 glyph, tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Glyph of Delusion
+|   40 of 40 basic lands untapped
+|   Wall of Stone 0/8 [R Creature Wall] defender
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], 5 glyph, tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Glyph of Delusion
+|   40 of 40 basic lands untapped
+|   Wall of Stone 0/8 [R Creature Wall] defender
+
+== Glyph of Destruction
+A: Craw Wurm
+B: Wall of Stone
+Bh: Glyph of Destruction
+atk Craw Wurm
+blk Wall of Stone > Craw Wurm
+p
+c Glyph of Destruction : Wall of Stone
+f
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Glyph of Destruction
+|   39 of 40 basic lands untapped
+|   Wall of Stone 0/8 [R Creature Wall] defender
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Glyph of Destruction, Wall of Stone
+|   40 of 40 basic lands untapped
+
+== Glyph of Life
+A: Craw Wurm
+B: Wall of Stone
+Bh: Glyph of Life
+atk Craw Wurm
+blk Wall of Stone > Craw Wurm
+p
+c Glyph of Life : Wall of Stone
+f
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+| Player 2: 26 life, 30 cards in library
+|   graveyard: Glyph of Life
+|   39 of 40 basic lands untapped
+|   Wall of Stone 0/8 [R Creature Wall] defender
+
 == Goblin Charbelcher: no land in the library
 A: Goblin Charbelcher
 Ah: Traumatize; Traumatize
@@ -590,6 +673,22 @@ s
 |   Craw Wurm 6/4 [G Creature Wurm]
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance
 | stack: Arc Trail
+
+== Grip of Phyresis
+B: Batterskull; Loxodon Warhammer; Hill Giant
+Ah: Grip of Phyresis
+c Grip of Phyresis : Loxodon Warhammer
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Grip of Phyresis
+|   37 of 40 basic lands untapped
+|   Loxodon Warhammer [Artifact Equipment] equip, owned by Player 2
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Batterskull [Artifact Equipment] equip
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Grothama, All-Devouring
 A: Grothama, All-Devouring
@@ -913,6 +1012,48 @@ s
 |   Harmonic Prodigy 3/5 [R Creature Human Wizard] prowess
 | Player 2: 18 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Harsh Judgment
+Bh: Harsh Judgment
+Ah: Lightning Bolt; Lava Axe; Flame Javelin
+t 2
+c Harsh Judgment
+r
+x red
+t 3
+c Lightning Bolt : B
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 17 life, 29 cards in library
+|   hand: Lava Axe, Flame Javelin, Wastes
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   36 of 40 basic lands untapped
+|   Harsh Judgment [W Enchantment]
+
+== Harsh Justice
+A: Craw Wurm; Hill Giant
+B: Grizzly Bears
+Bh: Harsh Justice
+atk Craw Wurm; Hill Giant
+p
+c Harsh Justice
+r
+blk Grizzly Bears > Hill Giant
+t 1 postcombat
+f
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 14 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 14 life, 30 cards in library
+|   graveyard: Harsh Justice, Grizzly Bears
+|   37 of 40 basic lands untapped
 
 == Hateful Eidolon and Auras of both players
 A: Hateful Eidolon
@@ -1758,6 +1899,25 @@ s
 |   40 of 40 basic lands untapped
 |   Sol Ring [Artifact]
 
+== Induce Paranoia
+Ah: Serra Angel
+Bh: Induce Paranoia
+bare
+A: Plains; Plains; Plains; Plains; Plains
+B: Island; Island; Island; Swamp
+c Serra Angel
+p
+c Induce Paranoia : Serra Angel
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 25 cards in library
+|   graveyard: Serra Angel, 5 Wastes
+|   0 of 5 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Induce Paranoia
+|   0 of 4 basic lands untapped
+
 == Inquisitor Eisenhorn
 A: Inquisitor Eisenhorn
 Al: Shock; Shock; Forest
@@ -1835,6 +1995,36 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: Shock
+
+== Ixidor's Will
+Ah: Grizzly Bears
+A: Prodigal Sorcerer
+B: Prodigal Sorcerer
+Bh: Ixidor's Will
+c Grizzly Bears
+p
+c Ixidor's Will : Grizzly Bears
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
+| Player 2: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
+| stack: Grizzly Bears, Ixidor's Will
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   34 of 40 basic lands untapped
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Ixidor's Will
+|   37 of 40 basic lands untapped
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
+| stack: Grizzly Bears
 
 == Izzet Generatorium
 A: Izzet Generatorium; Aether Hub

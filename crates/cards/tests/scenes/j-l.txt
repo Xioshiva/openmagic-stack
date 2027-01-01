@@ -824,6 +824,59 @@ s
 | exile: 3 Shock
 not c Hill Giant
 
+== Kozilek's Command
+A: Sol Ring; Sol Ring; Thran Dynamo; Thran Dynamo
+B: Grizzly Bears; Hill Giant
+Ag: Shock; Forest
+Bg: Craw Wurm
+Ah: Kozilek's Command
+c Kozilek's Command : Mode 1 | Mode 3 | 2
+x Player 1
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock, Forest, Kozilek's Command
+|   38 of 40 basic lands untapped
+|   Sol Ring [Artifact], tapped
+|   Sol Ring [Artifact]
+|   Thran Dynamo [Artifact]
+|   Thran Dynamo [Artifact]
+|   Eldrazi Spawn 0/1 [Creature Eldrazi Spawn], token
+|   Eldrazi Spawn 0/1 [Creature Eldrazi Spawn], token
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| exile: Grizzly Bears
+
+== Kozilek's Command, scry and exile
+A: Sol Ring; Sol Ring; Thran Dynamo; Thran Dynamo
+B: Grizzly Bears; Hill Giant
+Ag: Shock; Forest
+Bg: Craw Wurm
+Ah: Kozilek's Command
+c Kozilek's Command : Mode 2 | Mode 4 | 2
+x Player 1
+x Craw Wurm
+x Shock
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Forest, Kozilek's Command
+|   38 of 40 basic lands untapped
+|   Sol Ring [Artifact], tapped
+|   Sol Ring [Artifact]
+|   Thran Dynamo [Artifact]
+|   Thran Dynamo [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Hill Giant 3/3 [R Creature Giant]
+| exile: Craw Wurm, Shock
+
 == Kytheon, Hero of Akros
 A: Kytheon, Hero of Akros; Grizzly Bears; Hill Giant
 atk Kytheon, Hero of Akros; Grizzly Bears; Hill Giant
@@ -882,6 +935,23 @@ t 2
 not a Mind Stone
 t 4
 a Mind Stone
+
+== Lay Bare
+Ah: Serra Angel; Shock
+Bh: Lay Bare
+c Serra Angel
+p
+c Lay Bare : Serra Angel
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Lay Bare
+|   36 of 40 basic lands untapped
 
 == Leori, Sparktouched Hunter
 A: Leori, Sparktouched Hunter; Merfolk Looter
@@ -1212,6 +1282,36 @@ s
 |   35 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 |   Hill Giant 4/4 [R Creature Giant], 1 +1/+1, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Living Artifact
+A: Sol Ring
+Ah: Living Artifact; Shock
+c Living Artifact : Sol Ring
+f
+c Shock : A
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 18 life, 30 cards in library
+|   graveyard: Shock
+|   38 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Living Artifact [G Enchantment Aura], 2 vitality, on Sol Ring
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 19 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Living Artifact [G Enchantment Aura], 1 vitality, on Sol Ring
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped

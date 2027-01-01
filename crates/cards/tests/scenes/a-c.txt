@@ -156,6 +156,41 @@ s
 |   40 of 40 basic lands untapped
 | exile: Serra Angel
 
+== Abuelo's Awakening
+Ag: Wurmcoil Engine; Rancor; Glorious Anthem
+Ah: Abuelo's Awakening
+c Abuelo's Awakening : 2
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Rancor, Glorious Anthem, Abuelo's Awakening
+|   34 of 40 basic lands untapped
+|   Wurmcoil Engine 3/3 [Artifact Creature Phyrexian Spirit Wurm] deathtouch, lifelink, flying, 2 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Access Denied
+Bh: Access Denied
+Ah: Serra Angel
+c Serra Angel
+p
+c Access Denied : Serra Angel
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Access Denied
+|   35 of 40 basic lands untapped
+|   Thopter 1/1 [Artifact Creature Thopter] flying, token
+|   Thopter 1/1 [Artifact Creature Thopter] flying, token
+|   Thopter 1/1 [Artifact Creature Thopter] flying, token
+|   Thopter 1/1 [Artifact Creature Thopter] flying, token
+|   Thopter 1/1 [Artifact Creature Thopter] flying, token
+
 == Accursed Witch
 players 3
 Ah: Accursed Witch
@@ -224,6 +259,63 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 |   Bonesplitter [Artifact Equipment] equip
 
+== Aegis of Honor
+B: Aegis of Honor
+Ah: Lightning Bolt; Lightning Bolt
+c Lightning Bolt : B
+p
+a Aegis of Honor
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 17 life, 30 cards in library
+|   hand: Lightning Bolt
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   39 of 40 basic lands untapped
+|   Aegis of Honor [W Enchantment]
+c Lightning Bolt : B
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 17 life, 30 cards in library
+|   graveyard: 2 Lightning Bolt
+|   38 of 40 basic lands untapped
+| Player 2: 17 life, 30 cards in library
+|   39 of 40 basic lands untapped
+|   Aegis of Honor [W Enchantment]
+
+== Aether Spike pays energy
+Bh: Aether Spike; Aether Spike
+Ah: Serra Angel; Craw Wurm
+c Serra Angel
+p
+c Aether Spike : Serra Angel
+r1
+x Yes
+x 2
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Craw Wurm
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Aether Spike
+|   38 of 40 basic lands untapped
+| stack: Serra Angel, Aether Spike
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Craw Wurm
+|   33 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 30 cards in library
+|   hand: Aether Spike
+|   graveyard: Aether Spike
+|   38 of 40 basic lands untapped
+
 == Alaundo the Seer
 A: Alaundo the Seer
 Ah: Grizzly Bears; Shock
@@ -268,6 +360,37 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 | exile: Wastes
+
+== Aleatory
+A: Hill Giant
+B: Grizzly Bears
+Ah: Aleatory
+not c Aleatory
+atk Hill Giant
+blk Grizzly Bears > Hill Giant
+c Aleatory : Hill Giant
+f
+s
+| turn 1, DeclareBlockers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Aleatory
+|   38 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Aleatory
+|   38 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
 
 == Altar of the Pantheon
 A: Altar of the Pantheon; Gray Merchant of Asphodel; Forest
@@ -592,6 +715,42 @@ s
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: 2 Shock, Hill Giant
+
+== Arcane Denial
+Bh: Arcane Denial
+Ah: Serra Angel
+c Serra Angel
+p
+c Arcane Denial : Serra Angel
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Arcane Denial
+|   38 of 40 basic lands untapped
+t 2 upkeep
+s
+| turn 2, Upkeep, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Arcane Denial
+|   40 of 40 basic lands untapped
+| stack: 2 ability of Arcane Denial
+f
+s
+| turn 2, Upkeep, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Arcane Denial
+|   40 of 40 basic lands untapped
 
 == Archangel of Tithes attacks
 bare
@@ -1206,6 +1365,36 @@ s
 |   40 of 40 basic lands untapped
 | stack: Grizzly Bears
 
+== Bilbo's Gambit with a gift
+Bh: Bilbo's Gambit
+Ah: Serra Angel; Shock
+c Serra Angel
+p
+c Bilbo's Gambit
+x Yes
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock, Serra Angel
+|   35 of 40 basic lands untapped
+|   Treasure [Artifact Treasure], token
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Bilbo's Gambit
+|   38 of 40 basic lands untapped
+not c Shock
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Shock, Serra Angel, Wastes
+|   40 of 40 basic lands untapped
+|   Treasure [Artifact Treasure], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Bilbo's Gambit
+|   40 of 40 basic lands untapped
+
 == Bioessence Hydra
 A: Chandra, Dressed to Kill
 Ah: Bioessence Hydra
@@ -1221,6 +1410,40 @@ s
 |   Chandra, Dressed to Kill [R Planeswalker Chandra], 4 loyalty
 |   Bioessence Hydra 8/8 [U G Creature Hydra Mutant] trample, 4 +1/+1
 | Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Blaze of Glory
+A: Hill Giant; Craw Wurm; Serra Angel
+B: Wall of Stone
+Ah: Blaze of Glory
+t 1 combat
+atk Hill Giant; Craw Wurm; Serra Angel
+c Blaze of Glory : Wall of Stone
+r
+t 1 blockers
+s
+| turn 1, DeclareBlockers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Blaze of Glory
+|   39 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Wall of Stone 0/8 [R Creature Wall] defender
+blk Wall of Stone > Hill Giant
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Blaze of Glory
+|   39 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 16 life, 30 cards in library
+|   graveyard: Wall of Stone
 |   40 of 40 basic lands untapped
 
 == Bloatfly Swarm
@@ -1375,6 +1598,23 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Brace for Impact
+A: Abzan Guide
+Ah: Brace for Impact; Lightning Bolt
+B: Hill Giant
+c Lightning Bolt : Abzan Guide
+c Brace for Impact : Abzan Guide
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Brace for Impact, Lightning Bolt
+|   34 of 40 basic lands untapped
+|   Abzan Guide 7/7 [W B G Creature Human Warrior] lifelink, morph, 3 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Brass Infiniscope
 A: Brass Infiniscope
@@ -2099,6 +2339,92 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Champion of the Path
+A: Air Elemental; Fire Elemental
+Ah: Champion of the Path; Earth Elemental; Murder
+c Champion of the Path
+x Air Elemental
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Earth Elemental, Murder
+|   36 of 40 basic lands untapped
+|   Fire Elemental 5/4 [R Creature Elemental]
+|   Champion of the Path 7/3 [R Creature Elemental Sorcerer]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Air Elemental
+c Earth Elemental
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder
+|   31 of 40 basic lands untapped
+|   Fire Elemental 5/4 [R Creature Elemental]
+|   Champion of the Path 7/3 [R Creature Elemental Sorcerer]
+|   Earth Elemental 4/5 [R Creature Elemental]
+| Player 2: 16 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Air Elemental
+c Murder : Champion of the Path
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Air Elemental
+|   graveyard: Champion of the Path, Murder
+|   28 of 40 basic lands untapped
+|   Fire Elemental 5/4 [R Creature Elemental]
+|   Earth Elemental 4/5 [R Creature Elemental]
+| Player 2: 16 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Champion of the Weird
+A: Raging Goblin
+B: Hill Giant; Grizzly Bears
+Ah: Champion of the Weird; Goblin Piker; Murder
+c Champion of the Weird
+x Raging Goblin
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Goblin Piker, Murder
+|   36 of 40 basic lands untapped
+|   Champion of the Weird 5/5 [B Creature Berserker Goblin]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| exile: Raging Goblin
+a Champion of the Weird
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 19 life, 30 cards in library
+|   hand: Goblin Piker, Murder
+|   36 of 40 basic lands untapped
+|   Champion of the Weird 3/3 [B Creature Berserker Goblin], 2 -1/-1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 1/1 [R Creature Giant], 2 -1/-1
+|   Grizzly Bears 2/2 [G Creature Bear]
+| exile: Raging Goblin
+c Murder : Champion of the Weird
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 19 life, 30 cards in library
+|   hand: Goblin Piker, Raging Goblin
+|   graveyard: Champion of the Weird, Murder
+|   33 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 1/1 [R Creature Giant], 2 -1/-1
+|   Grizzly Bears 2/2 [G Creature Bear]
+
 == Chandra, Fire of Kaladesh
 A: Chandra, Fire of Kaladesh
 Ah: Shock; Shock; Lightning Bolt
@@ -2180,6 +2506,38 @@ s
 |   39 of 40 basic lands untapped
 |   Witchbane Orb [Artifact]
 
+== Choreographed Sparks both
+Ah: Choreographed Sparks; Lightning Bolt; Serra Angel
+A: Vedalken Orrery
+B: Hill Giant
+c Serra Angel
+c Lightning Bolt : B
+c Choreographed Sparks
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Choreographed Sparks, Lightning Bolt
+|   32 of 40 basic lands untapped
+|   Vedalken Orrery [Artifact]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, haste, token
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 14 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Choreographed Sparks, Lightning Bolt
+|   32 of 40 basic lands untapped
+|   Vedalken Orrery [Artifact]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 14 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
 == Chromatic Star
 bare
 A: Mountain; Chromatic Star
@@ -2203,6 +2561,26 @@ s
 |   Llanowar Elves 1/1 [G Creature Druid Elf]
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
+
+== Circular Logic
+Bg: Shock; Shock; Shock
+Bh: Circular Logic
+bare
+A: Forest; Forest; Forest; Forest; Mountain; Mountain; Mountain; Mountain
+B: Island; Island; Island
+Ah: Craw Wurm
+c Craw Wurm
+p
+c Circular Logic : Craw Wurm
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   2 of 8 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: 3 Shock, Circular Logic
+|   0 of 3 basic lands untapped
 
 == Clara Oswald
 whole
@@ -2415,6 +2793,33 @@ s
 |   38 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 
+== Confront the Past
+B: Liliana of the Veil
+Ag: Jace Beleren; Karn Liberated
+Ah: Confront the Past; Confront the Past
+c Confront the Past : Mode 2 | 1
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Confront the Past
+|   graveyard: Jace Beleren, Karn Liberated, Confront the Past
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Liliana of the Veil [B Planeswalker Liliana], 1 loyalty
+c Confront the Past : Mode 1 | 3
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Karn Liberated, 2 Confront the Past
+|   34 of 40 basic lands untapped
+|   Jace Beleren [U Planeswalker Jace], 3 loyalty
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Liliana of the Veil [B Planeswalker Liliana], 1 loyalty
+
 == Consuming Tide and tokens
 Ah: Consuming Tide; Raise the Alarm
 A: Hill Giant; Sol Ring
@@ -2566,6 +2971,42 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Counterlash
+Ah: Serra Angel
+Bh: Counterlash; Craw Wurm; Shock
+c Serra Angel
+p
+c Counterlash : Serra Angel
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Counterlash
+|   34 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+
+== Counterpoint
+Ah: Serra Angel
+Bh: Counterpoint
+Bg: Craw Wurm; Divination; Hill Giant
+c Serra Angel
+p
+c Counterpoint : Serra Angel
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Craw Wurm, Hill Giant, Counterpoint, Divination
+|   35 of 40 basic lands untapped
+
 == Coveted Falcon
 Ah: Coveted Falcon
 A: Sol Ring; Grizzly Bears
@@ -2671,6 +3112,22 @@ s
 |   40 of 40 basic lands untapped
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Crumble
+B: Darksteel Ingot; Welding Jar; Sol Ring
+Ah: Crumble
+c Crumble : Sol Ring
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Crumble
+|   39 of 40 basic lands untapped
+| Player 2: 21 life, 30 cards in library
+|   graveyard: Sol Ring
+|   40 of 40 basic lands untapped
+|   Darksteel Ingot [Artifact] indestructible
+|   Welding Jar [Artifact]
 
 == Crypt of Agadeem counts black creature cards
 bare
