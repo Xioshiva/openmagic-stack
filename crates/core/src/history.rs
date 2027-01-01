@@ -294,6 +294,22 @@ impl<'a> Look<'a> {
         }
     }
 
+    /// The same game for each of the turns from the last turn of one of these
+    /// players on, or after it.
+    pub(crate) fn turns_since(&self, of: Option<Vec<PlayerId>>, since: Since) -> impl Iterator<Item = Look<'a>> + 'a {
+        let all = &self.g.last_turns;
+        let one = |(p, _): &(PlayerId, _)| of.as_ref().is_none_or(|of| of.contains(p));
+        let from = all.iter().rposition(one).map_or(0, |at| match since {
+            Since::ItsStart => at,
+            Since::ItsEnd => at + 1,
+        });
+        let look = *self;
+        all[from..].iter().map(move |(_, turn)| Look {
+            past: Some(turn),
+            ..look
+        })
+    }
+
     /// The same game, but "this turn" is only what happened since the last
     /// combat began, or the last step.
     pub(crate) fn since(&self, combat: bool) -> Look<'a> {
@@ -440,6 +456,8 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::DrawsCard { .. }
             | Trigger::Shuffles(_)
             | Trigger::LosesGame(_)
+            | Trigger::Regenerates { .. }
+            | Trigger::LosesControl { .. }
             | Trigger::Mills { .. }
             | Trigger::Discards(_)
             | Trigger::DiscardsOne { .. }

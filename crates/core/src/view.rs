@@ -415,7 +415,9 @@ impl Game {
         let shown = shown.map(|(_, id)| *id);
         let hands = eyes[1..].iter().flat_map(|p| self.player(*p).hand.clone());
         let tops = eyes.iter().flat_map(|p| self.shown_top_cards(*p));
-        for id in shown.chain(hands).chain(tops) {
+        let open = |p: &&Player| p.id != viewer && self.has_rule(p.id, &PlayerRule::HandRevealed);
+        let open = self.players.iter().filter(open).flat_map(|p| p.hand.clone());
+        for id in shown.chain(hands).chain(tops).chain(open) {
             if looking_at.iter().all(|c| c.id != id) {
                 looking_at.push(self.card_view(id, viewer));
             }
@@ -605,6 +607,7 @@ impl Game {
                     SpecialAction::Plot => format!("Plot {name} ({cost})"),
                     SpecialAction::Suspend => format!("Suspend {name} ({cost})"),
                     SpecialAction::Companion => format!("Put {name} into your hand ({cost})"),
+                    SpecialAction::Offered => format!("Pay for {name} ({cost})"),
                     SpecialAction::EndEffect => format!("End the effect of {name} ({cost})"),
                     SpecialAction::Unlock(door) => {
                         format!("Unlock {} #{} ({cost})", self.door_name(*object, *door), object.0)
@@ -789,7 +792,11 @@ impl Game {
             } if same_deed(PUTS, word) => format!("{player} {word} on {}", self.name(*id)),
             Event::PlayerDid { player, word, .. } => format!("{player} {word}"),
             Event::Marked { object, word } => format!("{} becomes {word}", self.name(*object)),
-            Event::Regenerated { object } => format!("{} regenerates", self.name(*object)),
+            Event::Regenerated { object, .. } => format!("{} regenerates", self.name(*object)),
+            Event::ControlChanged {
+                object, to: Some(to), ..
+            } => format!("{to} controls {} now", self.name(*object)),
+            Event::ControlChanged { object, from, .. } => format!("{from} loses control of {}", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
             Event::PlayerGotCounters {
                 player, kind, count, ..
@@ -948,7 +955,7 @@ impl std::fmt::Display for Cost {
             Cost::LessForIt(Value::ManaValueOf(_)) => write!(f, "its mana value less to pay"),
             Cost::LessForIt(Value::PowerOf(_)) => write!(f, "its power less to pay"),
             Cost::LessForIt(_) => write!(f, "less to pay for it"),
-            Cost::ItsMana { less, as_generic } => {
+            Cost::ItsMana { less, as_generic, .. } => {
                 let what = if *as_generic { "mana value" } else { "mana cost" };
                 write!(f, "its {what}")?;
                 match less.is_free() {

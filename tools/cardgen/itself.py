@@ -239,7 +239,8 @@ def with_target(d, f):
     kinds = [t["what"] for t in spell.get("targets", [])]
     if len(kinds) != 1 or list(kinds[0]) != ["permanent"] or "modes" in spell or "ways" in d:
         fail("flash", str(f))
-    kinds[0]["permanent"] = all_of([kinds[0]["permanent"], f])
+    # Only as it is cast: whoever gets it later doesn't matter.
+    spell["targets"][0]["at_first"] = f
     way(d, "flash", None, None, spell=spell, flash=True)
     for k in d["keywords"]:
         if isinstance(k, dict) and "flashback" in k:
@@ -263,9 +264,9 @@ def i_free(conv, m, d, c):
     way(d, "free", "{0}", condition(windows.uncast(m[1]), c))
 
 
-@rule(r"(?:~ has flash (?:as long as|if) (.+)|you may cast ~ as though it had flash (?:if|as long as) (.+)|as long as (.+), ~ has flash)")
+@rule(r"(?:~ has flash (?:as long as|if) (.+)|you may cast ~ as though it had flash (?:if|as long as) (.+)|as long as (.+), ~ has flash|(?:[A-Z][\w ]+ \u2014 )?if (.+), you may cast ~ as though it had flash)")
 def i_flash(conv, m, d, c):
-    t = m[1] or m[2] or m[3]
+    t = m[1] or m[2] or m[3] or m[4]
     q = re.fullmatch(r"you pay (\{\d+\}) more to cast it", t, re.I)
     if q:
         way(d, "flash", costs.add(d["cost"], q[1]), flash=True)

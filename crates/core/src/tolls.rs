@@ -89,6 +89,13 @@ impl Game {
 
     /// What its controller pays if this creature blocks these (rule 509.1d).
     pub(crate) fn block_due(&self, id: ObjectId, attackers: &[ObjectId]) -> Due {
+        self.more_block_due(id, attackers, &[])
+    }
+
+    /// What its controller pays more if this creature blocks these as well as
+    /// the ones before. A cost to block is for the creature, not for each
+    /// creature that it blocks.
+    pub(crate) fn more_block_due(&self, id: ObjectId, attackers: &[ObjectId], before: &[ObjectId]) -> Due {
         let mut due = Due::default();
         if attackers.is_empty() {
             return due;
@@ -97,12 +104,13 @@ impl Game {
         for d in &c.combat {
             if let CombatRule::BlockCost { toll, what } = &d.rule {
                 let ctx = duty_ctx(d);
-                if attackers.iter().any(|a| self.look().matches(*a, what, ctx.pov())) {
+                let meant = |a: &ObjectId| self.look().matches(*a, what, ctx.pov());
+                if attackers.iter().any(meant) && !before.iter().any(meant) {
                     self.charge(&mut due, toll, id, ctx);
                 }
             }
         }
-        for r in self.look().rules_of(c.controller) {
+        for r in self.look().rules_of(c.controller).filter(|_| before.is_empty()) {
             if let PlayerRule::BlockCost(t) = &r.rule {
                 self.charge(&mut due, t, id, r.ctx());
             }

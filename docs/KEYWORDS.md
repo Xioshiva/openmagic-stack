@@ -38,6 +38,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"dethrone"` | Whenever this attacks a player who has the most life, put a +1/+1 counter on it. |
 | `"devoid"` | This has no colour, in every zone. |
 | `{"devour": {"number": N, "filter": FILTER}}` | As this enters, you may sacrifice any number of these. It gets so many +1/+1 counters for each. |
+| `"discard at any time"` | You may discard this any time you could cast an instant. |
 | `{"disturb": COST}` | You may cast this card from your graveyard turned over for this cost. |
 | `"doctors_companion"` | A Time Lord Doctor without other creature types can be a second commander besides this. |
 | `"double_agenda"` | Start the game with this face down in the command zone and secretly choose two different card names. You may turn it face up any time and reveal the names. |
@@ -71,6 +72,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `{"graft": N}` | This enters with so many +1/+1 counters. Whenever another creature enters, you may move one of them onto it. |
 | `"gravestorm"` | When you cast this spell, copy it for each permanent that was put into a graveyard this turn. You may choose new targets for the copies. |
 | `{"harmonize": COST}` | You may cast this card from your graveyard for its harmonize cost. You may tap a creature to take its power off the generic mana. Then exile the card. |
+| `"haunt"` | When this dies, or is put into a graveyard as it resolves, exile it haunting target creature. |
 | `"hidden_agenda"` | Start the game with this face down in the command zone and secretly choose a card name. You may turn it face up any time and reveal the name. |
 | `{"hideaway": N}` | When this enters, look at that many cards from the top of your library, exile one of them face down, and put the rest on the bottom in a random order. You may look at the exiled card. |
 | `"horsemanship"` | Only creatures with horsemanship can block this. |

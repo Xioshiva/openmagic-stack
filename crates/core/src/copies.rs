@@ -505,6 +505,16 @@ impl Game {
     /// and is controlled by `player`. It is not cast. The original may have
     /// left the stack already (rule 608.2h). Of a permanent spell it becomes a
     /// token once it resolves (rule 608.3f).
+    /// "This spell can't be copied", or an ability that is called so.
+    fn cant_be_copied(&self, item: &StackItem) -> bool {
+        let rule = Modification::Rule(Restriction::CantBeCopied);
+        let itself = |a: &Arc<Ability>| matches!(&**a, Ability::Static(s) if s.affects == Filter::This && s.gives.contains(&rule));
+        let look = self.look();
+        let spell = look.chars(item.id).filter(|_| item.is_spell());
+        spell.is_some_and(|c| c.restricted(Restriction::CantBeCopied) || c.abilities.iter().any(itself))
+            || item.ctx.ability.as_ref().is_some_and(|a| a.is_called("uncopyable"))
+    }
+
     pub(crate) fn copy_on_stack(
         &mut self,
         of: ObjectId,
@@ -512,6 +522,9 @@ impl Game {
         except: &[Modification],
     ) -> Option<ObjectId> {
         let mut copy = self.stack.iter().chain(&self.past).find(|i| i.id == of)?.clone();
+        if self.cant_be_copied(&copy) {
+            return None;
+        }
         let id = if copy.is_spell() {
             let old = self.look().object(of)?.clone();
             let copies = match except {

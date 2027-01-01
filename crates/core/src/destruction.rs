@@ -25,7 +25,8 @@ impl Game {
     fn ways_out(&self, id: ObjectId, by_effect: bool) -> Vec<Choice> {
         let mut out = vec![];
         let c = &self.cache[&id];
-        if self.objects[&id].regeneration > 0 && !c.restricted(Restriction::CantBeRegenerated) {
+        let shield = !self.objects[&id].regeneration.is_empty() || c.restricted(Restriction::AlwaysRegenerates);
+        if shield && !c.restricted(Restriction::CantBeRegenerated) {
             out.push(Choice::Word(REGENERATE.into()));
         }
         if by_effect && self.has_counter(id, counters::SHIELD) {
@@ -88,10 +89,10 @@ impl Game {
                 Choice::Word(w) if w == SHIELD => self.remove_counters(id, counters::SHIELD, 1),
                 Choice::Word(_) => {
                     let o = self.objects.get_mut(&id).unwrap();
-                    o.regeneration -= 1;
+                    let by = (!o.regeneration.is_empty()).then(|| o.regeneration.remove(0));
                     o.damage = 0;
                     o.deathtouched = false;
-                    self.events.push(Event::Regenerated { object: id });
+                    self.emit(Event::Regenerated { object: id, by });
                     self.tap(id);
                     self.remove_from_combat(id);
                 }

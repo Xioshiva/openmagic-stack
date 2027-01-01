@@ -136,7 +136,7 @@ impl TargetSpec {
         fn aimed(s: &Sel) -> bool {
             matches!(s, Sel::Target(_))
         }
-        kind(&self.what)
+        kind(&self.what) || self.at_first.as_ref().is_some_and(|f| f.about(&aimed))
     }
 }
 
@@ -146,7 +146,7 @@ impl Look<'_> {
     fn for_chooser(&self, s: &TargetSpec, ctx: &EffectCtx) -> Vec<Target> {
         let known = ctx.chosen.as_ref().is_some_and(|c| !c.players.is_empty());
         let mut all: Vec<Target> = vec![];
-        match &s.chosen_by {
+        let mut open = match &s.chosen_by {
             Some(by) if !known => {
                 for p in self.players(by, ctx) {
                     let new = self.legal_targets(&s.what, &chosen_by(ctx, p));
@@ -155,7 +155,11 @@ impl Look<'_> {
                 all
             }
             _ => self.legal_targets(&s.what, ctx),
+        };
+        if let Some(f) = &s.at_first {
+            open.retain(|t| t.object().is_some_and(|id| self.matches(id, f, ctx.pov())));
         }
+        open
     }
 
     /// A spell or ability that is or was on the stack.
@@ -245,11 +249,14 @@ impl Filter {
     pub(crate) fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
         match self {
             Filter::All(v) | Filter::AnyOf(v) => v.iter().any(|f| f.about(like)),
-            Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) => f.about(like),
+            Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) | Filter::Under { what: f, .. } => {
+                f.about(like)
+            }
             Filter::ControlledBy(s) | Filter::OwnedBy(s) => s.about(like),
             Filter::Blocks(s) | Filter::BlockedBy(s) | Filter::BandedWith(s) => s.about(like),
             Filter::AttackingPlayer(s) | Filter::AttackingNear(s) | Filter::ProtectedBy(s) => s.about(like),
             Filter::AttachedTo(s) | Filter::Is(s) => s.about(like),
+            Filter::CouldEnchant(s) | Filter::EnchantableBy(s) => s.about(like),
             Filter::Shares { with, .. } => with.about(like),
             Filter::PowerAtLeast(v)
             | Filter::PowerAtMost(v)
@@ -269,6 +276,7 @@ impl Sel {
                 Sel::CardsIn { who, filter, .. } => who.about(like) || filter.about(like),
                 Sel::Among { those, what } => those.about(like) || what.about(like),
                 Sel::TopCards { who, count } => who.about(like) || count.about(like),
+                Sel::TopOfGraveyard { who, count, what } => who.about(like) || count.about(like) || what.about(like),
                 Sel::ControllerOf(s)
                 | Sel::OwnerOf(s)
                 | Sel::PartnerOf(s)
@@ -298,6 +306,7 @@ impl Value {
             | Value::BasePowerOf(s)
             | Value::BaseToughnessOf(s)
             | Value::ManaValueOf(s)
+            | Value::ManaSymbols { of: s, .. }
             | Value::GenericOf(s)
             | Value::TimesMutated(s)
             | Value::LifeOf(s)

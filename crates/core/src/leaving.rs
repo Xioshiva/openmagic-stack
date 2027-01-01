@@ -170,6 +170,7 @@ impl Game {
             }
             Task::Hands(h) => h.player != p,
             Task::Sticking(t) => t.player != p,
+            Task::KeepStickers { owner, .. } => *owner != p,
             Task::OpenAttraction(player) | Task::Opened { player, .. } => *player != p,
             Task::Companions(waiting) | Task::Conspiracies(waiting) => {
                 waiting.retain(|q| *q != p);
@@ -214,6 +215,7 @@ impl Game {
                 d,
                 Duration::YourNextTurn
                     | Duration::YourNextUpkeep
+                    | Duration::EndOfYourNextUpkeep
                     | Duration::YourNextEndStep
                     | Duration::EndOfYourNextTurn
             )

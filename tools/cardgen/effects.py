@@ -667,7 +667,7 @@ def restrictions(t, c):
     if m:
         return cant_have(m[1])
     table = {
-        "can't block": ["cant_block"], "can't attack": ["cant_attack"], "can't attack or block": ["cant_attack", "cant_block"],
+        "can't block": ["cant_block"], "can't attack": ["cant_attack"], "can't attack or block": ["cant_attack", "cant_block"], "can't attack, block, or crew vehicles": ["cant_attack", "cant_block", "cant_crew"],
         "can't be blocked": ["cant_be_blocked"], "attacks each combat if able": ["must_attack"],
         "attack each combat if able": ["must_attack"], "attacks each turn if able": ["must_attack"],
         "doesn't untap during its controller's untap step": ["doesnt_untap"],

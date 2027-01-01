@@ -388,7 +388,7 @@ impl Game {
             target: d.target,
             amount: match moved {
                 Some(n) => n,
-                None if how.prevent.is_some() => prevented,
+                None if how.prevent.is_some() && !how.anyway => prevented,
                 None => d.amount,
             },
         });

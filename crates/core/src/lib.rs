@@ -85,7 +85,7 @@ pub use actions::{action_table, ActionInfo, NamedAction};
 pub use attractions::name_and_lights;
 pub use card::*;
 pub use cast::CastInfo;
-pub use chars::{Characteristics, FloatingEffect, Pov};
+pub use chars::{Characteristics, FloatingEffect, Pov, Repelled};
 pub use chosen::Chosen;
 pub use combat::{Attacker, Combat};
 pub use commander::Commander;

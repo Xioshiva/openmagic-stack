@@ -535,6 +535,7 @@ impl Look<'_> {
                 let from = self.settled_filter(&u.from, pov);
                 vec![Cow::Owned(CantBeTargetOf(Untargetable { from, ..u.clone() }))]
             }
+            CantBeAttached(f) if chooses(f) => vec![Cow::Owned(CantBeAttached(self.settled_filter(f, pov)))],
             BlocksOnly(f) if chooses(f) => vec![Cow::Owned(BlocksOnly(self.settled_filter(f, pov)))],
             _ => vec![Cow::Borrowed(m)],
         }

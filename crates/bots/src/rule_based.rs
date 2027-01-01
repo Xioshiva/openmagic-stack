@@ -197,7 +197,7 @@ impl RuleBot {
                     SpecialAction::Plot => (0.5 * e.card(def), When::AfterCombat),
                     SpecialAction::Suspend => (0.6 * e.card(def), When::AfterCombat),
                     SpecialAction::Companion => (0.8 * e.card(def), When::AfterCombat),
-                    SpecialAction::EndEffect => (-0.1, When::AfterCombat),
+                    SpecialAction::EndEffect | SpecialAction::Offered => (-0.1, When::AfterCombat),
                     SpecialAction::Unlock(door) => {
                         let half = e.db.card(card.card.front().on_side(*door as u8 + 1));
                         (e.card(half), When::Early)
@@ -734,7 +734,11 @@ impl Agent for RuleBot {
                 }
                 _ => 0.0,
             }),
-            DecisionKind::LeaveTapped => first(Choice::Done),
+            DecisionKind::LeaveTapped if options.contains(&Choice::Done) => first(Choice::Done),
+            DecisionKind::LeaveTapped => best(options, |c| match c {
+                Choice::Object(o) => -wanted(o),
+                _ => 0.0,
+            }),
             // It is hard to block with little power.
             DecisionKind::RingBearer => best(options, |c| match c {
                 Choice::Object(o) => view.card(*o).map_or(0.0, |c| {

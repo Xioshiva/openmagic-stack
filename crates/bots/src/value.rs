@@ -58,6 +58,8 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | MayLookAt(_)
         | SeesTopCard { .. }
         | NoMaxHandSize => 0.3,
+        HandRevealed => -0.3,
+        MayDo { .. } => 0.2,
         _ => 1.0,
     }
 }
@@ -369,7 +371,9 @@ impl<'a> Eval<'a> {
                 let to = self.select(s);
                 c.attached_to.is_some_and(|id| to.contains(&Target::Object(id)))
             }
-            Filter::Keeps(_) => true,
+            Filter::Keeps(_) | Filter::Under { .. } => true,
+            // The engine only offers what fits.
+            Filter::CouldEnchant(_) | Filter::EnchantableBy(_) => true,
             Filter::OutsideIdentity => !c.now.colors.is_empty(),
             // The view does not tell what happened earlier; assume the card is good.
             Filter::ThisTurn(_) => true,
@@ -640,12 +644,16 @@ impl<'a> Eval<'a> {
                 ) => 1.0,
                 Modification::Combat(CombatRule::Goaded | CombatRule::MustAttack(_)) => -1.0,
                 Modification::Combat(CombatRule::MinBlockers(_) | CombatRule::MaxBlockers(_)) => 0.8,
-                Modification::Combat(CombatRule::MustBeBlocked(_) | CombatRule::Lures(_)) => 0.0,
+                Modification::Combat(
+                    CombatRule::MustBeBlocked(_) | CombatRule::Lures(_) | CombatRule::BlocksWalkers,
+                ) => 0.0,
+                Modification::Combat(CombatRule::Walks(_)) => 0.8,
                 Modification::Combat(_) => -0.5,
                 Modification::Rule(Restriction::DoesntUntap) => -2.0,
                 Modification::Rule(Restriction::CantBeBlocked) => 1.5,
                 Modification::Rule(Restriction::NoCombatDamage) => -2.0,
                 Modification::CantBeTargetOf(_) => 0.6,
+                Modification::CantBeAttached(_) => 0.0,
                 _ => 0.0,
             })
             .sum()
@@ -762,8 +770,14 @@ impl<'a> Eval<'a> {
             Sel::That | Sel::Those => self.that.into_iter().filter(|t| t.object().is_some()).collect(),
             Sel::ThatPlayer | Sel::ThosePlayers => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
             Sel::Moved | Sel::MovedTo(_) => self.moved.clone(),
-            Sel::Affected | Sel::Damaged => self.done.iter().map(|(t, _)| *t).collect(),
-            Sel::Paid | Sel::Convoked | Sel::Dug | Sel::Giver | Sel::Aimed | Sel::TopCards { .. } => vec![],
+            Sel::Affected | Sel::Damaged | Sel::Drawn => self.done.iter().map(|(t, _)| *t).collect(),
+            Sel::Paid
+            | Sel::Convoked
+            | Sel::Dug
+            | Sel::Giver
+            | Sel::Aimed
+            | Sel::TopCards { .. }
+            | Sel::TopOfGraveyard { .. } => vec![],
             Sel::These(all) => all.clone(),
             Sel::Searched | Sel::Agreed => vec![],
             Sel::Promised => vec![],
@@ -954,6 +968,7 @@ impl<'a> Eval<'a> {
             Value::BaseToughnessOf(s) => sum(s, &|c| c.now.base_toughness.unwrap_or(0)),
             Value::TimesMutated(s) => sum(s, &|c| c.under.len() as i32),
             Value::ManaValueOf(s) => sum(s, &|c| c.now.mana_value as i32),
+            Value::ManaSymbols { of, .. } => sum(of, &|c| (c.now.mana_value as i32 + 1) / 2),
             Value::GenericOf(s) => sum(s, &|c| c.now.mana_value as i32 / 2),
             Value::LifeOf(s) => of(s, &|p| p.life),
             Value::HandSizeOf(s) => of(s, &|p| p.hand_size as i32),
@@ -1316,7 +1331,7 @@ impl<'a> Eval<'a> {
                     .map(|c| self.sign(c.now.controller) * 0.2 * self.permanent(c))
                     .sum()
             }
-            Effect::StaysTapped(s) | Effect::Exert(s) => {
+            Effect::StaysTapped(s) | Effect::StaysTappedFor { what: s, .. } | Effect::Exert(s) => {
                 let cards = self.cards(s);
                 cards
                     .iter()
@@ -1678,7 +1693,8 @@ impl<'a> Eval<'a> {
                 let worth = if begins.iter().any(loses) { -WIN / 4.0 } else { 5.0 };
                 self.players(who).into_iter().map(|p| worth * self.sign(p)).sum()
             }
-            Effect::RemoveFromCombat(s) => {
+            Effect::BlocksNow { .. } => 0.2,
+            Effect::RemoveFromCombat(s) | Effect::StopBlocking(s) => {
                 let out = |c: &CardView| match (self.matches(c, &Filter::Attacking), self.sign(c.now.controller) > 0.0)
                 {
                     (true, false) => 0.5 * c.now.power.unwrap_or(0) as f32,

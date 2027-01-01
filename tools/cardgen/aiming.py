@@ -107,6 +107,11 @@ def s_no_cards(m, c, p):
     return [{"rules_for": {"who": "each_player", "rules": [{"cant_target": {"in_zone": "graveyard"}}]}}]
 
 
+@static(r"while an opponent is choosing targets as part of casting a spell they control or activating an ability they control, that player must choose at least one (\w+) on the battlefield if able")
+def s_must_target(m, c, p):
+    return [{"rules_for": {"who": "each_opponent", "rules": [{"must_target": exact_noun(m[1], c=c)}]}}]
+
+
 @static(r"(\w+) on the battlefield and (\w+) cards in graveyards can't be the targets of spells or abilities your opponents control")
 def s_no_kind(m, c, p):
     f = exact_noun(m[1], c=c)

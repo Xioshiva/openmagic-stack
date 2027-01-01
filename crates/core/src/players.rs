@@ -70,6 +70,14 @@ impl<'a> Look<'a> {
         })
     }
 
+    /// The same for shroud.
+    pub(crate) fn ignores_shroud(&self, p: PlayerId, id: ObjectId) -> bool {
+        self.rules_of(p).any(|r| match &r.rule {
+            PlayerRule::IgnoresShroud(f) => self.matches(id, f, r.pov()),
+            _ => false,
+        })
+    }
+
     /// Whether this player can't target it, whatever with.
     pub(crate) fn cant_target(&self, p: PlayerId, id: ObjectId) -> bool {
         self.rules_of(p)
@@ -521,6 +529,11 @@ impl Look<'_> {
             PlayerRule::Protection(x) => PlayerRule::Protection(f(x)),
             PlayerRule::HexproofFrom(x) => PlayerRule::HexproofFrom(f(x)),
             PlayerRule::IgnoresHexproof(x) => PlayerRule::IgnoresHexproof(f(x)),
+            PlayerRule::IgnoresShroud(x) => PlayerRule::IgnoresShroud(f(x)),
+            PlayerRule::ChangeMana(m) => PlayerRule::ChangeMana(ManaChange {
+                what: f(&m.what),
+                ..m.clone()
+            }),
             PlayerRule::MaxHandSize(x) => PlayerRule::MaxHandSize(v(x)),
             PlayerRule::ChangeHandSize(x) => PlayerRule::ChangeHandSize(v(x)),
             PlayerRule::CantCast { what, from, limit } => PlayerRule::CantCast {
@@ -578,6 +591,7 @@ impl Look<'_> {
             },
             PlayerRule::ExiledInsteadOfGraveyard(x) => PlayerRule::ExiledInsteadOfGraveyard(f(x)),
             PlayerRule::CantTarget(x) => PlayerRule::CantTarget(f(x)),
+            PlayerRule::MustTarget(x) => PlayerRule::MustTarget(f(x)),
             PlayerRule::CantPreventDamage(x) => PlayerRule::CantPreventDamage(f(x)),
             PlayerRule::CantPreventCombatDamage(x) => PlayerRule::CantPreventCombatDamage(f(x)),
             PlayerRule::MayLookAt(x) => PlayerRule::MayLookAt(f(x)),

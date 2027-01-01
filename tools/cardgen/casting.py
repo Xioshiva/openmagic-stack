@@ -240,3 +240,16 @@ def kept_card(t, c, p, before):
         e["play"] = True
     out = cast(c, e)
     return [{"if": {"is": cond, "then": out}}] if cond else out
+
+
+@fx.SENTENCES.append
+def dearer(t, c, p, before):
+    """ "A spell cast this way costs {2} more to cast." """
+    m = re.fullmatch(r"(?:a|each) spell cast this way costs (\{\d\}) more to cast", t, re.I)
+    if not m:
+        return None
+    for home, i in fx.places(before):
+        if "may_play" in home[i]:
+            home[i]["may_play"]["plus"] = m[1]
+            return []
+    fail("cast this way", t)

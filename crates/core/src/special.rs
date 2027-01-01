@@ -31,6 +31,9 @@ pub enum SpecialAction {
     Unlock(Door),
     /// Pay to end what this did (rule 116.2d).
     EndEffect,
+    /// Pay what something else asks for: "any player may pay {2} to ignore this
+    /// until end of turn" (rule 116.2e).
+    Offered,
     /// Pay {3} to put the companion into the hand (rule 702.139a).
     Companion,
 }
@@ -41,6 +44,8 @@ struct Special {
     action: SpecialAction,
     cost: Costs,
     then: Vec<Effect>,
+    /// What the effect that offers it knows.
+    ctx: Option<EffectCtx>,
 }
 
 impl Special {
@@ -52,7 +57,9 @@ impl Special {
         }
     }
     fn ctx(&self, p: PlayerId) -> EffectCtx {
-        let mut ctx = EffectCtx::new(self.object, p);
+        let own = || EffectCtx::new(self.object, p);
+        let mut ctx = self.ctx.clone().unwrap_or_else(own);
+        ctx.controller = p;
         ctx.cast.costs_x = self.cost.mana().x > 0;
         ctx
     }
@@ -71,6 +78,7 @@ impl Game {
                     action: SpecialAction::TurnFaceUp,
                     cost,
                     then,
+                    ctx: None,
                 });
             }
         }
@@ -81,6 +89,7 @@ impl Game {
                     action: SpecialAction::TurnFaceUp,
                     cost: Costs(vec![]),
                     then: vec![Effect::TurnFaceUp(Sel::This)],
+                    ctx: None,
                 });
             }
         }
@@ -98,6 +107,37 @@ impl Game {
                     action: SpecialAction::EndEffect,
                     cost: Costs(vec![Cost::Mana(mana.clone())]),
                     then: vec![Effect::End(Ending::PaidEffect)],
+                    ctx: None,
+                });
+            }
+        }
+        for d in &self.delayed {
+            let Some((_, cost)) = d.unless.as_ref().filter(|u| u.0 == p) else {
+                continue;
+            };
+            let object = d.waiting.ctx.source;
+            if out
+                .iter()
+                .any(|s| s.object == object && s.action == SpecialAction::EndEffect)
+            {
+                continue;
+            }
+            out.push(Special {
+                object,
+                action: SpecialAction::EndEffect,
+                cost: cost.clone(),
+                then: vec![Effect::End(Ending::PaidEffect)],
+                ctx: None,
+            });
+        }
+        for r in self.look().rules_of(p) {
+            if let PlayerRule::MayDo { cost, effects } = &r.rule {
+                out.push(Special {
+                    object: r.source,
+                    action: SpecialAction::Offered,
+                    cost: cost.clone(),
+                    then: effects.clone(),
+                    ctx: Some(r.ctx()),
                 });
             }
         }
@@ -107,6 +147,7 @@ impl Game {
             action: SpecialAction::Companion,
             cost: Costs(vec![Cost::Mana(ManaCost::generic(3))]),
             then: vec![Effect::ReturnToHand(Sel::This)],
+            ctx: None,
         }));
         let rooms = self.controlled_by(p).filter(|_| self.sorcery_timing(p));
         for (object, door) in rooms.flat_map(|id| self.doors(id, false).into_iter().map(move |d| (id, d))) {
@@ -121,6 +162,7 @@ impl Game {
                     how: DoorChange::Unlock,
                     door: Some(door),
                 }],
+                ctx: None,
             });
         }
         let anytime =
@@ -135,6 +177,7 @@ impl Game {
                         Moment::CouldBeCast => self.could_begin(p, id),
                         Moment::YourTurn => self.active == p || anytime && s.action == SpecialAction::Foretell,
                         Moment::Sorcery => self.sorcery_timing(p),
+                        Moment::Instant => true,
                     };
                     if let Some(cost) = own_cost(&s.cost.0, mana).filter(|_| now) {
                         out.push(Special {
@@ -142,6 +185,7 @@ impl Game {
                             action: s.action,
                             cost: Costs(cost),
                             then: s.then.clone(),
+                            ctx: None,
                         })
                     }
                 }

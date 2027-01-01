@@ -53,6 +53,8 @@ pub(crate) enum Moment {
     YourTurn,
     /// Whenever a sorcery could be cast.
     Sorcery,
+    /// Whenever an instant could be cast.
+    Instant,
 }
 
 /// An entry of `keywords.json`. Wherever `"$number"`, `"$cost"` or `"$filter"`

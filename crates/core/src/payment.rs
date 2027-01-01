@@ -828,6 +828,7 @@ impl Game {
                 player,
                 source,
                 called: a.called.clone(),
+                taps: a.cost.contains(&Cost::Tap),
             });
         }
     }

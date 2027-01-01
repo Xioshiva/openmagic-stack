@@ -202,11 +202,11 @@ pub struct Object {
     pub tapped: bool,
     pub damage: u32,
     pub(crate) deathtouched: bool,
-    /// Regeneration shields.
-    pub(crate) regeneration: u32,
+    /// Regeneration shields: which spells and abilities made them.
+    pub(crate) regeneration: Vec<ObjectId>,
     /// It doesn't untap during its controller's next untap step.
     #[serde(default)]
-    pub(crate) stays_tapped: bool,
+    pub(crate) stays_tapped: u32,
     /// The players who exerted this since their last untap step.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) exerted_by: Vec<PlayerId>,
@@ -452,6 +452,11 @@ pub(crate) enum Task {
     },
     MayCast(Box<Offer>),
     Sticking(Box<Sticking>),
+    /// One of these cards keeps the stickers of the permanent that they were.
+    KeepStickers {
+        owner: PlayerId,
+        all: Vec<ObjectId>,
+    },
     /// Tells everybody about it once what was in between is done.
     Emit(Event),
     NewTargets(Retarget),
@@ -489,6 +494,9 @@ pub(crate) struct Permission {
     pub free: bool,
     /// Paid instead of the mana cost.
     pub cost: Option<Costs>,
+    /// Paid in addition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plus: Option<Costs>,
     /// What this way to cast it is called.
     pub by: String,
     /// Only this face.
@@ -526,6 +534,7 @@ impl Permission {
             player,
             free: false,
             cost: None,
+            plus: None,
             by: String::new(),
             side: None,
             later: false,
@@ -900,6 +909,7 @@ struct Detour {
     to: Zone,
     by: Option<ObjectId>,
     counters: BTreeMap<String, u32>,
+    at: Option<LibraryEnd>,
 }
 
 pub(crate) enum Settled {
@@ -1617,6 +1627,7 @@ impl Game {
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
             Task::MayCast(o) => self.may_cast(o, answer),
             Task::Sticking(t) => self.go_on_sticking(*t, answer),
+            Task::KeepStickers { owner, all } => self.keep_stickers(owner, all, answer),
             Task::Emit(event) => self.emit(event),
             Task::NewTargets(t) => self.new_targets(t, answer),
             Task::Merge { spell, with, .. } => self.merge(spell, with, answer == Some(Choice::Yes)),
@@ -1634,7 +1645,7 @@ impl Game {
                 // Rule 514.2.
                 let away = self.phased.iter_mut().map(|x| &mut x.object);
                 for o in self.objects.values_mut().chain(away) {
-                    o.regeneration = 0;
+                    o.regeneration.clear();
                     let c = self.cache.get(&o.id);
                     if !c.is_some_and(|c| c.restricted(Restriction::KeepsDamage)) {
                         o.damage = 0;
@@ -1930,6 +1941,14 @@ impl Game {
         if self.step == Step::EndCombat {
             self.combat_ends();
         }
+        if self.step == Step::Upkeep {
+            let (p, turn) = (self.active, self.turn);
+            let over = |until: &Duration, since: u32| *until == Duration::EndOfYourNextUpkeep && since < turn;
+            self.floating
+                .retain(|f| !(f.controller == p && over(&f.until, f.since)));
+            self.permissions.retain(|x| !(x.player == p && over(&x.until, x.since)));
+            self.dirty = true;
+        }
         self.agenda.push(Task::BeginStep(next));
     }
 
@@ -1953,8 +1972,13 @@ impl Game {
                         && f.controller == ctx.controller
                         && matches!(f.until, Duration::UntilPaid(_))
                 };
+                let paid = |d: &Delayed| {
+                    d.waiting.ctx.source == ctx.source && d.unless.as_ref().is_some_and(|u| u.0 == ctx.controller)
+                };
                 if let Some(at) = self.floating.iter().position(ends) {
                     self.floating.remove(at);
+                } else if let Some(at) = self.delayed.iter().position(paid) {
+                    self.delayed.remove(at);
                 }
                 self.dirty = true;
                 return;
@@ -2371,11 +2395,11 @@ impl Game {
             .filter(|(id, c)| old.get(id).is_some_and(|o| o.controller != c.controller))
             .map(|(id, _)| *id)
             .collect();
-        for id in changed {
+        for id in &changed {
             let now = self.tick();
-            let o = self.objects.get_mut(&id).unwrap();
+            let o = self.objects.get_mut(id).unwrap();
             (o.sick, o.came) = (true, now);
-            self.remove_from_combat(id);
+            self.remove_from_combat(*id);
         }
         if self.combat.is_some() {
             let stopped = |is: fn(&Characteristics) -> bool| -> Vec<ObjectId> {
@@ -2389,6 +2413,13 @@ impl Game {
         }
         if self.dirty {
             self.refresh();
+        }
+        // Whoever lost it looks back at it (rule 603.10d).
+        for object in changed {
+            let (from, to) = (old[&object].controller, self.cache.get(&object).map(|c| c.controller));
+            let ev = Event::ControlChanged { object, from, to };
+            self.collect_triggers(&ev, &old, true);
+            self.events.push(ev);
         }
         self.check_states();
     }
@@ -2451,6 +2482,16 @@ impl Game {
         self.clock
     }
 
+    /// Whatever this object does counts as newer than everything before (rule
+    /// 613.7), and what its stickers do as newer still (rule 613.7k).
+    pub(crate) fn new_timestamp(&mut self, id: ObjectId) {
+        let time = self.tick();
+        if let Some(o) = self.objects.get_mut(&id) {
+            o.timestamp = time;
+        }
+        self.renew_stickers(id);
+    }
+
     pub(crate) fn new_id(&mut self) -> ObjectId {
         self.next_id += 1;
         ObjectId(self.next_id)
@@ -2483,8 +2524,8 @@ impl Game {
                 tapped: false,
                 damage: 0,
                 deathtouched: false,
-                regeneration: 0,
-                stays_tapped: false,
+                regeneration: vec![],
+                stays_tapped: 0,
                 exerted_by: vec![],
                 counters: BTreeMap::new(),
                 counter_times: BTreeMap::new(),
@@ -2595,9 +2636,11 @@ impl Game {
                 let instead = self.instead_of_graveyard(m.id);
                 (m.to, m.by) = (instead.to, m.by.or(instead.by));
                 m.counters.extend(instead.counters);
+                m.bottom |= instead.at == Some(LibraryEnd::Bottom);
                 let to = self.where_its_cards_go(m.id);
                 cards_in_it.extend(to.filter(|to| *to != m.to).map(|to| (m.id, to)));
-                to_shuffle.extend((m.to == Zone::Library).then(|| self.objects[&m.id].owner));
+                let shuffled = m.to == Zone::Library && instead.at.is_none();
+                to_shuffle.extend(shuffled.then(|| self.objects[&m.id].owner));
             }
             if matches!(m.to, Zone::Hand | Zone::Library) && self.diverted.contains(&(m.id, true)) {
                 without.insert(m.id, m.to);
@@ -2644,6 +2687,7 @@ impl Game {
             if without.contains_key(&m.id) {
                 parts.sort_by_key(|(_, commander)| commander.is_none());
             }
+            let single = parts.is_empty();
             let mut parts = parts.into_iter();
             let elsewhere = cards_in_it.get(&m.id).copied();
             let first = if elsewhere.is_some() { None } else { parts.next() };
@@ -2660,7 +2704,15 @@ impl Game {
                 Some(self.new_object(melded.unwrap_or(card), old.owner, m.to))
             };
             let other = m.melds.zip(new).and_then(|(other, id)| self.take_for_meld(other, id));
+            // Rule 123.5.
+            let stickers = match m.to {
+                Zone::Library | Zone::Hand | Zone::Outside if single => vec![],
+                _ => old.stickers.clone(),
+            };
             if let Some(id) = new {
+                if !stickers.is_empty() && !m.to.is_secret() {
+                    self.move_stickers(stickers.clone(), id);
+                }
                 let list = self.zone_list(m.to, old.owner);
                 if let Some(list) = list {
                     let at = if m.bottom {
@@ -2673,11 +2725,6 @@ impl Game {
                 let o = self.objects.get_mut(&id).unwrap();
                 o.token = token;
                 o.lights = old.lights.clone();
-                // Rule 123.5.
-                if !matches!(m.to, Zone::Library | Zone::Hand | Zone::Outside) {
-                    o.stickers.extend(old.stickers.iter().cloned());
-                    o.stickers.sort_by_key(|s| s.time);
-                }
                 o.commander = commander.or(other.and_then(|c| c.1));
                 for c in commander.into_iter().chain(other.and_then(|c| c.1)) {
                     self.commanders[c as usize].object = id;
@@ -2743,7 +2790,7 @@ impl Game {
                     marked.extend(m.counters.iter().map(|(kind, n)| (id, kind.clone(), *n)));
                 }
             }
-            let hidden = |z: Zone| matches!(z, Zone::Library | Zone::Hand | Zone::Outside);
+            let hidden = Zone::is_secret;
             // A face-down card is shown when it leaves (rule 708.9).
             let blank = [FaceDown::Exiled, FaceDown::Agenda].map(Some);
             let secret = hidden(from) || blank.contains(&old.face_down);
@@ -2791,6 +2838,10 @@ impl Game {
                     part: true,
                 });
                 lki.others.push(id);
+            }
+            if !stickers.is_empty() && !lki.others.is_empty() {
+                let all = new.into_iter().chain(lki.others.iter().copied()).collect();
+                self.stickers_of_parts(stickers, old.owner, all);
             }
             if from == Zone::Outside {
                 self.one_more_outside(card, old.owner);
@@ -3058,6 +3109,7 @@ impl Game {
             to,
             by: None,
             counters: Default::default(),
+            at: None,
         };
         let Some(o) = self.objects.get(&id) else {
             return to(Zone::Graveyard);
@@ -3073,12 +3125,20 @@ impl Game {
                 to,
                 counters,
                 discarded: false,
+                dying,
+                at,
                 ..
-            } if own == (*what == Filter::This) && look.matches(id, what, pov) => Some(Detour {
-                to: *to,
-                by: pov.source.filter(|_| !own),
-                counters: counters.clone(),
-            }),
+            } if own == (*what == Filter::This)
+                && (!dying || o.zone == Zone::Battlefield && look.chars(id).is_some_and(|c| c.is_creature()))
+                && look.matches(id, what, pov) =>
+            {
+                Some(Detour {
+                    to: *to,
+                    by: pov.source.filter(|_| !own),
+                    counters: counters.clone(),
+                    at: *at,
+                })
+            }
             _ => None,
         };
         // Its own ability works in every zone (rule 113.6).
@@ -3127,7 +3187,9 @@ impl Game {
         let kept = |id: &&ObjectId| keeps.iter().any(|(s, f)| look.matches(**id, f, Pov::new(p, *s)));
         exerted.extend(mine.iter().filter(kept).copied().collect::<Vec<_>>());
         for id in mine {
-            let held = std::mem::take(&mut self.objects.get_mut(&id).unwrap().stays_tapped) || exerted.contains(&id);
+            let steps = &mut self.objects.get_mut(&id).unwrap().stays_tapped;
+            let held = *steps > 0 || exerted.contains(&id);
+            *steps = steps.saturating_sub(1);
             if self.objects[&id].tapped && !held && !self.cache[&id].restricted(Restriction::DoesntUntap) {
                 out.push(id);
             }
@@ -3441,7 +3503,9 @@ impl Game {
         let look = self.look();
         let now = |t: &Trigger, you, source| look.triggers(t, ev, Pov::new(you, source), false).is_some();
         let over: Vec<u64> = (self.floating.iter())
-            .filter(|f| matches!(&f.until, Duration::EndOfTurnOr(t) if now(t, f.controller, f.source)))
+            .filter(
+                |f| matches!(&f.until, Duration::EndOfTurnOr(t) | Duration::Until(t) if now(t, f.controller, f.source)),
+            )
             .map(|f| f.timestamp)
             .collect();
         let waits = |x: &&Phased| {

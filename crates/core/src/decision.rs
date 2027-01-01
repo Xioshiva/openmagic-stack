@@ -269,6 +269,9 @@ pub enum DecisionKind {
     StickOn {
         sticker: StickerView,
     },
+    /// Which of the cards that were one permanent keeps its stickers (rule
+    /// 123.5c).
+    KeepStickers,
     /// Where the word on a name sticker goes. The options are the names that
     /// the object could have then (rule 123.6b).
     PlaceWord {

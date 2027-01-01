@@ -306,16 +306,20 @@ def created(t, c):
     m = re.fullmatch(r"(?:the number of )?((?:\w+ )*?)tokens? you(?:'ve)? created this turn", t)
     if not m:
         return None
-    f = [exact_noun(m[1].strip(), c=c)] if m[1] else []
-    return happened({"enters": all_of([*f, "token", {"controller": "you"}])})
+    return happened(creating(m[1] or ""))
 
 
 # ---- Creating as an event ----
 
+def creating(kind):
+    """A token that a permanent spell becomes enters, but nobody creates it (rule 111.13)."""
+    return {"creates": {"what": exact_noun(kind.strip())} if kind.strip() else {}}
+
+
 @triggers.rule(r"you create or sacrifice (an?) (.*?)tokens?")
 def e_created_or_not(m):
     f = [x for x in (exact_noun(m[2].strip()) if m[2].strip() else None, "token") if x]
-    return [triggers.event({"enters": all_of([*f, {"controller": "you"}])}, {"it": "that"}),
+    return [triggers.event(creating(m[2]), {"it": "that"}),
             triggers.event({"sacrifices": {"what": all_of(f)}}, {"it": "that"})]
 
 
@@ -330,10 +334,10 @@ def e_dies_or_exiled(m):
 
 @triggers.rule(r"you create (an?|one or more) (.*?)tokens?")
 def e_created(m):
-    f = all_of([x for x in (exact_noun(m[2].strip()) if m[2].strip() else None, "token", {"controller": "you"}) if x])
+    f = creating(m[2])
     if m[1] == "one or more":
-        return triggers.event({"enters": f}, {"it": None, "amount": True}, one_or_more=True)
-    return triggers.event({"enters": f}, {"it": "that"})
+        return triggers.event(f, {"it": None, "amount": True}, one_or_more=True)
+    return triggers.event(f, {"it": "that"})
 
 
 @triggers.rule(r"(an?|another|one or more) (.+?) (?:is|are) put into (your|an opponent's|a player's) graveyard from the battlefield")

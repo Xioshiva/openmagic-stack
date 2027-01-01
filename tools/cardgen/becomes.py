@@ -26,7 +26,7 @@ def described(t, c, parse, keeps=False):
     if m:
         t, keeps, more_colors = m[1], True, "color" in m[2]
         t = re.sub(r"^(?:an?|the) ", "", t)
-    m = re.fullmatch(r"(.+?) that's still an? (land|planeswalker|enchantment|artifact)", t)
+    m = re.fullmatch(r"(.+?)(?: that's|\. It's) still an? (land|planeswalker|enchantment|artifact)", t)
     if m:
         t, keeps = m[1], True
     if lands(t):

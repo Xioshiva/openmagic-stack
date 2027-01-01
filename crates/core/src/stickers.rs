@@ -268,12 +268,52 @@ impl Game {
             .collect()
     }
 
-    /// The stickers of a card that melds or merges into this are on it now
-    /// (rules 123.5a, 123.5b).
+    /// These are on this object now, for example those of a card that melds or
+    /// merges into it (rules 123.5a, 123.5b). They stay in the same order.
     pub(crate) fn move_stickers(&mut self, stickers: Vec<Placed>, into: ObjectId) {
         if let Some(o) = self.objects.get_mut(&into) {
             o.stickers.extend(stickers);
             o.stickers.sort_by_key(|s| s.time);
+            self.renew_stickers(into);
+        }
+    }
+
+    /// They get new timestamps along with what they are on (rule 613.7k).
+    pub(crate) fn renew_stickers(&mut self, on: ObjectId) {
+        for i in 0..self.objects.get(&on).map_or(0, |o| o.stickers.len()) {
+            let now = self.tick();
+            self.objects.get_mut(&on).unwrap().stickers[i].time = now;
+        }
+    }
+
+    /// The parts of a permanent are cards of their own now, and one of them
+    /// keeps what was stuck on it (rule 123.5c).
+    pub(crate) fn stickers_of_parts(&mut self, stickers: Vec<Placed>, owner: PlayerId, mut all: Vec<ObjectId>) {
+        all.retain(|id| !self.objects[id].zone.is_secret());
+        let Some(first) = all.first() else { return };
+        if self.objects[first].stickers.is_empty() {
+            self.move_stickers(stickers, *first);
+        }
+        if all.len() > 1 {
+            self.agenda.push(Task::KeepStickers { owner, all });
+        }
+    }
+
+    pub(crate) fn keep_stickers(&mut self, owner: PlayerId, all: Vec<ObjectId>, answer: Option<Choice>) {
+        let has = |id: &&ObjectId| self.objects.get(id).is_some_and(|o| !o.stickers.is_empty());
+        let Some(from) = all.iter().find(has).copied() else {
+            return;
+        };
+        let Some(answer) = answer else {
+            let there = all.iter().filter(|id| self.objects.contains_key(id));
+            let options = there.map(|id| Choice::Object(*id)).collect();
+            let next = Task::KeepStickers { owner, all };
+            return self.ask(owner, DecisionKind::KeepStickers, options, next);
+        };
+        if let Choice::Object(to) = answer {
+            let stickers = std::mem::take(&mut self.objects.get_mut(&from).unwrap().stickers);
+            self.move_stickers(stickers, to);
+            self.dirty = true;
         }
     }
 

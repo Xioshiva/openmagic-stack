@@ -846,7 +846,7 @@ class Converter:
             star = "*" in card["power"] + card["toughness"]
             self.printed = (card["power"], card["toughness"]) if star else None
             if star and not re.search(r"'s power and toughness are each equal to|'s (?:power|toughness) is equal to|^As (?:this creature|~) enters\b", card["oracle_text"], re.M) \
-                    and card["name"] not in by_hand.hand_cards.CARDS:
+                    and card["name"] not in {**by_hand.hand_cards.CARDS, **by_hand.hand_rare.CARDS}:
                 raise Unsupported("star power: " + card["power"] + "/" + card["toughness"])
             num = lambda x: 0 if "*" in x else int(x)
             try:

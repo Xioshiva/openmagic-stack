@@ -1,0 +1,1424 @@
+"""More definitions for single lines, of cards that are seldom played. See by_hand.py."""
+from itertools import permutations
+
+import words
+from first_printed import ANTIQUITIES, ARABIAN_NIGHTS, HOMELANDS
+from hand_cards import *
+
+def common(c):
+    """This is the most common colour among all permanents, or tied for it."""
+    return {"all": [{"at_least": [{"count": {"color": c}}, 1]}, *({"at_least": [{"count": {"color": c}}, {"count": {"color": o}}]} for o in "WUBRG" if o != c)]}
+
+
+def static(affects, *gives, **more):
+    return {"static": {"affects": affects, "gives": list(gives), **more}}
+
+
+def djinn(c):
+    """The Djinns that are weaker while their colour is common."""
+    return [static("this", {"add_pt": [-2, -2]}, **{"if": common(c)})]
+
+
+def meets(who, what="any"):
+    """Once for each creature that this one blocks or that blocks it, which is `that`."""
+    return {"any_of": [{"blocks_one": {"who": who, "what": what}}, {"blocked_by": {"who": who, "by": what}}]}
+
+
+def raise_dead(event, *effects, **more):
+    return when(event, *effects, **{"from": "graveyard"}, **more)
+
+
+NO_REGENERATION = {"rule": "cant_be_regenerated"}
+THRESHOLD = {"at_least": [{"count_sel": cards("graveyard")}, 7]}
+UPKEEP, EACH_UPKEEP = {"step_begins": {"step": "upkeep"}}, {"step_begins": {"step": "upkeep", "whose": "any"}}
+END_STEP, EACH_END_STEP = {"step_begins": {"step": "end"}}, {"step_begins": {"step": "end", "whose": "any"}}
+HOSTS_UPKEEP = {"while": {"turn_of": {"controller_of": "host"}}}
+FACING_THIS = every(CREATURE, {"any_of": [{"blocks": "this"}, {"blocked_by": "this"}]})
+LOSES_THREE = {"lose_life": {"who": FIRST, "amount": 3}}
+IN_COMBAT = ["begin_combat", "declare_attackers", "declare_blockers", "first_strike_damage", "combat_damage", "end_combat"]
+BEFORE_ATTACKS = {"all": ["your_turn", {"during": ["upkeep", "draw", "precombat_main", "begin_combat"]}]}
+JIHAD = {"at_least": [{"count": every({"not": "token"}, {"chosen": "color"}, {"chosen": "player"})}, 1]}
+FOUR_TIMES = {"if": {"is": {"at_least": [{"happened": {"activates": {"of": "this"}}}, 4]}, "then": [
+    {"later": {"when": EACH_END_STEP, "do": [{"sacrifice_objects": "this"}]}}]}}
+NAMESAKES = {"count_sel": cards("graveyard", {"shares": {"what": "name", "with": "that"}}, "each_player")}
+KICKED_ONCE = {"if": {"is": "kicked", "then": 1, "else": 0}}
+REGENERATES = activated([{"pay_life": 3}], {"regenerate": "this"})
+DRAINS = when({"deals_damage": {"source": "this", "to": "anything"}}, {"gain_life": {"amount": "that_much"}})
+
+
+def volver(cost, n, ability):
+    paid = {"paid": f"kicker {cost}"}
+    return [{"enters_with": {"counters": [["+1/+1", n]], "if": paid}}, static("this", {"add_ability": ability}, **{"if": paid})]
+
+def in_vain(*kinds):
+    """These can be blocked as though they didn't have landwalk of this kind."""
+    return [static(CREATURE, {"combat": {"walks_in_vain": {"subtype": k}}}) for k in kinds]
+
+
+def symbols(color, of):
+    return {"mana_symbols": {"of": of, "colors": [color]}}
+
+
+def haunting(*effects, targets=None):
+    """ "When this enters or the creature it haunts dies" """
+    return [when({"enters": "this"}, *effects, targets=targets), *haunted(*effects, targets=targets)]
+
+
+def haunted(*effects, targets=None):
+    return [when({"dies": "host"}, *effects, targets=targets, **{"from": "exile"})]
+
+
+def this_way(what, *effects):
+    """ "When it regenerates this way" """
+    return {"later": {"when": {"regenerates": {"what": what, "this_way": True}}, "until": "end_of_turn", "do": list(effects)}}
+
+
+def on_loss(what, *effects, **more):
+    """ "When you lose control of it" """
+    return {"later": {"when": {"loses_control": {"what": what}}, "do": list(effects), **more}}
+
+
+def any_player(cost, *then, otherwise=()):
+    """ "Any player may ... If a player does" """
+    return [{"pay": {"who": "each_player", "cost": cost}}, {"if": {"is": SOMEBODY, "then": list(then)} if then else {"is": {"not": SOMEBODY}, "then": list(otherwise)}}]
+
+
+def may_be_hurt(amount, *otherwise, targets=None):
+    """ "Any player may have this deal 5 damage to them. If no one does" """
+    return body({"may": {"who": "each_player", "do": [{"damage": {"amount": amount, "to": "that_player"}}]}},
+                {"if": {"is": {"not": SOMEBODY}, "then": list(otherwise)}}, targets=targets)
+
+
+def one_of(*words, what="this", until="end_of_turn"):
+    """Your choice of one of these, as pairs of a word and a modification."""
+    return [{"choose": {"what": {"word": [w for w, _ in words]}}}, *(
+        {"if": {"is": {"chose": w}, "then": [modify(what, m, until=until) if "do" not in m else m["do"]]}} for w, m in words)]
+
+
+def since_upkeep(event):
+    return {"last_turn": {"of": "you", "since": "its_start", "is": did(event)}}
+
+
+SOMEBODY = {"at_least": [{"count_sel": "agreed"}, 1]}
+CAST_THIS = {"casts_spell": {"who": "you", "what": "this"}}
+SHADOWS = {"mark": "blocks shadow"}
+UNCOPIED = [static("this", {"rule": "cant_be_copied"})]
+HAUNT = [{"keywords": ["haunt"]}]
+MONO = permanent(CREATURE, {"not": {"color": "W"}}, {"not": {"color": "B"}})
+SPIRIT = {"create_token": {"token": "1/1 white Spirit creature token with flying"}}
+STEAL = [{"untap": FIRST}, modify(FIRST, "gain_control", {"add_keyword": "haste"}), on_loss({"is": FIRST}, {"tap": FIRST})]
+EACH_CREATURE = {"each": CREATURE}
+BIT_BY_THIS = every(CREATURE, {"this_turn": {"deals_damage": {"source": "this", "to": "creature"}}})
+DIED_BITTEN = cards("graveyard", {"this_turn": {"moves": {"what": BIT_BY_THIS, "from": "battlefield", "to": "graveyard"}}}, "each_player")
+NO_DAMAGE_NOW = modify("this", {"rule": "no_combat_damage"})
+ONTO_LIBRARY = {"put_on_library": {"what": "this"}}
+BASIC_TYPES = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+SINCE_YOU = {"since": "its_end", "of": "you"}
+
+def island(who):
+    """These players control an Island."""
+    return players({"at_least": [{"count": every({"subtype": "Island"}, {"controlled_by": "whom"})}, 1]}, who)
+
+
+def one_or_more(color):
+    """ "One or more target creatures become red until end of turn." """
+    return body(modify(FIRST, {"set_colors": [color]}), targets=[permanent(CREATURE, max=99)])
+
+
+def old_names(names):
+    """ "Nontoken permanents with a name originally printed in this expansion" """
+    return every({"not": "token"}, {"any_of": [{"named": n} for n in names]})
+
+
+def as_colors(ask):
+    """This is true for one of the colors."""
+    return {"any_of": [ask(c) for c in "WUBRG"]}
+
+
+def discards_unless(cost):
+    return {"pay": {"who": FIRST, "cost": [{"pay_life": cost}], "else": [{"discard_cards": "picked"}]}}
+
+
+def leak(host):
+    """ "That player may pay any amount of mana. This deals 2 damage to that player. Prevent that much of it." """
+    pays = {"controller_of": host}
+    return [when(EACH_UPKEEP, {"pay": {"who": pays, "cost": "{X}", "then": [
+        {"prevent_damage": {"to": pays, "amount": {"if": {"is": {"at_least": ["x", 2]}, "then": 2, "else": "x"}}}}]}}, {"damage": {"amount": 2, "to": pays}}, **HOSTS_UPKEEP)]
+
+
+BEFORE_THE_END = {"during": ["begin_combat", "declare_attackers", "declare_blockers", "first_strike_damage", "combat_damage"]}
+DEFENDERS = {"defending": "this"}
+
+def become(who, p, t, until="end_of_turn"):
+    """ "Its base power and toughness become" """
+    return modify(who, {"set_pt": [p, t]}, until=until)
+
+
+def blocked_or_blocked_by(who):
+    """ "creatures that blocked or were blocked by it this turn" """
+    return {"each": every(CREATURE, {"this_turn": meets({"is": who})})}
+
+
+
+
+AT_END_OF_COMBAT = {"step_begins": {"step": "end_combat", "whose": "any"}}
+HOSTS_PLAYER = {"controller_of": "host"}
+CHOSEN_COLORS = {"count": every({"chosen": "color"}, {"not": "token"}, {"controlled_by": "chosen_player"})}
+ONLY_MOST_COMMON = {"at_least": [1, {"plus": [{"if": {"is": {"at_least": [
+    {"count": every({"color": c}, {"not": "token"}, {"controlled_by": "chosen_player"})}, CHOSEN_COLORS]}, "then": 1, "else": 0}} for c in "WUBRG"]}]}
+BEFORE_BLOCKS = {"not": {"during": ["declare_blockers", "first_strike_damage", "combat_damage", "end_combat", "postcombat_main", "end", "cleanup"]}}
+PIN_COUNTERS = {"counters_on": {"on": "this", "kind": "pin"}}
+FALLEN_CREATURES = cards("graveyard", CREATURE)
+
+SUSPECTED = [{"mark": "suspected"}, {"add_keyword": "menace"}, {"add_ability": static("this", {"rule": "cant_block"})}]
+SNOW = {"supertype": "snow"}
+HOSTS_IGNORED = {"not": happened_to({"does": {"who": "any", "what": "this", "word": "ignores this"}}, "whom")}
+
+ACTIVE = {"players_who": ["each_player", {"turn_of": "whom"}]}
+HOST_HEEDS = {"not": {"at_least": [{"happened_to": {"what": {"does": {"who": "any", "what": "this", "word": "ignores this"}}, "who": {"controller_of": "host"}}}, 1]}}
+PERMANENTS = {"count": {"controlled_by": "whom"}}
+MOST_PERMANENTS = {"not": {"any_player": [{"except": ["each_player", "whom"]}, {"at_least": [{"count": {"controlled_by": "that_player"}}, PERMANENTS]}]}}
+DAMPED = ["cant_play_lands", {"cant_cast": {"what": {"any_of": [ARTIFACT, CREATURE, ENCHANTMENT]}}}]
+
+
+def herald(card, *colors):
+    """Shards of Alara: three creatures for a legend."""
+    return [activated([{"mana": "{2}{%s}" % colors[1]}, "tap", *({"sacrifice": {"what": every(CREATURE, {"color": c})}} for c in colors)],
+                           {"search": {"what": {"named": card}, "to": "battlefield"}})]
+
+
+def bites(n, cost):
+    """ "loses 2 life at the beginning of their next draw step unless they pay {2} before that" """
+    return {"later": {"when": {"step_begins": {"step": "draw", "whose": "any"}}, "if": {"turn_of": "that_player"}, "do": [{"lose_life": {"who": "that_player", "amount": n}}],
+                      "unless": {"who": "that_player", "cost": cost}}}
+
+
+def pay_to_ignore(cost):
+    """ "may pay ... for that player to ignore this effect until end of turn" """
+    return {"may_do": {"cost": cost, "do": [{"does": {"who": "you", "what": "this", "word": "ignores this"}}]}}
+
+
+def heeding(who, *conditions):
+    """Those of these players who don't ignore it."""
+    return players({"all": [HOSTS_IGNORED, *conditions]}, who)
+
+ANY_PLAYER = target({"player": "any"})
+AN_OPPONENT = target({"player": "opponent"})
+THIRD = {"target": 2}
+SLEIGHT = {"counters_on": {"on": "this", "kind": "sleight"}}
+THEIR_CREATURES = {"each": every(CREATURE, {"controlled_by": FIRST})}
+NONLAND = {"not": LAND}
+
+
+def spent(color):
+    return {"at_least": [{"spent_of": {"what": color}}, 1]}
+
+
+def hand_of(who, what="any"):
+    return cards("hand", what, who)
+
+
+def even(n):
+    return {"at_least": [n, {"times": [2, {"half": {"of": n, "rounded_up": True}}]}]}
+
+
+NONLANDS_SHOWN = {"count_sel": {"among": {"those": "last", "what": NONLAND}}}
+SEER = [{"draw": {}}, {"reveal": "drawn"}, {"discard_cards": {"among": {"those": "drawn", "what": NONLAND}}}]
+BURNT = modify({"among": {"those": FIRST, "what": CREATURE}}, NO_REGENERATION, {"rule": "exiled_instead_of_dying"})
+RUINED = [("artifacts", "artifact"), ("creatures", "creature"), ("lands", "land")]
+ROHGAHHS = {"together": ["this", {"each": {"named": "Kobolds of Kher Keep"}}]}
+
+
+def set_aside(word):
+    """The cards of the target player in exile with which that was done this turn."""
+    return cards("exile", {"this_turn": {"does": {"who": "any", "what": "any", "word": word}}}, FIRST)
+
+
+def genju(p, t, color, kind, *more):
+    """The enchanted land becomes a creature for a while."""
+    return activated([{"mana": "{2}"}], modify("host", {"add_type": "creature"}, {"add_subtype": kind}, {"set_colors": [color]}, {"set_pt": [p, t]}, *more))
+
+
+GENJU_BACK = when({"dies": "host"}, {"may": {"do": [{"return_to_hand": "this"}]}})
+
+
+def bounce(kind):
+    """ "Target player returns a creature they control to its owner's hand" """
+    return [{"pick": {"who": FIRST, "from": {"each": every(kind, {"controlled_by": FIRST})}}}, {"return_to_hand": "picked"}]
+
+
+PLAYER_OR_WALKER = target({"any_of": [{"player": "any"}, {"permanent": {"type": "planeswalker"}}]})
+NAMED_LIKE_A_SPELL = {"where": {"at_least": [{"happened": {"casts_spell": {"who": "any", "what": {"shares": {"what": "name", "with": "whom"}}}}}, 1]}}
+HURT_SOMETHING = {"where": {"at_least": [{"happened": {"deals_damage": {"source": {"is": "whom"}, "to": "anything"}}}, 1]}}
+OWN_OR_CLOSE = {"any_of": [
+    every(ENCHANTMENT, YOURS), every({"subtype": "Aura"}, {"attached_to": {"each": YOURS}}),
+    every({"subtype": "Aura"}, {"attached_to": {"each": every(CREATURE, "attacking", THEIRS)}})]}
+MULTICOLORED = words.MULTI
+ONE_ONE = every({"power_at_least": 1}, {"power_at_most": 1}, {"toughness_at_most": 1}, {"not": {"toughness_at_most": 0}})
+MORE_POWER = {"power_at_least": {"plus": [{"power_of": "this"}, 1]}}
+AIMED_AT = every(THEIRS, {"has_counter": "aim"})
+DOOM = {"counters_on": {"on": "this", "kind": "doom"}}
+
+
+def buried(what):
+    """ "Destroy them. They can't be regenerated." """
+    return [modify(what, NO_REGENERATION), {"destroy": what}]
+
+
+def pairs_of(color):
+    """ "for each {U}{U} spent to cast it" """
+    return {"share": {"of": {"spent_of": {"what": color}}, "parts": 2}}
+
+
+def up_to_graves(n):
+    """Up to so many target cards in any graveyards."""
+    return target({"card_in": {"zone": "graveyard", "filter": "any"}}, min=0, max=n)
+
+
+MOB = {"if": {"is": "your_turn", "then": {"plus": [2, {"count": every({"subtype": "Swamp"}, THEIRS)}]}, "else": 2}}
+WEAKEST = [{"pick": {"from": {"each": every(CREATURE, {"power_at_most": {"least": {"of": EACH_CREATURE, "what": "power"}}})}}}, *buried("picked")]
+
+
+def above(n, directly=False):
+    """ "If this card is in your graveyard with three or more creature cards above it" """
+    return {"matches": ["this", {"under": {"what": CREATURE, "directly": True} if directly else {"what": CREATURE, "at_least": n}}]}
+
+CARDS = {
+    "Erayo, Soratami Ascendant": {"121ef6": [when({"casts_spell": {"who": "any"}}, {"transform": "this"}, **{
+        "while": {"all": equal({"happened": {"casts_spell": {"who": "any"}}}, 4)}})]},
+    "Fastbond": {"e46a26": [when({"plays_land": {"who": "you"}}, {"damage": {"amount": 1, "to": "you"}}, **{"if": did({"plays_land": {"who": "you"}}, 2)})]},
+    "Trade Secrets": {"ad8332": body({"repeat": {"times": 1, "do": [
+        {"draw": {"who": FIRST, "count": 2}}, {"choose": {"what": {"number": [0, 4]}}}, {"draw": {"count": "chosen_number"}},
+        {"may": {"who": FIRST, "do": ["again"]}}]}}, targets=[target({"player": "opponent"})])},
+    "Jihad": {"94500b": [static(every(CREATURE, {"color": "W"}), {"add_pt": [2, 1]}, **{"if": JIHAD})],
+              "7bf805": [when({"state": {"not": JIHAD}}, {"sacrifice_objects": "this"})]},
+    "Cinder Crawler": {"ab7826": [activated([{"mana": "{R}"}], modify("this", {"add_pt": [1, 0]}), **{"if": {"matches": ["this", "blocked"]}})]},
+    "Groffskithur": {"a6650a": [when({"becomes_blocked": "this"}, {"may": {"do": [{"return_to_hand": FIRST}]}}, targets=[grave({"named": "Groffskithur"})])]},
+    "Ruham Djinn": {"7fbefd": djinn("W")},
+    "Goham Djinn": {"5c5a48": djinn("B")},
+    "Halam Djinn": {"e575f1": djinn("R")},
+    "Sulam Djinn": {"8979b3": djinn("G")},
+    "Zanam Djinn": {"7c341a": djinn("U")},
+    "Heroic Defiance": {"3138c8": [static("host", {"add_pt": [3, 3]}, **{"if": {"not": {"any_of": [
+        {"all": [{"matches": ["host", {"color": c}]}, common(c)]} for c in "WUBRG"]}}})]},
+    "Sea Troll": {"36a0d0": [activated([{"mana": "{U}"}], {"regenerate": "this"}, **{"if": {"any_of": [
+        did({"blocks_one": {"who": "this", "what": {"color": "U"}}}), did({"blocked_by": {"who": "this", "by": {"color": "U"}}})]}})]},
+    "Bone Shaman": {"9a5de8": [activated([{"mana": "{B}"}], modify("this", {"add_ability": static(
+        every(CREATURE, {"this_turn": {"deals_damage": {"source": "this", "to": "creature"}}}), NO_REGENERATION)}))]},
+    "Cylian Sunsinger": {"a81451": [activated([{"mana": "{R}{G}{W}"}], modify(
+        {"each": every(CREATURE, {"any_of": ["this", {"shares": {"what": "name", "with": "this"}}]})}, {"add_pt": [3, 3]}))]},
+    "Melting": {"e36426": [static(LAND, {"remove_supertype": "snow"})]},
+    "Tombfire": {"8d8095": body({"exile": cards("graveyard", {"has_keyword": "flashback"}, FIRST)}, targets=[target({"player": "any"})])},
+    "Sheltering Prayers": {"c4d309": [static(every(BASIC_LAND, {"where": {"at_least": [3, {"count": every(LAND, {"controlled_by": {"controller_of": "whom"}})}]}}),
+                                       {"add_keyword": "shroud"})]},
+    "Heroism": {"4d44fe": [activated([{"sacrifice": {"what": every(CREATURE, {"color": "W"})}}], {"for_each": {
+        "of": {"each": every(CREATURE, "attacking", {"color": "R"})}, "do": [{"pay": {"who": {"controller_of": "that"}, "cost": "{2}{R}", "else": [
+            {"change_damage": {"how": {"from": {"is": "that"}, "combat": True, "prevent": "that_much"}}}]}}]}})]},
+    "Graxiplon": {"12f41a": [static("this", {"rule": "cant_be_blocked"}, **{"if": {"not": {"any_player": [{"defending": "this"}, {"at_least": [
+        {"alike": {"of": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "what": "creature_type"}}, 3]}]}}})]},
+    "Word of Blasting": {"b060c3": body(
+        modify(FIRST, NO_REGENERATION), {"destroy": FIRST}, {"damage": {"amount": {"mana_value_of": FIRST}, "to": {"controller_of": FIRST}}},
+        targets=[permanent({"subtype": "Wall"})])},
+    "Melira's Keepers": {"0df08a": [{"change_counters": {"on": "this", "times": 0}}]},
+    "Selfless Exorcist": {"147df2": [activated(["tap"], {"exile": FIRST}, {"damage": {"amount": {"power_of": "last"}, "from": "last", "to": "this"}},
+                                         targets=[target({"card_in": {"zone": "graveyard", "filter": CREATURE}})])]},
+    "Tribal Golem": {"93f272": [static("this", {"add_keyword": k}, **{"if": have({"subtype": s})}) for k, s in (
+        ("trample", "Beast"), ("haste", "Goblin"), ("first_strike", "Soldier"), ("flying", "Wizard"))] + [
+        static("this", {"add_ability": activated([{"mana": "{B}"}], {"regenerate": "this"})}, **{"if": have({"subtype": "Zombie"})})]},
+    "Cut the Tethers": {"012c27": body({"for_each": {"of": {"each": {"subtype": "Spirit"}}, "do": [
+        {"pay": {"who": {"owner_of": "that"}, "cost": "{3}", "else": [{"return_to_hand": "that"}]}}]}})},
+    "Kjeldoran Pride": {"7afafa": [activated([{"mana": "{2}{U}"}], {"attach": {"what": "this", "to": FIRST}}, targets=[permanent(CREATURE, {"not": "host"})])]},
+    "Mammoth Harness": {"40839f": [when(meets("host", CREATURE), modify("that", {"add_keyword": "first_strike"}))]},
+    "Brutal Suppression": {"771fad": [{"change_cost": {"abilities": every({"not": "token"}, {"subtype": "Rebel"}), "who": "any", "plus": [{"sacrifice": {"what": LAND}}]}}]},
+    "Kamahl's Sledge": {"cfc483": body({"if": {
+        "is": THRESHOLD, "then": [{"damage": {"amount": 4, "to": {"together": [FIRST, {"controller_of": FIRST}]}}}],
+        "else": [{"damage": {"amount": 4, "to": FIRST}}]}}, targets=[permanent(CREATURE)]), "e61938": body()},
+    "Haunting Apparition": {"4ba887": [static("this", {"define_pt": [{"plus": [1, {"count_sel": cards(
+        "graveyard", every(CREATURE, {"color": "G"}), "chosen_player")}]}, None]})]},
+    "Zealots en-Dal": {"3fe1a7": [when(UPKEEP, {"gain_life": {"amount": 1}}, **{"if": {"not": have(every({"not": LAND}, {"not": {"color": "W"}}))}})]},
+    "Earthen Goo": {"58e54b": [{"keywords": [{"cumulative_upkeep": "{R/G}"}]}]},
+    "Krovikan Whispers": {"4e7cc7": [{"keywords": [{"cumulative_upkeep": "{U/B}"}]}]},
+    "Hint of Insanity": {"689fbc": body(
+        {"reveal": cards("hand", who=FIRST)},
+        {"discard_cards": cards("hand", every({"not": LAND}, {"shares": {"what": "name", "with": cards("hand", who=FIRST), "another": True}}), FIRST)},
+        targets=[target({"player": "any"})])},
+    "Thelon's Curse": {"dfe401": [when(
+        EACH_UPKEEP, {"pick": {"who": "that_player", "from": {"each": every(CREATURE, {"color": "U"}, "tapped", {"controlled_by": "that_player"})}, "any_number": True}},
+        {"if": {"is": {"at_least": [{"count_sel": "picked"}, 1]}, "then": [
+            {"pay": {"who": "that_player", "cost": "{U}", "times": {"count_sel": "picked"}, "then": [{"untap": "picked"}]}}]}})]},
+    "Hollow Warrior": {"50819a": [static("this", *({"combat": {k: {"cost": [{"tap_others": {"what": every(CREATURE, {"not": "attacking"}, {"not": "blocking"})}}]}}}
+                                             for k in ("attack_cost", "block_cost")))]},
+    "Spitting Slug": {"85e9a0": [when({"any_of": [{"blocks": "this"}, {"becomes_blocked": "this"}]}, {"pay": {
+        "cost": "{1}{G}", "then": [modify("this", {"add_keyword": "first_strike"})], "else": [modify({"each": FACING_THIS}, {"add_keyword": "first_strike"})]}})]},
+    "Storm Elemental": {"db722f": [activated(
+        [{"mana": "{U}"}, {"exile_top": 1}], {"if": {"is": {"matches": ["paid", every(LAND, {"supertype": "snow"})]}, "then": [modify("this", {"add_pt": [1, 1]})]}})]},
+    "Grizzled Wolverine": {"b2ac5a": [activated([{"mana": "{R}"}], modify("this", {"add_pt": [2, 0]}), once_per_turn=True, **{
+        "if": {"all": [{"during": ["declare_blockers"]}, {"at_least": [{"count": {"blocks": "this"}}, 1]}]}})]},
+    "Elvish Healer": {"f44d91": [activated(["tap"], {"prevent_damage": {"to": FIRST, "amount": {
+        "if": {"is": {"matches": [FIRST, every(CREATURE, {"color": "G"})]}, "then": 2, "else": 1}}}}, targets=[target("any_target")])]},
+    "Dwarven Shrine": {"586f51": [when({"casts_spell": {"who": "any"}}, {"damage": {"amount": {"times": [2, NAMESAKES]}, "to": "that_player"}})]},
+    "Cabal Shrine": {"0cf82f": [when({"casts_spell": {"who": "any"}}, {"discard": {"who": "that_player", "count": NAMESAKES}})]},
+    "Scarred Puma": {"d867cc": [static("this", {"combat": {"attacks_only_with": {"what": every(CREATURE, {"any_of": [{"color": "B"}, {"color": "G"}]})}}})]},
+    "Orcish Conscripts": {"60f2d0": [static("this", {"combat": {"attacks_only_with": {"count": 2}}})],
+                          "ff2482": [static("this", {"combat": {"blocks_only_with": {"count": 2}}})]},
+    "Rakavolver": {"ebad71": volver("{1}{W}", 2, DRAINS)},
+    "Necravolver": {"4b3b8a": volver("{W}", 1, DRAINS)},
+    "Degavolver": {"fd7689": volver("{1}{B}", 2, REGENERATES)},
+    "Anavolver": {"5535ed": volver("{B}", 1, REGENERATES)},
+    "Righteous Indignation": {"860aad": [when({"blocked_by": {"who": {"any_of": [{"color": "B"}, {"color": "R"}]}, "by": CREATURE}}, modify("that", {"add_pt": [1, 1]}))]},
+    "Erithizon": {"2b4185": [when({"attacks": "this"}, {"put_counters": {"on": FIRST, "kind": "+1/+1"}}, targets=[permanent(CREATURE, chosen_by={"defending": "this"})])]},
+    "North Star": {"147e46": [activated([{"mana": "{4}"}, "tap"], {"rules_for": {"rules": [{"may_play": {"what": {"not": LAND}, "any_mana": "type", "once": True}}]}})]},
+    "Savaen Elves": {"ef469f": [activated([{"mana": "{G}{G}"}, "tap"], {"destroy": FIRST}, targets=[permanent({"subtype": "Aura"}, {"attached_to": {"each": LAND}})])]},
+    "Miracle Worker": {"b7bf6a": [activated(["tap"], {"destroy": FIRST}, targets=[permanent({"subtype": "Aura"}, {"attached_to": {"each": every(CREATURE, YOURS)}})])]},
+    "Jungle Wurm": {"5cde02": [when({"becomes_blocked": "this"}, modify("this", {"add_pt": [{"times": [-1, minus({"count": {"blocks": "this"}}, 1)]}] * 2}))]},
+    "Johtull Wurm": {"f696bf": [when({"becomes_blocked": "this"}, modify("this", {"add_pt": [
+        {"times": [-n, minus({"count": {"blocks": "this"}}, 1)]} for n in (2, 1)]}))]},
+    "Magma Burst": {"121a7b": body({"damage": {"amount": 3, "to": BOTH}}, targets=[target("any_target"), target("any_target", another=True, min=KICKED_ONCE, max=KICKED_ONCE)])},
+    "Steamflogger Boss": {"501238": []},
+    "Electryte": {"063793": [when({"deals_damage": {"source": "this", "to": "player", "combat_only": True}},
+                            {"damage": {"amount": {"power_of": "this"}, "to": {"each": every(CREATURE, "blocking")}}})]},
+    "Sideswipe": {"14603d": body({"new_targets": FIRST}, targets=[target({"spell": {"subtype": "Arcane"}})])},
+    "Hungering Yeti": {"d54bc3": [{"card": {"ways": [{"name": "flash", "flash": True, "if": have({"any_of": [{"color": "G"}, {"color": "U"}]})}]}}]},
+    "Inquisition": {"562ddb": body({"reveal": cards("hand", who=FIRST)}, {"damage": {"amount": {"count_sel": cards("hand", {"color": "W"}, FIRST)}, "to": FIRST}},
+                             targets=[target({"player": "any"})])},
+    "Scarwood Hag": {"0708ca": [activated(["tap"], modify(FIRST, {"remove_keyword": {"landwalk": {"subtype": "Forest"}}}), targets=[permanent(CREATURE)])]},
+    "Unerring Sling": {"b48e1f": [activated([{"mana": "{3}"}, "tap", {"tap_others": {"what": CREATURE}}], {"damage": {"amount": {"power_of": "paid"}, "to": FIRST}},
+                                      targets=[permanent(CREATURE, {"keyword": "flying"}, {"any_of": ["attacking", "blocking"]})])]},
+    "Yare": {"10968f": body(modify(FIRST, {"add_pt": [3, 0]}, {"block_more": 2}), targets=[permanent(CREATURE, {"controlled_by": "attacked_players"})])},
+    "Rock Jockey": {"d5357d": [{"card": {"cast_if": {"not": did({"plays_land": {"who": "you"}})}}}],
+                    "24504f": [rules("cant_play_lands", **{"if": {"all": ["was_cast", {"matches": ["this", {"this_turn": {"enters": "any"}}]}]}})]},
+    "Street Sweeper": {"78b3e4": [when({"attacks": "this"}, {"destroy": {"each": every({"subtype": "Aura"}, {"attached_to": FIRST})}}, targets=[permanent(LAND)])]},
+    "Tangle Kelp": {"a2fd5a": [static("host", {"rule": "doesnt_untap"}, **{"if": {
+        "last_turn": {"of": {"controller_of": "host"}, "is": {"matches": ["host", {"this_turn": {"attacks": "any"}}]}}}})]},
+    "Brine Hag": {"58d3da": [when({"dies": "this"}, modify({"each": every(CREATURE, {"this_turn": {"is_dealt": {"what": "this", "source": True}}})}, {"set_pt": [0, 2]}, until="forever"))]},
+    "Kjeldoran Guard": {"c490d5": [activated(["tap"], modify(FIRST, {"add_pt": [1, 1]}), {"later": {
+        "when": {"leaves": {"is": FIRST}}, "until": "end_of_turn", "do": [{"sacrifice_objects": "this"}]}}, targets=[permanent(CREATURE)], **{"if": {"all": [
+            {"during": IN_COMBAT}, {"not": {"any_player": ["attacked_players", {"at_least": [{"count": every(LAND, {"supertype": "snow"}, {"controlled_by": "that_player"})}, 1]}]}}]}})]},
+    "Ironclaw Curse": {"66f540": [static("host", {"blocks_only": {"not": {"power_at_least": {"toughness_of": "this"}}}})]},
+    "Reign of Terror": {"ec05e8": body(
+        {"choose": {"what": {"colors": ["G", "W"]}}}, {"pick": {"from": {"each": every(CREATURE, {"chosen": "color"})}, "all": True}},
+        modify("picked", NO_REGENERATION), {"destroy": "picked"}, {"lose_life": {"amount": {"times": [2, {"count_sel": {"moved_to": "graveyard"}}]}}})},
+    "Stabilizer": {"efbb0e": [rules({"cant_activate": {"what": "any", "cards": True, "called": "cycling"}}, who="each_player")]},
+    "Coastal Wizard": {"b6e0c7": [activated(["tap"], {"return_to_hand": {"together": ["this", FIRST]}}, targets=[permanent(CREATURE, "other")], **{"if": BEFORE_ATTACKS})]},
+    "Mindreaver": {"1386e6": [activated([{"mana": "{U}{U}"}, "sacrifice_this"], {"counter": FIRST}, targets=[
+        target({"spell": {"shares": {"what": "name", "with": EXILED_WITH_THIS}}})])]},
+    "Raiding Party": {"9819c8": [activated([{"sacrifice": {"what": {"subtype": "Orc"}}}],
+        {"pick": {"who": "each_player", "from": {"each": every(CREATURE, {"color": "W"}, {"not": "tapped"}, {"controlled_by": "that_player"})}, "any_number": True}},
+        {"tap": "picked"},
+        {"pick": {"who": "each_player", "from": {"each": {"subtype": "Plains"}}, "up_to": True,
+                  "count": {"times": [2, {"count_sel": {"among": {"those": "last", "what": {"controlled_by": "that_player"}}}}]}}},
+        {"destroy": {"except": [{"each": {"subtype": "Plains"}}, "picked"]}})]},
+    "Stunted Growth": {"3c8d10": body({"pick": {"who": FIRST, "from": cards("hand", who=FIRST), "count": 3}}, {"put_on_library": {"what": "picked"}}, targets=[target({"player": "any"})])},
+    "Paroxysm": {"156a0a": [when(EACH_UPKEEP, {"reveal": top(who={"controller_of": "host"})}, {"if": {
+        "is": {"matches": ["last", LAND]}, "then": [{"destroy": "host"}], "else": [modify("host", {"add_pt": [3, 3]})]}}, **HOSTS_UPKEEP)]},
+    "Stomping Slabs": {"94fae4": body(
+        {"reveal": top(7)}, {"if": {"is": {"at_least": [{"count_sel": {"among": {"those": "last", "what": {"named": "Stomping Slabs"}}}}, 1]}, "then": [{"note": "found"}]}},
+        {"put_on_library": {"what": "last", "bottom": True}}, {"if": {"is": {"chose": "found"}, "then": [{"damage": {"amount": 7, "to": FIRST}}]}}, targets=[target("any_target")])},
+    "Superior Numbers": {"b9e2fe": body({"damage": {"amount": {"plus": [{"count": every(CREATURE, YOURS)}, {"times": [-1, {"count": every(CREATURE, {"controlled_by": SECOND})}]}]}, "to": FIRST}},
+                                  targets=[permanent(CREATURE), target({"player": "opponent"})])},
+    "Reap Intellect": {"491b4b": body(
+        {"reveal": cards("hand", who=FIRST)}, {"pick": {"from": "last", "what": {"not": LAND}, "count": "x", "up_to": True}}, {"exile": "picked"},
+        {"for_each": {"of": "last", "do": [
+            {"pick": {"from": {"together": [cards("graveyard", who=FIRST), cards("hand", who=FIRST), cards("library", who=FIRST)]},
+                      "what": {"shares": {"what": "name", "with": "that"}}, "any_number": True, "search": True}}, {"exile": "picked"}]}},
+        {"shuffle": FIRST}, targets=[target({"player": "opponent"})])},
+    "Soul Scourge": {"e43a07": [when({"enters": "this"}, {"choose": {"what": {"player": FIRST}}}, LOSES_THREE, targets=[target({"player": "any"})])],
+                     "1123fb": [when({"leaves": "this"}, {"gain_life": {"who": "chosen_player", "amount": 3}})]},
+    "Unforge": {"895505": body({"pick": {"from": {"each": every(CREATURE, {"has_attached": {"is": FIRST}})}, "all": True}}, {"destroy": FIRST},
+                         {"damage": {"amount": 2, "to": "picked"}}, targets=[permanent({"subtype": "Equipment"})])},
+    "Fire and Brimstone": {"50c92a": body({"damage": {"amount": 4, "to": {"together": [FIRST, "you"]}}}, targets=[target({"player_who": {
+        "one_of": players(happened_to({"attack_with": {"who": "any", "what": CREATURE, "at_least": 1}}))}})])},
+    "Storm of Steel": {"1afea5": body({"damage": {"amount": 2, "to": FIRST}}, targets=[target("any_target", max=2)])},
+    "Thunderblade Charge": {"de0dd0": body({"damage": {"amount": 3, "to": FIRST}}, targets=[target("any_target")]), "c9cb20": [raise_dead(
+        {"deals_damage": {"source": every(CREATURE, YOURS), "to": "player", "combat_only": True}}, {"pay": {"cost": "{2}{R}{R}{R}", "then": [{"cast": {"what": "this"}}]}},
+        one_or_more=True)]},
+    "Steeling Stance": {"505fca": body(modify({"each": every(CREATURE, YOURS)}, {"add_pt": [1, 1]})), "d66006": [activated(
+        [{"mana": "{W}"}, "reveal_this"], modify(FIRST, {"add_pt": [1, 1]}), targets=[permanent(CREATURE)], once_per_turn=True, **{
+            "from": "hand", "if": {"all": ["your_turn", {"during": ["upkeep"]}]}})]},
+    "Torrent of Lava": {"5696e4": body({"damage": {"amount": "x", "to": {"each": every(CREATURE, {"not": {"keyword": "flying"}})}}}), "b42876": [{"in": {
+        "zone": "stack", "ability": static(CREATURE, {"add_ability": activated(["tap"], {"change_damage": {
+            "how": {"from": {"is": "giver"}, "to": {"permanents": {"is": "this"}}, "prevent": "that_much"}, "amount": 1}})})}}]},
+    "Grim Reminder": {"1ace8e": body(
+        {"pick": {"from": cards("library"), "what": {"not": LAND}, "search": True, "reveal": True}},
+        {"lose_life": {"amount": 6, "who": players(happened_to({"casts_spell": {"who": "any", "what": {"shares": {"what": "name", "with": "picked"}}}}), "each_opponent")}},
+        {"shuffle": "you"}), "fc60be": [activated([{"mana": "{B}{B}"}], {"return_to_hand": "this"}, **{
+            "from": "graveyard", "if": {"all": ["your_turn", {"during": ["upkeep"]}]}})]},
+    "Farrelite Priest": {"b966a2": [activated([{"mana": "{1}"}], {"add_mana": {"mana": ["{W}"]}}, FOUR_TIMES)]},
+    "Venarian Gold": {"cf5eb1": [when(EACH_UPKEEP, {"remove_counters": {"from": "host", "kind": "sleep"}}, **HOSTS_UPKEEP)]},
+    "Bellowing Fiend": {"8c6070": [when({"deals_damage": {"source": "this", "to": "creature"}}, {"damage": {"amount": 3, "to": {"together": [{"controller_of": "that"}, "you"]}}})]},
+    "Goblin Flotilla": {"5e1b8b": [when({"step_begins": {"step": "begin_combat", "whose": "any"}}, {"pay": {"cost": "{R}", "else": [
+        {"later": {"when": meets("this", CREATURE), "every": True, "until": "end_of_combat", "do": [modify("that", {"add_keyword": "first_strike"})]}}]}})]},
+    "Elder Spawn": {"4aef6d": [when(UPKEEP, {"pay": {"cost": [{"sacrifice": {"what": {"subtype": "Island"}}}], "else": [
+        {"sacrifice_objects": "this"}, {"damage": {"amount": 6, "to": "you"}}]}})]},
+    "Search the City": {"0ab0d3": [when(
+        {"any_of": [{k: {"who": "you", "what": {"shares": {"what": "name", "with": EXILED_WITH_THIS}}}} for k in ("casts_spell", "plays_land")]},
+        {"pick": {"from": cards("exile", every("exiled_with_this", {"shares": {"what": "name", "with": "that"}}), "each_player"), "up_to": True}}, {"return_to_hand": "picked"},
+        {"if": {"is": {"at_least": [0, {"count_sel": EXILED_WITH_THIS}]}, "then": [{"sacrifice_objects": "this"}, {"if": {"is": "done", "then": [{"extra_turn": "you"}]}}]}})]},
+    "Dinosaur Hunter": {"4b36c7": [when({"deals_damage": {"source": "this", "to": "creature"}}, {"destroy": "that"}, **{"while": {"matches": ["that", {"subtype": "Dinosaur"}]}})]},
+    "Erg Raiders": {"e4e3b8": [when(END_STEP, {"if": {"is": {"not": {"matches": ["this", "summoning_sick"]}}, "then": [{"damage": {"amount": 2, "to": "you"}}]}},
+                              **{"if": {"not": {"matches": ["this", {"this_turn": {"attacks": "any"}}]}}})]},
+    "Kumano's Blessing": {"ffba8d": [{"exile_instead_of_dying": every(CREATURE, {"this_turn": {"deals_damage": {"source": "host", "to": "creature"}}})}]},
+    "Elkin Bottle": {"e6f450": [activated([{"mana": "{3}"}, "tap"], {"exile": top()}, {"may_play": {"what": "last", "until": "your_next_upkeep"}})]},
+    "Laquatus's Disdain": {"40a54c": body({"counter": FIRST}, targets=[target({"spell": {"cast_from": ["graveyard"]}})]), "38c218": body({"draw": {}})},
+    "Blazing Effigy": {"ce97d7": [when({"dies": "this"}, {"damage": {"amount": {"plus": [3, {"total_of": {"is_dealt": {"what": "this", "by": every(
+        "other", {"named": "Blazing Effigy"})}}}]}, "to": FIRST}}, targets=[permanent(CREATURE)])]},
+    "Dracoplasm": {"29534b": [{"as_enters": [{"sacrifice": {"what": CREATURE, "any_number": True}}, {"set_copiable": [
+        {"set_pt": [{"power_of": "moved"}, {"toughness_of": "moved"}]}]}]}]},
+    "Lost Hours": {"5cd0e0": body({"reveal": cards("hand", who=FIRST)}, {"pick": {"from": "last", "what": {"not": LAND}}}, {"put_on_library": {"what": "picked", "under": 2}},
+                            targets=[target({"player": "any"})])},
+    "Dread Wight": {"00791b": [when(
+        {"step_begins": {"step": "end_combat", "whose": "any"}}, {"pick": {"from": {"each": FACING_THIS}, "all": True}},
+        {"put_counters": {"on": "picked", "kind": "paralyzation"}}, {"tap": "picked"},
+        modify("picked", {"rule": "doesnt_untap"}, until={"while_it": {"has_counter": "paralyzation"}}),
+        modify("picked", {"add_ability": activated([{"mana": "{4}"}], {"remove_counters": {"from": "this", "kind": "paralyzation"}})}, until="forever"))]},
+    "Wretched Banquet": {"b917d3": body({"if": {"is": {"at_least": [{"least": {"of": {"each": CREATURE}, "what": "power"}}, {"power_of": FIRST}]}, "then": [{"destroy": FIRST}]}},
+                                  targets=[permanent(CREATURE)])},
+    "Cunning": {"46de66": [when({"any_of": [{"attacks": "host"}, {"blocks": "host"}]}, {"later": {
+        "when": {"step_begins": {"step": "cleanup", "whose": "any"}}, "do": [{"sacrifice_objects": "this"}]}})]},
+    "Talara's Bane": {"b27fb9": body(
+        {"reveal": cards("hand", who=FIRST)}, {"pick": {"from": "last", "what": every(CREATURE, {"any_of": [{"color": "G"}, {"color": "W"}]})}},
+        {"gain_life": {"amount": {"toughness_of": "picked"}}}, {"discard_cards": "picked"}, targets=[target({"player": "opponent"})])},
+    "Soul Nova": {"6209cf": body({"exile": {"together": [FIRST, {"each": every({"subtype": "Equipment"}, {"attached_to": FIRST})}]}}, targets=[permanent(CREATURE, "attacking")])},
+    "Jungle Patrol": {"04ea41": [activated([{"mana": "{1}{G}"}, "tap"], {"create_token": {"token": "0/1 green Wall creature token with defender", "except": [{"set_name": "Wood"}]}})],
+                      "063be3": [activated([{"sacrifice": {"what": every("token", {"named": "Wood"})}}], {"add_mana": {"mana": ["{R}"]}})]},
+    "Undertow": {"8afeb9": in_vain("Island")},
+    "Crevasse": {"2c8378": in_vain("Mountain")},
+    "Quagmire": {"f0ea7b": in_vain("Swamp")},
+    "Deadfall": {"53f332": in_vain("Forest")},
+    "Great Wall": {"3f0109": in_vain("Plains")},
+    "Ur-Drago": {"f0ea7b": in_vain("Swamp")},
+    "Gosta Dirk": {"8afeb9": in_vain("Island")},
+    "Lord Magnus": {"3f0109": in_vain("Plains"), "53f332": in_vain("Forest")},
+    "Staff of the Ages": {"700162": [static(CREATURE, {"combat": {"walks_in_vain": None}})]},
+    "Street Savvy": {"3da1c8": [static("host", {"add_pt": [0, 2]}, {"combat": "blocks_walkers"})]},
+    "Heartwood Dryad": {"8ad18f": [static("this", SHADOWS)]},
+    "Wall of Diffusion": {"8ad18f": [static("this", SHADOWS)]},
+    "Aetherflame Wall": {"142eb2": [static("this", SHADOWS)]},
+    "Aether Web": {"5d5935": [static("host", {"add_pt": [1, 1]}, {"add_keyword": "reach"}, SHADOWS)]},
+    "Graven Dominator": {"172d44": HAUNT, "c76418": haunting(modify({"each": every(CREATURE, "other")}, {"set_pt": [1, 1]}))},
+    "Exhumer Thrull": {"172d44": HAUNT, "435eed": haunting({"return_to_hand": FIRST}, targets=[grave(CREATURE)])},
+    "Orzhov Euthanist": {"172d44": HAUNT, "f5cdad": haunting({"destroy": FIRST}, targets=[permanent(CREATURE, {"this_turn": {"is_dealt_damage": "any"}})])},
+    "Absolver Thrull": {"172d44": HAUNT, "66c43f": haunting({"destroy": FIRST}, targets=[permanent(ENCHANTMENT)])},
+    "Belfry Spirit": {"172d44": HAUNT, "2d93ec": haunting({"create_token": {"token": "1/1 black Bat creature token with flying", "count": 2}})},
+    "Blind Hunter": {"172d44": HAUNT, "61aec0": haunting({"lose_life": {"who": FIRST, "amount": 2}}, {"gain_life": {"amount": 2}}, targets=[target({"player": "any"})])},
+    "Orzhov Pontiff": {"172d44": HAUNT, "78c039": [{"triggered": {"when": w, **m, "do": {"choose": 1, "modes": [
+        {"text": "Creatures you control get +1/+1 until end of turn.", **body(modify({"each": every(CREATURE, YOURS)}, {"add_pt": [1, 1]}))},
+        {"text": "Creatures you don't control get -1/-1 until end of turn.", **body(modify({"each": every(CREATURE, {"not": YOURS})}, {"add_pt": [-1, -1]}))}]}}}
+        for w, m in (({"enters": "this"}, {}), ({"dies": "host"}, {"from": "exile"}))]},
+    "Seize the Soul": {"6c17e6": body({"destroy": FIRST}, SPIRIT, targets=[MONO]), "172d44": HAUNT, "e3916e": haunted({"destroy": FIRST}, SPIRIT, targets=[MONO])},
+    "Benediction of Moons": {"5732d0": body({"gain_life": {"amount": {"count_sel": "each_player"}}}), "172d44": HAUNT,
+                             "21232a": haunted({"gain_life": {"amount": {"count_sel": "each_player"}}})},
+    "Cry of Contrition": {"25c73d": body({"discard": {"who": FIRST}}, targets=[target({"player": "any"})]), "172d44": HAUNT,
+                          "7c1d16": haunted({"discard": {"who": FIRST}}, targets=[target({"player": "any"})])},
+    "Duplicity": {"b09f76": [when(UPKEEP, {"may": {"do": [{"exile_face_down": {"what": cards("hand")}}, {"return_to_hand": {
+        "except": [cards("exile", every("exiled_with_this", {"owner": "you"}), "each_player"), "last"]}}]}})],
+        "e33d37": [when({"loses_control": {"what": "this"}}, {"put_into_graveyard": WITH_THIS})]},
+    "Gustha's Scepter": {
+        "649068": [activated(["tap"], {"pick": {"from": cards("hand")}}, {"exile_face_down": {"what": "picked", "seen_by": "you"}})],
+        "c6bca7": [activated(["tap"], {"pick": {"from": cards("exile", every("exiled_with_this", {"owner": "you"}), "each_player")}}, {"return_to_hand": "picked"})],
+        "e33d37": [when({"loses_control": {"what": "this"}}, {"put_into_graveyard": WITH_THIS})]},
+    "Matopi Golem": {"d347a1": [activated([{"mana": "{1}"}], {"regenerate": "this"}, this_way("this", {"put_counters": {"on": "this", "kind": "-1/-1"}}))]},
+    "Skeleton Scavengers": {"83c75f": [activated(
+        [{"mana": "{0}"}], {"regenerate": "this"}, this_way("this", {"put_counters": {"on": "this", "kind": "+1/+1"}}),
+        costs=[{"abilities": "any", "by": {"counters_on": {"on": "this", "kind": "+1/+1"}}}])]},
+    "Soldevi Sentry": {"b39966": [activated([{"mana": "{1}"}], {"regenerate": "this"}, this_way("this", {"may": {"who": FIRST, "do": [{"draw": {"who": FIRST}}]}}),
+                                      targets=[target({"player": "opponent"})])]},
+    "Debt of Loyalty": {"fa8ce7": body({"regenerate": FIRST}, this_way({"is": FIRST}, modify(FIRST, "gain_control", until="forever")), targets=[permanent(CREATURE)])},
+    "Fiery Bombardment": {"9b65c2": [activated([{"mana": "{2}"}, {"sacrifice": {"what": CREATURE}}], {"damage": {"amount": symbols("R", "paid"), "to": FIRST}},
+                                         targets=[target("any_target")])]},
+    "Phosphorescent Feast": {"d8e5e8": body({"pick": {"from": cards("hand"), "any_number": True, "reveal": True}}, {"gain_life": {"amount": {"times": [2, symbols("G", "picked")]}}})},
+    "Heartlash Cinder": {"cb982f": [when({"enters": "this"}, modify("this", {"add_pt": [symbols("R", MINE), 0]}))]},
+    "Outrage Shaman": {"0a144c": [when({"enters": "this"}, {"damage": {"amount": symbols("R", MINE), "to": FIRST}}, targets=[permanent(CREATURE)])]},
+    "Umbra Stalker": {"47c805": [static("this", {"define_pt": [symbols("B", cards("graveyard"))] * 2})]},
+    "Primalcrux": {"572b46": [static("this", {"define_pt": [symbols("G", MINE)] * 2})]},
+    "Sanity Grinding": {"3ed83b": body({"reveal": top(10)}, {"mill": {"who": FIRST, "count": symbols("U", "last")}}, {"put_on_library": {"what": "picked", "bottom": True}},
+                                 targets=[target({"player": "opponent"})])},
+    "Light from Within": {"df0ccc": [static(every(CREATURE, YOURS), {"add_pt": [symbols("W", "that")] * 2})]},
+    "Springjack Shepherd": {"d6933b": [when({"enters": "this"}, {"create_token": {"token": "0/1 white Goat creature token", "count": symbols("W", MINE)}})]},
+    "Namor the Sub-Mariner": {"f3f12a": [when({"casts_spell": {"who": "you", "what": every({"not": CREATURE}, {"where": {"at_least": [symbols("U", "whom"), 1]}})}},
+                                                {"create_token": {"token": "1/1 blue Merfolk creature token", "count": symbols("U", "that")}})]},
+    "Omnath, Locus of All": {"e121be": [when(
+        {"step_begins": {"step": "precombat_main"}}, {"look_at": top()},
+        {"if": {"is": {"at_least": [{"mana_symbols": {"of": "last"}}, 3]}, "then": [{"may": {"do": [
+            {"reveal": "last"}, {"add_mana": {"of": {"colors_of": "picked"}, "times": 3, "mixed": True}}]}}]}}, {"return_to_hand": "picked"})]},
+    "Rage Extractor": {"568326": [when({"casts_spell": {"who": "you", "what": {"where": {"at_least": [{"mana_symbols": {"of": "whom", "phyrexian": True}}, 1]}}}},
+                                         {"damage": {"amount": {"mana_value_of": "that"}, "to": FIRST}}, targets=[target("any_target")])]},
+    "Stromgald Spy": {"eca019": [when({"unblocked": "this"}, {"may": {"do": [
+        {"rules_for": {"who": {"defending": "this"}, "rules": ["hand_revealed"], "until": {"while_this": "on_battlefield"}}}, NO_DAMAGE_NOW]}})]},
+    "Revelation": {"e55563": [rules("hand_revealed", who="each_player")]},
+    "Wandering Eye": {"e55563": [rules("hand_revealed", who="each_player")]},
+    "Telepathy": {"b23dee": [rules("hand_revealed", who="each_opponent")]},
+    "Seer's Vision": {"b23dee": [rules("hand_revealed", who="each_opponent")]},
+    "Enduring Renewal": {"fc1b40": [rules("hand_revealed")], "97fd8f": [rules({"instead_of_draw": {"do": [
+        {"reveal": top()}, {"if": {"is": {"matches": ["last", CREATURE]}, "then": [{"put_into_graveyard": "last"}], "else": [{"draw": {}}]}}]}})]},
+    "Zur's Weirding": {"e55563": [rules("hand_revealed", who="each_player")], "88c917": [rules({"instead_of_draw": {"do": [
+        {"reveal": top(who="that_player")}, {"pay": {"who": {"except": ["each_player", "that_player"]}, "cost": [{"pay_life": 2}]}},
+        {"if": {"is": SOMEBODY, "then": [{"put_into_graveyard": "picked"}], "else": [{"draw": {"who": "that_player"}}]}}]}}, who="each_player")]},
+    "Ogre Geargrabber": {"a5a387": [when({"attacks": "this"}, modify(FIRST, "gain_control"), {"attach": {"what": FIRST, "to": "this"}},
+                                   on_loss({"is": FIRST}, {"unattach": FIRST}), targets=[permanent({"subtype": "Equipment"}, THEIRS)])]},
+    "Seraph": {"dcbd1f": [when({"dies": BIT_BY_THIS}, {"later": {"when": EACH_END_STEP, "do": [
+        {"put_onto_battlefield": {"what": "that", "yours": True}}, on_loss("this", {"sacrifice_objects": "last"})]}})]},
+    "Krovikan Vampire": {"bb8ebc": [when(EACH_END_STEP, {"put_onto_battlefield": {"what": DIED_BITTEN, "yours": True}}, on_loss("this", {"sacrifice_objects": "last"}),
+                                   **{"if": {"at_least": [{"count_sel": DIED_BITTEN}, 1]}})]},
+    "Magus of the Unseen": {"2916f6": [activated([{"mana": "{1}{U}"}, "tap"], *STEAL, targets=[permanent(ARTIFACT, THEIRS)])]},
+    "Ray of Command": {"0d74ac": body(*STEAL, targets=[permanent(CREATURE, THEIRS)])},
+    "Stolen Uniform": {"1b8af2": body(modify(SECOND, "gain_control"), {"attach": {"what": SECOND, "to": FIRST}}, on_loss(
+        {"is": SECOND}, {"if": {"is": {"matches": [SECOND, {"attached_to": {"each": every(CREATURE, YOURS)}}]}, "then": [{"unattach": SECOND}]}}, until="end_of_turn"),
+        targets=[permanent(CREATURE, YOURS), permanent({"subtype": "Equipment"})])},
+    "Coffin Queen": {"25451a": [activated([{"mana": "{2}{B}"}, "tap"], {"put_onto_battlefield": {"what": FIRST, "yours": True}}, {"later": {
+        "when": {"any_of": [{"becomes_untapped": "this"}, {"loses_control": {"what": "this"}}]}, "do": [{"exile": "last"}]}},
+        targets=[target({"card_in": {"zone": "graveyard", "filter": CREATURE}})])]},
+    "Khârn the Betrayer": {
+        "530d84": [when({"loses_control": {"what": "this"}}, {"draw": {"count": 2}})],
+        "b50437": [{"change_damage": {"to": {"permanents": "this"}, "prevent": "that_much", "then": [
+            {"choose": {"what": {"player": "each_opponent"}}}, {"give_control": {"what": "this", "to": "chosen_player"}}]}}]},
+    "Choreographed Sparks": {"e115b6": UNCOPIED, "59aa8d": {"choose": 2, "at_least": 1, "modes": [
+        {"text": "Copy target instant or sorcery spell you control. You may choose new targets for the copy.",
+         **body({"copy_spell": {"what": FIRST, "new_targets": True}}, targets=[target({"spell": every(INSTANT_OR_SORCERY, YOURS)})])},
+        {"text": "Copy target creature spell you control. The copy has haste and is sacrificed at the beginning of the end step.",
+         **body({"copy_spell": {"what": FIRST, "except": [{"add_keyword": "haste"}, {"add_ability": when(EACH_END_STEP, {"sacrifice_objects": "this"})}]}},
+                targets=[target({"spell": every(CREATURE, YOURS)})])}]}},
+    "Display of Power": {"e115b6": UNCOPIED, "bc9df4": body({"copy_spell": {"what": FIRST, "new_targets": True}}, targets=[target({"spell": INSTANT_OR_SORCERY}, min=0, max=99)])},
+    "See Double": {"e115b6": UNCOPIED, "f7ef45": {"at_least": 1, "choose": {"if": {
+        "is": {"any_player": ["each_opponent", {"at_least": [{"count_sel": cards("graveyard", who="that_player")}, 8]}]}, "then": 2, "else": 1}}, "modes": [
+        {"text": "Copy target spell. You may choose new targets for the copy.", **body({"copy_spell": {"what": FIRST, "new_targets": True}}, targets=[target({"spell": "any"})])},
+        {"text": "Create a token that is a copy of target creature.", **body({"create_copy": {"of": FIRST}}, targets=[permanent(CREATURE)])}]}},
+    "Gogo, Master of Mimicry": {"859739": [activated([{"mana": "{X}{X}"}, "nonzero_x", "tap"], {"copy_spell": {"what": FIRST, "count": "x", "new_targets": True}},
+                                               targets=[target({"ability": YOURS})], called="uncopyable")]},
+    "Jodah's Avenger": {"5ee722": [activated([{"mana": "{0}"}], modify("this", {"add_pt": [-1, -1]}), *one_of(
+        ("double strike", {"add_keyword": "double_strike"}), ("protection from red", {"add_keyword": {"protection": {"color": "R"}}}),
+        ("vigilance", {"add_keyword": "vigilance"}), ("shadow", {"add_keyword": "shadow"})))]},
+    "Argothian Wurm": {"01f71f": [when({"enters": "this"}, *any_player([{"sacrifice": {"what": LAND}}], ONTO_LIBRARY))]},
+    "Shivan Wumpus": {"01f71f": [when({"enters": "this"}, *any_player([{"sacrifice": {"what": LAND}}], ONTO_LIBRARY))]},
+    "Prowling Pangolin": {"eb2b6a": [when({"enters": "this"}, *any_player([{"sacrifice": {"what": CREATURE, "count": 2}}], {"sacrifice_objects": "this"}))]},
+    "Brain Gorgers": {"42ca0b": [when(CAST_THIS, *any_player([{"sacrifice": {"what": CREATURE}}], {"counter": "this"}), **{"from": "stack"})]},
+    "Carrion Rats": {"2960de": [when({"any_of": [{"attacks": "this"}, {"blocks": "this"}]}, *any_player([{"exile": {"from": "graveyard"}}], NO_DAMAGE_NOW))]},
+    "Carrion Wurm": {"cb87b5": [when({"any_of": [{"attacks": "this"}, {"blocks": "this"}]}, *any_player([{"exile": {"from": "graveyard", "count": 3}}], NO_DAMAGE_NOW))]},
+    "Dash Hopes": {"0538b4": [when(CAST_THIS, *any_player([{"pay_life": 5}], {"counter": "this"}), **{"from": "stack"})],
+                   "8bf5da": body({"counter": FIRST}, targets=[target({"spell": "any"})])},
+    "Phantasmagorian": {"5dbe8a": [when(CAST_THIS, *any_player([{"discard": {"count": 3}}], {"counter": "this"}), **{"from": "stack"})]},
+    "Temporal Extortion": {"f3d0b7": [when(CAST_THIS, *any_player([{"pay_life": {"half": {"of": {"life_of": "that_player"}, "rounded_up": True}}}], {"counter": "this"}), **{"from": "stack"})],
+                           "591e46": body({"extra_turn": "you"})},
+    "Book Burning": {"2297e7": may_be_hurt(6, {"mill": {"who": FIRST, "count": 6}}, targets=[target({"player": "any"})])},
+    "Breaking Point": {"de62bf": may_be_hurt(6, modify(EACH_CREATURE, NO_REGENERATION), {"destroy": EACH_CREATURE})},
+    "Browbeat": {"8e7e11": may_be_hurt(5, {"draw": {"who": FIRST, "count": 3}}, targets=[target({"player": "any"})])},
+    "Worms of the Earth": {
+        "764352": [rules({"cant_enter": {"what": LAND}}, who="each_player")],
+        "4e28aa": [when(EACH_UPKEEP, *any_player([{"one_of": [[{"sacrifice": {"what": LAND, "count": 2}}], [{"do": [{"damage": {"amount": 5, "to": "that_player"}}]}]]}], {"destroy": "this"}))]},
+    "Rhystic Circle": {"e95941": [activated([{"mana": "{1}"}], *any_player([{"mana": "{1}"}], otherwise=[
+        {"pick": {"from": {"together": [{"each": "any"}, cards("stack", who="each_player")]}}},
+        {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much"}, "next": True}}]))]},
+    "Glittering Lion": {"2eb8dd": [activated([{"mana": "{3}"}], modify("this", {"lose_ability": {"change_damage": {"to": {"permanents": "this"}, "prevent": "that_much"}}}), by="each_player")]},
+    "Glittering Lynx": {"39569c": [activated([{"mana": "{2}"}], modify("this", {"lose_ability": {"change_damage": {"to": {"permanents": "this"}, "prevent": "that_much"}}}), by="each_player")]},
+    "Wall of Vipers": {"92c77a": [activated([{"mana": "{3}"}], {"destroy": {"together": ["this", FIRST]}}, targets=[permanent(CREATURE, {"blocked_by": "this"})], by="each_player")]},
+    "Xantcha, Sleeper Agent": {
+        "a054cb": [{"as_enters": [{"choose": {"what": {"player": "each_opponent"}}}, {"give_control": {"what": "this", "to": "chosen_player"}}]}],
+        "224f26": [static("this", {"rule": "must_attack"}, {"combat": {"cant_attack": {"near": {"owner_of": "this"}}}})],
+        "c1ccde": [activated([{"mana": "{3}"}], {"lose_life": {"who": {"controller_of": "this"}, "amount": 2}}, {"draw": {}}, by="each_player")]},
+    "Purging Scythe": {"99e79c": [when(UPKEEP, {"pick": {"from": {"each": every(CREATURE, {"toughness_at_most": {"least": {"of": EACH_CREATURE, "what": "toughness"}}})}}},
+                                 {"damage": {"amount": 2, "to": "picked"}})]},
+    "Wiitigo": {"7c5c98": [when(UPKEEP, {"if": {
+        "is": since_upkeep({"any_of": [{"blocks": "this"}, {"becomes_blocked": "this"}]}), "then": [{"put_counters": {"on": "this", "kind": "+1/+1"}}],
+        "else": [{"remove_counters": {"from": "this", "kind": "+1/+1"}}]}})]},
+    "Shape of the Wiitigo": {"cc9acf": [when(UPKEEP, {"if": {
+        "is": since_upkeep({"any_of": [{"attacks": "host"}, {"blocks": "host"}]}), "then": [{"put_counters": {"on": "host", "kind": "+1/+1"}}],
+        "else": [{"remove_counters": {"from": "host", "kind": "+1/+1"}}]}})]},
+    "Premature Burial": {"66e118": body({"destroy": FIRST}, targets=[permanent(CREATURE, {"not": {"color": "B"}}, {"where": {
+        "last_turn": {**SINCE_YOU, "is": {"matches": ["whom", {"this_turn": {"enters": "any"}}]}}}})])},
+    "Flay": {"b59b28": body({"discard": {"who": FIRST, "random": True}}, {"pay": {"who": FIRST, "cost": "{1}", "else": [{"discard": {"who": FIRST, "random": True}}]}},
+                      targets=[target({"player": "any"})])},
+    "Homarid Warrior": {"c14076": [activated([{"mana": "{U}"}], modify("this", {"add_keyword": "shroud"}), {"stays_tapped": "this"}, {"tap": "this"})]},
+    "Surge of Righteousness": {"e902d6": body({"destroy": FIRST}, {"gain_life": {"amount": 2}}, targets=[
+        permanent(CREATURE, {"any_of": [{"color": "B"}, {"color": "R"}]}, {"any_of": ["attacking", "blocking"]})])},
+    "Tizerus Charger": {"51182e": [{"as_enters": [{"if": {"is": {"cast_as": "escape"}, "then": [
+        {"choose": {"what": {"word": ["+1/+1", "flying"]}}},
+        *({"if": {"is": {"chose": k}, "then": [{"enter": {"counters": [[k, 1]]}}]}} for k in ("+1/+1", "flying"))]}}]}]},
+    "Duskwalker": {"62d99f": [{"enters_with": {"counters": [["+1/+1", 2]], "if": "kicked"}}, static("this", {"add_keyword": "fear"}, **{"if": "kicked"})]},
+    "Tainted Specter": {"8e0189": [activated([{"mana": "{1}{B}{B}"}, "tap"], {"pay": {
+        "who": FIRST, "cost": [{"put": {"what": "any", "from": "hand", "to": "library"}}], "else": [{"discard": {"who": FIRST}}, {"if": {
+            "is": "done", "then": [{"damage": {"amount": 1, "to": {"together": [EACH_CREATURE, "each_player"]}}}]}}]}},
+        targets=[target({"player": "any"})], sorcery_speed=True)]},
+    "Glamer Spinners": {"78adf9": [when({"enters": "this"}, {"pick": {"from": {"each": every({"controlled_by": {"controller_of": FIRST}}, {"not": {"is": FIRST}})}}},
+                                      {"attach": {"what": {"each": every({"subtype": "Aura"}, {"attached_to": FIRST})}, "to": "picked"}}, targets=[permanent("any")])]},
+    "Cephalid Shrine": {"2aa2f9": [when({"casts_spell": {"who": "any"}}, {"pay": {"who": "that_player", "cost": "{1}", "times": NAMESAKES, "else": [{"counter": "that"}]}})]},
+    "Cocoon": {"a58bd0": [when(UPKEEP, {"if": {"is": {"matches": ["this", {"has_counter": "pupa"}]}, "then": [{"remove_counters": {"from": "this", "kind": "pupa"}}], "else": [
+        {"sacrifice_objects": "this"}, {"put_counters": {"on": "host", "kind": "+1/+1"}}, modify("host", {"add_keyword": "flying"}, until="forever")]}})]},
+    "Fulgent Distraction": {"0a8c1d": body({"tap": FIRST}, {"unattach": {"each": every({"subtype": "Equipment"}, {"attached_to": FIRST})}}, targets=[permanent(CREATURE, min=2, max=2)])},
+    "Goblin Ski Patrol": {"8cb34a": [activated([{"mana": "{1}{R}"}], modify("this", {"add_pt": [2, 0]}, {"add_keyword": "flying"}, until="forever"),
+                                         {"later": {"when": EACH_END_STEP, "do": [{"controller_sacrifices": "this"}]}}, only_once=True, **{
+                                             "if": have(every({"subtype": "Mountain"}, {"supertype": "snow"}))})]},
+    "Agent of Acquisitions": {"5de905": [], "9da5b1": []},
+    "Personal Incarnation": {"7c29d4": [activated([{"mana": "{0}"}], {"change_damage": {"how": {"to": {"permanents": "this"}, "onto": {"owner_of": "this"}}, "amount": 1}},
+                                               by={"owner_of": "this"})]},
+    "Haunting Echoes": {"f1313f": body(
+        {"exile": cards("graveyard", {"not": BASIC_LAND}, FIRST)},
+        {"pick": {"from": cards("library", who=FIRST), "what": {"shares": {"what": "name", "with": "last"}}, "all": True, "search": True}},
+        {"exile": "picked"}, {"shuffle": FIRST}, targets=[target({"player": "any"})])},
+    "Kookus": {"5f5d2f": [when(UPKEEP, {"damage": {"amount": 3, "to": "you"}}, modify("this", {"rule": "must_attack"}), **{
+        "if": {"not": have(every(CREATURE, {"named": "Keeper of Kookus"}))}})]},
+    "Wood Elemental": {"811fcb": [{"as_enters": [{"sacrifice": {"what": every({"subtype": "Forest"}, {"not": "tapped"}), "any_number": True}},
+                                             modify("this", {"set_pt": [{"count_sel": "moved"}] * 2}, until="forever")]}], "ffb664": []},
+    "Planar Overlay": {"d99034": body({"pick": {"who": "each_player", "from": {"each": every(LAND, {"controlled_by": "that_player"})}, "count": 5,
+                                          "limit": {"each_of": [{"subtype": t} for t in BASIC_TYPES]}}}, {"return_to_hand": "picked"})},
+    "Flowstone Sculpture": {"c83606": [activated([{"mana": "{2}"}, {"discard": {}}], *one_of(
+        ("+1/+1 counter", {"do": {"put_counters": {"on": "this", "kind": "+1/+1"}}}),
+        *((say, {"add_keyword": k}) for say, k in (("flying", "flying"), ("first strike", "first_strike"), ("trample", "trample"))), until="forever"))]},
+    "Infinite Authority": {"67728b": [when(meets("host", every(CREATURE, {"toughness_at_most": 3})), {"later": {
+        "when": {"step_begins": {"step": "end_combat", "whose": "any"}}, "do": [{"destroy": "that"}, {"if": {"is": "done", "then": [
+            {"later": {"when": EACH_END_STEP, "do": [{"put_counters": {"on": "host", "kind": "+1/+1"}}]}}]}}]}})]},
+    "Runed Arch": {"83e79e": [activated([{"mana": "{X}"}, "tap", "sacrifice_this"], modify(FIRST, {"rule": "cant_be_blocked"}), targets=[
+        permanent(CREATURE, {"power_at_most": 2}, min="x", max="x")])]},
+    "Arctic Nishoba": {"cdf024": [{"keywords": [{"cumulative_upkeep": "{G/W}"}]}]},
+    "Barbarian Guides": {"54d7ae": [activated(
+        [{"mana": "{2}{R}"}, "tap"], {"choose": {"what": "land_type"}}, modify(FIRST, {"add_keyword": {"landwalk": every({"supertype": "snow"}, {"chosen": "land_type"})}}),
+        {"later": {"when": EACH_END_STEP, "do": [{"return_to_hand": FIRST}]}}, targets=[permanent(CREATURE, YOURS)])]},
+    "Vampire Slayer": {"48f5ab": [when({"deals_damage": {"source": "this", "to": "creature"}}, {"destroy": "that"}, **{"while": {"matches": ["that", {"subtype": "Vampire"}]}})]},
+    "Taste of Paradise": {"1ab6f6": [{"card": {"optional_costs": [{"name": "more", "cost": "{1}{G}", "any_number": True}]}}],
+                          "de0791": body({"gain_life": {"amount": {"plus": [3, {"times": [3, {"times_paid": "more"}]}]}}})},
+    "Coalborn Entity": {"231a97": [activated([{"mana": "{2}{R}"}], {"damage": {"amount": 1, "to": FIRST}}, targets=[target({"any_of": [
+        {"permanent": every(CREATURE, "token")}, {"player": "any"}, {"permanent": {"type": "planeswalker"}}]})])]},
+    "Planeswalker's Scorn": {"4a8dbb": [activated(
+        [{"mana": "{3}{B}"}], {"pick": {"from": cards("hand", who=FIRST), "random": True, "reveal": True}},
+        modify(SECOND, {"add_pt": [{"times": [-1, {"mana_value_of": "picked"}]}] * 2}), targets=[target({"player": "opponent"}), permanent(CREATURE)], sorcery_speed=True)]},
+    "Sandstone Deadfall": {"7e7da7": [activated(["tap", {"sacrifice": {"what": LAND, "count": 2}}, "sacrifice_this"], {"destroy": FIRST}, targets=[permanent(CREATURE, "attacking")])]},
+    "Essence Flare": {"502080": [when(EACH_UPKEEP, {"put_counters": {"on": "host", "kind": "-0/-1"}}, **HOSTS_UPKEEP)]},
+    "Tundra Kavu": {"9be639": [activated(["tap"], *one_of(*((t, {"set_land_types": [t]}) for t in ("Plains", "Island")), what=FIRST), targets=[permanent(LAND)])]},
+    "Shower of Coals": {"a4c2a1": body({"damage": {"amount": {"if": {"is": THRESHOLD, "then": 4, "else": 2}}, "to": FIRST}},
+                                                         targets=[target("any_target", min=0, max=3)]), "1a4379": body()},
+    "Deepwood Elder": {"d5599c": [activated([{"mana": "{X}{G}{G}"}, "tap", {"discard": {}}], modify(FIRST, {"set_land_types": ["Forest"]}), targets=[permanent(LAND, min="x", max="x")])]},
+    "Vibrating Sphere": {"2bff34": [static(every(CREATURE, YOURS), {"add_pt": [0, -2]}, **{"if": {"not": "your_turn"}})]},
+    "Worldheart Phoenix": {"d26de0": [{"card": {"ways": [{"name": "from graveyard", "from": "graveyard", "cost": "{W}{U}{B}{R}{G}"}]}},
+                                            {"enters_with": {"counters": [["+1/+1", 2]], "if": {"cast_as": "from graveyard"}}}]},
+    "Crashing Boars": {"2699d2": [when({"attacks": "this"}, {"pick": {"who": DEFENDERS, "from": {"each": every(CREATURE, {"controlled_by": DEFENDERS}, {"not": "tapped"})}}},
+                                 modify("picked", {"combat": {"must_block": "this"}}))]},
+    "Nakaya Shade": {"fd9c29": [activated([{"mana": "{B}"}], *any_player([{"mana": "{2}"}], otherwise=[modify("this", {"add_pt": [1, 1]})]))]},
+    "Aegis of the Meek": {"589d2c": [activated([{"mana": "{1}"}, "tap"], modify(FIRST, {"add_pt": [1, 2]}), targets=[
+        permanent(CREATURE, {"power_at_least": 1}, {"power_at_most": 1}, {"toughness_at_most": 1}, {"not": {"toughness_at_most": 0}})])]},
+    "Autumn Willow": {"46a5f9": [activated([{"mana": "{G}"}], {"rules_for": {"who": FIRST, "rules": [{"ignores_shroud": "this"}], "until": "end_of_turn"}},
+                                        targets=[target({"player": "any"})])]},
+    "Dwarven Sea Clan": {"783361": [activated(["tap"], {"later": {"when": {"step_begins": {"step": "end_combat", "whose": "any"}}, "until": "end_of_turn", "do": [
+        {"damage": {"amount": 2, "to": FIRST}}]}}, targets=[permanent(CREATURE, {"any_of": ["attacking", "blocking"]}, {"controlled_by": island("each_player")})],
+        **{"if": BEFORE_THE_END})]},
+    "Pompous Gadabout": {"d06e5d": [static("this", {"blocked_only_by": {"not": {"named": ""}}})]},
+    "Research": {"4f8fac": body({"pick": {"from": cards("outside"), "count": 4, "up_to": True}}, {"shuffle_into_library": "picked"})},
+    "Development": {"e8c088": body({"repeat": {"times": 3, "do": [{"may": {"who": "each_opponent", "do": [{"draw": {}}]}}, {"if": {"is": {"not": SOMEBODY}, "then": [
+        {"create_token": {"token": "3/1 red Elemental creature token"}}]}}]}})},
+    "Rhystic Shield": {"8743fb": body(modify({"each": every(CREATURE, YOURS)}, {"add_pt": [0, 1]}), *any_player(
+        [{"mana": "{2}"}], otherwise=[modify({"each": every(CREATURE, YOURS)}, {"add_pt": [0, 2]})]))},
+    "Deep Water": {"def436": [activated([{"mana": "{U}"}], {"rules_for": {"rules": [{"change_mana": {"what": every(LAND, YOURS), "into": ["U"]}}], "until": "end_of_turn"}})]},
+    "Dwarven Song": {"efb7c6": one_or_more("R")},
+    "Sylvan Paradise": {"8efa87": one_or_more("G")},
+    "Sea Kings' Blessing": {"d27872": one_or_more("U")},
+    "Heaven's Gate": {"162c33": one_or_more("W")},
+    "Touch of Darkness": {"baf036": one_or_more("B")},
+    "Winnow": {"810386": body({"if": {"is": {"at_least": [{"count": {"shares": {"what": "name", "with": FIRST}}}, 1]}, "then": [{"destroy": FIRST}]}},
+                               targets=[permanent({"not": LAND})]), "38c218": body({"draw": {}})},
+    "Knight of the Mists": {"593ce9": [when({"enters": "this"}, {"pay": {"cost": "{U}", "else": [modify(FIRST, NO_REGENERATION), {"destroy": FIRST}]}},
+                                          targets=[permanent({"subtype": "Knight"})])]},
+    "City in a Bottle": {
+        "7b2521": [when({"state": {"at_least": [{"count": every("other", old_names(ARABIAN_NIGHTS))}, 1]}}, {"controller_sacrifices": {"each": every("other", old_names(ARABIAN_NIGHTS))}})],
+        "811c0c": [rules({"cant_cast": {"what": old_names(ARABIAN_NIGHTS)}}, {"cant_play": old_names(ARABIAN_NIGHTS)}, who="each_player")]},
+    "Golgothian Sylex": {"885033": [activated([{"mana": "{1}"}, "tap"], {"controller_sacrifices": {"each": old_names(ANTIQUITIES)}})]},
+    "Apocalypse Chime": {"7e7e01": [activated([{"mana": "{2}"}, "tap", "sacrifice_this"], modify({"each": old_names(HOMELANDS)}, NO_REGENERATION), {"destroy": {"each": old_names(HOMELANDS)}})]},
+    "Chrome Replicator": {"42e69e": [when({"enters": "this"}, {"create_token": {"token": "4/4 colorless Construct artifact creature token"}}, **{"if": {
+        "at_least": [{"alike": {"of": {"each": every({"not": LAND}, {"not": "token"}, YOURS)}, "what": "name"}}, 2]}})]},
+    "Merfolk Assassin": {"d1c989": [activated(["tap"], {"destroy": FIRST}, targets=[permanent(CREATURE, {"keyword": {"landwalk": {"subtype": "Island"}}})])]},
+    "Mount Velus Manticore": {"893ba2": [when({"step_begins": {"step": "begin_combat"}}, {"may": {"do": [{"discard": {}}, {"when_you_do": body(
+        {"damage": {"amount": {"kinds": {"of": "last", "what": "card_type"}}, "to": FIRST}}, targets=[target("any_target")])}]}})]},
+    "Common Cause": {"780a09": [static(every(CREATURE, {"not": ARTIFACT}), {"add_pt": [2, 2]}, **{"if": as_colors(
+        lambda c: {"not": {"at_least": [{"count": every(CREATURE, {"not": ARTIFACT}, {"not": {"color": c}})}, 1]}})})]},
+    "Giant Slug": {"758739": [activated([{"mana": "{5}"}], {"later": {"when": UPKEEP, "do": [
+        {"choose": {"what": "land_type"}}, modify("this", {"add_keyword": {"landwalk": {"chosen": "land_type"}}})]}})]},
+    "Giant Albatross": {"f3fe1d": [when({"dies": "this"}, {"pay": {"cost": "{1}{U}", "then": [
+        {"for_each": {"of": {"each": every(CREATURE, {"this_turn": {"is_dealt": {"what": "this", "source": True}}})}, "do": [
+            {"pay": {"who": {"controller_of": "that"}, "cost": [{"pay_life": 2}], "else": [modify("that", NO_REGENERATION), {"destroy": "that"}]}}]}}]}})]},
+    "Prison Barricade": {"ed35f1": [{"enters_with": {"counters": [["+1/+1", 1]], "if": "kicked"}}, static("this", {"rule": "ignores_defender"}, **{"if": "kicked"})]},
+    "Flash Conscription": {"92c6de": body({"untap": FIRST}, modify(FIRST, "gain_control", {"add_keyword": "haste"}), {"if": {
+        "is": {"at_least": [{"spent_of": {"what": "W"}}, 1]}, "then": [modify(FIRST, {"add_ability": when(
+            {"deals_damage": {"source": "this", "to": "anything", "combat_only": True}}, {"gain_life": {"amount": "that_much"}})})]}}, targets=[permanent(CREATURE)])},
+    "Azra Bladeseeker": {"97de7a": [when({"enters": "this"}, {"may": {"do": [{"discard": {}}]}}, {"if": {"is": "done", "then": [{"draw": {}}]}})]},
+    "Descendant of Masumaro": {"ae7207": [when(UPKEEP, {"put_counters": {"on": "this", "kind": "+1/+1", "count": {"hand_size_of": "you"}}},
+                                         {"remove_counters": {"from": "this", "kind": "+1/+1", "count": {"hand_size_of": FIRST}}}, targets=[target({"player": "opponent"})])]},
+    "Perish the Thought": {"00c46b": body({"reveal": cards("hand", who=FIRST)}, {"pick": {"from": "last"}}, {"shuffle_into_library": "picked"}, targets=[target({"player": "opponent"})])},
+    "Temper": {"a8c2a7": body({"change_damage": {"how": {"to": {"permanents": {"is": FIRST}}, "prevent": "that_much", "then": [
+        {"put_counters": {"on": FIRST, "kind": "+1/+1", "count": "that_much"}}]}, "amount": "x"}}, targets=[permanent(CREATURE)])},
+    "Preferred Selection": {"7f2034": [when(UPKEEP, {"look_at": top(2)}, {"pay": {"cost": ["sacrifice_this", {"mana": "{2}{G}{G}"}], "then": [
+        {"pick": {"from": top(2)}}, {"return_to_hand": "picked"}], "else": [{"pick": {"from": top(2)}}, {"put_on_library": {"what": "picked", "bottom": True}}]}})]},
+    "Fold into Aether": {"224419": body({"counter": FIRST}, {"if": {"is": "done", "then": [
+        {"pick": {"who": {"controller_of": FIRST}, "from": cards("hand", CREATURE, {"controller_of": FIRST}), "up_to": True}}, {"put_onto_battlefield": {"what": "picked"}}]}},
+        targets=[target({"spell": "any"})])},
+    "Hunting Kavu": {"571d22": [activated([{"mana": "{1}{R}{G}"}, "tap"], {"exile": {"together": ["this", FIRST]}}, targets=[
+        permanent(CREATURE, {"not": {"keyword": "flying"}}, {"attacking_player": "you"})])]},
+    "Errant Minion": {"c23d15": leak("host")},
+    "Power Leak": {"3b4201": leak("host")},
+    "Urza's Miter": {"c72a49": [when({"moves": {"what": every(ARTIFACT, YOURS), "from": "battlefield", "to": "graveyard"}}, {"pay": {"cost": "{3}", "then": [{"draw": {}}]}}, **{
+        "if": {"matches": ["that", {"not": {"this_turn": {"sacrifices": {"who": "any"}}}}]}})]},
+    "Rhystic Syphon": {"68d202": body({"pay": {"who": FIRST, "cost": "{3}", "else": [{"lose_life": {"who": FIRST, "amount": 5}}, {"gain_life": {"amount": 5}}]}},
+                                targets=[target({"player": "any"})])},
+    "Thelon's Chant": {"604c39": [when({"enters": {"subtype": "Swamp"}}, {"pay": {
+        "who": {"controller_of": "that"}, "cost": [{"add_counters": {"kind": "-1/-1", "on": CREATURE}}], "else": [{"damage": {"amount": 3, "to": {"controller_of": "that"}}}]}})]},
+    "Disappear": {"4bcf13": [activated([{"mana": "{U}"}], {"return_to_hand": {"together": ["host", "this"]}})]},
+    "Lava Storm": {"673c46": body({"choose": {"what": {"word": ["attackers", "blockers"]}}}, *(
+        {"if": {"is": {"chose": w}, "then": [{"damage": {"amount": 2, "to": {"each": every(CREATURE, f)}}}]}} for w, f in (("attackers", "attacking"), ("blockers", "blocking"))))},
+    "Escaped Shapeshifter": {"6ef1d7": [static("this", {"add_keyword": k}, **{"if": {"at_least": [
+        {"count": every(CREATURE, THEIRS, {"keyword": k}, {"not": {"named": "Escaped Shapeshifter"}})}, 1]}})
+        for k in ("flying", "first_strike", "trample", *({"protection": {"color": c}} for c in "WUBRG"))]},
+    "Reflecting Mirror": {"e476d1": [activated([{"mana": "{X}"}, "tap"], {"change_targets": {"of": FIRST, "only": {"player": "any"}}}, targets=[target({"spell": every(
+        "single_target", {"targets": {"player": "you"}}, {"where": {"all": equal("x", {"times": [2, {"mana_value_of": "whom"}]})}})})])]},
+    "Barbarian Bully": {"19e26b": [activated([{"discard": {"random": True}}], *[{"may": {"who": "each_player", "do": [{"damage": {"amount": 4, "to": "that_player"}}]}},
+        {"if": {"is": {"not": SOMEBODY}, "then": [modify("this", {"add_pt": [2, 2]})]}}], once_per_turn=True)]},
+    "Viscerid Drone": {
+        "2cc914": [activated(["tap", {"sacrifice": {"what": CREATURE}}, {"sacrifice": {"what": {"subtype": "Swamp"}}}],
+                                                            modify(FIRST, NO_REGENERATION), {"destroy": FIRST}, targets=[permanent(CREATURE, {"not": ARTIFACT})])],
+        "fc454c": [activated(["tap", {"sacrifice": {"what": CREATURE}}, {"sacrifice": {"what": every({"subtype": "Swamp"}, {"supertype": "snow"})}}],
+                                                                 modify(FIRST, NO_REGENERATION), {"destroy": FIRST}, targets=[permanent(CREATURE)])]},
+    "Stalking Yeti": {"f24ebb": [when({"enters": "this"}, {"damage": {"amount": {"power_of": "this"}, "to": FIRST}}, {"damage": {"amount": {"power_of": FIRST}, "to": "this", "from": FIRST}},
+                                    targets=[permanent(CREATURE, THEIRS)], **{"if": {"matches": ["this", "on_battlefield"]}})]},
+    "Tropical Storm": {"caafc6": body({"damage": {"to": {"each": every(CREATURE, {"any_of": [{"keyword": "flying"}, {"color": "U"}]})}, "amount": {"plus": [
+        {"if": {"is": {"matches": ["whom", {"keyword": "flying"}]}, "then": "x", "else": 0}}, {"if": {"is": {"matches": ["whom", {"color": "U"}]}, "then": 1, "else": 0}}]}}})},
+    "Song of Serenity": {"3c2fff": [static(every(CREATURE, {"has_attached": {"subtype": "Aura"}}), {"rule": "cant_attack"}, {"rule": "cant_block"})]},
+    "Wand of Ith": {"ff1339": [activated([{"mana": "{3}"}, "tap"], {"pick": {"from": cards("hand", who=FIRST), "random": True, "reveal": True}}, {"if": {
+        "is": {"matches": ["picked", LAND]}, "then": [discards_unless(1)], "else": [discards_unless({"mana_value_of": "picked"})]}}, targets=[target({"player": "any"})], **{"if": "your_turn"})]},
+    "Barrin's Unmaking": {"13826f": body({"if": {"is": as_colors(lambda c: {"all": [{"matches": [FIRST, {"color": c}]}, common(c)]}), "then": [{"return_to_hand": FIRST}]}},
+                                   targets=[permanent("any")])},
+    "Eternal Flame": {"7801ca": body({"damage": {"amount": {"count": every({"subtype": "Mountain"}, YOURS)}, "to": FIRST}},
+                               {"damage": {"amount": {"half": {"of": {"count": every({"subtype": "Mountain"}, YOURS)}, "rounded_up": True}}, "to": "you"}},
+                               targets=[target({"any_of": [{"player": "opponent"}, {"permanent": {"type": "planeswalker"}}]})])},
+    "Splintering Wind": {"67aa3e": [activated(
+        [{"mana": "{2}{G}"}], {"damage": {"amount": 1, "to": FIRST}},
+        {"create_token": {"token": "1/1 green Splinter creature token with flying", "except": [{"add_keyword": {"cumulative_upkeep": "{G}"}}]}},
+        {"later": {"when": {"leaves": {"is": "last"}}, "do": [{"damage": {"amount": 1, "to": {"together": ["you", {"each": every(CREATURE, YOURS)}]}, "from": "that"}}]}}, targets=[permanent(CREATURE)])]},
+    "Harvest Mage": {"352965": [activated([{"mana": "{G}"}, "tap", {"discard": {}}], {"rules_for": {"rules": [
+        {"change_mana": {"what": LAND, "into": list("WUBRG"), "only_one": True}}], "until": "end_of_turn"}})]},
+    "Spiritual Focus": {"e58f5d": [when({"caused": {"by": "opponent", "event": {"discards_one": {"what": "any"}}}}, {"gain_life": {"amount": 2}}, {"may": {"do": [{"draw": {}}]}})]},
+    "Emberwilde Djinn": {"72206b": [when(EACH_UPKEEP, {"pay": {"who": "that_player", "cost": [{"one_of": [[{"mana": "{R}{R}"}], [{"pay_life": 2}]]}], "then": [
+        {"give_control": {"what": "this", "to": "that_player"}}]}})]},
+    "Call to Arms": {
+        "e3b00d": [{"as_enters": [{"choose": {"what": "color"}}, {"choose": {"what": {"player": "each_opponent"}}}]}],
+        "a60870": [static(every(CREATURE, {"color": "W"}), {"add_pt": [1, 1]}, **{"if": ONLY_MOST_COMMON})],
+        "a58c2c": [when({"state": {"not": ONLY_MOST_COMMON}}, {"sacrifice_objects": "this"})]},
+    "Mad Dog": {"88087a": [when(END_STEP, {"sacrifice_objects": "this"}, **{"if": {"all": [
+        {"not": did({"attacks": "this"})}, {"not": did({"enters": "this"})}, {"not": did({"does": {"who": "you", "word": "gains control", "what": "this"}})}]}})]},
+    "Maelstrom Djinn": {"1e2611": [when({"turned_face_up": "this"}, {"put_counters": {"on": "this", "kind": "time", "count": 2}},
+                                      modify("this", {"add_keyword": {"vanishing": 0}}, until="forever"))]},
+    "Imperial Edict": {"7fff78": body({"pick": {"who": FIRST, "from": {"each": every(CREATURE, {"controlled_by": FIRST})}}}, {"destroy": "picked"}, targets=[target({"player": "opponent"})])},
+    "Mind Whip": {"59eae0": [when(EACH_UPKEEP, {"pay": {"who": HOSTS_PLAYER, "cost": "{3}", "else": [{"damage": {"amount": 2, "to": HOSTS_PLAYER}}, {"tap": "host"}]}}, **HOSTS_UPKEEP)]},
+    "Undercover Butler": {"eb70ae": [when({"attacks_player": {"what": "this", "whom": "any"}}, modify("this", {"rule": "cant_be_blocked"}), **{
+        "while": {"at_least": [{"life_of": "that_player"}, {"greatest": {"of": "each_player", "what": "life"}}]}})]},
+    "Farrel's Mantle": {"998548": [when({"unblocked": "host"}, {"may": {"who": HOSTS_PLAYER, "do": [
+        {"damage": {"amount": {"plus": [{"power_of": "host"}, 2]}, "to": FIRST, "from": "host"}}, modify("host", {"rule": "no_combat_damage"})]}},
+        targets=[permanent(CREATURE, {"not": {"is": "host"}})])]},
+    "Roots": {"91343b": [{"card": {"enchant": every(CREATURE, {"not": {"keyword": "flying"}})}}]},
+    "Scab-Clan Giant": {"03b88d": [when({"enters": "this"}, {"fight": ["this", FIRST]}, targets=[permanent(CREATURE, THEIRS, random=True)])]},
+    "Wild Might": {"9d6030": body(modify(FIRST, {"add_pt": [1, 1]}), *any_player([{"mana": "{2}"}], otherwise=[modify(FIRST, {"add_pt": [4, 4]})]), targets=[permanent(CREATURE)])},
+    "Curse Artifact": {"8aa0db": [when(EACH_UPKEEP, {"pay": {"who": HOSTS_PLAYER, "cost": [{"sacrifice": {"what": {"is": "host"}}}], "else": [
+        {"damage": {"amount": 2, "to": HOSTS_PLAYER}}]}}, **HOSTS_UPKEEP)]},
+    "Domineer": {"ae1dae": [static("host", "gain_control")]},
+    "Ether Well": {"5d10cf": body({"if": {"is": {"matches": [FIRST, {"color": "R"}]}, "then": [
+        {"may": {"do": [{"put_on_library": {"what": FIRST, "bottom": True}}], "otherwise": [{"put_on_library": {"what": FIRST}}]}}],
+        "else": [{"put_on_library": {"what": FIRST}}]}}, targets=[permanent(CREATURE)])},
+    "Dichotomancy": {"a80e68": body({"for_each": {"of": {"each": every("tapped", {"not": LAND}, {"controlled_by": FIRST})}, "do": [
+        {"pick": {"from": cards("library", {"shares": {"what": "name", "with": "that"}}, FIRST), "up_to": True, "search": True, "more": True}}]}},
+        {"put_onto_battlefield": {"what": "last", "yours": True}}, {"shuffle": FIRST}, targets=[target({"player": "opponent"})])},
+    "Glyph of Doom": {"577f9d": body({"later": {"when": AT_END_OF_COMBAT, "until": "end_of_turn", "do": [
+        {"destroy": {"each": every(CREATURE, {"this_turn": {"blocks_one": {"who": {"is": FIRST}}}})}}]}}, targets=[permanent(CREATURE, {"subtype": "Wall"})])},
+    "Venomous Breath": {"a4e894": body({"later": {"when": AT_END_OF_COMBAT, "until": "end_of_turn", "do": [{"destroy": blocked_or_blocked_by(FIRST)}]}}, targets=[permanent(CREATURE)])},
+    "Arsenal Thresher": {"cce011": [{"as_enters": [{"pick": {"from": cards("hand", ARTIFACT), "any_number": True, "reveal": True}},
+                                             {"enter": {"counters": [["+1/+1", {"count_sel": "picked"}]]}}]}]},
+    "Skullknocker Ogre": {"c9bb78": [when({"deals_damage": {"source": "this", "to": "opponent"}}, {"discard": {"who": "that_player", "random": True}},
+                                    {"if": {"is": "done", "then": [{"draw": {"who": "that_player"}}]}})]},
+    "Ransack": {"3d323e": body({"pick": {"from": top(5, FIRST), "any_number": True}}, {"put_on_library": {"what": "picked", "bottom": True}}, {"put_on_library": {"what": "rest"}},
+                         targets=[target({"player": "any"})])},
+    "Champion's Drake": {"07583a": [static("this", {"add_pt": [3, 3]}, **{"if": have(every(
+        CREATURE, {"where": {"at_least": [{"counters_on": {"on": "whom", "kind": "level"}}, 3]}}))})]},
+    "Gremlin Infestation": {"0342fc": [when(END_STEP, {"damage": {"amount": 2, "to": HOSTS_PLAYER}})],
+                            "e5b1f2": [when({"moves": {"what": "host", "from": "battlefield", "to": "graveyard"}}, {"create_token": {"token": "2/2 red Gremlin creature token"}})]},
+    "Skullscorch": {"e6a629": body({"may": {"who": FIRST, "do": [{"damage": {"amount": 4, "to": FIRST}}], "otherwise": [{"discard": {"who": FIRST, "count": 2, "random": True}}]}},
+                             targets=[target({"player": "any"})])},
+    "Chain of Silence": {"350f16": body({"change_damage": {"how": {"from": {"is": FIRST}, "prevent": "that_much"}}}, {"pay": {
+        "who": {"controller_of": FIRST}, "cost": [{"sacrifice": {"what": LAND}}], "then": [{"may": {"who": {"controller_of": FIRST}, "do": [
+            {"copy_spell": {"who": {"controller_of": FIRST}, "what": "this", "new_targets": True}}]}}]}}, targets=[permanent(CREATURE)])},
+    "Nalathni Dragon": {"2001aa": [activated([{"mana": "{R}"}], modify("this", {"add_pt": [1, 0]}), FOUR_TIMES)]},
+    "Acidic Dagger": {"41779b": [activated(
+        [{"mana": "{4}"}, "tap"], {"later": {"when": {"deals_damage": {"source": {"is": FIRST}, "to": "creature", "combat_only": True}}, "every": True, "until": "end_of_turn", "do": [
+            {"if": {"is": {"not": {"matches": ["that", {"subtype": "Wall"}]}}, "then": [{"destroy": "that"}]}}]}},
+        {"later": {"when": {"leaves": {"is": FIRST}}, "until": "end_of_turn", "do": [{"sacrifice_objects": "this"}]}}, targets=[permanent(CREATURE)], **{"if": BEFORE_BLOCKS})]},
+    "Faunsbane Troll": {"2e996a": [activated([{"mana": "{1}"}, {"sacrifice": {"what": every({"subtype": "Aura"}, {"attached_to": "this"})}}],
+                                          modify(FIRST, {"rule": "exiled_instead_of_dying"}), {"fight": ["this", FIRST]}, targets=[permanent(CREATURE, {"not": YOURS})], sorcery_speed=True)]},
+    "Eye of Yawgmoth": {"29843c": [activated([{"mana": "{3}"}, "tap", {"sacrifice": {"what": CREATURE}}], {"reveal": top({"power_of": "paid"})}, {"pick": {"from": "last"}},
+                                       {"return_to_hand": "picked"}, {"exile": "rest"})]},
+    "Swimmer in Nightmares": {"a9681e": [static("this", {"add_pt": [3, 0]}, **{"if": {"any_player": ["each_player", {"at_least": [
+        {"count_sel": cards("graveyard", who="that_player")}, 10]}]}})]},
+    "Wall of Tombstones": {"cc20f5": [when(UPKEEP, become("this", None, {"plus": [1, {"count_sel": FALLEN_CREATURES}]}, until="forever"))]},
+    "Banshee": {"a9c4fb": [activated([{"mana": "{X}"}, "tap"], {"damage": {"amount": {"half": {"of": "x"}}, "to": FIRST}}, {"damage": {"amount": {"half": {"of": "x", "rounded_up": True}}, "to": "you"}},
+                               targets=[target("any_target")])]},
+    "Voodoo Doll": {"c2cea9": [activated([{"mana": "{0}"}, "tap"], {"damage": {"amount": PIN_COUNTERS, "to": FIRST}}, targets=[target("any_target")],
+                                      costs=[{"abilities": "any", "by": {"times": [2, PIN_COUNTERS]}}])],
+                    "d12f4f": [when(END_STEP, {"destroy": "this"}, {"damage": {"amount": PIN_COUNTERS, "to": "you"}}, **{"if": {"matches": ["this", {"not": "tapped"}]}})]},
+    "Touch of the Eternal": {"8c6592": [when(UPKEEP, {"set_life": {"to": {"count": YOURS}}})]},
+    "Sworn Defender": {"376f15": [activated([{"mana": "{1}"}], become("this", minus({"toughness_of": FIRST}, 1), {"plus": [1, {"power_of": FIRST}]}), targets=[permanent(FACING_THIS)])]},
+    "Urborg Panther": {"4712a9": [activated([{"mana": "{B}"}, "sacrifice_this"], {"destroy": FIRST}, targets=[permanent(CREATURE, {"blocks": "this"})])],
+                       "f33ba0": [activated([{"sacrifice": {"what": every(CREATURE, {"named": "Feral Shadow"})}}, {"sacrifice": {"what": every(CREATURE, {"named": "Breathstealer"})}},
+                                                "sacrifice_this"], {"search": {"what": {"named": "Spirit of the Night"}, "to": "battlefield"}})]},
+    "Lairwatch Giant": {"75b391": [when({"blocks": "this"}, modify("this", {"add_keyword": "first_strike"}), **{"while": {"at_least": [{"count": {"blocked_by": "this"}}, 2]}})]},
+    "Puppet Master": {"3ddc24": [when({"dies": "host"}, {"return_to_hand": "that"}, {"if": {"is": "done", "then": [{"pay": {"cost": "{U}{U}{U}", "then": [{"return_to_hand": "this"}]}}]}})]},
+    "Aether Burst": {"4cd3eb": body({"return_to_hand": FIRST}, targets=[permanent(CREATURE, min=0, max={"plus": [1, {"count_sel": cards("graveyard", {"named": "Aether Burst"}, "each_player")}]})])},
+    "Veteran's Voice": {"26e1e6": [activated([{"tap_others": {"what": {"has_attached": "this"}}}], modify(FIRST, {"add_pt": [2, 1]}), targets=[permanent(CREATURE, {"not": {"is": "host"}})], **{
+        "if": {"matches": ["host", {"not": "tapped"}]}})]},
+    "Shapeshifter": {"ca8932": [{"as_enters": [{"choose": {"what": {"number": [0, 7]}}}]}], "19a04e": [when(UPKEEP, {"may": {"do": [{"choose": {"what": {"number": [0, 7]}}}]}})],
+                     "af6383": [static("this", {"define_pt": ["chosen_number", {"plus": [7, {"times": [-1, "chosen_number"]}]}]})]},
+    "Dead Ringers": {"c5f7f1": body({"if": {"is": {"not": as_colors(lambda c: {"all": [
+        {"at_least": [{"count_sel": {"among": {"those": FIRST, "what": {"color": c}}}}, 1]}, {"at_least": [{"count_sel": {"among": {"those": FIRST, "what": {"not": {"color": c}}}}}, 1]}]})},
+        "then": [modify(FIRST, NO_REGENERATION), {"destroy": FIRST}]}}, targets=[permanent(CREATURE, {"not": {"color": "B"}}, min=2, max=2)])},
+    "Consuming Ferocity": {
+        "440c5b": [{"card": {"enchant": every(CREATURE, {"not": {"subtype": "Wall"}})}}],
+        "890432": [when(UPKEEP, {"put_counters": {"on": "host", "kind": "+1/+0"}}, {"if": {"is": {"at_least": [{"counters_on": {"on": "host", "kind": "+1/+0"}}, 3]}, "then": [
+            {"damage": {"amount": {"power_of": "host"}, "to": HOSTS_PLAYER, "from": "host"}}, modify("host", NO_REGENERATION), {"destroy": "host"}]}})]},
+    "Bifurcate": {"ff8b5f": body({"search": {"what": every(PERMANENT_CARD, {"shares": {"what": "name", "with": FIRST}}), "to": "battlefield"}}, targets=[permanent(CREATURE, {"not": "token"})])},
+    "Inventive Wingsmith": {"9a47a4": [when(END_STEP, {"put_counters": {"on": "this", "kind": "flying"}}, **{"if": {"all": [
+        {"not": did({"casts_spell": {"who": "you", "what": {"cast_from": ["hand"]}}})}, {"matches": ["this", {"not": {"has_counter": "flying"}}]}]}})]},
+    "Ouphe Vandals": {"414efe": [activated([{"mana": "{G}"}, "sacrifice_this"], {"counter": FIRST}, {"destroy": "last"}, targets=[target({"ability": every("activated_ability", ARTIFACT)})])]},
+    "Goblin Brawler": {"7b9c88": [static("this", {"cant_be_attached": {"subtype": "Equipment"}})]},
+    "Consecrate Land": {"59a647": [static("host", {"add_keyword": "indestructible"}, {"cant_be_attached": every({"subtype": "Aura"}, "other")})]},
+    "Anti-Magic Aura": {"ba65f7": [static("host", {"cant_be_target_of": {"only": "spells"}}, {"cant_be_attached": every({"subtype": "Aura"}, "other")})]},
+    "Gurzigost": {"d90807": [when(UPKEEP, {"pay": {"cost": [{"put": {"what": "any", "count": 2, "from": "graveyard", "to": "library", "bottom": True}}], "else": [{"sacrifice_objects": "this"}]}})],
+                  "f9e56e": [activated([{"mana": "{G}{G}"}, {"discard": {}}], {"may": {"do": [modify("this", {"rule": "as_though_unblocked"})]}})]},
+    "Feint": {"5d795a": body({"tap": {"each": every(CREATURE, {"blocks": FIRST})}}, *({"change_damage": {"how": {"from": f, "combat": True, "prevent": "that_much"}}} for f in (
+        {"is": FIRST}, {"blocks": FIRST})), targets=[permanent(CREATURE, "attacking")])},
+    "Civilized Scholar": {"8df881": [activated(["tap"], {"draw": {}}, {"discard": {}}, {"if": {"is": {"matches": ["last", CREATURE]}, "then": [{"untap": "this"}, {"transform": "this"}]}})]},
+    "Homicidal Brute": {"c0acba": [when(END_STEP, {"tap": "this"}, {"transform": "this"}, **{"if": {"not": did({"attacks": "this"})}})]},
+    "Riptide Mangler": {"051284": [activated([{"mana": "{1}{U}"}], become("this", {"power_of": FIRST}, None, until="forever"), targets=[permanent(CREATURE)])]},
+    "Ichneumon Druid": {"be4b6c": [when({"casts_spell": {"who": "opponent", "what": every({"type": "instant"}, {"not": {"first_each_turn": {"type": "instant"}}})}},
+                                  {"damage": {"amount": 4, "to": "that_player"}})]},
+    "Hand to Hand": {"23f4ef": [rules({"cant_cast": {"what": {"type": "instant"}}}, {"cant_activate": {"cards": True}}, who="each_player", **{"if": {"during": IN_COMBAT}})]},
+    "Psychic Purge": {"983832": [when({"caused": {"by": "opponent", "event": {"discards_one": {"what": "this"}}}}, {"lose_life": {"who": "that_player", "amount": 5}}, **{"from": "graveyard"})],
+                      "48de39": body({"damage": {"amount": 1, "to": FIRST}}, targets=[target("any_target")])},
+    "Desecrator Hag": {"667d27": [when({"enters": "this"}, {"pick": {"from": FALLEN_CREATURES, "what": {"power_at_least": {"greatest": {"of": FALLEN_CREATURES, "what": "power"}}}}},
+                                 {"return_to_hand": "picked"})]},
+    "Rune Snag": {"05e17a": body({"pay": {"who": {"controller_of": FIRST}, "cost": "{2}", "times": {"plus": [1, {"count_sel": cards("graveyard", {"named": "Rune Snag"}, "each_player")}]},
+                                    "else": [{"counter": FIRST}]}}, targets=[target({"spell": "any"})])},
+    "Structural Collapse": {"069233": body({"sacrifice": {"who": FIRST, "what": ARTIFACT}}, {"sacrifice": {"who": FIRST, "what": LAND}}, {"damage": {"amount": 2, "to": FIRST}},
+                                     targets=[target({"player": "any"})])},
+    "Retribution": {"38d2e8": body({"pick": {"who": {"controller_of": FIRST}, "from": FIRST}}, {"sacrifice_objects": "picked"}, {"put_counters": {"on": "rest", "kind": "-1/-1"}},
+                             targets=[permanent(CREATURE, THEIRS, min=2, max=2, limit={"same": "controller"})])},
+    "Telekinesis": {"4e2df2": body({"tap": FIRST}, {"change_damage": {"how": {"from": {"is": FIRST}, "combat": True, "prevent": "that_much"}}},
+                             {"stays_tapped_for": {"what": FIRST, "times": 2}}, targets=[permanent(CREATURE)])},
+    "Frankenstein's Monster": {"f5fe63": [{"as_enters": [{"if": {"is": {"at_least": [{"count_sel": FALLEN_CREATURES}, "x"]}, "then": [
+        {"pick": {"from": FALLEN_CREATURES, "count": "x"}}, {"exile": "picked"}, {"repeat": {"times": "x", "do": [{"choose": {"what": {"word": ["+2/+0", "+1/+1", "+0/+2"]}}}, *(
+            {"if": {"is": {"chose": k}, "then": [{"enter": {"counters": [[k, 1]]}}]}} for k in ("+2/+0", "+1/+1", "+0/+2"))]}}],
+        "else": [{"enter": {"instead": "graveyard"}}]}}]}]},
+    "Flash": {"4e3e9e": body({"pick": {"from": cards("hand", CREATURE), "up_to": True}}, {"put_onto_battlefield": {"what": "picked"}}, {"if": {"is": "done", "then": [
+        {"pay": {"cost": [{"its_mana": {"of": "last", "less": "{2}"}}], "else": [{"sacrifice_objects": "last"}]}}]}})},
+    "Tariff": {"95ae1e": body({"for_each": {"of": "each_player", "do": [
+        {"pick": {"who": "that_player", "from": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "what": {"mana_value_at_least": {"greatest": {
+            "of": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "what": "mana_value"}}}}},
+        {"pay": {"who": "that_player", "cost": [{"its_mana": {"of": "picked"}}], "else": [{"sacrifice_objects": "picked"}]}}]}})},
+    "Ice Cave": {"50972c": [when({"casts_spell": {"who": "any"}}, {"pay": {"who": {"except": ["each_player", "that_player"]}, "cost": [{"its_mana": {"of": "that"}}]}},
+                           {"if": {"is": SOMEBODY, "then": [{"counter": "that"}]}})]},
+    "Merseine": {"8fd46b": [activated([{"its_mana": {"of": "host"}}], {"remove_counters": {"from": "this", "kind": "net"}}, by={"controller_of": "host"})]},
+    "Goblin Test Pilot": {"a3184d": [activated(["tap"], {"damage": {"amount": 2, "to": FIRST}}, targets=[target("any_target", random=True)])]},
+    "Knight Rampager": {"f90b66": [when({"dies": "this"}, {"damage": {"amount": 4, "to": FIRST}}, targets=[target({"player": "opponent"}, random=True)])]},
+    "Witch Hunt": {"cabef1": [when(END_STEP, {"give_control": {"what": "this", "to": FIRST}}, targets=[target({"player": "opponent"}, random=True)])]},
+    "Shape Stealer": {"906d19": [when(meets("this"), become("this", {"power_of": "that"}, {"toughness_of": "that"}))]},
+    "Sentinel": {"e5b2fa": [activated([{"mana": "{0}"}], become("this", None, {"plus": [1, {"power_of": FIRST}]}, until="forever"), targets=[permanent(FACING_THIS)])]},
+    "Mirkwood Meditator": {"9c5980": [when({"enters": every(LAND, YOURS)}, {"may": {"do": [become("this", 4, 2)]}})]},
+    "Exuberant Wolfbear": {"b3d9ef": [when({"attacks": "this"}, {"may": {"do": [become(FIRST, {"power_of": "this"}, {"toughness_of": "this"})]}}, targets=[permanent({"subtype": "Human"}, YOURS)])]},
+    "Unruly Krasis": {"7b39ff": [when({"attacks": "this"}, {"may": {"do": [become(FIRST, {"power_of": "this"}, {"power_of": "this"})]}}, targets=[permanent(CREATURE, YOURS, "other")])]},
+    "Master of Winds": {"c05f99": [when({"casts_spell": {"who": "you", "what": {"any_of": [{"type": "instant"}, {"type": "sorcery"}, {"subtype": "Wizard"}]}}}, {"may": {"do": one_of(
+        ("4/1", {"set_pt": [4, 1]}), ("1/4", {"set_pt": [1, 4]}))}})]},
+    "Galion, Elvenking's Butler": {"6098c1": [when({"attacks": "this"}, become(FIRST, {"power_of": "this"}, {"toughness_of": "this"}), targets=[permanent(CREATURE, YOURS, "other", min=0)])]},
+    "Moon Girl and Devil Dinosaur": {"a9ab18": [when({"draws": "you"}, modify("this", {"set_pt": [6, 6]}, {"add_keyword": "trample"}), nth=2)]},
+    "Tidal Flats": {"50d577": [activated([{"mana": "{U}{U}"}], {"for_each": {"of": {"each": every(CREATURE, "attacking", {"not": {"keyword": "flying"}})}, "do": [
+        {"pay": {"who": {"controller_of": "that"}, "cost": "{1}", "else": [modify({"each": every(CREATURE, YOURS, {"blocks": "that"})}, {"add_keyword": "first_strike"})]}}]}})]},
+    "Pure Intentions": {
+        "7b16d6": body({"later": {"when": {"caused": {"by": "opponent", "event": {"discards_one": {"what": "any"}}}}, "every": True, "until": "end_of_turn", "do": [{"return_to_hand": "that"}]}}),
+        "0083e4": [when({"caused": {"by": "opponent", "event": {"discards_one": {"what": "this"}}}}, {"later": {"when": EACH_END_STEP, "do": [{"return_to_hand": "this"}]}}, **{"from": "graveyard"})]},
+    "Happy Hogan, Bodyguard": {"f97119": [when({"enters": "this"}, {"choose": {"who": {"owner_of": FIRST}, "what": {"word": ["second from the top", "bottom"]}}},
+        {"if": {"is": {"chose": "bottom"}, "then": [{"put_on_library": {"what": FIRST, "bottom": True}}], "else": [{"put_on_library": {"what": FIRST, "under": 1}}]}}, targets=[permanent(CREATURE, THEIRS)])]},
+    "Guiding Spirit": {"8db139": [activated(["tap"], {"if": {"is": {"matches": [{"top_of_graveyard": {"who": FIRST}}, CREATURE]}, "then": [
+        {"put_on_library": {"what": {"top_of_graveyard": {"who": FIRST}}}}]}}, targets=[target({"player": "any"})])]},
+    "Goatnapper": {"ed7c10": [when({"enters": "this"}, {"untap": FIRST}, modify(FIRST, "gain_control", {"add_keyword": "haste"}), targets=[permanent({"subtype": "Goat"})])]},
+    "Thraben Exorcism": {"431b40": body({"exile": FIRST}, targets=[permanent({"any_of": [{"subtype": "Spirit"}, every(CREATURE, {"has_keyword": "disturb"}), ENCHANTMENT]})])},
+    "Absolving Lammasu": {
+        "4b548e": [when({"enters": "this"}, {"unmark": {"what": {"each": every(CREATURE, {"marked": "suspected"})}, "word": "suspected"}})],
+        "8fdba2": [when({"dies": "this"}, {"gain_life": {"amount": 3}}, modify(FIRST, *SUSPECTED, until="forever"), targets=[permanent(CREATURE, THEIRS, min=0)])]},
+    "Hail Storm": {"6a74b3": body({"damage": {"amount": 2, "to": {"each": every(CREATURE, "attacking")}}}, {"damage": {"amount": 1, "to": {"together": ["you", {"each": every(CREATURE, YOURS)}]}}})},
+    "Keldon Battlewagon": {"ff0b79": [activated([{"tap_others": {"what": CREATURE}}], modify("this", {"add_pt": [{"power_of": "paid"}, 0]}))]},
+    "Impelled Giant": {"9dec5c": [activated([{"tap_others": {"what": every(CREATURE, {"color": "R"}, "other")}}], modify("this", {"add_pt": [{"power_of": "paid"}, 0]}))]},
+    "Wooden Stake": {"ed3fc5": [when(meets("host", {"subtype": "Vampire"}), modify("that", NO_REGENERATION), {"destroy": "that"})]},
+    "Guard Dogs": {"4176b3": [activated([{"mana": "{2}{W}"}, "tap"], {"pick": {"from": MINE}}, {"if": {"is": {"matches": [FIRST, {"shares": {"what": "color", "with": "picked"}}]}, "then": [
+        {"change_damage": {"how": {"from": {"is": FIRST}, "combat": True, "prevent": "that_much"}}}]}}, targets=[permanent(CREATURE)])]},
+    "Scrying Glass": {"b0f96a": [activated([{"mana": "{3}"}, "tap"], {"choose": {"what": {"number": [1, 60]}}}, {"choose": {"what": "color"}}, {"reveal": cards("hand", who=FIRST)},
+        {"if": {"is": {"all": equal({"count_sel": cards("hand", {"chosen": "color"}, FIRST)}, "chosen_number")}, "then": [{"draw": {}}]}}, targets=[target({"player": "opponent"})])]},
+    "Riptide Chronologist": {"c1f7cf": [activated([{"mana": "{U}"}, "sacrifice_this"], {"choose": {"what": "creature_type"}}, {"untap": {"each": every(CREATURE, {"chosen": "creature_type"})}})]},
+    "Hoshi Sato, Exolinguist": {"3bdb9f": [when({"enters": "this"}, {"pick": {"from": top({"kinds": {"of": {"each": every(CREATURE, YOURS, {"not": {"subtype": "Borg"}})}, "what": "creature_type"}})}},
+        {"return_to_hand": "last"}, {"put_on_library": {"what": "rest", "bottom": True, "random": True}})]},
+    "Tephraderm": {
+        "1c5f05": [when({"is_dealt": {"what": "this", "by": CREATURE, "source": True}}, {"damage": {"amount": "that_much", "to": "that"}})],
+        "64e764": [when({"is_dealt": {"what": "this", "by": {"in_zone": "stack"}, "source": True}}, {"damage": {"amount": "that_much", "to": {"controller_of": "that"}}})]},
+    "Sphinx's Herald": {"53f5fc": herald("Sphinx Sovereign", "W", "U", "B")},
+    "Demon's Herald": {"e3831f": herald("Prince of Thralls", "U", "B", "R")},
+    "Dragon's Herald": {"968433": herald("Hellkite Overlord", "B", "R", "G")},
+    "Halfdane": {"f35616": [when(UPKEEP, become("this", {"power_of": FIRST}, {"toughness_of": FIRST}, until="end_of_your_next_upkeep"), targets=[permanent(CREATURE, "other")])]},
+    "Planeswalker's Favor": {"00d698": [activated([{"mana": "{3}{G}"}], {"pick": {"from": cards("hand", who=FIRST), "random": True}}, {"reveal": "picked"},
+        modify(SECOND, {"add_pt": [{"mana_value_of": "picked"}, {"mana_value_of": "picked"}]}), targets=[target({"player": "opponent"}), permanent(CREATURE)])]},
+    "Bazaar of Wonders": {"0dec5c": [when({"casts_spell": {"who": "any"}}, {"if": {"is": {"any_of": [
+        {"at_least": [{"count_sel": cards("graveyard", {"shares": {"what": "name", "with": "that"}}, "each_player")}, 1]},
+        {"at_least": [{"count": every({"not": "token"}, {"shares": {"what": "name", "with": "that"}})}, 1]}]}, "then": [{"counter": "that"}]}})]},
+    "Icy Prison": {
+        "833652": [when({"enters": "this"}, {"exile": FIRST}, targets=[permanent(CREATURE)])],
+        "d9c819": [when(UPKEEP, *any_player("{3}", otherwise=[{"sacrifice_objects": "this"}]))],
+        "e811f7": [when({"leaves": "this"}, {"put_onto_battlefield": {"what": WITH_THIS}})]},
+    "Mist Dragon": {
+        "cd9fc7": [activated([{"mana": "{0}"}], modify("this", {"add_keyword": "flying"}, until="forever"))],
+        "8c94c2": [activated([{"mana": "{0}"}], modify("this", {"remove_keyword": "flying"}, until="forever"))]},
+    "Tek": {"bc23f9": [static("this", g, **{"if": have(every(LAND, {"subtype": s}))}) for s, g in (
+        ("Plains", {"add_pt": [0, 2]}), ("Island", {"add_keyword": "flying"}), ("Swamp", {"add_pt": [2, 0]}), ("Mountain", {"add_keyword": "first_strike"}), ("Forest", {"add_keyword": "trample"}))]},
+    "Gravebane Zombie": {"e8ce03": [{"instead_of_graveyard": {"what": "this", "to": "library", "dying": True, "at": "top"}}]},
+    "Nissa's Chosen": {"ec8457": [{"instead_of_graveyard": {"what": "this", "to": "library", "dying": True, "at": "bottom"}}]},
+    "Mind Extraction": {"f8090b": body({"reveal": cards("hand", who=FIRST)}, {"discard_cards": cards("hand", {"shares": {"what": "color", "with": "paid"}}, FIRST)}, targets=[target({"player": "any"})])},
+    "Arcum's Sleigh": {"1cc655": [activated([{"mana": "{2}"}, "tap"], modify(FIRST, {"add_keyword": "vigilance"}), targets=[permanent(CREATURE)], **{"if": {"all": [{"during": IN_COMBAT}, {"any_player": [
+        "each_player", {"all": [{"not": {"turn_of": "that_player"}}, {"at_least": [{"count": every(LAND, SNOW, {"controlled_by": "that_player"})}, 1]}]}]}]}})]},
+    "Tahngarth's Glare": {"6ff235": body({"put_on_library": {"what": top(3, FIRST), "ordered": True}}, {"put_on_library": {"what": top(3), "by": FIRST}}, targets=[target({"player": "opponent"})])},
+    "Wicked Guardian": {"5e557f": [when({"enters": "this"}, {"if": {"is": have(every(CREATURE, "other")), "then": [{"may": {"do": [
+        {"pick": {"from": {"each": OTHER_CREATURE}}}, {"damage": {"amount": 2, "to": "picked"}}, {"draw": {}}]}}]}})]},
+    "Hustle": {"4d8665": body(modify(FIRST, {"rule": "must_attack"}, {"rule": "must_block"}), targets=[permanent(CREATURE)])},
+    "Bustle": {"9422aa": body(modify({"each": every(CREATURE, YOURS)}, {"add_pt": [2, 2]}, {"add_keyword": "trample"}), {"pick": {"from": {"each": every(CREATURE, YOURS, "face_down")}, "up_to": True}}, {"turn_face_up": "picked"})},
+    "Forgotten Lore": {"2c6548": body({"pick": {"who": FIRST, "from": cards("graveyard", {"not": "noted"})}}, {"note_objects": "picked"}, {"if": {"is": {"at_least": [{"count_sel": cards("graveyard", {"not": "noted"})}, 1]}, "then": [
+        {"pay": {"cost": "{G}", "then": ["again"]}}]}}, {"return_to_hand": "picked"}, targets=[target({"player": "opponent"})])},
+    "Psychic Theft": {"ea5384": body({"reveal": cards("hand", who=FIRST)}, {"pick": {"from": cards("hand", INSTANT_OR_SORCERY, FIRST)}}, {"exile": "picked"}, {"may_play": {"what": "last", "until": "forever", "only_cast": True}},
+        {"later": {"when": EACH_END_STEP, "do": [{"return_to_hand": "last"}]}}, targets=[target({"player": "any"})])},
+    "Flaming Gambit": {"b2fe73": body({"if": {"is": {"at_least": [{"count": every(CREATURE, {"controlled_by": {"controller_of": FIRST}})}, 1]}, "then": [{"may": {"who": {"controller_of": FIRST}, "do": [
+        {"pick": {"who": {"controller_of": FIRST}, "from": {"each": every(CREATURE, {"controlled_by": {"controller_of": FIRST}})}}}, {"damage": {"amount": "x", "to": "picked"}}],
+        "otherwise": [{"damage": {"amount": "x", "to": FIRST}}]}}], "else": [{"damage": {"amount": "x", "to": FIRST}}]}}, targets=[target({"any_of": [{"player": "any"}, {"permanent": {"type": "planeswalker"}}]})])},
+    "Deep Spawn": {
+        "a5415f": [when(UPKEEP, {"pay": {"cost": [{"mill": 2}], "else": [{"sacrifice_objects": "this"}]}})],
+        "c86fd9": [activated([{"mana": "{U}"}], modify("this", {"add_keyword": "shroud"}), {"stays_tapped": "this"}, {"tap": "this"})]},
+    "Soldevi Sage": {"e58d60": [activated(["tap", {"sacrifice": {"what": LAND, "count": 2}}], {"draw": {"count": 3}}, {"pick": {"from": {"among": {"those": "last", "what": {"in_zone": "hand"}}}}}, {"discard_cards": "picked"})]},
+    "Snow Hound": {"4f43d2": [activated([{"mana": "{1}"}, "tap"], {"return_to_hand": {"together": ["this", FIRST]}}, targets=[permanent(CREATURE, YOURS, {"any_of": [{"color": "G"}, {"color": "U"}]})])]},
+    "Shifty Doppelganger": {"42b439": [activated([{"mana": "{3}{U}"}, "exile_this"], {"pick": {"from": cards("hand", CREATURE), "up_to": True}}, {"put_onto_battlefield": {"what": "picked"}}, {"if": {"is": "done", "then": [
+        modify("last", {"add_keyword": "haste"}), {"later": {"when": EACH_END_STEP, "do": [{"sacrifice_objects": "last"}, {"if": {"is": "done", "then": [{"put_onto_battlefield": {"what": "paid"}}]}}]}}]}})]},
+    "Guerrilla Tactics": {"97283d": [when({"caused": {"by": "opponent", "event": {"discards_one": {"what": "this"}}}}, {"damage": {"amount": 4, "to": FIRST}}, targets=[target("any_target")], **{"from": "graveyard"})]},
+    "Scarwood Bandits": {"160cf6": [activated([{"mana": "{2}{G}"}, "tap"], {"pay": {"who": "each_opponent", "cost": "{2}"}}, {"if": {"is": {"not": SOMEBODY}, "then": [
+        modify(FIRST, "gain_control", until={"while_this": "any"})]}}, targets=[permanent(ARTIFACT)])]},
+    "Misfortune": {"9c5378": body({"choose": {"what": {"player": "each_opponent"}}}, {"choose": {"who": "chosen_player", "what": {"word": ["counters and life for you", "-1/-1 counters and damage for me"]}}},
+        {"if": {"is": {"chose": "counters and life for you"}, "then": [{"put_counters": {"on": {"each": every(CREATURE, YOURS)}, "kind": "+1/+1"}}, {"gain_life": {"amount": 4}}],
+                "else": [{"put_counters": {"on": {"each": every(CREATURE, {"controlled_by": "chosen_player"})}, "kind": "-1/-1"}}, {"damage": {"amount": 4, "to": "chosen_player"}}]}})},
+    "Form of the Dinosaur": {"cc64f9": [when(UPKEEP, {"damage": {"amount": 15, "to": FIRST}}, {"damage": {"amount": {"power_of": FIRST}, "to": "you", "from": FIRST}}, targets=[permanent(CREATURE, THEIRS)])]},
+    "Bloodfire Enforcers": {"dd5944": [static("this", {"add_keyword": "first_strike"}, {"add_keyword": "trample"}, **{"if": {"all": [{"at_least": [{"count_sel": cards("graveyard", {"type": t})}, 1]} for t in ("instant", "sorcery")]}})]},
+    "Gargantuan Gorilla": {
+        "44b2bb": [when(UPKEEP, {"pay": {"cost": [{"sacrifice": {"what": {"subtype": "Forest"}}}], "then": [{"if": {"is": {"matches": ["paid", SNOW]}, "then": [modify("this", {"add_keyword": "trample"})]}}],
+                                     "else": [{"sacrifice_objects": "this"}, {"damage": {"amount": 7, "to": "you"}}]}})],
+        "5d451d": [activated(["tap"], {"damage": {"amount": {"power_of": "this"}, "to": FIRST}}, {"damage": {"amount": {"power_of": FIRST}, "to": "this", "from": FIRST}}, targets=[permanent(CREATURE, "other")])]},
+    "Lightning Surge": {
+        "67957e": body({"if": {"is": THRESHOLD, "then": [{"damage": {"amount": 6, "to": FIRST, "for_sure": True}}], "else": [{"damage": {"amount": 4, "to": FIRST}}]}}, targets=[target("any_target")]),
+        "a94469": []},
+    "Thought Dissector": {"3b043f": [activated([{"mana": "{X}"}, "tap"], {"dig_until": {"who": FIRST, "until": ARTIFACT, "at_most": "x"}}, {"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": [
+        {"put_onto_battlefield": {"what": "last", "yours": True}}, {"sacrifice_objects": "this"}]}}, {"put_into_graveyard": "rest"}, targets=[target({"player": "opponent"})])]},
+    "Blademane Baku": {"2a5658": [activated([{"mana": "{1}"}, {"remove_counters": {"kind": "ki", "count": "x"}}], modify("this", {"add_pt": [{"times": [2, "x"]}, 0]}))]},
+    "Tornado": {"0746ad": [activated([{"mana": "{2}{G}"}, {"pay_life": {"times": [3, {"counters_on": {"on": "this", "kind": "velocity"}}]}}], {"destroy": FIRST}, {"put_counters": {"on": "this", "kind": "velocity"}}, targets=[permanent("any")], once_per_turn=True)]},
+    "Ydwen Efreet": {"26e8ba": [when({"blocks": "this"}, {"flip_coins": {"lose": [{"stop_blocking": "this"}, modify("this", {"rule": "cant_block"})]}})]},
+    "False Orders": {"49f8f1": body({"stop_blocking": FIRST}, {"may": {"do": [{"pick": {"from": {"each": every(CREATURE, "attacking")}}}, {"blocks_now": {"what": FIRST, "whom": "picked"}}]}},
+        targets=[permanent(CREATURE, {"not": {"controlled_by": ACTIVE}})])},
+    "Balduvian Warlord": {"b27b44": [activated(["tap"], {"stop_blocking": FIRST}, {"pick": {"from": {"each": every(CREATURE, "attacking")}}}, {"blocks_now": {"what": FIRST, "whom": "picked"}},
+        targets=[permanent(CREATURE, "blocking")], **{"if": {"during": ["declare_blockers"]}})]},
+    "Tourach's Chant": {"c6666c": [when({"enters": {"subtype": "Forest"}}, {"if": {"is": {"at_least": [{"count": every(CREATURE, {"controlled_by": {"controller_of": "that"}})}, 1]}, "then": [
+        {"may": {"who": {"controller_of": "that"}, "do": [{"pick": {"who": {"controller_of": "that"}, "from": {"each": every(CREATURE, {"controlled_by": {"controller_of": "that"}})}}}, {"put_counters": {"on": "picked", "kind": "-1/-1"}}],
+                 "otherwise": [{"damage": {"amount": 3, "to": {"controller_of": "that"}}}]}}], "else": [{"damage": {"amount": 3, "to": {"controller_of": "that"}}}]}})]},
+    "Barrin's Spite": {"f67647": body({"pick": {"who": {"controller_of": FIRST}, "from": FIRST}}, {"sacrifice_objects": "picked"}, {"return_to_hand": "rest"},
+        targets=[permanent(CREATURE, min=2, max=2, limit={"same": "controller"})])},
+    "Gideon's Defeat": {"9ad99e": body({"if": {"is": {"matches": [FIRST, every({"type": "planeswalker"}, {"subtype": "Gideon"})]}, "then": [{"exile": FIRST}, {"gain_life": {"amount": 5}}], "else": [{"exile": FIRST}]}},
+        targets=[permanent(CREATURE, {"color": "W"}, {"any_of": ["attacking", "blocking"]})])},
+    "Delif's Cube": {"06347d": [activated([{"mana": "{2}"}, "tap"], {"later": {"when": {"unblocked": {"is": FIRST}}, "until": "end_of_turn", "do": [
+        modify("that", {"rule": "no_combat_damage"}), {"put_counters": {"on": "this", "kind": "cube"}}]}}, targets=[permanent(CREATURE, YOURS)])]},
+    "Scalpelexis": {"72e97c": [when({"deals_damage": {"source": "this", "to": "player", "combat_only": True}}, {"exile": top(4, "that_player")}, {"if": {"is": {"at_least": [{"alike": {"of": "last", "what": "name"}}, 2]}, "then": ["again"]}})]},
+    "Arcum's Weathervane": {
+        "2d5376": [activated([{"mana": "{2}"}, "tap"], modify(FIRST, {"remove_supertype": "snow"}, until="forever"), targets=[permanent(LAND, SNOW)])],
+        "115dbf": [activated([{"mana": "{2}"}, "tap"], modify(FIRST, {"add_supertype": "snow"}, until="forever"), targets=[permanent(BASIC_LAND, {"not": SNOW})])]},
+    "Skeletonize": {"f1bf2e": body({"damage": {"amount": 3, "to": FIRST}}, {"later": {"when": {"dies": every(CREATURE, {"is": "damaged"})}, "until": "end_of_turn", "do": [
+        {"create_token": {"token": "1/1 black Skeleton creature token", "except": [{"add_ability": activated([{"mana": "{B}"}], {"regenerate": "this"})}]}}]}}, targets=[permanent(CREATURE)])},
+    "Search for Survivors": {"e18d32": body({"pick": {"from": cards("graveyard"), "random": True}}, {"if": {"is": {"matches": ["picked", CREATURE]}, "then": [{"put_onto_battlefield": {"what": "picked"}}], "else": [{"exile": "picked"}]}})},
+    "Order of the Alabaster Host": {"078f3a": [when({"blocked_by": {"who": "this", "by": CREATURE}}, modify("that", {"add_pt": [-1, -1]}))]},
+    "Drake Familiar": {"2d3360": [when({"enters": "this"}, {"pick": {"from": {"each": ENCHANTMENT}, "up_to": True}}, {"return_to_hand": "picked"}, {"if": {"is": {"not": "done"}, "then": [{"sacrifice_objects": "this"}]}})]},
+    "Graceful Antelope": {"86b6d2": [when({"deals_damage": {"source": "this", "to": "player", "combat_only": True}}, {"may": {"do": [modify(FIRST, {"set_land_types": ["Plains"]}, until={"while_this": "any"})]}}, targets=[permanent(LAND)])]},
+    "Essence Filter": {"63f405": body(*[{"choose": {"what": {"word": ["all enchantments", "all nonwhite enchantments"]}}}, {"if": {"is": {"chose": "all enchantments"}, "then": [{"destroy": {"each": ENCHANTMENT}}],
+        "else": [{"destroy": {"each": every(ENCHANTMENT, {"not": {"color": "W"}})}}]}}])},
+    "Sirocco": {"dd3d0a": body({"reveal": cards("hand", who=FIRST)}, {"for_each": {"of": cards("hand", every({"color": "U"}, {"type": "instant"}), FIRST), "do": [
+        {"pay": {"who": FIRST, "cost": [{"pay_life": 4}], "else": [{"discard_cards": "that"}]}}]}}, targets=[target({"player": "any"})])},
+    "Waylay": {"148aa2": body({"create_token": {"token": "2/2 white Knight creature token", "count": 3}}, {"later": {"when": {"step_begins": {"step": "cleanup", "whose": "any"}}, "do": [{"exile": "last"}]}})},
+    "Hooded Horror": {"1d2cc9": [static("this", {"rule": "cant_be_blocked"}, **{"if": {"all": [{"matches": ["this", "attacking"]}, {"at_least": [{"count": every(CREATURE, {"controlled_by": DEFENDERS})}, {"highest": {
+        "among": "each_player", "value": {"count": every(CREATURE, {"controlled_by": "that_player"})}}}]}]}})]},
+    "Mirror Golem": {"3a7508": [static("this", {"add_keyword": {"protection": {"shares": {"what": "card_type", "with": WITH_THIS}}}})]},
+    "Glass Asp": {"c317bf": [when({"deals_damage": {"source": "this", "to": "player", "combat_only": True}}, bites(2, "{2}"))]},
+    "Nafs Asp": {"7d5c2b": [when({"deals_damage": {"source": "this", "to": "player"}}, bites(1, "{1}"))]},
+    "Sabertooth Cobra": {"c098f4": [when({"deals_damage": {"source": "this", "to": "player"}}, {"poison": {"who": "that_player"}}, {"later": {"when": {"step_begins": {"step": "upkeep", "whose": "any"}}, "if": {"turn_of": "that_player"}, "do": [
+        {"poison": {"who": "that_player"}}], "unless": {"who": "that_player", "cost": "{2}"}}})]},
+    "Quenchable Fire": {"e4c04b": body({"damage": {"amount": 3, "to": FIRST}}, {"later": {"when": UPKEEP, "do": [{"damage": {"amount": 3, "to": FIRST}}], "unless": {"who": {"controller_of": FIRST}, "cost": "{U}"}}},
+        targets=[target({"any_of": [{"player": "any"}, {"permanent": {"type": "planeswalker"}}]})])},
+    "Rock Hydra": {"da7284": [{"change_damage": {"to": {"permanents": "this"}, "if": {"at_least": [{"counters_on": {"on": "this", "kind": "+1/+1"}}, 1]}, "prevent": {"counters_on": {"on": "this", "kind": "+1/+1"}},
+        "then": [{"remove_counters": {"from": "this", "kind": "+1/+1", "count": "that_much"}}]}}]},
+    "Dermoplasm": {"b3ca67": [when({"turned_face_up": "this"}, {"pick": {"from": cards("hand", every(CREATURE, {"any_of": [{"has_keyword": "morph"}, {"has_keyword": "megamorph"}]})), "up_to": True}},
+        {"put_onto_battlefield": {"what": "picked"}}, {"if": {"is": "done", "then": [{"return_to_hand": "this"}]}})]},
+    "Sengir Nosferatu": {"dabe66": [activated([{"mana": "{1}{B}"}, "exile_this"], {"create_token": {"token": "1/2 black Bat creature token with flying", "except": [{"add_ability": activated([{"mana": "{1}{B}"}, "sacrifice_this"],
+        {"pick": {"from": cards("exile", {"named": "Sengir Nosferatu"}, "each_player")}}, {"put_onto_battlefield": {"what": "picked"}})}]}})]},
+    "All Good Things...": {
+        "a34095": [when({"chapter": [1, 2, 3]}, {"draw": {"count": 2}}, {"pick": {"from": cards("hand")}}, {"exile": "picked"})],
+        "d370f5": [when({"chapter": [4]}, {"if": {"is": {"at_least": [{"alike": {"of": WITH_THIS, "what": "card_type"}}, {"count_sel": WITH_THIS}]}, "then": [{"gain_life": {"amount": 10}}]}})]},
+    "Phyrexian Grimoire": {"04f73e": [activated([{"mana": "{4}"}, "tap"], {"pick": {"who": FIRST, "from": {"top_of_graveyard": {"count": 2}}}}, {"exile": "picked"}, {"return_to_hand": "rest"}, targets=[target({"player": "opponent"})])]},
+    "Soldevi Digger": {"4b40d7": [activated([{"mana": "{2}"}], {"put_on_library": {"what": {"top_of_graveyard": {}}, "bottom": True}})]},
+    "Mistmoon Griffin": {"b5054d": [when({"dies": "this"}, {"exile": "that"}, {"put_onto_battlefield": {"what": {"top_of_graveyard": {"what": CREATURE}}}})]},
+    "Circling Vultures": {
+        "fe72bd": [{"keywords": ["discard at any time"]}],
+        "f2c7f9": [when(UPKEEP, {"pay": {"cost": [{"exile": {"what": CREATURE, "from": "graveyard", "top": True}}], "else": [{"sacrifice_objects": "this"}]}})]},
+    "Leonin Arbiter": {"432c3c": [rules("cant_search", who=heeding("each_player")), rules(pay_to_ignore("{2}"), who="each_player")]},
+    "Damping Engine": {"238709": [rules(*DAMPED, who=heeding("each_player", MOST_PERMANENTS)), rules(pay_to_ignore([{"sacrifice": {"what": "any"}}]), who=players(MOST_PERMANENTS))]},
+    "Volrath's Curse": {"7e12df": [static("host", {"rule": "cant_attack"}, {"rule": "cant_block"}, {"rule": "cant_activate"}, **{"if": HOST_HEEDS}), rules(pay_to_ignore([{"sacrifice": {"what": "any"}}]), who={"controller_of": "host"})]},
+    "Guardian Angel": {"210508": body({"prevent_damage": {"to": FIRST, "amount": "x"}}, {"rules_for": {"rules": [{"may_do": {"cost": "{1}", "do": [{"prevent_damage": {"to": FIRST, "amount": 1}}]}}], "until": "end_of_turn"}}, targets=[target("any_target")])},
+    "Imprison": {
+        "2f7ce0": [when({"activates": {"who": "any", "of": "host", "not_mana": True, "with_tap": True}}, {"pay": {"cost": "{1}", "then": [{"counter": "that"}], "else": [{"destroy": "this"}]}})],
+        "47c4bc": [when({"any_of": [{"attacks": "host"}, {"blocks": "host"}]}, {"pay": {"cost": "{1}", "then": [{"tap": "host"}, {"stop_blocking": "host"}], "else": [{"destroy": "this"}]}})]},
+    "Artifact Possession": {"7bc60a": [when({"any_of": [{"becomes_tapped": "host"}, {"activates": {"who": "any", "of": "host", "with_tap": False}}]}, {"damage": {"amount": 2, "to": {"controller_of": "host"}}})]},
+    "Haunting Wind": {"553460": [when({"becomes_tapped": ARTIFACT}, {"damage": {"amount": 1, "to": {"controller_of": "that"}}}), when({"activates": {"who": "any", "of": ARTIFACT, "with_tap": False}}, {"damage": {"amount": 1, "to": {"controller_of": "aimed"}}})]},
+    "Powerleech": {"8fea5f": [when({"any_of": [{"becomes_tapped": every(ARTIFACT, THEIRS)}, {"activates": {"who": "opponent", "of": ARTIFACT, "with_tap": False}}]}, {"gain_life": {"amount": 1}})]},
+    "Channel": {"07a17e": body({"rules_for": {"rules": [{"may_do": {"cost": [{"pay_life": 1}], "do": [{"add_mana": {"mana": ["{C}"]}}]}}], "until": "end_of_turn"}})},
+    "Chromatic Armor": {
+        "b10b4c": [{"change_damage": {"from": {"chosen": "color"}, "to": {"permanents": "host"}, "prevent": "that_much"}}],
+        "75df05": [activated([{"mana": "{0}"}], {"put_counters": {"on": "this", "kind": "sleight"}}, {"choose": {"what": "color"}}, costs=[{"abilities": "any", "by": SLEIGHT}])]},
+    "Angel's Herald": {"e2efe1": herald("Empyrial Archangel", "G", "W", "U")},
+    "Behemoth's Herald": {"20a22e": herald("Godsire", "R", "G", "W")},
+    "Insubordination": {"9378b3": [when(EACH_END_STEP, {"if": {"is": {"not": {"matches": ["host", {"this_turn": {"attacks": "any"}}]}}, "then": [{"damage": {"amount": 2, "to": {"controller_of": "host"}}}]}}, **HOSTS_UPKEEP)]},
+    "Rhystic Scrying": {"1823af": body({"draw": {"count": 3}}, *any_player("{2}", {"discard": {"count": 3}}))},
+    "Incite": {"a0c7d8": body(modify(FIRST, {"set_colors": ["R"]}, {"rule": "must_attack"}), targets=[permanent(CREATURE)])},
+    "Rogue Skycaptain": {"e32cb3": [when(UPKEEP, {"put_counters": {"on": "this", "kind": "wage"}}, {"pay": {"cost": "{2}", "times": {"counters_on": {"on": "this", "kind": "wage"}}, "else": [
+        {"remove_all_counters": {"from": "this", "kind": "wage"}}, {"choose": {"what": {"player": "each_opponent"}}}, {"give_control": {"what": "this", "to": "chosen_player"}}]}})]},
+    "Linessa, Zephyr Mage": {"13faa8": [activated([{"discard": {"what": {"named": "Linessa, Zephyr Mage"}}}], *(e for kind in (CREATURE, ARTIFACT, ENCHANTMENT, LAND) for e in bounce(kind)), targets=[ANY_PLAYER])]},
+    "Combo Attack": {"76dc92": body({"for_each": {"of": FIRST, "do": [{"damage": {"amount": {"power_of": "that"}, "to": SECOND, "from": "that"}}]}}, targets=[permanent(CREATURE, YOURS, min=2, max=2), permanent(CREATURE)])},
+    "Pale Moon": {"139a51": body({"rules_for": {"who": "each_player", "rules": [{"change_mana": {"what": every(LAND, {"not": {"supertype": "basic"}}), "into": ["C"]}}], "until": "end_of_turn"}})},
+    "Saavik, Stoic Student": {"31bce0": [when({"enters": "this"}, {"damage": {"amount": {"kinds": {"of": {"each": every(CREATURE, YOURS, {"not": {"subtype": "Borg"}})}, "what": "creature_type"}}, "to": FIRST}},
+        targets=[permanent(CREATURE, THEIRS, {"any_of": ["attacking", "blocking"]})])]},
+    "Serpentine Spike": {"895a80": body(*(e for i in range(3) for e in ({"damage": {"amount": 2 + i, "to": {"target": i}}}, modify({"among": {"those": "damaged", "what": CREATURE}}, {"rule": "exiled_instead_of_dying"}))),
+        targets=[permanent(CREATURE), permanent(CREATURE, another=True), permanent(CREATURE, another=True)])},
+    "Specter's Shriek": {"8cc336": body({"reveal": hand_of(FIRST)}, {"pick": {"from": hand_of(FIRST, NONLAND), "up_to": True}}, {"exile": "picked"}, {"if": {"is": {"matches": ["last", {"not": {"color": "B"}}]}, "then": [
+        {"pick": {"from": hand_of("you")}}, {"exile": "picked"}]}}, targets=[AN_OPPONENT])},
+    "Valakut Fireboar": {"eead38": [when({"attacks": "this"}, modify("this", "switch_pt"))]},
+    "Visions": {"0296c2": body({"look_at": top(5, FIRST)}, {"may": {"do": [{"shuffle": FIRST}]}}, targets=[ANY_PLAYER])},
+    "Friendly Fire": {"7ff061": body({"pick": {"from": hand_of({"controller_of": FIRST}), "random": True}}, {"reveal": "picked"}, {"damage": {"amount": {"mana_value_of": "picked"}, "to": {"together": [FIRST, {"controller_of": FIRST}]}}}, targets=[permanent(CREATURE)])},
+    "Soulquake": {"f82ae3": body({"return_to_hand": {"together": [{"each": CREATURE}, cards("graveyard", CREATURE, "each_player")]}})},
+    "Longhorn Firebeast": {"b38b18": [when({"enters": "this"}, {"may": {"who": "each_opponent", "do": [{"damage": {"amount": 5, "to": "that_player"}}]}}, {"if": {"is": SOMEBODY, "then": [{"sacrifice_objects": "this"}]}})]},
+    "Memory Theft": {"746813": body({"reveal": hand_of(FIRST)}, {"pick": {"from": hand_of(FIRST, NONLAND)}}, {"discard_cards": "picked"}, {"pick": {"from": cards("exile", "has_adventure", FIRST), "up_to": True}}, {"put_into_graveyard": "picked"}, targets=[AN_OPPONENT])},
+    "Rakdos Augermage": {"cf08e5": [activated(["tap"], {"reveal": hand_of("you")}, {"pick": {"who": FIRST, "from": hand_of("you")}}, {"discard_cards": "picked"}, {"reveal": hand_of(FIRST)}, {"pick": {"from": hand_of(FIRST)}}, {"discard_cards": "picked"},
+        targets=[AN_OPPONENT], sorcery_speed=True)]},
+    "Strip Bare": {"9e7e32": body({"destroy": {"each": every({"any_of": [{"subtype": "Aura"}, {"subtype": "Equipment"}]}, {"attached_to": FIRST})}}, targets=[permanent(CREATURE)])},
+    "Soul Sculptor": {"761b07": [activated([{"mana": "{1}{W}"}, "tap"], modify(FIRST, {"set_types": ["enchantment"]}, "lose_all_abilities", until={"until": {"casts_spell": {"who": "any", "what": CREATURE}}}), targets=[permanent(CREATURE)])]},
+    "Canker Abomination": {"b9ad5c": [{"as_enters": [{"choose": {"what": {"player": "each_opponent"}}}, {"enter": {"counters": [["-1/-1", {"count": every(CREATURE, {"controlled_by": "chosen_player"})}]]}}]}]},
+    "Repel Intruders": {"8d5f15": body({"if": {"is": spent("W"), "then": [{"create_token": {"token": "1/1 white Kithkin Soldier creature token", "count": 2}}]}}, {"if": {"is": spent("U"), "then": [{"counter": FIRST}]}}, targets=[target({"spell": CREATURE}, min=0)])},
+    "Acolyte of the Inferno": {"01aee9": [when({"blocked_by": {"who": "this", "by": CREATURE}}, {"damage": {"amount": 2, "to": "that"}})]},
+    "Justice": {"83fba1": [when({"deals_damage": {"source": every({"color": "R"}, {"any_of": [CREATURE, {"in_zone": "stack"}]}), "to": "anything"}}, {"damage": {"amount": "that_much", "to": {"controller_of": "that"}}})]},
+    "Infernal Denizen": {
+        "140147": [when(UPKEEP, {"if": {"is": {"at_least": [{"count": every({"subtype": "Swamp"}, YOURS)}, 2]}, "then": [{"sacrifice": {"what": {"subtype": "Swamp"}, "count": 2}}], "else": [
+            {"tap": "this"}, {"choose": {"what": {"player": "each_opponent"}}}, {"pick": {"who": "chosen_player", "from": {"each": every(CREATURE, YOURS)}, "up_to": True}},
+            {"give_control": {"what": "picked", "to": "chosen_player", "until": {"while_this": "any"}}}]}})]},
+    "Wicked Akuba": {"688225": [activated([{"mana": "{B}"}], {"lose_life": {"who": FIRST, "amount": 1}}, targets=[target({"player_who": {"one_of": players(happened_to({"deals_damage": {"source": "this", "to": "player"}}))}})])]},
+    "Erosion": {"c8781f": [when(EACH_UPKEEP, {"pay": {"who": {"controller_of": "host"}, "cost": [{"one_of": [[{"mana": "{1}"}], [{"pay_life": 1}]]}], "else": [{"destroy": "host"}]}}, **HOSTS_UPKEEP)]},
+    "Volrath's Laboratory": {
+        "123fea": [{"as_enters": [{"choose": {"what": "color"}}, {"choose": {"what": "creature_type"}}]}],
+        "38765b": [activated([{"mana": "{5}"}, "tap"], {"create_token": {"token": "2/2 colorless Shapeshifter creature token", "except": [{"chosen": "set_color"}, {"chosen": "set_creature_type"}]}})]},
+    "Suppress": {"629186": body({"exile_face_down": {"what": hand_of(FIRST), "seen_by": FIRST}}, {"later": {"when": EACH_END_STEP, "if": {"all": [{"turn_of": FIRST}, {"not": {"at_least": [{"happened": CAST_THIS}, 1]}}]}, "do": [{"return_to_hand": "last"}]}}, targets=[ANY_PLAYER])},
+    "Test of Faith": {"aaee1c": body({"change_damage": {"how": {"to": {"permanents": {"is": FIRST}}, "prevent": "that_much", "then": [{"put_counters": {"on": FIRST, "kind": "+1/+1", "count": "that_much"}}]}, "amount": 3}}, targets=[permanent(CREATURE)])},
+    "Thirsting Axe": {"e8e299": [when(END_STEP, {"sacrifice_objects": "host"}, **{"if": {"all": [{"at_least": [{"count_sel": "host"}, 1]}, {"not": did({"deals_damage": {"source": "host", "to": "creature", "combat_only": True}})}]}})]},
+    "Harvest Wurm": {"a58862": [when({"enters": "this"}, {"pay": {"cost": [{"put": {"what": BASIC_LAND, "from": "graveyard", "to": "hand"}}], "else": [{"sacrifice_objects": "this"}]}})]},
+    "Clergy of the Holy Nimbus": {"33f25e": [static("this", {"rule": "always_regenerates"})],
+                                  "3dd781": [activated([{"mana": "{1}"}], modify("this", NO_REGENERATION), by="each_opponent")]},
+    "Three Wishes": {"b16054": body({"exile_face_down": {"what": top(3), "seen_by": "you"}}, {"may_play": {"what": "last", "until": "your_next_turn"}}, {"later": {"when": UPKEEP, "do": [{"put_into_graveyard": "last"}]}})},
+    "Temporary Insanity": {"d9850c": body({"untap": FIRST}, modify(FIRST, "gain_control", {"add_keyword": "haste"}), targets=[permanent(CREATURE, {"not": {"power_at_least": {"count_sel": cards("graveyard")}}})])},
+    "Evershrike": {"fc0a81": [activated([{"mana": "{X}{W/B}{W/B}"}], {"put_onto_battlefield": {"what": "this"}}, {"pick": {"from": cards("hand", every({"subtype": "Aura"}, {"mana_value_at_most": "x"})), "up_to": True}},
+        {"put_onto_battlefield": {"what": "picked", "attached_to": {"moved_to": "battlefield"}}}, {"if": {"is": {"not": "done"}, "then": [{"exile": "this"}]}}, **{"from": "graveyard"})]},
+    "Pitchstone Wall": {"a5c46f": [when({"discards_one": {"what": "any"}}, {"pay": {"cost": ["sacrifice_this"], "then": [{"return_to_hand": "that"}]}})]},
+    "Monsoon": {"04c008": [when(EACH_END_STEP, {"pick": {"from": {"each": every({"subtype": "Island"}, {"not": "tapped"}, {"controlled_by": "that_player"})}, "all": True}}, {"tap": "picked"}, {"damage": {"amount": {"count_sel": "picked"}, "to": "that_player"}})]},
+    "Wei Assassins": {"9052f8": [when({"enters": "this"}, {"pick": {"who": FIRST, "from": THEIR_CREATURES}}, {"destroy": "picked"}, targets=[AN_OPPONENT])]},
+    "Imperial Mask": {"d11f26": []},
+    "Natural Emergence": {"6beef0": [static(every(LAND, YOURS), {"add_type": "creature"}, {"set_pt": [2, 2]}, {"add_keyword": "first_strike"})]},
+    "Hedron Alignment": {"b77cf2": [when(UPKEEP, {"pay": {"cost": ["reveal_hand"], "then": [{"if": {"is": {"all": [
+        *({"at_least": [{"count_sel": cards(z, {"named": "Hedron Alignment"})}, 1]} for z in ("exile", "hand", "graveyard")), {"at_least": [{"count": every({"named": "Hedron Alignment"}, {"owner": "you"})}, 1]}]}, "then": ["win_game"]}}]}})]},
+    "Murderous Spoils": {"a66187": body({"pick": {"from": {"each": every({"subtype": "Equipment"}, {"attached_to": FIRST})}, "all": True}}, modify(FIRST, NO_REGENERATION), {"destroy": FIRST}, modify("picked", "gain_control", until="forever"),
+        targets=[permanent(CREATURE, {"not": {"color": "B"}})])},
+    "Steam Vines": {"1c323e": [when({"becomes_tapped": "host"}, {"destroy": "that"}, {"damage": {"amount": 1, "to": {"controller_of": "that"}}}, {"pick": {"who": {"controller_of": "that"}, "from": {"each": LAND}}}, {"attach": {"what": "this", "to": "picked"}})]},
+    "Wizard Mentor": {"47dc56": [activated(["tap"], {"return_to_hand": {"together": ["this", FIRST]}}, targets=[permanent(CREATURE, YOURS)])]},
+    "Lady Sun": {"b6e0c7": [activated(["tap"], {"return_to_hand": {"together": ["this", FIRST]}}, targets=[permanent(CREATURE, "other")], **{"if": BEFORE_ATTACKS})]},
+    "Leeches": {"5f2cf8": body({"damage": {"amount": {"poison_of": FIRST}, "to": FIRST}}, {"lose_counters": {"who": FIRST, "kind": "poison"}}, targets=[ANY_PLAYER])},
+    "Rag Man": {"68afdb": [activated([{"mana": "{B}{B}{B}"}, "tap"], {"reveal": hand_of(FIRST)}, {"pick": {"from": hand_of(FIRST, CREATURE), "random": True}}, {"discard_cards": "picked"}, targets=[AN_OPPONENT], **{"if": "your_turn"})]},
+    "Glyph of Delusion": {"7cb147": body({"put_counters": {"on": SECOND, "kind": "glyph", "count": {"power_of": SECOND}}}, modify(SECOND,
+        {"add_ability": static("this", {"rule": "doesnt_untap"}, **{"if": {"matches": ["this", {"has_counter": "glyph"}]}})}, {"add_ability": when(UPKEEP, {"remove_counters": {"from": "this", "kind": "glyph"}})}, until="forever"),
+        targets=[permanent({"subtype": "Wall"}), permanent(CREATURE, {"this_turn": {"blocks_one": {"who": {"is": FIRST}, "what": "any"}}})])},
+    "Mindbender Spores": {"5fdb99": [when({"blocks_one": {"who": "this", "what": CREATURE}}, {"put_counters": {"on": "that", "kind": "fungus", "count": 4}}, modify("that",
+        {"add_ability": static("this", {"rule": "doesnt_untap"}, **{"if": {"matches": ["this", {"has_counter": "fungus"}]}})}, {"add_ability": when(UPKEEP, {"remove_counters": {"from": "this", "kind": "fungus"}})}, until="forever"))]},
+    "Corrosion": {
+        "a0de4b": [when(UPKEEP, {"put_counters": {"on": {"each": every(ARTIFACT, {"controlled_by": FIRST})}, "kind": "rust"}},
+                    {"pick": {"from": {"each": every(ARTIFACT, {"where": {"at_least": [{"counters_on": {"on": "whom", "kind": "rust"}}, {"mana_value_of": "whom"}]}})}, "all": True}},
+                    modify("picked", NO_REGENERATION), {"destroy": "picked"}, targets=[AN_OPPONENT])]},
+    "Jabari's Influence": {"2ed4da": body(modify(FIRST, "gain_control", until="forever"), {"put_counters": {"on": FIRST, "kind": "-1/-0"}},
+        targets=[permanent(CREATURE, {"not": ARTIFACT}, {"not": {"color": "B"}}, {"this_turn": {"attacks_player": {"what": "any", "whom": "you"}}})])},
+    "Vampiric Embrace": {"0ffe38": [when({"dies": every(CREATURE, {"this_turn": {"deals_damage": {"source": "host", "to": "creature"}}})}, {"put_counters": {"on": "host", "kind": "+1/+1"}})]},
+    "Doorman": {"9b58c9": [activated(["tap"], modify(FIRST, {"blocked_only_by": {"not": {"any_of": [{"power_at_most": 2}, {"subtype": "Wall"}]}}}), targets=[permanent(CREATURE)])]},
+    "Walking Sponge": {"24445b": [activated(["tap"], *one_of(("flying", {"remove_keyword": "flying"}), ("first strike", {"remove_keyword": "first_strike"}), ("trample", {"remove_keyword": "trample"}), what=FIRST), targets=[permanent(CREATURE)])]},
+    "Rally the Horde": {"8f28b9": body(*[e for _ in range(3) for e in ({"exile": top()}, {"note_objects": "last"})], {"if": {"is": {"matches": ["last", NONLAND]}, "then": ["again"]}},
+        {"create_token": {"token": "1/1 red Warrior creature token", "count": {"count_sel": cards("exile", every("noted", NONLAND))}}})},
+    "Cornered Market": {
+        "ed6204": [rules({"cant_cast": {"what": {"shares": {"what": "name", "with": {"each": {"not": "token"}}}}}}, who="each_player")],
+        "0ef099": [rules({"cant_play": every(LAND, {"not": {"supertype": "basic"}}, {"shares": {"what": "name", "with": {"each": {"not": "token"}}}})}, who="each_player")]},
+    "Rivals' Duel": {"0e5211": body({"fight": [FIRST, SECOND]}, targets=[permanent(CREATURE), permanent(CREATURE, {"not": {"shares": {"what": "creature_type", "with": FIRST}}}, another=True)])},
+    "Gaea's Balance": {"b939d7": body({"pick": {"from": cards("library"), "count": 5, "search": True, "limit": {"each_of": [every(LAND, {"subtype": t}) for t in BASIC_TYPES]}}}, {"put_onto_battlefield": {"what": "picked"}}, {"shuffle": "you"})},
+    "Heightened Awareness": {"2a1cb6": [{"as_enters": [{"discard_cards": hand_of("you")}]}]},
+    "Nightsnare": {"a73b05": body({"reveal": hand_of(FIRST)}, {"pick": {"from": hand_of(FIRST, NONLAND), "up_to": True}}, {"if": {"is": {"at_least": [{"count_sel": "picked"}, 1]}, "then": [{"discard_cards": "picked"}], "else": [{"discard": {"who": FIRST, "count": 2}}]}}, targets=[AN_OPPONENT])},
+    "Rise": {"7be161": body({"return_to_hand": {"together": [FIRST, SECOND]}}, targets=[target({"card_in": {"zone": "graveyard", "filter": CREATURE}}), permanent(CREATURE)])},
+    "Fall": {"61561c": body({"pick": {"from": hand_of(FIRST), "count": 2, "random": True, "reveal": True}}, {"discard_cards": {"among": {"those": "picked", "what": NONLAND}}}, targets=[ANY_PLAYER])},
+    "Dwarven Catapult": {"9acd1a": body({"damage": {"amount": {"share": {"of": "x", "parts": {"count_sel": THEIR_CREATURES}}}, "to": THEIR_CREATURES}}, targets=[AN_OPPONENT])},
+    "Cleansing Beam": {"262700": body({"damage": {"amount": 2, "to": {"together": [FIRST, {"each": every(CREATURE, {"shares": {"what": "color", "with": FIRST}})}]}}}, targets=[permanent(CREATURE)])},
+    "Deadly Wanderings": {"78a08a": [static(every(CREATURE, YOURS), {"add_pt": [2, 0]}, {"add_keyword": "deathtouch"}, {"add_keyword": "lifelink"}, **{"if": {"all": equal({"count": every(CREATURE, YOURS)}, 1)}})]},
+    "Soul Strings": {"1f97f1": body({"pay": {"who": "each_player", "cost": "{1}", "times": "x"}}, {"if": {"is": {"not": SOMEBODY}, "then": [{"return_to_hand": FIRST}]}}, targets=[grave(CREATURE, min=2, max=2)])},
+    "Jötun Owl Keeper": {"3bd0d7": [{"keywords": [{"cumulative_upkeep": [{"one_of": [[{"mana": "{W}"}], [{"mana": "{U}"}]]}]}]}]},
+    "Scarab of the Unseen": {"66bd1d": [activated(["tap", "sacrifice_this"], {"return_to_hand": {"each": every({"subtype": "Aura"}, {"attached_to": FIRST})}}, {"later": {"when": EACH_UPKEEP, "do": [{"draw": {}}]}}, targets=[permanent({"owner": "you"})])]},
+    "Quicksmith Rebel": {"50b9ba": [when({"enters": "this"}, modify(FIRST, {"add_ability": activated(["tap"], {"damage": {"amount": 2, "to": FIRST}}, targets=[target("any_target")])}, until={"while_this": YOURS}), targets=[permanent(ARTIFACT, YOURS)])]},
+    "Roiling Horror": {"c7732f": [static("this", {"define_pt": [{"plus": [{"life_of": "you"}, {"times": [-1, {"greatest": {"of": "each_opponent", "what": "life"}}]}]}] * 2})]},
+    "Word of Undoing": {"786e35": body({"return_to_hand": {"together": [FIRST, {"each": every({"subtype": "Aura"}, {"color": "W"}, {"owner": "you"}, {"attached_to": FIRST})}]}}, targets=[permanent(CREATURE)])},
+    "Winter Blast": {"57ba6e": body({"tap": FIRST}, {"damage": {"amount": 2, "to": {"among": {"those": FIRST, "what": {"keyword": "flying"}}}}}, targets=[permanent(CREATURE, min="x", max="x")])},
+    "Krovikan Horror": {"4de3d3": [when(EACH_END_STEP, {"may": {"do": [{"return_to_hand": "this"}]}}, **{"from": "graveyard", "if": above(1, True)})]},
+    "Death Spark": {"ea2505": [when(UPKEEP, {"pay": {"cost": "{1}", "then": [{"return_to_hand": "this"}]}}, **{"from": "graveyard", "if": above(1, True)})]},
+    "Nether Shadow": {"e5dca7": [when(UPKEEP, {"may": {"do": [{"put_onto_battlefield": {"what": "this"}}]}}, **{"from": "graveyard", "if": above(3)})]},
+    "Kemba's Legion": {"494671": [static("this", {"block_more": {"count": every({"subtype": "Equipment"}, {"attached_to": "this"})}})]},
+    "Palace Jailer": {"ac702e": [when({"enters": "this"}, {"exile": FIRST}, {"later": {"when": {"gains_title": {"who": "opponent", "title": "monarch"}}, "do": [{"put_onto_battlefield": {"what": "last"}}]}}, targets=[permanent(CREATURE, THEIRS)])]},
+    "Blessed Reincarnation": {"a218d9": body({"exile": FIRST}, {"dig_until": {"who": {"controller_of": FIRST}, "until": CREATURE}}, {"put_onto_battlefield": {"what": "last"}}, {"shuffle": {"controller_of": FIRST}}, targets=[permanent(CREATURE, THEIRS)])},
+    "Chaos Lord": {"8782ae": [when(UPKEEP, {"if": {"is": even({"count": "any"}), "then": [{"give_control": {"what": "this", "to": FIRST}}]}}, targets=[AN_OPPONENT])],
+                   "ae9bdf": [static("this", {"rule": "attacks_with_haste"}, **{"if": {"not": {"matches": ["this", {"this_turn": {"enters": "any"}}]}}})]},
+    "Cyclone": {"97bafe": [when(UPKEEP, {"put_counters": {"on": "this", "kind": "wind"}}, {"pay": {"cost": "{G}", "times": {"counters_on": {"on": "this", "kind": "wind"}},
+        "then": [{"damage": {"amount": {"counters_on": {"on": "this", "kind": "wind"}}, "to": {"together": [EACH_CREATURE, "each_player"]}}}], "else": [{"sacrifice_objects": "this"}]}})]},
+    "Stangg": {"31b902": [when({"enters": "this"}, {"create_token": {"token": "Stangg Twin, a legendary 3/4 red and green Human Warrior creature token"}},
+        {"later": {"when": {"leaves": "this"}, "do": [{"exile": "last"}]}}, {"later": {"when": {"leaves": {"is": "last"}}, "do": [{"sacrifice_objects": "this"}]}})]},
+    "Phantasmal Mount": {"d85896": [activated(["tap"], modify(FIRST, {"add_pt": [1, 1]}, {"add_keyword": "flying"}),
+        {"later": {"when": {"leaves": "this"}, "until": "end_of_turn", "do": [{"sacrifice_objects": FIRST}]}},
+        {"later": {"when": {"leaves": {"is": FIRST}}, "until": "end_of_turn", "do": [{"sacrifice_objects": "this"}]}}, targets=[permanent(CREATURE, YOURS, {"toughness_at_most": 2})])]},
+    "Excavator": {"7cbc8b": [activated(["tap", {"sacrifice": {"what": BASIC_LAND}}], *({"if": {"is": {"matches": ["paid", {"subtype": x}]}, "then": [modify(FIRST, {"add_keyword": {"landwalk": {"subtype": x}}})]}} for x in BASIC_TYPES),
+        targets=[permanent(CREATURE)])]},
+    "Living Inferno": {"a754e1": [activated(["tap"], {"damage_divided": 0}, {"damage": {"amount": {"power_of": "whom"}, "to": "this", "from": FIRST, "each": True}},
+        targets=[permanent(CREATURE, min=0, max=99, divide={"power_of": "this"})])]},
+    "Fathom Trawl": {"e4758d": body({"dig_until": {"until": NONLAND, "count": 3}}, {"return_to_hand": "last"}, {"put_on_library": {"what": "rest", "bottom": True}})},
+    "Ghost-Lit Drifter": {"4f1936": [activated([{"mana": "{X}{U}"}, "discard_this"], modify(FIRST, {"add_keyword": "flying"}), targets=[permanent(CREATURE, min="x", max="x")], **{"from": "hand", "called": "channel"})]},
+    "Temporal Distortion": {"3fb475": [when(EACH_UPKEEP, {"remove_all_counters": {"from": {"each": {"controlled_by": "that_player"}}, "kind": "hourglass"}})]},
+    "War Barge": {"e7060e": [activated([{"mana": "{3}"}], modify(FIRST, {"add_keyword": {"landwalk": {"subtype": "Island"}}}),
+        {"later": {"when": {"leaves": "this"}, "until": "end_of_turn", "do": [modify(FIRST, NO_REGENERATION), {"destroy": FIRST}]}}, targets=[permanent(CREATURE)])]},
+    "Dreams of the Dead": {"fa0806": [activated([{"mana": "{1}{U}"}], {"put_onto_battlefield": {"what": FIRST, "gives": [{"add_keyword": {"cumulative_upkeep": "{2}"}}, {"rule": "exiled_instead_of_leaving"}]}},
+        targets=[grave(CREATURE, {"any_of": [{"color": "W"}, {"color": "B"}]})])]},
+    "Storied Veteran": {"a20bf7": [{"card": {"ways": [{"name": "from graveyard", "from": "graveyard"}]}}, {"enters_with": {"counters": [["finality", 1]], "if": {"cast_as": "from graveyard"}}}]},
+    "Circle of Affliction": {"d4ed8e": [when({"deals_damage": {"source": {"chosen": "color"}, "to": "you"}}, {"pay": {"cost": "{1}", "then": [{"lose_life": {"who": FIRST, "amount": 1}}, {"gain_life": {"amount": 1}}]}}, targets=[ANY_PLAYER])]},
+    "Explosive Revelation": {"a46e79": body({"dig_until": {"until": NONLAND}}, {"damage": {"amount": {"mana_value_of": "last"}, "to": FIRST}}, {"return_to_hand": "last"}, {"put_on_library": {"what": "rest", "bottom": True}}, targets=[target("any_target")])},
+    "Hiveheart Shaman": {"c0e752": [when({"attacks": "this"}, {"search": {"what": every(BASIC_LAND, {"not": {"shares": {"what": "subtype", "with": {"each": every(LAND, YOURS)}}}}), "to": "battlefield"}})]},
+    "Akron Legionnaire": {"d0926d": [static(every(CREATURE, YOURS, {"not": {"named": "Akron Legionnaire"}}, {"not": ARTIFACT}), {"rule": "cant_attack"})]},
+    "Rhystic Lightning": {"236d02": body({"pay": {"who": {"controller_of": FIRST}, "cost": "{2}", "then": [{"damage": {"amount": 2, "to": FIRST}}], "else": [{"damage": {"amount": 4, "to": FIRST}}]}}, targets=[target("any_target")])},
+    "Catacomb Dragon": {"2ec50d": [when({"blocked_by": {"who": "this", "by": every(CREATURE, {"not": ARTIFACT}, {"not": {"subtype": "Dragon"}})}},
+        modify("that", {"add_pt": [{"times": [-1, {"half": {"of": {"power_of": "that"}}}]}, 0]}))]},
+    "Woodvine Elemental": {"5f8719": [when({"attacks": "this"}, {"reveal": top(1, "each_player")}, modify({"each": every(CREATURE, YOURS, "attacking")}, {"add_pt": [NONLANDS_SHOWN] * 2}), {"draw": {"who": "each_player"}})]},
+    "Last Rites": {"91aed4": body({"pick": {"from": cards("hand"), "any_number": True}}, {"discard_cards": "picked"}, {"reveal": hand_of(FIRST)}, {"pick": {"from": hand_of(FIRST, NONLAND), "count": {"count_sel": "moved"}}}, {"discard_cards": "picked"}, targets=[ANY_PLAYER])},
+    "Game Preserve": {"7ca798": [when(UPKEEP, {"reveal": top(1, "each_player")}, {"if": {"is": {"not": {"at_least": [{"count_sel": {"among": {"those": "last", "what": {"not": CREATURE}}}}, 1]}}, "then": [{"put_onto_battlefield": {"what": "last"}}]}})]},
+    "Carry Away": {"a6da32": [when({"enters": "this"}, {"unattach": "host"})], "dbcfe6": [static("host", "gain_control")]},
+    "Blinding Beam": {"7a68b3": {"modes": [{"targets": [permanent(CREATURE, min=2, max=2)], "effects": [{"tap": FIRST}]}, {"targets": [ANY_PLAYER], "effects": [{"keep_tapped": {"who": FIRST, "what": CREATURE}}]}], "choose": 1}},
+    "Struggle for Sanity": {"9ca05a": body({"reveal": hand_of(FIRST)}, {"repeat": {"times": {"hand_size_of": FIRST}, "do": [
+        {"pick": {"who": FIRST, "from": hand_of(FIRST)}}, {"exile": "picked"}, {"does": {"what": "last", "word": "keeps this card"}},
+        {"pick": {"from": hand_of(FIRST)}}, {"exile": "picked"}, {"does": {"what": "last", "word": "takes this card"}}]}},
+        {"return_to_hand": set_aside("keeps this card")}, {"put_into_graveyard": set_aside("takes this card")}, targets=[AN_OPPONENT])},
+    "Aggression": {"70da4c": [when(EACH_END_STEP, {"if": {"is": {"not": {"matches": ["host", {"this_turn": {"attacks": "any"}}]}}, "then": [{"destroy": "host"}]}}, **HOSTS_UPKEEP)]},
+    "Sindbad": {"df1f12": [activated(["tap"], *SEER)]},
+    "Fa'adiyah Seer": {"df1f12": [activated(["tap"], *SEER)]},
+    "Pipsqueak, Rebel Strongarm": {"0fc43a": [static("this", {"combat": {"attacks_only_with": {}}}, **{"if": {"not": {"matches": ["this", {"has_counter": "+1/+1"}]}}})]},
+    "Shimatsu the Bloodcloaked": {"0c96da": [{"as_enters": [{"sacrifice": {"what": "any", "any_number": True}}, {"enter": {"counters": [["+1/+1", {"count_sel": "moved"}]]}}]}]},
+    "Genju of the Fens": {"ce8fea": [genju(2, 2, "B", "Spirit", {"add_ability": activated([{"mana": "{B}"}], modify("this", {"add_pt": [1, 1]}))})], "e52161": [GENJU_BACK]},
+    "Genju of the Falls": {"4f0d9c": [genju(3, 2, "U", "Spirit", {"add_keyword": "flying"})], "e7a372": [GENJU_BACK]},
+    "Withering Gaze": {"3a28e4": body({"reveal": hand_of(FIRST)}, {"draw": {"count": {"count_sel": hand_of(FIRST, {"any_of": [{"subtype": "Forest"}, {"color": "G"}]})}}}, targets=[AN_OPPONENT])},
+    "Parallectric Feedback": {"6aec97": body({"damage": {"amount": {"mana_value_of": FIRST}, "to": {"controller_of": FIRST}}}, targets=[target({"spell": "any"})])},
+    "Hammer of Bogardan": {"485835": [activated([{"mana": "{2}{R}{R}{R}"}], {"return_to_hand": "this"}, **{"from": "graveyard", "if": {"all": ["your_turn", {"during": ["upkeep"]}]}})]},
+    "Repeating Barrage": {"8b9877": [activated([{"mana": "{3}{R}{R}"}], {"return_to_hand": "this"}, **{"from": "graveyard", "if": did({"attack_with": {"at_least": 1}})})]},
+    "Startled Awake": {"f28411": [activated([{"mana": "{3}{U}{U}"}], {"put_onto_battlefield": {"what": "this", "transformed": True}}, **{"from": "graveyard", "sorcery_speed": True})]},
+    "Perilous Predicament": {"3d2998": body({"pick": {"who": "each_opponent", "from": {"each": every(ARTIFACT, CREATURE, {"controlled_by": "that_player"})}}},
+        {"pick": {"who": "each_opponent", "from": {"each": every({"not": ARTIFACT}, CREATURE, {"controlled_by": "that_player"})}, "more": True}}, {"sacrifice_objects": "picked"})},
+    "Giant Trap Door Spider": {"571d22": [activated([{"mana": "{1}{R}{G}"}, "tap"], {"exile": {"together": ["this", FIRST]}}, targets=[permanent(CREATURE, {"not": {"keyword": "flying"}}, {"attacking_player": "you"})])]},
+    "Spellshift": {"66b798": body({"counter": FIRST}, {"dig_until": {"who": {"controller_of": FIRST}, "until": INSTANT_OR_SORCERY}}, {"cast": {"who": {"controller_of": FIRST}, "what": "last", "free": True}}, {"shuffle": {"controller_of": FIRST}},
+        targets=[target({"spell": INSTANT_OR_SORCERY})])},
+    "Gabriel Angelfire": {"156a3b": [when(UPKEEP, *one_of(*((k, {"add_keyword": k.replace(" ", "_")}) for k in ("flying", "first strike", "trample")), ("rampage 3", {"add_keyword": {"rampage": 3}}), until="your_next_upkeep"))]},
+    "Brand of Ill Omen": {"14c750": [rules({"cant_cast": {"what": CREATURE}}, who=HOSTS_PLAYER)]},
+    "Whipkeeper": {"e3e901": [activated(["tap"], {"damage": {"amount": {"total_of": {"is_dealt_damage": {"is": FIRST}}}, "to": FIRST}}, targets=[permanent(CREATURE)])]},
+    "Cytoshape": {"01f2e7": body({"pick": {"from": {"each": every(CREATURE, {"not": {"supertype": "legendary"}})}}}, {"become_copy": {"what": FIRST, "of": "picked", "until": "end_of_turn"}}, targets=[permanent(CREATURE)])},
+    "Simple": {"3b7312": body({"destroy": {"each": AURA_OR_EQUIPMENT}})},
+    "Pyrrhic Revival": {"b14edc": body({"put_onto_battlefield": {"what": cards("graveyard", CREATURE, "each_player"), "counters": [["-1/-1", 1]]}})},
+    "Bloodcrazed Hoplite": {"90e3f1": [when({"casts_spell": {"who": "you", "targets": "this"}}, {"put_counters": {"on": "this", "kind": "+1/+1"}})]},
+    "Shipwreck Sifters": {"346cb7": [when({"discards_one": {"what": {"any_of": [{"subtype": "Spirit"}, {"has_keyword": "disturb"}]}}}, {"put_counters": {"on": "this", "kind": "+1/+1"}})]},
+    "Extrapolate the Impossible": {"e2474f": body({"may": {"do": [{"pick": {"from": cards("outside"), "count": 2, "limit": {"different": "name"}, "reveal": True}}, {"if": {"is": {"at_least": [{"count_sel": "picked"}, 2]}, "then": [
+        {"choose": {"what": {"player": "each_opponent"}}}, {"pick": {"who": "chosen_player", "from": "picked"}}, {"return_to_hand": "picked"}]}}]}})},
+    "Monstrous War-Leech": {"01be40": [{"as_enters": [{"if": {"is": "kicked", "then": [{"mill": {"count": 4}}]}}]}]},
+    "Mesa Lynx": {"f6c013": [static("this", {"add_pt": [0, 2]}, **{"if": {"not": "your_turn"}})]},
+    "Venser's Diffusion": {"d15c70": body({"return_to_hand": FIRST}, targets=[target({"any_of": [{"permanent": NONLAND}, {"card_in": {"zone": "exile", "filter": every({"has_counter": "time"}, {"has_keyword": "suspend"})}}]})])},
+    "Carbonize": {"a001f0": body({"damage": {"amount": 3, "to": FIRST}}, BURNT, targets=[target("any_target")])},
+    "Scorching Lava": {"4fa321": body({"damage": {"amount": 2, "to": FIRST}}, {"if": {"is": "kicked", "then": [BURNT]}}, targets=[target("any_target")])},
+    "Rite of Ruin": {"06bb2c": body({"choose": {"what": {"word": [", ".join(x for x, _ in o) for o in permutations(RUINED)]}}}, *(
+        {"if": {"is": {"chose": ", ".join(x for x, _ in o)}, "then": [{"sacrifice": {"who": "each_player", "what": {"type": k}, "count": i + 1}} for i, (_, k) in enumerate(o)]}} for o in permutations(RUINED)))},
+    "Rohgahh of Kher Keep": {"7e1436": [when(UPKEEP, {"pay": {"cost": "{R}{R}{R}", "else": [{"tap": ROHGAHHS}, {"choose": {"what": {"player": "each_opponent"}}}, {"give_control": {"what": ROHGAHHS, "to": "chosen_player"}}]}})]},
+    "Forget": {"d2e58f": body({"discard": {"who": FIRST, "count": 2}}, {"draw": {"who": FIRST, "count": {"count_sel": "moved"}}}, targets=[ANY_PLAYER])},
+    "Sutured Ghoul": {"07cde1": [{"as_enters": [{"pick": {"from": FALLEN_CREATURES, "any_number": True}}, {"exile": "picked"}]}], "72cda3": [static("this", {"define_pt": [{"power_of": WITH_THIS}, {"toughness_of": WITH_THIS}]})]},
+    "Laquatus's Champion": {"dc15a0": [when({"enters": "this"}, {"choose": {"what": {"player": FIRST}}}, {"lose_life": {"who": FIRST, "amount": 6}}, targets=[ANY_PLAYER])],
+                            "290c5c": [when({"leaves": "this"}, {"gain_life": {"who": "chosen_player", "amount": 6}})]},
+    "Noxious Grasp": {"c9f312": body({"destroy": FIRST}, {"gain_life": {"amount": 1}}, targets=[permanent({"any_of": [CREATURE, {"type": "planeswalker"}]}, {"any_of": [{"color": "G"}, {"color": "W"}]})])},
+    "Culling Scales": {"242fda": [when(UPKEEP, {"destroy": FIRST}, targets=[permanent(NONLAND, {"mana_value_at_most": {"least": {"of": {"each": NONLAND}, "what": "mana_value"}}})])]},
+    "Identity Crisis": {"de448f": body({"exile": {"together": [hand_of(FIRST), cards("graveyard", "any", FIRST)]}}, targets=[ANY_PLAYER])},
+    "Howling Galefang": {"baaee5": [static("this", {"add_keyword": "haste"}, **{"if": {"at_least": [{"count_sel": cards("exile", "has_adventure")}, 1]}})]},
+    "Crimson Hellkite": {"a6c497": [activated([{"mana": "{X}"}, {"x_of": ["R"]}, "tap"], {"damage": {"amount": "x", "to": FIRST}}, targets=[permanent(CREATURE)])]},
+    "Rumbling Ruin": {"b877d8": [when({"enters": "this"}, modify({"each": every(CREATURE, THEIRS, {"power_at_most": {"counters_on": {"on": {"each": every(CREATURE, YOURS)}, "kind": "+1/+1"}}})}, {"rule": "cant_block"}))]},
+    "Razorgrass Invoker": {"10c83a": [activated([{"mana": "{8}"}], modify({"together": ["this", FIRST]}, {"add_pt": [3, 3]}), targets=[permanent(CREATURE, "other", min=0)])]},
+    "Inferno Trap": {"5bb253": [{"card": {"ways": [{"name": "other cost", "cost": "{R}", "if": {"at_least": [{"objects_of": {"deals_damage": {"source": CREATURE, "to": "you"}}}, 2]}}]}}]},
+    "Skophos Maze-Warden": {"6de7b4": [when({"becomes_target": {"what": every(CREATURE, "other"), "by": "any", "of": every(LAND, YOURS, {"named": "Labyrinth of Skophos"})}}, {"may": {"do": [{"fight": ["this", "that"]}]}})]},
+    "Homicidal Seclusion": {"d3f851": [static(every(CREATURE, YOURS), {"add_pt": [3, 1]}, {"add_keyword": "lifelink"}, **{"if": {"all": equal({"count": every(CREATURE, YOURS)}, 1)}})]},
+    "Creepy Puppeteer": {"6a42c1": [when({"attacks": "this"}, {"may": {"do": [become({"each": every(CREATURE, "attacking", "other", YOURS)}, 4, 3)]}}, **{"if": {"all": equal({"count": every(CREATURE, "attacking", "other", YOURS)}, 1)}})]},
+    "Keldon Twilight": {"e1cd89": [when(EACH_END_STEP, {"sacrifice": {"who": "that_player", "what": every(CREATURE, {"where": {"not": {"came_since_upkeep": "whom"}}})}}, **{"if": {"not": did({"attacks": CREATURE})}})]},
+    "Basalt Golem": {"c2d409": [when({"blocked_by": {"who": "this", "by": CREATURE}}, {"later": {"when": AT_END_OF_COMBAT, "do": [{"controller_sacrifices": "that"},
+        {"if": {"is": {"at_least": [{"count_sel": "moved"}, 1]}, "then": [{"create_token": {"token": "0/2 colorless Wall artifact creature token with defender", "who": {"controller_of": "that"}}}]}}]}})]},
+    "Kudzu": {"185b92": [when({"becomes_tapped": "host"}, {"destroy": "that"}, {"may": {"who": {"controller_of": "that"}, "do": [{"pick": {"who": {"controller_of": "that"}, "from": {"each": LAND}}}, {"attach": {"what": "this", "to": "picked"}}]}})]},
+    "Tamanoa": {"7c0a52": [when({"deals_damage": {"source": every(YOURS, {"not": CREATURE}), "to": "anything"}}, {"gain_life": {"amount": "that_much"}})]},
+    "Brace for Impact": {"a3550d": body({"change_damage": {"how": {"to": {"permanents": {"is": FIRST}}, "prevent": "that_much", "then": [{"put_counters": {"on": FIRST, "kind": "+1/+1", "count": "that_much"}}]}}}, targets=[permanent(CREATURE, MULTICOLORED)])},
+    "Giant Shark": {"4322c4": [when(meets("this", every(CREATURE, {"this_turn": {"is_dealt_damage": "any"}})), modify("this", {"add_pt": [2, 0]}, {"add_keyword": "trample"}))]},
+    "Twinning Glass": {"7a9f10": [activated([{"mana": "{1}"}, "tap"], {"may": {"do": [{"cast": {"what": cards("hand", NAMED_LIKE_A_SPELL), "free": True}}]}})]},
+    "Genju of the Fields": {"8378b1": [genju(2, 5, "W", "Spirit", {"add_ability": DRAINS})], "64dcfa": [GENJU_BACK]},
+    "Heretic's Punishment": {"f3fe3f": [activated([{"mana": "{3}{R}"}], {"mill": {"count": 3}}, {"damage": {"amount": {"greatest": {"of": "last", "what": "mana_value"}}, "to": FIRST}}, targets=[target("any_target")])]},
+    "Void Stalker": {"292d59": [activated([{"mana": "{2}{U}"}, "tap"], {"shuffle_into_library": {"together": ["this", FIRST]}}, targets=[permanent(CREATURE)])]},
+    "Trial": {"24232a": body({"return_to_hand": {"each": every(CREATURE, {"any_of": [{"blocks": FIRST}, {"blocked_by": FIRST}]})}}, targets=[permanent(CREATURE)])},
+    "Exert Influence": {"717a7a": body({"if": {"is": {"at_least": ["colors_spent", {"power_of": FIRST}]}, "then": [modify(FIRST, "gain_control", until="forever")]}}, targets=[permanent(CREATURE)])},
+    "Fell Shepherd": {"7b3371": [when({"deals_damage": {"source": "this", "to": "player", "combat_only": True}}, {"may": {"do": [{"return_to_hand": DIED}]}})]},
+    "Remove Enchantments": {"97db3d": body({"return_to_hand": {"each": every(OWN_OR_CLOSE, {"owner": "you"})}}, {"destroy": {"each": OWN_OR_CLOSE}})},
+    "Old Man of the Sea": {"6a80d8": [activated(["tap"], modify(FIRST, "gain_control", until={"while": {"all": [{"matches": ["this", "tapped"]}, {"at_least": [{"power_of": "this"}, {"power_of": FIRST}]}]}}),
+        targets=[permanent(CREATURE, {"power_at_most": {"power_of": "this"}})])]},
+    "Burning of Xinye": {"d19a71": body({"pick": {"from": {"each": every(LAND, YOURS)}, "count": 4}}, {"destroy": "picked"}, {"pick": {"who": FIRST, "from": {"each": every(LAND, {"controlled_by": FIRST})}, "count": 4}}, {"destroy": "picked"},
+        {"damage": {"amount": 4, "to": EACH_CREATURE}}, targets=[AN_OPPONENT])},
+    "Bioplasm": {"064092": [when({"attacks": "this"}, {"exile": top()}, {"if": {"is": {"matches": ["last", CREATURE]}, "then": [modify("this", {"add_pt": [{"power_of": "last"}, {"toughness_of": "last"}]})]}})]},
+    "Eye of Singularity": {"d77ec9": [when({"enters": "this"}, *buried({"each": every({"not": BASIC_LAND}, {"shares": {"what": "name", "with": {"each": "any"}, "another": True}})}))],
+                           "e1d299": [when({"enters": {"not": BASIC_LAND}}, *buried({"each": every({"shares": {"what": "name", "with": "that"}}, {"not": {"is": "that"}})}))]},
+    "Greener Pastures": {"506fcd": [when(EACH_UPKEEP, {"create_token": {"token": "1/1 green Saproling creature token", "who": "that_player"}}, **{"if": {"not": {"any_player": [{"except": ["each_player", ACTIVE]},
+        {"at_least": [{"count": every(LAND, {"controlled_by": "that_player"})}, {"count": every(LAND, {"controlled_by": ACTIVE})}]}]}}})]},
+    "Unnatural Hunger": {"3d526b": [when(EACH_UPKEEP, {"pay": {"who": HOSTS_PLAYER, "cost": [{"sacrifice": {"what": every(CREATURE, {"not": "host"})}}], "else": [{"damage": {"amount": {"power_of": "host"}, "to": HOSTS_PLAYER}}]}}, **HOSTS_UPKEEP)]},
+    "Sacellum Godspeaker": {"b589bf": [activated(["tap"], {"pick": {"from": cards("hand", every(CREATURE, {"power_at_least": 5})), "any_number": True, "reveal": True}}, {"add_mana": {"mana": ["{G}"], "times": {"count_sel": "picked"}}})]},
+    "Antagonism": {"646434": [when(EACH_END_STEP, {"if": {"is": {"not": {"any_player": [{"except": ["each_player", ACTIVE]}, happened_to({"deals_damage": {"source": "any", "to": "player"}}, "that_player")]}},
+        "then": [{"damage": {"amount": 2, "to": "that_player"}}]}})]},
+    "Pendelhaven Elder": {"8c9118": [activated(["tap"], modify({"each": every(CREATURE, YOURS, ONE_ONE)}, {"add_pt": [1, 2]}))]},
+    "Omen of Fire": {"579704": body({"return_to_hand": {"each": {"subtype": "Island"}}}, {"sacrifice": {"who": "each_player", "what": {"any_of": [{"subtype": "Plains"}, {"color": "W"}]}, "count": {"count": every({"color": "W"}, {"controlled_by": "whom"})}}})},
+    "Mishra's War Machine": {"f5b0b8": [when(UPKEEP, {"pay": {"cost": [{"discard": {}}], "else": [{"damage": {"amount": 3, "to": "you"}}, {"if": {"is": {"at_least": [{"count_sel": "damaged"}, 1]}, "then": [{"tap": "this"}]}}]}})]},
+    "Skulking Killer": {"34df0c": [when({"enters": "this"}, {"if": {"is": {"not": {"at_least": [{"count": every(CREATURE, {"controlled_by": {"controller_of": FIRST}})}, 2]}}, "then": [modify(FIRST, {"add_pt": [-2, -2]})]}}, targets=[permanent(CREATURE, THEIRS)])]},
+    "Mist of Stagnation": {"79076f": [when(EACH_UPKEEP, {"pick": {"who": "that_player", "from": {"each": "any"}, "count": {"count_sel": cards("graveyard", "any", "that_player")}}}, {"untap": "picked"})]},
+    "Executioner's Swing": {"f17241": body(modify(FIRST, {"add_pt": [-5, -5]}), targets=[permanent(CREATURE, HURT_SOMETHING)])},
+    "Saproling Infestation": {"233f06": [when({"casts_spell": {"who": "any", "what": {"paid": "kicker"}}}, {"create_token": {"token": "1/1 green Saproling creature token"}})]},
+    "Hexgold Slash": {"9b77d4": body({"damage": {"amount": {"if": {"is": {"matches": [FIRST, {"has_keyword": "toxic"}]}, "then": 4, "else": 2}}, "to": FIRST}}, targets=[permanent(CREATURE)])},
+    "Hellfire": {"bcfe90": body({"destroy": {"each": every(CREATURE, {"not": {"color": "B"}})}}, {"damage": {"amount": {"plus": [{"count_sel": {"moved_to": "graveyard"}}, 3]}, "to": "you"}})},
+    "Nether Spirit": {"b61f49": [raise_dead(UPKEEP, {"may": {"do": [{"put_onto_battlefield": {"what": "this"}}]}}, **{"if": {"all": equal({"count_sel": FALLEN_CREATURES}, 1)}})]},
+    "Demonic Hordes": {"75a0e4": [when(UPKEEP, {"pay": {"cost": "{B}{B}{B}", "else": [{"tap": "this"}, {"choose": {"what": {"player": "each_opponent"}}}, {"pick": {"who": "chosen_player", "from": {"each": every(LAND, YOURS)}}}, {"sacrifice_objects": "picked"}]}})]},
+    "Devouring Hellion": {"889dd5": [{"as_enters": [{"sacrifice": {"what": {"any_of": [CREATURE, {"type": "planeswalker"}]}, "any_number": True}}, {"enter": {"counters": [["+1/+1", {"times": [2, {"count_sel": "moved"}]}]]}}]}]},
+    "Recursive Recruitment": {"a23a18": body({"create_token": {"token": "2/2 colorless Wizard Soldier creature token named Cadet", "count": 2}}, {"if": {"is": {"cast_from": "graveyard"}, "then": [
+        {"put_counters": {"on": "last", "kind": "+1/+1", "count": {"share": {"of": {"count_sel": cards("graveyard")}, "parts": 3}}}}]}})},
+    "Part Water": {"6eb0ad": body(modify(FIRST, {"add_keyword": {"landwalk": {"subtype": "Island"}}}), targets=[permanent(CREATURE, min="x", max="x")])},
+    "Torrent Sculptor": {"391d9e": [when({"enters": "this"}, {"pick": {"from": cards("graveyard", INSTANT_OR_SORCERY)}}, {"exile": "picked"},
+        {"put_counters": {"on": "this", "kind": "+1/+1", "count": {"half": {"of": {"mana_value_of": "last"}, "rounded_up": True}}}})]},
+    "Flamethrower Sonata": {"22be82": body({"discard": {}}, {"if": {"is": {"matches": ["moved", INSTANT_OR_SORCERY]}, "then": [{"when_you_do": {"effects": [{"damage": {"amount": {"mana_value_of": "moved"}, "to": FIRST}}],
+        "targets": [permanent({"any_of": [CREATURE, {"type": "planeswalker"}]}, THEIRS)]}}]}}, {"draw": {}})},
+    "Rage Forger": {"3d0e96": [when({"attacks": every(CREATURE, YOURS, {"has_counter": "+1/+1"})}, {"may": {"do": [{"damage": {"amount": 1, "to": FIRST, "from": "that"}}]}}, targets=[PLAYER_OR_WALKER])]},
+    "Hundred-Battle Veteran": {"640373": [static("this", {"add_pt": [2, 4]}, **{"if": {"at_least": [{"kinds": {"of": {"each": every(CREATURE, YOURS)}, "what": "counter"}}, 3]}})],
+        "a20bf7": [{"card": {"ways": [{"name": "from graveyard", "from": "graveyard"}]}}, {"enters_with": {"counters": [["finality", 1]], "if": {"cast_as": "from graveyard"}}}]},
+    "Bladecoil Serpent": {"a8964b": [when({"enters": "this"}, {"draw": {"count": pairs_of("U")}})], "db723b": [when({"enters": "this"}, {"discard": {"who": "each_opponent", "count": pairs_of("B")}})],
+        "8a37bd": [when({"enters": "this"}, {"if": {"is": {"at_least": [pairs_of("R"), 1]}, "then": [modify("this", {"add_pt": [pairs_of("R"), 0]}, {"add_keyword": "trample"}, {"add_keyword": "haste"})]}})]},
+    "Okk": {"e50547": [static("this", {"combat": {"attacks_only_with": {"what": every(CREATURE, MORE_POWER)}}})], "a08ad4": [static("this", {"combat": {"blocks_only_with": {"what": every(CREATURE, MORE_POWER)}}})]},
+    "Ashen Ghoul": {"61a4dd": [activated([{"mana": "{B}"}], {"put_onto_battlefield": {"what": "this"}}, **{"from": "graveyard", "if": {"all": ["your_turn", {"during": ["upkeep"]}, above(3)]}})]},
+    "Release": {"5befc2": body(*({"pick": {"who": "each_player", "from": {"each": every({"type": k}, {"controlled_by": "that_player"})}, "more": i > 0}} for i, k in enumerate(["artifact", "creature", "enchantment", "land", "planeswalker"])), {"sacrifice_objects": "last"})},
+    "Ashnod's Cylix": {"972e7e": [activated([{"mana": "{3}"}, "tap"], {"pick": {"who": FIRST, "from": top(3, FIRST)}}, {"exile": "rest"}, targets=[ANY_PLAYER])]},
+    "Camel": {"be55e8": [{"change_damage": {"from": {"subtype": "Desert"}, "to": {"permanents": {"any_of": ["this", every(CREATURE, {"banded_with": "this"})]}}, "if": {"matches": ["this", "attacking"]}, "prevent": "that_much"}}]},
+    "Multani's Presence": {"ef2204": [when({"countered": every(YOURS, {"cast_from": ["hand", "library", "graveyard", "exile", "command"]})}, {"draw": {}})]},
+    "Ogre Marauder": {"f50450": [when({"attacks": "this"}, {"pay": {"who": {"defending": "this"}, "cost": [{"sacrifice": {"what": CREATURE}}], "else": [modify("this", {"add_ability": static("this", {"rule": "cant_be_blocked"})})]}})]},
+    "Flames of the Blood Hand": {"ddbf4a": body({"damage": {"amount": 4, "to": FIRST, "for_sure": True}}, {"rules_for": {"who": {"together": [FIRST, {"controller_of": FIRST}]}, "rules": ["cant_gain_life"], "until": "end_of_turn"}}, targets=[PLAYER_OR_WALKER])},
+    "Quirion Dryad": {"19f815": [when({"casts_spell": {"who": "you", "what": {"any_of": [{"color": c} for c in "WUBR"]}}}, {"put_counters": {"on": "this", "kind": "+1/+1"}})]},
+    "Marrow Chomper": {"d46907": [when({"enters": "this"}, {"gain_life": {"amount": {"times": [2, "chosen_number"]}}})]},
+    "Tar Fiend": {"456b8d": [when({"enters": "this"}, {"discard": {"who": FIRST, "count": "chosen_number"}}, targets=[ANY_PLAYER])]},
+    "Skullmulcher": {"36c1ec": [when({"enters": "this"}, {"draw": {"count": "chosen_number"}})]},
+    "Hellkite Hatchling": {"2732d4": [static("this", {"add_keyword": "flying"}, {"add_keyword": "trample"}, **{"if": {"at_least": ["chosen_number", 1]}})]},
+    "Miles O'Brien, Transporter Ops": {"69615a": [when(EACH_END_STEP, {"draw": {}}, **{"if": did({"moves": {"what": {"owner": "you"}, "from": "battlefield", "to": "hand"}})})]},
+    "Predator's Gambit": {"66c6e4": [static("host", {"add_keyword": "intimidate"}, **{"if": {"not": {"at_least": [{"count": every(CREATURE, {"controlled_by": HOSTS_PLAYER})}, 2]}}})]},
+    "Haphazard Bombardment": {"ecee7d": [when({"enters": "this"}, {"pick": {"from": {"each": every({"not": ENCHANTMENT}, THEIRS)}, "count": 4}}, {"put_counters": {"on": "picked", "kind": "aim"}})],
+        "41325a": [when(END_STEP, {"pick": {"from": {"each": AIMED_AT}, "random": True}}, {"destroy": "picked"}, **{"if": {"at_least": [{"count": AIMED_AT}, 2]}})]},
+    "T'Pring, Never Parted": {"57d8bc": [when({"enters": "this"}, {"may": {"do": [{"fight": [FIRST, SECOND]}, {"later": {"when": {"dies": {"is": BOTH}}, "until": "end_of_turn", "every": True, "do": [{"draw": {}}]}}]}},
+        targets=[permanent(CREATURE, YOURS, "other"), permanent(CREATURE, THEIRS)])]},
+    "Warden of the Wall": {"faba9b": [static("this", {"set_types": ["artifact", "creature"]}, {"add_subtype": "Gargoyle"}, {"set_pt": [2, 3]}, {"add_keyword": "flying"}, **{"if": {"not": "your_turn"}})]},
+    "Swift Silence": {"a069d2": body({"counter": cards("stack", "other", "each_player")}, {"draw": {"count": {"count_sel": "moved"}}})},
+    "Tsabo's Assassin": {"c455d6": [activated(["tap"], {"if": {"is": as_colors(lambda c: {"all": [common(c), {"matches": [FIRST, {"color": c}]}]}), "then": [modify(FIRST, NO_REGENERATION), {"destroy": FIRST}]}}, targets=[permanent(CREATURE)])]},
+    "Imminent Doom": {"ad7ee5": [when({"casts_spell": {"who": "you", "what": {"all": [{"mana_value_at_least": DOOM}, {"mana_value_at_most": DOOM}]}}}, {"damage": {"amount": {"mana_value_of": "that"}, "to": FIRST}}, {"put_counters": {"on": "this", "kind": "doom"}}, targets=[target("any_target")])]},
+    "Venomous Fangs": {"08abe6": [when({"deals_damage": {"source": "host", "to": "creature"}}, {"destroy": "that"})]},
+    "Relive the Past": {"c274a1": body({"put_onto_battlefield": {"what": {"together": [FIRST, SECOND, THIRD]}, "gives": [{"add_type": "creature"}, {"add_subtype": "Elemental"}, {"set_pt": [5, 5]}]}},
+        targets=[grave(ARTIFACT, min=0), grave(LAND, min=0), grave(ENCHANTMENT, {"not": {"subtype": "Aura"}}, min=0)])},
+    "Reins of the Vinesteed": {"0c7045": [when({"dies": "host"}, {"may": {"do": [{"pick": {"from": {"each": every(CREATURE, {"shares": {"what": "creature_type", "with": "that"}})}}}, {"put_onto_battlefield": {"what": "this", "attached_to": "picked"}}]}})]},
+    "Eelectrocute": {"d16ac6": [{"card": {"ways": [{"name": "from graveyard", "from": "graveyard", "exile_after": True, "if": did({"rolls_dice": {"who": "you", "natural": 6}})}]}}]},
+    "Lingering Death": {"b06af5": [when(EACH_END_STEP, {"controller_sacrifices": "host"}, **HOSTS_UPKEEP)]},
+    "Mystic Decree": {"efb5f5": [static(CREATURE, {"remove_keyword": "flying"}, {"remove_keyword": {"landwalk": {"subtype": "Island"}}})]},
+    "Wild Swing": {"742fbd": body({"pick": {"from": FIRST, "random": True}}, {"destroy": "picked"}, targets=[permanent({"not": ENCHANTMENT}, min=3, max=3)])},
+    "Naya Soulbeast": {"69397a": [when(CAST_THIS, {"reveal": top(1, "each_player")}, modify("this", {"enters_with": {"counters": [["+1/+1", {"mana_value_of": "last"}]]}}, until="forever"), **{"from": "stack"})]},
+    "Metamorphose": {"b3f39d": body({"put_on_library": {"what": FIRST}}, {"may": {"who": {"controller_of": FIRST}, "do": [{"pick": {"who": {"controller_of": FIRST}, "from": hand_of({"controller_of": FIRST}, {"any_of": [ARTIFACT, CREATURE, ENCHANTMENT, LAND]})}},
+        {"put_onto_battlefield": {"what": "picked"}}]}}, targets=[permanent(THEIRS)])},
+    "Cyclops Gladiator": {"afd84a": [when({"attacks": "this"}, {"may": {"do": [{"damage": {"amount": {"power_of": "this"}, "to": FIRST}}, {"damage": {"amount": {"power_of": FIRST}, "to": "this", "from": FIRST}}]}}, targets=[permanent(CREATURE, {"controlled_by": {"defending": "this"}})])]},
+    "Grisly Sigil": {"91a038": body({"if": {"is": {"matches": [FIRST, {"this_turn": {"is_dealt": {"what": "any", "noncombat_only": True}}}]}, "then": [{"damage": {"amount": 3, "to": FIRST}}, {"gain_life": {"amount": 3}}],
+        "else": [{"damage": {"amount": 1, "to": FIRST}}, {"gain_life": {"amount": 1}}]}}, targets=[permanent({"any_of": [CREATURE, {"type": "planeswalker"}]})])},
+    "Whiteout": {"f44f21": [activated([{"sacrifice": {"what": every(LAND, SNOW)}}], {"return_to_hand": "this"}, **{"from": "graveyard"})]},
+    "Amplifire": {"e12c31": [when(UPKEEP, {"dig_until": {"until": CREATURE}}, modify("this", {"set_pt": [{"times": [2, {"power_of": "last"}]}, {"times": [2, {"toughness_of": "last"}]}]}, until="your_next_turn"), {"put_on_library": {"what": "dug", "bottom": True, "random": True}})]},
+    "Ballroom Brawlers": {"1c083b": [when({"attacks": "this"}, *one_of(("first strike", {"add_keyword": "first_strike"}), ("lifelink", {"add_keyword": "lifelink"}), what={"together": ["this", FIRST]}), targets=[permanent(CREATURE, YOURS, "other", min=0)])]},
+    "Gaze of the Gorgon": {"69257a": body({"regenerate": FIRST}, {"later": {"when": AT_END_OF_COMBAT, "until": "end_of_turn", "do": [{"destroy": blocked_or_blocked_by(FIRST)}]}}, targets=[permanent(CREATURE)])},
+    "East-Mark Cavalier": {"0a7530": [when({"is_dealt": {"what": {"any_of": [{"subtype": "Goblin"}, {"subtype": "Orc"}]}, "by": "this"}}, {"destroy": "that"})]},
+    "Baleful Stare": {"6ec96e": body({"reveal": hand_of(FIRST)}, {"draw": {"count": {"count_sel": hand_of(FIRST, {"any_of": [{"subtype": "Mountain"}, {"color": "R"}]})}}}, targets=[AN_OPPONENT])},
+    "Reveka, Wizard Savant": {"6441c0": [activated(["tap"], {"damage": {"amount": 2, "to": FIRST}}, {"stays_tapped": "this"}, targets=[target("any_target")])]},
+    "So Tiny": {"d1943e": [static("host", {"add_pt": [{"if": {"is": {"at_least": [{"count_sel": cards("graveyard", "any", HOSTS_PLAYER)}, 7]}, "then": -6, "else": -2}}, 0]})]},
+    "Those Old Scientists": {"406bcd": [when({"chapter": [3]}, {"shuffle_into_library": FIRST}, targets=[up_to_graves(2)])]},
+    "Turn the Earth": {"959af6": body({"shuffle_into_library": FIRST}, {"gain_life": {"amount": 2}}, targets=[up_to_graves(3)])},
+    "Gaze of Pain": {"aa20cf": body({"later": {"when": {"unblocked": every(CREATURE, YOURS)}, "every": True, "until": "end_of_turn", "targets": [permanent(CREATURE)], "do": [
+        {"may": {"do": [{"damage": {"amount": {"power_of": "that"}, "to": FIRST, "from": "that"}}, modify("that", {"rule": "no_combat_damage"})]}}]}})},
+    "Turtle Tracks": {"650206": body({"may": {"who": FIRST, "do": [{"search": {"who": "that_player", "what": BASIC_LAND, "to": "battlefield"}}]}}, targets=[target({"player": "any"}, min=0, max=99)])},
+    "Grim Captain's Call": {"1e52ae": body(*(x for k in ("Pirate", "Vampire", "Dinosaur", "Merfolk") for x in ({"pick": {"from": cards("graveyard", {"subtype": k})}}, {"return_to_hand": "picked"})))},
+    "MACH-1, Swooping Scoundrel": {"a071cd": [when({"any_of": [{"enters": "this"}, {"gains_life": "you"}]}, {"surveil": 1}, **{"once_per_turn": True})]},
+    "Tezzeret's Gatebreaker": {"b17f67": [when({"enters": "this"}, {"pick": {"from": top(5), "what": {"any_of": [{"color": "U"}, ARTIFACT]}, "up_to": True, "reveal": True}}, {"return_to_hand": "picked"}, {"put_on_library": {"what": "rest", "bottom": True, "random": True}})]},
+    "Choking Sands": {"5eae89": body({"destroy": FIRST}, {"if": {"is": {"matches": [FIRST, {"not": {"supertype": "basic"}}]}, "then": [{"damage": {"amount": 2, "to": {"controller_of": FIRST}}}]}}, targets=[permanent(LAND, {"not": {"subtype": "Swamp"}})])},
+    "Salt Vampire": {"eeec80": [when({"enters": "this"}, {"look_at": hand_of(FIRST)}, {"pick": {"from": hand_of(FIRST, NONLAND), "up_to": True}}, {"exile": "picked"},
+        {"if": {"is": {"at_least": [{"count_sel": "moved"}, 1]}, "then": [{"draw": {"who": FIRST}}]}}, targets=[AN_OPPONENT])]},
+    "Angry Mob": {"6a3194": [static("this", {"define_pt": [MOB, MOB]})]},
+    "Dominaria's Judgment": {"bd985c": body(*({"if": {"is": have({"subtype": k}), "then": [modify({"each": every(CREATURE, YOURS)}, {"add_keyword": {"protection": {"color": c}}})]}} for k, c in zip(BASIC_TYPES, "WUBRG")))},
+    "Landscaper Colos": {"583b46": [when({"enters": "this"}, {"put_on_library": {"what": FIRST, "bottom": True}}, targets=[target({"card_in": {"zone": "graveyard", "filter": {"owner": "opponent"}}})])]},
+    "Purifying Dragon": {"12eb4f": [when({"attacks": "this"}, {"damage": {"amount": {"if": {"is": {"matches": [FIRST, {"subtype": "Zombie"}]}, "then": 2, "else": 1}}, "to": FIRST}}, targets=[permanent(CREATURE, {"controlled_by": {"defending": "this"}})])]},
+    "Crown of the Ages": {"4c74ee": [activated([{"mana": "{4}"}, "tap"], {"pick": {"from": {"each": every(CREATURE, {"enchantable_by": FIRST}, {"not": {"has_attached": {"is": FIRST}}})}}}, {"attach": {"what": FIRST, "to": "picked"}},
+        targets=[permanent({"subtype": "Aura"}, {"attached_to": EACH_CREATURE})])]},
+    "Revealing Wind": {"c127f4": body("prevent_all_combat_damage", {"may": {"do": [{"look_at": {"each": every(CREATURE, "face_down", {"any_of": ["attacking", "blocking"]})}}]}})},
+    "Liability": {"a4f6e3": [when({"dies": {"not": "token"}}, {"lose_life": {"who": {"owner_of": "that"}, "amount": 1}})]},
+    "Magnanimous Magistrate": {"6e2eb5": [when({"dies": every(CREATURE, YOURS, "other", {"not": "token"})}, {"pay": {"cost": [{"remove_counters": {"kind": "reprieve", "count": {"mana_value_of": "that"}}}], "then": [{"put_onto_battlefield": {"what": "that"}}]}},
+        **{"if": {"matches": ["that", {"mana_value_at_least": 1}]}})]},
+    "Disciple of Phenax": {"71f19f": [when({"enters": "this"}, {"pick": {"who": FIRST, "from": hand_of(FIRST), "count": {"devotion": ["B"]}, "reveal": True}}, {"pick": {"from": "picked"}}, {"discard_cards": "picked"}, targets=[ANY_PLAYER])]},
+    "Liliana's Defeat": {"0685cd": body({"destroy": FIRST}, {"if": {"is": {"matches": [FIRST, every({"type": "planeswalker"}, {"subtype": "Liliana"})]}, "then": [{"lose_life": {"who": {"controller_of": FIRST}, "amount": 3}}]}},
+        targets=[permanent({"color": "B"}, {"any_of": [CREATURE, {"type": "planeswalker"}]})])},
+    "Nettling Imp": {"187d47": [activated(["tap"], modify(FIRST, {"rule": "must_attack"}), {"later": {"when": EACH_END_STEP, "if": {"not": {"matches": [FIRST, {"this_turn": {"attacks": "any"}}]}}, "do": [{"destroy": FIRST}]}},
+        targets=[permanent(CREATURE, {"not": {"subtype": "Wall"}}, {"controlled_by": ACTIVE}, {"where": {"not": {"came_since_upkeep": "whom"}}})], **{"if": {"all": [{"not": "your_turn"}, {"during": ["upkeep", "draw", "precombat_main", "begin_combat"]}]}})]},
+    "Aura Barbs": {"9e72a3": body({"for_each": {"of": {"each": ENCHANTMENT}, "do": [{"damage": {"amount": 2, "from": "that", "to": {"controller_of": "that"}}}]}},
+        {"for_each": {"of": {"each": every({"subtype": "Aura"}, {"attached_to": EACH_CREATURE})}, "do": [{"damage": {"amount": 2, "from": "that", "to": {"each": {"has_attached": {"is": "that"}}}}}]}})},
+    "Jean-Luc, Mon Capitaine": {"9cca65": [static(every({"subtype": "Faerie"}, YOURS), {"enters_with": {"counters": [["+1/+1", {"kinds": {"of": {"each": every(CREATURE, YOURS, {"not": {"subtype": "Borg"}})}, "what": "creature_type"}}]]}})]},
+    "Neverending Torment": {"a2ffd9": body({"pick": {"from": cards("library", "any", FIRST), "count": {"hand_size_of": "you"}, "search": True}}, {"exile": "picked"}, {"shuffle": FIRST}, targets=[ANY_PLAYER])},
+    "Weathered Bodyguards": {"e037da": [{"change_damage": {"from": every(CREATURE, "unblocked"), "to": "you", "combat": True, "onto": "this", "if": {"matches": ["this", {"not": "tapped"}]}}}]},
+    "Cone of Flame": {"786f6d": body(*({"damage": {"amount": i + 1, "to": {"target": i}}} for i in range(3)), targets=[target("any_target"), target("any_target", another=True), target("any_target", another=True)])},
+    "Stronghold Gambit": {"db581b": body({"pick": {"who": "each_player", "from": cards("hand", "any", "that_player")}}, {"reveal": "picked"}, {"put_onto_battlefield": {"what": {"among": {"those": "picked", "what": every(CREATURE,
+        {"mana_value_at_most": {"least": {"of": {"among": {"those": "picked", "what": CREATURE}}, "what": "mana_value"}}})}}}})},
+    "Proclamation of Rebirth": {"850a27": [activated([{"mana": "{5}{W}"}], {"put_onto_battlefield": {"what": FIRST}}, targets=[grave(CREATURE, {"mana_value_at_most": 1})],
+        **{"called": "forecast", "once_per_turn": True, "from": "hand", "if": {"all": ["your_turn", {"during": ["upkeep"]}]}})]},
+    "Arashin War Beast": {"e58bb3": [when({"is_dealt": {"what": every(CREATURE, "blocking"), "by": "this", "combat_only": True}}, {"manifest": {"what": top()}}, **{"one_or_more": True})]},
+    "Drop of Honey": {"d3bde4": [when(UPKEEP, *WEAKEST)]},
+    "Porphyry Nodes": {"d3bde4": [when(UPKEEP, *WEAKEST)]},
+    "Minion of the Wastes": {"feaadf": [{"as_enters": [{"choose": {"what": {"number": [0, {"life_of": "you"}]}}}, {"lose_life": {"amount": "chosen_number"}}]}], "f32e13": [static("this", {"define_pt": ["chosen_number", "chosen_number"]})]},
+    "Infectious Rage": {"220c25": [when({"dies": "host"}, {"pick": {"from": {"each": every(CREATURE, {"enchantable_by": "this"})}, "random": True}}, {"put_onto_battlefield": {"what": "this", "attached_to": "picked"}})]},
+    "Expedition Lookout": {"71259a": [static("this", {"rule": "ignores_defender"}, {"rule": "cant_be_blocked"}, **{"if": {"any_player": ["each_opponent", {"at_least": [{"count_sel": cards("graveyard", "any", "that_player")}, 8]}]}})]},
+    "Aura Graft": {"654b94": body(modify(FIRST, "gain_control", until="forever"), {"pick": {"from": {"each": {"all": [{"enchantable_by": FIRST}, {"not": {"has_attached": {"is": FIRST}}}]}}}}, {"attach": {"what": FIRST, "to": "picked"}},
+        targets=[permanent({"subtype": "Aura"}, {"attached_to": {"each": "any"}})])},
+    "Sovereigns of Lost Alara": {"7e2e0e": [when({"attacks_alone": every(CREATURE, YOURS)}, {"may": {"do": [{"pick": {"from": cards("library", {"could_enchant": "that"}), "search": True}}, {"put_onto_battlefield": {"what": "picked", "attached_to": "that"}}, {"shuffle": "you"}]}})]},
+    "Auratouched Mage": {"deca11": [when({"enters": "this"}, {"pick": {"from": cards("library", {"could_enchant": "this"}), "search": True, "reveal": True}}, {"if": {"is": {"matches": ["this", "on_battlefield"]},
+        "then": [{"put_onto_battlefield": {"what": "picked", "attached_to": "this"}}], "else": [{"return_to_hand": "picked"}]}}, {"shuffle": "you"})]},
+    "Bruna, Light of Alabaster": {"12ef8b": [when({"any_of": [{"attacks": "this"}, {"blocks": "this"}]}, {"pick": {"from": {"each": {"could_enchant": "this"}}, "any_number": True}}, {"attach": {"what": "picked", "to": "this"}},
+        {"pick": {"from": {"together": [cards("graveyard", {"could_enchant": "this"}), cards("hand", {"could_enchant": "this"})]}, "any_number": True}}, {"put_onto_battlefield": {"what": "picked", "attached_to": "this"}})]},
+}

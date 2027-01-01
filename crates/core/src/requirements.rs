@@ -214,8 +214,43 @@ impl Game {
 
     // ---- Blockers ----
 
+    /// Whether the attacker walks past everybody: the defending player controls a
+    /// land that it has landwalk for (rule 702.14c).
+    fn walks_past(&self, attacker: ObjectId) -> bool {
+        let rules = &self.cache[&attacker].combat;
+        let walks = |d: &&CombatDuty| matches!(d.rule, CombatRule::Walks(_));
+        let in_vain = |f: &Filter| {
+            rules.iter().any(|d| match &d.rule {
+                CombatRule::WalksInVain(only) => only.as_ref().is_none_or(|x| x == f),
+                _ => false,
+            })
+        };
+        let defender = || {
+            self.combat
+                .as_ref()?
+                .attackers
+                .iter()
+                .find(|a| a.id == attacker)
+                .map(|a| a.defending)
+        };
+        rules.iter().filter(walks).any(|d| {
+            let CombatRule::Walks(f) = &d.rule else { return false };
+            let there = |id: &ObjectId| {
+                let c = &self.cache[id];
+                c.is(CardType::Land)
+                    && Some(c.controller) == defender()
+                    && self.look().matches(*id, f, duty_ctx(d).pov())
+            };
+            !in_vain(f) && self.cache.keys().any(there)
+        })
+    }
+
     /// Whether no rule for one of them forbids this block.
     pub(crate) fn may_block(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
+        let stops = |d: &CombatDuty| d.rule == CombatRule::BlocksWalkers;
+        if self.walks_past(attacker) && !self.cache[&blocker].combat.iter().any(stops) {
+            return false;
+        }
         self.cache[&blocker].combat.iter().all(|d| match &d.rule {
             CombatRule::CantBlock(s) => !self.look().has_object(s, attacker, &duty_ctx(d)),
             CombatRule::BlocksOnlyIf(c) => {
@@ -264,6 +299,11 @@ impl Game {
         }
         for (i, &id) in ids.iter().enumerate() {
             let c = &self.cache[&id];
+            let its: Vec<ObjectId> = attackers
+                .iter()
+                .filter(|a| a.blockers.contains(&id))
+                .map(|a| a.id)
+                .collect();
             let (left, can) = able.get(i).map_or((0, &[][..]), |x| (x.1, &x.2));
             let mut g = Guard {
                 left,
@@ -284,7 +324,7 @@ impl Game {
                     _ => false,
                 };
                 let n = c.combat.iter().filter(blocks).count() + self.duties(a.id).filter(lured).count();
-                g.pays[k] = !g.now[k] && can.contains(&a.id) && !self.block_due(id, &[a.id]).is_free();
+                g.pays[k] = !g.now[k] && can.contains(&a.id) && !self.more_block_due(id, &[a.id], &its).is_free();
                 bound |= g.pays[k];
                 if can.contains(&a.id) || g.now[k] {
                     bound |= n > 0;
@@ -364,7 +404,7 @@ struct Guard {
     /// For each attacker: the requirements that blocking it meets, or `None`
     /// if it can't block it.
     can: Vec<Option<u32>>,
-    /// Whether its controller has to pay for that.
+    /// Whether its controller has to pay for that, unless they paid for it already.
     pays: Vec<bool>,
     now: Vec<bool>,
     /// Which others have to block too, and how many of them.
@@ -390,8 +430,10 @@ impl Wall {
         if !g.now.contains(&true) {
             w.room = w.room.saturating_sub(1);
         }
-        if std::mem::take(&mut g.pays[line]) {
+        if g.pays[line] {
             w.purse = w.purse.saturating_sub(1);
+            // That is once for each creature, whatever else it blocks.
+            g.pays.fill(false);
         }
         g.now[line] = true;
         g.left = g.left.saturating_sub(1);
@@ -483,7 +525,9 @@ impl Wall {
             let blocks = guard.now.contains(&true);
             let full = |s: &[u8]| !blocks && s[at_room] as usize >= self.room;
             let (stay, go): (BTreeMap<Vec<u8>, u32>, _) = states.into_iter().partition(|(s, _)| full(s));
-            let mut now: BTreeMap<(Vec<u8>, usize), u32> = go.into_iter().map(|(s, n)| ((s, 0), n)).collect();
+            // With how many it blocks from here on, and whether that was paid for.
+            let mut now: BTreeMap<(Vec<u8>, usize, bool), u32> =
+                go.into_iter().map(|(s, n)| ((s, 0, false), n)).collect();
             let mut idle = false;
             for (k, &l) in all.iter().enumerate() {
                 if guard.now[l] || guard.can[l].is_none() {
@@ -495,14 +539,15 @@ impl Wall {
                     continue;
                 }
                 let mut more = vec![];
-                for ((s, used), n) in &now {
+                for ((s, used, paid), n) in &now {
+                    let pays = guard.pays[l] && !paid;
                     let full = self.lines[l].max != usize::MAX && s[k] as usize >= self.lines[l].max;
-                    let broke = guard.pays[l] && s[at_room + 1] as usize >= self.purse;
+                    let broke = pays && s[at_room + 1] as usize >= self.purse;
                     if *used < guard.left && !full && !broke {
                         let mut s = s.clone();
                         let n = n + block(&mut s, g, k);
-                        s[at_room + 1] += u8::from(guard.pays[l] && self.purse != usize::MAX);
-                        more.push(((s, used + 1), n));
+                        s[at_room + 1] += u8::from(pays && self.purse != usize::MAX);
+                        more.push(((s, used + 1, *paid || pays), n));
                     }
                 }
                 for (key, n) in more {
@@ -511,7 +556,7 @@ impl Wall {
                 }
             }
             states = stay;
-            for ((mut s, used), mut n) in now {
+            for ((mut s, used, _), mut n) in now {
                 if used > 0 && !blocks {
                     n += joins(&mut s, g);
                     s[at_room] += u8::from(self.room != usize::MAX);

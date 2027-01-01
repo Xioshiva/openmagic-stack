@@ -189,7 +189,8 @@ impl Game {
                 c.retain(|id| !self.objects[id].tapped && !(all.contains(&Cost::Tap) && *id == source));
                 let power = power.as_ref().map(|v| look.value(v, ctx));
                 let extra = match self.cache.get(&source) {
-                    Some(c) if c.is_a("Vehicle") => {
+                    Some(v) if v.is_a("Vehicle") => {
+                        c.retain(|id| !self.cache[id].restricted(Restriction::CantCrew));
                         |c: &Characteristics| c.crew_power + swapped(c, Restriction::CrewsByToughness)
                     }
                     Some(c) if c.is_a("Mount") => {

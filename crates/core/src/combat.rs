@@ -24,6 +24,9 @@ pub struct Attacker {
     pub blockers: Vec<ObjectId>,
     /// Stays true even if every blocker leaves (rule 509.1h).
     pub blocked: bool,
+    /// Everything that has blocked it, also what does not any more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) blocked_by: Vec<ObjectId>,
     /// Attackers with the same number are a band (rule 702.22c).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub band: Option<u32>,
@@ -115,6 +118,27 @@ impl Game {
             }
             // Some things are only true of attacking or blocking creatures.
             self.dirty |= fighters(c) != before;
+        }
+    }
+
+    /// See [`Effect::StopBlocking`].
+    pub(crate) fn stop_blocking(&mut self, id: ObjectId) {
+        if let Some(c) = &mut self.combat {
+            for a in c.attackers.iter_mut().filter(|a| a.blocked_by == [id]) {
+                a.blocked = false;
+                a.blocked_by.clear();
+            }
+        }
+        self.stop_fighting(id);
+        self.dirty = true;
+    }
+
+    /// See [`Effect::BlocksNow`].
+    pub(crate) fn blocks_now(&mut self, blocker: ObjectId, attacker: ObjectId) {
+        let Some(c) = &self.combat else { return };
+        let attacks = |a: &Attacker| a.id == attacker && !a.blockers.contains(&blocker);
+        if c.attackers.iter().any(attacks) && self.can_block(blocker, attacker) {
+            self.become_blocked(&[attacker], Some(blocker));
         }
     }
 
@@ -530,6 +554,7 @@ impl Game {
             }
             if let Some(blocker) = by {
                 a.blockers.push(blocker);
+                a.blocked_by.push(blocker);
                 events.push(Event::Blocked {
                     blocker,
                     attacker: a.id,
@@ -583,6 +608,7 @@ impl Game {
                 whose,
                 blockers: vec![],
                 blocked: false,
+                blocked_by: vec![],
                 band: None,
             });
         }
@@ -663,6 +689,7 @@ impl Game {
                     continue;
                 }
                 a.blocked = true;
+                a.blocked_by = a.blockers.clone();
                 self.dirty = true;
                 events.extend(a.blockers.iter().map(|b| Event::Blocked {
                     blocker: *b,
@@ -689,28 +716,28 @@ impl Game {
             .copied()
             .filter(|a| self.cache.contains_key(&a.id))
             .collect();
-        let blocking = |id: &ObjectId| here.iter().filter(|a| a.blockers.contains(id)).count();
+        let blocked_by = |id: ObjectId| {
+            let its = here.iter().filter(|a| a.blockers.contains(&id));
+            its.map(|a| a.id).collect::<Vec<_>>()
+        };
         let mut able: Vec<(ObjectId, usize, Vec<ObjectId>)> = vec![];
-        let mut dues = vec![];
+        let mut dues: Vec<(ObjectId, ObjectId, Due)> = vec![];
         let room = self.room_to_block(p);
         let so_far = self.all_block_due(p, &here);
         for id in self.controlled_by(p) {
-            let blocks = blocking(&id);
-            if blocks == 0 && room == 0 {
+            let its = blocked_by(id);
+            if its.is_empty() && room == 0 {
                 continue;
             }
-            let left = (1 + self.cache[&id].extra_blocks as usize).saturating_sub(blocks);
+            let left = (1 + self.cache[&id].extra_blocks as usize).saturating_sub(its.len());
             let ok = |a: &&&Attacker| left > 0 && !a.blockers.contains(&id) && self.can_block(id, a.id);
             let paid = |a: &&&Attacker| {
-                let due = self.block_due(id, &[a.id]);
+                let due = self.more_block_due(id, &[a.id], &its);
                 due.is_free() || pays && self.can_pay_due(p, &so_far.clone().and(due), &[])
             };
             let can: Vec<ObjectId> = here.iter().filter(ok).filter(paid).map(|a| a.id).collect();
-            dues.extend(
-                can.iter()
-                    .map(|a| self.block_due(id, &[*a]))
-                    .filter(|due| !due.is_free()),
-            );
+            let due = can.iter().map(|a| (id, *a, self.more_block_due(id, &[*a], &its)));
+            dues.extend(due.filter(|(.., due)| !due.is_free()));
             if !can.is_empty() {
                 able.push((id, left, can));
             }
@@ -718,7 +745,19 @@ impl Game {
         // An attacker with too few blockers has to get another one right away.
         let short = |a: &&&Attacker| !a.blockers.is_empty() && a.blockers.len() < self.blockers_needed(a.id).0;
         let unfinished = here.iter().find(short);
-        let purse = self.payable_together(p, &so_far, dues);
+        let purse = self.payable_together(p, &so_far, dues.iter().map(|d| d.2.clone()).collect());
+        // Whether enough others can join this one, and be paid for too.
+        let joined = |id: ObjectId, a: &Attacker, others: usize| {
+            let due = |x: ObjectId| dues.iter().find(|d| (d.0, d.1) == (x, a.id)).map(|d| d.2.clone());
+            let more = able.iter().filter(|(x, _, can)| *x != id && can.contains(&a.id));
+            let paid: Vec<Due> = more.clone().filter_map(|x| due(x.0)).collect();
+            let free = more.count() - paid.len();
+            let need = others.saturating_sub(free);
+            need == 0 || {
+                let now = so_far.clone().and(due(id).unwrap_or_default());
+                self.payable_together(p, &now, paid) >= need
+            }
+        };
         let wall = self.wall(&here, &able, room, purse);
         let best = wall.as_ref().and_then(|w| w.free().best());
         let mut options = vec![];
@@ -727,7 +766,10 @@ impl Game {
         }
         for (k, a) in here.iter().enumerate() {
             let (min, max) = self.blockers_needed(a.id);
-            let more = able.iter().filter(|(_, _, can)| can.contains(&a.id)).count().min(room);
+            let more = able.iter().filter(|(_, _, can)| can.contains(&a.id));
+            // Those that block already don't count once more.
+            let (again, new): (Vec<_>, Vec<_>) = more.partition(|x| !blocked_by(x.0).is_empty());
+            let more = again.len() + new.len().min(room);
             let enough = a.blockers.len() + more >= min && a.blockers.len() < max && min <= max;
             if !enough || unfinished.is_some_and(|u| u.id != a.id) {
                 continue;
@@ -737,7 +779,8 @@ impl Game {
                     let then = w.with(i, k).best();
                     then.is_some() && then >= best
                 };
-                if can.contains(&a.id) && wall.as_ref().is_none_or(reaches) {
+                let others = min.saturating_sub(a.blockers.len() + 1);
+                if can.contains(&a.id) && joined(*blocker, a, others) && wall.as_ref().is_none_or(reaches) {
                     options.push(Choice::Block {
                         blocker: *blocker,
                         attacker: a.id,

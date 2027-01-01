@@ -31,6 +31,9 @@ pub(crate) struct Delayed {
     pub since: u32,
     /// It can happen more than once.
     pub every: bool,
+    /// Who can pay what to end it before it happens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unless: Option<(PlayerId, Costs)>,
 }
 
 impl Waiting {
@@ -383,6 +386,26 @@ impl Look<'_> {
             (Trigger::Destroyed(f), Event::Destroyed { object: o }) => {
                 object(*o, f).map(|a| About { follow: true, ..a })
             }
+            (Trigger::Regenerates { what, this_way }, Event::Regenerated { object: o, by }) => {
+                let own = pov.ctx.map(|c| c.item);
+                object(*o, what).filter(|_| !this_way || by.is_some() && own == *by)
+            }
+            (Trigger::LosesControl { who, what }, Event::ControlChanged { object: o, from, .. })
+                if looking_back && who.is(*from, you) =>
+            {
+                object(*o, what)
+            }
+            (
+                Trigger::LosesControl { who, what },
+                Event::Moved {
+                    old,
+                    from: Zone::Battlefield,
+                    part: false,
+                    ..
+                },
+            ) if looking_back && self.controller(*old).is_some_and(|p| who.is(p, you)) => {
+                object(*old, what).map(|a| About { follow: true, ..a })
+            }
             (Trigger::Mills { who, what }, Event::Milled { player, card })
                 if who.is(*player, you) && self.matches(*card, what, pov) =>
             {
@@ -712,6 +735,7 @@ impl Look<'_> {
                     of,
                     called: name,
                     targets,
+                    with_tap,
                     ..
                 },
                 Event::AbilityActivated {
@@ -720,15 +744,24 @@ impl Look<'_> {
                     item,
                     targets: chosen,
                     called,
+                    taps,
                 },
             ) => {
                 let aimed = targets.as_ref().is_none_or(|f| {
                     let mut objects = chosen.iter().filter_map(|t| t.object());
                     objects.any(|o| self.matches(o, f, pov))
                 });
-                let fits = aimed && who.is(*player, you) && name.as_ref().is_none_or(|n| n == called);
+                let fits = aimed
+                    && who.is(*player, you)
+                    && name.as_ref().is_none_or(|n| n == called)
+                    && with_tap.is_none_or(|t| t == *taps);
                 match fits && self.has_ability_like(*source, of, pov) {
-                    true => about(Some(*item), Some(*player), 0),
+                    true => Some(About {
+                        that: Some(*item),
+                        player: Some(*player),
+                        aimed: Some(*source),
+                        ..About::default()
+                    }),
                     false => None,
                 }
             }
@@ -739,13 +772,23 @@ impl Look<'_> {
                     called: name,
                     targets: None,
                     not_mana: false,
+                    with_tap,
                 },
-                Event::ManaAbilityUsed { player, source, called },
-            ) if who.is(*player, you) && name.as_ref().is_none_or(|n| n == called) => {
-                match self.has_ability_like(*source, of, pov) {
-                    true => about(None, Some(*player), 0),
-                    false => None,
-                }
+                Event::ManaAbilityUsed {
+                    player,
+                    source,
+                    called,
+                    taps,
+                },
+            ) if who.is(*player, you)
+                && name.as_ref().is_none_or(|n| n == called)
+                && with_tap.is_none_or(|t| t == *taps) =>
+            {
+                self.has_ability_like(*source, of, pov).then(|| About {
+                    player: Some(*player),
+                    aimed: Some(*source),
+                    ..About::default()
+                })
             }
             (Trigger::GainsLife(w), Event::LifeGained { player, amount })
             | (Trigger::LosesLife(w), Event::LifeLost { player, amount })
@@ -952,7 +995,7 @@ impl Game {
                 }
                 if !true_now(&t.condition) {
                     let past = t.condition.as_ref().is_some_and(counts_events);
-                    if past && !t.once_per_turn && t.nth.is_none() && !together {
+                    if past && t.most_each_turn().is_none() && t.nth.is_none() && !together {
                         let (controller, ability) = (you, a.clone());
                         unsure.push(Waiting {
                             controller,
@@ -967,14 +1010,14 @@ impl Game {
                 {
                     continue;
                 }
-                if t.once_per_turn {
+                if t.most_each_turn().is_some() {
                     if o.is_some_and(|o| o.used_up(chars, index)) {
                         continue;
                     }
                     used.push((id, chars.limited(index)));
                 }
                 // Once for each chapter that was reached.
-                let times = match t.each_counter && !t.once_per_turn || !t.when.chapters().is_empty() {
+                let times = match t.each_counter && t.most_each_turn().is_none() || !t.when.chapters().is_empty() {
                     true => about.amount,
                     false => 1,
                 };

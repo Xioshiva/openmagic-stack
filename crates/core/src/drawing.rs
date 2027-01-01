@@ -19,7 +19,7 @@ pub(crate) type Applied = (ObjectId, Arc<InsteadOfDraw>);
 pub(crate) struct Drawing {
     pub player: PlayerId,
     left: u32,
-    drawn: u32,
+    drawn: Vec<ObjectId>,
     /// Whether it is still about all these cards at once (rule 121.2a).
     whole: bool,
     /// Whether the next draw counts already.
@@ -49,7 +49,7 @@ impl Game {
         self.agenda.push(Task::Drawing(Drawing {
             player,
             left: n,
-            drawn: 0,
+            drawn: vec![],
             whole: true,
             counted: false,
             applied: vec![],
@@ -61,7 +61,7 @@ impl Game {
         let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() else {
             return;
         };
-        ctx.done = vec![];
+        (ctx.done, ctx.drawn) = (vec![], vec![]);
         // The first card takes the place of the one that is not drawn (rule 616.1f).
         let counted = ctx.instead_of.filter(|p| each.iter().any(|(q, n)| p == q && *n > 0));
         if counted.is_some() {
@@ -71,7 +71,7 @@ impl Game {
             self.agenda.push(Task::Drawing(Drawing {
                 player,
                 left,
-                drawn: 0,
+                drawn: vec![],
                 whole: true,
                 counted: counted == Some(player),
                 applied: applied.clone(),
@@ -206,7 +206,7 @@ impl Game {
             d.whole = false;
             d.left -= 1;
             let Some(card) = self.draw_one(p) else { continue };
-            d.drawn += 1;
+            d.drawn.push(card);
             let then = self.as_drawn(p, card);
             if !then.is_empty() {
                 self.agenda.push(Task::Drawing(d));
@@ -223,7 +223,8 @@ impl Game {
             if inner.is_some_and(|x| x != here) {
                 break;
             }
-            add_to(&mut ctx.done, Target::Player(p), d.drawn);
+            add_to(&mut ctx.done, Target::Player(p), d.drawn.len() as u32);
+            ctx.drawn.extend(&d.drawn);
             inner = ctx.applied.is_empty().then_some(here);
             // What a thief has drawn was not drawn by whoever it is about.
             if inner.is_none() && ctx.that_player != Some(p) {

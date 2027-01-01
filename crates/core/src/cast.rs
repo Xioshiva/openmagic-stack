@@ -492,7 +492,7 @@ impl Look<'_> {
         let (g, source, p) = (self.g, ctx.source, ctx.controller);
         let permanent = |id: ObjectId| {
             self.map.get(&id).is_some_and(|c| {
-                !c.has(&Keyword::Shroud)
+                (!c.has(&Keyword::Shroud) || self.ignores_shroud(p, id))
                     && !(c.controller != p
                         && (c.has(&Keyword::Hexproof) || self.hexproof_from(id, source))
                         && !self.ignores_hexproof(p, id))
@@ -613,6 +613,10 @@ impl Game {
                 ability: Some(c.abilities[i].clone()),
                 ..EffectCtx::new(id, p)
             };
+            let Some(a) = look.with_known_costs(a, &ctx) else {
+                continue;
+            };
+            let a = &*a;
             ctx.cast.costs_x = a.mana_cost().x > 0 || uses_x(&a.cost);
             let what = Purpose::Ability;
             let payable = |x: u32| {
@@ -792,6 +796,9 @@ impl Game {
         // From now on it is the mana for the ability that counts.
         ctx.cast.no_mana();
         ctx.ability = Some(ability.clone());
+        let Some(a) = self.look().with_known_costs(a, &ctx) else {
+            return;
+        };
         let mut c = Casting::new(CastKind::Ability { index }, a.body.clone(), None, ctx);
         c.mana = a.mana_cost();
         c.costs = a.cost.iter().filter(|c| !matches!(c, Cost::Mana(_))).cloned().collect();
@@ -1693,13 +1700,27 @@ impl Game {
                     }
                     options.extend(open.into_iter().map(Choice::Target));
                 }
+                let owed = self.owed_targets(c, (part, i), &options);
+                // Either now or with the next target of this slot.
+                let now = n + 1 >= max;
+                if now && !owed.is_empty() {
+                    options = owed.iter().cloned().map(Choice::Target).collect();
+                }
                 if !options.is_empty() {
                     let affordable = || {
                         let mut with = c.clone();
                         with.slots += 1;
                         self.can_go_on(&with, c.ctx.x)
                     };
-                    if n >= number(&s.min) && (!matters || affordable()) {
+                    if s.random {
+                        let at = self.rng.below(options.len());
+                        if let Choice::Target(t) = options[at] {
+                            c.parts[part].targets[i].push(t);
+                        }
+                        c.slots += 1;
+                        continue;
+                    }
+                    if n >= number(&s.min) && owed.is_empty() && (!matters || affordable()) {
                         options.push(Choice::Done);
                     }
                     let kind = DecisionKind::ChooseTarget {
@@ -1714,6 +1735,40 @@ impl Game {
             }
         }
         true
+    }
+
+    /// Those of these targets of which the player has to choose one, because
+    /// something says so, they have not done it yet, and no later entry can have
+    /// one of them. See [`PlayerRule::MustTarget`].
+    fn owed_targets(&self, c: &Casting, (part, i): (usize, usize), options: &[Choice]) -> Vec<Target> {
+        if !matches!(c.kind, CastKind::Spell | CastKind::Ability { .. }) {
+            return vec![];
+        }
+        let look = self.look();
+        let rules = look.rules_of(c.ctx.controller).filter_map(|r| match &r.rule {
+            PlayerRule::MustTarget(f) => Some((f, r.pov())),
+            _ => None,
+        });
+        for (f, pov) in rules {
+            let like = |t: &Target| matches!(t, Target::Object(id) if self.cache.contains_key(id) && look.matches(*id, f, pov));
+            if c.parts.iter().flat_map(|p| &p.targets).flatten().any(like) {
+                continue;
+            }
+            let places = c.parts.iter().enumerate();
+            let mut later = places.flat_map(|(n, p)| p.specs.iter().enumerate().map(move |(k, s)| ((n, k), s)));
+            if later.any(|(at, s)| at > (part, i) && look.legal_targets(&s.what, &c.ctx).iter().any(like)) {
+                continue;
+            }
+            let here = options.iter().filter_map(|o| match o {
+                Choice::Target(t) => Some(*t),
+                _ => None,
+            });
+            let owed: Vec<Target> = here.filter(like).collect();
+            if !owed.is_empty() {
+                return owed;
+            }
+        }
+        vec![]
     }
 
     /// The targets that this entry can have if no two modes have the same one.
@@ -1877,6 +1932,7 @@ impl Game {
                     item: id,
                     targets: targets.clone(),
                     called,
+                    taps: c.costs.contains(&Cost::Tap),
                 });
                 for object in helpers.into_iter().filter(|_| !does.is_empty()) {
                     let word = does.into();
@@ -2038,7 +2094,13 @@ impl Game {
             self.move_objects(vec![Move::new(id, Zone::Library)]);
             self.shuffle(owner);
         } else {
+            let haunts = self.look().chars(id).is_some_and(|c| c.has_named("haunt"));
             self.leave_stack(id);
+            let new = self.lki.get(&id).and_then(|l| l.became).filter(|_| haunts);
+            if let Some(object) = new.filter(|new| self.objects.get(new).is_some_and(|o| o.zone == Zone::Graveyard)) {
+                let word = "is put into the graveyard as it resolves".to_string();
+                self.emit(Event::Did { object, word, to: None });
+            }
         }
     }
 

@@ -38,6 +38,7 @@ mod jailer;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;
+mod letter_and_spirit;
 mod levels;
 mod loyalty;
 mod luck;
@@ -51,6 +52,7 @@ mod new_ways;
 mod next_by_hand;
 mod next_played;
 mod next_rules;
+mod often_played;
 mod one_event;
 mod other_minds;
 mod permissions;
@@ -69,6 +71,7 @@ mod rooms_more;
 mod searching;
 mod spending;
 mod stickers;
+mod stuck_or_back;
 mod sums;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]

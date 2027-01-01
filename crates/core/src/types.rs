@@ -122,6 +122,13 @@ pub enum Zone {
     Outside,
 }
 
+impl Zone {
+    /// Not everybody can look at the cards there (rule 400.2).
+    pub(crate) fn is_secret(self) -> bool {
+        matches!(self, Zone::Library | Zone::Hand | Zone::Outside)
+    }
+}
+
 /// One zone or several, which are a list in JSON. Any zone if there are none.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Zones(pub Vec<Zone>);

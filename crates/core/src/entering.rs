@@ -253,7 +253,9 @@ impl Game {
     pub(crate) fn cant_enter(&self, id: ObjectId) -> bool {
         let (o, look) = (&self.objects[&id], self.look());
         self.any_rule(o.owner, |r| match &r.rule {
-            PlayerRule::CantEnter { what, from } => from.contains(&o.zone) && look.matches(id, what, r.pov()),
+            PlayerRule::CantEnter { what, from } => {
+                from.as_ref().is_none_or(|f| f.contains(&o.zone)) && look.matches(id, what, r.pov())
+            }
             _ => false,
         })
     }

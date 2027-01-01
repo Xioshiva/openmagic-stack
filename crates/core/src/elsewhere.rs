@@ -56,7 +56,9 @@ enum To<'a> {
 impl To<'_> {
     fn spells(&self) -> bool {
         match self {
-            To::These(_) | To::Stuck(_) => false,
+            To::These(_) => false,
+            // The card keeps it as it is cast (rule 123.5).
+            To::Stuck(_) => true,
             To::Zones(zones, _) => zones.contains(&Zone::Stack),
             To::Casting(..) => true,
         }
@@ -375,16 +377,49 @@ pub(crate) fn given_keywords<'a>(
     })
 }
 
+fn mana_cost_as(m: &ManaCost, less: &ManaCost, as_generic: bool) -> Cost {
+    let m = match as_generic {
+        true => ManaCost::generic(m.mana_value()),
+        false => m.clone(),
+    };
+    Cost::Mana(m.minus(less))
+}
+
+impl Look<'_> {
+    /// Replaces "that spell's mana cost". Without a mana cost it can't be paid.
+    pub(crate) fn known_costs<'b>(&self, costs: &'b [Cost], ctx: &EffectCtx) -> Option<Cow<'b, [Cost]>> {
+        if !costs.iter().any(|c| matches!(c, Cost::ItsMana { of: Some(_), .. })) {
+            return Some(Cow::Borrowed(costs));
+        }
+        let one = |c: &Cost| match c {
+            Cost::ItsMana {
+                of: Some(s),
+                less,
+                as_generic,
+            } => {
+                let id = *self.objects(s, ctx).first()?;
+                let x = self.on_stack(id).map_or(0, |i| i.ctx.x);
+                let m = self.g.db.card(self.object(id)?.face()).cost.as_ref()?;
+                Some(mana_cost_as(&m.with_x(x), less, *as_generic))
+            }
+            c => Some(c.clone()),
+        };
+        costs.iter().map(one).collect::<Option<Vec<Cost>>>().map(Cow::Owned)
+    }
+
+    /// The same for the cost of an ability.
+    pub(crate) fn with_known_costs<'b>(&self, a: &'b Activated, ctx: &EffectCtx) -> Option<Cow<'b, Activated>> {
+        Some(match self.known_costs(&a.cost, ctx)? {
+            Cow::Borrowed(_) => Cow::Borrowed(a),
+            Cow::Owned(cost) => Cow::Owned(Activated { cost, ..a.clone() }),
+        })
+    }
+}
+
 /// Replaces "its mana cost". Without a mana cost it cannot be paid (rule 118.6).
 pub(crate) fn own_cost(costs: &[Cost], mana: Option<&ManaCost>) -> Option<Vec<Cost>> {
     let one = |c: &Cost| match c {
-        Cost::ItsMana { less, as_generic } => mana.map(|m| {
-            let m = match as_generic {
-                true => ManaCost::generic(m.mana_value()),
-                false => m.clone(),
-            };
-            Cost::Mana(m.minus(less))
-        }),
+        Cost::ItsMana { less, as_generic, .. } => mana.map(|m| mana_cost_as(m, less, *as_generic)),
         c => Some(c.clone()),
     };
     costs.iter().map(one).collect()

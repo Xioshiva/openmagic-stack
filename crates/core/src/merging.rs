@@ -269,9 +269,9 @@ impl Game {
         if !which.contains(&true) {
             return false;
         }
-        let (timestamp, turned) = (self.tick(), self.new_id());
+        self.new_timestamp(id);
+        let turned = self.new_id();
         let o = self.objects.get_mut(&id).unwrap();
-        o.timestamp = timestamp;
         o.turned = turned;
         for (c, _) in o.made_of.iter_mut().zip(which).filter(|(_, turns)| *turns) {
             c.side = 1 - c.side.min(1);

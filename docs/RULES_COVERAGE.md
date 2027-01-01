@@ -46,6 +46,11 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
   damage that is prevented (615.13)
 - Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1)
 - More tokens, counters or life than an effect says (614)
+- Haunt (702.55), landwalk that does not count (609.4), regeneration "this way", losing control (603.10a), paying to avoid
+  something that happens later, and special actions that a card offers (116)
+- "Must choose at least one Flagbearer as a target", and Auras that can only be moved to what they could enchant (303.4)
+- The order of cards in a graveyard (404.2), and effects that last "until a player does something"
+- Blocks that change after blockers were declared (509.1)
 - Cards that can't enter the battlefield from some zones, such as graveyards and libraries (614.17d)
 - Exile or the library instead of the graveyard, for permanents, spells and cards from anywhere (614.6)
 - Excess damage that is dealt to somebody else (120.10), permanents that can't be sacrificed (701.21)

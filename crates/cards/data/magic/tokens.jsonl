@@ -32,6 +32,7 @@
 {"id":"Balloon 1/1 R flying","colors":["R"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Balloon"],"keywords":["flying"],"name":"Balloon","token":true,"text":"Flying."}
 {"id":"Banana C artifact  #1","colors":[],"types":["artifact"],"name":"Banana","abilities":[{"activated":{"cost":["tap","sacrifice_this"],"do":{"effects":[{"add_mana":{"mana":["{R}","{G}"]}},{"gain_life":{"amount":2}}]}}}],"token":true,"text":"Tap, sacrifice this: add {R} or {G}, then gain 2 life."}
 {"id":"Bat 1/1 B flying","colors":["B"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Bat"],"keywords":["flying"],"name":"Bat","token":true,"text":"Flying."}
+{"id":"Bat 1/2 B flying","colors":["B"],"power":1,"toughness":2,"types":["creature"],"subtypes":["Bat"],"keywords":["flying"],"name":"Bat","token":true,"text":"Flying."}
 {"id":"Bat 2/1 B flying","colors":["B"],"power":2,"toughness":1,"types":["creature"],"subtypes":["Bat"],"keywords":["flying"],"name":"Bat","token":true,"text":"Flying."}
 {"id":"Bear 2/2 G","colors":["G"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Bear"],"name":"Bear","token":true,"text":"No abilities."}
 {"id":"Bear 4/4 G","colors":["G"],"power":4,"toughness":4,"types":["creature"],"subtypes":["Bear"],"name":"Bear","token":true,"text":"No abilities."}
@@ -178,6 +179,7 @@
 {"id":"Elemental 2/2 G","colors":["G"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Elemental"],"name":"Elemental","token":true,"text":"No abilities."}
 {"id":"Elemental 2/2 U flying","colors":["U"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Elemental"],"keywords":["flying"],"name":"Elemental","token":true,"text":"Flying."}
 {"id":"Elemental 2/2 WUBRG","colors":["W","U","B","R","G"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Elemental"],"name":"Elemental","token":true,"text":"No abilities."}
+{"id":"Elemental 3/1 R","colors":["R"],"power":3,"toughness":1,"types":["creature"],"subtypes":["Elemental"],"name":"Elemental","token":true,"text":"No abilities."}
 {"id":"Elemental 3/1 R enchantment creature haste","colors":["R"],"power":3,"toughness":1,"types":["enchantment","creature"],"subtypes":["Elemental"],"keywords":["haste"],"name":"Elemental","token":true,"text":"Haste."}
 {"id":"Elemental 3/1 R haste","colors":["R"],"power":3,"toughness":1,"types":["creature"],"subtypes":["Elemental"],"keywords":["haste"],"name":"Elemental","token":true,"text":"Haste."}
 {"id":"Elemental 3/1 R trample haste","colors":["R"],"power":3,"toughness":1,"types":["creature"],"subtypes":["Elemental"],"keywords":["trample","haste"],"name":"Elemental","token":true,"text":"Trample, haste."}
@@ -515,6 +517,7 @@
 {"id":"Servo 1/1 C artifact creature","colors":[],"power":1,"toughness":1,"types":["artifact","creature"],"subtypes":["Servo"],"name":"Servo","token":true,"text":"No abilities."}
 {"id":"Shapeshifter 0/0 C changeling deathtouch","colors":[],"power":0,"toughness":0,"types":["creature"],"subtypes":["Shapeshifter"],"keywords":["changeling","deathtouch"],"name":"Shapeshifter","token":true,"text":"Changeling, deathtouch."}
 {"id":"Shapeshifter 1/1 C changeling","colors":[],"power":1,"toughness":1,"types":["creature"],"subtypes":["Shapeshifter"],"keywords":["changeling"],"name":"Shapeshifter","token":true,"text":"Changeling."}
+{"id":"Shapeshifter 2/2 C","colors":[],"power":2,"toughness":2,"types":["creature"],"subtypes":["Shapeshifter"],"name":"Shapeshifter","token":true,"text":"No abilities."}
 {"id":"Shapeshifter 2/2 C changeling","colors":[],"power":2,"toughness":2,"types":["creature"],"subtypes":["Shapeshifter"],"keywords":["changeling"],"name":"Shapeshifter","token":true,"text":"Changeling."}
 {"id":"Shapeshifter 2/2 U changeling","colors":["U"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Shapeshifter"],"keywords":["changeling"],"name":"Shapeshifter","token":true,"text":"Changeling."}
 {"id":"Shapeshifter 3/2 C changeling","colors":[],"power":3,"toughness":2,"types":["creature"],"subtypes":["Shapeshifter"],"keywords":["changeling"],"name":"Shapeshifter","token":true,"text":"Changeling."}
@@ -588,8 +591,10 @@
 {"id":"Spirit 4/5 G","colors":["G"],"power":4,"toughness":5,"types":["creature"],"subtypes":["Spirit"],"name":"Spirit","token":true,"text":"No abilities."}
 {"id":"Spirit Cleric 0/0 W #1","colors":["W"],"types":["creature"],"subtypes":["Spirit","Cleric"],"abilities":[{"static":{"affects":"this","gives":[{"define_pt":[{"count":{"all":[{"subtype":"Spirit"},{"controller":"you"}]}},{"count":{"all":[{"subtype":"Spirit"},{"controller":"you"}]}}]}]}}],"power":0,"toughness":0,"name":"Spirit Cleric","token":true,"text":"This is the number of Spirit you control/the number of Spirit you control."}
 {"id":"Spirit Warrior 0/0 BG","colors":["B","G"],"power":0,"toughness":0,"types":["creature"],"subtypes":["Spirit","Warrior"],"name":"Spirit Warrior","token":true,"text":"No abilities."}
+{"id":"Splinter 1/1 G flying","colors":["G"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Splinter"],"keywords":["flying"],"name":"Splinter","token":true,"text":"Flying."}
 {"id":"Squid 1/1 U landwalk-{'subtype': 'Island'}","colors":["U"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Squid"],"keywords":[{"landwalk":{"subtype":"Island"}}],"name":"Squid","token":true,"text":"Islandwalk."}
 {"id":"Squirrel 1/1 G","colors":["G"],"power":1,"toughness":1,"types":["creature"],"subtypes":["Squirrel"],"name":"Squirrel","token":true,"text":"No abilities."}
+{"id":"Stangg Twin 3/4 RG legendary Human Warrior","name":"Stangg Twin","supertypes":["legendary"],"colors":["R","G"],"power":3,"toughness":4,"types":["creature"],"subtypes":["Human","Warrior"],"token":true,"text":"No abilities."}
 {"id":"Stone Boulder 3/1 C artifact creature Wall defender","colors":[],"power":3,"toughness":1,"types":["artifact","creature"],"subtypes":["Wall"],"name":"Stone Boulder","keywords":["defender"],"token":true,"text":"Defender."}
 {"id":"Storm Crow 1/2 U Bird flying","colors":["U"],"power":1,"toughness":2,"types":["creature"],"subtypes":["Bird"],"name":"Storm Crow","keywords":["flying"],"token":true,"text":"Flying."}
 {"id":"Sturdy Shield C artifact Equipment equip-{2} #1","colors":[],"types":["artifact"],"subtypes":["Equipment"],"name":"Sturdy Shield","keywords":[{"equip":"{2}"}],"abilities":[{"static":{"affects":"host","gives":[{"add_pt":[1,2]}]}}],"token":true,"text":"Equip {2}. Attached permanent gets +1/+2."}
@@ -643,6 +648,8 @@
 {"id":"Voja 2/2 GW legendary Wolf","name":"Voja","supertypes":["legendary"],"colors":["G","W"],"power":2,"toughness":2,"types":["creature"],"subtypes":["Wolf"],"token":true,"text":"No abilities."}
 {"id":"Voja, Friend to Elves 3/3 GW legendary Wolf","name":"Voja, Friend to Elves","supertypes":["legendary"],"colors":["G","W"],"power":3,"toughness":3,"types":["creature"],"subtypes":["Wolf"],"token":true,"text":"No abilities."}
 {"id":"Walker","name":"Walker","types":["creature"],"subtypes":["Zombie"],"colors":["B"],"power":2,"toughness":2,"token":true,"text":"No abilities."}
+{"id":"Wall 0/1 G defender","colors":["G"],"power":0,"toughness":1,"types":["creature"],"subtypes":["Wall"],"keywords":["defender"],"name":"Wall","token":true,"text":"Defender."}
+{"id":"Wall 0/2 C artifact creature defender","colors":[],"power":0,"toughness":2,"types":["artifact","creature"],"subtypes":["Wall"],"keywords":["defender"],"name":"Wall","token":true,"text":"Defender."}
 {"id":"Wall 0/3 W defender","colors":["W"],"power":0,"toughness":3,"types":["creature"],"subtypes":["Wall"],"keywords":["defender"],"name":"Wall","token":true,"text":"Defender."}
 {"id":"Wall 0/4 C artifact creature defender","colors":[],"power":0,"toughness":4,"types":["artifact","creature"],"subtypes":["Wall"],"keywords":["defender"],"name":"Wall","token":true,"text":"Defender."}
 {"id":"Wall 0/4 C defender","colors":[],"power":0,"toughness":4,"types":["creature"],"subtypes":["Wall"],"keywords":["defender"],"name":"Wall","token":true,"text":"Defender."}

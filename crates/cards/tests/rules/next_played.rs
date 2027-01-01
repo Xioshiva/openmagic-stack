@@ -424,7 +424,7 @@ fn braids_arisen_nightmare() {
             let no = [Choice::No, Choice::Done].into_iter().find(|c| t.options().contains(c));
             match no {
                 Some(no) if !mine || !yes => t.submit(no),
-                _ => t.whatever(),
+                _ => t.submit(t.options()[0].clone()),
             }
         }
         assert_eq!((t.life(B), t.hand_size(A)), if yes { (18, 1) } else { (20, 0) });

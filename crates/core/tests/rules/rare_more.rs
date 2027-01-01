@@ -169,7 +169,9 @@ fn one_of_them_is_enough() {
         let left = |t: &Table| {
             let o = serde_json::to_value(t.object("Bear")).unwrap();
             let number = |v: &Json| v.as_u64().unwrap_or(0);
-            t.lives("Shell") as u64 + number(&o["regeneration"]) + number(&o["counters"]["shield"])
+            t.lives("Shell") as u64
+                + o["regeneration"].as_array().map_or(0, Vec::len) as u64
+                + number(&o["counters"]["shield"])
         };
         assert_eq!(left(&t), 2, "{other}");
         for n in [1, 0] {

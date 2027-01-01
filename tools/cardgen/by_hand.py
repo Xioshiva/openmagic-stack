@@ -1,7 +1,7 @@
 """Lines that are written by hand, because only one card has something like it.
 
-`hand_cards.CARDS` has for a card face its lines by `key(line)`, a checksum, so
-that a definition is never used for other words than it was written for. What
+`hand_cards.CARDS` and `hand_rare.CARDS` have for a card face its lines by `key(line)`,
+a checksum, so that a definition is never used for other words than it was written for. What
 stands there for a line of a permanent is a list of abilities; for a spell it
 is the whole body, or a list if the line is something apart from the effect.
 
@@ -15,6 +15,7 @@ import zlib
 
 import effects as fx
 import hand_cards
+import hand_rare
 import tokens
 from phrases import Unsupported
 
@@ -27,7 +28,10 @@ def key(line):
 
 def find(name, line):
     """What was written for this line, if something was."""
-    return hand_cards.CARDS.get(name, {}).get(key(line))
+    for written in (hand_cards.CARDS, hand_rare.CARDS):
+        if key(line) in written.get(name, {}):
+            return written[name][key(line)]
+    return None
 
 
 def filled(conv, x, c, at=None):

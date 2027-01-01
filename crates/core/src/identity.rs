@@ -107,6 +107,10 @@ impl Symbols {
         for r in all {
             match r {
                 PlayerRule::InsteadOfDraw(i) => self.effects(&i.effects),
+                PlayerRule::MayDo { cost, effects } => {
+                    self.costs(cost);
+                    self.effects(effects);
+                }
                 PlayerRule::ChangeCost(c) => self.cost_change(c),
                 PlayerRule::AttackCost(a) => self.costs(&a.toll.cost),
                 PlayerRule::BlockCost(t) => self.costs(&t.cost),

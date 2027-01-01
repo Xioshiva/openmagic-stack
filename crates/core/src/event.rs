@@ -74,6 +74,15 @@ pub enum Event {
     },
     Regenerated {
         object: ObjectId,
+        /// The spell or ability that did it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<ObjectId>,
+    },
+    /// Another player controls this permanent now.
+    ControlChanged {
+        object: ObjectId,
+        from: PlayerId,
+        to: Option<PlayerId>,
     },
     /// Finished scrying, or surveilling.
     Scried {
@@ -118,6 +127,9 @@ pub enum Event {
         source: ObjectId,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         called: String,
+        /// Whether {T} is in its cost.
+        #[serde(default, skip_serializing_if = "crate::card::is_false")]
+        taps: bool,
     },
     /// Only if something waits for it. A permanent was tapped for this mana,
     /// apart from what others add, or gave it in another way.
@@ -135,6 +147,9 @@ pub enum Event {
         /// "equip", "loyalty", "boast"... Empty if it has no name.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         called: String,
+        /// Whether {T} is in its cost.
+        #[serde(default, skip_serializing_if = "crate::card::is_false")]
+        taps: bool,
     },
     AbilityTriggered {
         player: PlayerId,

@@ -139,6 +139,7 @@ impl Game {
             DecisionKind::AttackWhat { attacker } => format!("What does {} attack?", name(attacker)),
             DecisionKind::Splice { onto } => format!("Splice a card onto {}?", name(onto)),
             DecisionKind::ChooseSticker { source } => format!("Put a sticker on something for {}?", name(source)),
+            DecisionKind::KeepStickers => "Which of these cards keeps the stickers?".into(),
             DecisionKind::StickOn { sticker } => format!("What do you put the {sticker} on?"),
             DecisionKind::PlaceWord { object } => format!("What is {} called with the new word?", name(object)),
             DecisionKind::ChangeRoll { source, player, rolls } => {

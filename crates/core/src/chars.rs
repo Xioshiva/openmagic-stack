@@ -71,6 +71,9 @@ pub struct Characteristics {
     /// What can't target it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub untargetable: Vec<Ban>,
+    /// What can't be attached to it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repels: Vec<Repelled>,
     /// Keywords that nothing can give it.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) cant_have: BTreeSet<String>,
@@ -96,6 +99,14 @@ pub struct CombatDuty {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Ban {
     pub rule: Untargetable,
+    pub you: PlayerId,
+    pub source: ObjectId,
+}
+
+/// What can't be attached to a permanent, and what says so.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Repelled {
+    pub what: Filter,
     pub you: PlayerId,
     pub source: ObjectId,
 }
@@ -133,6 +144,7 @@ impl Characteristics {
             cant_have: BTreeSet::new(),
             enchant: def.enchant.clone(),
             untargetable: vec![],
+            repels: vec![],
             power: def.power,
             toughness: def.toughness,
             base_power: def.power,
@@ -669,7 +681,7 @@ impl<'a> Look<'a> {
                 from.is_some_and(|z| zones.contains(&z))
             }
             Filter::MayBeCast(by) => self.g.permissions.iter().any(|x| x.object == id && x.by == *by),
-            Filter::FirstEachTurn(f) => self.first_each_turn(id, f),
+            Filter::FirstEachTurn(f) => self.matches(id, f, pov) && self.first_each_turn(id, f),
             Filter::SingleTarget
             | Filter::WithTargets
             | Filter::TargetsOnly(_)
@@ -696,6 +708,14 @@ impl<'a> Look<'a> {
                 to.is_some_and(|to| self.simple_objects(s, pov).contains(&to))
                     || o.on_player.is_some_and(|p| self.simple_players(s, pov).contains(&p))
             }
+            Filter::CouldEnchant(s) => {
+                let mut hosts = self.simple_objects(s, pov).into_iter();
+                hosts.any(|to| self.g.can_enchant(id, pov.you, to))
+            }
+            Filter::EnchantableBy(s) => {
+                let mut auras = self.simple_objects(s, pov).into_iter();
+                auras.any(|aura| self.g.can_enchant(aura, pov.you, id))
+            }
             Filter::Paired => o.paired_with.is_some(),
             Filter::Stickered(kind) => self.is_stickered(o, *kind),
             Filter::Noted => {
@@ -707,6 +727,21 @@ impl<'a> Look<'a> {
                 o.attached_to.is_some_and(|to| mine(to) == mine(id))
             }
             Filter::Keeps(_) => true,
+            Filter::Under {
+                what,
+                at_least,
+                directly,
+            } => {
+                let yard = &self.g.player(o.owner).graveyard;
+                let Some(at) = yard.iter().position(|x| *x == id) else {
+                    return false;
+                };
+                let mut above = yard[at + 1..].iter().map(|x| self.matches(*x, what, pov));
+                match directly {
+                    true => above.next() == Some(true),
+                    false => above.filter(|is| *is).count() >= *at_least as usize,
+                }
+            }
             Filter::OutsideIdentity => self.outside_identity(pov.you).iter().any(|x| c.colors.contains(x)),
             Filter::ThisTurn(t) => {
                 // A card that was put into a graveyard is a new object there.

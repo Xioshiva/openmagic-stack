@@ -291,7 +291,7 @@
     "text": "As this enters, you may sacrifice any number of these. It gets so many +1/+1 counters for each.",
     "is": {
       "abilities": [
-        {"as_enters": [{"sacrifice": {"what": "$filter", "any_number": true}}, {"enter": {"counters": [["+1/+1", {"times": ["$number", {"count_sel": "last"}]}]]}}]}
+        {"as_enters": [{"sacrifice": {"what": "$filter", "any_number": true}}, {"choose": {"what": {"number": [{"count_sel": "moved"}, {"count_sel": "moved"}]}}}, {"enter": {"counters": [["+1/+1", {"times": ["$number", "chosen_number"]}]]}}]}
       ]
     }
   },
@@ -543,6 +543,15 @@
     }
   },
   {
+    "name": "discard at any time",
+    "text": "You may discard this any time you could cast an instant.",
+    "is": {
+      "special": [
+        {"action": "offered", "when": "instant", "cost": ["discard_this"], "then": []}
+      ]
+    }
+  },
+  {
     "name": "foretell",
     "takes": ["cost"],
     "text": "During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.",
@@ -629,6 +638,20 @@
     }
   },
   {
+    "name": "haunt",
+    "text": "When this dies, or is put into a graveyard as it resolves, exile it haunting target creature.",
+    "is": {
+      "abilities": [
+        {"triggered": {"when": {"dies": "this"}, "do": {
+          "targets": [{"what": {"permanent": {"type": "creature"}}}],
+          "effects": [{"exile": "this"}, {"encode": {"what": "last", "on": {"target": 0}}}]}}},
+        {"triggered": {"when": {"does": {"what": "this", "word": "is put into the graveyard as it resolves"}}, "from": "graveyard", "do": {
+          "targets": [{"what": {"permanent": {"type": "creature"}}}],
+          "effects": [{"exile": "this"}, {"encode": {"what": "last", "on": {"target": 0}}}]}}}
+      ]
+    }
+  },
+  {
     "name": "hideaway",
     "takes": ["number"],
     "text": "When this enters, look at that many cards from the top of your library, exile one of them face down, and put the rest on the bottom in a random order. You may look at the exiled card.",
@@ -708,7 +731,7 @@
     "text": "This can't be blocked while the defending player controls such a land.",
     "is": {
       "abilities": [
-        {"static": {"affects": "this", "gives": [{"rule": "cant_be_blocked"}], "if": {"any_player": [{"defending": "this"}, {"at_least": [{"count": {"all": [{"type": "land"}, "$filter", {"controlled_by": "that_player"}]}}, 1]}]}}}
+        {"static": {"affects": "this", "gives": [{"combat": {"walks": "$filter"}}]}}
       ]
     }
   },
@@ -1096,7 +1119,7 @@
     "text": "This can block and be blocked only by creatures with shadow.",
     "is": {
       "abilities": [
-        {"static": {"affects": "this", "gives": [{"blocked_only_by": {"has_keyword": "shadow"}}, {"blocks_only": {"has_keyword": "shadow"}}]}}
+        {"static": {"affects": "this", "gives": [{"blocked_only_by": {"any_of": [{"has_keyword": "shadow"}, {"marked": "blocks shadow"}]}}, {"blocks_only": {"has_keyword": "shadow"}}]}}
       ]
     }
   },

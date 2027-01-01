@@ -141,29 +141,39 @@ impl Game {
     /// "It produces twice as much of that mana instead" (rule 614).
     fn changed_mana(&self, p: PlayerId, object: ObjectId, mut options: Vec<ManaPool>) -> Vec<ManaPool> {
         let look = self.look();
-        for (id, c) in self.acting() {
-            for a in &c.abilities {
-                let Ability::ChangeMana(m) = &**a else { continue };
-                let pov = Pov::new(c.controller, id);
-                if !m.who.is(p, c.controller) || !look.matches(object, &m.what, pov) {
+        let abilities = self.acting().flat_map(|(id, c)| {
+            let changes = c.abilities.iter().filter_map(|a| match &**a {
+                Ability::ChangeMana(m) => Some(m),
+                _ => None,
+            });
+            let pov = Pov::new(c.controller, id);
+            changes
+                .filter(move |m| m.who.is(p, c.controller))
+                .map(move |m| (m, pov))
+        });
+        let rules = look.rules_of(p).filter_map(|r| match &r.rule {
+            PlayerRule::ChangeMana(m) => Some((m, r.pov())),
+            _ => None,
+        });
+        for (m, pov) in abilities.chain(rules) {
+            if !look.matches(object, &m.what, pov) {
+                continue;
+            }
+            let mut next: Vec<ManaPool> = vec![];
+            let mut add = |new: ManaPool| match next.contains(&new) {
+                true => (),
+                false => next.push(new),
+            };
+            for old in options {
+                let n = old.total();
+                if n == 0 || n < m.at_least || m.into.is_empty() {
+                    add(old.times(if n < m.at_least { 1 } else { m.times }));
                     continue;
                 }
-                let mut next: Vec<ManaPool> = vec![];
-                let mut add = |new: ManaPool| match next.contains(&new) {
-                    true => (),
-                    false => next.push(new),
-                };
-                for old in options {
-                    let n = old.total();
-                    if n == 0 || n < m.at_least || m.into.is_empty() {
-                        add(old.times(if n < m.at_least { 1 } else { m.times }));
-                        continue;
-                    }
-                    let n = if m.only_one { 1 } else { n * m.times };
-                    m.into.iter().for_each(|t| add(ManaPool::one(*t).times(n)));
-                }
-                options = next;
+                let n = if m.only_one { 1 } else { n * m.times };
+                m.into.iter().for_each(|t| add(ManaPool::one(*t).times(n)));
             }
+            options = next;
         }
         options
     }
@@ -189,7 +199,7 @@ impl Game {
                     continue;
                 };
                 let o = look.object(id);
-                if t.once_per_turn && o.is_some_and(|o| o.used_up(c, index)) {
+                if t.most_each_turn().is_some() && o.is_some_and(|o| o.used_up(c, index)) {
                     continue;
                 }
                 let ctx = EffectCtx {
@@ -256,7 +266,7 @@ impl Game {
                 self.add_mana(p, w.ctx.source, mana, from, rule);
                 queue.remove(0);
             }
-            if t.once_per_turn {
+            if t.most_each_turn().is_some() {
                 self.note_trigger(&w);
             }
             if !queue.is_empty() {

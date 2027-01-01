@@ -259,6 +259,7 @@ impl Game {
                 let a = Allowed {
                     free: x.free,
                     cost: x.cost.clone(),
+                    plus: x.plus.clone(),
                     side: x.side,
                     name: x.by.clone(),
                     at_sorcery_speed: x.at_sorcery_speed,

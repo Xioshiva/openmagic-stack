@@ -37,6 +37,10 @@ impl Pip {
             Pip::Snow | Pip::Tap => [None, None],
         }
     }
+    /// Whether 2 life can pay for it.
+    pub fn is_phyrexian(self) -> bool {
+        matches!(self, Pip::Phyrexian(_) | Pip::PhyrexianHybrid(..))
+    }
     /// Rules 202.3f, 202.3g.
     pub(crate) fn mana_value(self) -> u32 {
         if let Pip::TwoOr(_) = self {

@@ -71,7 +71,7 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         AddPt(..) => Layer::PtModify,
         SwitchPt => Layer::PtSwitch,
         Rule(_) | BlockMore(_) | MoreLoyalty(_) | BlockedOnlyBy(_) | BlocksOnly(_) | Combat(_) | CrewPower(_)
-        | SaddlePower(_) | CantBeTargetOf(_) | EntersWith(_) => Layer::Rules,
+        | SaddlePower(_) | CantBeTargetOf(_) | CantBeAttached(_) | EntersWith(_) => Layer::Rules,
         Mark(_) => Layer::Marks,
     }
 }
@@ -128,6 +128,8 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::AttackingNear(s)
         | Filter::ProtectedBy(s)
         | Filter::Is(s)
+        | Filter::CouldEnchant(s)
+        | Filter::EnchantableBy(s)
         | Filter::AttachedTo(s) => sel_reads(s),
         Filter::SummoningSick => about::TYPES | about::KEYWORDS,
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
@@ -143,6 +145,7 @@ fn filter_reads(f: &Filter) -> u8 {
             about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN
         }
         Filter::RepeatsManaSymbol | Filter::ManaCosts(_) => 0,
+        Filter::Under { what, .. } => filter_reads(what),
         Filter::Where(c) => condition_reads(c),
         Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => value_reads(v),
         Filter::All(v) | Filter::AnyOf(v) => v.iter().fold(0, |r, f| r | filter_reads(f)),
@@ -226,6 +229,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::Each(f) => filter_reads(f),
         Sel::CardsIn { who, filter, .. } => sel_reads(who) | filter_reads(filter),
         Sel::TopCards { who, count } => sel_reads(who) | value_reads(count),
+        Sel::TopOfGraveyard { who, count, what } => sel_reads(who) | value_reads(count) | filter_reads(what),
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
         Sel::OwnerOf(s) | Sel::PartnerOf(s) | Sel::Defending(s) | Sel::AttackedBy(s) | Sel::TargetsOf(s) => {
@@ -244,6 +248,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::ThosePlayers
         | Sel::Last
         | Sel::Damaged
+        | Sel::Drawn
         | Sel::Affected
         | Sel::Moved
         | Sel::MovedTo(_)
@@ -281,6 +286,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::DoneTo(s)
         | Value::ExcessOn(s)
         | Value::ManaValueOf(s)
+        | Value::ManaSymbols { of: s, .. }
         | Value::GenericOf(s)
         | Value::TimesMutated(s)
         | Value::LifeOf(s)
@@ -381,6 +387,7 @@ pub(crate) fn numbers(m: &Modification) -> [Option<&Value>; 2] {
     match m {
         Modification::DefinePt(p, t) | Modification::SetPt(p, t) => [p.as_ref(), t.as_ref()],
         Modification::AddPt(p, t) => [Some(p), Some(t)],
+        Modification::BlockMore(n) => [Some(n), None],
         _ => [None, None],
     }
 }
@@ -989,6 +996,10 @@ impl Work<'_> {
                     let (rule, you) = (rule.clone(), pov.you);
                     c.untargetable.push(Ban { rule, you, source });
                 }
+                if let (Modification::CantBeAttached(what), Some(source)) = (g, pov.source) {
+                    let (what, you) = (what.clone(), pov.you);
+                    c.repels.push(Repelled { what, you, source });
+                }
                 if let (Modification::AddAbility(_), Some(giver)) = (g, giver) {
                     c.given.push((c.abilities.len() - 1, giver));
                 }
@@ -1053,7 +1064,7 @@ impl Characteristics {
             | AddKeywordsOf { .. }
             | AddStickerAbilities(_) => {}
             // It needs to know what says so: see `take_duty`.
-            Combat(_) | CantBeTargetOf(_) => {}
+            Combat(_) | CantBeTargetOf(_) | CantBeAttached(_) => {}
             SetName(name) => self.name = name.clone(),
             AddWord { word, after } => self.name = with_word(&self.name, word, *after),
             NoManaCost => self.mana_value = 0,
@@ -1143,7 +1154,7 @@ impl Characteristics {
             Rule(r) => {
                 self.restrictions.insert(*r);
             }
-            BlockMore(n) => self.extra_blocks += n,
+            BlockMore(_) => self.extra_blocks += p.unwrap_or(0).max(0) as u32,
             MoreLoyalty(n) => self.more_loyalty += n,
             BlockedOnlyBy(f) => self.blocked_only_by.push(f.clone()),
             BlocksOnly(f) => self.blocks_only.push(f.clone()),

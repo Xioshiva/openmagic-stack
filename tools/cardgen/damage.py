@@ -236,6 +236,8 @@ def outcome(t, c, p, e, it):
         if m:
             e["prevent"] = "that_much"
             e["then"] = after([m[1]], c, p, it)
+            if "that_much" in json.dumps(e["then"]) and not re.search(WAY, m[1], re.I):
+                e["anyway"] = True  # also if it can't be prevented
             return
         m = re.fullmatch(r"(?:instead (.+)|(.+?) instead)", t, re.I)
         if m and not re.search(r"\bdamage\b|\bprevent\b", t, re.I):
