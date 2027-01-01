@@ -148,7 +148,11 @@ impl Look<'_> {
         let mut all: Vec<Target> = vec![];
         let mut open = match &s.chosen_by {
             Some(by) if !known => {
-                for p in self.players(by, ctx) {
+                let mut who = self.players(by, ctx);
+                if who.is_empty() {
+                    who = self.g.players.iter().map(|p| p.id).collect(); // "That opponent", of a target not chosen yet.
+                }
+                for p in who {
                     let new = self.legal_targets(&s.what, &chosen_by(ctx, p));
                     all.extend(new.into_iter().filter(|t| !all.contains(t)).collect::<Vec<_>>());
                 }

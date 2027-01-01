@@ -147,7 +147,7 @@ def fail(what, text):
 
 def check_mana(s):
     for sym in re.findall(r"\{([^{}]+)\}", s):
-        if not re.fullmatch(r"\d+|X|S|[WUBRGC]|(?:[WUBRG2C]/)?[WUBRG]/[WUBRGP]|2/[WUBRG]", sym):
+        if not re.fullmatch(r"\d+|X|S|[WUBRGC]|(?:[WUBRG2C]/)?[WUBRG]/[WUBRGP]|[2C]/[WUBRG]", sym):
             fail("mana symbol", "{" + sym + "}")
     return s
 

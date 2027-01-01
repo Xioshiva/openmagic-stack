@@ -419,11 +419,17 @@ fn mana_cost_as(m: &ManaCost, less: &ManaCost, as_generic: bool, waterbend: bool
 impl Look<'_> {
     /// Replaces "that spell's mana cost". Without a mana cost it can't be paid.
     pub(crate) fn known_costs<'b>(&self, costs: &'b [Cost], ctx: &EffectCtx) -> Option<Cow<'b, [Cost]>> {
-        let unknown = |c: &Cost| matches!(c, Cost::ItsMana { of: Some(_), .. } | Cost::ToDo { .. });
+        let unknown = |c: &Cost| {
+            matches!(
+                c,
+                Cost::ItsMana { of: Some(_), .. } | Cost::ToDo { .. } | Cost::Generic(_)
+            )
+        };
         if !costs.iter().any(unknown) {
             return Some(Cow::Borrowed(costs));
         }
         let one = |c: &Cost| match c {
+            Cost::Generic(v) => Some(vec![Cost::Mana(ManaCost::generic(self.value(v, ctx).max(0) as u32))]),
             Cost::ItsMana {
                 of: Some(s),
                 less,

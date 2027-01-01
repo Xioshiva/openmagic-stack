@@ -48,6 +48,11 @@ pub(crate) struct DamageEvent {
     asked: Option<usize>,
 }
 
+/// Whether something in it asks who was ever dealt combat damage by what.
+pub(crate) fn minds_strikes(card: &CardDef) -> bool {
+    format!("{card:?}").contains("StruckBy")
+}
+
 impl DamageEvent {
     fn prevented(&mut self, to: Target, amount: u32) {
         match self.prevented.iter_mut().find(|x| x.0 == to) {
@@ -298,7 +303,7 @@ impl Game {
                 self.emit(Event::DamagePrevented { to, amount });
             }
         }
-        self.finish_damage(e.specs);
+        self.finish_damage(e.specs, e.aimed_at);
         self.agenda.extend(tasks);
     }
 
@@ -584,7 +589,7 @@ impl Game {
             let deadly = |d: &DamageSpec| self.look().chars(d.source).is_some_and(|c| c.has(&Keyword::Deathtouch));
             let mut over = vec![];
             if c.is_creature() {
-                let left = (c.tough() - self.objects[id].damage as i32).max(0) as u32;
+                let left = (c.takes_to_die() - self.objects[id].damage as i32).max(0) as u32;
                 let lethal = if to.iter().any(|d| deadly(d)) {
                     left.min(1)
                 } else {
@@ -611,21 +616,24 @@ impl Game {
         all.first().map_or(0, |(_, n)| *n)
     }
 
-    fn finish_damage(&mut self, dealt: Vec<DamageSpec>) {
+    fn finish_damage(&mut self, dealt: Vec<DamageSpec>, aimed_at: Vec<Target>) {
         let amounts: Vec<_> = dealt.iter().map(|d| (d.target, d.amount)).collect();
         let excess = self.excess(&dealt);
         self.set_damaged(&amounts, excess.clone());
         // Results first, for everything, then what they trigger.
         let mut lost = vec![0; dealt.len()];
+        let mut saved = vec![];
         for (at, d) in dealt.iter().enumerate() {
             let source = self.look().chars(d.source).cloned();
             let has = |k: Keyword| source.as_ref().is_some_and(|c| c.has(&k));
             let by = self.look().controller(d.source).unwrap_or(PlayerId(0));
             match d.target {
                 Target::Player(p) => {
-                    if has(Keyword::Infect) {
+                    if has(Keyword::Infect) || self.has_rule(p, &PlayerRule::DamageAsInfect) {
                         self.give_counters(p, counters::POISON, d.amount, by);
-                    } else if !self.has_rule(p, &PlayerRule::CantLoseLife) {
+                    } else if !self.has_rule(p, &PlayerRule::CantLoseLife)
+                        && !self.has_rule(p, &PlayerRule::DamageCostsNoLife)
+                    {
                         let life = self.player(p).life;
                         let mut left = life - self.life_to_lose(p, d.amount) as i32;
                         if life > 0 && self.has_rule(p, &PlayerRule::SurviveDamage) {
@@ -637,6 +645,11 @@ impl Game {
                             }
                         }
                         lost[at] = (life - left) as u32;
+                        if saved.contains(&p) || self.something_instead_of_no_life(p, lost[at]) {
+                            saved.push(p);
+                            lost[at] = 0;
+                            continue;
+                        }
                         self.players[p.0 as usize].life = left;
                     }
                     if d.combat {
@@ -651,10 +664,18 @@ impl Game {
                 Target::Object(o) => {
                     let c = self.cache[&o].clone();
                     let creature = c.is_creature();
-                    for (_, counter) in LOSES_COUNTERS.iter().filter(|(kind, _)| c.is(*kind)) {
-                        self.remove_counters(o, counter, d.amount);
+                    for (kind, counter) in LOSES_COUNTERS.iter().filter(|(kind, _)| c.is(*kind)) {
+                        let there = self.objects[&o].counters.get(*counter).copied().unwrap_or(0);
+                        let keeps = *kind == CardType::Planeswalker && c.restricted(Restriction::KeepsOneLoyalty);
+                        let n = if keeps {
+                            d.amount.min(there.saturating_sub(1))
+                        } else {
+                            d.amount
+                        };
+                        self.remove_counters(o, counter, n);
                     }
-                    if creature && (has(Keyword::Wither) || has(Keyword::Infect)) {
+                    let withers = self.has_rule(c.controller, &PlayerRule::DamageAsWither);
+                    if creature && (withers || has(Keyword::Wither) || has(Keyword::Infect)) {
                         self.add_counters(o, counters::MINUS_ONE, d.amount, by);
                         self.objects.get_mut(&o).unwrap().deathtouched |= has(Keyword::Deathtouch);
                     } else if creature {
@@ -665,11 +686,24 @@ impl Game {
                 }
             }
         }
+        if self.minds_strikes {
+            for d in dealt.iter().filter(|d| d.combat) {
+                let c = self.look().chars(d.source).filter(|c| c.is_creature());
+                if let (Some(c), Some(p)) = (c, d.target.player()) {
+                    let name = c.name.to_string();
+                    let known = &mut self.players[p.0 as usize].struck_by;
+                    if !known.contains(&name) {
+                        known.push(name);
+                    }
+                }
+            }
+        }
         for d in &dealt {
             let walker = |id| self.cache.get(&id).is_some_and(|c| c.is(CardType::Planeswalker));
             let lasting = d.target.object().is_none_or(walker);
-            if let (true, Some(o)) = (lasting, self.objects.get_mut(&d.source)) {
-                if !o.hurt.contains(&d.target) {
+            if let Some(o) = self.objects.get_mut(&d.source) {
+                o.dealt_damage = true;
+                if lasting && !o.hurt.contains(&d.target) {
                     o.hurt.push(d.target);
                 }
             }
@@ -677,6 +711,7 @@ impl Game {
         self.dirty = true;
         self.begin_batch();
         self.batch.damage = dealt.clone();
+        self.batch.aimed_at = aimed_at;
         for (at, (d, amount)) in dealt.iter().zip(lost).enumerate() {
             // Once for everything that hit the same permanent.
             let last = !dealt[at + 1..].iter().any(|x| x.target == d.target);

@@ -14,7 +14,7 @@ pub fn settle(t: &mut Table) {
 }
 
 /// Casts a spell and taps these creatures for it, then lands.
-fn convoke(t: &mut Table, name: &str, targets: &[Target], helpers: &[&str]) {
+pub fn convoke(t: &mut Table, name: &str, targets: &[Target], helpers: &[&str]) {
     t.give_priority(A);
     let id = t.in_hand(A, name);
     t.submit(Choice::Cast(id));

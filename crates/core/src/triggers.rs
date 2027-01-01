@@ -304,6 +304,11 @@ impl Look<'_> {
             {
                 about(None, Some(*player), *count)
             }
+            (Trigger::PlayerLosesCounters { who, kind }, Event::PlayerLostCounters { player, kind: k, count })
+                if who.is(*player, you) && kind == k =>
+            {
+                about(None, Some(*player), *count)
+            }
             (Trigger::Proliferates(w), Event::Proliferated { player }) if w.is(*player, you) => {
                 about(None, Some(*player), 0)
             }
@@ -425,13 +430,18 @@ impl Look<'_> {
                 let own = pov.ctx.map(|c| c.item);
                 object(*o, what).filter(|_| !this_way || by.is_some() && own == *by)
             }
-            (Trigger::LosesControl { who, what }, Event::ControlChanged { object: o, from, .. })
-                if looking_back && who.is(*from, you) =>
-            {
+            (
+                Trigger::LosesControl { who, what, to },
+                Event::ControlChanged {
+                    object: o,
+                    from,
+                    to: now,
+                },
+            ) if looking_back && who.is(*from, you) && to.is_none_or(|w| now.is_some_and(|p| w.is(p, you))) => {
                 object(*o, what)
             }
             (
-                Trigger::LosesControl { who, what },
+                Trigger::LosesControl { who, what, to: None },
                 Event::Moved {
                     old,
                     from: Zone::Battlefield,
@@ -591,7 +601,14 @@ impl Look<'_> {
                 }
                 object(*o, what).map(|a| About { amount: *count, ..a })
             }
-            (Trigger::BecomesTapped(f), Event::Tapped { object: o })
+            (Trigger::BecomesTapped(f), Event::Tapped { object: o, .. })
+            | (
+                Trigger::TappedNotToAttack(f),
+                Event::Tapped {
+                    object: o,
+                    to_attack: false,
+                },
+            )
             | (Trigger::BecomesUntapped(f), Event::Untapped { object: o }) => object(*o, f),
             (
                 Trigger::TapsForMana {
@@ -692,6 +709,7 @@ impl Look<'_> {
                     what,
                     by,
                     source: about_it,
+                    aimed,
                     combat_only,
                     noncombat_only,
                     at_least,
@@ -704,7 +722,8 @@ impl Look<'_> {
                     ..
                 },
             ) if (if *combat { !noncombat_only } else { !combat_only })
-                && (*by == Filter::Any || self.matches(*source, by, pov)) =>
+                && (*by == Filter::Any || self.matches(*source, by, pov))
+                && (!aimed || self.g.batch.aimed_at.contains(&Target::Object(*o))) =>
             {
                 let a = object(*o, what)?;
                 let right = |d: &&DamageSpec| if d.combat { !noncombat_only } else { !combat_only };
@@ -786,6 +805,7 @@ impl Look<'_> {
                     x_in_cost,
                     with_tap,
                     from,
+                    only_mana: false,
                     ..
                 },
                 Event::AbilityActivated {
@@ -835,12 +855,14 @@ impl Look<'_> {
                     not_mana: false,
                     with_tap,
                     from,
+                    ..
                 },
                 Event::ManaAbilityUsed {
                     player,
                     source,
                     called,
                     taps,
+                    mana,
                 },
             ) if from.is_empty()
                 && who.is(*player, you)
@@ -850,6 +872,7 @@ impl Look<'_> {
                 self.has_ability_like(*source, of, pov).then(|| About {
                     player: Some(*player),
                     aimed: Some(*source),
+                    amount: *mana,
                     ..About::default()
                 })
             }
@@ -881,10 +904,20 @@ impl Look<'_> {
             ) if from.allow(*zone) && who.is(*player, you) && self.matches(*land, what, pov) => {
                 about(Some(*land), Some(*player), 1)
             }
-            (Trigger::BecomesTarget { what, by, of, player }, Event::BecameTarget { target, item, by: p }) => {
+            (
+                Trigger::BecomesTarget {
+                    what,
+                    by,
+                    of,
+                    player,
+                    spells,
+                },
+                Event::BecameTarget { target, item, by: p },
+            ) => {
+                let spell = |o| *spells && self.g.objects.get(o).is_some_and(|o| o.zone == Zone::Stack);
                 let fits = match target {
                     // Only permanents: "a creature" is no spell or card elsewhere.
-                    Target::Object(o) => self.map.contains_key(o) && self.matches(*o, what, pov),
+                    Target::Object(o) => (self.map.contains_key(o) || spell(o)) && self.matches(*o, what, pov),
                     Target::Player(t) => player.is_some_and(|w| w.is(*t, you)),
                 };
                 let aims = || *of == Filter::Any || self.on_stack(*item).is_some_and(|i| self.is_like(i, of, pov));
@@ -1022,7 +1055,8 @@ impl Game {
                     | Trigger::DiscardsOne { .. }
                     | Trigger::Sacrifices { .. }
                     | Trigger::Mills { .. }
-                    | Trigger::PlayerGetsCounters { .. } => about.player.map(Target::Player),
+                    | Trigger::PlayerGetsCounters { .. }
+                    | Trigger::PlayerLosesCounters { .. } => about.player.map(Target::Player),
                     Trigger::GetsCounters { .. } => about.that.map(Target::Object),
                     _ => None,
                 };
@@ -1039,10 +1073,14 @@ impl Game {
                     } => Some(*result),
                     _ => None,
                 };
+                let counter = match ev {
+                    Event::CountersAdded { kind, .. } => Some(kind.to_string()),
+                    _ => None,
+                };
                 let key = (id, index, group);
                 let together = t.one_or_more || t.players_too || once.is_some();
                 if let (true, Some(at)) = (together, self.batch.waiting(key)) {
-                    again.push((at, about.amount.max(1), about, die));
+                    again.push((at, about.amount.max(1), about, die, counter));
                     continue;
                 }
                 let o = look.object(id);
@@ -1052,6 +1090,7 @@ impl Game {
                     those: about.all(),
                     those_players: about.player.into_iter().collect(),
                     aimed: about.aimed,
+                    kinds: counter.into_iter().map(|k| (k, about.amount)).collect(),
                     counter: match ev {
                         Event::CountersAdded { kind, .. } => kind.clone(),
                         _ => String::new(),
@@ -1123,7 +1162,11 @@ impl Game {
             let id = w.ctx.source;
             let again = |(at, a): &&(Pov, &Ability)| {
                 let Ability::TriggersAgain {
-                    of, spells, emblems, ..
+                    of,
+                    spells,
+                    emblems,
+                    rooms,
+                    ..
                 } = a
                 else {
                     return false;
@@ -1131,7 +1174,11 @@ impl Game {
                 match zone {
                     Zone::Battlefield if map.contains_key(&id) => look.matches(id, of, *at),
                     Zone::Stack => spells.as_ref().is_some_and(|f| look.matches(id, f, *at)),
-                    _ => *emblems && look.object(id).is_some_and(|o| o.is_emblem() && o.owner == at.you),
+                    _ => look.object(id).is_some_and(|o| {
+                        let room =
+                            || matches!(&*w.ability, Ability::Triggered(t) if matches!(t.when, Trigger::EntersRoom(_)));
+                        o.owner == at.you && (*emblems && o.is_emblem() || *rooms && room())
+                    }),
                 }
             };
             let times = 1 + more.iter().filter(again).count();
@@ -1153,7 +1200,7 @@ impl Game {
             let once = hit_at_once(&t.when, ev);
             let key = once.map(|what| (now.ctx.source, Arc::as_ptr(&d.waiting.ability) as usize, Some(what)));
             if let Some(at) = key.and_then(|key| self.batch.waiting(key)) {
-                return Some(Err((at, about.amount, about, None)));
+                return Some(Err((at, about.amount, about, None, None)));
             }
             if !about.those.is_empty() || about.that.is_some() {
                 now.ctx.those = about.all();
@@ -1188,8 +1235,14 @@ impl Game {
         self.waiting.extend(found);
         self.batch.seen.extend(seen);
         self.batch.unsure = unsure;
-        for (at, more, about, die) in again {
+        for (at, more, about, die, counter) in again {
             for w in &mut self.waiting[at] {
+                if let Some(kind) = &counter {
+                    match w.ctx.kinds.iter_mut().find(|(k, _)| k == kind) {
+                        Some((_, n)) => *n += about.amount,
+                        None => w.ctx.kinds.push((kind.clone(), about.amount)),
+                    }
+                }
                 w.ctx.amount += more as i32;
                 w.ctx.those.extend(about.all());
                 w.ctx.rolled.extend(die);
@@ -1211,13 +1264,17 @@ impl Game {
         for (id, c) in map.iter() {
             for (index, a) in c.abilities.iter().enumerate() {
                 let Ability::Triggered(t) = &**a else { continue };
-                let Trigger::CausesTrigger { by } = &t.when else {
+                let Trigger::CausesTrigger { by, of_any } = &t.when else {
                     continue;
                 };
                 let pov = Pov::new(c.controller, *id);
                 for (i, w) in found.iter().enumerate() {
                     let of = w.ctx.source;
-                    if !map.contains_key(&of) || !look.causes(by, Some(of), ev, pov, looking_back) {
+                    let fits = match of_any {
+                        true => look.causes(by, None, ev, pov, looking_back),
+                        false => map.contains_key(&of) && look.causes(by, Some(of), ev, pov, looking_back),
+                    };
+                    if !fits {
                         continue;
                     }
                     let ctx = EffectCtx {

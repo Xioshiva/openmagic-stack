@@ -275,7 +275,12 @@ impl Game {
 
     /// Draws a card. An empty library is noted (rule 121.4).
     pub(crate) fn draw_one(&mut self, p: PlayerId) -> Option<ObjectId> {
-        let Some(&top) = self.player(p).library.last() else {
+        let library = &self.player(p).library;
+        let top = match self.any_rule(p, |r| r.rule == PlayerRule::DrawsFromBottom) {
+            true => library.first(),
+            false => library.last(),
+        };
+        let Some(&top) = top else {
             self.players[p.0 as usize].drew_from_empty = true;
             return None;
         };

@@ -183,6 +183,16 @@ impl Game {
                 let all = t.iter().map(|t| Choice::Word(t.word()));
                 (Topic::CardType, all.collect())
             }
+            ChooseWhat::SharedCardType(s) => {
+                let these: Vec<_> = look
+                    .objects(s, ctx)
+                    .into_iter()
+                    .filter_map(|id| look.chars(id))
+                    .collect();
+                let shared = |t: &&CardType| these.iter().filter(|c| c.is(**t)).count() > 1;
+                let all = CardType::ALL.iter().filter(shared).map(|t| Choice::Word(t.word()));
+                (Topic::CardType, all.collect())
+            }
             ChooseWhat::Name(f) => (Topic::Name, words(&self.db.names_like(f))),
             ChooseWhat::NameOf(s) => {
                 let these = look.objects(s, ctx).into_iter().filter_map(|id| look.chars(id));
@@ -198,6 +208,11 @@ impl Game {
             ChooseWhat::Number(a, b) => {
                 let n = |v| look.value(v, ctx).max(0) as u32;
                 (Topic::Number, (n(a)..=n(b)).map(Choice::Number).collect())
+            }
+            ChooseWhat::UnmarkedNumber(a, b) => {
+                let n = |v| look.value(v, ctx).max(0) as u32;
+                let free = |n: &u32| !look.matches(ctx.source, &Filter::Marked(n.to_string()), ctx.pov());
+                (Topic::Number, (n(a)..=n(b)).filter(free).map(Choice::Number).collect())
             }
             ChooseWhat::Word(w) => (Topic::Word, words(w)),
             ChooseWhat::CounterKind(s) => (Topic::Word, words(&self.counter_kinds(s, ctx))),
@@ -315,6 +330,7 @@ impl Game {
         for t in &mut self.agenda {
             match t {
                 Task::Effects { ctx, .. } if ctx.item == item => ctx.sums.push((p, n)),
+                Task::OneByOne(all) if all.ctx.item == item => all.ctx.sums.push((p, n)),
                 _ => {}
             }
         }
@@ -420,6 +436,9 @@ impl Look<'_> {
     }
 
     pub(crate) fn chose_word(&self, word: &str, pov: Pov) -> bool {
+        if let Some(color) = Color::from_letter(word) {
+            return self.chosen_colors(pov).contains(&color);
+        }
         let mut all = self.chosen(pov).map(|c| &c.words);
         all.find(|w| !w.is_empty()).is_some_and(|w| w.iter().any(|w| w == word))
     }
@@ -484,6 +503,10 @@ impl Look<'_> {
             Filter::ControlledBy(s) => {
                 let players = self.simple_players(s, pov);
                 Filter::AnyOf(players.into_iter().map(Filter::ControlledByPlayer).collect())
+            }
+            Filter::OwnedBy(s) => {
+                let players = self.simple_players(s, pov);
+                Filter::OwnedBy(Box::new(Sel::These(players.into_iter().map(Target::Player).collect())))
             }
             // "From that spell's colors" is about the colors that it has now.
             // "From its colors" is about whatever has the protection.
@@ -588,6 +611,7 @@ impl Look<'_> {
                 true => vec![],
                 false => vec![SetCreatureTypes(c.creature_types.clone())],
             }),
+            Chosen(ChosenAs::SetName) => first(&|c| c.names.iter().take(1).cloned().map(SetName).collect()),
             Chosen(ChosenAs::AddLandType) => first(&|c| c.land_types.iter().cloned().map(AddSubtype).collect()),
             Chosen(ChosenAs::SetLandType) => first(&|c| match c.land_types.is_empty() {
                 true => vec![],
@@ -597,19 +621,34 @@ impl Look<'_> {
                 let words = c.colors.iter().flat_map(|to| NewWord::all_colors(*to));
                 words.map(|w| ChangeWord(Box::new(w))).collect()
             }),
+            ControlledBy(who) => {
+                let who = self.simple_players(who, pov);
+                who.first().map(|p| Cow::Owned(Controller(*p))).into_iter().collect()
+            }
             FullTextOf(of) => {
                 let of = self.simple_objects(of, pov);
                 let text = of.first().and_then(|id| self.object(*id));
                 let text = text.map(|o| FullText(self.g.db.base_of(o).clone()));
                 text.into_iter().map(Cow::Owned).collect()
             }
-            AddAbilitiesOf { of, only, any_mana } => {
+            AddAbilitiesOf {
+                of,
+                only,
+                any_mana,
+                mana_as,
+                once_per_turn,
+            } => {
                 let of = self.simple_objects(of, pov);
+                let changed = |x: &Activated| Activated {
+                    any_mana: if is_no(any_mana) { x.any_mana } else { *any_mana },
+                    mana_as: mana_as.clone().or(x.mana_as.clone()),
+                    once_per_turn: x.once_per_turn || *once_per_turn,
+                    ..x.clone()
+                };
                 let paid_with_any = |a: Arc<Ability>| match &*a {
-                    Ability::Activated(x) if !is_no(any_mana) => Arc::new(Ability::Activated(Box::new(Activated {
-                        any_mana: *any_mana,
-                        ..(**x).clone()
-                    }))),
+                    Ability::Activated(x) if *once_per_turn || !is_no(any_mana) || mana_as.is_some() => {
+                        Arc::new(Ability::Activated(Box::new(changed(x))))
+                    }
                     _ => a,
                 };
                 let all = self.abilities_of(&of, *only).into_iter();

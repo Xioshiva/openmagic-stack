@@ -95,6 +95,7 @@ pub(crate) struct Reserved {
 pub(crate) struct Spent {
     pub mana: ManaPool,
     pub snow: u32,
+    pub snow_mana: ManaPool,
     pub treasure: u32,
     pub creature: u32,
     pub artifact: u32,
@@ -359,7 +360,18 @@ impl Look<'_> {
         asked: &mut Vec<(ObjectId, usize)>,
     ) -> BTreeSet<ManaType> {
         let mut out = BTreeSet::new();
-        for (id, c) in self.map.iter().filter(|(_, c)| c.is(CardType::Land)) {
+        // Also one that was just sacrificed for it.
+        let gone = match f {
+            Filter::Is(s) => self
+                .objects(s, ctx)
+                .into_iter()
+                .filter(|id| !self.map.contains_key(id))
+                .collect(),
+            _ => vec![],
+        };
+        let here = self.map.iter().map(|(id, c)| (id, &**c));
+        let gone = gone.iter().filter_map(|id| Some((id, self.chars(*id)?)));
+        for (id, c) in here.chain(gone).filter(|(_, c)| c.is(CardType::Land)) {
             if !self.matches(*id, f, ctx.pov()) {
                 continue;
             }
@@ -461,6 +473,7 @@ impl ManaFrom {
     }
     fn is(&self, what: SpentKind, kind: ManaType) -> bool {
         match what {
+            SpentKind::Nothing | SpentKind::SnowOfItsColors => false,
             SpentKind::W => kind == ManaType::W,
             SpentKind::U => kind == ManaType::U,
             SpentKind::B => kind == ManaType::B,
@@ -543,7 +556,9 @@ impl Game {
                 let mut ctx = EffectCtx::new(id, p);
                 ctx.giver = c.giver(ability);
                 let Some(s) = simple_mana(look, a, &ctx) else { continue };
-                let stays = a.cost.contains(&Cost::SacrificeThis) && !self.can_sacrifice(p, id);
+                let cant = |with: Option<ObjectId>| self.cant_pay_with(p, Purpose::Ability, with, true);
+                let stays = a.cost.contains(&Cost::SacrificeThis) && (!self.can_sacrifice(p, id) || cant(Some(id)))
+                    || s.life.is_some() && cant(None);
                 if stays || (s.taps && !self.can_tap(id)) || o.used_up(c, ability) || !self.may_activate(a, id, p) {
                     continue;
                 }
@@ -570,7 +585,12 @@ impl Game {
                 let (with, how) = match s.with {
                     None => (vec![None], Use::Kept),
                     Some(cost) => match self.cost_candidates(&ctx, cost, &a.cost) {
-                        Some(c) => (c.objects.into_iter().map(Some).collect(), c.how),
+                        Some(mut c) => {
+                            if matches!(cost, Cost::Sacrifice { .. }) {
+                                c.objects.retain(|x| !cant(Some(*x)));
+                            }
+                            (c.objects.into_iter().map(Some).collect(), c.how)
+                        }
                         None => continue,
                     },
                 };
@@ -724,7 +744,12 @@ impl Game {
         let all = self
             .acting()
             .flat_map(|(_, c)| c.abilities.iter().map(move |a| (c.controller == p, a)));
-        all.filter_map(|(own, a)| match &**a {
+        let own = match b.ctx.ability.as_deref() {
+            Some(Ability::Activated(a)) if b.what == Purpose::Ability => a.mana_as.as_ref(),
+            _ => None,
+        };
+        let own = own.map(|(from, to)| (*from, kinds_of(to)));
+        let all = all.filter_map(|(own, a)| match &**a {
             Ability::AnyMana {
                 on,
                 everyone,
@@ -735,8 +760,8 @@ impl Game {
                 fits.then(|| (*from, kinds_of(to)))
             }
             _ => None,
-        })
-        .collect()
+        });
+        all.chain(own).collect()
     }
 
     fn any_mana(&self, b: &Bill) -> AnyMana {
@@ -948,8 +973,9 @@ impl Game {
             self.objects.get_mut(&object)?.note_use(used);
             self.pay_costs(&mut EffectCtx::new(object, p), &a.cost, &chosen);
         }
+        let made = given.mana.total();
         let mut tasks = self.add_yield(p, object, s.taps, given, from, rule);
-        self.note_mana_ability(p, object, a);
+        self.note_mana_ability(p, object, a, made);
         if !s.more.is_empty() {
             ctx.ability = Some(ability.clone());
             let queue = s.more.to_vec().into();
@@ -959,15 +985,32 @@ impl Game {
     }
 
     /// Tells whatever waits for abilities to be activated.
-    pub(crate) fn note_mana_ability(&mut self, player: PlayerId, source: ObjectId, a: &Activated) {
+    pub(crate) fn note_mana_ability(&mut self, player: PlayerId, source: ObjectId, a: &Activated, mana: u32) {
         if self.watches_mana {
             self.emit(Event::ManaAbilityUsed {
                 player,
                 source,
                 called: a.called.clone(),
                 taps: a.cost.contains(&Cost::Tap),
+                mana,
             });
         }
+    }
+
+    /// How much mana an ability is about to add.
+    pub(crate) fn mana_to_come(&self, a: &Activated, ctx: &EffectCtx) -> u32 {
+        let look = self.look();
+        let one = |e: &Effect| match e {
+            Effect::AddMana { mana, of, times, .. } => {
+                let each = look
+                    .mana_options(mana, of.as_ref(), ctx)
+                    .first()
+                    .map_or(0, |m| m.total());
+                each * look.value(times, ctx).max(0) as u32
+            }
+            _ => 0,
+        };
+        look.branch(&a.body.effects, ctx).iter().map(one).sum()
     }
 
     fn help(&mut self, source: ObjectId, by: Help, objects: Vec<ObjectId>) {
@@ -981,10 +1024,37 @@ impl Game {
         }
     }
 
+    /// Whether this player can't pay life for this, or can't sacrifice `id`.
+    pub(crate) fn cant_pay_with(&self, p: PlayerId, what: Purpose, id: Option<ObjectId>, mana: bool) -> bool {
+        matches!(what, Purpose::Spell | Purpose::Ability)
+            && self.any_rule(p, |r| match &r.rule {
+                PlayerRule::CantPayWith {
+                    life,
+                    sacrifices,
+                    but_mana,
+                } if !(*but_mana && mana) => match (id, sacrifices) {
+                    (None, _) => *life,
+                    (Some(id), Some(f)) => self.look().matches(id, f, r.pov()),
+                    _ => false,
+                },
+                _ => false,
+            })
+    }
+
+    /// The same with the ability or spell that is paid for.
+    pub(crate) fn bill_forbids(&self, bill: &Bill, id: Option<ObjectId>) -> bool {
+        let mana = matches!(bill.ctx.ability.as_deref(), Some(Ability::Activated(a)) if a.is_mana_ability());
+        self.cant_pay_with(bill.ctx.controller, bill.what, id, mana)
+    }
+
     /// The cost with `{B/P}` for each `{B}`, if they may pay life for that.
     pub(crate) fn with_life_for(&self, bill: &Bill, cost: &ManaCost) -> ManaCost {
         let p = bill.ctx.controller;
         let mut cost = cost.clone();
+        if self.bill_forbids(bill, None) {
+            cost.pips.iter_mut().for_each(|pip| *pip = pip.without_life());
+            return cost;
+        }
         // What was changed in the last round, or paid already.
         let before = cost.pips.iter().filter(|p| p.takes_life()).count() + self.life_for_mana as usize;
         let mut singles = 0;
@@ -1110,6 +1180,7 @@ impl Game {
             pl.mana.0[m.kind as usize] -= 1;
             out.mana.0[m.kind as usize] += 1;
             out.snow += u32::from(m.snow);
+            out.snow_mana.0[m.kind as usize] += u32::from(m.snow);
             if let Some(i) = m.marked {
                 let m = &pl.marked[i];
                 out.treasure += u32::from(m.from.treasure);

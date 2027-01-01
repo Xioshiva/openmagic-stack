@@ -164,6 +164,7 @@ with what it is if a card does not say it. An action that takes only one thing g
 | `amass` (`number`, `token`, `word`) | If you control no Army, create this 0/0 Army token. Then choose an Army you control. It gets so many +1/+1 counters, and this creature type if it does not have it. |
 | `blight` (`number`, `who`: `"you"`) | Put so many -1/-1 counters on a creature you control. With `who`, these players do that with theirs. |
 | `bolster` (`number`) | Choose a creature with the least toughness among those you control. It gets so many +1/+1 counters. |
+| `cascade` (`what`: `"this"`) | What you may do as you cascade, for cards that add something to it. |
 | `clash` (`who`) | You and that opponent each reveal the top card of your library and may put it on the bottom. You win if yours has the higher mana value: then `{"chose": "won the clash"}` is true for the rest of the effect. |
 | `connive` (`number`: `1`, `what`: `"this"`) | Its controller draws so many cards, then discards as many. It gets a +1/+1 counter for each nonland card that was discarded. |
 | `detain` (`what`) | Until your next turn, it can't attack or block, and its activated abilities can't be activated. |

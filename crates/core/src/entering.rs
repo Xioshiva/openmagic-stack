@@ -444,6 +444,8 @@ impl Game {
             unless: copy.unless.clone(),
             with: copy.with.clone(),
             until: copy.until.clone(),
+            if_it: copy.if_it.clone(),
+            when_you_do: copy.when_you_do.clone().map(Box::new),
         };
         let kind = DecisionKind::ChooseCopy { object };
         let from: Vec<ObjectId> = from.collect();
@@ -721,16 +723,23 @@ impl Game {
             }
             Effect::CreateCopy {
                 of,
+                counters,
                 count,
                 who,
                 tapped,
                 attacking,
                 except,
+                attached,
             } => {
                 let except = self.settled(except.clone(), ctx);
                 let of = look.objects(of, ctx).into_iter();
                 let each: Vec<_> = of.filter_map(|id| self.copy_of(id, except.clone(), true)).collect();
-                (each, count, who, *tapped, vec![], attacking)
+                if let Some(to) = attached {
+                    hosts = look.objects(to, ctx).into_iter().map(Some).collect();
+                }
+                let counters = counters.iter().map(|(k, v)| (k.clone(), num(v)));
+                let counters: Vec<(String, u32)> = counters.collect();
+                (each, count, who, *tapped, counters, attacking)
             }
             _ => return None,
         };
@@ -750,6 +759,10 @@ impl Game {
         for p in who {
             for c in &each {
                 all.extend(hosts.iter().map(|h| one(p, c, *h)));
+                // Only an Aura needs something to be attached to.
+                if hosts.is_empty() && self.db.card(c.card).enchant.is_none() {
+                    all.push(one(p, c, None));
+                }
             }
         }
         Some(all)
@@ -814,6 +827,109 @@ impl Game {
         id
     }
 
+    /// Asks who may create other tokens instead, before the first are there.
+    pub(crate) fn before_tokens(&self, e: &Effect, ctx: &EffectCtx) -> Option<Task> {
+        let tokens = |e: &Effect| {
+            matches!(
+                e,
+                Effect::CreateToken { .. } | Effect::CreateCopy { .. } | Effect::CreateTogether(_)
+            )
+        };
+        let (each, all) = match e {
+            Effect::ForEach {
+                of,
+                effects,
+                as_them,
+                in_chosen_order: false,
+                ..
+            } if effects.first().is_some_and(tokens) => {
+                let about = |t| match t {
+                    Target::Object(id) => EffectCtx {
+                        that: Some(id),
+                        ..ctx.clone()
+                    },
+                    Target::Player(p) => EffectCtx {
+                        that_player: Some(p),
+                        controller: if *as_them { p } else { ctx.controller },
+                        ..ctx.clone()
+                    },
+                };
+                (
+                    &effects[0],
+                    self.look().select(of, ctx).into_iter().map(about).collect(),
+                )
+            }
+            e if tokens(e) => (e, vec![ctx.clone()]),
+            _ => return None,
+        };
+        let asks: Vec<(ObjectId, PlayerId, TokenChange)> = self.optional_tokens();
+        if asks.is_empty() {
+            return None;
+        }
+        let orders: Vec<TokenOrder> = all
+            .iter()
+            .filter_map(|ctx| self.token_order(each, ctx))
+            .flatten()
+            .collect();
+        asks.into_iter().find_map(|(source, you, t)| {
+            let known = self.tokens_chosen.iter().any(|(id, _)| *id == source);
+            let by = orders.iter().find(|o| !known && o.n > 0 && t.who.is(o.player, you))?;
+            let options = match t.may_be? {
+                OtherTokens::OneOf(names) => names.into_iter().map(|n| Choice::Word(n.0)).collect(),
+                OtherTokens::CopiesOf(s) => {
+                    let all = self.on_battlefield(&s, &EffectCtx::new(source, you));
+                    Vec::from_iter(all.into_iter().map(Choice::Object))
+                }
+            };
+            let player = by.player;
+            (!options.is_empty()).then_some(Task::OtherTokens {
+                player,
+                source,
+                options,
+            })
+        })
+    }
+
+    fn optional_tokens(&self) -> Vec<(ObjectId, PlayerId, TokenChange)> {
+        let mut all = vec![];
+        for (id, c) in self.acting() {
+            for a in &c.abilities {
+                let Ability::ChangeTokens(t) = &**a else { continue };
+                let holds = |c: &Condition| self.look().condition(c, &EffectCtx::new(id, self.actor(id).controller));
+                if t.may_be.is_some() && t.condition.as_ref().is_none_or(holds) {
+                    all.push((id, c.controller, t.clone()));
+                }
+            }
+        }
+        all
+    }
+
+    pub(crate) fn choose_tokens(
+        &mut self,
+        player: PlayerId,
+        source: ObjectId,
+        options: Vec<Choice>,
+        answer: Option<Choice>,
+    ) {
+        if let Some(choice) = answer {
+            return self.tokens_chosen.push((source, choice));
+        }
+        let kind = match options[0] {
+            Choice::Object(_) => DecisionKind::ChooseCopy { object: source },
+            _ => DecisionKind::Choose {
+                source,
+                topic: Topic::Word,
+            },
+        };
+        let all = options.iter().cloned().chain([Choice::Done]).collect();
+        let task = Task::OtherTokens {
+            player,
+            source,
+            options,
+        };
+        self.ask(player, kind, all, task)
+    }
+
     /// Replacement effects for the tokens that are created together. Each one
     /// has its chance once, in the order that gives the most tokens: more of
     /// them first, then other ones instead, and twice as many at the end.
@@ -829,7 +945,7 @@ impl Game {
                 }
             }
         }
-        open.sort_by_key(|(_, _, t)| (t.times > 1, !t.into.is_empty()));
+        open.sort_by_key(|(_, _, t)| (t.times > 1, !t.into.is_empty(), t.may_be.is_some()));
         while !orders.is_empty() {
             // For each of them, the tokens that it is about.
             let looks: Vec<ObjectId> = orders.iter().map(|o| self.new_token(o)).collect();
@@ -846,7 +962,28 @@ impl Game {
                 self.objects.remove(&id);
             }
             let (Some(at), Some(which)) = (next, found) else { break };
-            let (_, _, t) = open.remove(at);
+            let (source, you, t) = open.remove(at);
+            if t.yours {
+                which.iter().for_each(|i| orders[*i].player = you);
+            }
+            if t.may_be.is_some() {
+                let of = self.tokens_chosen.iter().find(|(id, _)| *id == source);
+                let Some((_, choice)) = of.cloned() else { continue };
+                for i in which {
+                    let new = match &choice {
+                        Choice::Object(id) => self.copy_of(*id, vec![], true).map(|copied| TokenOrder {
+                            copied,
+                            ..orders[i].clone()
+                        }),
+                        Choice::Word(name) => self.other_token(&orders[i], &TokenName(name.clone()), &t, orders[i].n),
+                        _ => None,
+                    };
+                    if let Some(new) = new {
+                        orders[i] = new;
+                    }
+                }
+                continue;
+            }
             for (nth, i) in which.iter().enumerate() {
                 let o = &mut orders[*i];
                 o.n = o.n.saturating_mul(t.times);

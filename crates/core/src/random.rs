@@ -126,7 +126,7 @@ impl Game {
             left => drop(all.insert(kind.into(), left)),
         }
         self.dirty = true;
-        self.events.push(Event::PlayerLostCounters {
+        self.emit(Event::PlayerLostCounters {
             player,
             kind: kind.into(),
             count,

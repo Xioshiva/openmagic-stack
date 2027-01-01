@@ -42,7 +42,8 @@ impl Rng {
 
 /// Plays random games with decks of random cards. `MAGIC_GAMES` sets how many.
 /// Half of the cards are those in the file `MAGIC_NAMES`, if there is one, with a
-/// name in each line.
+/// name in each line. With `MAGIC_TELL` every choice is printed, for a game that
+/// doesn't end.
 #[test]
 fn random_games_with_random_cards() {
     let db = full_db();
@@ -125,6 +126,7 @@ fn play(db: std::sync::Arc<CardDb>, from: [&[String]; 4], seed: u64) {
         starting_hand: 10,
         ..Default::default()
     };
+    let tell = std::env::var("MAGIC_TELL").is_ok();
     let mut log = vec![];
     let guard = Report(seed, format!("{seats:?}"));
     let mut g = Game::with_seats(db, config, &seats, seed).unwrap();
@@ -141,7 +143,15 @@ fn play(db: std::sync::Arc<CardDb>, from: [&[String]; 4], seed: u64) {
             i = d.options.iter().position(|c| *c == Choice::Pass).unwrap_or(i);
         }
         log.push(i);
+        if tell {
+            let said = g.describe(&d.options[i]);
+            println!("{} {:?} {}: {said}", g.turn(), g.step(), d.player);
+        }
+        let begun = std::time::Instant::now();
         g.choose(i).unwrap();
+        if tell && begun.elapsed().as_millis() > 200 {
+            println!("-- that took {:?}", begun.elapsed());
+        }
     }
     std::mem::forget(guard);
 }

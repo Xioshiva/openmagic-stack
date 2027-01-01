@@ -45,7 +45,11 @@ impl Look<'_> {
             let pips = card.cost.iter().flat_map(|c| &c.pips);
             pips.filter(|p| p.any_of(colors)).count() as i32
         };
-        mine.map(symbols).sum()
+        let more = self.rules_of(you).map(|r| match r.rule {
+            PlayerRule::MoreDevotion(n) => n as i32,
+            _ => 0,
+        });
+        mine.map(symbols).sum::<i32>() + more.sum::<i32>()
     }
 
     /// The size of a player's party: up to one each of these creature types
@@ -84,17 +88,15 @@ impl Look<'_> {
         self.kinds_of(&self.objects(of, ctx), what)
     }
 
-    /// What the number is for each of these players.
+    /// What the number is for each of these.
     pub(crate) fn for_each_of(&self, who: &Sel, n: &Value, ctx: &EffectCtx) -> impl Iterator<Item = i32> {
-        let who = self.players(who, ctx).into_iter();
-        who.map(|p| {
-            self.value(
-                n,
-                &EffectCtx {
-                    that_player: Some(p),
-                    ..ctx.clone()
-                },
-            )
+        let who = self.select(who, ctx).into_iter();
+        who.map(|t| {
+            let ctx = EffectCtx {
+                that_player: t.player().or(ctx.that_player),
+                ..ctx.whose(t)
+            };
+            self.value(n, &ctx)
         })
         .collect::<Vec<_>>()
         .into_iter()
@@ -125,6 +127,7 @@ impl Look<'_> {
         let number = |n: Option<i32>| n.iter().map(i32::to_string).collect();
         let basic = |s: &&String| BASIC_LAND_TYPES.iter().any(|(t, _)| t == *s);
         let creature = |s: &&String| subtype_of(s) == CardType::Creature;
+        let walker = |s: &&String| subtype_of(s) == CardType::Planeswalker;
         match what {
             Quality::CardType => c.types.iter().map(|t| format!("{t:?}")).collect(),
             Quality::PermanentType => {
@@ -136,6 +139,7 @@ impl Look<'_> {
             Quality::Subtype => c.subtypes.iter().cloned().collect(),
             Quality::Color => c.colors.iter().map(|t| format!("{t:?}")).collect(),
             Quality::CreatureType => c.subtypes.iter().filter(creature).cloned().collect(),
+            Quality::PlaneswalkerType => c.subtypes.iter().filter(walker).cloned().collect(),
             Quality::BasicLandType => c.subtypes.iter().filter(basic).cloned().collect(),
             // Both halves of a split card count (rule 201.2).
             Quality::Name => c

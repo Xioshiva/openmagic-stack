@@ -129,7 +129,8 @@ impl Game {
     /// Whether it has another face that it can turn over to.
     pub(crate) fn double_faced(&self, o: &Object) -> bool {
         let copies_one = o.token && o.copies.as_ref().is_some_and(|c| c.one_face);
-        self.db.card(o.card.front()).layout == Layout::Transform && !copies_one
+        let layout = self.db.card(o.card.front()).layout;
+        matches!(layout, Layout::Transform | Layout::Modal) && !copies_one
     }
 
     /// What a copy of this object is (rule 707.2). A copy of a face-down card
@@ -149,9 +150,11 @@ impl Game {
         let layout = self.db.card(card.front()).layout;
         // Only a token gets both faces, and with them the mana value of the
         // front (rules 202.3b, 707.8a).
-        let one_face = layout == Layout::Transform && !(token && self.double_faced(o));
+        let two = matches!(layout, Layout::Transform | Layout::Modal);
+        let one_face = two && !(token && self.double_faced(o));
         // Neither does a copy of a melded permanent have its mana value (rule 713.5c).
-        if one_face && card.side() > 0 || layout == Layout::Melded {
+        // The back of a modal card has a mana cost of its own.
+        if one_face && card.side() > 0 && layout == Layout::Transform || layout == Layout::Melded {
             all.push(Modification::NoManaCost);
         }
         all.extend(except);
@@ -188,6 +191,7 @@ impl Game {
                 Some(Modification::AddPt(fix(&p), fix(&t)))
             }
             Modification::SetPt(p, t) => Some(Modification::SetPt(p.as_ref().map(fix), t.as_ref().map(fix))),
+            Modification::StartingLoyalty(n) => Some(Modification::StartingLoyalty(fix(&n))),
             Modification::ThisAbility => ctx.ability.clone().map(Modification::AddAbility),
             Modification::LoseThisAbility => ctx.ability.clone().map(Modification::LoseAbility),
             Modification::Combat(rule) => Some(Modification::Combat(look.settled_duty(rule, ctx))),
@@ -216,7 +220,7 @@ impl Game {
     }
 
     /// The same ability with what [`Sel::Now`] stands for.
-    fn settled_now(&self, a: Arc<Ability>, ctx: &EffectCtx) -> Arc<Ability> {
+    pub(crate) fn settled_now(&self, a: Arc<Ability>, ctx: &EffectCtx) -> Arc<Ability> {
         fn fix(json: Json, now: &dyn Fn(Sel) -> Sel) -> Json {
             match json {
                 Json::Array(all) => all.into_iter().map(|x| fix(x, now)).collect(),

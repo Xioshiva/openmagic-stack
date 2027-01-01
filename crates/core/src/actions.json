@@ -104,6 +104,12 @@
     ]
   },
   {
+    "name": "cascade",
+    "takes": {"what": "this"},
+    "text": "What you may do as you cascade, for cards that add something to it.",
+    "is": []
+  },
+  {
     "name": "connive",
     "takes": {"what": "this", "number": 1},
     "text": "Its controller draws so many cards, then discards as many. It gets a +1/+1 counter for each nonland card that was discarded.",

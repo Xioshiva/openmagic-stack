@@ -13,7 +13,7 @@ from phrases import fail, player
 from triggers import P, WHO, event
 from triggers import rule as trigger
 
-TITLE = {"the monarch": "monarch", "the initiative": "initiative", "the city's blessing": "citys_blessing"}
+TITLE = {"the monarch": "monarch", "the initiative": "initiative", "the city's blessing": "citys_blessing", "an enduring story": "enduring_story"}
 
 
 def has_title(who, title):
@@ -126,7 +126,7 @@ def t_time(m):
 
 # ---- Whether it is so ----
 
-@when(r"(?P<who>you|an opponent|that player|a player|your opponent)(?:'re| are|'s| is) (?:not )?the monarch|(?:(?P<b>you|an opponent|that player) (?:have|has) (?P<t>the initiative|the city's blessing))")
+@when(r"(?P<who>you|an opponent|that player|a player|your opponent)(?:'re| are|'s| is) (?:not )?the monarch|(?:(?P<b>you|an opponent|that player) (?:have|has) (?P<t>the initiative|the city's blessing|an enduring story))")
 def c_title(m, c):
     who, title = (m["who"], "monarch") if m["who"] else (m["b"], TITLE[m["t"]])
     s = {"you": "you", "an opponent": "each_opponent", "a player": "each_player"}.get(who, c.they) or fail("player", m[0])
@@ -134,7 +134,7 @@ def c_title(m, c):
     return none(r) if " not " in m[0] else r
 
 
-@when(r"you (?:aren't the monarch|don't have (the initiative|the city's blessing))")
+@when(r"you (?:aren't the monarch|don't have (the initiative|the city's blessing|an enduring story))")
 def c_no_title(m, c):
     return none(has_title("you", TITLE[m[1] or "the monarch"]))
 

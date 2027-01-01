@@ -78,6 +78,10 @@ impl Color {
     pub fn name(self) -> &'static str {
         ["white", "blue", "black", "red", "green"][self as usize]
     }
+    /// The colour that one of the letters "WUBRG" stands for.
+    pub fn from_letter(letter: &str) -> Option<Color> {
+        Color::ALL.into_iter().find(|c| format!("{c:?}") == letter)
+    }
 }
 
 /// The six types of mana (rule 106.1b).

@@ -18,7 +18,7 @@ impl Object {
 
 impl Game {
     /// Copies this card, side by side with it.
-    fn copy_card(&mut self, card: CardId, owner: PlayerId, zone: Zone) -> ObjectId {
+    pub(crate) fn copy_card(&mut self, card: CardId, owner: PlayerId, zone: Zone) -> ObjectId {
         let id = self.new_object(card, owner, zone);
         self.objects.get_mut(&id).unwrap().token = true;
         if let Some(list) = self.zone_list(zone, owner) {

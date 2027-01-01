@@ -356,7 +356,7 @@ impl Game {
     pub(crate) fn cast_forbidden(&self, p: PlayerId, id: ObjectId, look: Look) -> bool {
         self.split_second()
             || self.any_rule(p, |r| match &r.rule {
-                PlayerRule::CantCast { what, from, limit } => {
+                PlayerRule::CantCast { what, from, limit, .. } => {
                     let ctx = EffectCtx {
                         that_player: Some(p),
                         ..EffectCtx::new(r.source, r.you)
@@ -580,6 +580,20 @@ impl Game {
 }
 
 impl Look<'_> {
+    /// "With the same mana value as that spell" is about the one that it has now.
+    fn settled_mana_values(&self, f: &Filter, ctx: &EffectCtx) -> Filter {
+        let all = |v: &[Filter]| v.iter().map(|f| self.settled_mana_values(f, ctx)).collect();
+        let now = |v: &Value| Box::new(Value::N(self.value(v, ctx)));
+        match f {
+            Filter::All(v) => Filter::All(all(v)),
+            Filter::AnyOf(v) => Filter::AnyOf(all(v)),
+            Filter::Not(f) => Filter::Not(Box::new(self.settled_mana_values(f, ctx))),
+            Filter::ManaValueAtMost(v) => Filter::ManaValueAtMost(now(v)),
+            Filter::ManaValueAtLeast(v) => Filter::ManaValueAtLeast(now(v)),
+            _ => f.clone(),
+        }
+    }
+
     /// Rules with what was chosen written into them, for an effect that begins.
     pub(crate) fn settled_rule(&self, r: &PlayerRule, ctx: &EffectCtx) -> PlayerRule {
         let f = |f: &Filter| self.settled_filter(f, ctx.pov());
@@ -597,11 +611,23 @@ impl Look<'_> {
             }),
             PlayerRule::MaxHandSize(x) => PlayerRule::MaxHandSize(v(x)),
             PlayerRule::ChangeHandSize(x) => PlayerRule::ChangeHandSize(v(x)),
-            PlayerRule::CantCast { what, from, limit } => PlayerRule::CantCast {
-                what: f(what),
-                from: from.clone(),
-                limit: *limit,
-            },
+            PlayerRule::CantCast {
+                what,
+                from,
+                limit,
+                from_now,
+            } => {
+                let before = match from_now {
+                    true => self.g.spells_cast(ctx.controller, what, ctx.pov()) as u32,
+                    false => 0,
+                };
+                PlayerRule::CantCast {
+                    what: self.settled_mana_values(&f(what), ctx),
+                    from: from.clone(),
+                    limit: limit.map(|n| n + before),
+                    from_now: false,
+                }
+            }
             PlayerRule::CantPlay(x) => PlayerRule::CantPlay(f(x)),
             PlayerRule::Reveals(x) => PlayerRule::Reveals(f(x)),
             PlayerRule::TapsOthers { what, only } => PlayerRule::TapsOthers {

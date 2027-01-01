@@ -254,6 +254,15 @@ impl Characteristics {
     pub fn tough(&self) -> i32 {
         self.toughness.unwrap_or(0)
     }
+    /// How much damage is lethal to it.
+    pub(crate) fn takes_to_die(&self) -> i32 {
+        match self.restricted(Restriction::LethalByPower) {
+            // It has to be dealt some damage.
+            true => self.pow().max(1),
+            false => self.tough(),
+        }
+    }
+
     /// Its total toxic value (rule 702.164b).
     pub fn toxic(&self) -> u32 {
         let values = self.keywords.iter().map(|k| match k {
@@ -309,6 +318,7 @@ fn keyword_ability(k: &Keyword) -> Option<Arc<Ability>> {
                 by: Who::Opponent,
                 of: Filter::Any,
                 player: None,
+                spells: false,
             },
             Body {
                 effects: vec![Effect::CounterUnlessPays {
@@ -575,7 +585,15 @@ impl<'a> Look<'a> {
 
     pub fn matches(&self, id: ObjectId, f: &Filter, pov: Pov) -> bool {
         let (Some(c), Some(o)) = (self.chars(id), self.object(id)) else {
-            return false;
+            // An ability on the stack is no object of its own, but it has targets.
+            return match f {
+                Filter::All(all) => all.iter().all(|f| self.matches(id, f, pov)),
+                Filter::AnyOf(all) => all.iter().any(|f| self.matches(id, f, pov)),
+                Filter::SingleTarget | Filter::WithTargets | Filter::TargetsOnly(_) | Filter::Targets(_) => {
+                    self.on_stack(id).is_some_and(|i| self.is_like(i, f, pov))
+                }
+                _ => false,
+            };
         };
         match f {
             Filter::Any => true,
@@ -737,6 +755,8 @@ impl<'a> Look<'a> {
             Filter::ExiledBy(w) => o.zone == Zone::Exile && o.exiled_for.is_some_and(|p| w.is(p, pov.you)),
             Filter::HasCounters => o.counters.values().any(|n| *n > 0),
             Filter::Goaded => c.is_goaded(),
+            Filter::HadToAttack => self.attacks(id).any(|a| a.had_to),
+            Filter::HasDealtDamage => o.dealt_damage,
             Filter::RingBearer => {
                 let of = self.controller(id).map(|p| self.g.player(p).status.ring_bearer);
                 of == Some(Some(id))
@@ -782,6 +802,7 @@ impl<'a> Look<'a> {
             | Filter::TriggeredAbility
             | Filter::AbilityCalled(_) => self.on_stack(id).is_some_and(|i| self.is_like(i, f, pov)),
             Filter::CastAs(way) => self.cast_info(o).way == *way,
+            Filter::Modal => self.cast_info(o).modes > 0,
             Filter::Paid(name) => {
                 // A kicked spell can have a kicker that something gave it.
                 let info = self.cast_info(o);

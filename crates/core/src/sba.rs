@@ -24,7 +24,7 @@ impl Game {
                 }
             }
         }
-        by.values().all(|n| *n < c.tough())
+        by.values().all(|n| *n < c.takes_to_die())
     }
 
     /// Performs everything that applies right now as one event. `None` means
@@ -87,13 +87,14 @@ impl Game {
                     gone.push(id);
                     continue;
                 }
-                let lethal = o.damage as i32 >= c.tough() && !self.shrugs_off(id);
+                let lethal = o.damage as i32 >= c.takes_to_die() && !self.shrugs_off(id);
                 if !sturdy && (lethal || o.deathtouched) {
                     destroyed.push(id);
                     continue;
                 }
             }
-            if c.is(CardType::Planeswalker) && !o.counters.contains_key(counters::LOYALTY) {
+            let stays = c.restricted(Restriction::LivesWithoutLoyalty);
+            if c.is(CardType::Planeswalker) && !o.counters.contains_key(counters::LOYALTY) && !stays {
                 gone.push(id);
                 continue;
             }

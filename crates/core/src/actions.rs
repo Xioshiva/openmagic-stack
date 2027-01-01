@@ -2,7 +2,7 @@
 //! and "bolster 2" (rule 701). They are written down in `actions.json`.
 
 use crate::card::{Effect, Sel, Value};
-use crate::types::Target;
+use crate::types::{ObjectId, Target};
 use serde::ser::SerializeMap;
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value as Json};
@@ -138,6 +138,20 @@ impl NamedAction {
     pub fn effects(&self) -> &[Effect] {
         &self.effects
     }
+
+    /// Which objects do it, if it is settled.
+    pub(crate) fn by(&self) -> Vec<ObjectId> {
+        let what = self.with.get("what").cloned();
+        match what.map(serde_json::from_value) {
+            Some(Ok(Sel::These(all))) => all.into_iter().filter_map(Target::object).collect(),
+            _ => vec![],
+        }
+    }
+
+    /// The same done by only one of them.
+    pub(crate) fn only_by(&self, id: ObjectId) -> Self {
+        self.settled(|_| 0, |_| vec![Target::Object(id)])
+    }
 }
 
 impl PartialEq for NamedAction {
@@ -207,7 +221,11 @@ mod tests {
                 let Json::String(text) = serde_json::to_string(&e.is).unwrap().into() else {
                     unreachable!()
                 };
-                assert!(text.contains(&format!("\"${k}\"")), "{name} does not use {k:?}");
+                // Some do nothing by themselves, and only say who does it.
+                assert!(
+                    text == "[]" || text.contains(&format!("\"${k}\"")),
+                    "{name} does not use {k:?}"
+                );
             }
             let with = match with.len() {
                 0 => None,

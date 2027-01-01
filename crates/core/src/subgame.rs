@@ -6,7 +6,10 @@
 //! than the sideboard can't be brought into it, and nobody reveals a companion
 //! or puts anything at stake.
 
+use crate::attractions::Attraction;
+use crate::card::Effect;
 use crate::commander::{BoundFor, Commander};
+use crate::effects::EffectCtx;
 use crate::event::*;
 use crate::game::*;
 use crate::types::*;
@@ -62,9 +65,84 @@ impl Game {
         self.look_into_subgame();
     }
 
+    /// Rule 728: a new game with the same players and cards begins at once.
+    /// What is exiled and in `leaving` stays there.
+    pub(crate) fn restart(&mut self, by: PlayerId, leaving: Vec<ObjectId>, then: Vec<Effect>) {
+        let config = GameConfig {
+            first_player: Some(by),
+            ..self.config.clone()
+        };
+        let mut g = Game::blank(self.db.clone(), config, self.used.clone(), self.rng.next_u64());
+        g.next_id = self.next_id;
+        for pl in &self.players {
+            g.players.push(Player {
+                lost: pl.lost,
+                endless: pl.endless.clone(),
+                attractions: pl.attractions.clone(),
+                sheets: pl.sheets.clone(),
+                drafted: pl.drafted.clone(),
+                ..Player::new(pl.id, g.config.starting_life)
+            });
+        }
+        let mut left = vec![];
+        for o in self.objects.values().filter(|o| !self.players[o.owner.0 as usize].lost) {
+            let p = o.owner;
+            if self.is_attraction_card(o) {
+                let lights = o.lights.clone();
+                g.players[p.0 as usize]
+                    .attractions
+                    .push(Attraction { card: o.card, lights });
+                continue;
+            }
+            let cards = match o.real_cards() {
+                cards if !cards.is_empty() => cards,
+                _ if o.token || o.card.is_built_in() => continue,
+                _ => vec![(o.card.front(), o.commander)],
+            };
+            for (card, commander) in cards {
+                let zone = match o.zone {
+                    Zone::Exile if leaving.contains(&o.id) => Zone::Exile,
+                    _ if commander.is_some() => Zone::Command,
+                    Zone::Outside => Zone::Outside,
+                    _ if self.db.card(card).is(CardType::Conspiracy) => Zone::Command,
+                    _ => Zone::Library,
+                };
+                let new = g.new_object(card, p, zone);
+                g.zone_list(zone, p).unwrap().push(new);
+                if let Some(c) = commander {
+                    self.make_commander_again(c, &mut g, new);
+                }
+                if zone == Zone::Exile {
+                    left.push(new);
+                }
+            }
+        }
+        (g.active, g.regular, g.first) = (by, by, by);
+        if !then.is_empty() {
+            let ctx = EffectCtx {
+                those: left,
+                did: true,
+                ..EffectCtx::new(ObjectId(0), by)
+            };
+            let queue = then.into();
+            g.after_restart = Some(Box::new(Task::Effects { ctx, queue }));
+        }
+        g.events = std::mem::take(&mut self.events);
+        g.events.push(Event::GameRestarted { by });
+        g.events.push(Event::GameStarted { first: by });
+        g.history = std::mem::take(&mut self.history);
+        g.agenda.push(Task::Deal);
+        *self = g;
+    }
+
     /// The card of a commander is one in the subgame as well.
     fn take_commander_along(&self, old: ObjectId, g: &mut Game, new: ObjectId) {
-        let Some(c) = self.objects[&old].commander else { return };
+        if let Some(c) = self.objects[&old].commander {
+            self.make_commander_again(c, g, new);
+        }
+    }
+
+    fn make_commander_again(&self, c: u8, g: &mut Game, new: ObjectId) {
         let c = &self.commanders[c as usize];
         let o = g.objects.get_mut(&new).unwrap();
         o.commander = Some(g.commanders.len() as u8);

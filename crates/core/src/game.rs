@@ -17,6 +17,7 @@ use crate::commander::{BoundFor, Commander};
 use crate::conspiracies::Hands;
 use crate::copies::{Copied, Retarget};
 use crate::counting::{Sharing, Taking};
+use crate::damage::minds_strikes;
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
@@ -171,12 +172,19 @@ pub struct Player {
     /// Every spell that they have cast.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) has_cast: Vec<CardId>,
+    /// Every card that they have cycled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) has_cycled: Vec<CardId>,
     /// The spells of this player that have resolved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) resolved: Vec<CardId>,
     /// Steps and turns that they skip the next time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) skips: Vec<Step>,
+    /// The names of creatures that have dealt combat damage to them, if a card
+    /// asks for that.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) struck_by: Vec<String>,
     /// The same, but only for this turn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) skips_now: Vec<Step>,
@@ -267,6 +275,9 @@ pub struct Object {
     /// What it has dealt damage to this game.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) hurt: Vec<Target>,
+    /// It has dealt damage to whatever.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) dealt_damage: bool,
     /// What had exiled it before it went to the stack or the battlefield.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) was_exiled_by: Option<ObjectId>,
@@ -421,6 +432,9 @@ impl StackItem {
 pub(crate) enum Task {
     /// A colour has to be chosen for these commanders, the last one first.
     CommanderColors(Vec<u8>),
+    /// These players still choose colours for these cards of theirs, the last
+    /// one first.
+    CircleColors(Vec<(PlayerId, CardId)>),
     /// These players can still show a companion.
     Companions(Vec<PlayerId>),
     /// These players can still start with a conspiracy.
@@ -443,6 +457,8 @@ pub(crate) enum Task {
     BeginTurn(PlayerId),
     BeginStep(Step),
     EndStep,
+    /// What untaps in the untap step does now.
+    Untapping,
     Priority,
     Resolve,
     /// Puts a resolved instant or sorcery where it goes.
@@ -551,6 +567,13 @@ pub(crate) enum Task {
     DealDamage(DamageEvent),
     WearOff,
     /// One of these happens instead of destroying it.
+    /// Somebody may create other tokens instead.
+    OtherTokens {
+        player: PlayerId,
+        /// Whose ability it is.
+        source: ObjectId,
+        options: Vec<Choice>,
+    },
     WayOut {
         object: ObjectId,
         ways: Vec<Choice>,
@@ -588,6 +611,12 @@ pub(crate) struct Permission {
     /// Exiled instead of going to the graveyard from the stack.
     #[serde(default)]
     pub exile_after: bool,
+    /// Put on the bottom of the library instead.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bottom_after: bool,
+    /// What the spells and lands get.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gives: Vec<Modification>,
     /// "You may play one of those cards": which offer this is, and how many of
     /// them can still be played.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -618,6 +647,8 @@ impl Permission {
             spell: None,
             any_mana: AnyMana::No,
             exile_after: false,
+            bottom_after: false,
+            gives: vec![],
             offer: None,
             condition: None,
             until: Duration::Forever,
@@ -732,6 +763,9 @@ pub struct Game {
     /// How things were as it began.
     #[serde(default)]
     pub(crate) turn_start: TurnStart,
+    /// The life totals as the latest spell or ability began to resolve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) life_before: Vec<i32>,
     /// What already asked whether the next turn or step is skipped.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     skip_asked: Vec<ObjectId>,
@@ -790,9 +824,18 @@ pub struct Game {
     /// Whether something can only be paid with mana from basic lands.
     #[serde(default)]
     pub(crate) minds_basics: bool,
+    /// Whether something asks which creatures have dealt combat damage.
+    #[serde(default)]
+    pub(crate) minds_strikes: bool,
+    /// What happens just before the first turn of a game that was restarted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) after_restart: Option<Box<Task>>,
     /// What is done about permanents that are about to be destroyed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) ways_chosen: Vec<(ObjectId, Choice)>,
+    /// What is created instead of other tokens, for each ability that asks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) tokens_chosen: Vec<(ObjectId, Choice)>,
     /// Who controls whom.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) masteries: Vec<Mastery>,
@@ -921,6 +964,7 @@ impl Player {
             drew_from_empty: false,
             upkeeps: [0; 2],
             skips: vec![],
+            struck_by: vec![],
             skips_now: vec![],
             as_untaps: vec![],
             keeps_tapped: vec![],
@@ -928,6 +972,7 @@ impl Player {
             extra_turns: 0,
             turns: 0,
             has_cast: vec![],
+            has_cycled: vec![],
             resolved: vec![],
             status: Status::default(),
         }
@@ -1014,6 +1059,12 @@ struct Origin {
 pub(crate) struct TurnStart {
     /// How many cards each player had in hand.
     pub hands: Vec<u32>,
+    /// What their life totals were.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub life: Vec<i32>,
+    /// Which titles they had.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub titles: Vec<(PlayerId, Title)>,
     pub untapped: Vec<ObjectId>,
     /// What could have been declared as an attacker since then.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1133,11 +1184,14 @@ impl Game {
             watches_mana: db.any_side(&used, watches_mana),
             watches_taps: db.any_side(&used, watches_taps),
             minds_basics: db.any_side(&used, minds_basics),
+            minds_strikes: db.any_side(&used, minds_strikes),
+            after_restart: None,
             watches_states: db.any_side(&used, watches_states),
             rewords: db.any_side(&used, rewords),
             resolving: None,
             masteries: vec![],
             ways_chosen: vec![],
+            tokens_chosen: vec![],
             giving: None,
             outside: db.any_side(&used, works_outside),
             used,
@@ -1176,6 +1230,7 @@ impl Game {
             next_extra: None,
             is_extra: false,
             turn_start: TurnStart::default(),
+            life_before: vec![],
             skip_asked: vec![],
             turn: 0,
             step: Step::Untap,
@@ -1300,6 +1355,7 @@ impl Game {
             g.agenda.push(Task::Companions(g.apnap()));
         }
         g.agenda.push(Task::CommanderColors(g.colorless_commanders()));
+        g.agenda.push(Task::CircleColors(g.uncircled()));
         g.advance(None);
         Ok(g)
     }
@@ -1344,6 +1400,7 @@ impl Game {
         g.watches_mana = g.db.any_side(&g.used, watches_mana);
         g.watches_taps = g.db.any_side(&g.used, watches_taps);
         g.minds_basics = g.db.any_side(&g.used, minds_basics);
+        g.minds_strikes = g.db.any_side(&g.used, minds_strikes);
         g.watches_states = g.db.any_side(&g.used, watches_states);
         g.rewords = g.db.any_side(&g.used, rewords);
         g.outside = g.db.any_side(&g.used, works_outside);
@@ -1395,6 +1452,7 @@ impl Game {
         g.dirty = true;
         g.agenda.push(Task::BeginStep(Step::PrecombatMain));
         g.agenda.push(Task::CommanderColors(g.colorless_commanders()));
+        g.agenda.push(Task::CircleColors(g.uncircled()));
         g.advance(None);
         Ok(g)
     }
@@ -1735,6 +1793,7 @@ impl Game {
         self.begin_batch();
         match task {
             Task::CommanderColors(waiting) => self.color_commanders(waiting, answer),
+            Task::CircleColors(waiting) => self.circle_colors(waiting, answer),
             Task::Companions(waiting) => self.choose_companions(waiting, answer),
             Task::Conspiracies(waiting) => self.choose_conspiracies(waiting, answer),
             Task::Deal => self.deal(),
@@ -1746,6 +1805,7 @@ impl Game {
             Task::BeginTurn(p) => self.begin_turn(p),
             Task::BeginStep(s) => self.begin_step(s),
             Task::EndStep => self.end_step(),
+            Task::Untapping => self.untap_step(self.active),
             Task::Priority => self.priority_task(answer),
             Task::Resolve => self.resolve_top(),
             Task::FinishSpell(id) => self.finish_spell(id),
@@ -1777,6 +1837,7 @@ impl Game {
                     self.agenda.push(Task::Effects { ctx: rest, queue });
                     self.run_effect(e, ctx);
                     self.diverted.clear();
+                    self.tokens_chosen.clear();
                 }
             }
             Task::May {
@@ -1839,6 +1900,11 @@ impl Game {
             Task::AssignAgain => self.start_combat_damage(self.step == Step::FirstStrikeDamage),
             Task::DealDamage(d) => self.run_damage(d, answer),
             Task::WayOut { object, ways } => self.choose_way_out(object, ways, answer),
+            Task::OtherTokens {
+                player,
+                source,
+                options,
+            } => self.choose_tokens(player, source, options, answer),
             Task::WearOff => {
                 // Rule 514.2.
                 let away = self.phased.iter_mut().map(|x| &mut x.object);
@@ -1853,8 +1919,8 @@ impl Game {
                 let (turn, active) = (self.turn, self.active);
                 let over = |until: &Duration, who: PlayerId, since: u32| match until {
                     Duration::EndOfTurn | Duration::EndOfTurnOr(_) => true,
-                    Duration::EndOfYourNextTurn => who == active && since < turn,
-                    Duration::NextTurnOf(p) => {
+                    Duration::EndOfYourNextTurn | Duration::EndOfCombatOnYourNextTurn => who == active && since < turn,
+                    Duration::NextTurnOf(p) | Duration::EndOfNextTurnOf(p) => {
                         matches!(&**p, Sel::These(p) if p.contains(&Target::Player(active))) && since < turn
                     }
                     Duration::EndOfNextTurn => since < turn,
@@ -2022,6 +2088,8 @@ impl Game {
         self.players[p.0 as usize].turns += 1;
         self.turn_start = TurnStart {
             hands: self.players.iter().map(|p| p.hand.len() as u32).collect(),
+            life: self.players.iter().map(|p| p.life).collect(),
+            titles: self.titles_now(),
             untapped: (self.battlefield.iter().copied())
                 .filter(|id| !self.objects[id].tapped)
                 .collect(),
@@ -2169,21 +2237,19 @@ impl Game {
                     queue: effects.into(),
                 });
                 self.agenda.extend(also.rev());
-                let ids = self.permanents_to_untap(p);
-                let may_stay = |id: &ObjectId| self.cache[id].restricted(Restriction::MayStayTapped);
-                let choice: Vec<ObjectId> = ids.iter().copied().filter(may_stay).collect();
-                if choice.is_empty() {
-                    return self.untap_these(p, ids);
-                }
-                let n = choice.len() as u32;
-                self.agenda.push(Task::Pick(Pick::new(
-                    p,
-                    DecisionKind::LeaveTapped,
-                    choice,
-                    0,
-                    n,
-                    PickThen::UntapRest { ids },
-                )));
+                self.agenda.push(Task::Untapping);
+                let before = |r: Ruled| match &r.rule {
+                    PlayerRule::BeforeUntapping(e) => Some(Task::Effects {
+                        ctx: EffectCtx {
+                            that_player: Some(p),
+                            ..r.ctx()
+                        },
+                        queue: e.clone().into(),
+                    }),
+                    _ => None,
+                };
+                let before: Vec<Task> = self.look().rules_of(p).filter_map(|r| before(r.clone())).collect();
+                self.agenda.extend(before);
                 return;
             }
             Step::Draw => {
@@ -2256,10 +2322,16 @@ impl Game {
         self.combat = None;
         self.mastery_ends(Reign::NextCombat);
         // Rule 511.3.
-        self.floating.retain(|f| f.until != Duration::EndOfCombat);
-        self.permissions.retain(|x| x.until != Duration::EndOfCombat);
-        self.delayed.retain(|d| d.until != Duration::EndOfCombat);
-        self.shields.retain(|s| s.until != Duration::EndOfCombat);
+        let (turn, active) = (self.turn, self.active);
+        let over = |until: &Duration, who: PlayerId, since: u32| match until {
+            Duration::EndOfCombat => true,
+            Duration::EndOfCombatOnYourNextTurn => who == active && since < turn,
+            _ => false,
+        };
+        self.floating.retain(|f| !over(&f.until, f.controller, f.since));
+        self.permissions.retain(|x| !over(&x.until, x.player, x.since));
+        self.delayed.retain(|d| !over(&d.until, d.waiting.controller, d.since));
+        self.shields.retain(|s| !over(&s.until, s.ctx.controller, s.since));
         self.dirty = true;
     }
 
@@ -2547,7 +2619,7 @@ impl Game {
 
     fn play_land(&mut self, p: PlayerId, id: ObjectId, side: u8) {
         let (used, gives) = self.used_for_land(p, id, side);
-        self.use_up(used);
+        self.use_up(p, used);
         self.put_land(p, id, side, gives);
     }
 
@@ -2853,6 +2925,7 @@ impl Game {
                 was_spell: None,
                 stickers: vec![],
                 hurt: vec![],
+                dealt_damage: false,
                 was_exiled_by: None,
                 created_by: None,
                 drafted_with: None,
@@ -3067,6 +3140,10 @@ impl Game {
                     list.insert(at, id);
                 }
                 let o = self.objects.get_mut(&id).unwrap();
+                let keeps = || lki.chars.abilities.iter().any(|a| **a == Ability::KeepsCounters {});
+                if !matches!(m.to, Zone::Hand | Zone::Library) && !old.counters.is_empty() && keeps() {
+                    o.counters = old.counters.clone();
+                }
                 o.token = token;
                 o.lights = old.lights.clone();
                 o.commander = commander.or(other.and_then(|c| c.1));
@@ -3138,6 +3215,8 @@ impl Game {
                     // "The permanent it becomes", said before it entered.
                     let waiting = self.delayed.iter_mut().map(|d| &mut d.waiting.ctx);
                     waiting.filter(|c| c.source == m.id).for_each(|c| c.source = id);
+                    let lasting = self.floating.iter_mut().filter(|f| f.source == m.id);
+                    lasting.for_each(|f| f.source = id);
                 } else if m.to == Zone::Stack {
                     o.controller = m.controller.unwrap_or(old.owner);
                     o.side = m.side;
@@ -3329,7 +3408,15 @@ impl Game {
         }
         let o = &self.objects[&id];
         let face = self.db.card(o.face());
-        let printed = [(counters::LOYALTY, face.loyalty), (counters::DEFENSE, face.defense)];
+        let starts = |m: &Modification| match m {
+            Modification::StartingLoyalty(Value::N(n)) => Some((*n).max(0) as u32),
+            _ => None,
+        };
+        let copied = o.copies.iter().flat_map(|c| &c.except).filter_map(starts).next_back();
+        let printed = [
+            (counters::LOYALTY, copied.or(face.loyalty)),
+            (counters::DEFENSE, face.defense),
+        ];
         let you = o.controller;
         let mut ctx = EffectCtx {
             x: o.cast.x,
@@ -3524,7 +3611,10 @@ impl Game {
             return to(Zone::Graveyard);
         };
         if o.zone == Zone::Stack && o.cast.exile_if_buried {
-            return to(Zone::Exile);
+            return Detour {
+                by: o.cast.exiler,
+                ..to(Zone::Exile)
+            };
         }
         if o.zone == Zone::Stack && o.cast.bottom_after {
             return Detour {
@@ -3645,6 +3735,25 @@ impl Game {
         out
     }
 
+    /// The part of the untap step in which permanents untap.
+    fn untap_step(&mut self, p: PlayerId) {
+        let ids = self.permanents_to_untap(p);
+        let may_stay = |id: &ObjectId| self.cache[id].restricted(Restriction::MayStayTapped);
+        let choice: Vec<ObjectId> = ids.iter().copied().filter(may_stay).collect();
+        if choice.is_empty() {
+            return self.untap_these(p, ids);
+        }
+        let n = choice.len() as u32;
+        self.agenda.push(Task::Pick(Pick::new(
+            p,
+            DecisionKind::LeaveTapped,
+            choice,
+            0,
+            n,
+            PickThen::UntapRest { ids },
+        )));
+    }
+
     /// They all untap at the same time, once the player has chosen among those
     /// of which only so many can (rule 502.3).
     pub(crate) fn untap_these(&mut self, p: PlayerId, ids: Vec<ObjectId>) {
@@ -3730,6 +3839,10 @@ impl Game {
                 if only.as_ref().is_none_or(|k| k == kind)
                     && change.by.is_none_or(|w| w.is(by, pov.you))
                     && !(cost && change.not_costs)
+                    && change.by_ability.as_ref().is_none_or(|name| {
+                        let now = self.cause().and_then(|x| x.ability.as_ref());
+                        now.is_some_and(|a| a.is_called(name))
+                    })
                     && look.matches(id, on, pov) =>
             {
                 Some(change.clone())
@@ -3840,6 +3953,10 @@ impl Game {
     }
 
     pub(crate) fn tap(&mut self, id: ObjectId) {
+        self.tap_to(id, false);
+    }
+
+    pub(crate) fn tap_to(&mut self, id: ObjectId, to_attack: bool) {
         if self.objects.get(&id).is_some_and(|o| !o.tapped) {
             self.unmask([id]);
         }
@@ -3850,7 +3967,7 @@ impl Game {
         {
             o.tapped = true;
             self.dirty = true;
-            self.emit(Event::Tapped { object: id });
+            self.emit(Event::Tapped { object: id, to_attack });
         }
     }
 
@@ -3973,24 +4090,16 @@ impl Game {
         })
     }
 
-    pub(crate) fn lose_life(&mut self, p: PlayerId, n: u32) -> u32 {
-        if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantLoseLife) {
-            return 0;
-        }
-        let n = self.life_to_lose(p, n);
-        self.players[p.0 as usize].life -= n as i32;
-        self.dirty = true;
-        self.emit(Event::LifeLost { player: p, amount: n });
-        n
-    }
-
     /// Life as a cost (rule 119.4). Whether there is enough was asked before.
+    /// Paying life is losing it, and "whenever you pay life" knows of it.
     pub(crate) fn pay_life(&mut self, p: PlayerId, n: u32) {
         let source = |r: &crate::players::Ruled| (r.rule == PlayerRule::PaysLifeFromLibrary).then_some(r.source);
         let by = self.look().rules_of(p).find_map(source);
         let library = &self.player(p).library;
         if by.is_none() || n == 0 || library.len() < n as usize {
-            self.lose_life(p, n);
+            if self.lose_life(p, n) > 0 {
+                self.player_did(p, "pays life", n);
+            }
             return;
         }
         let top: Vec<ObjectId> = library.iter().rev().take(n as usize).copied().collect();
@@ -3999,6 +4108,42 @@ impl Game {
             ..Move::new(id, Zone::Exile)
         };
         self.move_objects(top.into_iter().map(away).collect());
+    }
+
+    pub(crate) fn lose_life(&mut self, p: PlayerId, n: u32) -> u32 {
+        if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantLoseLife) {
+            return 0;
+        }
+        let n = self.life_to_lose(p, n);
+        if self.something_instead_of_no_life(p, n) {
+            return 0;
+        }
+        self.players[p.0 as usize].life -= n as i32;
+        self.dirty = true;
+        self.emit(Event::LifeLost { player: p, amount: n });
+        n
+    }
+
+    /// Whether something else happens instead of losing so much life. It is on
+    /// the agenda then.
+    pub(crate) fn something_instead_of_no_life(&mut self, p: PlayerId, n: u32) -> bool {
+        let life = self.player(p).life;
+        if n == 0 || life <= 0 || life > n as i32 {
+            return false;
+        }
+        let about = |r: &Ruled| match &r.rule {
+            PlayerRule::InsteadOfNoLife(effects) => Some((r.ctx(), effects.clone())),
+            _ => None,
+        };
+        let found = self.look().rules_of(p).find_map(about);
+        let Some((ctx, effects)) = found else { return false };
+        let ctx = EffectCtx {
+            that_player: Some(p),
+            ..ctx
+        };
+        let queue = effects.into();
+        self.agenda.push(Task::Effects { ctx, queue });
+        true
     }
 
     /// Records an event and collects the abilities it triggers.
@@ -4036,6 +4181,11 @@ impl Game {
             )
             .map(|f| f.timestamp)
             .collect();
+        let passing = self.players.iter().flat_map(|p| &p.command).filter(|id| {
+            let o = &self.objects[id];
+            matches!(&o.passes, Some((Duration::EndOfTurnOr(t) | Duration::Until(t), _)) if now(t, o.owner, **id))
+        });
+        let passing: Vec<ObjectId> = passing.copied().collect();
         let waits = |x: &&Phased| {
             x.until_event
                 .as_ref()
@@ -4044,20 +4194,12 @@ impl Game {
         let back: Vec<ObjectId> = self.phased.iter().filter(waits).map(|x| x.object.id).collect();
         let held = |h: &&Held| h.until.as_ref().is_some_and(|(t, you)| now(t, *you, h.by));
         let free: Vec<ObjectId> = self.held.iter().filter(held).map(|h| h.card).collect();
-        let passes = |id: &&ObjectId| {
-            let o = &self.objects[id];
-            let until = o.passes.as_ref().map(|(until, _)| until);
-            matches!(until, Some(Duration::EndOfTurnOr(t) | Duration::Until(t)) if now(t, o.owner, o.id))
-        };
-        let gone: Vec<ObjectId> = (self.players.iter())
-            .flat_map(|p| p.command.iter().filter(passes).copied())
-            .collect();
         if !over.is_empty() {
             self.floating.retain(|f| !over.contains(&f.timestamp));
             self.dirty = true;
         }
-        if !gone.is_empty() {
-            self.effects_pass(|o| gone.contains(&o.id));
+        if !passing.is_empty() {
+            self.effects_pass(|o| passing.contains(&o.id));
             self.dirty = true;
         }
         self.event_frees(&back);

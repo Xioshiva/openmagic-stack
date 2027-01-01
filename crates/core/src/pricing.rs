@@ -73,14 +73,15 @@ pub(crate) struct Aims {
 }
 
 impl Aims {
-    /// Whether one of the targets is like that. If it can be avoided and is
-    /// not wanted, it is not.
-    fn any(&self, wanted: bool, is: impl Fn(&Target) -> bool) -> bool {
-        self.chosen.iter().any(&is)
-            || self.open.iter().any(|(needs, _, all)| match wanted {
-                true => all.iter().any(&is),
-                false => (all.iter().filter(|t| !is(t)).count() as u32) < *needs,
-            })
+    /// Whether at least `n` of the targets are like that. If it can be
+    /// avoided and is not wanted, they are not.
+    fn at_least(&self, n: u32, wanted: bool, is: impl Fn(&Target) -> bool) -> bool {
+        let count = |all: &[Target], like: bool| all.iter().filter(|t| is(t) == like).count() as u32;
+        let open = |(needs, _, all): &(u32, _, Vec<Target>)| match wanted {
+            true => count(all, true).min((*needs).max(1)),
+            false => needs.saturating_sub(count(all, false)),
+        };
+        count(&self.chosen, true) + self.open.iter().map(open).sum::<u32>() >= n
     }
 
     /// What the target can be, for something with one target.
@@ -301,11 +302,18 @@ impl Game {
         let mut instead = None;
         let mut apply = |c: &CostChange, own: &EffectCtx| {
             let cheaper = c.less.is_some() || c.less_cost_of.is_some() || matches!(c.by, Value::N(n) if n < 0);
-            let is = |f: &Filter| {
-                let hit = |t: &Target| matches!(t, Target::Object(o) if look.matches(*o, f, own.pov()));
-                aims().any(cheaper, hit)
+            let these = c.targets_these.as_ref().map(|s| look.select(s, own));
+            let hit = |t: &Target| {
+                let like = match t {
+                    Target::Object(o) => c.targets.as_ref().is_some_and(|f| look.matches(*o, f, own.pov())),
+                    Target::Player(p) => c.targets_player.is_some_and(|who| who.is(*p, own.controller)),
+                };
+                like || these.as_ref().is_some_and(|all| all.contains(t))
             };
-            if !c.condition.as_ref().is_none_or(|c| look.condition(c, own)) || !c.targets.as_ref().is_none_or(is) {
+            let any_target = c.targets.is_none() && c.targets_player.is_none() && these.is_none();
+            if !c.condition.as_ref().is_none_or(|c| look.condition(c, own))
+                || !(any_target || aims().at_least(c.targets_at_least, cheaper, hit))
+            {
                 return;
             }
             let often = match &c.for_targets {

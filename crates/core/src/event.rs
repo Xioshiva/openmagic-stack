@@ -87,6 +87,10 @@ pub enum Event {
     /// From now on everything is about a game within the game (rule 730), until
     /// `subgame_ended`.
     SubgameBegan,
+    /// Everything starts over (rule 728).
+    GameRestarted {
+        by: PlayerId,
+    },
     SubgameEnded {
         winner: Option<PlayerId>,
     },
@@ -153,6 +157,9 @@ pub enum Event {
         /// Whether {T} is in its cost.
         #[serde(default, skip_serializing_if = "crate::card::is_false")]
         taps: bool,
+        /// How much mana it adds.
+        #[serde(default)]
+        mana: u32,
     },
     /// Only if something waits for it. A permanent was tapped for this mana,
     /// apart from what others add, or gave it in another way.
@@ -225,6 +232,9 @@ pub enum Event {
     },
     Tapped {
         object: ObjectId,
+        /// Because it is declared as an attacker.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        to_attack: bool,
     },
     Untapped {
         object: ObjectId,

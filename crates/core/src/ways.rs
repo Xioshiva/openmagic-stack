@@ -15,6 +15,7 @@ use crate::payment::{Bill, Purpose};
 use crate::players::Ruled;
 use crate::prepared::PREPARED;
 use crate::pricing::{Price, Priced};
+use crate::triggers::Waiting;
 use crate::types::*;
 use crate::view::CastOption;
 use std::sync::Arc;
@@ -36,6 +37,7 @@ pub(crate) struct CastWay {
     pub at_sorcery_speed: bool,
     pub exile_after: bool,
     pub exile_if_buried: bool,
+    pub bottom_after: bool,
     pub face_down: Option<FaceDown>,
     pub any_mana: AnyMana,
     /// See [`Way::then`].
@@ -78,9 +80,12 @@ pub(crate) struct Allowed {
     pub name: String,
     pub exile_after: bool,
     pub exile_if_buried: bool,
+    pub bottom_after: bool,
     pub at_sorcery_speed: bool,
     /// Lands cannot be played.
     pub only_cast: bool,
+    /// Only by this way of the card, if it is not empty.
+    pub way: String,
     pub any_mana: AnyMana,
     /// Paid in addition.
     pub plus: Option<Costs>,
@@ -103,8 +108,10 @@ impl Default for Allowed {
             name: String::new(),
             exile_after: false,
             exile_if_buried: false,
+            bottom_after: false,
             at_sorcery_speed: false,
             only_cast: false,
+            way: String::new(),
             any_mana: AnyMana::default(),
             plus: None,
             flash: false,
@@ -145,8 +152,11 @@ impl Allowed {
             face_down: Some(shape.hidden),
             name: if rule.by.is_empty() { &self.name } else { &rule.by }.clone(),
             exile_if_buried: self.exile_if_buried || rule.exile_after,
+            bottom_after: self.bottom_after,
             any_mana: self.any_mana.max(rule.any_mana),
             flash: self.flash || rule.flash,
+            way: if rule.way.is_empty() { &self.way } else { &rule.way }.clone(),
+            only_cast: self.only_cast || !rule.way.is_empty(),
             gives: self.gives.iter().chain(&rule.gives).cloned().collect(),
             once: (self.once.iter().cloned())
                 .chain(once.clone().map(UsedUp::Rule))
@@ -277,6 +287,8 @@ impl Game {
                     only_cast: x.only_cast,
                     any_mana: x.any_mana,
                     exile_if_buried: x.exile_after,
+                    bottom_after: x.bottom_after,
+                    gives: x.gives.clone(),
                     once: x.offer.map(|(id, _)| UsedUp::Offer(id)).into_iter().collect(),
                     ..Allowed::default()
                 };
@@ -303,6 +315,7 @@ impl Game {
                 let more = self.may_play_from(p, id);
                 out.extend(more);
             }
+            Zone::Hand if o.owner != p => out.extend(self.may_play_from(p, id)),
             _ => {}
         }
         self.with_rules(p, id, out)
@@ -444,10 +457,20 @@ impl Game {
     }
 
     /// Notes that a card was played because of this.
-    pub(crate) fn use_up(&mut self, used: Vec<UsedUp>) {
+    pub(crate) fn use_up(&mut self, p: PlayerId, used: Vec<UsedUp>) {
         for u in used {
             match u {
-                UsedUp::Rule(r) => self.once_each_turn.push(r),
+                UsedUp::Rule(r) => {
+                    if !r.rule.then.is_empty() {
+                        let body = Body {
+                            effects: r.rule.then.clone(),
+                            ..Body::default()
+                        };
+                        let ability = Arc::new(Ability::from(Triggered::new(Trigger::WhenYouDo, body)));
+                        self.waiting.push(Waiting::new(p, ability, EffectCtx::new(r.source, p)));
+                    }
+                    self.once_each_turn.push(r);
+                }
                 UsedUp::Offer(id) => self.permissions.retain_mut(|x| match &mut x.offer {
                     Some((offer, left)) if *offer == id => {
                         *left -= 1;
@@ -484,7 +507,7 @@ impl Game {
     /// (rules 702.37c, 712.8c, 716.3a).
     fn may_play_from(&self, p: PlayerId, id: ObjectId) -> Vec<Allowed> {
         let o = &self.objects[&id];
-        if o.zone == Zone::Library && self.player(p).library.last() != Some(&id) {
+        if o.zone == Zone::Library && self.player(o.owner).library.last() != Some(&id) {
             return vec![];
         }
         // They have to see what they play (rule 406.3b).
@@ -562,7 +585,8 @@ impl Game {
         }
         if self.may_play(p).any(|(rule, ..)| rule.anyones) {
             for q in self.players.iter().filter(|q| q.id != p) {
-                out.extend(q.graveyard.iter().filter(|id| !self.may_play_from(p, **id).is_empty()));
+                let theirs = q.graveyard.iter().chain(q.library.last()).chain(&q.hand);
+                out.extend(theirs.filter(|id| !self.may_play_from(p, **id).is_empty()));
             }
             let others = self.exile.iter().filter(|id| !own(id));
             out.extend(others.filter(|id| !self.may_play_from(p, **id).is_empty()));
@@ -642,6 +666,7 @@ impl Game {
                 at_sorcery_speed: a.at_sorcery_speed,
                 exile_after: a.exile_after || w.is_some_and(|w| w.exile_after),
                 exile_if_buried: a.exile_if_buried,
+                bottom_after: a.bottom_after,
                 face_down: None,
                 any_mana: a.any_mana,
                 then: w.map_or(vec![], |w| w.then.clone()),
@@ -676,7 +701,8 @@ impl Game {
                     continue;
                 }
                 let usual = face.cost.clone().map(Costs::from);
-                if let Some(cost) = a.cost.as_ref().or(usual.as_ref()).filter(|_| only.is_none()) {
+                let plain = only.is_none() && a.way.is_empty();
+                if let Some(cost) = a.cost.as_ref().or(usual.as_ref()).filter(|_| plain) {
                     add(side, cost, None, a);
                 }
                 if a.cost.is_some() {
@@ -684,6 +710,7 @@ impl Game {
                 }
                 let given = self.given_ways(p, id, side, true);
                 let ways = face.ways.iter().filter(|w| self.still_has(id, w)).chain(&given);
+                let ways = ways.filter(|w| a.way.is_empty() || w.name == a.way);
                 for w in ways.filter(|w| works_from(w, o.zone)) {
                     if let Some(cost) = w.cost.as_ref().or(usual.as_ref()) {
                         let side = if w.side > 0 { w.side } else { side };
@@ -731,7 +758,7 @@ impl Game {
             }
         }
         // A 2/2 creature spell without anything else, for {3} (rule 702.37c).
-        let front = |a: &&Allowed| a.side.is_none_or(|s| s == 0) && a.face_down != Some(false);
+        let front = |a: &&Allowed| a.side.is_none_or(|s| s == 0) && a.face_down != Some(false) && a.way.is_empty();
         let pays = |a: &&Allowed| a.masked || !a.free && a.cost.is_none();
         for a in allowed.iter().filter(front).filter(pays) {
             let how = match a.masked {
@@ -755,6 +782,7 @@ impl Game {
                     at_sorcery_speed: a.at_sorcery_speed,
                     exile_after: a.exile_after,
                     exile_if_buried: a.exile_if_buried,
+                    bottom_after: a.bottom_after,
                     face_down: Some(how),
                     any_mana: a.any_mana,
                     then: vec![],
@@ -900,7 +928,8 @@ impl Game {
             ..Allowed::default()
         };
         let mut ways = self.cast_ways_if(o.player, id, &self.with_rules(o.player, id, vec![allowed]));
-        if let Some(f) = &o.spell {
+        let small = o.total.map(|n| Filter::ManaValueAtMost(Box::new(Value::N(n as i32))));
+        for f in o.spell.iter().chain(&small) {
             let pov = Pov {
                 you: o.player,
                 ..o.ctx.pov()
@@ -1081,8 +1110,9 @@ impl Game {
             return out;
         }
         for id in self.player(p).hand.iter().copied().chain(self.cards_elsewhere(p)) {
-            let allowed = match self.objects[&id].zone {
-                Zone::Hand => vec![Allowed::default()],
+            let o = &self.objects[&id];
+            let allowed = match o.zone {
+                Zone::Hand if o.owner == p => vec![Allowed::default()],
                 _ => self.allowed(p, id),
             };
             if !allowed.is_empty() {
