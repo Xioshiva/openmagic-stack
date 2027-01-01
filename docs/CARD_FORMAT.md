@@ -587,7 +587,8 @@ The effect `{"search": {"what": FILTER, "to": "hand"}}` is short for the ordinar
 
 Whoever chooses from hidden cards sees all of them, also those that don't match. Other effects for that:
 
-- `{"look_at": SELECTOR}` shows cards to you and `{"reveal": SELECTOR}` to everyone. They are `"last"` then
+- `{"look_at": SELECTOR}` shows cards to you and `{"reveal": SELECTOR}` to everyone. They are `"last"` then. Whoever looks
+  says that they have seen them, unless the next effect asks about these cards anyway
 - `{"discard_cards": SELECTOR}`: their owners discard these cards
 - `{"choose_pile": {"who": "you"}}`: of the two piles `"last"` and `"rest"`, the chosen one becomes `"last"`. With
   `"face_down": "rest"` whoever chooses doesn't see the second pile, with `"both"` neither

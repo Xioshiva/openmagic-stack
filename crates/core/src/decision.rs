@@ -191,12 +191,16 @@ pub enum DecisionKind {
     Sacrifice,
     /// Found cards in the library.
     Search,
-    /// Scry: pick cards to put on the bottom.
+    /// Scry: pick cards to put on the bottom. Each one goes below the one before.
     ToBottom,
     /// Surveil: pick cards to put into the graveyard.
     ToGraveyard,
-    /// Pick the card that goes on top next to last; the last pick ends up on top.
-    OrderTop,
+    /// Put these into a library, one after the other: the last pick ends up
+    /// above the others. They go on top of it, or to the `bottom`.
+    OrderTop {
+        #[serde(default)]
+        bottom: bool,
+    },
     /// Legend rule: pick the one to keep.
     KeepLegend,
     /// Which card is their companion, or none (rule 103.2b).

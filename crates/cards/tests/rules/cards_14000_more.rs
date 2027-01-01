@@ -946,7 +946,6 @@ fn feral_encounter() {
         .start();
     t.cast(A, "Feral Encounter", &[]);
     t.resolve();
-    t.submit(Choice::Done);
     choose(&mut t, "Memnite");
     t.whatever();
     assert!(open(&t, "Memnite"));

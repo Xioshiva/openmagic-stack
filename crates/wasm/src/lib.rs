@@ -192,6 +192,13 @@ pub fn parse_deck(list: &str) -> Outcome<String> {
     Ok(write(&list.parse::<Deck>().map_err(fail)?))
 }
 
+/// Reads a deck list from another program or website, with the cards in use:
+/// `{"deck", "list", "name", "unknown", "notes"}`, see `docs/FORMATS.md`.
+#[wasm_bindgen(js_name = importDeck)]
+pub fn import_deck(text: &str) -> String {
+    write(&rules_formats::import(text, &db()))
+}
+
 /// Everything wrong with a deck: `[{"card", "message"}]`.
 #[wasm_bindgen(js_name = checkDeck)]
 pub fn check_deck(format_id: &str, deck: &str) -> Outcome<String> {
