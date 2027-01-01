@@ -629,6 +629,22 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 |   Grizzly Bears 2/2 [G Creature Bear]
 
+== Captain Marvel, Apex Avenger
+A: Captain Marvel, Apex Avenger; Grizzly Bears
+Ah: Battlegrowth
+c Battlegrowth : Grizzly Bears
+r
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Battlegrowth
+|   39 of 40 basic lands untapped
+|   Captain Marvel, Apex Avenger 5/5 [W R Creature Hero Human Kree] flying, double_strike, indestructible, 1 +1/+1
+|   Grizzly Bears 3/3 [G Creature Bear], 1 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Cass, Hand of Vengeance
 A: Cass, Hand of Vengeance; Grizzly Bears; Hill Giant; Bonesplitter
 Ah: Rancor; Pacifism; Murder; Holy Strength

@@ -340,6 +340,52 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Haldan plays nothing of somebody else's dog
+A: Pako, Arcane Retriever
+B: Haldan, Avid Arcanist
+Al: Divination
+Bl: Shock; Forest
+atk Pako, Arcane Retriever
+r
+t 2
+not c Shock
+not c Divination
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Pako, Arcane Retriever 5/5 [R G Creature Dog Elemental] partner_with, haste, 2 +1/+1, tapped
+| Player 2: 15 life, 30 cards in library
+|   hand: Forest
+|   40 of 40 basic lands untapped
+|   Haldan, Avid Arcanist 1/4 [U Creature Human Wizard] partner_with
+| exile: Divination, Shock
+
+== Haldan, Avid Arcanist
+A: Haldan, Avid Arcanist; Pako, Arcane Retriever
+B: Haldan, Avid Arcanist
+Al: Divination
+Bl: Shock; Forest
+atk Pako, Arcane Retriever
+r
+t 1 postcombat
+c Divination
+r
+c Shock : B
+r
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Divination
+|   36 of 40 basic lands untapped
+|   Haldan, Avid Arcanist 1/4 [U Creature Human Wizard] partner_with
+|   Pako, Arcane Retriever 5/5 [R G Creature Dog Elemental] partner_with, haste, 2 +1/+1, tapped
+| Player 2: 13 life, 31 cards in library
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+|   Haldan, Avid Arcanist 1/4 [U Creature Human Wizard] partner_with
+
 == Hama Pashar, Ruin Seeker
 A: Hama Pashar, Ruin Seeker; Secret Door
 a Secret Door

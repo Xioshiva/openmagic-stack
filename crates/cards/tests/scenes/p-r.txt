@@ -375,6 +375,62 @@ s
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Rasputin Dreamweaver
+A: Rasputin Dreamweaver
+Bh: Shock
+x for {C}
+x for {C}
+atk Rasputin Dreamweaver
+t 2 precombat
+c Shock : Rasputin Dreamweaver
+p
+a Rasputin Dreamweaver
+a Rasputin Dreamweaver
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Rasputin Dreamweaver 4/1 [W U Creature Human Wizard], 3 dream, tapped
+| Player 2: 16 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Rasputin Dreamweaver 4/1 [W U Creature Human Wizard], 3 dream
+| Player 2: 16 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+t 5
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Rasputin Dreamweaver 4/1 [W U Creature Human Wizard], 4 dream
+| Player 2: 16 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+t 9
+t 11
+s
+| turn 11, PrecombatMain, Player 1
+| Player 1: 20 life, 25 cards in library
+|   hand: 5 Wastes
+|   40 of 40 basic lands untapped
+|   Rasputin Dreamweaver 4/1 [W U Creature Human Wizard], 7 dream
+| Player 2: 16 life, 25 cards in library
+|   hand: 5 Wastes
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+
 == Ratonhnhaké꞉ton
 A: Ratonhnhaké꞉ton
 Ag: Bonesplitter

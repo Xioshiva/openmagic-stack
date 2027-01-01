@@ -2099,7 +2099,7 @@ CARDS = {
     "Ecstatic Beauty": {"4d4447": body(
         {"exile": top(3)}, {"may_play": {"what": "last"}}, counters({"among": {"those": "last", "what": {"has_keyword": "suspend"}}}, "time", 4))},
     "Haldan, Avid Arcanist": {"d92eae": [rules({"may_play": {
-        "from": "exile", "what": every({"has_counter": "fetch"}, {"any_of": [LAND, {"not": CREATURE}]}), "anyones": True, "any_mana": "color"}})]},
+        "from": "exile", "what": every({"has_counter": "fetch"}, {"exiled_by": "you"}, {"any_of": [LAND, {"not": CREATURE}]}), "anyones": True, "any_mana": "color"}})]},
     "Eye of the Storm": {"c1faf4": [when({"casts_spell": {"who": "any", "what": every(INSTANT_OR_SORCERY, {"not": "token"})}}, {"exile": "that"}, for_each(
         "that_player", {"copy_cards": {"what": cards("exile", every("exiled_with_this", INSTANT_OR_SORCERY), who="each_player")}}, {"cast": {"what": "last"}}, as_them=True))]},
     "Magar of the Magic Strings": {"1308ad": [activated([{"mana": "{1}{B}{R}"}], {"put_onto_battlefield": {"what": FIRST, "face_down": [
