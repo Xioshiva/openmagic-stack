@@ -956,7 +956,9 @@ impl Look<'_> {
             Value::LifeAtTurnStart(s) => {
                 // Also for a player who has just lost the game.
                 let all = self.select(s, ctx).into_iter().filter_map(Target::player);
-                all.filter_map(|p| self.g.turn_start.life.get(p.0 as usize)).copied().add_up()
+                all.filter_map(|p| self.g.turn_start.life.get(p.0 as usize))
+                    .copied()
+                    .add_up()
             }
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
