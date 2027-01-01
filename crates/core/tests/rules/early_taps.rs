@@ -235,11 +235,7 @@ fn which_trigger() {
             "When another creature enters: \"Gain 1. Now.\"",
             "When another creature enters: gain 2.",
         ] {
-            expected.push(format!(
-                "Trigger of {} about {}: {says}",
-                format!("Twin #{}", twin.0),
-                format!("Bear #{}", b.0)
-            ));
+            expected.push(format!("Trigger of Twin #{} about Bear #{}: {says}", twin.0, b.0));
         }
     }
     expected.sort();
