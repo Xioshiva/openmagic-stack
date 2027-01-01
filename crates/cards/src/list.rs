@@ -7,24 +7,6 @@ fn cell(s: &str) -> String {
     s.replace('|', "\\|").replace('\n', " ")
 }
 
-fn type_line(c: &CardDef) -> String {
-    let mut left: Vec<String> = c.supertypes.iter().map(|t| format!("{t:?}")).collect();
-    left.extend(c.types.iter().map(|t| format!("{t:?}")));
-    match c.subtypes.is_empty() {
-        true => left.join(" "),
-        false => format!("{} - {}", left.join(" "), c.subtypes.join(" ")),
-    }
-}
-
-fn stats(c: &CardDef) -> String {
-    match (c.power, c.toughness, c.loyalty.or(c.defense)) {
-        (Some(p), Some(t), _) => format!("{p}/{t}"),
-        (_, _, Some(n)) if c.defense.is_some() => format!("defense {n}"),
-        (_, _, Some(n)) => format!("loyalty {n}"),
-        _ => String::new(),
-    }
-}
-
 fn group(c: &CardDef) -> &'static str {
     if c.token {
         return "Tokens";
@@ -81,8 +63,8 @@ pub fn card_list(db: &CardDb) -> String {
                 out,
                 "| {} | {cost} | {} | {} | {} |",
                 cell(&c.name),
-                type_line(c),
-                stats(c),
+                c.type_line(),
+                c.stats(),
                 cell(&c.text)
             );
         }

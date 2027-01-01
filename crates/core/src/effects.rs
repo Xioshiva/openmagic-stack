@@ -791,12 +791,16 @@ impl Look<'_> {
     }
 
     pub fn value(&self, v: &Value, ctx: &EffectCtx) -> i32 {
+        self.worked_out(v, ctx).clamp(-MOST, MOST)
+    }
+
+    fn worked_out(&self, v: &Value, ctx: &EffectCtx) -> i32 {
         let sum_chars = |s: &Sel, f: &dyn Fn(&Characteristics) -> i32| -> i32 {
             self.objects(s, ctx)
                 .into_iter()
                 .filter_map(|o| self.chars(o))
                 .map(f)
-                .sum()
+                .add_up()
         };
         match v {
             Value::N(n) => *n,
@@ -823,16 +827,16 @@ impl Look<'_> {
             Value::TypesNotedFor(s) => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 let types = |o: &Object| BTreeSet::from_iter(o.chosen.iter().flat_map(|c| c.all_types())).len() as i32;
-                of.map(types).sum()
+                of.map(types).add_up()
             }
             Value::KeywordOf { of, named } => {
                 let one = |id: ObjectId| -> i32 {
                     let Some(c) = self.chars(id) else { return 0 };
                     let its = EffectCtx::new(id, c.controller);
                     let numbers = c.named(named).filter_map(|k| k.number.as_ref());
-                    numbers.map(|n| self.value(n, &its)).sum()
+                    numbers.map(|n| self.value(n, &its)).add_up()
                 };
-                self.objects(of, ctx).into_iter().map(one).sum()
+                self.objects(of, ctx).into_iter().map(one).add_up()
             }
             Value::ToughnessOf(s) => sum_chars(s, &|c| c.tough()),
             Value::BasePowerOf(s) => sum_chars(s, &|c| c.base_power.unwrap_or(0)),
@@ -841,7 +845,7 @@ impl Look<'_> {
                 .objects(s, ctx)
                 .into_iter()
                 .map(|o| self.mana_value(o) as i32)
-                .sum(),
+                .add_up(),
             Value::ManaSymbols { of, colors, phyrexian } => {
                 let all = self.objects(of, ctx).into_iter();
                 let cost = |id| self.g.db.card(self.object(id)?.face()).cost.as_ref();
@@ -849,14 +853,14 @@ impl Look<'_> {
                 let fits = |p: &&Pip| p.any_of(colors) && (!phyrexian || p.is_phyrexian());
                 all.filter_map(cost)
                     .map(|c| c.pips.iter().filter(fits).count() as i32)
-                    .sum()
+                    .add_up()
             }
             Value::GenericOf(s) => {
                 let all = self.objects(s, ctx).into_iter();
                 let cost = |id| self.g.db.card(self.object(id)?.face()).cost.as_ref();
-                all.filter_map(cost).map(|c| c.generic as i32).sum()
+                all.filter_map(cost).map(|c| c.generic as i32).add_up()
             }
-            Value::LifeOf(s) => self.players(s, ctx).into_iter().map(|p| self.g.player(p).life).sum(),
+            Value::LifeOf(s) => self.players(s, ctx).into_iter().map(|p| self.g.player(p).life).add_up(),
             Value::HandSizeOf(s) => self
                 .players(s, ctx)
                 .into_iter()
@@ -864,12 +868,12 @@ impl Look<'_> {
                     let stays = |id: &&ObjectId| self.guise.is_none_or(|g| g.id != **id);
                     self.g.player(p).hand.iter().filter(stays).count() as i32
                 })
-                .sum(),
+                .add_up(),
             Value::PoisonOf(s) => self
                 .players(s, ctx)
                 .into_iter()
                 .map(|p| self.g.player(p).poison() as i32)
-                .sum(),
+                .add_up(),
             Value::Devotion(colors) => self.devotion(colors, ctx.controller),
             Value::Kinds { of, what } => self.kinds(of, *what, ctx),
             Value::Alike { of, what } => self.alike(&self.objects(of, ctx), *what) as i32,
@@ -880,17 +884,17 @@ impl Look<'_> {
             Value::AddedUp(who) => {
                 let who = self.players(who, ctx);
                 let all = ctx.sums.iter().filter(|(p, _)| who.contains(p));
-                all.map(|(_, n)| *n as i32).sum()
+                all.map(|(_, n)| *n as i32).add_up()
             }
             Value::Half { of, rounded_up } => (self.value(of, ctx) + *rounded_up as i32).div_euclid(2),
             Value::PowerOfTwo(n) => 1 << self.value(n, ctx).clamp(0, 30),
             Value::UnspentMana(who) => {
                 let who = self.players(who, ctx).into_iter();
-                who.map(|p| self.g.player(p).mana.total() as i32).sum()
+                who.map(|p| self.g.player(p).mana.total() as i32).add_up()
             }
             Value::UnspentManaOf { who, kinds } => {
                 let of = |p: PlayerId| kinds.iter().map(move |k| self.g.player(p).mana.0[*k as usize] as i32);
-                self.players(who, ctx).into_iter().flat_map(of).sum()
+                self.players(who, ctx).into_iter().flat_map(of).add_up()
             }
             Value::Highest { among, value } => self.for_each_of(among, value, ctx).max().unwrap_or(0),
             Value::Lowest { among, value } => self.for_each_of(among, value, ctx).min().unwrap_or(0),
@@ -904,7 +908,7 @@ impl Look<'_> {
                     Some(kind) => kind.map_or(0, |k| counters_on(o, &k) as i32),
                     None => o.counters.values().sum::<u32>() as i32,
                 })
-                .sum(),
+                .add_up(),
             Value::Happened(t) => self.happened(t, ctx.pov()).count() as i32,
             Value::Stickers(v) => self.count_stickers(v, ctx),
             Value::ObjectsOf(t) => {
@@ -915,7 +919,7 @@ impl Look<'_> {
                 let all: BTreeSet<_> = self.happened(t, ctx.pov()).filter_map(|a| a.player).collect();
                 all.len() as i32
             }
-            Value::TotalOf(t) => self.happened(t, ctx.pov()).map(|a| a.amount as i32).sum(),
+            Value::TotalOf(t) => self.happened(t, ctx.pov()).map(|a| a.amount as i32).add_up(),
             Value::HappenedTo {
                 what,
                 who,
@@ -929,11 +933,11 @@ impl Look<'_> {
                 if *different {
                     return all.filter_map(|a| a.that).collect::<BTreeSet<_>>().len() as i32;
                 }
-                all.map(|a| if *total { a.amount as i32 } else { 1 }).sum()
+                all.map(|a| if *total { a.amount as i32 } else { 1 }).add_up()
             }
             Value::TimesMutated(s) => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
-                of.map(Object::times_mutated).sum()
+                of.map(Object::times_mutated).add_up()
             }
             Value::DraftNumber(with) => self.draft_number(ctx.controller, with) as i32,
             Value::DraftRemoved { with, what } => self.draft_removed(ctx.controller, with, what.as_deref()) as i32,
@@ -943,7 +947,7 @@ impl Look<'_> {
             }
             Value::TimesPaidFor { cost, of } => {
                 let of = self.objects(of, ctx).into_iter().filter_map(|id| self.object(id));
-                of.map(|o| self.cast_info(o).times_paid(cost) as i32).sum()
+                of.map(|o| self.cast_info(o).times_paid(cost) as i32).add_up()
             }
             Value::HandAtTurnStart(s) => {
                 let had = |p: PlayerId| self.g.turn_start.hands.get(p.0 as usize).copied();
@@ -952,7 +956,9 @@ impl Look<'_> {
             Value::LifeAtTurnStart(s) => {
                 // Also for a player who has just lost the game.
                 let all = self.select(s, ctx).into_iter().filter_map(Target::player);
-                all.filter_map(|p| self.g.turn_start.life.get(p.0 as usize)).sum()
+                all.filter_map(|p| self.g.turn_start.life.get(p.0 as usize))
+                    .copied()
+                    .add_up()
             }
             Value::ManaSpent => ctx.cast.spent.total() as i32,
             Value::SnowSpent => ctx.cast.snow_spent as i32,
@@ -983,7 +989,7 @@ impl Look<'_> {
             }
             Value::SpentOf { what, on: Some(s), .. } => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
-                of.map(|o| self.cast_info(o).spent_of(*what) as i32).sum()
+                of.map(|o| self.cast_info(o).spent_of(*what) as i32).add_up()
             }
             Value::CastThisGame(name) => {
                 let all = self.g.player(ctx.controller).has_cast.iter();
@@ -1004,16 +1010,16 @@ impl Look<'_> {
             Value::PlayersLost => self.g.players.iter().filter(|p| p.lost).count() as i32,
             Value::UnlockedDoors(f) => {
                 let there = self.map.keys().filter(|id| self.matches(**id, f, ctx.pov()));
-                there.map(|id| self.g.doors(*id, true).len() as i32).sum()
+                there.map(|id| self.g.doors(*id, true).len() as i32).add_up()
             }
-            Value::Party(s) => self.players(s, ctx).into_iter().map(|p| self.party(p) as i32).sum(),
+            Value::Party(s) => self.players(s, ctx).into_iter().map(|p| self.party(p) as i32).add_up(),
             Value::AttackPower => self.g.combat.as_ref().map_or(0, |c| c.attack_power),
             Value::CommandZoneCasts(s) => {
                 let of = self
                     .objects(s, ctx)
                     .into_iter()
                     .filter_map(|id| self.object(id)?.commander);
-                of.map(|i| self.g.commanders()[i as usize].casts as i32).sum()
+                of.map(|i| self.g.commanders()[i as usize].casts as i32).add_up()
             }
             Value::Votes(w) => count_votes(&ctx.votes, &Choice::Word(w.clone())),
             Value::HighestVote => numbers_voted(&ctx.votes).map(|(_, n)| n).max().unwrap_or(0),
@@ -1025,26 +1031,26 @@ impl Look<'_> {
                     Target::Player(p) => Choice::Player(p),
                 };
                 let all = self.select(s, ctx).into_iter();
-                all.map(|t| count_votes(&ctx.votes, &vote(t))).sum()
+                all.map(|t| count_votes(&ctx.votes, &vote(t))).add_up()
             }
             Value::ManaSpentOn(s) => {
                 let spent = |id| match self.object(id) {
                     Some(o) => self.cast_info(o).spent.total(),
                     None => self.on_stack(id).map_or(0, |i| i.ctx.cast.spent.total()),
                 };
-                self.objects(s, ctx).into_iter().map(|id| spent(id) as i32).sum()
+                self.objects(s, ctx).into_iter().map(|id| spent(id) as i32).add_up()
             }
             Value::ColorsSpentOn(s) => {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 let colors = |o| self.cast_info(o).spent.0[..5].iter().filter(|n| **n > 0).count();
-                of.map(|o| colors(o) as i32).sum()
+                of.map(|o| colors(o) as i32).add_up()
             }
             Value::XOf(s) => {
                 let x = |id| match self.object(id) {
                     Some(o) => self.cast_info(o).x,
                     None => self.on_stack(id).map_or(0, |i| i.ctx.x),
                 };
-                self.objects(s, ctx).into_iter().map(|id| x(id) as i32).sum()
+                self.objects(s, ctx).into_iter().map(|id| x(id) as i32).add_up()
             }
             Value::Rolled => ctx.rolled.iter().sum::<u32>() as i32,
             Value::HighestRoll => ctx.rolled.iter().max().copied().unwrap_or(0) as i32,
@@ -1055,14 +1061,14 @@ impl Look<'_> {
             Value::ModesChosen(s) => self.stack_sum(s, ctx, |x| x.cast.modes as i32),
             Value::LifeBefore(s) => {
                 let had = |p: PlayerId| self.g.life_before.get(p.0 as usize).copied();
-                self.players(s, ctx).into_iter().filter_map(had).sum()
+                self.players(s, ctx).into_iter().filter_map(had).add_up()
             }
             Value::VotedNumber(s) => {
                 let who = self.players(s, ctx);
                 numbers_voted(&ctx.votes)
                     .filter(|(p, _)| who.contains(p))
                     .map(|(_, n)| n)
-                    .sum()
+                    .add_up()
             }
             Value::MostOf(t) => self.happened(t, ctx.pov()).map(|a| a.amount as i32).max().unwrap_or(0),
             Value::WouldBeExcess { amount, on } => {
@@ -1074,7 +1080,7 @@ impl Look<'_> {
                     combat: false,
                     for_sure: false,
                 });
-                specs.map(|d| self.g.over_the_top(&d) as i32).sum()
+                specs.map(|d| self.g.over_the_top(&d) as i32).add_up()
             }
             Value::LowestRoll => ctx.rolled.iter().min().copied().unwrap_or(0) as i32,
             Value::OtherRoll => ctx.other_rolls.iter().sum::<u32>() as i32,
@@ -1094,7 +1100,7 @@ impl Look<'_> {
                     Some(kind) => self.g.player(p).counter(kind),
                     None => self.g.player(p).counters.values().sum(),
                 };
-                players.map(|p| of(p) as i32).sum()
+                players.map(|p| of(p) as i32).add_up()
             }
             Value::Tally { who, of } => {
                 let one = |p: PlayerId| {
@@ -1113,7 +1119,7 @@ impl Look<'_> {
                         }
                     }
                 };
-                self.players(who, ctx).into_iter().map(|p| one(p) as i32).sum()
+                self.players(who, ctx).into_iter().map(|p| one(p) as i32).add_up()
             }
             Value::ChosenNumber => self.chosen_number(ctx.pov()) as i32,
             Value::ColorsSpent => ctx.cast.spent.0[..5].iter().filter(|n| **n > 0).count() as i32,
@@ -1129,8 +1135,8 @@ impl Look<'_> {
                 },
                 ctx,
             ),
-            Value::Plus(v) => v.iter().map(|v| self.value(v, ctx)).sum(),
-            Value::Times(v) => v.iter().map(|v| self.value(v, ctx)).product(),
+            Value::Plus(v) => v.iter().map(|v| self.value(v, ctx)).add_up(),
+            Value::Times(v) => v.iter().map(|v| self.value(v, ctx)).fold(1, i32::saturating_mul),
         }
     }
 

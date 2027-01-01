@@ -26,6 +26,12 @@ struct Pool {
     lands: Vec<CardId>,
     /// Cards that wait outside the game, for "learn".
     lessons: Vec<CardId>,
+    attractions: Vec<CardId>,
+    sticker_sheets: Vec<CardId>,
+}
+
+fn is_attraction(c: &CardDef) -> bool {
+    c.subtypes.iter().any(|s| s == "Attraction")
 }
 
 impl Pool {
@@ -37,8 +43,17 @@ impl Pool {
             spells: vec![],
             lands: vec![],
             lessons: vec![],
+            attractions: vec![],
+            sticker_sheets: vec![],
         };
-        let fits = |c: &CardDef| !c.token && !c.is(CardType::Conspiracy);
+        for (id, card) in db.iter() {
+            if is_attraction(card) {
+                pool.attractions.push(id);
+            } else if card.stickers.is_some() {
+                pool.sticker_sheets.push(id);
+            }
+        }
+        let fits = |c: &CardDef| !c.token && !c.is(CardType::Conspiracy) && !is_attraction(c);
         for (id, card) in db.iter().filter(|(_, c)| fits(c)) {
             if card.is(CardType::Land) {
                 pool.lands.push(id);
@@ -93,6 +108,8 @@ impl Pool {
         rng.shuffle(&mut rest);
         SeatSetup {
             sideboard: self.pick(&self.lessons, &colors, rng, 2),
+            attractions: self.pick(&self.attractions, &colors, rng, 3),
+            stickers: self.pick(&self.sticker_sheets, &colors, rng, 3),
             life: Some(15),
             hand,
             battlefield,
@@ -138,6 +155,10 @@ fn check(g: &Game, cards: usize) {
         assert!(may_be, "the token {name} is in {zone:?}");
         under += o.cards().saturating_sub((!o.token).into());
         if o.token {
+            return;
+        }
+        // Attractions have a deck of their own, where nobody counts them.
+        if is_attraction(g.db().card(o.card)) {
             return;
         }
         // Emblems and dungeons are no cards of a deck.
@@ -212,7 +233,8 @@ fn settled(g: &Game) {
         assert!(!g.player(c.controller).lost, "{} belongs to nobody", c.name);
         if c.is_creature() {
             assert!(c.tough() > 0, "{} has toughness {}", c.name, c.tough());
-            let dead = o.damage as i32 >= c.tough() && !c.has(&Keyword::Indestructible);
+            let tougher = c.has(&Keyword::Indestructible) || c.restricted(Restriction::SurvivesSharedDamage);
+            let dead = o.damage as i32 >= c.tough() && !tougher;
             assert!(!dead, "{} has {} damage", c.name, o.damage);
         }
         let gone = c.is(CardType::Planeswalker) && counters("loyalty") == 0;
@@ -225,11 +247,11 @@ fn settled(g: &Game) {
             c.name
         );
         if let Some(host) = o.attached_to {
-            assert!(
-                host != *id && g.battlefield().contains(&host),
-                "{} hangs in the air",
-                c.name
-            );
+            // Animate Dead enchants the card until its ability has brought it back.
+            let card = g.db().card(o.card).enchant_card.is_some();
+            let zone = g.object(host).map(|h| h.zone);
+            let there = zone == Some(Zone::Battlefield) || card && zone == Some(Zone::Graveyard);
+            assert!(host != *id && there, "{} hangs in the air", c.name);
             assert!(!c.is_creature(), "{} is a creature and attached", c.name);
         }
         let legend = c.supertypes.contains(&Supertype::Legendary)
@@ -327,8 +349,10 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
     let own = |p: &Player| [&p.library, &p.hand, &p.graveyard, &p.outside].map(|z| z.len());
     let zones = |p: &Player| own(p).iter().sum::<usize>() + commanders(p);
     // A permanent that is prepared from the start has a copy in exile.
-    let exiled = g.exile().iter().filter(|id| !g.object(**id).unwrap().token).count();
-    let cards = g.players().iter().map(zones).sum::<usize>() + g.battlefield().len() + exiled;
+    // What dies at once can leave tokens behind.
+    let shared = g.exile().iter().chain(g.battlefield());
+    let shared = shared.filter(|id| !g.object(**id).unwrap().token).count();
+    let cards = g.players().iter().map(zones).sum::<usize>() + shared;
     let mut announced: Option<Game> = None;
     for _ in 0..2500 {
         // Copies of copies can get out of hand.

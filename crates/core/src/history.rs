@@ -39,7 +39,7 @@ impl Event {
             | Event::Cycled { card, .. }
             | Event::Milled { card, .. } => vec![*card],
             Event::LandPlayed { land, .. } => vec![*land],
-            Event::Regenerated { object, .. } => vec![*object],
+            Event::Regenerated { object, .. } | Event::Tapped { object, .. } => vec![*object],
             Event::RingTempted { bearer, .. } => bearer.iter().copied().collect(),
             Event::SpellCast { spell, targets, .. } => {
                 let objects = targets.iter().filter_map(|t| t.object());

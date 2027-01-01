@@ -146,6 +146,15 @@ impl Look<'_> {
         *of == Filter::Any || self.matches(source, of, pov) && (*of == Filter::This || there())
     }
 
+    /// "An artifact they control" in what triggers: "they" is who does it.
+    fn knowing(&self, of: &Filter, player: PlayerId, pov: Pov) -> Option<EffectCtx> {
+        let asks = pov.ctx.is_none() && of.about(&|s| *s == Sel::ThatPlayer);
+        asks.then(|| EffectCtx {
+            that_player: Some(player),
+            ..self.plain_ctx(pov)
+        })
+    }
+
     pub(crate) fn triggers(&self, t: &Trigger, ev: &Event, pov: Pov, looking_back: bool) -> Option<About> {
         let you = pov.you;
         let about = |that: Option<ObjectId>, player: Option<PlayerId>, amount: u32| {
@@ -848,6 +857,11 @@ impl Look<'_> {
                     _ => None,
                 };
                 let with_x = || ability.is_some_and(|a| a.mana_cost().x > 0);
+                let knows = self.knowing(of, *player, pov);
+                let pov = Pov {
+                    ctx: knows.as_ref().or(pov.ctx),
+                    ..pov
+                };
                 // The card may have left the zone to pay for it.
                 let fits_source = || match from.is_empty() {
                     true => self.has_ability_like(*source, of, pov),
@@ -891,6 +905,11 @@ impl Look<'_> {
                 && name.as_ref().is_none_or(|n| n == called)
                 && with_tap.is_none_or(|t| t == *taps) =>
             {
+                let knows = self.knowing(of, *player, pov);
+                let pov = Pov {
+                    ctx: knows.as_ref().or(pov.ctx),
+                    ..pov
+                };
                 self.has_ability_like(*source, of, pov).then(|| About {
                     player: Some(*player),
                     aimed: Some(*source),

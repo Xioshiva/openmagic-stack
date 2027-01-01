@@ -1686,7 +1686,7 @@ CARDS = {
         "what": "last", "cost": [{"mana": "{1}{G}"}], "by": "foretell", "later": True, "until": "forever", "only_cast": True}})]},
     "Trench Behemoth": {"39ce88": [when({"enters": every(LAND, YOURS)}, {"later": {
         "when": {"step_begins": {"step": "begin_combat", "whose": "any"}}, "every": True, "until": {"end_of_next_turn_of": {"controller_of": FIRST}},
-        "if": {"all": [{"matches": [FIRST, {"controlled_by": "that_player"}]}, {"not": {"matches": [FIRST, {"marked": "was told to attack"}]}}]},
+        "if": {"all": [{"turn_of": {"controller_of": FIRST}}, {"not": {"matches": [FIRST, {"marked": "was told to attack"}]}}]},
         "do": [modify(FIRST, {"rule": "must_attack"}, {"mark": "was told to attack"}, until="end_of_combat")]}}, targets=[permanent(CREATURE, THEIRS)])]},
     "Arcbound Tracker": {"b11757": [when({"casts_spell": {}}, counters("this"), **{"while": did({"casts_spell": {}}, 2)})]},
     "Mornsong Aria": {"c4017a": [rules({"draw_limit": 0}, who="each_player"), {"change_life_gain": {"who": "any", "times": 0}}], "22fa45": [when(
@@ -2507,4 +2507,8 @@ CARDS = {
     "Pulmonic Sliver": {"f36c1f": [static({"subtype": "Sliver"}, {"add_ability": {
         "instead_of_graveyard": {"what": "this", "to": "library", "at": "top", "may": True}}})]},
     "Erdwal Illuminator": {"4d4530": [when({"does": {"who": "you", "word": "investigates"}}, {"action": "investigate"}, nth=1)]},
+    "Court of Vantress": {"119cc3": [when(UPKEEP, {"if": {"is": {"has_title": {"title": "monarch"}},
+        "then": [{"may": {"do": [{"create_copy": {"of": FIRST}}]}}],
+        "else": [{"may": {"do": [{"become_copy": {"of": FIRST, "except": ["this_ability"]}}]}}]}},
+        targets=[permanent({"any_of": [{"type": "enchantment"}, {"type": "artifact"}]}, "other", min=0)])]},
 }

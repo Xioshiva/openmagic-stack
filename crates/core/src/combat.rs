@@ -518,7 +518,7 @@ impl Game {
         c.attacked_players.sort();
         c.attacked_players.dedup();
         let power = |a: &Attacker| self.cache.get(&a.id).map_or(0, |c| c.pow());
-        c.attack_power = c.attackers.iter().map(power).sum();
+        c.attack_power = c.attackers.iter().map(power).add_up();
         self.dirty = true;
         let attackers = c.attackers.clone();
         if !attackers.is_empty() {

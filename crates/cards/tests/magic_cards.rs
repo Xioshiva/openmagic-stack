@@ -3,6 +3,7 @@
 #![cfg(feature = "magic")]
 
 use rules_core::*;
+use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 
 mod table;
@@ -854,4 +855,23 @@ fn equipment_that_gives_an_ability_about_itself() {
     t.activate(BEAR, 0, &[Player(FOE), Mine("Blazing Torch")]);
     assert_eq!((t.life(), t.count(ME, BEAR)), ((20, 18), 1));
     assert!(t.in_graveyard(ME, "Blazing Torch"));
+}
+
+#[test]
+fn every_keyword_of_a_card_is_explained() {
+    let db = db();
+    let mut missing = BTreeSet::new();
+    for (id, _) in db.names() {
+        for (face, _) in db.faces(id).unwrap() {
+            for k in &face.keywords {
+                let json = serde_json::to_value(k).unwrap();
+                let name = json.as_str().or_else(|| json.as_object()?.keys().next().map(|k| &**k));
+                let name = name.unwrap().replace('_', " ");
+                if !terms_in(&name).iter().any(|t| t.name == name) {
+                    missing.insert(name);
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{missing:?}");
 }

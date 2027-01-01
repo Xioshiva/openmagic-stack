@@ -901,12 +901,12 @@ impl Game {
                     self.discard(p, vec![source]);
                 }
                 Cost::Sacrifice { .. } => {
-                    let first = picked.clone();
                     sacrificed += picked.len() as u32;
-                    self.sacrifice(p, picked);
+                    // Before it goes, so that its own ability can trigger.
                     if matches!(costs.get(i + 1), Some(Cost::LessForIt(_))) {
-                        self.did_all(first, "is sacrificed for emerge", source);
+                        self.did_all(picked.clone(), "is sacrificed for emerge", source);
                     }
+                    self.sacrifice(p, picked);
                 }
                 Cost::Discard { count, random, .. } => {
                     let mut cards = picked;

@@ -1286,8 +1286,10 @@ impl Characteristics {
                 (self.base_power, self.base_toughness) = (self.power, self.toughness);
             }
             AddPt(..) => {
-                self.power = self.power.map(|x| x + p.unwrap_or(0));
-                self.toughness = self.toughness.map(|x| x + t.unwrap_or(0));
+                let more =
+                    |x: Option<i32>, by: Option<i32>| x.map(|x| x.saturating_add(by.unwrap_or(0)).clamp(-MOST, MOST));
+                self.power = more(self.power, p);
+                self.toughness = more(self.toughness, t);
             }
             SwitchPt => std::mem::swap(&mut self.power, &mut self.toughness),
             Rule(r) => {

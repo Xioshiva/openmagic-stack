@@ -1455,7 +1455,7 @@ CARDS = {
     "Rumbling Ruin": {"b877d8": [when({"enters": "this"}, modify({"each": every(CREATURE, THEIRS, {"power_at_most": {"counters_on": {"on": {"each": every(CREATURE, YOURS)}, "kind": "+1/+1"}}})}, {"rule": "cant_block"}))]},
     "Razorgrass Invoker": {"10c83a": [activated([{"mana": "{8}"}], modify({"together": ["this", FIRST]}, {"add_pt": [3, 3]}), targets=[permanent(CREATURE, "other", min=0)])]},
     "Inferno Trap": {"5bb253": [{"card": {"ways": [{"name": "other cost", "cost": "{R}", "if": {"at_least": [{"objects_of": {"deals_damage": {"source": CREATURE, "to": "you"}}}, 2]}}]}}]},
-    "Skophos Maze-Warden": {"6de7b4": [when({"becomes_target": {"what": every(CREATURE, "other"), "by": "any", "of": every(LAND, YOURS, {"named": "Labyrinth of Skophos"})}}, {"may": {"do": [{"fight": ["this", "that"]}]}})]},
+    "Skophos Maze-Warden": {"6de7b4": [when({"becomes_target": {"what": every(CREATURE, "other"), "by": "any", "of": every(LAND, YOURS, {"named": "Labyrinth of Skophos"})}}, {"may": {"do": [{"fight": ["this", "aimed"]}]}})]},
     "Homicidal Seclusion": {"d3f851": [static(every(CREATURE, YOURS), {"add_pt": [3, 1]}, {"add_keyword": "lifelink"}, **{"if": {"all": equal({"count": every(CREATURE, YOURS)}, 1)}})]},
     "Creepy Puppeteer": {"6a42c1": [when({"attacks": "this"}, {"may": {"do": [become({"each": every(CREATURE, "attacking", "other", YOURS)}, 4, 3)]}}, **{"if": {"all": equal({"count": every(CREATURE, "attacking", "other", YOURS)}, 1)}})]},
     "Keldon Twilight": {"e1cd89": [when(EACH_END_STEP, {"sacrifice": {"who": "that_player", "what": every(CREATURE, {"not": "newly_controlled"})}}, **{"if": {"not": did({"attacks": CREATURE})}})]},

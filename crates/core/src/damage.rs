@@ -648,7 +648,7 @@ impl Game {
             if to.is_empty() {
                 continue;
             }
-            let total: u32 = to.iter().map(|d| d.amount).sum();
+            let total: u32 = to.iter().map(|d| d.amount).fold(0, u32::saturating_add);
             let deadly = |d: &DamageSpec| self.look().chars(d.source).is_some_and(|c| c.has(&Keyword::Deathtouch));
             let mut over = vec![];
             if c.is_creature() {
@@ -679,7 +679,10 @@ impl Game {
         all.first().map_or(0, |(_, n)| *n)
     }
 
-    fn finish_damage(&mut self, dealt: Vec<DamageSpec>, aimed_at: Vec<Target>) {
+    fn finish_damage(&mut self, mut dealt: Vec<DamageSpec>, aimed_at: Vec<Target>) {
+        for d in &mut dealt {
+            d.amount = d.amount.min(MOST as u32);
+        }
         let amounts: Vec<_> = dealt.iter().map(|d| (d.target, d.amount)).collect();
         let excess = self.excess(&dealt);
         self.set_damaged(&amounts, excess.clone());
@@ -713,14 +716,15 @@ impl Game {
                             lost[at] = 0;
                             continue;
                         }
-                        self.players[p.0 as usize].life = left;
+                        self.players[p.0 as usize].life = left.max(-MOST);
                     }
                     if d.combat {
                         let toxic = source.as_ref().map_or(0, |c| c.toxic());
                         self.give_counters(p, counters::POISON, toxic, by);
                         let commander = self.look().object(d.source).and_then(|o| o.commander);
                         if let Some(c) = commander {
-                            self.commanders[c as usize].damage[p.0 as usize] += d.amount;
+                            let all = &mut self.commanders[c as usize].damage[p.0 as usize];
+                            *all = (*all + d.amount).min(MOST as u32);
                         }
                     }
                 }
@@ -743,7 +747,7 @@ impl Game {
                         self.objects.get_mut(&o).unwrap().deathtouched |= has(Keyword::Deathtouch);
                     } else if creature {
                         let obj = self.objects.get_mut(&o).unwrap();
-                        obj.damage += d.amount;
+                        obj.damage = (obj.damage + d.amount).min(MOST as u32);
                         obj.deathtouched |= has(Keyword::Deathtouch);
                     }
                 }
@@ -799,7 +803,7 @@ impl Game {
             }
             if let (true, Some(p)) = (link, look.controller(d.source)) {
                 let all = dealt.iter().filter(|x| x.source == d.source);
-                self.gain_life(p, all.map(|x| x.amount).sum());
+                self.gain_life(p, all.map(|x| x.amount).fold(0, u32::saturating_add));
             }
         }
     }
