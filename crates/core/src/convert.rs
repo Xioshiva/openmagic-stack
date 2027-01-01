@@ -94,7 +94,7 @@ impl Game {
             let often = if u.alone() {
                 1
             } else {
-                u.uses.min(cost.mana_value() as u32 + 1).min(4)
+                u.uses.min(cost.mana_value() + 1).min(4)
             };
             for _ in 0..often {
                 all.push(Turn {
