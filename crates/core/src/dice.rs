@@ -486,6 +486,7 @@ impl Game {
         let kind = DecisionKind::Choose {
             source: r.ctx.source,
             topic: Topic::Number,
+            flips: vec![],
         };
         let options = options.into_iter().map(Choice::Number).collect();
         self.ask(r.player, kind, options, Task::Rolled(r));

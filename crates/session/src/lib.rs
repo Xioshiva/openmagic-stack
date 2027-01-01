@@ -15,8 +15,10 @@ use rules_formats::{Deck, Format};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod auto;
 mod message;
 mod record;
+pub use auto::*;
 pub use message::*;
 pub use record::*;
 
@@ -40,6 +42,9 @@ pub struct Session {
     setup: Setup,
     actions: Vec<Action>,
     log: Vec<LogEntry>,
+    /// The turn and step in which each seat last tapped something for mana
+    /// without anything to pay, for [`Session::automatic`].
+    tapped: Vec<Option<(u32, Step)>>,
 }
 
 #[derive(Clone, Debug)]
@@ -95,6 +100,7 @@ impl Session {
         let events = game.take_events();
         let mut s = Session {
             game,
+            tapped: vec![None; setup.seats.len()],
             setup,
             actions: vec![],
             log: vec![],
@@ -126,6 +132,7 @@ impl Session {
     /// Picks an option of the current decision.
     pub fn choose(&mut self, seat: PlayerId, option: usize) -> Result<(), Refusal> {
         self.must_decide(seat)?;
+        self.note_taps(seat, option);
         let events = self.game.choose(option).map_err(Refusal::illegal)?;
         self.done(Action::Choose(option as u32), events);
         Ok(())

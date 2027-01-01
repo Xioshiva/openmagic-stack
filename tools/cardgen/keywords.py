@@ -299,7 +299,7 @@ def x_craft(self, m, d):
     if re.match(r"one or more|two|three|four|five|six|seven", m[1]):
         raise Unsupported("keyword: " + m[0])
     other = {"one_of": [[{"exile": {"what": f, "from": "battlefield"}}], [{"exile": {"what": f}}]]}
-    ability(d, {"activated": {"cost": [{"mana": check_mana(m[2].upper())}, "exile_this", other], "sorcery_speed": True,
+    ability(d, {"activated": {"cost": [{"mana": check_mana(m[2].upper())}, "exile_this", other], "sorcery_speed": True, "called": "craft",
                               "do": {"effects": [{"put_onto_battlefield": {"what": "this", "transformed": True}}]}}})
 
 

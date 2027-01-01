@@ -2,6 +2,8 @@
 //! losing that is replaced, groups that change sides, and single odd ones.
 
 use crate::by_hand_more::*;
+use crate::gone_by_then::convoke;
+use crate::more_of_12000::{activate, aim, all_tapped, graveyard};
 use crate::real::*;
 use crate::table::*;
 use rules_core::*;
@@ -438,4 +440,472 @@ fn diligent_farmhand() {
     let bears = t.target("Grizzly Bears");
     t.cast_and_resolve(A, "Muscle Burst", &[bears]);
     assert_eq!(t.pt("Grizzly Bears"), (7, 7));
+}
+
+/// One of the four goes to an opponent, but only for the smaller cost.
+#[test]
+fn verdant_mastery() {
+    for (way, theirs) in [("other cost", 1), ("", 0)] {
+        let mut t = setup((&[], &["Verdant Mastery"]), (&[], &[]));
+        t = t.on_top(A, &["Forest", "Plains", "Island", "Swamp", "Mountain"]);
+        let mut t = t.start();
+        let lands = t.game.battlefield().len();
+        match way {
+            "" => t.cast(A, "Verdant Mastery", &[]),
+            _ => t.cast_by(A, "Verdant Mastery", way),
+        }
+        finish(&mut t, true);
+        let owner = |id: &&ObjectId| t.game.controller(**id) == Some(B);
+        assert_eq!(t.game.battlefield().len() - lands, 2 + theirs);
+        assert_eq!(t.game.battlefield().iter().filter(owner).count(), lands / 2 + theirs);
+        assert_eq!(t.hand_size(A), 2 - theirs);
+    }
+}
+
+/// What comes back for you can't cost more than what came back for them.
+#[test]
+fn jailbreak() {
+    let mut s = setup_and(
+        (&[], &["Jailbreak"]),
+        (&[], &[]),
+        &["Hill Giant", "Craw Wurm", "Grizzly Bears"],
+    );
+    s.seat(A).graveyard = vec!["Craw Wurm".into(), "Grizzly Bears".into()];
+    s.seat(B).graveyard = vec!["Hill Giant".into()];
+    let mut t = s.start();
+    let giant = dead(&t, B, "Hill Giant");
+    t.cast(A, "Jailbreak", &[giant]);
+    t.resolve();
+    assert_eq!((mine(&t, B, "Hill Giant"), t.asked().as_str()), (1, "choose_target"));
+    let bears = dead(&t, A, "Grizzly Bears");
+    assert_eq!(t.options(), [Choice::Target(bears), Choice::Done]);
+    aim(&mut t, &[bears]);
+    t.resolve_all();
+    assert!(t.lives("Grizzly Bears") && !t.lives("Craw Wurm"));
+}
+
+/// The cost is the mana value of the card, and nothing comes without one.
+#[test]
+fn soul_foundry() {
+    let mut t = duel((&[], &["Soul Foundry", "Grizzly Bears"]), (&[], &[]));
+    t.cast_and_resolve(A, "Soul Foundry", &[]);
+    finish(&mut t, true);
+    assert!(t.in_exile("Grizzly Bears"));
+    let before = all_tapped(&t, A);
+    activate(&mut t, "Soul Foundry", 0, &[]);
+    assert_eq!(all_tapped(&t, A) - before, 3);
+    t.resolve_all();
+    assert_eq!(mine(&t, A, "Grizzly Bears"), 1);
+}
+
+/// What did the damage counts as it was then: a spell that is gone, or a Giant.
+#[test]
+fn aegar() {
+    let mut t = duel(
+        (
+            &["Aegar, the Freezing Flame", "Prodigal Sorcerer"],
+            &["Shock", "Shock", "Lightning Bolt"],
+        ),
+        (&["Grizzly Bears", "Savannah Lions", "Hill Giant"], &["Shock"]),
+    );
+    let (bears, lions, giant) = (
+        t.target("Grizzly Bears"),
+        t.target("Savannah Lions"),
+        t.target("Hill Giant"),
+    );
+    t.cast_and_resolve(A, "Shock", &[bears]);
+    assert_eq!(t.hand_size(A), 2);
+    t.cast_and_resolve(A, "Shock", &[lions]);
+    assert_eq!(t.hand_size(A), 2);
+    t.activate(A, "Prodigal Sorcerer", &[giant]);
+    t.resolve_all();
+    t.cast(A, "Lightning Bolt", &[giant]);
+    t.resolve_all();
+    assert_eq!(t.hand_size(A), 2);
+}
+
+#[test]
+fn helm_of_kaldra() {
+    let all = ["Helm of Kaldra", "Sword of Kaldra", "Shield of Kaldra"];
+    for (n, size) in [(2, None), (3, Some((9, 9)))] {
+        let mut t = duel((&all[..n], &[]), (&[], &[]));
+        activate(&mut t, "Helm of Kaldra", 0, &[]);
+        t.resolve_all();
+        let there = t.lives("Kaldra").then(|| t.pt("Kaldra"));
+        assert_eq!(there, size);
+    }
+}
+
+#[test]
+fn prismatic_strands_and_reckless_blaze() {
+    let mut t = duel(
+        (&["Hill Giant", "Colossal Dreadmaw"], &["Reckless Blaze"]),
+        (&["Savannah Lions", "Grizzly Bears"], &["Prismatic Strands"]),
+    );
+    t.cast(A, "Reckless Blaze", &[]);
+    t.pass();
+    t.cast(B, "Prismatic Strands", &[]);
+    t.resolve();
+    t.submit(Choice::Color(Color::R));
+    t.resolve_all();
+    assert!(t.lives("Hill Giant") && t.lives("Savannah Lions"));
+    let mut t = duel(
+        (&["Hill Giant", "Colossal Dreadmaw"], &["Reckless Blaze"]),
+        (&["Savannah Lions", "Grizzly Bears"], &[]),
+    );
+    t.cast_and_resolve(A, "Reckless Blaze", &[]);
+    assert!(!t.lives("Hill Giant") && !t.lives("Savannah Lions") && t.lives("Colossal Dreadmaw"));
+    assert_eq!(t.game.player(A).mana.total(), 1);
+}
+
+/// Its mana doesn't use the stack, and the next spell finds a smaller one.
+#[test]
+fn codie() {
+    let mut t = setup_and(
+        (&["Codie, Vociferous Codex"], &["Lava Axe"]),
+        (&[], &[]),
+        &["Fireball", "Shock", "Lava Axe", "Hill Giant"],
+    );
+    t = t.on_top(A, &["Hill Giant", "Lava Axe", "Shock", "Plains"]);
+    let mut t = t.start();
+    activate(&mut t, "Codie, Vociferous Codex", 0, &[]);
+    assert_eq!((t.game.stack().len(), t.game.player(A).mana.total()), (0, 5));
+    t.cast(A, "Lava Axe", &[Target::Player(B)]);
+    t.resolve();
+    assert!(t.in_exile("Shock") && !t.in_exile("Hill Giant"));
+    assert!(open(&t, "Shock"));
+    cast_from_anywhere(&mut t, "Shock");
+    aim(&mut t, &[Target::Player(B)]);
+    t.resolve_all();
+    assert_eq!(t.life(B), 13);
+}
+
+#[test]
+fn wisecrack_and_lifeline() {
+    let mut t = duel(
+        (&["Hill Giant", "Lifeline"], &["Wisecrack"]),
+        (&["Grizzly Bears"], &["Wisecrack"]),
+    );
+    let (giant, bears) = (t.target("Hill Giant"), t.target("Grizzly Bears"));
+    t.cast_and_resolve(A, "Wisecrack", &[bears]);
+    assert_eq!((t.life(B), t.lives("Grizzly Bears")), (20, false));
+    t.attack(&["Hill Giant"]);
+    t.pass();
+    t.cast_and_resolve(B, "Wisecrack", &[giant]);
+    assert_eq!((t.life(A), t.lives("Hill Giant")), (18, false));
+    t.to(Step::End);
+    t.resolve_all();
+    // Nobody else was there when the Giant died.
+    assert_eq!((t.lives("Grizzly Bears"), t.lives("Hill Giant")), (true, false));
+}
+
+/// It is a copy only for as long as this is attached to it.
+#[test]
+fn blade_of_shared_souls() {
+    let mut t = duel(
+        (&["Craw Wurm", "Grizzly Bears"], &["Blade of Shared Souls"]),
+        (&[], &[]),
+    );
+    let (wurm, bears) = (t.target("Craw Wurm"), t.target("Grizzly Bears"));
+    t.cast(A, "Blade of Shared Souls", &[]);
+    while !t.game.stack().is_empty() || !t.has_priority() {
+        match t.asked().as_str() {
+            "choose_target" => t.submit(Choice::Target(wurm)),
+            _ if t.has_priority() => t.resolve(),
+            _ => t.yes(),
+        }
+    }
+    assert_eq!(t.all_on_field("Craw Wurm").len(), 2);
+    activate(&mut t, "Blade of Shared Souls", 0, &[bears]);
+    while !t.game.stack().is_empty() || !t.has_priority() {
+        match t.asked().as_str() {
+            "choose_target" => t.submit(Choice::Target(wurm)),
+            _ if t.has_priority() => t.resolve(),
+            _ => t.no(),
+        }
+    }
+    assert_eq!(t.all_on_field("Craw Wurm").len(), 1);
+    assert_eq!((t.pt("Rebel"), t.pt("Grizzly Bears")), ((2, 2), (2, 2)));
+}
+
+/// Two counters are left after the fight, so it turns over and keeps them.
+#[test]
+fn garruk_relentless() {
+    let mut t = duel(
+        (&["Garruk Relentless"], &[]),
+        (&["Savannah Lions", "Goblin Piker"], &[]),
+    );
+    let piker = t.target("Goblin Piker");
+    activate(&mut t, "Garruk Relentless", 0, &[piker]);
+    t.resolve_all();
+    assert!(!t.lives("Goblin Piker") && t.lives("Garruk, the Veil-Cursed"));
+    assert_eq!(counters(&t, "Garruk, the Veil-Cursed", "loyalty"), 1);
+}
+
+#[test]
+fn city_of_solitude() {
+    let mut t = duel(
+        (&["City of Solitude"], &["Shock"]),
+        (&["Prodigal Sorcerer"], &["Shock"]),
+    );
+    t.cast(A, "Shock", &[Target::Player(B)]);
+    t.pass();
+    assert!(!t.castable("Shock") && t.activations("Prodigal Sorcerer").is_empty());
+    let land = *t
+        .game
+        .battlefield()
+        .iter()
+        .find(|id| t.game.controller(**id) == Some(B))
+        .unwrap();
+    assert!(t.activations_of(land).is_empty());
+    t.pass();
+    t.go_to_turn(2, Step::PrecombatMain);
+    assert!(t.castable("Shock") && !t.activations("Prodigal Sorcerer").is_empty());
+}
+
+/// Either the land stays in the hand, or it is put onto the battlefield.
+#[test]
+fn caravan_vigil() {
+    for (dies, yes) in [(false, true), (true, true), (true, false)] {
+        let t = setup((&["Grizzly Bears"], &["Caravan Vigil", "Shock"]), (&[], &[]));
+        let mut t = t.on_top(A, &["Forest"]).start();
+        if dies {
+            let bears = t.target("Grizzly Bears");
+            t.cast_and_resolve(A, "Shock", &[bears]);
+        }
+        let (lands, hand) = (t.game.battlefield().len(), t.hand_size(A));
+        t.cast(A, "Caravan Vigil", &[]);
+        t.resolve();
+        while !t.has_priority() {
+            let n = if t.options().contains(&Choice::No) && !yes {
+                1
+            } else {
+                0
+            };
+            let one = t.options()[n].clone();
+            t.submit(one);
+        }
+        let n = (t.game.battlefield().len() - lands, t.hand_size(A) + 1 - hand);
+        assert_eq!(n, if dies && yes { (1, 0) } else { (0, 1) });
+    }
+}
+
+/// Two creatures helped to cast it, so what it finds costs two or less.
+#[test]
+fn knight_errant_of_eos() {
+    let mut t = setup_and(
+        (&["Savannah Lions", "Hill Giant"], &["Knight-Errant of Eos"]),
+        (&[], &[]),
+        &["Grizzly Bears", "Goblin Piker", "Craw Wurm"],
+    );
+    t = t.on_top(A, &["Grizzly Bears", "Craw Wurm", "Goblin Piker"]);
+    let mut t = t.start();
+    convoke(&mut t, "Knight-Errant of Eos", &[], &["Savannah Lions", "Hill Giant"]);
+    t.resolve();
+    finish(&mut t, true);
+    assert!(t.holds(A, "Grizzly Bears") && !t.holds(A, "Craw Wurm"));
+}
+
+/// As many targets as it was kicked, and one more.
+#[test]
+fn strength_of_the_tajuru() {
+    let mut t = duel(
+        (&["Hill Giant", "Grizzly Bears"], &["Strength of the Tajuru"]),
+        (&["Savannah Lions"], &[]),
+    );
+    let all = [t.target("Hill Giant"), t.target("Grizzly Bears")];
+    t.cast(A, "Strength of the Tajuru", &[]);
+    let mut targets = all.iter();
+    let mut kicks = 2;
+    while !t.has_priority() {
+        let c = match t.asked().as_str() {
+            "choose_target" => Choice::Target(*targets.next().unwrap()),
+            "choose_x" => Choice::Number(3),
+            _ if t.options().contains(&Choice::Number(1)) => Choice::Number(kicks),
+            _ if t.options().contains(&Choice::Yes) => {
+                kicks -= 1;
+                [Choice::No, Choice::Yes][(kicks == 1) as usize].clone()
+            }
+            _ => t.options()[0].clone(),
+        };
+        t.submit(c);
+    }
+    t.resolve_all();
+    assert_eq!((t.pt("Hill Giant"), t.pt("Grizzly Bears")), ((6, 6), (5, 5)));
+}
+
+/// It goes on for as long as two cards of one type are milled, and the copies cost mana.
+#[test]
+fn the_tale_of_tamiyo() {
+    let name = "The Tale of Tamiyo";
+    let top = [
+        "Shock",
+        "Shock",
+        "Hill Giant",
+        "Craw Wurm",
+        "Shock",
+        "Forest",
+        "Plains",
+        "Plains",
+        "Plains",
+    ];
+    let t = setup_and((&[], &[name]), (&[], &[]), &["Shock", "Hill Giant", "Craw Wurm"]);
+    let mut t = t.on_top(A, &top).start();
+    t.cast_and_resolve(A, name, &[]);
+    finish(&mut t, true);
+    // Each time it goes on, a card is drawn in between.
+    assert_eq!((graveyard(&t, A).len(), t.hand_size(A)), (4, 1));
+    assert!(t.holds(A, "Hill Giant"));
+}
+
+/// Only what came from the library of this player, and only this turn.
+#[test]
+fn cruel_calculations() {
+    let mut t = duel(
+        (&[], &["Cruel Calculations", "Mind Sculpt", "Shock"]),
+        (&["Grizzly Bears"], &[]),
+    );
+    let bears = t.target("Grizzly Bears");
+    t.cast_and_resolve(A, "Shock", &[bears]);
+    t.cast_and_resolve(A, "Mind Sculpt", &[Target::Player(B)]);
+    t.cast_and_resolve(A, "Cruel Calculations", &[Target::Player(B)]);
+    assert_eq!(t.hand_size(A), 7);
+}
+
+/// The card is exiled before it enters, and the copy is a Vehicle as well.
+#[test]
+fn dermotaxi() {
+    let mut s = setup_and(
+        (&["Savannah Lions", "Grizzly Bears"], &["Dermotaxi"]),
+        (&[], &[]),
+        &["Serra Angel"],
+    );
+    s.seat(B).graveyard = vec!["Serra Angel".into()];
+    let mut t = s.start();
+    t.cast_and_resolve(A, "Dermotaxi", &[]);
+    finish(&mut t, true);
+    assert!(t.in_exile("Serra Angel"));
+    activate(&mut t, "Dermotaxi", 0, &[]);
+    t.resolve_all();
+    assert_eq!(t.pt("Serra Angel"), (4, 4));
+    let now = t.now("Serra Angel");
+    assert!(now.types.contains(&CardType::Artifact) && now.subtypes.iter().any(|s| s == "Vehicle"));
+    t.go_to_turn(2, Step::Upkeep);
+    assert!(t.lives("Dermotaxi"));
+}
+
+/// The second target depends on the player, or on who controls the planeswalker.
+#[test]
+fn chandra_pyromaster() {
+    let mut t = duel(
+        (&["Chandra, Pyromaster", "Hill Giant"], &[]),
+        (&["Jiang Yanggu", "Savannah Lions", "Goblin Piker"], &[]),
+    );
+    let one = t.activations("Chandra, Pyromaster")[0].clone();
+    t.submit(one);
+    let yanggu = t.target("Jiang Yanggu");
+    t.submit(Choice::Target(yanggu));
+    let (giant, lions) = (t.target("Hill Giant"), t.target("Savannah Lions"));
+    assert!(!t.options().contains(&Choice::Target(giant)));
+    aim(&mut t, &[lions]);
+    t.resolve_all();
+    assert_eq!(
+        (t.lives("Savannah Lions"), counters(&t, "Jiang Yanggu", "loyalty")),
+        (false, 3)
+    );
+    t.go_to_turn(3, Step::PrecombatMain);
+    let one = t.activations("Chandra, Pyromaster")[0].clone();
+    t.submit(one);
+    t.submit(at(B));
+    let piker = t.target("Goblin Piker");
+    assert!(t.options().contains(&Choice::Target(piker)) && !t.options().contains(&Choice::Target(giant)));
+}
+
+/// Who has no creature loses half of their life, rounded up.
+#[test]
+fn skull_storm() {
+    for (field, life) in [(&["Hill Giant"][..], 19), (&[], 9)] {
+        let mut t = setup((&[], &["Skull Storm"]), (field, &[])).life(B, 19).start();
+        t.cast(A, "Skull Storm", &[]);
+        finish(&mut t, true);
+        assert_eq!((t.life(B), t.life(A), t.lives("Hill Giant")), (life, 20, false));
+    }
+}
+
+#[test]
+fn undead_sprinter() {
+    let mut s = setup(
+        (
+            &["Grizzly Bears", "Scathe Zombies"],
+            &["Undead Sprinter", "Shock", "Shock"],
+        ),
+        (&[], &[]),
+    );
+    s.seat(A).graveyard = vec!["Undead Sprinter".into()];
+    let mut t = s.start();
+    t.cast_and_resolve(A, "Undead Sprinter", &[]);
+    assert_eq!(t.pt("Undead Sprinter"), (2, 2));
+    let sprinter = t.target("Undead Sprinter");
+    t.cast_and_resolve(A, "Shock", &[sprinter]);
+    assert!(!t.castable("Undead Sprinter"));
+    let bears = t.target("Grizzly Bears");
+    t.cast_and_resolve(A, "Shock", &[bears]);
+    cast_from_anywhere(&mut t, "Undead Sprinter");
+    aim(&mut t, &[]);
+    t.resolve_all();
+    assert_eq!(t.pt("Undead Sprinter"), (3, 3));
+}
+
+/// A card on top that shares a type with the spell copies it.
+#[test]
+fn gandalf_westward_voyager() {
+    for (top, size) in [("Hill Giant", (2, 1)), ("Shock", (1, 0))] {
+        let t = setup_and(
+            (&["Gandalf, Westward Voyager"], &["Craw Wurm"]),
+            (&[], &[]),
+            &["Hill Giant", "Shock"],
+        );
+        let mut t = t.on_top(B, &[top]).start();
+        t.cast(A, "Craw Wurm", &[]);
+        finish(&mut t, true);
+        assert_eq!((t.all_on_field("Craw Wurm").len(), t.hand_size(B)), size);
+        assert_eq!(t.hand_size(A), 1 - size.1);
+    }
+}
+
+/// One ability for each card that was drawn.
+#[test]
+fn explosion_of_riches() {
+    for yes in [true, false] {
+        let mut t = duel((&[], &["Explosion of Riches"]), (&[], &[]));
+        t.cast(A, "Explosion of Riches", &[]);
+        t.resolve();
+        match yes {
+            true => t.yes(),
+            false => t.no(),
+        }
+        assert_eq!((t.hand_size(A), t.hand_size(B)), (1, yes as usize));
+        finish(&mut t, true);
+        assert_eq!(t.life(B), 15 - 5 * yes as i32);
+    }
+}
+
+/// Four cards of one player, who draws in the next upkeep.
+#[test]
+fn lodestone_bauble() {
+    let mut s = setup((&["Lodestone Bauble"], &[]), (&[], &[]));
+    s.seat(B).graveyard = vec!["Forest".into(), "Island".into()];
+    s.seat(A).graveyard = vec!["Swamp".into()];
+    let mut t = s.start();
+    let (forest, island, swamp) = (dead(&t, B, "Forest"), dead(&t, B, "Island"), dead(&t, A, "Swamp"));
+    let one = t.activations("Lodestone Bauble")[0].clone();
+    t.submit(one);
+    t.submit(Choice::Target(forest));
+    assert!(!t.options().contains(&Choice::Target(swamp)));
+    aim(&mut t, &[island]);
+    finish(&mut t, true);
+    assert!(graveyard(&t, B).is_empty() && graveyard(&t, A).len() == 2);
+    t.go_to_turn(2, Step::Upkeep);
+    finish(&mut t, true);
+    assert_eq!(t.hand_size(B), 1);
 }

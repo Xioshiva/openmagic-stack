@@ -274,12 +274,12 @@ CARDS = {
         "abilities": [rules("survive_damage", **{"if": have(CREATURE)})],
         "text": "While you control a creature, damage leaves you with 1 life or more."}})]},
     "Fateful Absence": {"6122fe": body(
-        {"destroy": FIRST}, {"create_token": {"token": "Clue", "who": {"controller_of": FIRST}}}, targets=[permanent(CREATURE_OR_WALKER)])},
+        {"destroy": FIRST}, {"action": {"investigate": {"who": {"controller_of": FIRST}}}}, targets=[permanent(CREATURE_OR_WALKER)])},
     "Declaration in Stone": {"01f724": body(
         {"exile": {"together": [FIRST, {"each": every(
             CREATURE, {"controlled_by": {"controller_of": FIRST}}, {"shares": {"what": "name", "with": FIRST}})}]}},
-        {"create_token": {"token": "Clue", "who": {"controller_of": FIRST}, "count": {
-            "count_sel": {"among": {"those": "moved", "what": every(CREATURE, {"not": "token"})}}}}}, targets=[permanent(CREATURE)])},
+        {"action": {"investigate": {"who": {"controller_of": FIRST}, "number": {
+            "count_sel": {"among": {"those": "moved", "what": every(CREATURE, {"not": "token"})}}}}}}, targets=[permanent(CREATURE)])},
     "Unwanted Remake": {"d1218a": body({"destroy": FIRST}, as_({"controller_of": FIRST}, "manifest_dread"), targets=[permanent(CREATURE)])},
     "Fear of Impostors": {"0a624a": [when(
         {"enters": "this"}, {"counter": FIRST}, as_({"controller_of": FIRST}, "manifest_dread"), targets=[target({"spell": "any"})])]},
@@ -319,7 +319,7 @@ CARDS = {
         {"damage": {"amount": 1, "from": {"each": every({"subtype": "Dragon"}, YOURS)}, "each": True, "to": "that"}})]},
     "Disorder in the Court": {"6e11dc": body(
         {"exile": FIRST}, {"later": {"when": NEXT_END, "do": [{"put_onto_battlefield": {"what": "last", "tapped": True}}]}},
-        {"create_token": {"token": "Clue", "count": "x"}}, targets=[permanent(CREATURE, min="x", max="x")])},
+        {"action": {"investigate": {"number": "x"}}}, targets=[permanent(CREATURE, min="x", max="x")])},
     "Loyal Inventor": {"14ccb9": [when({"enters": "this"}, {"may": {"do": [if_(
         controls("Assassin"), {"search": {"what": ARTIFACT, "to": "hand"}}, other=[{"search": {"what": ARTIFACT, "to": "library"}}])]}})]},
     "Radiant Destiny": {"f1e29b": [

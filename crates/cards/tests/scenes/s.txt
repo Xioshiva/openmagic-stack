@@ -1,0 +1,626 @@
+== Saruman of Many Colors
+A: Saruman of Many Colors
+Ag: Divination
+Bg: Lightning Bolt; Divination
+Ah: Shock; Grizzly Bears; Giant Growth
+c Shock : B
+r
+c Giant Growth : Saruman of Many Colors
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 17 life, 30 cards in library
+|   hand: Grizzly Bears
+|   graveyard: Divination, Shock, Giant Growth
+|   38 of 40 basic lands untapped
+|   Saruman of Many Colors 8/7 [W U B Creature Avatar Wizard] ward
+| Player 2: 18 life, 28 cards in library
+|   graveyard: Divination, 2 Wastes
+|   40 of 40 basic lands untapped
+| exile: Lightning Bolt
+
+== Scarlet Spider, Ben Reilly
+A: Craw Wurm
+Ah: Scarlet Spider, Ben Reilly
+atk Craw Wurm
+t 1 postcombat
+c Scarlet Spider, Ben Reilly #1
+f
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Craw Wurm
+|   38 of 40 basic lands untapped
+|   Scarlet Spider, Ben Reilly 10/9 [R G Creature Hero Human Spider] web_slinging, trample, 6 +1/+1
+| Player 2: 14 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Scarlet Witch, Chaotic Avenger
+A: Scarlet Witch, Chaotic Avenger
+Al: Grizzly Bears; Divination
+t 3 combat
+atk Scarlet Witch, Chaotic Avenger
+t 3 postcombat
+f
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: Grizzly Bears, 2 Wastes
+|   graveyard: Divination
+|   40 of 40 basic lands untapped
+|   Scarlet Witch, Chaotic Avenger 3/3 [U R Creature Hero Mutant Warlock] flying, tapped
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: a face-down card
+t 5 combat
+atk Scarlet Witch, Chaotic Avenger
+t 5 postcombat
+f
+s
+| turn 5, PostcombatMain, Player 1
+| Player 1: 20 life, 24 cards in library
+|   hand: Grizzly Bears, 3 Wastes
+|   graveyard: Divination
+|   40 of 40 basic lands untapped
+|   Scarlet Witch, Chaotic Avenger 3/3 [U R Creature Hero Mutant Warlock] flying, tapped
+| Player 2: 14 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+| exile: 3 a face-down card
+
+== Scheming Fence
+Ah: Scheming Fence
+B: Goblin Sharpshooter
+cr Scheming Fence
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Scheming Fence 2/3 [W U Creature Citizen Human]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Goblin Sharpshooter 1/1 [R Creature Goblin]
+t 3
+p
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Scheming Fence 2/3 [W U Creature Citizen Human]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Goblin Sharpshooter 1/1 [R Creature Goblin]
+
+== Scout's Warning
+Ah: Scout's Warning; Grizzly Bears; Hill Giant
+t 2
+c Scout's Warning
+r
+cr Grizzly Bears
+not c Hill Giant
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Hill Giant, Wastes
+|   graveyard: Scout's Warning
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Scythe Specter
+players 3
+A: Scythe Specter
+Bh: Craw Wurm; 
+Ch: Forest
+atk Scythe Specter > B
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Scythe Specter 4/4 [B Creature Specter] flying, tapped
+| Player 2: 10 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   graveyard: Forest
+|   40 of 40 basic lands untapped
+
+== Sen Triplets
+A: Sen Triplets
+B: Prodigal Sorcerer
+Bh: Shock; Forest; Serra Angel
+t 3 upkeep
+f
+t 3
+c Forest
+cr Shock : B
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 41 basic lands untapped
+|   Sen Triplets 3/3 [W U B Artifact Creature Human Wizard]
+| Player 2: 18 life, 29 cards in library
+|   hand: Serra Angel, Wastes
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
+p
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 41 basic lands untapped
+|   Sen Triplets 3/3 [W U B Artifact Creature Human Wizard]
+| Player 2: 18 life, 29 cards in library
+|   hand: Serra Angel, Wastes
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
+
+== The Seventh Doctor
+A: The Seventh Doctor; Sol Ring
+Ah: Craw Wurm; Shock
+t 1 combat
+atk The Seventh Doctor
+f
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Craw Wurm, Shock
+|   40 of 40 basic lands untapped
+|   The Seventh Doctor 3/6 [W U Creature Doctor Time Lord], tapped
+|   Sol Ring [Artifact]
+|   Clue [Artifact Clue], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Sheltering Ancient
+A: Sheltering Ancient
+B: Hill Giant
+t 3 upkeep
+f
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Sheltering Ancient 5/5 [G Creature Treefolk] trample, cumulative_upkeep, 1 age
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 4/4 [R Creature Giant], 1 +1/+1
+
+== Sheltering Ancient (2)
+A: Sheltering Ancient
+t 3 upkeep
+f
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Sheltering Ancient
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Silver Scrutiny
+Ah: Silver Scrutiny; Silver Scrutiny
+c Silver Scrutiny
+x 4
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 26 cards in library
+|   hand: Silver Scrutiny, 4 Wastes
+|   graveyard: Silver Scrutiny
+|   34 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 26 cards in library
+|   hand: Silver Scrutiny, 4 Wastes
+|   graveyard: Silver Scrutiny
+|   34 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Skullbriar, the Walking Grave
+A: Skullbriar, the Walking Grave
+Ah: Murder
+atk Skullbriar, the Walking Grave
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder
+|   40 of 40 basic lands untapped
+|   Skullbriar, the Walking Grave 2/2 [B G Creature Elemental Zombie] haste, 1 +1/+1, tapped
+| Player 2: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Murder : Skullbriar
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Skullbriar, the Walking Grave, Murder
+|   37 of 40 basic lands untapped
+| Player 2: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Skullbriar, the Walking Grave (2)
+whole
+Ac: Skullbriar, the Walking Grave
+Ah: Murder; Giant Growth; Battlegrowth; Unsummon
+cr Skullbriar, the Walking Grave
+cr Battlegrowth : Skullbriar
+cr Murder : Skullbriar
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 40 life, 30 cards in library
+|   hand: Giant Growth, Unsummon
+|   graveyard: Battlegrowth, Murder
+|   command: Skullbriar, the Walking Grave
+|   34 of 40 basic lands untapped
+| Player 2: 40 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Skullbriar, the Walking Grave
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 40 life, 30 cards in library
+|   hand: Giant Growth, Unsummon
+|   graveyard: Battlegrowth, Murder
+|   30 of 40 basic lands untapped
+|   Skullbriar, the Walking Grave 2/2 [B G Creature Elemental Zombie] haste, 1 +1/+1
+| Player 2: 40 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Smoke Spirits' Aid
+Ah: Smoke Spirits' Aid; Wrath of God
+B: Hill Giant; Craw Wurm
+c Smoke Spirits' Aid
+x 2 | Hill Giant | Craw Wurm
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Wrath of God
+|   graveyard: Smoke Spirits' Aid
+|   37 of 40 basic lands untapped
+|   Smoke Blessing [R Enchantment Aura], token, on Hill Giant
+|   Smoke Blessing [R Enchantment Aura], token, on Craw Wurm
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+cr Wrath of God
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Smoke Spirits' Aid, Wrath of God
+|   33 of 40 basic lands untapped
+|   Treasure [Artifact Treasure], token
+|   Treasure [Artifact Treasure], token
+| Player 2: 18 life, 30 cards in library
+|   graveyard: Hill Giant, Craw Wurm
+|   40 of 40 basic lands untapped
+
+== Soul Partition
+A: Grizzly Bears
+Ah: Soul Partition; Soul Partition
+B: Hill Giant
+cr Soul Partition : Grizzly Bears
+cr Soul Partition : Hill Giant
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Soul Partition
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Grizzly Bears, Hill Giant
+cr Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Soul Partition
+|   34 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+t 2
+cr Hill Giant
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Soul Partition
+|   34 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   34 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
+== Soulfire Eruption
+Ah: Soulfire Eruption; Mountain
+B: Craw Wurm; Serra Angel
+Al: Shock; Hill Giant; Craw Wurm; Forest
+c Soulfire Eruption : B | Craw Wurm | Serra Angel | Done
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Mountain
+|   graveyard: Soulfire Eruption
+|   31 of 40 basic lands untapped
+| Player 2: 14 life, 30 cards in library
+|   graveyard: Serra Angel
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Shock, Hill Giant, Craw Wurm
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 31 cards in library
+|   hand: Mountain
+|   graveyard: Soulfire Eruption
+|   31 of 40 basic lands untapped
+| Player 2: 14 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Serra Angel
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Shock, Hill Giant, Craw Wurm
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Mountain, Forest
+|   graveyard: Soulfire Eruption
+|   40 of 40 basic lands untapped
+| Player 2: 14 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Serra Angel
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Shock, Hill Giant, Craw Wurm
+
+== Spellweaver Helix
+Ah: Spellweaver Helix; Divination
+Ag: Divination; Rampant Growth
+cr Spellweaver Helix
+f
+c Divination
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: 2 Wastes
+|   graveyard: Divination
+|   34 of 40 basic lands untapped
+|   Spellweaver Helix [Artifact]
+|   Wastes [Land], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Divination, Rampant Growth
+
+== Spirit of Resilience
+A: Spirit of Resilience
+B: Tormod's Crypt
+Ag: Craw Wurm; Shock; Sol Ring
+p
+t 2
+ar Tormod's Crypt : A
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 7/5 [G Creature Wurm], 1 +1/+1
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Tormod's Crypt
+|   40 of 40 basic lands untapped
+| exile: Craw Wurm, Shock, Sol Ring
+
+== Squandered Resources
+bare
+A: Squandered Resources; Island; Forest; Mana Confluence
+Ah: Sol Ring
+a Squandered Resources
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Sol Ring
+|   graveyard: Island
+|   1 of 1 basic lands untapped
+|   Squandered Resources [B G Enchantment]
+|   Mana Confluence [Land]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
+== Stalking Leonin
+players 3
+Ah: Stalking Leonin
+B: Hill Giant
+C: Craw Wurm
+c Stalking Leonin
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Stalking Leonin 3/3 [W Creature Archer Cat]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+t 2 combat
+atk Hill Giant > A
+p
+a Stalking Leonin : Hill Giant
+f
+s
+| turn 2, DeclareAttackers, Player 2
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Stalking Leonin 3/3 [W Creature Archer Cat]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Hill Giant
+
+== Stalwart Successor
+A: Stalwart Successor; Grizzly Bears
+Ah: Battlegrowth; Battlegrowth
+cr Battlegrowth : Grizzly Bears
+cr Battlegrowth : Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Battlegrowth
+|   38 of 40 basic lands untapped
+|   Stalwart Successor 3/2 [B G Creature Human Warrior] menace
+|   Grizzly Bears 5/5 [G Creature Bear], 3 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Starlight Spectacular
+A: Starlight Spectacular; Grizzly Bears; Hill Giant; Llanowar Elves
+t 1 combat
+f
+s
+| turn 1, BeginCombat, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Starlight Spectacular [W Enchantment]
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Hill Giant 4/4 [R Creature Giant]
+|   Llanowar Elves 3/3 [G Creature Druid Elf]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Stick Together
+Ah: Stick Together
+A: White Knight; Merfolk Looter
+B: Hill Giant; Prodigal Sorcerer; Goblin Piker; Wall of Stone
+c Stick Together
+r
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: White Knight, Stick Together
+|   35 of 40 basic lands untapped
+|   Merfolk Looter 1/1 [U Creature Merfolk Rogue]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant, Wall of Stone
+|   40 of 40 basic lands untapped
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+
+== Storage Matrix
+A: Storage Matrix; Grizzly Bears; Sol Ring
+Ah: Shock
+t 1 combat
+atk Grizzly Bears
+t 3 upkeep
+f
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+|   Storage Matrix [Artifact]
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Sol Ring [Artifact]
+| Player 2: 18 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Strict Proctor
+A: Strict Proctor
+Bh: Elvish Visionary
+bare
+B: Forest; Forest
+t 2
+c Elvish Visionary
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+|   Strict Proctor 1/3 [W Creature Cleric Spirit] flying
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 2 basic lands untapped
+|   Elvish Visionary 1/1 [G Creature Elf Shaman]
+
+== Stunning Reversal
+An: 2
+Ah: Stunning Reversal
+Bh: Shock
+t 2
+c Shock : A
+p
+cr Stunning Reversal
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 1 life, 23 cards in library
+|   hand: 7 Wastes
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+| exile: Stunning Reversal
+
+== Summon: Magus Sisters
+Ah: Summon: Magus Sisters
+B: Hill Giant
+cr Summon: Magus Sisters
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Summon: Magus Sisters 5/5 [G Creature Enchantment Faerie Saga] haste, 1 lore
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+
+== Suspend Aggression
+B: Hill Giant
+Ah: Suspend Aggression
+Al: Shock
+cr Suspend Aggression : Hill Giant
+f
+t 2
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Suspend Aggression
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Hill Giant, Shock

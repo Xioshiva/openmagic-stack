@@ -347,6 +347,46 @@ fn aminatous_augury() {
     }
 }
 
+/// With two types it is for the player to say which of the two it counts as.
+#[test]
+fn a_card_with_two_types_in_an_augury() {
+    let all = [
+        "Memnite",
+        "Ornithopter",
+        "Sol Ring",
+        "Hill Giant",
+        "Opt",
+        "Shock",
+        "Forest",
+        "Forest",
+    ];
+    let mut t = setup_and((&[], &["Aminatou's Augury"]), (&[], &[]), &all)
+        .on_top(A, &all)
+        .start();
+    t.cast(A, "Aminatou's Augury", &[]);
+    t.resolve();
+    choose(&mut t, "Forest");
+    let of = |t: &Table| {
+        let all = crate::hand_written::offered(t).into_iter();
+        all.filter(|o| o.starts_with("Cast Memnite")).collect::<Vec<_>>()
+    };
+    let ways = of(&t);
+    assert_eq!(ways.len(), 2, "{ways:?}");
+    assert!(
+        ways[0].ends_with("(as the artifact)") && ways[1].ends_with("(as the creature)"),
+        "{ways:?}"
+    );
+    let at = crate::hand_written::offered(&t)
+        .iter()
+        .position(|o| *o == ways[1])
+        .unwrap();
+    t.submit(t.options()[at].clone());
+    t.whatever();
+    t.resolve();
+    // An artifact is still possible, a creature is not.
+    assert!(t.lives("Memnite") && playable(&t, "Sol Ring") && !playable(&t, "Hill Giant"));
+}
+
 /// His counters and his sword go to somebody else.
 #[test]
 fn zack_fair() {

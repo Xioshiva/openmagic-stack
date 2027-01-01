@@ -11,7 +11,7 @@
 | `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session |
 | `crates/cli` (`rules-cli`) | Command line program | core, cards, bots, formats |
 
-Outside the engine, `tools/cardgen` writes the real cards. Interfaces and other players have repositories of their own: a
+Outside the engine, `tools/cardgen` writes the real cards. `tools/nightly` plays thousands of random games and reports crashes, freezes and slow games. Interfaces and other players have repositories of their own: a
 [browser interface](https://github.com/Xioshiva/openmagic-stack-web), a [3D table](https://github.com/Xioshiva/openmagic-stack-3d-table) in Godot, and an
 [AI agent](https://github.com/Xioshiva/openmagic-stack-agent) that plays in a seat.
 

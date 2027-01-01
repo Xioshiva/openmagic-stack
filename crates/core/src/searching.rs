@@ -5,7 +5,9 @@ use crate::chars::Look;
 use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
+use crate::mana::AnyMana;
 use crate::types::*;
+use std::sync::Arc;
 
 impl Look<'_> {
     /// Whose libraries the selected cards are in, also if they are empty.
@@ -52,6 +54,36 @@ impl Game {
         }
         self.emit(Event::Searched { player, whose });
         Some(library)
+    }
+
+    /// What this player may cast from their library while they search it.
+    pub(crate) fn cast_while_searching(&self, p: PlayerId) -> Vec<Task> {
+        let now = |a: &Arc<Ability>| matches!(**a, Ability::CastWhileSearching {});
+        let here = self.player(p).library.iter().copied();
+        let here = here.filter(|id| self.db.base_of(&self.objects[id]).abilities.iter().any(now));
+        let offer = |id: ObjectId| Task::Effects {
+            ctx: EffectCtx::new(id, p),
+            queue: vec![Effect::Cast {
+                who: Sel::You,
+                what: Sel::This,
+                free: false,
+                cost: None,
+                by: String::new(),
+                spell: None,
+                count: None,
+                total_mana_value: None,
+                must: false,
+                play: false,
+                rest: false,
+                exile_after: false,
+                transformed: false,
+                masked: false,
+                any_mana: AnyMana::No,
+                plus: None,
+            }]
+            .into(),
+        };
+        here.map(offer).collect()
     }
 
     /// Shuffles the libraries that these cards are in and puts them back on top.

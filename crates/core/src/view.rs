@@ -389,14 +389,17 @@ impl Game {
             }
         }
         for r in &self.rules {
-            if matches!(r.rule, PlayerRule::SeesTopCard { everyone } if everyone || r.player == viewer) {
+            if matches!(r.rule, PlayerRule::SeesTopCard { everyone, by_you }
+                if everyone || viewer == if by_you { r.you } else { r.player })
+            {
                 out.extend(self.player(r.player).library.last());
             }
         }
         out
     }
 
-    /// The game as `viewer` sees it. While a subgame is played, this is that one.
+    /// The game as `viewer` sees it. While a subgame is played, this is that
+    /// one. For [`SPECTATOR`] it only has what everybody can see.
     pub fn view(&self, viewer: PlayerId) -> PlayerView {
         match &self.subgame {
             Some(g) => {
@@ -448,6 +451,7 @@ impl Game {
                 looking_at.push(self.card_view(id, viewer));
             }
         }
+        let own = self.players.get(viewer.0 as usize);
         PlayerView {
             viewer,
             within: 0,
@@ -489,8 +493,8 @@ impl Game {
                     lost: p.lost,
                 })
                 .collect(),
-            hand: cards(&self.player(viewer).hand),
-            sideboard: cards(&self.player(viewer).outside),
+            hand: cards(own.map_or(&[], |p| &p.hand)),
+            sideboard: cards(own.map_or(&[], |p| &p.outside)),
             battlefield: cards(&self.battlefield),
             phased_out: (self.phased.iter())
                 .map(|x| self.view_of(&x.object, x.chars.clone(), viewer))
@@ -585,6 +589,25 @@ impl Game {
             .unwrap_or_default()
     }
 
+    /// What one of several effects that change the same event does.
+    fn said_of_change(&self, source: ObjectId, index: usize) -> String {
+        let look = self.look();
+        let of = |a: Option<&Arc<Ability>>| a.map(|a| self.own_text(source, a)).unwrap_or_default();
+        let abilities = || look.chars(source).map_or(&[][..], |c| &c.abilities);
+        match self.agenda.last() {
+            Some(Task::DealDamage(e)) => self.said_of_damage(e, index),
+            Some(Task::Drawing(d)) => {
+                let all = self.instead_of_draw(d);
+                let says = |a: &&Arc<Ability>| {
+                    let rule = all.get(index).map(|r| &r.rule);
+                    matches!(&***a, Ability::RulesFor { rules, .. } if rule.is_some_and(|r| rules.contains(r)))
+                };
+                of(abilities().iter().find(says))
+            }
+            _ => of(abilities().get(index)),
+        }
+    }
+
     pub(crate) fn card_name(&self, id: CardId) -> &str {
         match &*self.db.card(id).name {
             "" => NAMELESS,
@@ -592,7 +615,7 @@ impl Game {
         }
     }
 
-    fn target_name(&self, t: Target) -> String {
+    pub(crate) fn target_name(&self, t: Target) -> String {
         match t {
             Target::Object(o) => self.name(o),
             Target::Player(p) => p.to_string(),
@@ -605,7 +628,12 @@ impl Game {
         if let Some(g) = &self.subgame {
             return g.describe(c);
         }
-        let with_id = |o: &ObjectId| format!("{} #{}", self.name(*o), o.0);
+        // For the player who has to choose, who may know a face-down card.
+        let asked = self.decision().map(|d| d.player);
+        let with_id = |o: &ObjectId| {
+            let name = asked.map_or_else(|| self.name(*o), |p| self.known_name(p, *o));
+            format!("{name} #{}", o.0)
+        };
         let ability_text = |o: ObjectId, i: usize| {
             let what = self
                 .look()
@@ -737,7 +765,10 @@ impl Game {
                     t => format!("Trigger of {}{about}: {t}", with_id(source)),
                 }
             }
-            Choice::Replacement { source, .. } => format!("Apply {} first", with_id(source)),
+            Choice::Replacement { source, index } => match self.said_of_change(*source, *index) {
+                t if t.is_empty() => format!("Apply {} first", with_id(source)),
+                t => format!("Apply {} first: {t}", with_id(source)),
+            },
             Choice::Yes => "Yes".into(),
             Choice::No => "No".into(),
             Choice::Done => "Done".into(),
@@ -858,6 +889,7 @@ impl Game {
                 format!("{player} flips {} onto the table, and it {result}", self.name(*object))
             }
             Event::SubgameBegan => "A game within the game begins".into(),
+            Event::GameRestarted { by } => format!("{by} restarts the game"),
             Event::SubgameEnded { winner: Some(p) } => format!("{p} wins the game within the game"),
             Event::SubgameEnded { winner: None } => "Nobody wins the game within the game".into(),
             Event::OwnerChanged { object, to, .. } => format!("{to} owns {} now", self.name(*object)),
@@ -870,6 +902,7 @@ impl Game {
                 Title::Monarch => format!("{player} becomes the monarch"),
                 Title::Initiative => format!("{player} takes the initiative"),
                 Title::CitysBlessing => format!("{player} gets the city's blessing"),
+                Title::EnduringStory => format!("{player} has an enduring story"),
             },
             Event::RingTempted { player, bearer: None } => format!("The Ring tempts {player}"),
             Event::RingTempted {
@@ -995,13 +1028,20 @@ impl std::fmt::Display for Cost {
             },
             Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
             Cost::Exile {
-                mana_value: Some(v),
+                mana_value,
+                until,
+                count,
                 from,
+                or_from,
                 ..
             } => {
-                write!(f, "exile cards with total mana value {} from {from:?}", n(v))
+                match mana_value {
+                    Some(v) => write!(f, "exile cards with total mana value {} from {from:?}", n(v)),
+                    None if until.is_some() => write!(f, "exile any number of cards from {from:?}"),
+                    None => write!(f, "exile {} from {from:?}", n(count)),
+                }?;
+                or_from.map_or(Ok(()), |z| write!(f, " or {z:?}"))
             }
-            Cost::Exile { count, from, .. } => write!(f, "exile {} from {from:?}", n(count)),
             Cost::UntapOthers { count, .. } => write!(f, "untap {}", n(count)),
             Cost::Unattach { count, .. } => write!(f, "unattach {}", n(count)),
             Cost::Return { count, .. } => write!(f, "return {} to hand", n(count)),
@@ -1014,7 +1054,9 @@ impl std::fmt::Display for Cost {
                 write!(f, "remove {} {}", n(count), kind.as_deref().unwrap_or("counters"))
             }
             Cost::PayCounters { kind, count } => write!(f, "pay {} {kind}", n(count)),
-            Cost::AddCounters { kind, count, on: None } => write!(f, "put {} {kind} on it", n(count)),
+            Cost::AddCounters {
+                kind, count, on: None, ..
+            } => write!(f, "put {} {kind} on it", n(count)),
             Cost::AddCounters { kind, count, .. } => write!(f, "put {} {kind} on a permanent", n(count)),
             Cost::ExertThis => write!(f, "exert it"),
             Cost::Named(word) => write!(f, "{word}"),
@@ -1024,6 +1066,7 @@ impl std::fmt::Display for Cost {
             Cost::XIsOneOf { .. } => write!(f, "X is a certain number"),
             Cost::XOf(colors) => write!(f, "X only with mana of these colors: {colors:?}"),
             Cost::OnlyChosenColor => write!(f, "only with mana of the chosen color"),
+            Cost::Generic(_) => write!(f, "{{X}}"),
             Cost::ManaXTimes(m) => write!(f, "{m} any number of times"),
             Cost::LessForIt(Value::ManaValueOf(_)) => write!(f, "its mana value less to pay"),
             Cost::LessForIt(Value::PowerOf(_)) => write!(f, "its power less to pay"),

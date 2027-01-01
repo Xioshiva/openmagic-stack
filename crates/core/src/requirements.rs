@@ -36,6 +36,7 @@ impl Look<'_> {
         let of = |a: AttackOf| match a {
             AttackOf::Player(s) => AttackOf::Player(these(s)),
             AttackOf::Near(s) => AttackOf::Near(these(s)),
+            AttackOf::Permanent(s) => AttackOf::Permanent(these(s)),
             AttackOf::Like(s) => AttackOf::Like(these(s)),
             AttackOf::Blocking(s) => AttackOf::Blocking(these(s)),
         };
@@ -94,6 +95,8 @@ impl Game {
                 CombatRule::AttacksOnlyIf(c) => {
                     let ctx = EffectCtx {
                         that_player: self.defending_player(what),
+                        that: Some(id),
+                        whom: Some(what),
                         ..duty_ctx(d)
                     };
                     self.look().condition(c, &ctx)
@@ -300,6 +303,15 @@ impl Game {
             .iter()
             .fold((menace, usize::MAX), |(min, max), d| match d.rule {
                 CombatRule::MinBlockers(n) => (min.max(n as usize), max),
+                CombatRule::BlockedByAll => {
+                    let at = self.combat.iter().flat_map(|c| &c.attackers).find(|a| a.id == attacker);
+                    let p = at.map(|a| a.defending);
+                    let theirs = self
+                        .cache
+                        .values()
+                        .filter(|c| Some(c.controller) == p && c.is_creature());
+                    (min.max(theirs.count()), max)
+                }
                 CombatRule::MaxBlockers(n) => (min, max.min(n as usize)),
                 _ => (min, max),
             })

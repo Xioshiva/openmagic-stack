@@ -1,9 +1,11 @@
-//! Random Commander games with real cards for two to four players. After each
+//! Random Commander games with real cards for two to six players. After each
 //! choice the basic rules have to hold, a game that was saved and loaded has to
 //! go on like the one that was not, taking back has to restore everything, and
 //! a guess about hidden cards has to look the same.
 //!
-//! `MAGIC_GAMES` sets how many games, and `MAGIC_SEED` the first one.
+//! `MAGIC_GAMES` sets how many games, and `MAGIC_SEED` the first one. With
+//! `MAGIC_TRACE` every choice is printed before it is made, with the seconds
+//! since the start, for `tools/nightly`.
 #![cfg(feature = "magic")]
 
 use rules_core::*;
@@ -11,6 +13,7 @@ use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 const COMMANDER_DAMAGE: u32 = 7;
 const POISON: u32 = 5;
@@ -102,7 +105,7 @@ impl Pool {
 
     fn game(&self, seed: u64) -> Game {
         let mut rng = Rng::new(seed);
-        let players = 2 + seed as usize % 3;
+        let players = 2 + seed as usize % 5;
         let seats: Vec<SeatSetup> = (0..players).map(|_| self.seat(&mut rng)).collect();
         let config = GameConfig {
             commander_damage: COMMANDER_DAMAGE,
@@ -151,6 +154,7 @@ fn check(g: &Game, cards: usize) {
             (Zone::Graveyard, &p.graveyard),
             (Zone::Command, &p.command),
             (Zone::Outside, &p.outside),
+            (Zone::Ante, &p.ante),
         ] {
             assert!(!p.lost || list.is_empty(), "{} left and has cards", p.id);
             list.iter().for_each(|id| place(*id, zone, Some(p.id)));
@@ -311,6 +315,7 @@ fn choose(d: &Decision, rng: &mut Rng) -> usize {
 /// Plays one game and does `more` now and then. `log` tells what was chosen, in
 /// case something panics.
 fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) {
+    let trace = std::env::var_os("MAGIC_TRACE").map(|_| Instant::now());
     let mut g = pool.game(seed);
     let mut rng = Rng::new(seed ^ 0x5eed);
     // Speed and the like are in the command zone, but they are no cards.
@@ -335,6 +340,9 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
         let i = choose(&d, &mut rng);
         let at = format!("turn {}, {:?}", g.turn(), g.step());
         let what = format!("{at}, {}: {} [{:?}]", d.player, g.describe(&d.options[i]), d.kind);
+        if let Some(start) = trace {
+            eprintln!("[{:.3}] {what}", start.elapsed().as_secs_f32());
+        }
         log.lock().unwrap().push(what);
 
         let loaded = (rng.below(5) == 0).then(|| {
@@ -364,6 +372,9 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
             same(announced.as_ref().unwrap(), &back, "the game after taking back");
         }
     }
+    if let Some(start) = trace {
+        eprintln!("[{:.3}] done", start.elapsed().as_secs_f32());
+    }
 }
 
 fn number(name: &str, or: u64) -> u64 {
@@ -372,12 +383,12 @@ fn number(name: &str, or: u64) -> u64 {
 
 #[test]
 fn commander_games_with_real_cards() {
-    many_games(24, check_views);
+    many_games(10, check_views);
 }
 
 #[test]
 fn guesses_with_real_cards() {
-    many_games(12, check_guesses);
+    many_games(5, check_guesses);
 }
 
 fn many_games(games: u64, more: fn(&Game, u64)) {

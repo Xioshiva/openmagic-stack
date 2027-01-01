@@ -208,6 +208,7 @@ impl Game {
             }
         }
         self.agenda.push(Task::BeginTurn(self.first));
+        self.agenda.extend(self.after_restart.take().map(|t| *t));
         self.agenda.push(Task::Opening(Opening::new(self.apnap())));
         self.agenda.push(Task::Mulligans {
             waiting: self.apnap(),

@@ -104,6 +104,12 @@
     ]
   },
   {
+    "name": "cascade",
+    "takes": {"what": "this"},
+    "text": "What you may do as you cascade, for cards that add something to it.",
+    "is": []
+  },
+  {
     "name": "connive",
     "takes": {"what": "this", "number": 1},
     "text": "Its controller draws so many cards, then discards as many. It gets a +1/+1 counter for each nonland card that was discarded.",
@@ -225,6 +231,17 @@
     "text": "It becomes harnessed.",
     "is": [
       {"modify": {"what": "$what", "gives": [{"mark": "harnessed"}], "until": "forever"}}
+    ]
+  },
+  {
+    "name": "investigate",
+    "takes": {"number": 1, "who": "you"},
+    "text": "Create a Clue token, as often as this says. With `who` these players do that.",
+    "is": [
+      {"repeat": {"times": "$number", "do": [
+        {"create_token": {"token": "Clue", "who": "$who"}},
+        {"does": {"who": "$who", "word": "investigates"}}
+      ]}}
     ]
   },
   {

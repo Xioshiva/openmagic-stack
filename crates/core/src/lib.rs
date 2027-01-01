@@ -36,6 +36,7 @@ mod damage;
 mod db;
 mod decision;
 mod destruction;
+mod detours;
 mod dice;
 mod doors;
 mod drafted;

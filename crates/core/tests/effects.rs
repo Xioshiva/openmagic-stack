@@ -206,6 +206,12 @@ fn shock_with(mine: &[&str], first: Option<&str>) -> i32 {
     if let Some(name) = first {
         let d = t.0.decision().unwrap().clone();
         assert_eq!(d.player, PlayerId(1)); // the affected player chooses
+        let texts: Vec<String> = d.options.iter().map(|c| t.0.describe(c)).collect();
+        for (name, does) in [("Doubler", "twice as much"), ("Adder", "+1")] {
+            let says =
+                |s: &String| s.starts_with(&format!("Apply {name} #")) && s.ends_with(&format!(" first: {does}"));
+            assert!(texts.iter().any(says), "{texts:?}");
+        }
         let source = t.find(name)[0];
         let pick = d
             .options

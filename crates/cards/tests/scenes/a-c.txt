@@ -1,0 +1,940 @@
+== Abandoned Sarcophagus
+A: Abandoned Sarcophagus
+Ah: Drake Haven; Shefet Monitor; Forest
+Ag: Shefet Monitor
+ar Shefet Monitor
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Drake Haven, Forest, Wastes
+|   graveyard: 2 Shefet Monitor
+|   36 of 40 basic lands untapped
+|   Abandoned Sarcophagus [Artifact]
+|   Wastes [Land]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Shefet Monitor
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Drake Haven, Forest, Wastes
+|   graveyard: Shefet Monitor
+|   30 of 40 basic lands untapped
+|   Abandoned Sarcophagus [Artifact]
+|   Wastes [Land]
+|   Shefet Monitor 6/5 [G Creature Lizard] cycling
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Abstract Performance
+Ah: Abstract Performance
+Al: Shock; Shock; Hill Giant; Craw Wurm; Forest; Opt
+cr Abstract Performance
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 18 life, 28 cards in library
+|   hand: Craw Wurm, Hill Giant, Shock
+|   graveyard: Forest, Opt, 2 Wastes, Abstract Performance, Shock
+|   34 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Abstruse Appropriation
+Ah: Abstruse Appropriation
+A: Sol Ring; Wastes
+B: Serra Angel
+cr Abstruse Appropriation : Serra Angel
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Abstruse Appropriation
+|   36 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Wastes [Land]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Serra Angel
+
+== Accursed Witch
+players 3
+Ah: Accursed Witch
+Bh: Shock
+Ch: Shock
+cr Accursed Witch
+t 2
+cr Shock : Accursed Witch
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Infectious Curse [B Enchantment Aura Curse], on Player 2
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+t 3 upkeep
+f
+s
+| turn 3, Upkeep, Player 3
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Infectious Curse [B Enchantment Aura Curse], on Player 2
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+
+== Alaundo the Seer
+A: Alaundo the Seer
+Ah: Grizzly Bears; Shock
+ar Alaundo the Seer
+x Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   40 of 40 basic lands untapped
+|   Alaundo the Seer 3/5 [U G Creature Human Shaman], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Grizzly Bears
+t 3
+ar Alaundo the Seer
+x Shock
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   40 of 40 basic lands untapped
+|   Alaundo the Seer 3/5 [U G Creature Human Shaman], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Grizzly Bears, Shock
+t 5
+ar Alaundo the Seer
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 18 life, 25 cards in library
+|   hand: 4 Wastes
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+|   Alaundo the Seer 3/5 [U G Creature Human Shaman], tapped
+|   Grizzly Bears 2/2 [G Creature Bear] haste
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+| exile: Wastes
+
+== Altar of the Pantheon
+A: Altar of the Pantheon; Gray Merchant of Asphodel; Forest
+Ah: Gray Merchant of Asphodel; Abhorrent Overlord
+cr Abhorrent Overlord
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Gray Merchant of Asphodel
+|   34 of 41 basic lands untapped
+|   Altar of the Pantheon [Artifact]
+|   Gray Merchant of Asphodel 2/4 [B Creature Zombie]
+|   Abhorrent Overlord 6/6 [B Creature Demon] flying
+|   Harpy 1/1 [B Creature Harpy] flying, token
+|   Harpy 1/1 [B Creature Harpy] flying, token
+|   Harpy 1/1 [B Creature Harpy] flying, token
+|   Harpy 1/1 [B Creature Harpy] flying, token
+|   Harpy 1/1 [B Creature Harpy] flying, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Angel of Jubilation
+A: Angel of Jubilation; Greater Good; Sol Ring; Zuran Orb; Grizzly Bears
+not a Greater Good
+ar Zuran Orb : Forest
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 22 life, 30 cards in library
+|   graveyard: Forest
+|   39 of 39 basic lands untapped
+|   Angel of Jubilation 3/3 [W Creature Angel] flying
+|   Greater Good [G Enchantment]
+|   Sol Ring [Artifact]
+|   Zuran Orb [Artifact]
+|   Grizzly Bears 3/3 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Aphelia, Viper Whisperer
+A: Aphelia, Viper Whisperer
+ar Aphelia, Viper Whisperer
+t 1 combat
+atk Aphelia, Viper Whisperer
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   command: Effect
+|   33 of 40 basic lands untapped
+|   Aphelia, Viper Whisperer 1/3 [B Creature Assassin Gorgon] deathtouch, tapped
+|   Snake 1/1 [B Creature Snake] deathtouch, token
+| Player 2: 9 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Apple of Eden, Isu Relic
+A: Apple of Eden, Isu Relic
+B: Hill Giant
+Bh: Shock; Divination; Forest
+ar Apple of Eden, Isu Relic
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 16 life, 30 cards in library
+|   graveyard: Apple of Eden, Isu Relic
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| exile: 3 a face-down card
+
+== Aragorn, Hornburg Hero
+A: Aragorn, Hornburg Hero; Grizzly Bears
+atk Grizzly Bears
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Aragorn, Hornburg Hero 4/4 [W R G Creature Human Soldier]
+|   Grizzly Bears 3/3 [G Creature Bear], 1 +1/+1, tapped
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3 combat
+atk Grizzly Bears
+t 3 postcombat
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Aragorn, Hornburg Hero 4/4 [W R G Creature Human Soldier]
+|   Grizzly Bears 4/4 [G Creature Bear], 2 +1/+1, tapped
+| Player 2: 15 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Archfiend of Spite
+A: Archfiend of Spite
+B: Hill Giant; Forest
+Bh: Shock; Lightning Bolt; Lava Spike
+t 2
+cr Lava Spike : A
+cr Shock : Archfiend of Spite
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Archfiend of Spite 6/6 [B Creature Demon] flying, madness
+| Player 2: 20 life, 29 cards in library
+|   hand: Lightning Bolt, Wastes
+|   graveyard: Lava Spike, Shock, 2 Plains
+|   37 of 39 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
+== Argentum Masticore
+A: Argentum Masticore
+Ah: Hill Giant; Shock
+B: Grizzly Bears; Craw Wurm; Sol Ring
+t 3 upkeep
+f
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+|   Argentum Masticore 5/5 [Artifact Creature Masticore Phyrexian] first_strike, protection
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Sol Ring [Artifact]
+
+== Ashling, the Extinguisher
+A: Ashling, the Extinguisher
+B: Craw Wurm; Hill Giant
+t 1 combat
+atk Ashling, the Extinguisher
+t 1 postcombat
+f
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Ashling, the Extinguisher 4/4 [B Creature Elemental Shaman], tapped
+| Player 2: 16 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
+== Ashnod the Uncaring
+A: Ashnod the Uncaring; Phyrexian Altar; Grizzly Bears; Viscera Seer
+a Viscera Seer : Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Ashnod the Uncaring 1/4 [U B R Creature Artificer Human] deathtouch
+|   Phyrexian Altar [Artifact]
+|   Viscera Seer 1/1 [B Creature Vampire Wizard]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Assimilation Aegis
+A: Hill Giant; Grizzly Bears
+B: Craw Wurm
+Ah: Assimilation Aegis
+cr Assimilation Aegis
+f
+ar Assimilation Aegis : Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Assimilation Aegis [W U Artifact Equipment] equip, on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Hill Giant
+
+== Averna, the Chaos Bloom
+A: Averna, the Chaos Bloom
+Ah: Bloodbraid Elf
+Al: Forest; Mountain; Shock; Hill Giant
+c Bloodbraid Elf
+r1
+x #0
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 18 life, 32 cards in library
+|   graveyard: Shock
+|   36 of 41 basic lands untapped
+|   Averna, the Chaos Bloom 4/2 [U R G Creature Elemental Shaman]
+|   Bloodbraid Elf 3/2 [R G Creature Berserker Elf] haste, cascade
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Baba Lysaga, Night Witch
+A: Baba Lysaga, Night Witch; Ornithopter; Rancor; Dryad Arbor
+ar Baba Lysaga, Night Witch
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Rancor
+|   40 of 40 basic lands untapped
+|   Baba Lysaga, Night Witch 3/3 [B G Creature Human Warlock], tapped
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Dryad Arbor 1/1 [G Creature Land Dryad Forest]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Baron Helmut Zemo
+A: Baron Helmut Zemo
+Ag: Phyrexian Obliterator; Phyrexian Obliterator; Phyrexian Obliterator; Gray Merchant of Asphodel; Dark Ritual; Massacre Girl
+Ah: Dark Ritual
+B: Hill Giant
+c Dark Ritual
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   graveyard: 3 Phyrexian Obliterator, Gray Merchant of Asphodel, Dark Ritual, Massacre Girl, Wastes, Dark Ritual
+|   39 of 40 basic lands untapped
+|   Baron Helmut Zemo 3/3 [B Creature Human Noble Villain]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+t 1 combat
+atk Baron Helmut Zemo
+a Baron Helmut Zemo
+f
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   graveyard: Wastes
+|   39 of 40 basic lands untapped
+|   Baron Helmut Zemo 3/3 [B Creature Human Noble Villain], tapped
+|   Phyrexian Obliterator 5/5 [B Creature Horror Phyrexian] trample, token
+|   Phyrexian Obliterator 5/5 [B Creature Horror Phyrexian] trample, token
+|   Phyrexian Obliterator 5/5 [B Creature Horror Phyrexian] trample, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| exile: 3 Phyrexian Obliterator, Gray Merchant of Asphodel, Dark Ritual, Massacre Girl, Dark Ritual
+
+== Boreal Outrider
+bare
+A: Boreal Outrider; Snow-Covered Forest; Forest; Forest; Forest
+Ah: Grizzly Bears; Grizzly Bears
+cr Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Grizzly Bears
+|   2 of 3 basic lands untapped
+|   Boreal Outrider 3/2 [G Creature Elf Warrior]
+|   Snow-Covered Forest [Land Forest], tapped
+|   Grizzly Bears 3/3 [G Creature Bear], 1 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+cr Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   0 of 3 basic lands untapped
+|   Boreal Outrider 3/2 [G Creature Elf Warrior]
+|   Snow-Covered Forest [Land Forest], tapped
+|   Grizzly Bears 3/3 [G Creature Bear], 1 +1/+1
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
+== Borg Cube
+A: Borg Cube; Craw Wurm; Inferno Titan
+B: Hill Giant
+ar Borg Cube : Craw Wurm
+t 3
+ar Borg Cube : Inferno Titan
+t 3 combat
+atk Borg Cube
+x Hill Giant
+f
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Borg Cube 6/6 [W B Artifact Creature Spacecraft] affinity, station, flying, 12 charge, tapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Inferno Titan 6/6 [R Creature Giant], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+t 5 combat
+atk Borg Cube
+f
+s
+| turn 5, DeclareAttackers, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Borg Cube 6/6 [W B Artifact Creature Spacecraft] affinity, station, flying, 12 charge, tapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Inferno Titan 6/6 [R Creature Giant]
+|   Hill Giant 4/4 [R Artifact Creature Borg] flying, 1 +1/+1, owned by Player 2
+| Player 2: 14 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
+== Borg Cube (2)
+A: Borg Cube
+B: Hill Giant; Serra Angel
+not atk Borg Cube
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Borg Cube [W B Artifact Spacecraft] affinity, station
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+t 3
+not atk Borg Cube
+f
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Borg Cube [W B Artifact Spacecraft] affinity, station
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Brazen Cannonade
+A: Brazen Cannonade; Grizzly Bears; Hill Giant
+t 1 combat
+atk Grizzly Bears; Hill Giant
+t 1 postcombat
+f
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   40 of 40 basic lands untapped
+|   Brazen Cannonade [R Enchantment]
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 15 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Wastes
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Brazen Cannonade [R Enchantment]
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 15 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Wastes
+
+== The Brothers' War
+players 3
+A: The Brothers' War; Hill Giant
+B: Craw Wurm
+C: Serra Angel
+t 4
+f
+s
+| turn 4, PrecombatMain, Player 1
+| Player 1: 14 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: The Brothers' War
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+| Player 3: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+t 5 attackers
+t 6 attackers
+s
+| turn 6, DeclareAttackers, Player 3
+| Player 1: 14 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: The Brothers' War
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 17 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 3: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Bumi, King of Three Trials
+Ah: Bumi, King of Three Trials
+Ag: Introduction to Annihilation; Environmental Sciences; Shock
+c Bumi, King of Three Trials
+r1
+x Mode 1 | Mode 3 | Forest
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Introduction to Annihilation, Environmental Sciences, Shock
+|   34 of 39 basic lands untapped
+|   Forest 3/3 [Creature Land Forest] haste, 3 +1/+1, tapped
+|   Bumi, King of Three Trials 7/7 [G Creature Ally Human Noble], 3 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Call of the Death-Dweller
+Ah: Call of the Death-Dweller
+Ag: Grizzly Bears; Elvish Visionary; Llanowar Elves; Hill Giant
+c Call of the Death-Dweller
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Elvish Visionary, Hill Giant, Call of the Death-Dweller
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear] deathtouch, menace, 1 deathtouch, 1 menace
+|   Llanowar Elves 1/1 [G Creature Druid Elf]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Captain America, First Avenger
+A: Captain America, First Avenger; Colossus Hammer; Bonesplitter; Argentum Armor
+B: Hill Giant; Grizzly Bears
+ar Argentum Armor : Captain America, First Avenger
+ar Bonesplitter : Captain America, First Avenger
+a Captain America, First Avenger
+x 6
+x Hill Giant | Grizzly Bears | Target Player 2
+x 3 | 2
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   30 of 40 basic lands untapped
+|   Captain America, First Avenger 6/4 [W U R Creature Hero Human Soldier]
+|   Colossus Hammer [Artifact Equipment] equip
+|   Bonesplitter [Artifact Equipment] equip, on Captain America, First Avenger
+|   Argentum Armor [Artifact Equipment] equip
+| Player 2: 19 life, 30 cards in library
+|   graveyard: Hill Giant, Grizzly Bears
+|   40 of 40 basic lands untapped
+
+== Captain America, First Avenger (2)
+A: Captain America, First Avenger; Bonesplitter
+B: Hill Giant; Grizzly Bears
+ar Bonesplitter : Captain America, First Avenger
+a Captain America, First Avenger
+x 1 | Hill Giant
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Captain America, First Avenger 4/4 [W U R Creature Hero Human Soldier]
+|   Bonesplitter [Artifact Equipment] equip
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+
+== Captain Marvel, Apex Avenger
+A: Captain Marvel, Apex Avenger; Grizzly Bears
+Ah: Battlegrowth
+c Battlegrowth : Grizzly Bears
+r
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Battlegrowth
+|   39 of 40 basic lands untapped
+|   Captain Marvel, Apex Avenger 5/5 [W R Creature Hero Human Kree] flying, double_strike, indestructible, 1 +1/+1
+|   Grizzly Bears 3/3 [G Creature Bear], 1 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Cass, Hand of Vengeance
+A: Cass, Hand of Vengeance; Grizzly Bears; Hill Giant; Bonesplitter
+Ah: Rancor; Pacifism; Murder; Holy Strength
+cr Holy Strength : Grizzly Bears
+cr Murder : Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Rancor, Pacifism
+|   graveyard: Grizzly Bears, Murder
+|   36 of 40 basic lands untapped
+|   Cass, Hand of Vengeance 5/5 [W R Creature Human Ranger] vigilance
+|   Hill Giant 3/3 [R Creature Giant]
+|   Bonesplitter [Artifact Equipment] equip
+|   Holy Strength [W Enchantment Aura], on Cass, Hand of Vengeance
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Celestial Dawn
+A: Celestial Dawn; Llanowar Elves; Sol Ring; Wind Drake
+Ah: Lightning Bolt; Hill Giant; Opt
+B: Grizzly Bears
+c Lightning Bolt : B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hill Giant, Opt
+|   39 of 40 basic lands untapped
+|   Celestial Dawn [W Enchantment]
+|   Llanowar Elves 1/1 [W Creature Druid Elf]
+|   Sol Ring [W Artifact]
+|   Wind Drake 2/2 [W Creature Drake] flying
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| stack: Lightning Bolt
+r
+c Hill Giant
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Opt
+|   graveyard: Lightning Bolt
+|   35 of 40 basic lands untapped
+|   Celestial Dawn [W Enchantment]
+|   Llanowar Elves 1/1 [W Creature Druid Elf]
+|   Sol Ring [W Artifact]
+|   Wind Drake 2/2 [W Creature Drake] flying
+|   Hill Giant 3/3 [W Creature Giant]
+| Player 2: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+
+== Celestial Dawn
+bare
+A: Celestial Dawn; Llanowar Elves; Fyndhorn Elves; Elvish Mystic
+Ah: Arbor Elf; Matter Reshaper; Savannah Lions; Ornithopter
+not c Arbor Elf
+not c Savannah Lions
+c Matter Reshaper
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Arbor Elf, Savannah Lions, Ornithopter
+|   0 of 0 basic lands untapped
+|   Celestial Dawn [W Enchantment]
+|   Llanowar Elves 1/1 [W Creature Druid Elf], tapped
+|   Fyndhorn Elves 1/1 [W Creature Druid Elf], tapped
+|   Elvish Mystic 1/1 [W Creature Druid Elf], tapped
+|   Matter Reshaper 3/2 [W Creature Eldrazi]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
+== Celestial Reunion
+A: Llanowar Elves
+Ah: Celestial Reunion; Elvish Mystic
+Al: Elvish Visionary
+c Celestial Reunion
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Elvish Mystic
+|   graveyard: Celestial Reunion
+|   39 of 40 basic lands untapped
+|   Llanowar Elves 1/1 [G Creature Druid Elf]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Chandra, Fire of Kaladesh
+A: Chandra, Fire of Kaladesh
+Ah: Shock; Shock; Lightning Bolt
+ar Chandra, Fire of Kaladesh : B
+cr Shock : B
+ar Chandra, Fire of Kaladesh : B
+cr Shock : B
+ar Chandra, Fire of Kaladesh : B
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Lightning Bolt
+|   graveyard: 2 Shock
+|   38 of 40 basic lands untapped
+|   Chandra, Roaring Flame [R Planeswalker Chandra], 4 loyalty
+| Player 2: 13 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Chef's Kiss
+A: Hill Giant; Grizzly Bears
+B: Craw Wurm; Serra Angel
+Bh: Lightning Bolt; Arc Trail
+Ah: Chef's Kiss
+t 2 precombat
+c Arc Trail : Hill Giant | Grizzly Bears
+not c Chef's Kiss
+r
+c Lightning Bolt : A
+c Chef's Kiss : Lightning Bolt
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Chef's Kiss
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Arc Trail, Lightning Bolt
+|   37 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Chef's Kiss without another target
+Bh: Lava Spike
+B: Witchbane Orb
+Ah: Chef's Kiss
+t 2 precombat
+c Lava Spike : A
+c Chef's Kiss : Lava Spike
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 14 life, 30 cards in library
+|   graveyard: Chef's Kiss
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lava Spike
+|   39 of 40 basic lands untapped
+|   Witchbane Orb [Artifact]
+
+== Clara Oswald
+whole
+Ac: Clara Oswald; The Tenth Doctor
+x green
+cr Clara Oswald
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 40 life, 30 cards in library
+|   command: The Tenth Doctor
+|   34 of 40 basic lands untapped
+|   Clara Oswald 2/6 [G Creature Advisor Human] doctors_companion
+| Player 2: 40 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Complicate
+Ah: Complicate
+bare
+B: Mountain; Mountain
+A: Island; Island; Island
+Bh: Shock; Shock
+t 2
+c Shock : A
+p
+a Complicate
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 18 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Complicate
+|   0 of 3 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Shock
+|   0 of 2 basic lands untapped
+
+== Coveted Falcon
+Ah: Coveted Falcon
+A: Sol Ring; Grizzly Bears
+B: Hill Giant
+c Coveted Falcon #1
+r
+t 3
+a a face-down card
+x B | Sol Ring | Grizzly Bears | Done
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   38 of 40 basic lands untapped
+|   Coveted Falcon 1/4 [U Artifact Creature Bird] flying, disguise
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Sol Ring [Artifact], owned by Player 1
+|   Grizzly Bears 2/2 [G Creature Bear], owned by Player 1
+|   Hill Giant 3/3 [R Creature Giant]
+
+== Coveted Falcon (2)
+A: Coveted Falcon; Grizzly Bears
+Ah: Donate
+B: Hill Giant
+cr Donate : B | Grizzly Bears
+atk Coveted Falcon
+f
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Donate
+|   37 of 40 basic lands untapped
+|   Coveted Falcon 1/4 [U Artifact Creature Bird] flying, disguise, tapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
+== Crafty Cutpurse
+Ah: Crafty Cutpurse
+Bh: Raise the Alarm
+t 2
+c Raise the Alarm
+p
+cr Crafty Cutpurse
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   command: Effect
+|   36 of 40 basic lands untapped
+|   Crafty Cutpurse 2/2 [U Creature Human Pirate] flash
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Raise the Alarm
+|   38 of 40 basic lands untapped
+
+== Cruel Entertainment
+players 3
+Ah: Cruel Entertainment
+c Cruel Entertainment : B | C
+r
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Cruel Entertainment
+|   33 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Cryptic Gateway
+A: Cryptic Gateway; Goblin Piker; Goblin Matron; Merfolk Looter
+Ah: Siege-Gang Commander; Merfolk Sovereign; Shock
+a Cryptic Gateway
+x Goblin Piker | Goblin Matron
+r
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Merfolk Sovereign, Shock
+|   40 of 40 basic lands untapped
+|   Cryptic Gateway [Artifact]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior], tapped
+|   Goblin Matron 1/1 [R Creature Goblin], tapped
+|   Merfolk Looter 1/1 [U Creature Merfolk Rogue]
+|   Siege-Gang Commander 2/2 [R Creature Goblin]
+|   Goblin 1/1 [R Creature Goblin], token
+|   Goblin 1/1 [R Creature Goblin], token
+|   Goblin 1/1 [R Creature Goblin], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped

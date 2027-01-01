@@ -17,7 +17,7 @@ const VISITS: &str = "visits an Attraction";
 /// numbers lit up.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Attraction {
-    card: CardId,
+    pub card: CardId,
     pub lights: Vec<u8>,
 }
 

@@ -865,11 +865,18 @@ class Converter:
                 d["power"], d["toughness"] = num(card["power"]), num(card["toughness"])
             except ValueError:
                 raise Unsupported("star power: " + card["power"] + "/" + card["toughness"])
+        loyal = []
         if "planeswalker" in types:
-            if not str(card.get("loyalty", "")).isdigit():
-                raise Unsupported("loyalty: X")
-            d["loyalty"] = int(card["loyalty"])
-        d["keywords"], d["abilities"] = [], []
+            # The other side of some planeswalkers has no number of its own.
+            if card.get("loyalty") is not None:
+                if card["loyalty"] == "X":
+                    d["loyalty"] = 0
+                    loyal.append({"enters_with": {"counters": [["loyalty", "x"]]}})
+                elif str(card["loyalty"]).isdigit():
+                    d["loyalty"] = int(card["loyalty"])
+                else:
+                    raise Unsupported(f"loyalty: {card['loyalty']}")
+        d["keywords"], d["abilities"] = [], loyal
         words.INSTANT = "instant" in types or "sorcery" in types
         # Modes belong to the line before them.
         lines = []
@@ -961,6 +968,8 @@ class Converter:
                 if None in bodies:
                     raise Unsupported("by hand: not for the other text")
                 return by_hand.body(self, bodies)
+            if not rest and "cascade" in d["keywords"]:
+                return {"effects": []}
             if not rest:
                 raise Unsupported("effect: none")
             b = self.paragraphs([change(x) for x in rest], c)

@@ -99,6 +99,7 @@ impl Game {
                 let kind = DecisionKind::Choose {
                     source: id,
                     topic: Topic::Player,
+                    flips: vec![],
                 };
                 let options = all.into_iter().map(Choice::Player).collect();
                 return self.ask(player, kind, options, Task::Protector { player, battle: id });

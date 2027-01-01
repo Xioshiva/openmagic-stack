@@ -32,6 +32,7 @@ impl Game {
             DecisionKind::ChooseMode => "Choose a mode.".into(),
             DecisionKind::PayExtra { name: what, cost } => {
                 let what = what.split(" #").next().unwrap_or_default();
+                let cost = cost.strip_prefix("pay ").unwrap_or(cost);
                 format!("Pay {cost} for {what}?")
             }
             DecisionKind::ChooseCost { costs } => format!("Which cost do you pay: {}?", costs.join(", or ")),
@@ -93,7 +94,21 @@ impl Game {
             DecisionKind::Look { source } => format!("{} shows you these cards.", name(source)),
             DecisionKind::SearchToo { source } => format!("Search a library as well for {}?", name(source)),
             DecisionKind::Proliferate => "Choose what gets another counter of each kind that it has.".into(),
-            DecisionKind::Choose { source, topic } => {
+            DecisionKind::Choose { source, flips, .. } if !flips.is_empty() => {
+                let first = &flips[0];
+                let mut text = format!(
+                    "{}: {} coins were flipped, {} of them good. Which result counts?",
+                    name(source),
+                    first.coins,
+                    first.good
+                );
+                if flips.len() > 1 {
+                    let more = flips[1..].iter().map(|f| format!("{} of {}", f.good, f.coins));
+                    text += &format!(" Good ones in the next: {}.", more.collect::<Vec<_>>().join(", "));
+                }
+                text
+            }
+            DecisionKind::Choose { source, topic, .. } => {
                 let what = match topic {
                     Topic::Color => "a colour",
                     Topic::CreatureType => "a creature type",
@@ -142,9 +157,14 @@ impl Game {
             }
             DecisionKind::May { source, .. } => format!("Use the effect of {}?", name(source)),
             DecisionKind::PayToSave { item, cost, .. } => {
+                let cost = cost.strip_prefix("pay ").unwrap_or(cost);
                 format!("Pay {cost} so {} is not countered?", name(item))
             }
             DecisionKind::ChooseMana => "Which mana do you add?".into(),
+            DecisionKind::OntoLibrary { object } => {
+                let card = name(object);
+                format!("{card} goes to the graveyard. Put it on top of its owner's library instead?")
+            }
             DecisionKind::CommandZone { object, to } => {
                 let card = name(object);
                 format!("{card} goes to {to:?}. Put it into the command zone instead?")
@@ -181,13 +201,21 @@ impl Game {
     }
 
     /// The name of an object, unless it is in a hidden zone where `viewer`
-    /// can't see it.
+    /// can't see it. They may know what a face-down card is.
     fn name_for(&self, viewer: PlayerId, id: ObjectId) -> String {
         let hidden = |zone| matches!(zone, Zone::Library | Zone::Hand | Zone::Outside);
         let secret = self.objects.get(&id).is_some_and(|o| hidden(o.zone));
         if secret && !self.is_arriving(id) && self.view(viewer).card(id).is_none() {
             return "a card".into();
         }
-        self.name(id)
+        self.known_name(viewer, id)
+    }
+
+    /// The name of an object, also of a face-down card for those who may look at it.
+    pub(crate) fn known_name(&self, viewer: PlayerId, id: ObjectId) -> String {
+        match self.objects.get(&id).filter(|o| o.face_down.is_some()) {
+            Some(o) if self.knows(viewer, id) => format!("{} (face down)", self.db.card(o.card.front()).name),
+            _ => self.name(id),
+        }
     }
 }

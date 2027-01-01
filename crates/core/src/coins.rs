@@ -1,5 +1,5 @@
-//! Flipping coins (rule 705). Which of several coins counts is asked for before
-//! anything sees the results.
+//! Flipping coins (rule 705). Which of several coins counts is asked for once
+//! all of them have been flipped, and before anything sees the results.
 
 use crate::card::*;
 use crate::decision::*;
@@ -19,7 +19,7 @@ pub(crate) struct Flipping {
     who: Sel,
     coins: Coins,
     ctx: EffectCtx,
-    waiting: VecDeque<Coin>,
+    waiting: VecDeque<(Coin, Option<CoinsSeen>)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     done: Vec<(Coin, bool)>,
     /// All of their coins come up heads and win.
@@ -30,7 +30,7 @@ pub(crate) struct Flipping {
 impl Flipping {
     /// Nothing is left of what this player flips.
     pub fn leaves(&mut self, p: PlayerId) -> bool {
-        self.waiting.retain(|c| c.0 != p);
+        self.waiting.retain(|(c, _)| c.0 != p);
         self.done.retain(|(c, _)| c.0 != p);
         self.ctx.controller != p
     }
@@ -43,13 +43,14 @@ impl Game {
         let of = |s: &Sel| look.objects(s, &ctx).into_iter().map(Some).collect();
         let each: Vec<Option<ObjectId>> = coins.each.as_ref().map_or(vec![None; count], of);
         let players = look.players(&who, &ctx);
-        let waiting: VecDeque<Coin> = (players.iter()).flat_map(|p| each.iter().map(|x| (*p, *x))).collect();
+        let coins_of = |p: &PlayerId| each.iter().map(|x| ((*p, *x), None)).collect::<Vec<_>>();
+        let waiting: VecDeque<_> = players.iter().flat_map(coins_of).collect();
         let sure = |p: &PlayerId| {
             let first = !self.player(*p).flipped;
             first && self.any_rule(*p, |r| r.rule == PlayerRule::WinsFirstFlips)
         };
         let sure = players.iter().copied().filter(sure).collect();
-        for (p, _) in &waiting {
+        for ((p, _), _) in &waiting {
             self.players[p.0 as usize].flipped = true;
         }
         let flipping = Flipping {
@@ -72,32 +73,41 @@ impl Game {
             ["win", "lose"]
         };
         let mut answer = answer.map(|a| a == Choice::Word(words[0].into()));
-        while let Some(coin) = f.waiting.front().copied() {
+        loop {
+            for i in 0..f.waiting.len() {
+                let ((p, _), seen) = f.waiting[i];
+                if seen.is_none() {
+                    // All but one of them are ignored.
+                    let coins = 1 << self.luck(p, Luck::Coins).min(5);
+                    let sure = f.sure.contains(&p);
+                    let good = (0..coins).filter(|_| self.rng.below(2) == 0 || sure).count() as u32;
+                    f.waiting[i].1 = Some(CoinsSeen { player: p, coins, good });
+                }
+            }
+            let Some((coin, Some(seen))) = f.waiting.front().copied() else {
+                break;
+            };
             let good = match answer.take() {
                 Some(good) => good,
-                None => {
-                    // All but one of them are ignored.
-                    let all = 1u32 << self.luck(coin.0, Luck::Coins).min(5);
-                    let sure = f.sure.contains(&coin.0);
-                    let good = (0..all).filter(|_| self.rng.below(2) == 0 || sure).count() as u32;
-                    if good > 0 && good < all {
-                        let kind = DecisionKind::Choose {
-                            source: f.ctx.source,
-                            topic: Topic::Word,
-                        };
-                        let options = words.map(|w| Choice::Word(w.into())).to_vec();
-                        return self.ask(coin.0, kind, options, Task::Flipping(Box::new(f)));
-                    }
-                    good > 0
+                None if seen.good > 0 && seen.good < seen.coins => {
+                    let kind = DecisionKind::Choose {
+                        source: f.ctx.source,
+                        topic: Topic::Word,
+                        flips: f.waiting.iter().filter_map(|(_, seen)| *seen).collect(),
+                    };
+                    let options = words.map(|w| Choice::Word(w.into())).to_vec();
+                    return self.ask(coin.0, kind, options, Task::Flipping(Box::new(f)));
                 }
+                None => seen.good > 0,
             };
             f.done.push((coin, good));
             // "Flip a coin until you lose a flip": only the first one is sure.
             if f.coins.until_lose {
                 f.sure.retain(|p| *p != coin.0);
             }
-            if !(f.coins.until_lose && good) {
-                f.waiting.pop_front();
+            f.waiting.pop_front();
+            if f.coins.until_lose && good {
+                f.waiting.push_front((coin, None));
             }
         }
         self.coins_are_flipped(f);

@@ -325,3 +325,148 @@ fn modes_of_what_has_left() {
     }
     assert_eq!(t.life(A), 31);
 }
+
+/// Rule 608.2g: a spell that has to be cast if possible can only be refused if
+/// it costs mana. Without a legal target it can't be cast.
+#[test]
+fn casts_it_if_able() {
+    let machine = |taxed: bool| {
+        let all = json!({"rules_for": {"who": "each_player", "rules": [{"change_cost": {"spells": "any", "who": "any", "more": "{1}"}}]}});
+        let cards = vec![
+            instant(
+                "Push",
+                &[],
+                json!([{"pick": {"from": {"cards_in": {"zone": "hand", "who": "you"}}}},
+                       {"cast": {"what": "picked", "count": 1, "must": true}}]),
+            ),
+            instant("Slay", &[a_creature()], json!([{"destroy": {"target": 0}}])),
+            creature("Bear", 2, 2),
+            card("Tax", json!({"types": ["enchantment"], "abilities": [all]})),
+        ];
+        game(cards).field(A, if taxed { &["Tax"] } else { &[] })
+    };
+    let pushed = |mut t: Table, card: &str| {
+        t.cast(A, "Push", &[]);
+        t.resolve();
+        if !t.has_priority() && t.asked() != "may_cast" {
+            t.submit(Choice::Object(t.in_hand(A, card)));
+        }
+        t
+    };
+    let mut t = pushed(machine(false).hand(A, &["Push", "Bear"]).start(), "Bear");
+    assert!(!t.options().contains(&Choice::No));
+    t.submit(t.options()[0].clone());
+    t.resolve_all();
+    assert!(t.lives("Bear"));
+    let t = pushed(machine(false).hand(A, &["Push", "Slay"]).start(), "Slay");
+    assert!(t.has_priority() && t.holds(A, "Slay"));
+}
+
+/// Rule 601.2h: any number of cards can be exiled for a cost that says what
+/// they have to be together, but not fewer than that takes.
+#[test]
+fn a_cost_for_cards_together() {
+    let many = json!([{"exile": {"what": {"not": {"type": "land"}},
+        "until": {"at_least": [{"kinds": {"of": "last", "what": "card_type"}}, 2]}}}]);
+    let cards = vec![
+        card(
+            "Tomb",
+            json!({"types": ["artifact"], "abilities": [activated(many, &[], json!([{"draw": {}}]))]}),
+        ),
+        creature("Bear", 2, 2),
+        card("Rock", json!({"types": ["artifact"]})),
+        card("Field", json!({"types": ["land"]})),
+    ];
+    let with = |graveyard: &[&str]| {
+        let mut t = game(cards.clone()).field(A, &["Tomb"]);
+        t.seat(A).graveyard = graveyard.iter().map(|n| n.to_string()).collect();
+        t.start()
+    };
+    assert!(with(&["Bear", "Bear", "Field"]).activations("Tomb").is_empty());
+    let mut t = with(&["Bear", "Bear", "Rock"]);
+    t.submit(t.activations("Tomb")[0].clone());
+    for _ in 0..2 {
+        assert!(!t.options().contains(&Choice::Done));
+        let Target::Object(bear) = dead(&t, A, "Bear") else {
+            unreachable!()
+        };
+        let next = t.options().iter().find(|c| **c == Choice::Object(bear)).cloned();
+        t.submit(next.unwrap_or_else(|| t.options()[0].clone()));
+    }
+    // Two creatures are not enough, and the third card completes it.
+    let Target::Object(rock) = dead(&t, A, "Rock") else {
+        unreachable!()
+    };
+    if t.options().contains(&Choice::Object(rock)) {
+        t.submit(Choice::Object(rock));
+    }
+    t.resolve_all();
+    assert!(t.game.player(A).graveyard.len() <= 1 && !t.in_graveyard(A, "Rock"));
+}
+
+/// Three artifacts, legendary permanents or Sagas at the same time are enough
+/// for the rest of the game, for any number of players.
+#[test]
+fn an_enduring_story() {
+    let bard = json!({"types": ["creature"], "power": 1, "toughness": 1, "keywords": ["storied"], "abilities": [
+        {"static": {"affects": "this", "gives": [{"add_pt": [2, 0]}], "if": {"has_title": {"title": "enduring_story"}}}}]});
+    let cards = vec![
+        card("Bard", bard),
+        card("Rock", json!({"types": ["artifact"]})),
+        card(
+            "Tale",
+            json!({"types": ["enchantment"], "subtypes": ["Saga"], "abilities": [{"triggered": {
+            "when": {"chapter": [3]}, "do": {"effects": [{"draw": {}}]}}}]}),
+        ),
+        card("King", json!({"types": ["enchantment"], "supertypes": ["legendary"]})),
+        instant(
+            "Sweep",
+            &[],
+            json!([{"destroy": {"each": {"not": {"type": "creature"}}}}]),
+        ),
+    ];
+    let mut t = game(cards)
+        .hand(A, &["King", "Sweep"])
+        .field(A, &["Bard", "Rock", "Tale"])
+        .start();
+    assert_eq!(t.pt("Bard"), (1, 1));
+    t.cast_and_resolve(A, "King", &[]);
+    assert_eq!(t.pt("Bard"), (3, 1));
+    t.cast_and_resolve(A, "Sweep", &[]);
+    assert!(!t.lives("King") && t.pt("Bard") == (3, 1));
+}
+
+/// Rule 701.27: what can't transform stays as it is. The other side of a
+/// planeswalker may have no loyalty of its own.
+#[test]
+fn what_cant_transform() {
+    let cards = vec![
+        card(
+            "Moon",
+            json!({"types": ["planeswalker"], "loyalty": 3, "layout": "transform", "faces": [
+                {"name": "Sun", "types": ["planeswalker"], "colors": ["W"]}]}),
+        ),
+        instant(
+            "Turn",
+            &[json!({"permanent": "any"})],
+            json!([{"transform": {"target": 0}}]),
+        ),
+        instant(
+            "Stay",
+            &[json!({"permanent": "any"})],
+            json!([
+            {"modify": {"what": {"target": 0}, "gives": [{"rule": "cant_transform"}]}}]),
+        ),
+    ];
+    let mut t = game(cards)
+        .hand(A, &["Turn", "Stay", "Turn"])
+        .field(A, &["Moon"])
+        .start();
+    let it = t.target("Moon");
+    t.cast_and_resolve(A, "Stay", &[it]);
+    t.cast_and_resolve(A, "Turn", &[it]);
+    assert!(t.lives("Moon"));
+    t.go_to_turn(2, Step::Upkeep);
+    t.cast_and_resolve(A, "Turn", &[it]);
+    assert!(t.lives("Sun") && t.object("Sun").counters["loyalty"] == 3);
+}

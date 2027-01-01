@@ -55,6 +55,8 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | ChangeMill { .. } => -0.5,
         InsteadOfDraw(i) if i.effects.is_empty() => -1.5,
         CantLose | CantLoseLife | SurviveDamage | DamageLeaves(_) | NoLossFromLife | InsteadOfLosing(_) => 3.0,
+        DamageCostsNoLife => 2.5,
+        DamageAsInfect | DamageAsWither => -0.5,
         MaxHandSize(_)
         | ChangeHandSize(_)
         | CantPreventDamage(_)
@@ -114,7 +116,7 @@ fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) 
             Keyword::Banding => 0.5,
             Keyword::BandsWithOther(_) => 0.2,
             Keyword::Convoke | Keyword::Improvise | Keyword::Delve => 0.0,
-            Keyword::Daybound | Keyword::Nightbound | Keyword::Ascend => 0.0,
+            Keyword::Daybound | Keyword::Nightbound | Keyword::Ascend | Keyword::Storied => 0.0,
             Keyword::StartYourEngines => 0.5,
             Keyword::Named(k) => match &*k.name {
                 "fear" | "intimidate" | "shadow" | "horsemanship" => 0.2 + 0.4 * p,
@@ -333,6 +335,7 @@ impl<'a> Eval<'a> {
             Filter::InZone(z) => c.zone == *z,
             Filter::ExiledWithThis => c.exiled_by.is_some() && c.exiled_by == source,
             Filter::Goaded => c.now.is_goaded(),
+            Filter::HadToAttack | Filter::HasDealtDamage | Filter::HasDealtCombatDamage => false,
             Filter::RingBearer => self.view.players[c.now.controller.0 as usize].status.ring_bearer == Some(c.id),
             Filter::FaceDown => c.face_down.is_some(),
             // Only asked about the cards of a deck, before the game.
@@ -365,6 +368,7 @@ impl<'a> Eval<'a> {
             Filter::CouldProduce(_) => c.now.types.contains(&CardType::Land),
             Filter::SingleTarget
             | Filter::WithTargets
+            | Filter::Modal
             | Filter::TargetsOnly(_)
             | Filter::Targets(_)
             | Filter::CouldBeTargetOf(_)
@@ -382,7 +386,7 @@ impl<'a> Eval<'a> {
                 Quality::Toughness => c.now.toughness == o.now.toughness,
                 Quality::ManaValue | Quality::ManaCost => c.now.mana_value == o.now.mana_value,
                 Quality::Supertype => !c.now.supertypes.is_disjoint(&o.now.supertypes),
-                Quality::Subtype | Quality::CreatureType | Quality::BasicLandType => {
+                Quality::Subtype | Quality::CreatureType | Quality::PlaneswalkerType | Quality::BasicLandType => {
                     !c.now.subtypes.is_disjoint(&o.now.subtypes)
                 }
                 Quality::Controller => c.now.controller == o.now.controller,
@@ -804,7 +808,7 @@ impl<'a> Eval<'a> {
             Sel::That | Sel::Those => self.that.into_iter().filter(|t| t.object().is_some()).collect(),
             Sel::ThatPlayer | Sel::ThosePlayers => self.that.into_iter().filter(|t| t.player().is_some()).collect(),
             Sel::Moved | Sel::MovedTo(_) => self.moved.clone(),
-            Sel::AttachedTo(_) => vec![],
+            Sel::AttachedTo(_) | Sel::Became(_) => vec![],
             Sel::Newest(s) => self.select(s).into_iter().last().into_iter().collect(),
             Sel::Affected | Sel::Damaged | Sel::Drawn => self.done.iter().map(|(t, _)| *t).collect(),
             Sel::Paid
@@ -1016,6 +1020,7 @@ impl<'a> Eval<'a> {
             Value::PowerOf(s) => sum(s, &|c| c.now.pow()),
             Value::StationPowerOf(s) => sum(s, &|c| c.now.pow()),
             Value::ToxicOf(s) => sum(s, &|c| c.now.toxic() as i32),
+            Value::TypesNotedFor(s) => sum(s, &|_| 2),
             Value::KeywordOf { of, .. } => sum(of, &|_| 1),
             Value::ToughnessOf(s) => sum(s, &|c| c.now.tough()),
             Value::BasePowerOf(s) => sum(s, &|c| c.now.base_power.unwrap_or(0)),
@@ -1057,6 +1062,7 @@ impl<'a> Eval<'a> {
             Value::TimesPaid(name) => self.cast.times_paid(name) as i32,
             Value::TimesPaidFor { .. } => 0,
             Value::HandAtTurnStart(who) => of(who, &|p| p.hand_size as i32),
+            Value::LifeAtTurnStart(who) => of(who, &|p| p.life),
             Value::ManaSpent => match self.cast.spent.total() {
                 0 => self.source.map_or(0, |c| c.now.mana_value as i32),
                 n => n as i32,
@@ -1068,8 +1074,20 @@ impl<'a> Eval<'a> {
             Value::EvenRolls | Value::OddRolls => 1,
             // As it is on average for five dice with six sides.
             Value::AlikeStored(_) => 2,
-            Value::CountersRemoved | Value::RemovedFor(_) => 1,
-            Value::PlayerCounters { of: who, kind } => of(who, &|p| p.counters.get(kind).copied().unwrap_or(0) as i32),
+            Value::CountersRemoved | Value::RemovedFor(_) | Value::SacrificedFor(_) | Value::ModesChosen(_) => 1,
+            Value::LifePaidFor(_) | Value::MostOf(_) | Value::WouldBeExcess { .. } => 2,
+            Value::LifeBefore(who) => of(who, &|p| p.life),
+            Value::VotedNumber(who) => {
+                let who = self.players(who);
+                self.numbers_voted()
+                    .filter(|(p, _)| who.contains(p))
+                    .map(|(_, n)| n)
+                    .sum()
+            }
+            Value::PlayerCounters { of: who, kind } => of(who, &|p| match kind {
+                Some(kind) => p.counters.get(kind).copied().unwrap_or(0) as i32,
+                None => p.counters.values().sum::<u32>() as i32,
+            }),
             Value::Tally { who, of: what } => of(who, &|p| {
                 let n = match what {
                     Tally::Speed => p.status.speed,
@@ -1091,7 +1109,12 @@ impl<'a> Eval<'a> {
             },
             Value::StartingLife => 20,
             Value::IdentityColors => 2,
-            Value::CastThisGame(_) | Value::TimesResolved | Value::DraftNumber(_) | Value::DraftRemoved { .. } => 1,
+            Value::PlayersLost => 0,
+            Value::CastThisGame(_)
+            | Value::CycledThisGame(_)
+            | Value::TimesResolved
+            | Value::DraftNumber(_)
+            | Value::DraftRemoved { .. } => 1,
             Value::UnlockedDoors(f) => {
                 let there = self.view.battlefield.iter().filter(|c| self.matches(c, f));
                 there.flat_map(|c| &c.doors).filter(|d| d.unlocked).count() as i32
@@ -1170,14 +1193,17 @@ impl<'a> Eval<'a> {
                 let c = self.cards(s);
                 !c.is_empty() && c.iter().all(|c| self.matches(c, f))
             }
-            Condition::HasTitle { who, title } => {
+            Condition::HasTitle { who, title, .. } => {
                 let has = |p: PlayerId| self.view.players[p.0 as usize].status.titles.contains(title);
                 self.players(who).into_iter().any(has)
             }
             Condition::Time(t) => self.view.time == Some(*t),
             Condition::LastTurn { .. } => true,
-            Condition::ThisCombat(c) | Condition::ThisStep(c) => self.condition(c),
+            Condition::ThisCombat(c) | Condition::ThisStep(c) | Condition::LastCombat { is: c, .. } => {
+                self.condition(c)
+            }
             Condition::AsCast(n) => self.cast.as_cast.get(*n) == Some(&true),
+            Condition::StruckBy { .. } => true,
             Condition::CompletedDungeon(name) => {
                 let mut done = self.view.players[self.you.0 as usize].status.completed.iter();
                 done.any(|c| self.db.card(*c).name == *name)
@@ -1345,6 +1371,11 @@ impl<'a> Eval<'a> {
             Effect::DamageDivided(n) => {
                 let to = self.targets.get(*n).cloned().unwrap_or_default();
                 let shares = self.split(&to, self.divided.get(*n).copied().unwrap_or(0));
+                to.iter().zip(shares).map(|(t, n)| self.hit(*t, n)).sum()
+            }
+            Effect::DamageShared { amount, among, .. } => {
+                let to = self.select(among);
+                let shares = self.split(&to, self.number(amount).max(0));
                 to.iter().zip(shares).map(|(t, n)| self.hit(*t, n)).sum()
             }
             Effect::Destroy(s) => {
@@ -1741,7 +1772,7 @@ impl<'a> Eval<'a> {
                 Sel::TopCards { count: n, .. } => count(n) * if *free { 1.5 * CARD } else { 0.8 * CARD },
                 _ => 1.5,
             },
-            Effect::CopyCards { .. } => 0.0,
+            Effect::CopyCards { .. } | Effect::CopyNamed(_) => 0.0,
             Effect::Prepare(_) => 2.0,
             Effect::ChangeDoor { how, .. } => match how {
                 DoorChange::Lock => 0.0,
@@ -1779,6 +1810,7 @@ impl<'a> Eval<'a> {
                 self.players(who).into_iter().map(|p| worth * self.sign(p)).sum()
             }
             Effect::BlocksNow { .. } => 0.2,
+            Effect::JoinAttack { .. } => 1.0,
             Effect::RemoveFromCombat(s) | Effect::StopBlocking(s) => {
                 let out = |c: &CardView| match (self.matches(c, &Filter::Attacking), self.sign(c.now.controller) > 0.0)
                 {
@@ -1839,7 +1871,7 @@ impl<'a> Eval<'a> {
                 let worth = match title {
                     Title::Monarch => 6.0,
                     Title::Initiative => 5.0,
-                    Title::CitysBlessing => 2.0,
+                    Title::CitysBlessing | Title::EnduringStory => 2.0,
                 };
                 let has = |p: PlayerId| self.view.players[p.0 as usize].status.titles.contains(title);
                 let players = self.players(who).into_iter().filter(|p| !has(*p));
@@ -1853,13 +1885,13 @@ impl<'a> Eval<'a> {
                 let each = 1.5 * self.number(count) as f32;
                 self.players(who).into_iter().map(|p| self.sign(p) * each).sum()
             }
-            Effect::NoteObjects(_) => 0.0,
+            Effect::NoteObjects(_) | Effect::ExiledWith { .. } => 0.0,
             Effect::PutSticker(e) => 0.8 * self.number(&e.up_to) as f32,
             Effect::SetTime(_) => 0.0,
             Effect::Emblem { who, .. } => self.players(who).into_iter().map(|p| 4.0 * self.sign(p)).sum(),
             Effect::Pick(how) => self.pick(how, &[]),
             Effect::LookAt(_) | Effect::Reveal(_) => 0.2,
-            Effect::ChoosePile { .. } => 0.0,
+            Effect::ChoosePile { .. } | Effect::Piles(_) => 0.0,
             Effect::DiscardCards(s) => {
                 let cards = self.cards(s).into_iter().filter(|c| c.zone == Zone::Hand);
                 cards
@@ -1939,6 +1971,7 @@ impl<'a> Eval<'a> {
             | Cost::NonzeroX
             | Cost::XAtMost(_)
             | Cost::ManaXTimes(_)
+            | Cost::Generic(_)
             | Cost::XOf(_)
             | Cost::OnlyChosenColor
             | Cost::LessForIt(_)
@@ -1968,7 +2001,8 @@ impl<'a> Eval<'a> {
             Cost::DiscardHand => -1.6 * self.view.players[self.you.0 as usize].hand_size as f32,
             Cost::Exile {
                 mana_value: Some(_), ..
-            } => -0.4,
+            }
+            | Cost::Exile { until: Some(_), .. } => -0.4,
             Cost::Exile { from, count: n, .. } => match from {
                 Zone::Hand => -CARD * count(n),
                 _ => -0.1 * count(n),

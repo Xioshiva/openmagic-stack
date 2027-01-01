@@ -42,6 +42,8 @@ def find(name, line):
 
 def filled(conv, x, c, at=None):
     """The definition with everything that was left in words."""
+    if at == "token" and isinstance(x, dict):
+        return conv.tokens.add(filled(conv, x, c))
     if isinstance(x, dict) and "effects" in x:
         c = conv.ctx(it=x.get("it", "this"), they=x.get("they"), spell=c.spell, amount=True)
         c.targets = list(x.get("targets", []))
@@ -51,6 +53,8 @@ def filled(conv, x, c, at=None):
         return {k: filled(conv, v, c, k) for k, v in x.items()}
     if at == "token" and isinstance(x, str) and " token" in x:
         return tokens.token(x, c, conv.quoted)
+    if at == "one_of" and isinstance(x, list) and all(isinstance(y, str) and " token" in y for y in x):
+        return [tokens.token(y, c, conv.quoted) for y in x]
     if not isinstance(x, list):
         return x
     out = []
@@ -68,7 +72,7 @@ def abilities(conv, items, d, kind):
         if isinstance(x, str):
             conv.line(x, d, kind)
         elif "keywords" in x:
-            d["keywords"] += x["keywords"]
+            d["keywords"] += filled(conv, x["keywords"], conv.ctx(it="this"))
         elif "card" in x:
             for k, v in x["card"].items():
                 d[k] = d.get(k, []) + v if isinstance(v, list) else v

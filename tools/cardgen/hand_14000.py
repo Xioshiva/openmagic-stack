@@ -191,6 +191,8 @@ BURIED = {"matches": ["this", {"in_zone": "graveyard"}]}
 TOPMOST = among("last", {"mana_value_at_least": {"greatest": {"of": "last", "what": "mana_value"}}})
 DELAYED = {"matches": ["last", {"in_zone": "exile"}]}
 
+from hand_more import IN_ITS_MATERIALS, craft
+
 CARDS = {
     "Viashino Heretic": {"8ae682": [activated([{"mana": "{1}{R}"}, "tap"], {"destroy": FIRST}, damage({"mana_value_of": FIRST}, {"controller_of": FIRST}), targets=[permanent(ARTIFACT)])]},
     "Delif's Cone": {"bb2e41": [activated(["tap", "sacrifice_this"], {"later": {"when": {"unblocked": {"is": FIRST}}, "until": "end_of_turn", "do": [
@@ -360,7 +362,7 @@ CARDS = {
     "Smelting Vat": {"72d1da": [activated([{"mana": "{1}"}, "tap", {"sacrifice": {"what": every(ARTIFACT, "other")}}], {"reveal": {"top_cards": {"count": 8}}},
         pick("last", every(ARTIFACT, {"not": CREATURE}), count=2, up_to=True, limit={"total": {"of": "mana_value", "at_most": {"mana_value_of": "paid"}}}), {"put_onto_battlefield": {"what": "picked"}},
         {"put_on_library": {"what": "rest", "bottom": True, "random": True}})]},
-    "Blink": {"26d09d": [when({"chapter": [1, 3]}, {"shuffle_into_library": FIRST}, {"create_token": {"token": "Clue", "who": {"owner_of": FIRST}}}, targets=[permanent(CREATURE)])],
+    "Blink": {"26d09d": [when({"chapter": [1, 3]}, {"shuffle_into_library": FIRST}, {"action": {"investigate": {"who": {"owner_of": FIRST}}}}, targets=[permanent(CREATURE)])],
         "7d206c": [when({"chapter": [2, 4]}, token("2/2 black Alien Angel artifact creature token with first strike and vigilance", **{"except": [{"add_ability": when({"casts_spell": {"who": "opponent", "what": CREATURE}}, modify("this", {"remove_type": "creature"}))}]}))]},
     "Seize the Storm": {"1f4f92": body(token("0/0 red Elemental creature token with trample", **{"except": [{"add_ability": static("this", {"define_pt": [{"plus": [{"count_sel": cards("graveyard", INSTANT_OR_SORCERY)}, {"count_sel": cards("exile", {"has_keyword": "flashback"})}]}] * 2})}]}))},
     "Metamorphic Alteration": {"9876d8": [{"as_enters": [pick(EACH_CREATURE), {"note_copy": "picked"}]}], "c2e07a": [static("host", "become_noted")]},
@@ -830,7 +832,7 @@ CARDS = {
         pick(each(CREATURE, {"this_turn": {"blocks_one": {"who": {"is": FIRST}, "what": "any"}}}), all=True), {"tap": "picked"}, {"stays_tapped": "picked"}]}}, targets=[target(permanent(CREATURE)["what"], min=0, max=2)])},
     "Distended Mindbender": {"5efe38": [when({"casts_spell": {"what": "this"}}, {"reveal": hand_of(FIRST)}, pick(hand_of(FIRST), count=2, most=True, limit={"each_of": [every(NONLAND, {"mana_value_at_most": 3}), {"mana_value_at_least": 4}]}),
         {"discard_cards": "picked"}, targets=[AN_OPPONENT], **{"from": "stack"})]},
-    "Panther Pounce": {"5e0398": body({"create_token": {"token": "Clue", "who": FIRST}}, modify(SECOND, {"add_pt": [1, 0]}, {"add_keyword": "flying"}), {"untap": SECOND}, targets=[ANY_PLAYER, permanent(CREATURE)])},
+    "Panther Pounce": {"5e0398": body({"action": {"investigate": {"who": FIRST}}}, modify(SECOND, {"add_pt": [1, 0]}, {"add_keyword": "flying"}), {"untap": SECOND}, targets=[ANY_PLAYER, permanent(CREATURE)])},
     "Emissary of Grudges": {"46d96e": [{"as_enters": [{"choose": {"what": {"player": "each_opponent"}, "secret": True}}]}], "89e1eb": [activated([{"do": [{"reveal_choice": "this"}]}], if_({"matches": [FIRST, every({"controlled_by": "chosen_player"}, {"targets": {"any_of": [{"player": "you"}, {"permanent": YOURS}]}})]}, {"new_targets": FIRST}),
         targets=[target({"any_of": [{"spell": "any"}, {"ability": "any"}]})], only_once=True, **{"if": at_least({"count_sel": "chosen_player"}, 1)})]},
     "Seeds of Innocence": {"2ca2a3": body(pick(each(ARTIFACT), all=True), modify("picked", {"rule": "cant_be_regenerated"}), {"destroy": "picked"}, {"for_each": {"of": "picked", "do": [{"gain_life": {"who": {"controller_of": "that"}, "amount": {"mana_value_of": "that"}}}]}})},
@@ -868,4 +870,27 @@ CARDS = {
     "Word of Command": {"281ddd": body({"look_at": hand_of(FIRST)}, pick(hand_of(FIRST)), {"control_player": {"who": FIRST, "during": "resolving"}},
         {"rules_for": {"who": FIRST, "rules": [{"cant_activate": {"what": NONLAND, "mana": True}}], "until": {"while": {"matches": ["this", {"in_zone": "stack"}]}}}},
         {"cast": {"who": FIRST, "what": "picked", "free": False, "play": True, "must": True}}, {"control_player": {"who": FIRST, "during": "resolving", "spell": "last"}}, targets=[AN_OPPONENT])},
+    "Celestial Dawn": {"d1d8eb": [static(every(NONLAND, YOURS), {"set_colors": ["W"]}), {"static": {"in": ["stack"], "affects": YOURS, "gives": [{"set_colors": ["W"]}]}},
+        {"static": {"in": ["hand", "library", "graveyard", "exile", "command"], "affects": every(NONLAND, {"owner": "you"}), "gives": [{"set_colors": ["W"]}]}}],
+        "aca514": [{"any_mana": {"only": ["W", ["U", "B", "R", "G"]], "others_as_colorless": True}}]},
+    "Elesh Norn": {"c9ea43": [when({"any_of": [{"deals_damage": {"source": THEIRS, "to": "you"}}, {"is_dealt": {"what": YOURS, "by": THEIRS, "source": True}}]},
+        {"pay": {"cost": "{1}", "who": {"controller_of": "that"}, "else": [{"lose_life": {"amount": 2, "who": {"controller_of": "that"}}}]}})]},
+    "The Argent Etchings": {"95548a": [when({"chapter": [1]}, {"repeat": {"times": 5, "do": [{"create_token": {"token": "Incubator"}}, put("last", 2)]}},
+        {"transform": {"each": every({"subtype": "Incubator"}, "token", YOURS)}})]},
+    "Fblthp, Lost on the Range": {"4cd586": [], "8d0860": [rules({"plots_from_library": {"plot": [{"its_mana": {}}]}})]},
+    "Kav Landseeker": {"3f77d4": [when({"enters": "this"}, {"create_token": {"token": "Lander"}},
+        {"later": {"when": {"step_begins": {"step": "end"}}, "until": {"next_turn_of": "you"}, "do": [{"sacrifice_objects": "last"}]}})]},
+    "Mairsil, the Pretender": {"66e5fd": [static("this", {"add_abilities_of": {"of": cards("exile", {"has_counter": "cage"}), "only": "activated", "once_per_turn": True}})]},
+    "Me, the Immortal": {"8c49ab": [{"keeps_counters": {}}]},
+    "Ruric Thar, Magecrusher": {"4dca6a": [static("this", {"add_keyword": "hexproof"}, **{"if": {"matches": ["this", {"not": "has_dealt_combat_damage"}]}})]},
+    "Tahngarth, First Mate": {"0e5427": [when({"attacks": every(CREATURE, THEIRS)}, may({"give_control": {"what": "this", "to": {"controller_of": "that"}, "until": "end_of_combat"}},
+        {"join_attack": {"what": "this", "attacking": {"like": {"each": every(CREATURE, "attacking")}}, "who": "you"}}), one_or_more=True, **{"if": {"matches": ["this", "tapped"]}})]},
+    "Tetzin, Gnome Champion": {"12b91d": craft("{4}", ARTIFACT, count=6)},
+    "Fire Lord Sozin": {"14f57b": [when({"deals_damage": {"source": "this", "to": "player", "combat_only": True}}, pay("{X}", {"when_you_do": body(
+        {"put_onto_battlefield": {"what": FIRST, "yours": True}}, targets=[{"what": {"card_in": {"zone": "graveyard", "filter": every(CREATURE, {"owned_by": "that_player"})}}, "min": 0, "max": 99,
+                                                                         "limit": {"total": {"of": "mana_value", "at_most": "x"}}}])}))]},
+    "Throne of the Grim Captain": {"1fe130": craft("{4}", {"subtype": "Dinosaur"}, 1, *({"exile": {"what": {"subtype": t}, "from": "battlefield", "or_from": "graveyard"}} for t in ("Merfolk", "Pirate", "Vampire")), count=1)},
+    "The Grim Captain": {"2100f9": [when({"attacks": "this"}, {"sacrifice": {"who": "each_opponent", "what": NONLAND}}, pick(IN_ITS_MATERIALS, up_to=True),
+        {"put_onto_battlefield": {"what": "picked", "yours": True, "tapped": True, "attacking": True}})]},
+    "Visage of Dread": {"0d8dd8": craft("{5}{B}", CREATURE, count=2)},
 }

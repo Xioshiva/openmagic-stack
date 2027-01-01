@@ -50,7 +50,7 @@ def grave(*filters, **more):
 
 
 def activated(cost, *effects, targets=None, **more):
-    return {"activated": {"cost": cost, **more, "do": body(*effects, targets=targets)}}
+    return {"activated": {"cost": cost, "do": body(*effects, targets=targets), **more}}
 
 
 def equal(a, b):
@@ -652,9 +652,6 @@ CARDS = {
     "Ellie, Brick Master": {"6b0bab": [when(
         attacks_player("any", "opponent"),
         {"create_token": {"token": "1/1 black Fungus Zombie creature token named Cordyceps Infected", "who": ATTACKER, "tapped": True, "attacking": {"player": "that_player"}}}, one_or_more=True)]},
-    "Combat Calligrapher": {"670eb5": [when(
-        attacks_player("any", "opponent"),
-        {"create_token": {"token": "2/1 white and black Inkling creature token with flying", "who": ATTACKER, "tapped": True, "attacking": {"player": "that_player"}}}, one_or_more=True)]},
     "Suppressor Skyguard": {"85c716": [when(
         attacks_player("any", "you"), {"change_damage": {"how": {"to": "you", "combat": True, "prevent": "that_much"}, "until": "end_of_combat"}}, one_or_more=True,
         **{"if": {"at_least": [{"count_sel": {"except": ["each_opponent", {"together": [ATTACKER, "attacked_players"]}]}}, 1]}})]},
