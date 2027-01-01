@@ -141,7 +141,7 @@ await init()
 
 const deck = JSON.parse(parseDeck('24 Forest\n36 Mountain'))
 const game = new GameSession(JSON.stringify({
-  format: 'sixty_card',                 // the default; or "commander", or "open" for any deck
+  format: 'sixty_card',                 // the default; or another one of `formats()`
   seed: Date.now(),
   seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'rules' }],
 }))
@@ -156,5 +156,7 @@ state = JSON.parse(game.handle(0, JSON.stringify({
 Also there: `game.record()`, `GameSession.fromRecord(text)`, `game.waitingFor()`,
 `useCards(text)` (your own card definitions instead of the starter set: a JSON list, or
 a text with one card per line for large sets), `cards()`, `cardNames()`, `card(name)`,
-`formats()`, `bots()` and `checkDeck(formatId, deckJson)`. Everything is
-JSON text, and problems with a setup are thrown as an `Error`.
+`useFormats(list, pools)` (more formats), `formats()`, `checkDeck(formatId, deckJson)`,
+`withLeaders(formatId, deckJson)`, `readyDecks(text, formatId)`, `importDeck(text)` (see
+[FORMATS.md](FORMATS.md) for all of them) and `bots()`. Everything is JSON text, and
+problems with a setup are thrown as an `Error`.

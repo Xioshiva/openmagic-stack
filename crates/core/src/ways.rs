@@ -318,7 +318,9 @@ impl Game {
         out.sort_by_key(|a| !a.free);
         match o.zone {
             Zone::Hand if o.owner == p && out.is_empty() => out.push(Allowed::default()),
-            Zone::Command if o.owner == p && o.commander.is_some() && out.is_empty() => out.push(Allowed::default()),
+            Zone::Command if o.owner == p && self.commander_is_ready(o) && out.is_empty() => {
+                out.push(Allowed::default())
+            }
             Zone::Exile if out.is_empty() && self.prepared_spells(p).any(|x| x == id) => out.push(Allowed {
                 name: PREPARED.into(),
                 ..Allowed::default()

@@ -2,16 +2,20 @@
 //! numbers a game starts with. Implement [`Format`] for your own, or fill in
 //! [`DeckRules`], which is plain data.
 
-use rules_core::{name_and_lights, CardDb, CardType, Color, GameConfig, Supertype};
+use rules_core::{name_and_lights, CardDb, CardDef, CardType, Color, GameConfig, Supertype};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 mod commanders;
 mod deck;
 mod import;
+mod pools;
+pub use commanders::Leaders;
 pub use deck::Deck;
 pub use import::{import, Import};
+pub use pools::Pools;
 
 pub trait Format {
     /// Short and stable, for saves and settings.
@@ -44,11 +48,14 @@ pub struct DeckRules {
     pub max_players: usize,
     #[serde(default)]
     pub config: GameConfig,
-    /// Every deck has a commander: a legendary creature whose colours limit
-    /// the other cards (rule 903.5), or two that can partner. They count for
-    /// `min_main` and `max_main`.
+    /// Every deck has a commander whose colours limit the other cards (rule
+    /// 903.5), or two that can lead it together. They count for `min_main` and
+    /// `max_main`.
     #[serde(default)]
     pub commander: bool,
+    /// Which cards can be commanders.
+    #[serde(default)]
+    pub leaders: Leaders,
     #[serde(default)]
     pub min_main: u32,
     #[serde(default)]
@@ -61,8 +68,20 @@ pub struct DeckRules {
     /// If set, only these cards and basic lands are allowed.
     #[serde(default)]
     pub allowed: Option<Vec<String>>,
+    /// If set, only the cards of this pool are allowed, which is one of `pools`.
+    #[serde(default)]
+    pub pool: Option<String>,
+    /// Not part of the JSON, see [`formats`].
+    #[serde(skip)]
+    pub pools: Option<Pools>,
     #[serde(default)]
     pub banned: Vec<String>,
+    /// Of these, main deck and sideboard together can only have one copy.
+    #[serde(default)]
+    pub restricted: Vec<String>,
+    /// These can be in a deck, but not beside it as the companion.
+    #[serde(default)]
+    pub banned_companions: Vec<String>,
     /// Whether the sideboard can have conspiracies (rule 315). They don't count
     /// for its size, and some make the deck smaller.
     #[serde(default)]
@@ -83,13 +102,13 @@ fn two() -> usize {
 }
 
 impl DeckRules {
-    /// Two players, at least 60 cards, a sideboard of up to 15 and up to four
-    /// copies of a card (rule 100.2a, 100.4a).
+    /// At least 60 cards, a sideboard of up to 15 and up to four copies of a card
+    /// (rule 100.2a, 100.4a), for two to six players.
     pub fn sixty_card() -> Self {
         DeckRules {
             id: "sixty_card".into(),
-            name: "60 cards".into(),
-            max_players: 2,
+            name: "Casual, 60 cards".into(),
+            max_players: 6,
             min_main: 60,
             max_sideboard: Some(15),
             max_copies: Some(4),
@@ -126,6 +145,7 @@ impl DeckRules {
         DeckRules {
             id: "limited".into(),
             name: "Limited".into(),
+            max_players: 6,
             min_main: 40,
             min_attractions: 3,
             max_stickers: Some(3),
@@ -142,12 +162,17 @@ impl DeckRules {
             max_players: 8,
             config: GameConfig::default(),
             commander: false,
+            leaders: Leaders::Commander,
             min_main: 0,
             max_main: None,
             max_sideboard: None,
             max_copies: None,
             allowed: None,
+            pool: None,
+            pools: None,
             banned: vec![],
+            restricted: vec![],
+            banned_companions: vec![],
             conspiracies: true,
             min_attractions: 0,
             min_stickers: 0,
@@ -157,6 +182,10 @@ impl DeckRules {
 }
 
 impl DeckRules {
+    fn in_pool(&self, pool: &str, card: &str) -> Option<bool> {
+        self.pools.as_ref()?.has(pool, card)
+    }
+
     fn check_stickers(&self, deck: &Deck, db: &CardDb, out: &mut Vec<Problem>) {
         let n = deck.stickers.len();
         let mut wrong = |card: Option<&String>, message: String| {
@@ -237,6 +266,7 @@ impl Format for DeckRules {
     }
 
     fn check(&self, deck: &Deck, db: &CardDb) -> Vec<Problem> {
+        let deck = &deck.with_short_names(db);
         let mut out = vec![];
         let mut whole = |message: String| out.push(Problem { card: None, message });
         let main = Deck::count(&deck.main) + deck.commanders.len() as u64;
@@ -250,21 +280,31 @@ impl Format for DeckRules {
             let less = begins.map_or(0, |b| b.smaller_deck as u64);
             min_main = min_main.saturating_sub(less * *n as u64);
         }
+        let signed = self.leaders == Leaders::Oathbreaker;
         if self.commander {
             match &deck.commanders[..] {
-                [_] => {}
+                [_] if !signed => {}
                 [a, b] => {
                     // Unknown cards are reported below.
                     if let (Some(x), Some(y)) = (read(a), read(b)) {
-                        if !commanders::can_lead_together(x, y) {
-                            whole(format!("{a} and {b} cannot be commanders of the same deck"));
+                        if !self.leaders.can_lead_together(x, y) {
+                            whole(match signed {
+                                true => format!("{a} and {b} are not a planeswalker and an instant or sorcery"),
+                                false => format!("{a} and {b} cannot be commanders of the same deck"),
+                            });
                         }
                     }
                 }
+                _ if signed => whole(
+                    "the deck needs a planeswalker that leads it and an instant or sorcery as its signature spell"
+                        .into(),
+                ),
+                [] => whole("the deck needs a commander".into()),
                 all => whole(format!("the deck has {} commanders and needs one", all.len())),
             }
         }
-        if !self.commander && !deck.commanders.is_empty() && self.max_copies.is_some() {
+        let any_deck = self.max_copies.is_none() && self.min_main == 0;
+        if !self.commander && !deck.commanders.is_empty() && !any_deck {
             whole("this format has no commanders".into());
         }
         if main < min_main {
@@ -284,6 +324,9 @@ impl Format for DeckRules {
         if let Some(max) = self.max_sideboard.filter(|m| side > *m as u64 && !alone) {
             whole(format!("the sideboard has {side} cards and may have at most {max}"));
         }
+        if let Some(name) = self.pool.as_ref().filter(|p| self.in_pool(p, "").is_none()) {
+            whole(format!("the cards of {name:?} are not loaded"));
+        }
 
         let mut copies: BTreeMap<&str, u64> = BTreeMap::new();
         for (name, n) in deck.main.iter().chain(&deck.sideboard) {
@@ -292,7 +335,8 @@ impl Format for DeckRules {
         for name in &deck.commanders {
             *copies.entry(name).or_default() += 1;
         }
-        let leaders: Vec<_> = deck.commanders.iter().filter_map(read).collect();
+        let leaders = deck.commanders.iter().filter_map(read);
+        let leaders: Vec<_> = leaders.filter(|c| !signed || !commanders::is_spell(c)).collect();
         let mut colors: BTreeSet<Color> = leaders.iter().flat_map(|c| c.color_identity()).collect();
         let limited = self.commander && !deck.commanders.is_empty();
         // A colour is chosen for some commanders before the game begins.
@@ -301,6 +345,12 @@ impl Format for DeckRules {
         let more: BTreeSet<Color> = used.flat_map(|c| c.color_identity()).collect();
         let more: Vec<Color> = more.difference(&colors).copied().collect();
         colors.extend(more.into_iter().take(free));
+        // Without colours, a Brawl deck has basic lands of one type (rule 903.12e).
+        let basic = |c: &&CardDef| c.supertypes.contains(&Supertype::Basic) && c.types.contains(&CardType::Land);
+        let mut lands = deck.main.iter().filter_map(|(c, _)| read(c)).filter(|c| basic(&&***c));
+        let chosen = (self.leaders == Leaders::Brawl && colors.is_empty())
+            .then(|| lands.find_map(|c| Some(c.color_identity()).filter(|c| !c.is_empty())))
+            .flatten();
         for (name, n) in copies {
             let mut card = |message: String| {
                 out.push(Problem {
@@ -341,20 +391,37 @@ impl Format for DeckRules {
             }
             // Two of them were looked at together.
             let alone = self.commander && matches!(&deck.commanders[..], [c] if c == name);
-            if alone && !commanders::can_lead(def) {
-                card(format!("{name} is not a legendary creature and cannot be a commander"));
+            if alone && !signed && !self.leaders.can_lead(def) {
+                card(match self.leaders {
+                    Leaders::Brawl => {
+                        format!("{name} is not a legendary creature or planeswalker and cannot be a commander")
+                    }
+                    _ => format!("{name} is not a legendary creature and cannot be a commander"),
+                });
             }
-            if limited && !def.color_identity().is_subset(&colors) {
+            let fits = def.color_identity().is_subset(&colors)
+                || basic(&&**def) && chosen.as_ref().is_some_and(|c| def.color_identity() == *c);
+            if limited && !fits {
                 card(format!("{name} has a colour that the commander does not have"));
             }
             if self.banned.iter().any(|b| b == name) {
                 card(format!("{name} is banned"));
+            } else if self.pool.as_ref().is_some_and(|p| self.in_pool(p, name) == Some(false)) {
+                card(format!("{name} is not part of this format"));
             }
-            if def.supertypes.contains(&Supertype::Basic) && def.types.contains(&CardType::Land) {
+            let beside = deck.sideboard.iter().any(|(c, _)| c == name);
+            if beside && self.commander && self.banned_companions.iter().any(|b| b == name) {
+                card(format!("{name} is banned as a companion"));
+            }
+            if basic(&&**def) {
                 continue;
             }
             if self.allowed.as_ref().is_some_and(|a| !a.iter().any(|c| c == name)) {
                 card(format!("{name} is not part of this format"));
+            }
+            if n > 1 && self.restricted.iter().any(|r| r == name) {
+                card(format!("{n} copies of {name}, which is restricted to 1"));
+                continue;
             }
             let max = self.max_copies.map(|m| commanders::own_limit(def).unwrap_or(m as u64));
             if let Some(max) = max.filter(|m| n > *m) {
@@ -375,4 +442,34 @@ pub fn builtin() -> Vec<DeckRules> {
         DeckRules::limited(),
         DeckRules::open(),
     ]
+}
+
+/// Formats from a JSON list of [`DeckRules`], with a text for their card pools (see
+/// [`Pools`]), followed by those that ship with the engine. Where both have the same
+/// id, the one from the list counts.
+///
+/// With the real cards: `formats(rules_cards::MAGIC_FORMATS, rules_cards::MAGIC_POOLS)`.
+pub fn formats(list: &str, pools: impl Into<Cow<'static, str>>) -> Result<Vec<DeckRules>, String> {
+    let mut all: Vec<DeckRules> = serde_json::from_str(list).map_err(|e| e.to_string())?;
+    let pools = Pools::new(pools)?;
+    for f in &mut all {
+        if let Some(pool) = f.pool.as_ref().filter(|p| pools.has(p, "").is_none()) {
+            return Err(format!("{} needs the unknown card pool {pool:?}", f.name));
+        }
+        f.pools = Some(pools.clone());
+    }
+    let more: Vec<_> = builtin()
+        .into_iter()
+        .filter(|b| all.iter().all(|f| f.id != b.id))
+        .collect();
+    all.extend(more);
+    Ok(all)
+}
+
+/// Ready-made decks from one text: a line `== Name` before each list. Offer the ones
+/// that the chosen format allows, see [`Format::check`].
+pub fn ready_decks(text: &str) -> Vec<(&str, &str)> {
+    let parts = text.split("\n== ").map(|p| p.strip_prefix("== ").unwrap_or(p));
+    let decks = parts.filter_map(|p| p.split_once('\n'));
+    decks.map(|(name, list)| (name.trim(), list.trim())).collect()
 }

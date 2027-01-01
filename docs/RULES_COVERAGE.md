@@ -58,6 +58,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Permanents that don't untap once or ever, that may stay tapped, or that untap in every untap step, and players who can't
   untap more than so many of a kind (502.3)
 - Commander (903): command zone, extra cost, colour identity, commander damage, going back to the command zone
+- Brawl (903.12): planeswalkers lead decks, other starting life with more players, no commander damage. The Oathbreaker
+  format, which the rules don't describe: a signature spell that needs its planeswalker
 - More than two players: free first mulligan, attacking several players (802), leaving the game at any time (800.4)
 - Choosing a colour, a type, a name, a player, a number or a word, for a spell or as a permanent enters (607.2d, 608.2d,
   614.12). Until it is there, what enters is still counted where it comes from. Permanents that enter together all choose
