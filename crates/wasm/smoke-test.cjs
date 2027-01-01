@@ -1,6 +1,6 @@
 // Plays a whole game through the bindings: crates/wasm/build.sh nodejs && node crates/wasm/smoke-test.cjs
 const assert = require('node:assert')
-const { GameSession, cards, formats, bots, parseDeck, importDeck, checkDeck, useCards, useFormats, withLeaders, readyDecks, cardNames, card } = require('./pkg/rules_wasm.js')
+const { GameSession, cards, formats, bots, parseDeck, importDeck, checkDeck, useCards, useFormats, withLeaders, readyDecks, cardNames, card, searchCards, prepareSearch } = require('./pkg/rules_wasm.js')
 
 const deck = JSON.parse(parseDeck('24 Forest\n4 Timber Bear\n4 Trampling Boar\n4 Grove Mystic\n24 Mountain'))
 assert.deepEqual(JSON.parse(checkDeck('sixty_card', JSON.stringify(deck))), [])
@@ -56,8 +56,10 @@ assert.deepEqual(JSON.parse(cardNames()), ['Heath', 'Unfinished'])
 assert.equal(JSON.parse(card('Heath')).types[0], 'land')
 assert.throws(() => card('Unfinished'), /power/)
 assert.throws(() => new GameSession(JSON.stringify({ format: 'open', seed: 5, seats: [{ name: 'A', deck: JSON.parse(parseDeck('60 Unfinished')) }, { name: 'B', deck: JSON.parse(parseDeck('60 Heath')) }] })), /power/)
+assert.equal(JSON.parse(searchCards('{}')).total, 1)
 useCards()
 assert(JSON.parse(cards()).some(c => c.name === 'Timber Bear'))
+assert.equal(JSON.parse(searchCards('{"words": "timber bear"}')).total, 1)
 
 console.log(`ok: ${steps} choices, ${seen} events`)
 
@@ -70,6 +72,11 @@ const ready = JSON.parse(readyDecks(data('decks.txt'), 'commander'))
 assert(ready.length > 3)
 const krenko = JSON.parse(importDeck('1 Krenko, Mob Boss\n1 Goblin Guide\n98 Mountain')).deck
 assert.deepEqual(JSON.parse(withLeaders('commander', JSON.stringify(krenko)))[0].deck.commanders, ['Krenko, Mob Boss'])
+assert(prepareSearch(1000) > 30000)
+const goblins = JSON.parse(searchCards('{"words": "goblin", "colors": ["R"], "format": "modern", "limit": 10}'))
+assert(goblins.total > 100 && goblins.cards.length === 10 && goblins.cards[0].name.startsWith('Goblin'))
+assert.equal(prepareSearch(0), 0)
+assert.throws(() => searchCards('{"format": "none"}'), /none/)
 const led = ready.slice(0, 2).map(d => ({ name: d.name, deck: JSON.parse(parseDeck(d.list)), bot: 'rules' }))
 const commander = new GameSession(JSON.stringify({ format: 'commander', seed: 5, seats: led }))
 commander.runBots(100000)

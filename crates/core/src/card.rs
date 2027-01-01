@@ -6327,6 +6327,24 @@ impl CardDef {
     pub fn is(&self, t: CardType) -> bool {
         self.types.contains(&t)
     }
+    /// Its types for people, such as `Legendary Creature - Goblin Warrior`.
+    pub fn type_line(&self) -> String {
+        let mut left: Vec<String> = self.supertypes.iter().map(|t| format!("{t:?}")).collect();
+        left.extend(self.types.iter().map(|t| format!("{t:?}")));
+        match self.subtypes.is_empty() {
+            true => left.join(" "),
+            false => format!("{} - {}", left.join(" "), self.subtypes.join(" ")),
+        }
+    }
+    /// The numbers in its corner for people: `3/3`, `loyalty 4`, `defense 5`, or nothing.
+    pub fn stats(&self) -> String {
+        match (self.power, self.toughness, self.loyalty.or(self.defense)) {
+            (Some(p), Some(t), _) => format!("{p}/{t}"),
+            (_, _, Some(n)) if self.defense.is_some() => format!("defense {n}"),
+            (_, _, Some(n)) => format!("loyalty {n}"),
+            _ => String::new(),
+        }
+    }
     /// Whether it enchants permanents, players or cards.
     pub fn is_aura(&self) -> bool {
         self.enchant.is_some() || self.enchant_player.is_some() || self.enchant_card.is_some()

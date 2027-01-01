@@ -155,6 +155,44 @@ headings. In JavaScript it is `importDeck(text)`. It doesn't load anything from 
 - If 100 cards have no commander, it takes the one or two cards of the sideboard, or those at the beginning
   or the end of the list, or the only card in the list that has all its colours. A note says so.
 
+## Finding cards
+
+For card lists and deck builders, `CardIndex` finds cards by name, types, text, colours, cost and
+format, and gives one page of them at a time:
+
+```rust
+let mut index = CardIndex::new(db);                 // an Arc<CardDb>
+let goblins = CardSearch { words: "goblin".into(), colors: Some(vec![Color::R]), ..Default::default() };
+let found = index.find(&goblins, &formats)?;        // found.total, found.cards[0].name
+```
+
+A search is plain data. A card has to fit everything that it says, and what is left out doesn't
+matter:
+
+| Field | Which cards it finds |
+|---|---|
+| `words` | each word is in the name, the types or the text. Cards with all of them in the name come first |
+| `name`, `text` | the same, only in the name or only in the text |
+| `types` | with all of these on one face: `["legendary", "creature", "goblin"]` |
+| `colors` | with these colours, `["R", "G"]`. `[]` are the colourless cards |
+| `color_match` | how `colors` is meant: `all` of them and maybe more (if left out), `any` of them, `only` these or fewer, `exactly` these |
+| `identity` | that fit a commander with these colours |
+| `min_mana_value`, `max_mana_value` | that cost this much |
+| `format` | that decks of the format with this id can have |
+| `leader` | `true`: that can lead a deck, in this format or else in Commander |
+| `skip`, `limit` | the page: how many to leave out at the start, and how many to give at most (50 if left out) |
+
+- Capitals and accents don't matter. `"draw 2"` in quotes stands together.
+- The text is the engine's own, not that of the printed card. Outside quotes it understands common
+  words of printed cards: `draws two cards` finds `draw 2`.
+- The answer has the number of all cards that fit in `total`, and in `cards` for each one on the page
+  `name`, `cost`, `types`, `stats` (such as `3/3`), `text`, `colors`, `identity` and `mana_value`. For
+  everything else there is `CardDb::read`.
+- Tokens are not among them.
+- Before the first search, every definition has to be read once, which takes about a second with all
+  cards. `index.read(1000)` reads some of them and returns how many are left, so that a program can go on
+  in between.
+
 ## Ready-made decks
 
 Decks of real cards are in `decks.txt`, see above: a line `== Name` before each list. Those for the
@@ -179,4 +217,6 @@ useFormats(formatsJson, poolsText)   // without arguments only the built in ones
 JSON.parse(formats())                // everything about each, to show what it asks for
 JSON.parse(readyDecks(decksText, 'modern'))       // [{"name", "list"}]
 JSON.parse(withLeaders('commander', deckJson))    // [{"deck", "list"}], the likeliest first
+JSON.parse(searchCards('{"words": "goblin", "colors": ["R"]}'))   // {"total", "cards": [{"name", ...}]}
+prepareSearch(1000)                  // how many cards are left to read for it
 ```
