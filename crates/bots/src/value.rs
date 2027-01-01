@@ -58,6 +58,7 @@ fn player_rule(r: &PlayerRule) -> f32 {
         | MayLookAt(_)
         | SparedByTriggers(_)
         | DiscardsOnLibrary
+        | OthersGraveyards
         | SeesTopCard { .. }
         | NoMaxHandSize => 0.3,
         HandRevealed => -0.3,
@@ -362,6 +363,7 @@ impl<'a> Eval<'a> {
             | Filter::TargetsOnly(_)
             | Filter::Targets(_)
             | Filter::CouldBeTargetOf(_)
+            | Filter::Was(_)
             | Filter::ActivatedAbility
             | Filter::TriggeredAbility
             | Filter::AbilityCalled(_) => false,
@@ -540,6 +542,7 @@ impl<'a> Eval<'a> {
                 let cards = match zone {
                     Zone::Graveyard => self.view.players.iter().flat_map(|p| &p.graveyard).collect(),
                     Zone::Exile => self.view.exile.iter().collect(),
+                    Zone::Ante => self.view.players.iter().flat_map(|p| &p.ante).collect(),
                     _ => vec![],
                 };
                 let ok = cards.into_iter().filter(|c| self.matches(c, filter));
@@ -803,6 +806,7 @@ impl<'a> Eval<'a> {
             | Sel::Aimed
             | Sel::ObjectsOf(_)
             | Sel::LastOf(_)
+            | Sel::LastNoted
             | Sel::SplicedOnto(_)
             | Sel::TopCards { .. }
             | Sel::TopOfGraveyard { .. }
@@ -1170,6 +1174,7 @@ impl<'a> Eval<'a> {
             }
             // Which of the players it would be true for is not worked out.
             Condition::AnyPlayer(..) | Condition::CameSinceUpkeep(_) => true,
+            Condition::WouldDestroy { .. } => false,
             Condition::Not(c) => !self.condition(c),
             Condition::All(v) => v.iter().all(|c| self.condition(c)),
             Condition::AnyOf(v) => v.iter().any(|c| self.condition(c)),
@@ -1351,6 +1356,8 @@ impl<'a> Eval<'a> {
             }
             Effect::PutIntoGraveyard(what) => self.lose(&self.cards(what), 1.0),
             Effect::PutIntoCommandZone(what) => self.lose(&self.cards(what), 0.5),
+            Effect::Ante { .. } | Effect::ChangeOwner { .. } | Effect::PlaySubgame => 0.0,
+            Effect::FlipCard { .. } => 0.0,
             Effect::PutOnLibrary { what, .. } => self.lose(&self.cards(what), 0.8),
             Effect::DigUntil { count: n, .. } => CARD * count(n),
             Effect::ShuffleIntoLibrary(what) => self.lose(&self.cards(what), 0.9),

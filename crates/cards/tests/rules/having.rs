@@ -268,12 +268,16 @@ fn wurmcoil_engine() {
 #[test]
 fn kalitas() {
     let mut t = duel(
-        (&["Kalitas, Traitor of Ghet"], &["Murder"]),
-        (&["Craw Wurm", "Bitterblossom"], &[]),
+        (&["Kalitas, Traitor of Ghet"], &["Murder", "Shock"]),
+        (&["Craw Wurm", "Bitterblossom", "Grizzly Bears"], &[]),
     );
     t.cast_and_resolve(A, "Murder", &[t.target("Craw Wurm")]);
     assert!(t.in_exile("Craw Wurm"));
     assert_eq!(t.all_on_field("Zombie").len(), 1);
+    // The same for what dies from damage.
+    t.cast_and_resolve(A, "Shock", &[t.target("Grizzly Bears")]);
+    assert!(t.in_exile("Grizzly Bears"));
+    assert_eq!(t.all_on_field("Zombie").len(), 2);
 }
 
 /// The second Role replaces the first one.

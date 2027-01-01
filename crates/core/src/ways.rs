@@ -30,6 +30,8 @@ pub(crate) struct CastWay {
     /// Everything else that has to be paid.
     pub costs: Vec<Cost>,
     pub body: Body,
+    /// The same without words that something changed, if something did.
+    pub before: Option<Box<Body>>,
     pub flash: bool,
     pub at_sorcery_speed: bool,
     pub exile_after: bool,
@@ -71,6 +73,8 @@ pub(crate) struct Allowed {
     pub transformed: bool,
     /// Only face down, or only face up.
     pub face_down: Option<bool>,
+    /// Face down without morph, see [`FaceDown::Masked`].
+    pub masked: bool,
     pub name: String,
     pub exile_after: bool,
     pub exile_if_buried: bool,
@@ -95,6 +99,7 @@ impl Default for Allowed {
             side: None,
             transformed: false,
             face_down: None,
+            masked: false,
             name: String::new(),
             exile_after: false,
             exile_if_buried: false,
@@ -136,6 +141,7 @@ impl Allowed {
             plus: (!plus.is_empty()).then_some(Costs(plus)),
             side: Some(shape.side),
             transformed: self.transformed,
+            masked: self.masked,
             face_down: Some(shape.hidden),
             name: if rule.by.is_empty() { &self.name } else { &rule.by }.clone(),
             exile_if_buried: self.exile_if_buried || rule.exile_after,
@@ -162,6 +168,11 @@ pub(crate) fn x_fits(fits: u64, x: u32) -> bool {
 /// Whether this is a way to cast a card that may be cast from `zone` anyway.
 fn works_from(w: &Way, zone: Zone) -> bool {
     w.from.is_none_or(|z| (z, zone) == (Zone::Hand, Zone::Hand))
+}
+
+/// What an optional cost is called that this source allows.
+pub(crate) fn paid_for(name: &str, source: ObjectId) -> String {
+    format!("{name} #{}", source.0)
 }
 
 /// What a spell does as far as targets are concerned. Auras target.
@@ -378,7 +389,10 @@ impl Game {
             let once = rule.once.then(|| OnceEachTurn {
                 source: r.source,
                 lasting: r.lasting,
-                rule: rule.clone(),
+                rule: match rule.in_all {
+                    false => rule.clone(),
+                    true => Arc::new(MayPlay::any_of_them()),
+                },
             });
             let used = once.as_ref().is_some_and(|x| self.once_each_turn.contains(x));
             (!used).then_some((rule, once, r.pov()))
@@ -392,6 +406,7 @@ impl Game {
         let front = self.objects[&id].card.front();
         let card = match self.db.card(front).cast_face_down() {
             Some((how, _)) if shape.hidden => how.card(),
+            None if shape.hidden => FaceDown::Masked.card(),
             _ => front.on_side(shape.side),
         };
         if *what == Filter::Any {
@@ -458,6 +473,12 @@ impl Game {
         best.map(|a| (a.once, a.gives)).unwrap_or_default()
     }
 
+    /// Whether it is their own card, or as though it were one in their graveyard.
+    fn as_their_own(&self, p: PlayerId, o: &Object) -> bool {
+        let others = |r: &Ruled| r.rule == PlayerRule::OthersGraveyards;
+        o.owner == p || o.zone == Zone::Graveyard && self.any_rule(p, others)
+    }
+
     /// The faces of this card that permanents of `p` let them play from where
     /// it is. Each one is looked at by itself, and so is the face-down spell
     /// (rules 702.37c, 712.8c, 716.3a).
@@ -474,7 +495,7 @@ impl Game {
         // "Creature cards in your graveyard gain 'You may cast this card from your graveyard'".
         for a in self.defined.get(&id).iter().flat_map(|c| &c.abilities) {
             match &**a {
-                Ability::PlayFrom { zone, what } if *zone == o.zone && o.owner == p => {
+                Ability::PlayFrom { zone, what } if *zone == o.zone && self.as_their_own(p, o) => {
                     open.push((what, Pov::new(p, id)))
                 }
                 _ => {}
@@ -484,7 +505,9 @@ impl Game {
             for a in &c.abilities {
                 match &**a {
                     // In exile, only what the source exiled can be somebody else's.
-                    Ability::PlayFrom { zone, what } if *zone == o.zone && (o.owner == p || o.exiled_by == Some(s)) => {
+                    Ability::PlayFrom { zone, what }
+                        if *zone == o.zone && (self.as_their_own(p, o) || o.exiled_by == Some(s)) =>
+                    {
                         open.push((what, Pov::new(p, s)))
                     }
                     _ => {}
@@ -508,7 +531,7 @@ impl Game {
         }
         for (rule, once, pov) in self.may_play(p) {
             let its_own = o.exiled_by.is_some() && o.exiled_by == pov.source;
-            if rule.from != Some(o.zone) || !(o.owner == p || rule.anyones || its_own) {
+            if rule.from != Some(o.zone) || !(self.as_their_own(p, o) || rule.anyones || its_own) {
                 continue;
             }
             for shape in &shapes {
@@ -544,6 +567,12 @@ impl Game {
             let others = self.exile.iter().filter(|id| !own(id));
             out.extend(others.filter(|id| !self.may_play_from(p, **id).is_empty()));
         }
+        if self.any_rule(p, |r| r.rule == PlayerRule::OthersGraveyards) {
+            for q in self.players.iter().filter(|q| q.id != p) {
+                let new = Vec::from_iter(q.graveyard.iter().filter(|id| !out.contains(id)).copied());
+                out.extend(new);
+            }
+        }
         for x in self.permissions.iter().filter(|x| x.player == p) {
             if self.objects.contains_key(&x.object) && !out.contains(&x.object) {
                 out.push(x.object);
@@ -566,6 +595,7 @@ impl Game {
         let o = &self.objects[&id];
         let card = o.card.front();
         let mut out: Vec<CastWay> = vec![];
+        let words = self.words_around();
         let mut add = |side: u8, base: &Costs, w: Option<&Way>, a: &Allowed| {
             let face = self.db.card(card.on_side(side));
             if face.is(CardType::Land) {
@@ -595,7 +625,9 @@ impl Game {
                 let cost = own(&c.cost.0).map(Costs)?;
                 Some(OptionalCost { cost, ..c.clone() })
             });
+            let body = w.and_then(|w| w.spell.clone()).unwrap_or_else(|| spell_body(face));
             let new = CastWay {
+                before: (!words.is_empty()).then(|| Box::new(body.clone())),
                 side,
                 name: w.map_or(&a.name, |w| &w.name).clone(),
                 mana: base.mana().plus(&mana_in(&extra)).plus(&ManaCost::generic(tax)),
@@ -605,7 +637,7 @@ impl Game {
                     .filter(|c| !matches!(c, Cost::Mana(_)))
                     .cloned()
                     .collect(),
-                body: w.and_then(|w| w.spell.clone()).unwrap_or_else(|| spell_body(face)),
+                body: words.iter().fold(body, |b, w| w.in_body(&b)),
                 flash: a.flash || w.is_some_and(|w| w.flash),
                 at_sorcery_speed: a.at_sorcery_speed,
                 exile_after: a.exile_after || w.is_some_and(|w| w.exile_after),
@@ -613,7 +645,9 @@ impl Game {
                 face_down: None,
                 any_mana: a.any_mana,
                 then: w.map_or(vec![], |w| w.then.clone()),
-                extras: face.optional_costs.iter().cloned().chain(given).collect(),
+                extras: (face.optional_costs.iter().cloned().chain(given))
+                    .chain(self.added_costs(p, id, &chars))
+                    .collect(),
                 chars: chars.clone(),
                 gives: a.gives.clone(),
                 once: a.once.clone(),
@@ -661,7 +695,7 @@ impl Game {
             }
         }
         let no_cost = Costs::default();
-        if o.owner == p && o.zone != Zone::Hand {
+        if self.as_their_own(p, o) && o.zone != Zone::Hand {
             let faces = 0..=self.db.card(card).faces.len() as u8;
             let castable = self.playable_sides(o);
             for side in faces {
@@ -698,12 +732,18 @@ impl Game {
         }
         // A 2/2 creature spell without anything else, for {3} (rule 702.37c).
         let front = |a: &&Allowed| a.side.is_none_or(|s| s == 0) && a.face_down != Some(false);
-        for a in allowed.iter().filter(front).filter(|a| !a.free && a.cost.is_none()) {
-            if let Some((how, name)) = self.db.card(card).cast_face_down() {
+        let pays = |a: &&Allowed| a.masked || !a.free && a.cost.is_none();
+        for a in allowed.iter().filter(front).filter(pays) {
+            let how = match a.masked {
+                true => Some((FaceDown::Masked, "")),
+                false => self.db.card(card).cast_face_down(),
+            };
+            if let Some((how, name)) = how {
                 out.push(CastWay {
+                    before: None,
                     side: 0,
                     name: name.into(),
-                    mana: ManaCost::generic(3 + tax).plus(
+                    mana: ManaCost::generic(if a.masked { 0 } else { 3 } + tax).plus(
                         &a.plus
                             .iter()
                             .map(|c| c.mana())
@@ -718,7 +758,7 @@ impl Game {
                     face_down: Some(how),
                     any_mana: a.any_mana,
                     then: vec![],
-                    extras: vec![],
+                    extras: self.added_costs(p, id, &self.spell_chars(p, id, how.card())),
                     chars: self.spell_chars(p, id, how.card()),
                     gives: a.gives.clone(),
                     once: a.once.clone(),
@@ -727,6 +767,19 @@ impl Game {
             }
         }
         out
+    }
+
+    /// What something else lets this player pay for such a spell.
+    fn added_costs(&self, p: PlayerId, id: ObjectId, chars: &Characteristics) -> Vec<OptionalCost> {
+        let look = self.look_as(p, id, chars);
+        let added = self.look().rules_of(p).filter_map(|r| match &r.rule {
+            PlayerRule::MayAddCost { what, cost } if look.matches(id, what, r.pov()) => Some(OptionalCost {
+                name: paid_for(&cost.name, r.source),
+                ..cost.clone()
+            }),
+            _ => None,
+        });
+        added.collect()
     }
 
     /// Whether `p` could begin to cast this card from the hand now, whatever
@@ -840,6 +893,8 @@ impl Game {
             exile_if_buried: o.exile_after,
             side: o.transformed.then_some(1),
             transformed: o.transformed,
+            face_down: o.masked.then_some(true),
+            masked: o.masked,
             any_mana: o.any_mana,
             plus: o.plus.clone(),
             ..Allowed::default()

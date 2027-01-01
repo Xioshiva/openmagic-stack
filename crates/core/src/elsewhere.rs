@@ -152,6 +152,18 @@ impl Game {
                 time: s.time,
             }));
         }
+        // The colour that was chosen for a commander (rule 607.2p).
+        for c in &self.commanders {
+            let o = self.objects.get(&c.object).filter(|o| o.face_down.is_none());
+            let (Some(o), Some(color)) = (o, c.color) else { continue };
+            out.push(Change {
+                gives: Cow::Owned(vec![Modification::SetColors(vec![color])]),
+                to: To::Stuck(o.id),
+                pov: Pov::new(o.controller, o.id),
+                giver: Giver::Object(o.id),
+                time: o.timestamp,
+            });
+        }
         out.sort_by_key(|c| c.time);
         out
     }

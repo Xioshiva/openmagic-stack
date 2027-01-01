@@ -729,6 +729,13 @@ impl<'a> Look<'a> {
             Filter::BeganUntapped => self.g.turn_start.untapped.contains(&id),
             Filter::WasExiledWithThis => o.was_exiled_by.is_some() && o.was_exiled_by == pov.source,
             Filter::CreatedWithThis => o.created_by.is_some() && o.created_by == pov.source,
+            Filter::Was(s) => {
+                let became = |old: ObjectId| {
+                    let next = |old: &ObjectId| self.g.lki.get(old).and_then(|l| l.became);
+                    std::iter::successors(Some(old), next).any(|x| x == id)
+                };
+                self.simple_objects(s, pov).into_iter().any(became)
+            }
             Filter::HasEnchant(f) => c.enchant.as_ref() == Some(&**f),
             Filter::Drafted { with, by } => self.is_drafted(o, c, *by, pov.you, with),
             Filter::CouldProduce(t) => self.could_produce(id).contains(t),
@@ -768,7 +775,15 @@ impl<'a> Look<'a> {
             }
             Filter::EnchantableBy(s) => {
                 let mut auras = self.simple_objects(s, pov).into_iter();
-                auras.any(|aura| self.g.can_enchant(aura, pov.you, id))
+                auras.any(|a| {
+                    let on = |o: &Object| self.g.db.card(o.face()).subtypes.iter().any(|s| s == "Equipment");
+                    match self.object(a).is_some_and(on) {
+                        true if self.g.cache.contains_key(&a) => self.g.can_hold(id, a),
+                        // It is only about to enter.
+                        true => c.is_creature() && !self.repels(id, a),
+                        false => self.g.can_enchant(a, pov.you, id),
+                    }
+                })
             }
             Filter::Paired => o.paired_with.is_some(),
             Filter::Stickered(kind) => self.is_stickered(o, *kind),
@@ -798,8 +813,9 @@ impl<'a> Look<'a> {
             }
             Filter::OutsideIdentity => self.outside_identity(pov.you).iter().any(|x| c.colors.contains(x)),
             Filter::ThisTurn(t) => {
-                // A card that was put into a graveyard is a new object there.
-                let went = matches!(**t, Trigger::Moves { .. });
+                // A card that was put into a graveyard is a new object there, and so
+                // is the permanent that a spell became.
+                let went = matches!(**t, Trigger::Moves { .. } | Trigger::CastsSpell { .. });
                 let is_now = |old: ObjectId| {
                     let was = self.g.lki.get(&old);
                     was.is_some_and(|l| l.became == Some(id) || l.others.contains(&id))

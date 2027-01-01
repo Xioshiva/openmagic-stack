@@ -84,6 +84,26 @@ pub enum Event {
         from: PlayerId,
         to: Option<PlayerId>,
     },
+    /// From now on everything is about a game within the game (rule 730), until
+    /// `subgame_ended`.
+    SubgameBegan,
+    SubgameEnded {
+        winner: Option<PlayerId>,
+    },
+    /// A card was flipped onto the table. If it didn't turn over completely, it
+    /// touches nothing.
+    CardFlipped {
+        player: PlayerId,
+        object: ObjectId,
+        turned: bool,
+        touched: Vec<ObjectId>,
+    },
+    /// Another player owns this card now. Only happens in games for ante.
+    OwnerChanged {
+        object: ObjectId,
+        from: PlayerId,
+        to: PlayerId,
+    },
     /// Finished scrying, or surveilling.
     Scried {
         player: PlayerId,

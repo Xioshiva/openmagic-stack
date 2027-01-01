@@ -49,7 +49,10 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
     match m {
         NoManaCost | ThisAbility | Become(_) => Layer::Copy,
         GainControl => Layer::Control,
-        SetName(_) | EveryCreatureName | AddWord { .. } | ChangeWord(_) | TextBox(_) => Layer::Text,
+        SetName(_) | EveryCreatureName | AddWord { .. } | ChangeWord(_) | TextBox(_) | FullTextOf(_) | FullText(_) => {
+            Layer::Text
+        }
+        Chosen(ChosenAs::ColorWords) => Layer::Text,
         AddType(_)
         | RemoveType(_)
         | SetTypes(_)
@@ -151,6 +154,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Is(s)
         | Filter::CouldEnchant(s)
         | Filter::EnchantableBy(s)
+        | Filter::Was(s)
         | Filter::AttachedTo(s) => sel_reads(s),
         Filter::SummoningSick => about::TYPES | about::KEYWORDS,
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
@@ -321,6 +325,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::NotedPlayers(_)
         | Sel::ObjectsOf(_)
         | Sel::LastOf(_)
+        | Sel::LastNoted
         | Sel::EachPlayer => 0,
         Sel::StartingWith(s) | Sel::LeftOf(s) | Sel::RightOf(s) => sel_reads(s),
     }
@@ -420,6 +425,7 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::CameSinceUpkeep(s) => about::CONTROL | sel_reads(s),
         Condition::HasTitle { who, .. } => sel_reads(who),
         Condition::CompletedDungeon(_) => about::CONTROL,
+        Condition::WouldDestroy { spell, what } => sel_reads(spell) | filter_reads(what),
         Condition::AnyPlayer(s, c) => sel_reads(s) | condition_reads(c),
         Condition::Not(c) | Condition::LastTurn { is: c, .. } => condition_reads(c),
         Condition::ThisCombat(c) | Condition::ThisStep(c) => condition_reads(c),
@@ -819,7 +825,7 @@ impl Work<'_> {
             match m {
                 Modification::AddAbilitiesOf { of, .. } => out |= about::GIVEN | sel_reads(of),
                 Modification::AddKeywordsOf { of, .. } => out |= about::KEYWORDS | sel_reads(of),
-                Modification::AddStickerAbilities(of) => out |= sel_reads(of),
+                Modification::AddStickerAbilities(of) | Modification::FullTextOf(of) => out |= sel_reads(of),
                 Modification::SetCreatureTypesOf(of) => out |= about::TYPES | sel_reads(of),
                 _ => {}
             }
@@ -1123,6 +1129,7 @@ impl Characteristics {
             | AddAbilitiesOf { .. }
             | AddKeywordsOf { .. }
             | AddStickerAbilities(_)
+            | FullTextOf(_)
             | SetCreatureTypesOf(_) => {}
             // It needs to know what says so: see `take_duty`.
             Combat(_) | CantBeTargetOf(_) | CantBeAttached(_) => {}
@@ -1131,6 +1138,13 @@ impl Characteristics {
             AddWord { word, after } => self.name = with_word(&self.name, word, *after),
             ChangeWord(word) => word.change(self),
             TextBox(text) => text.replace(self),
+            FullText(text) => {
+                *self = Characteristics {
+                    controller: self.controller,
+                    marks: std::mem::take(&mut self.marks),
+                    ..(**text).clone()
+                }
+            }
             NoManaCost => self.mana_value = 0,
             GainControl => self.controller = you,
             AddType(t) => {

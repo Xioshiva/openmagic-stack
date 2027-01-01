@@ -271,8 +271,7 @@ impl SimpleMana<'_> {
 impl Look<'_> {
     /// The colour identity of a player's commanders.
     pub(crate) fn identity(&self, p: PlayerId) -> BTreeSet<Color> {
-        let mine = self.g.commanders.iter().filter(|c| c.owner == p);
-        mine.flat_map(|c| self.g.db.card(c.card).color_identity()).collect()
+        self.g.commander_colors(p)
     }
 
     fn colors_of(&self, s: &Sel, ctx: &EffectCtx) -> BTreeSet<ManaType> {
@@ -301,6 +300,27 @@ impl Look<'_> {
                     .for_each(|t| all.add(&ManaPool::one(t)));
                 return listed.chain([all]).filter(|m| m.total() > 0).collect();
             }
+            ManaOf::SymbolsOf(s) => {
+                let cost = |id| self.g.db.card(self.object(id)?.face()).cost.as_ref();
+                let costs = self.objects(s, ctx).into_iter().filter_map(cost);
+                let mut all = vec![ManaPool::default()];
+                for p in costs.flat_map(|c| &c.pips).filter(|p| p.any_of(&Color::ALL)) {
+                    let kinds = || p.options().into_iter().flatten().filter(|t| *t != ManaType::C);
+                    let with = |sum: &ManaPool, t| {
+                        let mut sum = *sum;
+                        sum.add(&ManaPool::one(t));
+                        sum
+                    };
+                    let more: Vec<_> = all.iter().flat_map(|sum| kinds().map(|t| with(sum, t))).collect();
+                    all.clear();
+                    for m in more {
+                        if !all.contains(&m) {
+                            all.push(m);
+                        }
+                    }
+                }
+                return listed.chain(all).filter(|m| m.total() > 0).collect();
+            }
             ManaOf::Devotion => {
                 let much = |c: Color| self.value(&Value::Devotion(vec![c]), ctx).max(0) as u32;
                 let each = Color::ALL.into_iter().map(|c| ManaPool::one(c.into()).times(much(c)));
@@ -310,6 +330,16 @@ impl Look<'_> {
             ManaOf::LandsAnyType(f) => self.lands_could_produce(f, ctx, true, &mut vec![]),
             ManaOf::Produced => ctx.produced.iter().copied().collect(),
             ManaOf::Type(t) => [*t].into(),
+            ManaOf::CostOf(s) => {
+                let first = self.objects(s, ctx).into_iter().next();
+                let card = first.and_then(|id| self.object(id)).map(|o| self.g.db.card(o.face()));
+                let cost = card.and_then(|c| c.cost.as_ref());
+                return listed.chain(cost.iter().flat_map(|c| c.as_each_mana())).collect();
+            }
+            ManaOf::Noted => {
+                let noted = self.object(ctx.source).and_then(|o| o.noted_mana);
+                return listed.chain(noted).collect();
+            }
         };
         let mut options: Vec<ManaPool> = listed.collect();
         for one in kinds.into_iter().map(ManaPool::one) {
@@ -635,6 +665,7 @@ impl Game {
             SpendOn::Unlock => matches!(b.what, Purpose::Action(SpecialAction::Unlock(_))),
             SpendOn::TurnFaceUp => b.what == Purpose::Action(SpecialAction::TurnFaceUp),
             SpendOn::AnyOf(all) => all.iter().any(|on| self.may_spend(b, on)),
+            SpendOn::AllOf(all) => all.iter().all(|on| self.may_spend(b, on)),
         }
     }
     pub(crate) fn fits_rule(&self, b: &Bill, rule: Option<&Arc<ManaRule>>) -> bool {
@@ -648,7 +679,7 @@ impl Game {
         fn asks(on: &SpendOn, name: &str) -> bool {
             match on {
                 SpendOn::Spell(f) => f.about_paid(name),
-                SpendOn::AnyOf(all) => all.iter().any(|on| asks(on, name)),
+                SpendOn::AnyOf(all) | SpendOn::AllOf(all) => all.iter().any(|on| asks(on, name)),
                 _ => false,
             }
         }

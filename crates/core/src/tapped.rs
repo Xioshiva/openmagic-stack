@@ -269,7 +269,7 @@ impl Game {
                     continue;
                 };
                 let o = look.object(id);
-                if t.most_each_turn().is_some() && o.is_some_and(|o| o.used_up(c, index)) {
+                if t.is_limited() && o.is_some_and(|o| o.used_up(c, index)) {
                     continue;
                 }
                 let ctx = EffectCtx {
@@ -332,7 +332,7 @@ impl Game {
                 self.add_mana(p, w.ctx.source, mana, from, rule);
                 queue.remove(0);
             }
-            if t.most_each_turn().is_some() {
+            if t.is_limited() {
                 self.note_trigger(&w);
             }
             if !queue.is_empty() {

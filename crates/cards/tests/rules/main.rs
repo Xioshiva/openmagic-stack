@@ -3,6 +3,7 @@
 #![cfg(feature = "magic")]
 
 mod aiming;
+mod ante;
 mod as_it_is;
 mod asking;
 mod asking_more;
@@ -11,6 +12,9 @@ mod battles;
 mod battles_more;
 mod by_hand;
 mod by_hand_more;
+mod by_text_alone;
+mod by_text_alone_more;
+mod by_text_alone_rest;
 mod by_the_letter;
 mod cards_12000;
 mod cards_16000;
@@ -44,6 +48,7 @@ mod jailer;
 mod keyword_actions;
 mod keyword_costs;
 mod keywords;
+mod last_rules;
 mod letter_and_spirit;
 mod levels;
 mod loyalty;
@@ -86,6 +91,7 @@ mod searching;
 mod spending;
 mod stickers;
 mod stuck_or_back;
+mod subgame;
 mod sums;
 #[allow(dead_code)]
 #[path = "../../../core/tests/rules/table.rs"]

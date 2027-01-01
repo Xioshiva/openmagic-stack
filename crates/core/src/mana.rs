@@ -217,6 +217,33 @@ impl ManaCost {
         p
     }
 
+    /// The amounts that an effect could add that adds this cost as mana (rules
+    /// 106.8 to 106.11). X is 0.
+    pub(crate) fn as_each_mana(&self) -> Vec<ManaPool> {
+        let c = |n| ManaPool::one(ManaType::C).times(n);
+        let mut all = vec![c(self.generic)];
+        for pip in &self.pips {
+            let halves = match *pip {
+                Pip::One(t) => vec![ManaPool::one(t)],
+                Pip::Hybrid(a, b) => vec![ManaPool::one(a), ManaPool::one(b)],
+                Pip::TwoOr(a) => vec![ManaPool::one(a.into()), c(2)],
+                Pip::Phyrexian(a) => vec![ManaPool::one(a.into())],
+                Pip::PhyrexianHybrid(a, b) => vec![ManaPool::one(a.into()), ManaPool::one(b.into())],
+                Pip::Snow | Pip::Tap => vec![c(1)],
+            };
+            let mut next: Vec<ManaPool> = vec![];
+            for (so_far, half) in all.iter().flat_map(|a| halves.iter().map(move |h| (a, h))) {
+                let mut sum = *so_far;
+                sum.add(half);
+                if !next.contains(&sum) {
+                    next.push(sum);
+                }
+            }
+            all = next;
+        }
+        all
+    }
+
     /// What is left once a creature or a card has paid for a part: for a
     /// symbol of this colour, or for one generic mana.
     pub(crate) fn helped(&self, by: Help, color: Option<Color>) -> Option<ManaCost> {
@@ -584,6 +611,23 @@ struct Assigned {
     generic: u32,
     delve: u32,
     with_life: u32,
+}
+
+/// Whether some of this mana could pay for it, with 0 for X.
+pub(crate) fn could_pay(cost: &ManaCost, mana: &ManaPool) -> bool {
+    let of = |t: ManaType| vec![t; mana.0[t as usize] as usize];
+    let all = ManaType::ALL.into_iter().flat_map(of);
+    let plain = |kind| InPool {
+        kind,
+        snow: false,
+        not_generic: false,
+        marked: None,
+    };
+    let b = Budget {
+        pool: all.map(plain).collect(),
+        ..Budget::default()
+    };
+    b.pay(&[], &[], &cost.with_x(0)).is_some()
 }
 
 /// Finds a way to pay `cost` that uses as few sources as possible, or proves

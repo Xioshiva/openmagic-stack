@@ -1208,7 +1208,7 @@
     "text": "When this dies, you may return a Spirit card with this mana value or less from your graveyard to your hand.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"dies": "this"}, "do": {"effects": [{"may": {"do": [{"return_to_hand": {"target": 0}}]}}], "targets": [{"what": {"card_in": {"zone": "graveyard", "filter": {"all": [{"subtype": "Spirit"}, {"mana_value_at_most": "$number"}, {"owner": "you"}]}}}}]}}}
+        {"triggered": {"when": {"dies": "this"}, "amount": "$number", "do": {"effects": [{"may": {"do": [{"return_to_hand": {"target": 0}}]}}], "targets": [{"what": {"card_in": {"zone": "graveyard", "filter": {"all": [{"subtype": "Spirit"}, {"mana_value_at_most": "that_much"}, {"owner": "you"}]}}}}]}}}
       ]
     }
   },
@@ -1430,7 +1430,7 @@
     "text": "You may cast this for its warp cost. Then it is exiled at the next end step, and its owner may cast it from there on a later turn.",
     "is": {
       "ways": [
-        {"name": "warp", "cost": "$cost", "from": "hand", "then": [{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"exile": "this"}, {"may_play": {"what": "last", "who": {"owner_of": "last"}, "until": "forever", "later": true, "only_cast": true}}]}}]}
+        {"name": "warp", "cost": "$cost", "from": "hand", "then": [{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [{"exile": "this"}, {"modify": {"what": "last", "gives": [{"mark": "warped"}], "until": "forever"}}, {"may_play": {"what": "last", "who": {"owner_of": "last"}, "until": "forever", "later": true, "only_cast": true}}]}}]}
       ]
     }
   },

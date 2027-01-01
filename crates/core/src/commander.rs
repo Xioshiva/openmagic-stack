@@ -2,12 +2,14 @@
 
 use crate::card::*;
 use crate::chars::Look;
+use crate::chosen::Chosen;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// A commander is a card and stays one, whatever object it is at the moment
 /// (rule 903.3).
@@ -21,12 +23,40 @@ pub struct Commander {
     pub casts: u32,
     /// Combat damage it dealt to each player so far.
     pub damage: Vec<u32>,
+    /// The colour that its owner chose for it before the game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) color: Option<Color>,
     /// The object its owner was last asked about.
     asked: Option<ObjectId>,
     /// Where it was about to go instead of a graveyard. It waits in the command
     /// zone until its owner has chosen (rule 903.9b).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) bound_for: Option<BoundFor>,
+}
+
+impl Commander {
+    /// One that has done nothing yet in a game for so many players.
+    pub(crate) fn new(card: CardId, owner: PlayerId, object: ObjectId, players: usize) -> Self {
+        Commander {
+            card,
+            owner,
+            object,
+            casts: 0,
+            damage: vec![0; players],
+            color: None,
+            asked: None,
+            bound_for: None,
+        }
+    }
+
+    /// What was chosen for it stays chosen in every zone (rule 607.2p).
+    pub(crate) fn chosen(&self) -> Option<Arc<Chosen>> {
+        let colors = vec![self.color?];
+        Some(Arc::new(Chosen {
+            colors,
+            ..Chosen::default()
+        }))
+    }
 }
 
 /// A hand or a place in a library.
@@ -40,25 +70,67 @@ pub(crate) struct BoundFor {
 impl Look<'_> {
     /// The colours that are in the identity of none of this player's commanders.
     pub(crate) fn outside_identity(&self, p: PlayerId) -> Vec<Color> {
-        let own: Vec<_> = self.g.commanders.iter().filter(|c| c.owner == p).collect();
-        let inside = |x: &Color| own.iter().any(|c| self.g.db.card(c.card).color_identity().contains(x));
-        let all = Color::ALL.into_iter().filter(|_| !own.is_empty());
-        all.filter(|x| !inside(x)).collect()
+        let any = self.g.commanders.iter().any(|c| c.owner == p);
+        let own = self.g.commander_colors(p);
+        let all = Color::ALL.into_iter().filter(|_| any);
+        all.filter(|x| !own.contains(x)).collect()
     }
 }
 
 impl Game {
+    /// The colour identity of a player's commanders (rule 903.4).
+    pub(crate) fn commander_colors(&self, p: PlayerId) -> BTreeSet<Color> {
+        let mine = self.commanders.iter().filter(|c| c.owner == p);
+        mine.flat_map(|c| self.db.card(c.card).color_identity().into_iter().chain(c.color))
+            .collect()
+    }
+
+    /// Which commanders still need a colour, the next one last.
+    pub(crate) fn colorless_commanders(&self) -> Vec<u8> {
+        let asks = |c: &Commander| c.color.is_none() && self.db.card(c.card).color_as_commander;
+        let all = self.apnap().into_iter().rev();
+        let of = all.flat_map(|p| {
+            let mine = (0..self.commanders.len()).filter(move |i| self.commanders[*i].owner == p);
+            mine.rev().filter(|i| asks(&self.commanders[*i])).map(|i| i as u8)
+        });
+        of.collect()
+    }
+
+    /// Their owners choose a colour for them before the game begins. If the
+    /// deck needs another one, it is one that the deck needs.
+    pub(crate) fn color_commanders(&mut self, mut waiting: Vec<u8>, answer: Option<Choice>) {
+        if let (Some(Choice::Color(color)), Some(i)) = (answer, waiting.last()) {
+            let c = &mut self.commanders[*i as usize];
+            c.color = Some(color);
+            let object = c.object;
+            self.objects.get_mut(&object).unwrap().chosen = c.chosen();
+            self.dirty = true;
+            waiting.pop();
+        }
+        let Some(&i) = waiting.last() else { return };
+        let Commander { owner, object, .. } = self.commanders[i as usize];
+        let own = self.commander_colors(owner);
+        let of_deck = |o: &&Object| o.owner == owner && o.zone != Zone::Outside && o.commander.is_none();
+        let deck = self.objects.values().filter(of_deck);
+        let mut colors: BTreeSet<Color> = deck.flat_map(|o| self.db.card(o.card).color_identity()).collect();
+        colors.retain(|c| !own.contains(c));
+        if colors.is_empty() {
+            colors.extend(Color::ALL);
+        }
+        let options = colors.into_iter().map(Choice::Color).collect();
+        let kind = DecisionKind::Choose {
+            source: object,
+            topic: Topic::Color,
+        };
+        self.ask(owner, kind, options, Task::CommanderColors(waiting));
+    }
+
     /// Whether a card from outside the game fits the commanders of its owner and
     /// has another name than the cards that they have in the game, which are
     /// those of the deck (rule 903.11a).
     pub(crate) fn may_come_in(&self, o: &Object) -> bool {
-        let mut colors = BTreeSet::new();
-        let own = self.commanders.iter().filter(|c| c.owner == o.owner);
-        let mut any = false;
-        for c in own {
-            any = true;
-            colors.extend(self.db.card(c.card).color_identity());
-        }
+        let colors = self.commander_colors(o.owner);
+        let any = self.commanders.iter().any(|c| c.owner == o.owner);
         let card = self.db.card(o.card);
         let inside = |x: &&Object| x.owner == o.owner && !x.token && x.zone != Zone::Outside;
         // A conspiracy can't be brought into the game (rule 315.3).
@@ -81,15 +153,7 @@ impl Game {
         let object = self.new_object(card, owner, Zone::Command);
         self.objects.get_mut(&object).unwrap().commander = Some(self.commanders.len() as u8);
         self.players[owner.0 as usize].command.push(object);
-        self.commanders.push(Commander {
-            card,
-            owner,
-            object,
-            casts: 0,
-            damage: vec![0; players],
-            asked: None,
-            bound_for: None,
-        });
+        self.commanders.push(Commander::new(card, owner, object, players));
         Ok(())
     }
 

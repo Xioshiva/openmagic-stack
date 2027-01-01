@@ -2,6 +2,7 @@
 //! written as JSON; see `docs/CARD_FORMAT.md`.
 
 use crate::actions::NamedAction;
+use crate::chars::Characteristics;
 use crate::companions::DeckRule;
 use crate::conspiracies::Beginning;
 use crate::copies::Copied;
@@ -114,6 +115,15 @@ pub struct CardDef {
     /// Companion: what the starting deck has to be like (rule 702.139).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub companion: Option<DeckRule>,
+    /// If it is a commander, its owner chooses a colour before the game begins.
+    /// That is the chosen colour wherever it goes, and part of its colour
+    /// identity.
+    #[serde(skip_serializing_if = "is_false")]
+    pub color_as_commander: bool,
+    /// It is removed from the deck unless the game is played for ante (rule
+    /// 407.3).
+    #[serde(skip_serializing_if = "is_false")]
+    pub only_for_ante: bool,
     /// What a conspiracy changes about how the game starts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beginning: Option<Box<Beginning>>,
@@ -1034,6 +1044,8 @@ pub enum Filter {
     WasExiledWithThis,
     /// A token that this created.
     CreatedWithThis,
+    /// One of these, or the spell or permanent that one of them became.
+    Was(Box<Sel>),
     /// An Aura that says it enchants just this: `{"has_enchant": {"type":
     /// "creature"}}` for "enchant creature".
     HasEnchant(Box<Filter>),
@@ -1143,6 +1155,9 @@ pub enum ChosenAs {
     SetCreatureType,
     AddLandType,
     SetLandType,
+    /// All colour words in the text of spells and permanents are the chosen
+    /// colour.
+    ColorWords,
 }
 
 /// Selects objects or players while an effect runs.
@@ -1235,6 +1250,8 @@ pub enum Sel {
     /// The object that the last such event this turn was about: "the last card
     /// you drew this turn".
     LastOf(Box<Trigger>),
+    /// What [`Effect::NoteObjects`] noted for this last.
+    LastNoted,
     /// Cards that were spliced onto these spells.
     SplicedOnto(Box<Sel>),
     /// The top matching cards of each chosen player's graveyard: those that
@@ -1697,6 +1714,12 @@ pub enum Condition {
     AsCast(usize),
     /// You completed the dungeon with this name.
     CompletedDungeon(String),
+    /// If these spells resolved now, they would destroy something that matches,
+    /// without any choice or chance.
+    WouldDestroy {
+        spell: Sel,
+        what: Filter,
+    },
     Not(Box<Condition>),
     All(Vec<Condition>),
     AnyOf(Vec<Condition>),
@@ -1792,6 +1815,9 @@ pub enum Cost {
         /// "And exile it".
         #[serde(default, skip_serializing_if = "is_false")]
         exile: bool,
+        /// Where the cards are instead of the hand.
+        #[serde(default = "hand_zone", skip_serializing_if = "is_hand_zone")]
+        from: Zone,
     },
     /// Return permanents to their owners' hands.
     Return {
@@ -1916,6 +1942,12 @@ fn no_mana(m: &ManaCost) -> bool {
 fn graveyard() -> Zone {
     Zone::Graveyard
 }
+fn hand_zone() -> Zone {
+    Zone::Hand
+}
+fn is_hand_zone(z: &Zone) -> bool {
+    *z == Zone::Hand
+}
 fn exile_zone() -> Zone {
     Zone::Exile
 }
@@ -2021,6 +2053,9 @@ pub enum Ability {
         /// Not shuffled into the library, but put there.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<LibraryEnd>,
+        /// What else happens then. `that` is the card where it is now.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
     /// This happens to matching permanents, which are `that`, instead of being
     /// destroyed. With `healed`, all damage is removed from them.
@@ -2119,6 +2154,18 @@ pub enum Ability {
         #[serde(default, skip_serializing_if = "is_false")]
         ward: bool,
     },
+    /// After a player puts a matching permanent onto the battlefield, this
+    /// happens before anything else. The condition is checked before that.
+    /// `that` is the permanent, `that_player` the player who put it there.
+    AfterEntering {
+        what: Filter,
+        #[serde(default = "anyone", skip_serializing_if = "is_anyone")]
+        by: Who,
+        #[serde(default, rename = "if", skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+        #[serde(rename = "do")]
+        effects: Vec<Effect>,
+    },
     /// Whenever you cast a matching spell with mana that this permanent
     /// produced. `that` is the spell.
     WhenManaSpent {
@@ -2209,6 +2256,9 @@ pub enum PlayerRule {
     /// If an effect causes them to discard a card, they may put it on top of
     /// their library and not into their graveyard.
     DiscardsOnLibrary,
+    /// "You may play lands and cast spells from other players' graveyards as
+    /// though those cards were in your graveyard."
+    OthersGraveyards,
     /// Matching spells, or more than `limit` of them each turn. `from` limits
     /// it to spells from these zones.
     CantCast {
@@ -2422,6 +2472,24 @@ pub enum PlayerRule {
     MayLookAt(Filter),
     /// They play with their hand revealed.
     HandRevealed,
+    /// They play with matching cards in their hand revealed.
+    Reveals(Filter),
+    /// As they cast matching spells, they may pay this as well. In what those
+    /// permanents enter with because of the same source, `times_paid` with this
+    /// name only counts what was paid for that source.
+    MayAddCost {
+        what: Filter,
+        cost: OptionalCost,
+    },
+    /// They may use mana abilities with {T} of matching permanents that others
+    /// control, and the mana can only be spent on this.
+    TapsOthers {
+        what: Filter,
+        only: SpendOn,
+    },
+    /// Instead of declaring blockers they put creatures into piles, one pile for
+    /// each attacker, and chance says which pile blocks which attacker.
+    BlocksInPiles,
     /// "Any time you could cast an instant, you may pay this. If you do, ...":
     /// a special action. In the effects, "you" is whoever does it.
     MayDo {
@@ -2701,6 +2769,9 @@ pub struct MayPlay {
     /// Only one card each turn.
     #[serde(default, skip_serializing_if = "is_false")]
     pub once: bool,
+    /// That is one card for all such rules of the same source together.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub in_all: bool,
     /// Whenever they could cast an instant.
     #[serde(default, skip_serializing_if = "is_false")]
     pub flash: bool,
@@ -2715,6 +2786,11 @@ pub struct MayPlay {
 }
 
 impl MayPlay {
+    /// Stands for all rules that are used up together, see `in_all`.
+    pub(crate) fn any_of_them() -> Self {
+        serde_json::from_str("{}").expect("every field has a default")
+    }
+
     /// Something else is paid instead of the mana cost (rule 118.9).
     pub(crate) fn is_other_cost(&self) -> bool {
         self.free || self.cost.is_some()
@@ -3131,6 +3207,8 @@ pub enum SpendOn {
     /// To turn permanents face up.
     TurnFaceUp,
     AnyOf(Vec<SpendOn>),
+    /// Only on what all of these allow.
+    AllOf(Vec<SpendOn>),
 }
 
 impl Ability {
@@ -3147,13 +3225,17 @@ impl Ability {
         match self {
             Ability::Activated(a) if a.once_per_turn => (Some(1), a.only_once),
             Ability::Activated(a) => (a.times_per_turn, a.only_once),
-            Ability::Triggered(t) => (t.most_each_turn(), false),
+            Ability::Triggered(t) => (t.most_each_turn(), t.only_once),
             Ability::ChangeRolls(x) => (x.once_each_turn.then_some(1), false),
             _ => (None, false),
         }
     }
     pub(crate) fn is_called(&self, name: &str) -> bool {
-        matches!(self, Ability::Activated(a) if a.is_called(name))
+        match self {
+            Ability::Activated(a) => a.is_called(name),
+            Ability::Triggered(t) => !name.is_empty() && t.called == name,
+            _ => false,
+        }
     }
     /// Whether it says how something enters.
     pub(crate) fn about_entering(&self) -> bool {
@@ -3241,12 +3323,18 @@ pub struct Triggered {
     /// "This ability triggers only twice each turn."
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub times_per_turn: Option<u32>,
+    /// "This ability triggers only once."
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub only_once: bool,
     /// What `that_much` is, worked out as it triggers and not when it resolves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<Value>,
     /// Where the card must be. On the stack for "when you cast this spell".
     #[serde(default = "battlefield", skip_serializing_if = "is_battlefield")]
     pub from: Zone,
+    /// What other cards call it, as in "a backup ability".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub called: String,
     #[serde(rename = "do")]
     pub body: Body,
 }
@@ -3279,8 +3367,10 @@ impl Triggered {
             nth: None,
             once_per_turn: false,
             times_per_turn: None,
+            only_once: false,
             amount: None,
             from: Zone::Battlefield,
+            called: String::new(),
             body,
         }
     }
@@ -3289,6 +3379,10 @@ impl Triggered {
     /// How often it can trigger each turn, if that is limited.
     pub(crate) fn most_each_turn(&self) -> Option<u32> {
         self.once_per_turn.then_some(1).or(self.times_per_turn)
+    }
+    /// Whether there is a limit to how often it can trigger.
+    pub(crate) fn is_limited(&self) -> bool {
+        self.most_each_turn().is_some() || self.only_once
     }
 }
 impl From<Triggered> for Ability {
@@ -3849,6 +3943,11 @@ pub enum Modification {
     ChangeWord(Box<NewWord>),
     /// Set by [`Effect::ExchangeText`]: the text box of another creature.
     TextBox(Arc<TextBox>),
+    /// It has the full text of this card: its name, mana cost, colours, types,
+    /// abilities, power and toughness (rule 612.5).
+    FullTextOf(Sel),
+    /// Set by the engine for [`Modification::FullTextOf`].
+    FullText(Arc<Characteristics>),
     /// Another word in its name, after so many of those that it has. Name
     /// stickers do that (rule 123.6).
     AddWord {
@@ -4104,6 +4203,8 @@ pub enum Restriction {
     CantPhaseOut,
     /// Not for costs either.
     CantBeSacrificed,
+    /// Nobody else can gain control of it.
+    KeepsController,
     /// It can be given to a permanent that is phased out.
     CantPhaseIn,
     /// You may choose not to untap it during your untap step.
@@ -4430,6 +4531,9 @@ pub enum ManaOf {
     NotedColors(String),
     /// One mana of each of the colours that they have, all of it together.
     EachColorOf(Sel),
+    /// One mana for each coloured symbol in their mana costs, of that colour,
+    /// all of it together. A hybrid symbol gives one of its two.
+    SymbolsOf(Sel),
     /// As much mana of one colour as your devotion to it (rule 700.5).
     Devotion,
     /// Colours that matching lands could produce (rule 106.7).
@@ -4441,6 +4545,11 @@ pub enum ManaOf {
     Produced,
     /// Just this one.
     Type(ManaType),
+    /// As much as their mana costs: generic mana is colourless, and the player
+    /// chooses a half of each hybrid symbol (rules 106.8 to 106.11).
+    CostOf(Sel),
+    /// What [`Effect::NoteMana`] noted for this last.
+    Noted,
 }
 
 /// Whether something enters attacking, and what it attacks (rule 508.4). In JSON
@@ -4543,6 +4652,31 @@ pub enum Effect {
     PutIntoGraveyard(Sel),
     /// Back into the command zone, whoever controls them.
     PutIntoCommandZone(Sel),
+    /// Those of these that `who` owns are put into the ante zone. "If you do"
+    /// is true if there were any.
+    Ante {
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        who: Sel,
+        what: Sel,
+    },
+    /// This card is flipped onto the table, in the direction of `at`. What it
+    /// touches is `last` then, and only `what` can be. See `thrown.rs` for how
+    /// chance decides that.
+    FlipCard {
+        at: Sel,
+        #[serde(default = "any_filter", skip_serializing_if = "is_any")]
+        what: Filter,
+    },
+    /// Everybody plays a game with their library as their deck (rule 730). Who
+    /// doesn't win it is `last` then.
+    PlaySubgame,
+    /// The player `to` owns these from now on. Cards in a hand, library or
+    /// graveyard are in theirs then.
+    ChangeOwner {
+        what: Sel,
+        #[serde(default = "sel_you", skip_serializing_if = "is_you")]
+        to: Sel,
+    },
     /// The owner arranges two or more cards (rule 401.4).
     PutOnLibrary {
         what: Sel,
@@ -4752,6 +4886,9 @@ pub enum Effect {
         /// It is put there instead.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instead: Option<Zone>,
+        /// It enters attached to this, if it can be.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attached_to: Option<Sel>,
     },
     /// This gets something as it enters or is turned face up: "it becomes your
     /// choice of a 3/3 creature or a 2/2 creature with flying". It is part of
@@ -4972,6 +5109,12 @@ pub enum Effect {
         /// With its back face up. Only double-faced cards can do that.
         #[serde(default, skip_serializing_if = "is_false")]
         transformed: bool,
+        /// Only creature cards whose mana cost could be paid with the mana that
+        /// was spent on this ability. They are cast face down as 2/2 creatures
+        /// and turned face up right before they become tapped, assign or deal
+        /// damage or are dealt damage.
+        #[serde(default, skip_serializing_if = "is_false")]
+        masked: bool,
         /// "And mana of any type can be spent to cast that spell."
         #[serde(default, skip_serializing_if = "is_no")]
         any_mana: AnyMana,
@@ -5321,6 +5464,17 @@ pub enum Effect {
     },
     /// These players lose all their unspent mana.
     LoseMana(Sel),
+    /// The same, and you add the mana that they lost.
+    TakeMana(Sel),
+    /// This remembers how much mana of which type was spent on this spell or
+    /// ability, for [`ManaOf::Noted`].
+    NoteMana,
+    /// These players activate a mana ability of each matching permanent they
+    /// control, if they can.
+    UseManaOf {
+        who: Sel,
+        what: Filter,
+    },
     /// A keyword action, such as "bolster 2" (rule 701). See `actions.json`.
     Action(Box<NamedAction>),
     /// A player chooses among some cards or permanents without targeting them.

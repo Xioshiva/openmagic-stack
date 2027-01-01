@@ -14,8 +14,10 @@
 //! ```
 
 mod actions;
+mod ante;
 mod attractions;
 mod battles;
+mod block_piles;
 mod builtin;
 mod card;
 mod cast;
@@ -43,11 +45,13 @@ mod elsewhere;
 mod entering;
 mod event;
 mod face_down;
+mod foresight;
 mod game;
 mod held;
 mod history;
 mod identity;
 mod keywords;
+mod land_mana;
 mod layers;
 mod leaving;
 mod mana;
@@ -70,10 +74,12 @@ mod searching;
 mod special;
 mod states;
 mod stickers;
+mod subgame;
 mod subtypes;
 mod tally;
 mod tapped;
 mod targets;
+mod thrown;
 mod titles;
 mod tolls;
 mod triggers;

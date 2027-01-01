@@ -263,6 +263,25 @@ impl Filter {
             | Filter::ToughnessAtMost(v)
             | Filter::ManaValueAtLeast(v)
             | Filter::ManaValueAtMost(v) => v.about(like),
+            Filter::Where(is) => is.about(like),
+            Filter::ThisTurn(t) => match &**t {
+                Trigger::BlocksOne { who, what } => who.about(like) || what.about(like),
+                Trigger::BlockedBy { who, by } => who.about(like) || by.about(like),
+                Trigger::DealsDamage { source, .. } => source.about(like),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+}
+
+impl Condition {
+    pub(crate) fn about(&self, like: &dyn Fn(&Sel) -> bool) -> bool {
+        match self {
+            Condition::All(v) | Condition::AnyOf(v) => v.iter().any(|c| c.about(like)),
+            Condition::Not(c) => c.about(like),
+            Condition::AtLeast(a, b) => a.about(like) || b.about(like),
+            Condition::Matches(s, f) => s.about(like) || f.about(like),
             _ => false,
         }
     }
@@ -343,7 +362,11 @@ impl Value {
             Value::Share { of, parts, .. } => of.about(like) || parts.about(like),
             Value::AddedUp(s) | Value::UnspentMana(s) | Value::UnspentManaOf { who: s, .. } => s.about(like),
             Value::Highest { among, value } | Value::Lowest { among, value } => among.about(like) || value.about(like),
-            Value::If { then, otherwise, .. } => then.about(like) || otherwise.about(like),
+            Value::If {
+                condition,
+                then,
+                otherwise,
+            } => condition.about(like) || then.about(like) || otherwise.about(like),
             Value::Stickers(v) => v.on.about(like),
             _ => false,
         }

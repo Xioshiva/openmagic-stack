@@ -290,9 +290,15 @@ impl Format for DeckRules {
         for name in &deck.commanders {
             *copies.entry(name).or_default() += 1;
         }
-        let leaders = deck.commanders.iter().filter_map(read);
-        let colors: BTreeSet<Color> = leaders.flat_map(|c| c.color_identity()).collect();
+        let leaders: Vec<_> = deck.commanders.iter().filter_map(read).collect();
+        let mut colors: BTreeSet<Color> = leaders.iter().flat_map(|c| c.color_identity()).collect();
         let limited = self.commander && !deck.commanders.is_empty();
+        // A colour is chosen for some commanders before the game begins.
+        let free = leaders.iter().filter(|c| c.color_as_commander).count();
+        let used = deck.main.iter().filter_map(|(c, _)| read(c));
+        let more: BTreeSet<Color> = used.flat_map(|c| c.color_identity()).collect();
+        let more: Vec<Color> = more.difference(&colors).copied().collect();
+        colors.extend(more.into_iter().take(free));
         for (name, n) in copies {
             let mut card = |message: String| {
                 out.push(Problem {
@@ -313,6 +319,10 @@ impl Format for DeckRules {
             };
             if def.token {
                 card(format!("{name} is a token and cannot be in a deck"));
+                continue;
+            }
+            if def.only_for_ante && !self.config.ante {
+                card(format!("{name} is only for games that are played for ante"));
                 continue;
             }
             if def.is_attraction() {

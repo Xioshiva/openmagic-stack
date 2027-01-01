@@ -9,6 +9,7 @@ use crate::game::*;
 use crate::keywords::NamedKeyword;
 use crate::subtypes::{CREATURE, LAND};
 use crate::types::*;
+use crate::wording::NewWord;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -321,6 +322,12 @@ impl Game {
         if let Some(a) = self.arrival(c.source) {
             update(&mut a.chosen);
         }
+        // "As an additional cost to cast this spell, choose a number."
+        for i in &mut self.stack {
+            if i.id == c.item {
+                update(&mut i.ctx.chosen);
+            }
+        }
         let keeps = |o: &Object| o.zone == Zone::Battlefield || self.is_conspiracy(o);
         let keeps = self.objects.get(&c.source).is_some_and(keeps);
         if let Some(o) = self.objects.get_mut(&c.source).filter(|_| keeps) {
@@ -424,6 +431,10 @@ impl Look<'_> {
                 let these = self.simple_objects(s, pov);
                 Filter::Is(Box::new(Sel::These(these.into_iter().map(Target::Object).collect())))
             }
+            Filter::Was(s) => {
+                let these = self.simple_objects(s, pov);
+                Filter::Was(Box::new(Sel::These(these.into_iter().map(Target::Object).collect())))
+            }
             Filter::All(v) => Filter::All(all(v)),
             Filter::AnyOf(v) => Filter::AnyOf(all(v)),
             Filter::Not(f) => Filter::Not(Box::new(self.settled_filter(f, pov))),
@@ -456,6 +467,18 @@ impl Look<'_> {
     /// The same for what mana can be spent on, which is asked from the point
     /// of view of the spell or ability that it is spent on.
     pub(crate) fn settled_mana(&self, rule: &Option<Arc<ManaRule>>, pov: Pov) -> Option<Arc<ManaRule>> {
+        let borrowed = pov.source.and_then(|id| self.g.borrowed_for(pov.you, id));
+        let own = self.settled_own_mana(rule, pov);
+        let Some(on) = borrowed else { return own };
+        let mut r = own.as_deref().cloned().unwrap_or_default();
+        r.only = Some(match r.only.take() {
+            Some(only) => SpendOn::AllOf(vec![only, on.clone()]),
+            None => on.clone(),
+        });
+        Some(Arc::new(r))
+    }
+
+    fn settled_own_mana(&self, rule: &Option<Arc<ManaRule>>, pov: Pov) -> Option<Arc<ManaRule>> {
         let watched = pov.source.and_then(|id| self.chars(id)).and_then(|c| {
             c.abilities.iter().find_map(|a| match &**a {
                 Ability::WhenManaSpent { on, body } => Some((on, body)),
@@ -499,6 +522,7 @@ impl Look<'_> {
             | SpendOn::Unlock
             | SpendOn::TurnFaceUp => on.clone(),
             SpendOn::AnyOf(all) => SpendOn::AnyOf(all.iter().map(|on| self.settled_purpose(on, pov)).collect()),
+            SpendOn::AllOf(all) => SpendOn::AllOf(all.iter().map(|on| self.settled_purpose(on, pov)).collect()),
         }
     }
 
@@ -526,6 +550,16 @@ impl Look<'_> {
                 true => vec![],
                 false => vec![SetLandTypes(c.land_types.clone())],
             }),
+            Chosen(ChosenAs::ColorWords) => first(&|c| {
+                let words = c.colors.iter().flat_map(|to| NewWord::all_colors(*to));
+                words.map(|w| ChangeWord(Box::new(w))).collect()
+            }),
+            FullTextOf(of) => {
+                let of = self.simple_objects(of, pov);
+                let text = of.first().and_then(|id| self.object(*id));
+                let text = text.map(|o| FullText(self.g.db.base_of(o).clone()));
+                text.into_iter().map(Cow::Owned).collect()
+            }
             AddAbilitiesOf { of, only, any_mana } => {
                 let of = self.simple_objects(of, pov);
                 let paid_with_any = |a: Arc<Ability>| match &*a {
@@ -639,7 +673,7 @@ impl Look<'_> {
 fn depends(on: &SpendOn) -> bool {
     match on {
         SpendOn::Spell(f) | SpendOn::Ability(f) => chooses(f),
-        SpendOn::AnyOf(all) => all.iter().any(depends),
+        SpendOn::AnyOf(all) | SpendOn::AllOf(all) => all.iter().any(depends),
         _ => false,
     }
 }
@@ -682,7 +716,7 @@ fn seen_from(f: &Filter, pov: Pov) -> Filter {
 /// Whether a filter asks for something chosen.
 fn chooses(f: &Filter) -> bool {
     match f {
-        Filter::Chosen(_) | Filter::OddAsChosen(_) => true,
+        Filter::Chosen(_) | Filter::OddAsChosen(_) | Filter::Was(_) => true,
         Filter::All(v) | Filter::AnyOf(v) => v.iter().any(chooses),
         Filter::Not(f) => chooses(f),
         _ => false,

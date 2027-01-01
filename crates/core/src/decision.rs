@@ -155,6 +155,16 @@ pub enum DecisionKind {
     },
     DeclareAttackers,
     DeclareBlockers,
+    /// Which of the piles this creature goes into, from 1 on, or 0 for none.
+    /// Afterwards each pile blocks another attacker, which chance chooses.
+    PutIntoPile {
+        creature: ObjectId,
+        piles: u32,
+    },
+    /// Which mana ability of this permanent the player has to activate.
+    UseManaAbility {
+        object: ObjectId,
+    },
     /// Combat damage from `attacker` to `to`. Also used for a blocker with
     /// several attackers, which is `attacker` then.
     AssignDamage {

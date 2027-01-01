@@ -724,7 +724,7 @@ impl Game {
         })
     }
 
-    fn can_block(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
+    pub(crate) fn can_block(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
         let (b, a) = (&self.cache[&blocker], &self.cache[&attacker]);
         b.can_fight()
             && !self.objects[&blocker].tapped
@@ -757,6 +757,11 @@ impl Game {
         let attackers = self.combat.as_ref().map_or(vec![], |c| c.attackers.clone());
         while let Some(&p) = players.first() {
             let mine: Vec<&Attacker> = attackers.iter().filter(|a| a.defending == p).collect();
+            if let Some(piles) = self.block_in_piles(p) {
+                players.remove(0);
+                self.agenda.push(Task::Blockers(players));
+                return self.make_piles(piles, None);
+            }
             if !std::mem::take(&mut done) {
                 let chooser = self.decided_by(p, PlayerRule::BlocksChosenByYou);
                 let options = self.block_options(p, &mine, chooser == p);
@@ -922,6 +927,7 @@ impl Game {
             let before = &self.combat.as_ref().unwrap().struck_first;
             dealing.retain(|id| !before.contains(id) || self.cache[id].has(&Keyword::DoubleStrike));
         }
+        self.unmask(dealing.iter().copied());
         let mut task = DamageTask {
             attackers: vec![],
             split: None,

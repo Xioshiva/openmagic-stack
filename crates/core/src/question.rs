@@ -10,6 +10,9 @@ impl Game {
     /// models. Goes with [`Game::describe`], and is only meant for the player
     /// who decides.
     pub fn question(&self, d: &Decision) -> String {
+        if let Some(g) = &self.subgame {
+            return g.question(d);
+        }
         let text = self.plain_question(d);
         match d.acts_for {
             Some(p) => format!("For {p}: {text}"),
@@ -27,7 +30,10 @@ impl Game {
             DecisionKind::Mulligan { .. } => "Keep this hand?".into(),
             DecisionKind::Priority => "What do you do?".into(),
             DecisionKind::ChooseMode => "Choose a mode.".into(),
-            DecisionKind::PayExtra { name: what, cost } => format!("Pay {cost} for {what}?"),
+            DecisionKind::PayExtra { name: what, cost } => {
+                let what = what.split(" #").next().unwrap_or_default();
+                format!("Pay {cost} for {what}?")
+            }
             DecisionKind::ChooseCost { costs } => format!("Which cost do you pay: {}?", costs.join(", or ")),
             DecisionKind::PayWith { cost } => format!("Choose what to use: {cost}."),
             DecisionKind::MayPay { source, cost, .. } => format!("Pay for {}: {cost}?", name(source)),
@@ -37,6 +43,11 @@ impl Game {
             DecisionKind::PayMana { cost, life } => format!("Pay {cost}. Paying automatically costs {life} life."),
             DecisionKind::DeclareAttackers => "Declare attackers, one at a time.".into(),
             DecisionKind::DeclareBlockers => "Declare blockers, one at a time.".into(),
+            DecisionKind::PutIntoPile { creature, piles } => format!(
+                "Which of the {piles} piles does {} go into (0 for none)? Chance says which attacker each pile blocks.",
+                name(creature)
+            ),
+            DecisionKind::UseManaAbility { object } => format!("Which mana ability of {} do you use?", name(object)),
             DecisionKind::AssignDamage {
                 attacker,
                 to,

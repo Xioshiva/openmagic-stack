@@ -98,6 +98,7 @@ impl Symbols {
             | Ability::InsteadOfDying { effects, .. }
             | Ability::InsteadOfDestroying { effects, .. }
             | Ability::InsteadOfUntapping { effects, .. }
+            | Ability::AfterEntering { effects, .. }
             | Ability::AsResolves(effects) => self.effects(effects),
             Ability::RulesFor { rules, .. } => self.rules(rules),
             Ability::In { ability, .. } => self.ability(ability),
@@ -119,6 +120,7 @@ impl Symbols {
                 PlayerRule::AttackCost(a) => self.costs(&a.toll.cost),
                 PlayerRule::BlockCost(t) => self.costs(&t.cost),
                 PlayerRule::SpellsGain { gives, .. } => self.modifications(gives),
+                PlayerRule::MayAddCost { cost, .. } => self.costs(&cost.cost),
                 PlayerRule::MayPlay(m) => {
                     m.cost.iter().chain(&m.plus).for_each(|c| self.costs(c));
                     self.modifications(&m.gives);

@@ -179,6 +179,11 @@ impl Game {
             let all_used = self.player(p).outside.iter().all(basic);
             self.players[p.0 as usize].pool_used = all_used;
             self.shuffle(p);
+        }
+        if self.config.ante {
+            self.put_at_stake();
+        }
+        for p in self.apnap() {
             let mut attractions = std::mem::take(&mut self.players[p.0 as usize].attractions);
             if !attractions.is_empty() {
                 self.rng.shuffle(&mut attractions);

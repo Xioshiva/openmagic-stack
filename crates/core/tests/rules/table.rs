@@ -170,6 +170,7 @@ pub fn game_from_the_start() -> Table {
 
 // ---- Playing ----
 
+#[derive(Clone)]
 pub struct Table {
     pub game: Game,
     /// Everything that happened since the test began.

@@ -27,6 +27,7 @@ use crate::titles::Venturing;
 use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
 use crate::voting::{count_votes, numbers_voted, opponents_who_voted, voted, Votes};
+use crate::ways::paid_for;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -572,6 +573,7 @@ impl Look<'_> {
                 let last = self.happened(t, ctx.pov()).filter_map(|a| a.that).last();
                 last.map(Target::Object).into_iter().collect()
             }
+            Sel::LastNoted => obj(self.object(ctx.source).and_then(|o| o.noted.last().copied())),
             Sel::SplicedOnto(s) => {
                 let onto = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 let all = onto.flat_map(|o| &o.cast.spliced);
@@ -841,7 +843,10 @@ impl Look<'_> {
             }
             Value::DraftNumber(with) => self.draft_number(ctx.controller, with) as i32,
             Value::DraftRemoved { with, what } => self.draft_removed(ctx.controller, with, what.as_deref()) as i32,
-            Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
+            Value::TimesPaid(name) => {
+                let here = ctx.giver.map(|g| ctx.cast.times_paid(&paid_for(name, g)));
+                (ctx.cast.times_paid(name) + here.unwrap_or(0)) as i32
+            }
             Value::TimesPaidFor { cost, of } => {
                 let of = self.objects(of, ctx).into_iter().filter_map(|id| self.object(id));
                 of.map(|o| self.cast_info(o).times_paid(cost) as i32).sum()
@@ -972,6 +977,7 @@ impl Look<'_> {
         match c {
             Condition::AtLeast(a, b) => self.value(a, ctx) >= self.value(b, ctx),
             Condition::Prime(n) => is_prime(self.value(n, ctx)),
+            Condition::WouldDestroy { spell, what } => self.would_destroy(spell, what, ctx),
             Condition::Kicked => ctx.cast.kicked(),
             Condition::Done => ctx.did,
             Condition::Paid(name) => ctx.cast.times_paid(name) > 0,
@@ -1157,12 +1163,12 @@ impl Game {
             .collect()
     }
 
-    /// What can have counters: permanents and cards in exile (rule 122.1).
+    /// What can have counters: permanents, spells and cards in exile (rule 122.1).
     fn with_counters(&self, s: &Sel, ctx: &EffectCtx) -> Vec<ObjectId> {
         let mut out = self.live(s, ctx);
         out.retain(|id| {
             let zone = self.objects.get(id).map(|o| o.zone);
-            matches!(zone, Some(Zone::Battlefield | Zone::Exile))
+            matches!(zone, Some(Zone::Battlefield | Zone::Exile | Zone::Stack))
         });
         out
     }
@@ -1414,6 +1420,24 @@ impl Game {
                 let ids = self.live(&s, &ctx);
                 self.move_and_remember(ids, |id| Move::new(id, Zone::Command));
             }
+            Effect::Ante { who, what } => {
+                let players = self.look().players(&who, &ctx);
+                let mut ids = self.live(&what, &ctx);
+                ids.retain(|id| self.objects.get(id).is_some_and(|o| players.contains(&o.owner)));
+                self.move_and_remember(ids, |id| Move::new(id, Zone::Ante));
+            }
+            Effect::PlaySubgame => self.begin_subgame(),
+            Effect::FlipCard { at, what } => {
+                let at = self.live(&at, &ctx).first().copied();
+                self.flip_card(at, &what, &ctx);
+            }
+            Effect::ChangeOwner { what, to } => {
+                let to = self.look().players(&to, &ctx).first().copied();
+                let ids = self.live(&what, &ctx);
+                for id in ids.into_iter().filter(|_| to.is_some()) {
+                    self.change_owner(id, to.unwrap_or(ctx.controller));
+                }
+            }
             Effect::PutOnLibrary {
                 what,
                 bottom,
@@ -1505,6 +1529,7 @@ impl Game {
                     gives: gives.into_iter().collect(),
                     counters: counters.iter().map(|(k, v)| (k.clone(), num(self, v))).collect(),
                     side: transformed.into(),
+                    paid: if transformed { ctx.paid.clone() } else { vec![] },
                     ..Arrival::new(ctx.source, ctx.controller)
                 };
                 if let Some(to) = attached_to {
@@ -1696,7 +1721,9 @@ impl Game {
                 counters,
                 attacking,
                 instead,
+                attached_to,
             } => {
+                let host = attached_to.and_then(|s| self.look().objects(&s, &ctx).first().copied());
                 let counters: Vec<_> = counters.into_iter().map(|(k, v)| (k, num(self, &v))).collect();
                 let attacks = self.what_it_attacks(&attacking, &ctx);
                 if let Some(a) = self.arrival(ctx.source) {
@@ -1704,6 +1731,7 @@ impl Game {
                     a.tapped |= tapped;
                     a.counters.extend(counters);
                     a.instead = instead.or(a.instead);
+                    a.attach = host.map(Target::Object).or(a.attach);
                 }
             }
             Effect::AddMana {
@@ -1953,10 +1981,19 @@ impl Game {
                 rest,
                 exile_after,
                 transformed,
+                masked,
                 any_mana,
                 plus,
             } => {
-                let objects = self.live(&what, &ctx);
+                let mut objects = self.live(&what, &ctx);
+                if masked {
+                    objects.retain(|id| {
+                        let card = self.objects[id].card.front();
+                        let cost = self.db.card(card).cost.as_ref();
+                        self.db.card(card).is(CardType::Creature)
+                            && cost.is_some_and(|c| crate::mana::could_pay(c, &ctx.cast.spent))
+                    });
+                }
                 // The madness cost can be the mana cost of the card itself.
                 let mana = self
                     .objects
@@ -1984,6 +2021,7 @@ impl Game {
                         rest,
                         exile_after,
                         transformed,
+                        masked,
                         any_mana,
                         plus: plus.clone(),
                         cast: vec![],
@@ -2669,6 +2707,25 @@ impl Game {
                 self.agenda.extend(std::iter::repeat_n(one, times));
             }
             Effect::Note(word) => self.note(&ctx, word),
+            Effect::TakeMana(who) => {
+                let who = self.look().players(&who, &ctx);
+                self.take_mana(who, &ctx);
+            }
+            Effect::NoteMana => {
+                let spent = ctx.cast.spent;
+                if let Some(o) = self.objects.get_mut(&ctx.source) {
+                    o.noted_mana = Some(spent);
+                }
+            }
+            Effect::UseManaOf { who, what } => {
+                let players = self.look().players(&who, &ctx);
+                for p in players.into_iter().rev() {
+                    let look = self.look();
+                    let all = self.controlled_by(p).filter(|id| look.matches(*id, &what, ctx.pov()));
+                    let all = all.collect();
+                    self.agenda.push(Task::UseManaOf(p, all));
+                }
+            }
             Effect::LoseMana(who) => {
                 for p in self.look().players(&who, &ctx) {
                     self.lose_mana(p, |_| false, &[]);
@@ -2951,7 +3008,7 @@ impl Game {
 
     pub(crate) fn modify(
         &mut self,
-        objects: Vec<ObjectId>,
+        mut objects: Vec<ObjectId>,
         group: Option<Filter>,
         gives: Vec<Modification>,
         until: Duration,
@@ -2963,6 +3020,12 @@ impl Game {
         let until = self.settled_until(until, ctx);
         let gives = self.settled(gives, ctx);
         if gives.contains(&Modification::GainControl) {
+            objects.retain(|id| {
+                let kept = |c: &Arc<Characteristics>| {
+                    c.restricted(Restriction::KeepsController) && c.controller != ctx.controller
+                };
+                !self.cache.get(id).is_some_and(kept)
+            });
             for id in &objects {
                 self.take_from_stack(*id, ctx.controller);
             }
@@ -3595,6 +3658,11 @@ impl Game {
             Some(Effect::Draw { who, count }) => enough(who, count, &|p| self.may_draw(p)),
             // Rule 701.17b.
             Some(Effect::Mill { who, count }) => enough(who, count, &|p| self.player(p).library.len()),
+            Some(Effect::Ante { who, what }) => {
+                let players = look.players(who, ctx);
+                let own = |id: ObjectId| self.objects.get(&id).is_some_and(|o| players.contains(&o.owner));
+                look.objects(what, ctx).into_iter().any(own)
+            }
             Some(Effect::Tap(what)) => {
                 let ids = self.on_battlefield(what, ctx);
                 ids.is_empty() || ids.iter().any(|id| !self.objects[id].tapped)

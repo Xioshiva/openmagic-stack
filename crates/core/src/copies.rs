@@ -514,7 +514,13 @@ impl Game {
         let mut players: Vec<PlayerId> = both.iter().map(|x| x.1).collect();
         players.sort();
         players.dedup();
+        let kept = |x: &(ObjectId, PlayerId)| {
+            self.cache
+                .get(&x.0)
+                .is_some_and(|c| c.restricted(Restriction::KeepsController))
+        };
         let done = match players[..] {
+            _ if both.iter().any(kept) => vec![],
             [a, b] => both.iter().map(|(id, p)| (*id, if *p == a { b } else { a })).collect(),
             _ => vec![],
         };

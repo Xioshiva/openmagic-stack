@@ -26,6 +26,9 @@ pub enum FaceDown {
     Manifest,
     /// Like disguise, and turned up like a manifested card.
     Cloak,
+    /// Like morph, and it is turned face up right before it becomes tapped,
+    /// assigns or deals damage or is dealt damage.
+    Masked,
     /// In exile. It has no characteristics at all.
     Exiled,
     /// A conspiracy in the command zone, also without any (rule 315.5b).
@@ -38,7 +41,7 @@ impl FaceDown {
         CardId(
             CardId::BUILT_IN
                 + match self {
-                    FaceDown::Morph | FaceDown::Manifest => 0,
+                    FaceDown::Morph | FaceDown::Manifest | FaceDown::Masked => 0,
                     FaceDown::Disguise | FaceDown::Cloak => 1,
                     FaceDown::Exiled | FaceDown::Agenda => 2,
                 },
@@ -247,6 +250,16 @@ impl Game {
         }
         self.agenda.push(Task::Emit(ev));
         self.agenda.push(Task::Effects { ctx, queue });
+    }
+
+    /// These can't do or suffer anything as long as they wear a mask.
+    pub(crate) fn unmask(&mut self, ids: impl IntoIterator<Item = ObjectId>) {
+        for id in ids {
+            let o = self.objects.get(&id);
+            if o.is_some_and(|o| o.face_down == Some(FaceDown::Masked) && o.zone == Zone::Battlefield) {
+                self.turn_face_up(id, 0);
+            }
+        }
     }
 
     pub(crate) fn turn_face_down(&mut self, id: ObjectId) {

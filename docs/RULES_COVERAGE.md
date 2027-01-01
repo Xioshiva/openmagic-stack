@@ -122,6 +122,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Sagas (715), also when several chapters come at once
 - Soulbond (702.95) and piles (700.3), also face-down ones that are shuffled
 - Phasing (702.26, 502.1), and Sagas with read ahead (702.155)
+- Blocks that are decided by putting attackers into piles, and paying mana with lands of other players (106.12)
+- Playing for ante (407), only if the game is set up for it, and cards that change who owns what
+- A game within the game (730), see below
 - Battles and Sieges (310), with whoever protects them (704.5w, x) and the other side cast for free
 - Mutate and merged permanents (702.140, 731), meld cards (701.42, 713)
 - Layers 1 to 7 with timestamps and dependency (613), changing types and subtypes (205.1, 305.7),
@@ -151,6 +154,10 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - With assist another player says how much they pay before the caster uses any mana abilities (601.2g)
 - When several sources hit at once, prevention shields stop damage in a fixed order (615.7)
 - Tokens stop existing as they leave the battlefield instead of at the next check (704.5d); triggers still see them
+- A game within the game has the sideboards as its cards from outside, but no other cards of the main game. Nobody
+  reveals a companion or puts anything at stake in it
+- Cards that are flipped onto the table: chance decides where they land. The player aims at a permanent, and out of six
+  times one doesn't turn over, one misses, one hits a neighbour instead and one a neighbour as well
 - An endless loop without any choice is a draw. Loops that contain choices are not detected (733)
 
 - The cards of a merged or melded permanent go to the graveyard or library in a fixed order (731.3a). A permanent that
@@ -159,6 +166,4 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 
 ## Not there yet
 
-- Text changes (layer 3)
-- Abilities that work from the command zone
 - Teams and limited range of influence (801, 805 to 811)

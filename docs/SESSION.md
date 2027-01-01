@@ -73,6 +73,11 @@ An update, for requests that worked:
   `may_pay` have `"triggered": true` if a triggered ability asks.
 - `view.players[].command` holds the cards in the command zone, `commanders` how often each commander
   was cast and what combat damage it dealt to each player. `companion` is the card that they can still put into their hand.
+- `view.within` is missing except during a game within the game (Shahrazad): it says how deep that is, and the view, the
+  question and the options are about that game then. `concede` only gives up that one. The events `subgame_began` and
+  `subgame_ended` are its start and end.
+- `view.players[].ante` holds the cards that are at stake, if the game is played for ante (`"ante": true` in the
+  configuration).
 - `view.may_play` lists cards that may be played from exile and other unusual places, and whether that is free.
 
 An error, when nothing changed: `{"type": "error", "code": "stale", "message": "..."}`

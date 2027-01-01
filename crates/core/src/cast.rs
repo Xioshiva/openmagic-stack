@@ -6,7 +6,7 @@ use crate::chars::*;
 use crate::costs::{least_x, picks_by_x, uses_x, MOST_MANA_VALUE};
 use crate::decision::*;
 use crate::effects::EffectCtx;
-use crate::entering::{Arrival, Entering, Then};
+use crate::entering::{Arrival, Asked, Entering, Then};
 use crate::event::Event;
 use crate::game::*;
 use crate::mana::{AnyMana, ManaCost, ManaPool, Pip};
@@ -180,6 +180,8 @@ pub(crate) struct Offer {
     /// With the back face up.
     #[serde(default)]
     pub transformed: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub masked: bool,
     #[serde(default)]
     pub any_mana: AnyMana,
     /// Paid on top of its other costs.
@@ -251,6 +253,11 @@ pub(crate) struct Casting {
     pub(crate) ctx: EffectCtx,
     modes: Vec<usize>,
     parts: Vec<Part>,
+    /// What it does, and its parts, without words that something changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    before: Option<Box<Body>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    printed: Option<Vec<Part>>,
     /// How many target slots are settled.
     slots: usize,
     /// Who chooses the targets of this slot, if that is not up to the controller.
@@ -317,6 +324,8 @@ impl Casting {
             ctx,
             modes: vec![],
             parts: vec![],
+            before: None,
+            printed: None,
             slots: 0,
             chooser: None,
             mana: ManaCost::default(),
@@ -812,6 +821,7 @@ impl Game {
         c.mana = way.mana;
         c.costs = way.costs;
         c.extras = way.extras;
+        c.before = way.before;
         c.fits = fits;
         self.agenda.push(Task::Cast(Box::new(c)));
         new
@@ -1139,6 +1149,18 @@ impl Game {
                         (c.ctx.x, c.ctx.cast.x) = (x, x);
                         c.ctx.cast.costs_x = true;
                     }
+                    c.printed = c.before.take().map(|body| {
+                        let parts = body.parts(&c.modes).into_iter().map(|m| {
+                            let (specs, effects) = body.part(m);
+                            Part {
+                                targets: vec![],
+                                divided: vec![],
+                                specs: self.look().settled(specs, &c.ctx),
+                                effects: effects.to_vec(),
+                            }
+                        });
+                        parts.collect()
+                    });
                     for m in c.body.parts(&c.modes) {
                         let (specs, effects) = c.body.part(m);
                         let specs = self.look().settled(specs, &c.ctx);
@@ -1519,13 +1541,21 @@ impl Game {
         });
         with.spliced.push(card);
         with.ctx.cast.spliced.push(card);
-        with.body.spliced.push(Mode {
+        let mode = Mode {
             text: self.name(card),
             targets: text.targets,
             effects: text.effects,
             cost: None,
             worth: 1,
-        });
+        };
+        // It is a part of the spell now.
+        let reworded = Body {
+            spliced: vec![mode.clone()],
+            ..Body::default()
+        };
+        let reworded = self.words_around().iter().fold(reworded, |b, w| w.in_body(&b));
+        with.body.spliced.extend(reworded.spliced);
+        with.before.iter_mut().for_each(|b| b.spliced.push(mode.clone()));
         Some(with)
     }
 
@@ -2044,7 +2074,7 @@ impl Game {
             condition: c.condition,
             chapter: c.chapter,
             parts: c.parts,
-            printed: None,
+            printed: c.printed,
             ctx: c.ctx,
         });
         match c.kind {
@@ -2120,6 +2150,7 @@ impl Game {
             return;
         };
         let id = item.id;
+        self.reword_spell(&mut item);
         // Rule 608.2a, 608.2b: recheck the "if" and the targets.
         let mut stopped = item
             .condition
@@ -2171,10 +2202,19 @@ impl Game {
         }
         let permanent = item.is_spell() && self.db.card(self.objects[&id].face()).is_permanent();
         if permanent {
-            let arrival = Arrival {
+            let mut arrival = Arrival {
                 attach: item.targets().next(),
+                chosen: item.ctx.chosen.clone(),
                 ..Arrival::new(id, item.controller)
             };
+            // An Aura that can't be attached to its target (rule 608.3c).
+            let host = arrival.attach.and_then(Target::object);
+            if host.is_some_and(|h| self.db.card(self.objects[&id].face()).is_aura() && self.look().repels(h, id)) {
+                match self.stop_bestowing(id) {
+                    true => arrival.attach = None,
+                    false => (arrival.instead, arrival.asked) = (Some(Zone::Graveyard), Asked::Everything),
+                }
+            }
             return self.enter(Entering {
                 all: vec![arrival],
                 then: Then::Nothing,

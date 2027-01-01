@@ -14,7 +14,12 @@ impl Game {
     /// The player leaves the game (rule 104.3a). Works at any time, also while
     /// somebody has to decide something: whoever is still there is asked again,
     /// and what the player was in the middle of does not happen.
+    ///
+    /// During a subgame they only give up that one.
     pub fn concede(&mut self, player: PlayerId) -> Result<Vec<Event>, String> {
+        if self.subgame.is_some() {
+            return self.concede_subgame(player);
+        }
         if self.result.is_some() || self.players.get(player.0 as usize).is_none_or(|p| p.lost) {
             return Err("that player is not in the game".into());
         }
@@ -130,7 +135,9 @@ impl Game {
         self.dirty = true;
         self.refresh();
         self.show_agendas(&[p]);
-        let owned: Vec<ObjectId> = self.objects.values().filter(|o| o.owner == p).map(|o| o.id).collect();
+        // What is at stake stays (rule 800.4n).
+        let goes = |o: &&Object| o.owner == p && o.zone != Zone::Ante;
+        let owned: Vec<ObjectId> = self.objects.values().filter(goes).map(|o| o.id).collect();
         // Spells they cast with cards of others go to exile, also unfinished ones.
         let on_stack = |o: &&Object| o.zone == Zone::Stack && o.owner != p && o.controller == p;
         let mut stray: Vec<ObjectId> = self.objects.values().filter(on_stack).map(|o| o.id).collect();
@@ -208,6 +215,8 @@ impl Game {
             Task::Proliferate(x) => x.player != p,
             Task::Taking(t) => t.player != p,
             Task::Venture(v) => v.player != p,
+            Task::BlockPiles(x) => x.player != p,
+            Task::UseManaOf(q, _) => *q != p,
             Task::Enter(e) => {
                 e.all.retain(|a| a.controller != p);
                 true
@@ -223,6 +232,10 @@ impl Game {
             Task::Sticking(t) => t.player != p,
             Task::KeepStickers { owner, .. } => *owner != p,
             Task::OpenAttraction(player) | Task::Opened { player, .. } => *player != p,
+            Task::CommanderColors(waiting) => {
+                waiting.retain(|i| self.commanders[*i as usize].owner != p);
+                true
+            }
             Task::Companions(waiting) | Task::Conspiracies(waiting) => {
                 waiting.retain(|q| *q != p);
                 true

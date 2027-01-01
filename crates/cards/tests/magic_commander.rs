@@ -129,7 +129,9 @@ fn check(g: &Game, cards: usize) {
             || g.battlefield()
                 .iter()
                 .any(|x| g.object(*x).unwrap().prepared == Some(id));
-        let may_be = !o.token || matches!(zone, Zone::Battlefield | Zone::Stack) || copy;
+        // The Undercity isn't a card that anybody brings along.
+        let dungeon = zone == Zone::Command && g.db().card(o.card).is(CardType::Dungeon);
+        let may_be = !o.token || matches!(zone, Zone::Battlefield | Zone::Stack) || copy || dungeon;
         assert!(may_be, "the token {name} is in {zone:?}");
         under += o.cards().saturating_sub((!o.token).into());
         if o.token {

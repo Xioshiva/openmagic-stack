@@ -84,7 +84,25 @@ fn words_of(kind: Topic) -> Vec<Choice> {
 /// symbols.
 const NOT_WORDS: [&str; 6] = ["named", "name", "token", "spent_of", "change_mana", "pays_life_for"];
 
+/// Whether a card changes words in the text of others all the time.
+pub(crate) fn rewords(card: &CardDef) -> bool {
+    let changes = |m: &Modification| *m == Modification::Chosen(ChosenAs::ColorWords);
+    card.all_abilities()
+        .any(|a| matches!(&**a, Ability::Static(s) if s.gives.iter().any(changes)))
+}
+
 impl NewWord {
+    /// Every other colour word becomes this one.
+    pub(crate) fn all_colors(to: Color) -> impl Iterator<Item = NewWord> {
+        let others = Color::ALL.into_iter().filter(move |from| *from != to);
+        others.map(move |from| NewWord {
+            of: Topic::Color,
+            from: letter(from),
+            to: letter(to),
+            token: false,
+        })
+    }
+
     /// Writes the new word into a definition.
     fn rewrite(&self, x: &mut Json) {
         match x {
@@ -168,8 +186,12 @@ impl NewWord {
         }
     }
 
+    pub(crate) fn in_body(&self, b: &Body) -> Body {
+        self.rewritten(b)
+    }
+
     /// The text of a spell that is on the stack.
-    fn change_parts(&self, parts: &mut [Part]) {
+    pub(crate) fn change_parts(&self, parts: &mut [Part]) {
         for p in parts {
             p.specs = self.rewritten(&p.specs);
             p.effects = self.rewritten(&p.effects);
@@ -260,6 +282,61 @@ impl Game {
         }
         let gives = vec![Modification::ChangeWord(Box::new(word))];
         self.modify(r.objects, None, gives, r.until, &r.ctx);
+    }
+
+    /// The words that permanents put into the text of every spell.
+    pub(crate) fn words_around(&self) -> Vec<NewWord> {
+        if !self.rewords {
+            return vec![];
+        }
+        let look = self.look();
+        let mut out = vec![];
+        for (id, c) in self.acting() {
+            let gives = c.abilities.iter().filter_map(|a| match &**a {
+                Ability::Static(s) => Some(&s.gives),
+                _ => None,
+            });
+            let words = gives
+                .flatten()
+                .filter(|m| matches!(m, Modification::Chosen(ChosenAs::ColorWords)));
+            for m in words {
+                out.extend(
+                    look.settled_choice(m, Pov::new(c.controller, id))
+                        .into_iter()
+                        .filter_map(|m| match m.into_owned() {
+                            Modification::ChangeWord(w) => Some(*w),
+                            _ => None,
+                        }),
+                );
+            }
+        }
+        // Each of them counts twice: for permanents and for spells.
+        let mut once: Vec<NewWord> = vec![];
+        for w in out {
+            if !once.contains(&w) {
+                once.push(w);
+            }
+        }
+        once
+    }
+
+    /// Writes the text of a spell again with the words as they are now.
+    pub(crate) fn reword_spell(&self, item: &mut StackItem) {
+        if !self.rewords || !item.is_spell() {
+            return;
+        }
+        for (p, old) in item.parts.iter_mut().zip(item.printed.iter().flatten()) {
+            (p.specs, p.effects) = (old.specs.clone(), old.effects.clone());
+        }
+        let about = self.floating.iter().filter(|f| f.objects.contains(&item.id));
+        for m in about.flat_map(|f| &f.gives) {
+            if let Modification::ChangeWord(word) = m {
+                word.change_parts(&mut item.parts);
+            }
+        }
+        for word in self.words_around() {
+            word.change_parts(&mut item.parts);
+        }
     }
 
     /// A part of the text of this, with the words that effects put into it.

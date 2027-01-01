@@ -44,6 +44,15 @@ impl<'a> Look<'a> {
         })
     }
 
+    /// The cards in this hand that are played with revealed, apart from a whole
+    /// hand.
+    pub(crate) fn cards_played_open(&self, p: PlayerId) -> Vec<ObjectId> {
+        let hand = self.g.player(p).hand.iter().copied();
+        let open =
+            |id: &ObjectId, r: &Ruled| matches!(&r.rule, PlayerRule::Reveals(f) if self.matches(*id, f, r.pov()));
+        hand.filter(|id| self.rules_of(p).any(|r| open(id, r))).collect()
+    }
+
     pub(crate) fn rules_of(&self, p: PlayerId) -> impl Iterator<Item = &'a Ruled> + 'a {
         self.g.rules.iter().filter(move |r| r.player == p)
     }
@@ -574,6 +583,15 @@ impl Look<'_> {
                 limit: *limit,
             },
             PlayerRule::CantPlay(x) => PlayerRule::CantPlay(f(x)),
+            PlayerRule::Reveals(x) => PlayerRule::Reveals(f(x)),
+            PlayerRule::TapsOthers { what, only } => PlayerRule::TapsOthers {
+                what: f(what),
+                only: only.clone(),
+            },
+            PlayerRule::MayAddCost { what, cost } => PlayerRule::MayAddCost {
+                what: f(what),
+                cost: cost.clone(),
+            },
             PlayerRule::CastAsSorcery(x) => PlayerRule::CastAsSorcery(f(x)),
             PlayerRule::UntapsAtMost { what, count } => PlayerRule::UntapsAtMost {
                 what: f(what),

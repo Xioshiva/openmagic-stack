@@ -42,6 +42,9 @@ pub(crate) struct Arrival {
     /// The same for a copy, see [`CopyWhat::with`], and what it copies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with: Option<(Vec<EntersWith>, ObjectId)>,
+    /// What was exiled to craft it (rule 702.167c).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paid: Vec<ObjectId>,
     pub gives: Vec<(Vec<Modification>, Duration)>,
     /// How long it is a copy, if that ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -52,6 +55,9 @@ pub(crate) struct Arrival {
     /// It enters attacking one of these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<Target>,
+    /// Who puts it onto the battlefield, if that is not who will control it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<PlayerId>,
     /// It enters under the control of another player, and that is settled.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub handed_over: bool,
@@ -78,10 +84,12 @@ impl Arrival {
             chosen: None,
             counters: vec![],
             with: None,
+            paid: vec![],
             gives: vec![],
             until: None,
             melds: None,
             attacks: vec![],
+            by: None,
             handed_over: false,
             instead: None,
             stays: false,
@@ -141,10 +149,14 @@ impl Game {
     pub(crate) fn put_onto_battlefield(&mut self, ids: Vec<ObjectId>, who: Option<PlayerId>, how: &Arrival) {
         let permanent = |id: &ObjectId| self.db.card(self.objects[id].card.on_side(how.side)).is_permanent();
         let ids = ids.into_iter().filter(permanent);
-        let all = ids.map(|id| Arrival {
-            object: id,
-            controller: who.unwrap_or(self.objects[&id].owner),
-            ..how.clone()
+        let all = ids.map(|id| {
+            let controller = who.unwrap_or(self.objects[&id].owner);
+            Arrival {
+                object: id,
+                controller,
+                by: Some(how.controller).filter(|by| *by != controller),
+                ..how.clone()
+            }
         });
         self.enter(Entering {
             all: all.collect(),
@@ -165,6 +177,7 @@ impl Game {
             let o = &self.objects[&id];
             let (card, controller) = (o.card.on_side(how.side), who.unwrap_or(o.owner));
             let def = self.db.card(card);
+            let by = Some(how.controller).filter(|by| *by != controller);
             let holds = |h: ObjectId| self.cache[&h].is_creature() && !self.protected(h, id);
             let aura = def.is_aura();
             if aura && hosts.len() > 1 {
@@ -172,6 +185,7 @@ impl Game {
                 return hosts.iter().any(fits).then(|| Arrival {
                     object: id,
                     controller,
+                    by,
                     hosts: hosts.clone(),
                     ..how.clone()
                 });
@@ -185,6 +199,7 @@ impl Game {
             (def.is_permanent() && (attach.is_some() || !aura)).then(|| Arrival {
                 object: id,
                 controller,
+                by,
                 attach,
                 ..how.clone()
             })
@@ -503,6 +518,7 @@ impl Game {
             }
         }
         let from = all.first().map_or(Zone::Command, |a| self.objects[&a.object].zone);
+        let after = self.and_after(&all);
         let new = match all.first() {
             Some(a) if self.is_new_token(a.object) => self.tokens_arrive(&all),
             _ => {
@@ -539,6 +555,11 @@ impl Game {
             let Some(id) = id.filter(|_| a.instead.is_none()) else {
                 continue;
             };
+            for x in &a.paid {
+                let now = self.lki.get(x).and_then(|l| l.became).unwrap_or(*x);
+                let crafted = self.objects.get_mut(&now).filter(|o| o.zone == Zone::Exile);
+                crafted.into_iter().for_each(|o| o.exiled_by = Some(id));
+            }
             if a.attacks.len() > 1 {
                 attacking.push(Task::JoinAttack(id, a.attacks.clone()));
             }
@@ -547,10 +568,57 @@ impl Game {
             self.set_last(new.iter().flatten().map(|id| Target::Object(*id)).collect());
         }
         self.agenda.extend(attacking.into_iter().rev());
+        for (at, mut ctx, queue) in after {
+            ctx.that = new.get(at).copied().flatten();
+            if ctx.that.is_some() {
+                self.agenda.push(Task::Effects { ctx, queue });
+            }
+        }
         if let Then::LandPlayed(player) = e.then {
             let there = new.into_iter().flatten();
             there.for_each(|land| self.emit(Event::LandPlayed { player, land, from }));
         }
+    }
+
+    /// What happens right after some of these have entered, see
+    /// [`Ability::AfterEntering`]: for which of them, and what.
+    fn and_after(&self, all: &[Arrival]) -> Vec<(usize, EffectCtx, std::collections::VecDeque<Effect>)> {
+        let mut out = vec![];
+        for (src, c) in self.acting() {
+            for a in &c.abilities {
+                let Ability::AfterEntering {
+                    what,
+                    by,
+                    condition,
+                    effects,
+                } = &**a
+                else {
+                    continue;
+                };
+                let ctx = EffectCtx {
+                    ability: Some(a.clone()),
+                    ..EffectCtx::new(src, c.controller)
+                };
+                for (i, x) in all.iter().enumerate() {
+                    let who = x.by.unwrap_or(x.controller);
+                    if x.instead.is_some() || self.is_new_token(x.object) || !by.is(who, c.controller) {
+                        continue;
+                    }
+                    let ctx = EffectCtx {
+                        that_player: Some(who),
+                        ..ctx.clone()
+                    };
+                    let base = self.entering_base(x);
+                    let fits = self
+                        .look_as(x.controller, x.object, &base)
+                        .matches(x.object, what, ctx.pov());
+                    if fits && condition.as_ref().is_none_or(|c| self.look().condition(c, &ctx)) {
+                        out.push((i, ctx, effects.clone().into()));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// What the spell does that this permanent was, see [`Way::then`].

@@ -120,6 +120,8 @@ pub enum Zone {
     Command,
     /// The sideboard, which is outside the game (rule 400.11).
     Outside,
+    /// What the winner will own (rule 407).
+    Ante,
 }
 
 impl Zone {

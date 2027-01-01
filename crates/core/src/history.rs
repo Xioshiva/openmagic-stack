@@ -56,6 +56,7 @@ impl Event {
             Event::CountersAdded { object, .. }
             | Event::CountersRemoved { object, .. }
             | Event::ControlChanged { object, .. }
+            | Event::OwnerChanged { object, .. }
             | Event::Marked { object, .. } => vec![*object],
             Event::Did { object, to, .. } => [Some(*object), *to].into_iter().flatten().collect(),
             Event::PlayerDid { object, .. } => object.iter().copied().collect(),
@@ -79,6 +80,7 @@ impl Event {
             | Event::DungeonCompleted { .. }
             | Event::TimeChanged { .. }
             | Event::CoinFlipped { .. }
+            | Event::CardFlipped { .. }
             | Event::StepBegan { .. }
             | Event::DiceRolled { .. } => vec![],
             _ => return None,
@@ -362,6 +364,23 @@ impl Game {
     }
 
     /// "Activate only if ..." (rule 602.5b).
+    /// What the mana can be spent on, if this player may tap a permanent for
+    /// mana that somebody else controls.
+    pub(crate) fn borrowed_for(&self, p: PlayerId, id: ObjectId) -> Option<&SpendOn> {
+        if self.cache.get(&id).is_none_or(|c| c.controller == p) {
+            return None;
+        }
+        let look = self.look();
+        look.rules_of(p).find_map(|r| match &r.rule {
+            PlayerRule::TapsOthers { what, only } if look.matches(id, what, r.pov()) => Some(only),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn borrows(&self, p: PlayerId, id: ObjectId) -> bool {
+        self.borrowed_for(p, id).is_some()
+    }
+
     pub(crate) fn may_activate(&self, a: &Activated, id: ObjectId, p: PlayerId) -> bool {
         let stopped = |r| self.cache.get(&id).is_some_and(|c| c.restricted(r));
         let tap = || a.cost.iter().any(|c| matches!(c, Cost::Tap));
@@ -373,7 +392,7 @@ impl Game {
         }
         let owner = self.cache.get(&id).map_or(self.objects[&id].owner, |c| c.controller);
         let by = match &a.by {
-            None => owner == p,
+            None => owner == p || a.is_mana_ability() && tap() && self.borrows(p, id),
             Some(who) => self.look().players(who, &crate::EffectCtx::new(id, owner)).contains(&p),
         };
         if !by {

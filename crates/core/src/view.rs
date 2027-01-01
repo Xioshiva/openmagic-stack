@@ -176,6 +176,9 @@ pub struct PlayerSummary {
     pub graveyard: Vec<CardView>,
     /// Cards in the command zone.
     pub command: Vec<CardView>,
+    /// Their cards that are at stake (rule 407).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ante: Vec<CardView>,
     pub commanders: Vec<CommanderView>,
     /// The companion that they can still put into their hand (rule 702.139).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -193,6 +196,10 @@ pub struct PlayerSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<Room>,
     pub lost: bool,
+}
+
+fn no_game(n: &u32) -> bool {
+    *n == 0
 }
 
 fn no_cards(n: &usize) -> bool {
@@ -213,6 +220,9 @@ pub struct AttackView {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlayerView {
     pub viewer: PlayerId,
+    /// 1 for a game within the game (rule 730), 2 for one within that.
+    #[serde(default, skip_serializing_if = "no_game")]
+    pub within: u32,
     pub turn: u32,
     pub active: PlayerId,
     pub step: Step,
@@ -386,8 +396,19 @@ impl Game {
         out
     }
 
-    /// The game as `viewer` sees it.
+    /// The game as `viewer` sees it. While a subgame is played, this is that one.
     pub fn view(&self, viewer: PlayerId) -> PlayerView {
+        match &self.subgame {
+            Some(g) => {
+                let mut view = g.view(viewer);
+                view.within += 1;
+                view
+            }
+            None => self.own_view(viewer),
+        }
+    }
+
+    pub(crate) fn own_view(&self, viewer: PlayerId) -> PlayerView {
         let cards = |ids: &[ObjectId]| ids.iter().map(|i| self.card_view(*i, viewer)).collect::<Vec<_>>();
         let decision = self.pending.clone().filter(|d| d.player == viewer);
         let mut looking_at: Vec<CardView> = decision
@@ -419,6 +440,9 @@ impl Game {
         let tops = eyes.iter().flat_map(|p| self.shown_top_cards(*p));
         let open = |p: &&Player| p.id != viewer && self.has_rule(p.id, &PlayerRule::HandRevealed);
         let open = self.players.iter().filter(open).flat_map(|p| p.hand.clone());
+        let others = self.players.iter().filter(|p| p.id != viewer);
+        let played_open = others.flat_map(|p| self.look().cards_played_open(p.id));
+        let open = open.chain(played_open);
         for id in shown.chain(hands).chain(tops).chain(open) {
             if looking_at.iter().all(|c| c.id != id) {
                 looking_at.push(self.card_view(id, viewer));
@@ -426,6 +450,7 @@ impl Game {
         }
         PlayerView {
             viewer,
+            within: 0,
             turn: self.turn,
             active: self.active,
             step: self.step,
@@ -448,6 +473,7 @@ impl Game {
                     stickers: self.stickers_left(p.id),
                     graveyard: cards(&p.graveyard),
                     command: cards(&p.command),
+                    ante: cards(&p.ante),
                     commanders: self.commanders_of(p.id, viewer),
                     companion: self.companion(p.id).map(|id| self.card_view(id, viewer)),
                     lands_played: p.lands_played,
@@ -523,6 +549,9 @@ impl Game {
     /// Name of an object, also shortly after it is gone. Do not show it for
     /// cards in hidden zones.
     pub fn name(&self, id: ObjectId) -> String {
+        if let Some(g) = self.subgame.as_ref().filter(|g| g.look().object(id).is_some()) {
+            return g.name(id);
+        }
         if let Some(c) = self.look().chars(id) {
             return if let (true, Some(room)) = (c.name.is_empty(), self.room(id)) {
                 format!("{} (locked)", self.card_name(room))
@@ -573,6 +602,9 @@ impl Game {
     /// A choice in plain English, for menus, logs and language models. Only
     /// meant for the player who decides.
     pub fn describe(&self, c: &Choice) -> String {
+        if let Some(g) = &self.subgame {
+            return g.describe(c);
+        }
         let with_id = |o: &ObjectId| format!("{} #{}", self.name(*o), o.0);
         let ability_text = |o: ObjectId, i: usize| {
             let what = self
@@ -734,6 +766,13 @@ impl Game {
             }
             Event::Moved {
                 card: Some(c),
+                to: Zone::Ante,
+                ..
+            } => {
+                format!("{} is put into the ante", self.card_name(*c))
+            }
+            Event::Moved {
+                card: Some(c),
                 from,
                 to: Zone::Battlefield,
                 ..
@@ -803,6 +842,24 @@ impl Game {
                 object, to: Some(to), ..
             } => format!("{to} controls {} now", self.name(*object)),
             Event::ControlChanged { object, from, .. } => format!("{from} loses control of {}", self.name(*object)),
+            Event::CardFlipped {
+                player,
+                object,
+                turned,
+                touched,
+            } => {
+                let touched: Vec<_> = touched.iter().map(|id| self.name(*id)).collect();
+                let result = match (turned, &touched[..]) {
+                    (false, _) => "doesn't turn over completely".into(),
+                    (true, []) => "touches nothing".into(),
+                    (true, all) => format!("touches {}", all.join(" and ")),
+                };
+                format!("{player} flips {} onto the table, and it {result}", self.name(*object))
+            }
+            Event::SubgameBegan => "A game within the game begins".into(),
+            Event::SubgameEnded { winner: Some(p) } => format!("{p} wins the game within the game"),
+            Event::SubgameEnded { winner: None } => "Nobody wins the game within the game".into(),
+            Event::OwnerChanged { object, to, .. } => format!("{to} owns {} now", self.name(*object)),
             Event::LifeGained { player, amount } => format!("{player} gains {amount} life"),
             Event::PlayerGotCounters {
                 player, kind, count, ..

@@ -226,8 +226,19 @@ impl Game {
                 let tapped = all.filter(|id| self.objects[id].tapped && !self.stuck(*id) && fits(id, what));
                 found(tapped.collect(), count, Use::Kept)
             }
-            Cost::Behold { what, count, exile } => {
-                let mut all = hand(what);
+            Cost::Behold {
+                what,
+                count,
+                exile,
+                from,
+            } => {
+                let mut all = match from {
+                    Zone::Hand => hand(what),
+                    _ => {
+                        let there = self.cards_there(p, *from, false).into_iter();
+                        there.filter(|id| fits(id, what)).collect()
+                    }
+                };
                 all.extend(mine(what));
                 found(all, count, if *exile { Use::Gone } else { Use::Kept })
             }

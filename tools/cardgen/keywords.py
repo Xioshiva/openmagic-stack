@@ -39,11 +39,11 @@ def expanded(pattern):
     return deco
 
 
-def trigger(when, effects, targets=None, cond=None):
+def trigger(when, effects, targets=None, cond=None, **more):
     b = {"effects": effects}
     if targets:
         b["targets"] = targets
-    t = {"when": when, "do": b}
+    t = {"when": when, **more, "do": b}
     if cond is not None:
         t["if"] = cond
     return {"triggered": t}
@@ -280,7 +280,7 @@ def counters(on, n=1):
 @expanded(r"backup (\d+)")
 def x_backup(self, m, d):
     effects = [counters({"target": 0}, int(m[1]))]
-    ability(d, trigger({"enters": "this"}, effects, targets=[{"what": {"permanent": {"type": "creature"}}}]))
+    ability(d, trigger({"enters": "this"}, effects, targets=[{"what": {"permanent": {"type": "creature"}}}], called="backup"))
     self.backup = (effects, len(d["abilities"]), len(d["keywords"]))
 
 

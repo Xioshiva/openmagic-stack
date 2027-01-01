@@ -71,6 +71,7 @@ objects (rule 603.10). Damage goes through `Game::deal_damage` the same way.
 | `triggers.rs`, `sba.rs` | Triggered abilities, state-based actions |
 | `mana.rs` | Costs, pools and the payment solver |
 | `decision.rs`, `event.rs`, `view.rs` | What the outside sees |
+| `subgame.rs`, `ante.rs`, `thrown.rs` | A game within the game, cards at stake, cards that are flipped onto the table |
 | `question.rs` | Each decision as a question in plain English |
 
 ## Setting up a position

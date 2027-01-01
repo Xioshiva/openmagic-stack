@@ -1067,7 +1067,7 @@ impl Game {
                 }
                 if !true_now(&t.condition) {
                     let past = t.condition.as_ref().is_some_and(counts_events);
-                    if past && t.most_each_turn().is_none() && t.nth.is_none() && !together {
+                    if past && !t.is_limited() && t.nth.is_none() && !together {
                         unsure.push(Waiting::new(you, a.clone(), ctx));
                     }
                     continue;
@@ -1077,14 +1077,14 @@ impl Game {
                 {
                     continue;
                 }
-                if t.most_each_turn().is_some() {
+                if t.is_limited() {
                     if o.is_some_and(|o| o.used_up(chars, index)) {
                         continue;
                     }
                     used.push((id, chars.limited(index)));
                 }
                 // Once for each chapter that was reached.
-                let times = match t.each_counter && t.most_each_turn().is_none() || !t.when.chapters().is_empty() {
+                let times = match t.each_counter && !t.is_limited() || !t.when.chapters().is_empty() {
                     true => about.amount,
                     false => 1,
                 };

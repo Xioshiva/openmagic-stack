@@ -137,6 +137,9 @@ impl DamageChange {
 impl Game {
     /// Deals all of this damage at the same time, before anything else happens.
     pub(crate) fn deal_damage(&mut self, specs: Vec<DamageSpec>) {
+        let real = specs.iter().filter(|d| d.amount > 0);
+        let both = real.flat_map(|d| [Some(d.source), d.target.object()]);
+        self.unmask(both.flatten().collect::<Vec<_>>());
         self.agenda.push(Task::DealDamage(DamageEvent {
             specs,
             at: 0,
