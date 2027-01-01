@@ -121,6 +121,7 @@ impl Game {
         let kind = DecisionKind::Choose {
             source: object,
             topic: Topic::Color,
+            flips: vec![],
         };
         self.ask(owner, kind, options, Task::CommanderColors(waiting));
     }

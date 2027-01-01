@@ -195,6 +195,33 @@ impl Game {
                 }
             }
         }
+        let top = self.player(p).library.last().copied();
+        let nonland = |id: &ObjectId| self.look().chars(*id).is_some_and(|c| !c.is(CardType::Land));
+        for id in top.into_iter().filter(nonland).filter(|_| self.sorcery_timing(p)) {
+            let mana = self.db.card(self.objects[&id].card).cost.as_ref();
+            let given = self.look().rules_of(p).filter_map(|r| match &r.rule {
+                PlayerRule::PlotsFromLibrary(k) => Some(k.clone()),
+                _ => None,
+            });
+            let given: Vec<Keyword> = given.collect();
+            let own = self.look().chars(id).into_iter().flat_map(|c| c.keywords.clone());
+            let own = own.filter(|_| !given.is_empty());
+            let mut ways = vec![];
+            for k in own.chain(given.clone()) {
+                let Keyword::Named(k) = k else { continue };
+                for s in k.parts().special.iter().filter(|s| s.action == SpecialAction::Plot) {
+                    ways.extend(own_cost(&s.cost.0, mana).map(|cost| Special {
+                        object: id,
+                        action: s.action,
+                        cost: Costs(cost),
+                        then: s.then.clone(),
+                        ctx: None,
+                    }));
+                }
+            }
+            // Its own cost or the other one: whichever is less.
+            out.extend(ways.into_iter().min_by_key(|s| s.cost.mana().mana_value()));
+        }
         for s in &mut out {
             let name = match s.action {
                 SpecialAction::Foretell => "foretell",

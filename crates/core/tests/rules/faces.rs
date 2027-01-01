@@ -398,6 +398,30 @@ fn mage() -> Json {
     )
 }
 
+/// A modal card on the battlefield can turn over if its other side is a
+/// permanent, and then has the mana value of that side. A sorcery can't be there.
+#[test]
+fn a_modal_card_turns_over() {
+    let hero = |back: Json| {
+        faces(
+            with(creature("Hero", 2, 2), json!({"cost": "{1}{G}"})),
+            "modal",
+            &[back],
+        )
+    };
+    let monster = json!({"name": "Monster", "types": ["creature"], "cost": "{4}{G}", "power": 5, "toughness": 5});
+    let speech = json!({"name": "Speech", "types": ["sorcery"], "cost": "{G}", "spell": {"effects": gain(3)}});
+    for (back, name, value) in [(monster, "Monster", 5), (speech, "Hero", 2)] {
+        let mut t = game(vec![hero(back), turn_over()])
+            .field(A, &["Hero"])
+            .hand(A, &["Turn"])
+            .start();
+        t.cast_and_resolve(A, "Turn", &[t.target("Hero")]);
+        assert!(t.lives(name));
+        assert_eq!(t.now(name).mana_value, value);
+    }
+}
+
 /// Rules 712.8c, 712.9: what allows casting creatures from the library does not
 /// allow playing the land on the back.
 #[test]

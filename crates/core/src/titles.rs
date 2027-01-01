@@ -8,6 +8,7 @@
 
 use crate::builtin;
 use crate::card::*;
+use crate::chars::Characteristics;
 use crate::decision::*;
 use crate::effects::{Pick, PickThen};
 use crate::event::Event;
@@ -58,6 +59,11 @@ impl Player {
 }
 
 impl Game {
+    pub(crate) fn titles_now(&self) -> Vec<(PlayerId, Title)> {
+        let of = |p: &Player| p.status.titles.iter().map(|t| (p.id, *t)).collect::<Vec<_>>();
+        self.players.iter().flat_map(of).collect()
+    }
+
     fn status(&mut self, p: PlayerId) -> &mut Status {
         self.dirty = true;
         &mut self.players[p.0 as usize].status
@@ -77,7 +83,7 @@ impl Game {
         }
     }
 
-    fn leave_command_zone(&mut self, id: ObjectId) {
+    pub(crate) fn leave_command_zone(&mut self, id: ObjectId) {
         let lki = self.last_known(id);
         self.lki.extend(lki);
         if let Some(o) = self.objects.remove(&id) {
@@ -98,7 +104,7 @@ impl Game {
         let card = match title {
             Title::Monarch => Some(builtin::MONARCH),
             Title::Initiative => Some(builtin::INITIATIVE),
-            Title::CitysBlessing => None,
+            Title::CitysBlessing | Title::EnduringStory => None,
         };
         if !has {
             if let Some(card) = card {
@@ -132,7 +138,7 @@ impl Game {
             true => self.next_player(self.active),
             false => self.active,
         };
-        for t in titles.into_iter().filter(|t| *t != Title::CitysBlessing) {
+        for t in titles.into_iter().filter(|t| !t.for_good()) {
             self.gain_title(heir, t);
         }
     }
@@ -336,16 +342,28 @@ impl Game {
         self.forget_sectors();
     }
 
-    /// Whoever controls ten permanents gets the city's blessing, any time.
-    /// Nothing triggers before that (rules 702.131b, 702.131d).
+    /// Whoever controls ten permanents gets the city's blessing, any time, and
+    /// whoever controls three historic ones an enduring story. Nothing triggers
+    /// before that (rules 702.131b, 702.131d).
     pub(crate) fn bless(&mut self) {
-        for i in 0..self.players.len() {
+        let historic = |c: &Characteristics| {
+            c.types.contains(&CardType::Artifact)
+                || c.supertypes.contains(&Supertype::Legendary)
+                || c.subtypes.contains("Saga")
+        };
+        let ways = [
+            (Keyword::Ascend, 10, Title::CitysBlessing),
+            (Keyword::Storied, 3, Title::EnduringStory),
+        ];
+        for (i, (keyword, number, title)) in (0..self.players.len()).flat_map(|i| ways.iter().map(move |w| (i, w))) {
             let p = PlayerId(i as u8);
-            let enough = |g: &Game| g.controlled_by(p).count() >= 10;
-            let ascends = |g: &Game| g.controlled_by(p).any(|id| g.cache[&id].has(&Keyword::Ascend));
-            if !self.player(p).lost && !self.player(p).has_title(Title::CitysBlessing) && enough(self) && ascends(self)
-            {
-                self.gain_title(p, Title::CitysBlessing);
+            if self.player(p).lost || self.player(p).has_title(*title) {
+                continue;
+            }
+            let mine = || self.controlled_by(p).map(|id| &self.cache[&id]);
+            let counts = mine().filter(|c| *title == Title::CitysBlessing || historic(c));
+            if mine().any(|c| c.has(keyword)) && counts.count() >= *number {
+                self.gain_title(p, *title);
             }
         }
     }

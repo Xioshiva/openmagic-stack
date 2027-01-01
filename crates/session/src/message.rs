@@ -29,12 +29,20 @@ pub enum Request {
         #[serde(default)]
         seen: usize,
     },
+    /// Which option these [`Prefs`] stand for now. Changes nothing.
+    Automatic { prefs: Prefs },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Response {
     Update(Box<Update>),
+    /// The answer to [`Request::Automatic`]: `null` if the player has to say
+    /// it themselves, or it is not their decision.
+    Automatic {
+        revision: usize,
+        option: Option<usize>,
+    },
     /// Nothing changed.
     Error(Refusal),
 }
@@ -127,7 +135,7 @@ impl std::error::Error for Refusal {}
 impl Session {
     pub fn handle(&mut self, seat: PlayerId, request: Request) -> Response {
         match self.try_handle(seat, request) {
-            Ok(u) => Response::Update(Box::new(u)),
+            Ok(r) => r,
             Err(e) => Response::Error(e),
         }
     }
@@ -141,8 +149,9 @@ impl Session {
         serde_json::to_string(&response).expect("responses are plain data")
     }
 
-    fn try_handle(&mut self, seat: PlayerId, request: Request) -> Result<Update, Refusal> {
-        if seat.0 as usize >= self.setup.seats.len() {
+    fn try_handle(&mut self, seat: PlayerId, request: Request) -> Result<Response, Refusal> {
+        let watches = seat == SPECTATOR && matches!(request, Request::Look { .. });
+        if seat.0 as usize >= self.setup.seats.len() && !watches {
             return Err(Refusal::new(ErrorCode::UnknownSeat, format!("there is no {seat}")));
         }
         let seen = match request {
@@ -161,8 +170,14 @@ impl Session {
                 self.concede(seat)?;
                 seen
             }
+            Request::Automatic { prefs } => {
+                return Ok(Response::Automatic {
+                    revision: self.revision(),
+                    option: self.automatic(seat, &prefs),
+                });
+            }
         };
-        Ok(self.update(seat, seen))
+        Ok(Response::Update(Box::new(self.update(seat, seen))))
     }
 
     fn must_be_current(&self, revision: usize) -> Result<(), Refusal> {
@@ -174,7 +189,7 @@ impl Session {
     }
 
     /// The game for one seat, with the events after the first `seen`. The seat
-    /// must exist.
+    /// must exist, or be [`SPECTATOR`] for somebody who only watches.
     pub fn update(&self, seat: PlayerId, seen: usize) -> Update {
         let mut view = self.game.view(seat);
         let decision = view.decision.take().map(|d| DecisionView {

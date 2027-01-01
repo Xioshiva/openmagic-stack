@@ -80,6 +80,36 @@ An update, for requests that worked:
   configuration).
 - `view.may_play` lists cards that may be played from exile and other unusual places, and whether that is free.
 
+### Somebody who only watches
+
+Seat 255 (`SPECTATOR`) belongs to nobody. `look` works for it, and the update only has what everybody can see: no hands, no
+decision, and revealed cards in `looking_at`. Everything else is refused with `unknown_seat`.
+
+### Answers without asking
+
+Nobody wants to pass in every step. `Session::automatic(seat, prefs)` in Rust says which option a player's settings stand
+for, or nothing if they have to be asked. As a message it changes nothing either:
+
+```json
+{"type": "automatic", "prefs": {"stops": "useful", "auto_pay": true}}
+```
+
+The answer is `{"type": "automatic", "revision": 12, "option": 0}`, with `null` if the player has to say it. Then send `choose`, and
+ask again for what comes next. Only ask about questions that are new: one that the player can see already should not be
+answered under their hands.
+
+| In `prefs` | Meaning | If left out |
+|---|---|---|
+| `stops` | When they are asked with priority. `always`. `possible`: whenever they can do something other than tap for mana. `useful`: then too, but only in their main phases and after blocks, in the turns of others when they attack, after blocks and at the end, and when a spell or ability of somebody else is on top of the stack. Both also ask when mana would be lost at the end of the step that they could still use, or have just tapped for | `always` |
+| `stop_at` | `{"mine": ["upkeep"], "theirs": ["end"]}`: steps where they are always asked on an empty stack, in their own turns and in those of others | none |
+| `full_control` | Ask everything, except how to pay mana if `auto_pay` is on | `false` |
+| `auto_pay` | Pay mana costs: `true` unless it costs life, `"always"` even then | `false` |
+| `skip` | `{"turn": 7, "step": "end"}`: go on to this step of this turn, or to the next turn without `step`, passing and attacking with nothing. They are still asked when somebody does something that they could answer, when mana would be lost, and at a step from `stop_at`. With `"whatever_happens": true` only blocks and other decisions are asked | nothing |
+| `order_triggers` | Put triggers that wait together on the stack in the order in which they are offered | `false` |
+| `triggers` | What they always say to triggers that ask `may` or `may_pay`: `[{"card": "Dawn Herald", "yes": true}]`, with `question` only for the one with this question | none |
+
+A `skip` ends when the player does something themselves or arrives. In Rust, `Prefs::chose` takes care of that.
+
 An error, when nothing changed: `{"type": "error", "code": "stale", "message": "..."}`
 
 | Code | Meaning |

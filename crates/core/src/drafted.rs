@@ -4,6 +4,7 @@
 
 use crate::card::*;
 use crate::chars::*;
+use crate::decision::*;
 use crate::game::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -87,6 +88,54 @@ impl Game {
         }
         self.players[p.0 as usize].drafted = notes.to_vec();
         Ok(())
+    }
+}
+
+impl Game {
+    /// Who has to choose colours for which cards before the game begins.
+    pub(crate) fn uncircled(&self) -> Vec<(PlayerId, CardId)> {
+        let mut out: Vec<(PlayerId, CardId)> = vec![];
+        for o in self.objects.values().filter(|o| !o.token) {
+            let card = self.db.card(o.card);
+            let noted = || self.player(o.owner).drafted.iter().any(|n| n.with == card.name);
+            if card.circled_colors > 0 && !out.contains(&(o.owner, o.card)) && !noted() {
+                out.push((o.owner, o.card));
+            }
+        }
+        out
+    }
+
+    pub(crate) fn circle_colors(&mut self, mut waiting: Vec<(PlayerId, CardId)>, answer: Option<Choice>) {
+        let Some(&(p, card)) = waiting.last() else { return };
+        let def = self.db.card(card);
+        let (name, most) = (def.name.clone(), def.circled_colors as usize);
+        let notes = &mut self.players[p.0 as usize].drafted;
+        let at = notes.iter().position(|n| n.with == name).unwrap_or_else(|| {
+            notes.push(DraftNote {
+                with: name.clone(),
+                ..DraftNote::default()
+            });
+            notes.len() - 1
+        });
+        if let Some(Choice::Color(c)) = answer {
+            notes[at].words.push(c.name().to_string());
+        }
+        if notes[at].words.len() >= most {
+            waiting.pop();
+            self.agenda.push(Task::CircleColors(waiting));
+            return;
+        }
+        let left = Color::ALL
+            .into_iter()
+            .filter(|c| !notes[at].words.iter().any(|w| w == c.name()));
+        let options = left.map(Choice::Color).collect();
+        let source = self.objects.values().find(|o| o.owner == p && o.card == card);
+        let kind = DecisionKind::Choose {
+            source: source.map_or(ObjectId(0), |o| o.id),
+            topic: Topic::Color,
+            flips: vec![],
+        };
+        self.ask(p, kind, options, Task::CircleColors(waiting));
     }
 }
 

@@ -164,6 +164,7 @@ with what it is if a card does not say it. An action that takes only one thing g
 | `amass` (`number`, `token`, `word`) | If you control no Army, create this 0/0 Army token. Then choose an Army you control. It gets so many +1/+1 counters, and this creature type if it does not have it. |
 | `blight` (`number`, `who`: `"you"`) | Put so many -1/-1 counters on a creature you control. With `who`, these players do that with theirs. |
 | `bolster` (`number`) | Choose a creature with the least toughness among those you control. It gets so many +1/+1 counters. |
+| `cascade` (`what`: `"this"`) | What you may do as you cascade, for cards that add something to it. |
 | `clash` (`who`) | You and that opponent each reveal the top card of your library and may put it on the bottom. You win if yours has the higher mana value: then `{"chose": "won the clash"}` is true for the rest of the effect. |
 | `connive` (`number`: `1`, `what`: `"this"`) | Its controller draws so many cards, then discards as many. It gets a +1/+1 counter for each nonland card that was discarded. |
 | `detain` (`what`) | Until your next turn, it can't attack or block, and its activated abilities can't be activated. |
@@ -174,6 +175,7 @@ with what it is if a card does not say it. An action that takes only one thing g
 | `exert` (`what`: `"this"`) | It does not untap in your next untap step. |
 | `explore` (`what`: `"this"`) | Its controller reveals the top card of their library. A land goes to their hand. Otherwise, this gets a +1/+1 counter, and the card can go to the graveyard. |
 | `harness` (`what`: `"this"`) | It becomes harnessed. |
+| `investigate` (`number`: `1`, `who`: `"you"`) | Create a Clue token, as often as this says. With `who` these players do that. |
 | `learn` | You may discard a card and draw one. If you did not, you may put a Lesson of yours from outside the game into your hand. |
 | `plot` (`what`) | These exiled cards become plotted: their owner may cast them for free on a later turn, as a sorcery. |
 | `populate` | Create a copy of a creature token that you control. |

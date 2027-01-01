@@ -151,7 +151,9 @@ impl Game {
 
     /// What somebody has to choose before this effect destroys anything.
     pub(crate) fn before_destroying(&self, e: &Effect, ctx: &EffectCtx) -> Option<Task> {
-        let Effect::Destroy(s) = e else { return None };
+        let Effect::Destroy(s) = e else {
+            return self.before_tokens(e, ctx);
+        };
         self.which_way_out(&self.on_battlefield(s, ctx), true)
     }
 

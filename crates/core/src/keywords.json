@@ -137,7 +137,7 @@
     "text": "When you cast this spell, exile cards from the top of your library until a nonland card with a lower mana value turns up. You may cast it for free. The other cards go to the bottom in a random order.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "do": {"effects": [{"dig_until": {"until": {"all": [{"not": {"type": "land"}}, {"not": {"mana_value_at_least": {"mana_value_of": "this"}}}]}, "exile": true}}, {"cast": {"what": "last", "spell": {"not": {"mana_value_at_least": {"mana_value_of": "this"}}}}}, {"put_on_library": {"what": "dug", "bottom": true, "random": true}}]}}}
+        {"triggered": {"when": {"casts_spell": {"what": "this"}}, "from": "stack", "do": {"effects": [{"dig_until": {"until": {"all": [{"not": {"type": "land"}}, {"not": {"mana_value_at_least": {"mana_value_of": "this"}}}]}, "exile": true}}, {"action": "cascade"}, {"cast": {"what": "last", "spell": {"not": {"mana_value_at_least": {"mana_value_of": "this"}}}}}, {"put_on_library": {"what": "dug", "bottom": true, "random": true}}]}}}
       ]
     }
   },
@@ -160,7 +160,7 @@
     "text": "When this enters, sacrifice it unless you exile another one of these that you control. That card comes back when this leaves.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"pay": {"cost": [{"exile": {"what": {"all": ["$filter", "other"]}, "from": "battlefield"}}], "else": [{"sacrifice_objects": "this"}]}}]}}},
+        {"triggered": {"when": {"enters": "this"}, "do": {"effects": [{"pay": {"cost": [{"exile": {"what": {"all": ["$filter", "other"]}, "from": "battlefield"}}], "then": [{"does": {"word": "champions"}}], "else": [{"sacrifice_objects": "this"}]}}]}}},
         {"triggered": {"when": {"leaves": "this"}, "do": {"effects": [{"put_onto_battlefield": {"what": {"cards_in": {"zone": "exile", "who": "each_player", "filter": "exiled_with_this"}}}}]}}}
       ]
     }
@@ -355,7 +355,7 @@
     "text": "Exile this card from your graveyard: create a token copy of it that is a white Zombie without a mana cost. Only as a sorcery.",
     "is": {
       "abilities": [
-        {"activated": {"cost": ["$cost", "exile_this"], "from": "graveyard", "sorcery_speed": true, "do": {"effects": [{"create_copy": {"of": "this", "except": ["no_mana_cost", {"set_colors": ["W"]}, {"add_subtype": "Zombie"}]}}]}}}
+        {"activated": {"cost": ["$cost", "exile_this"], "from": "graveyard", "sorcery_speed": true, "do": {"effects": [{"create_copy": {"of": "this", "except": ["no_mana_cost", {"set_colors": ["W"]}, {"add_subtype": "Zombie"}, {"mark": "embalmed"}]}}]}}}
       ]
     }
   },
@@ -825,7 +825,7 @@
     "is": {
       "abilities": [
         {"enters_with": {"counters": [["+1/+1", "$number"]]}},
-        {"triggered": {"when": {"dies": "this"}, "do": {"effects": [{"may": {"do": [{"put_counters": {"on": {"target": 0}, "kind": "+1/+1", "count": {"counters_on": {"on": "this", "kind": "+1/+1"}}}}]}}], "targets": [{"what": {"permanent": {"all": [{"type": "artifact"}, {"type": "creature"}]}}}]}}}
+        {"triggered": {"when": {"dies": "this"}, "called": "modular", "do": {"effects": [{"may": {"do": [{"put_counters": {"on": {"target": 0}, "kind": "+1/+1", "count": {"counters_on": {"on": "this", "kind": "+1/+1"}}}}]}}], "targets": [{"what": {"permanent": {"all": [{"type": "artifact"}, {"type": "creature"}]}}}]}}}
       ]
     }
   },

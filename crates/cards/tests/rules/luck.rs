@@ -477,6 +477,33 @@ fn two_thumbs() {
     assert!(two <= 6 && none >= 16, "{two} {one} {none}");
 }
 
+/// All the coins that are flipped at the same time are seen before one of each
+/// pair is ignored.
+#[test]
+fn a_thumb_and_three_coins() {
+    let mut mixed = 0;
+    for seed in 0..12 {
+        let mut t = setup((&["Goblin Traprunner", "Krark's Thumb"], &[]), (&[], &[])).start_with(seed);
+        t.attack(&["Goblin Traprunner"]);
+        t.pass();
+        t.pass();
+        let mut before: Vec<CoinsSeen> = vec![];
+        while let DecisionKind::Choose { flips: seen, .. } = t.kind().clone() {
+            assert!(flips(&t).is_empty() && !seen.is_empty() && seen.len() <= 3);
+            assert!(seen.iter().all(|c| c.coins == 2) && seen[0].good == 1);
+            assert!(before.is_empty() || before.ends_with(&seen), "{before:?} {seen:?}");
+            let all = seen.iter().filter(|c| c.good == 1).count();
+            mixed += all;
+            before = seen;
+            t.submit(Choice::Word("win".into()));
+        }
+        let won = flips(&t).iter().filter(|w| **w).count();
+        assert_eq!(flips(&t).len(), 3);
+        assert_eq!(t.all_on_field("Goblin").len(), won);
+    }
+    assert!(mixed > 6, "{mixed}");
+}
+
 /// "Until you lose a flip" with coins that are sure: only the first of them is.
 #[test]
 fn edgar_and_flipping_until_you_lose() {

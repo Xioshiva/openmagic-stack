@@ -3,6 +3,7 @@
 
 use crate::card::*;
 use crate::costs::counters_on;
+use crate::damage::DamageSpec;
 use crate::decision::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
@@ -38,11 +39,19 @@ impl Taking {
     }
 }
 
-/// Counters that a player distributes as an effect says so.
+/// What is divided among permanents as an effect says so.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum Share {
+    Counters(String),
+    /// Damage from this.
+    Damage(ObjectId),
+}
+
+/// Counters or damage that a player distributes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Sharing {
     pub player: PlayerId,
-    kind: String,
+    kind: Share,
     left: u32,
     /// What can still get some.
     open: Vec<ObjectId>,
@@ -50,7 +59,7 @@ pub(crate) struct Sharing {
 }
 
 impl Sharing {
-    pub(crate) fn new(player: PlayerId, kind: String, left: u32, open: Vec<ObjectId>) -> Self {
+    pub(crate) fn new(player: PlayerId, kind: Share, left: u32, open: Vec<ObjectId>) -> Self {
         Sharing {
             player,
             kind,
@@ -69,7 +78,7 @@ impl Sharing {
 
 impl Game {
     /// Asks for one permanent after the other, and then puts all counters on
-    /// them at the same time. The last one gets what is left.
+    /// them or deals all damage at the same time. The last one gets what is left.
     pub(crate) fn share_out(&mut self, mut s: Sharing, answer: Option<Choice>) {
         if let Some(Choice::Number(n)) = answer {
             s.give(n);
@@ -85,9 +94,23 @@ impl Game {
         if !s.open.is_empty() {
             s.give(s.left);
         }
-        self.begin_batch();
-        for (id, n) in s.shares.into_iter().filter(|(_, n)| *n > 0) {
-            self.add_counters(id, &s.kind, n, s.player);
+        let shares = s.shares.into_iter().filter(|(_, n)| *n > 0);
+        match s.kind {
+            Share::Counters(kind) => {
+                self.begin_batch();
+                shares.for_each(|(id, n)| self.add_counters(id, &kind, n, s.player));
+            }
+            Share::Damage(from) => {
+                let damage = |(id, amount)| DamageSpec {
+                    source: from,
+                    target: Target::Object(id),
+                    amount,
+                    combat: false,
+                    for_sure: false,
+                };
+                let all = shares.map(damage).collect();
+                self.deal_damage(all);
+            }
         }
     }
 

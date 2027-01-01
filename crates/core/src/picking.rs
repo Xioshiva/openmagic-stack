@@ -49,7 +49,7 @@ pub(crate) struct Piles {
 
 pub(crate) const PILES: [&str; 2] = ["the first pile", "the second pile"];
 
-fn targets(ids: &[ObjectId]) -> Vec<Target> {
+pub(crate) fn targets(ids: &[ObjectId]) -> Vec<Target> {
     ids.iter().copied().map(Target::Object).collect()
 }
 
@@ -58,6 +58,16 @@ impl Game {
     pub(crate) fn scry(&mut self, p: PlayerId, n: u32, graveyard: bool) {
         if n == 0 {
             return;
+        }
+        let change = |n: u32, r: &crate::players::Ruled| match r.rule {
+            PlayerRule::ChangeScry { times, plus, surveil } if surveil == graveyard => {
+                n.saturating_mul(times).saturating_add(plus)
+            }
+            _ => n,
+        };
+        let n = self.look().rules_of(p).fold(n, change);
+        if !graveyard && self.any_rule(p, |r| r.rule == PlayerRule::DrawsInsteadOfScrying) {
+            return self.start_drawing(p, n);
         }
         let library = self.player(p).library.iter().rev();
         let cards: Vec<ObjectId> = library.take(n as usize).copied().collect();
@@ -137,7 +147,7 @@ impl Game {
 
     fn reveal_these(&mut self, ids: &[ObjectId]) {
         let players: Vec<PlayerId> = self.players.iter().map(|p| p.id).collect();
-        for p in players {
+        for p in players.into_iter().chain([SPECTATOR]) {
             self.show(p, ids);
         }
         for id in ids {
@@ -155,14 +165,13 @@ impl Game {
             self.note_picked(None);
         }
         self.set_rest(vec![]);
-        // The controller of two permanents is one player.
-        let mut who = self.look().players(&how.who, ctx);
-        let all = who.clone();
-        let mut at = 0;
-        who.retain(|p| {
-            at += 1;
-            !all[..at - 1].contains(p)
-        });
+        // The controller of two targets is asked only once.
+        let mut who: Vec<PlayerId> = vec![];
+        for p in self.look().players(&how.who, ctx) {
+            if !who.contains(&p) {
+                who.push(p);
+            }
+        }
         for p in who.into_iter().rev() {
             let ctx = ctx.about(&how.who, p);
             let look = self.look();
@@ -287,10 +296,21 @@ impl Game {
                 s.open.retain(elsewhere);
             }
         }
+        let before = s.searching;
         for whose in std::mem::take(&mut s.search) {
             self.search(s.player, whose, s.ctx.controller);
             s.searching |= whose == s.player;
         }
+        if s.searching && !before && answer.is_none() {
+            let offers = self.cast_while_searching(s.player);
+            if !offers.is_empty() {
+                self.agenda.push(Task::Select(s));
+                return self.agenda.extend(offers);
+            }
+        }
+        // What was cast meanwhile is gone.
+        s.all.retain(|id| self.objects.contains_key(id));
+        s.open.retain(|id| self.objects.contains_key(id));
         let first = answer.is_none();
         if first && s.apart {
             let taken = self.picked_so_far();

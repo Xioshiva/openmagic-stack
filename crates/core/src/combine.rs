@@ -417,7 +417,22 @@ impl Game {
 
     /// The way to pay that the engine picks, if there is one, and what is used
     /// for it in an order that works.
+    /// What counts the colours of its mana gets as many of them as there can be.
     pub(crate) fn payment(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> Option<(Payment, Vec<Offer>)> {
+        let counts = b.what == Purpose::Spell && self.counts_colors(b.ctx.source);
+        let colorful = if counts { cost.in_more_colors() } else { vec![] };
+        let best = colorful.iter().find_map(|cost| self.payment_for(b, cost, r));
+        best.or_else(|| self.payment_for(b, cost, r))
+    }
+
+    /// Whether it matters for this card how many colours of mana pay for it.
+    fn counts_colors(&self, card: ObjectId) -> bool {
+        let front = self.objects.get(&card).map(|o| self.db.card(o.card.front()));
+        let json = front.and_then(|def| serde_json::to_string(def).ok());
+        json.is_some_and(|t| t.contains("\"colors_spent\"") || t.contains("\"sunburst\""))
+    }
+
+    fn payment_for(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> Option<(Payment, Vec<Offer>)> {
         self.each_budget(b, r, (cost, &[]), |budget, outlets| {
             let pay = solve(budget, cost)?;
             let mut uses: Vec<Offer> = pay.uses.iter().map(|(s, o)| budget.sources[*s][*o].clone()).collect();

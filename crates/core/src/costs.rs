@@ -28,9 +28,18 @@ pub(crate) struct Candidates {
     /// with this total mana value.
     pub power: Option<i32>,
     pub by_mana_value: bool,
+    /// Any number of them for which this is true.
+    pub until: Option<(Condition, EffectCtx)>,
     pub how: Use,
     /// What a creature has more than its power for this cost.
     pub extra: fn(&Characteristics) -> i32,
+}
+
+impl Candidates {
+    /// There can be more of them than needed.
+    pub fn any_number(&self) -> bool {
+        self.power.is_some() || self.until.is_some()
+    }
 }
 
 fn nothing(_: &Characteristics) -> i32 {
@@ -109,7 +118,7 @@ pub(crate) fn uses_x(costs: &[Cost]) -> bool {
     costs.iter().any(|c| {
         use Cost::*;
         match c {
-            LoyaltyMinusX | ManaXTimes(_) => true,
+            LoyaltyMinusX | ManaXTimes(_) | XIsOneOf { .. } => true,
             Sacrifice { count, .. }
             | Discard { count, .. }
             | Reveal { count, .. }
@@ -154,6 +163,14 @@ impl Cost {
 /// "A blue card with mana value X": what can be picked depends on X, so a
 /// higher number can be possible where a lower one is not.
 pub(crate) fn picks_by_x(cost: &Cost) -> bool {
+    // "Exile one or more artifacts with total mana value X."
+    fn until_x(c: &Condition) -> bool {
+        match c {
+            Condition::AtLeast(_, v) => *v == Value::X,
+            Condition::All(all) => all.iter().any(until_x),
+            _ => false,
+        }
+    }
     fn about_x(f: &Filter) -> bool {
         match f {
             Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => **v == Value::X,
@@ -164,7 +181,11 @@ pub(crate) fn picks_by_x(cost: &Cost) -> bool {
     }
     match cost {
         Cost::XIsOneOf { .. } => true,
-        Cost::Sacrifice { what, .. } | Cost::Discard { what, .. } | Cost::Exile { what, .. } => about_x(what),
+        Cost::Exile { until: Some(c), .. } if until_x(c) => true,
+        Cost::Sacrifice { what, .. }
+        | Cost::Discard { what, .. }
+        | Cost::Exile { what, .. }
+        | Cost::Unattach { what, .. } => about_x(what),
         _ => false,
     }
 }
@@ -193,6 +214,7 @@ impl Game {
                 count: n(count),
                 power: None,
                 by_mana_value: false,
+                until: None,
                 how,
                 extra: nothing,
             })
@@ -279,9 +301,11 @@ impl Game {
                 from,
                 count,
                 mana_value,
+                until,
                 top,
+                or_from,
             } => {
-                let mut cards = match from {
+                let there = |zone: &Zone| match zone {
                     Zone::Hand => hand(what),
                     Zone::Battlefield => mine(what),
                     // "A spell you control".
@@ -289,12 +313,16 @@ impl Game {
                         let spells = self.stack.iter().filter(|i| i.is_spell() && i.controller == p);
                         spells.map(|i| i.id).filter(|id| fits(id, what)).collect()
                     }
-                    _ => self
-                        .cards_there(p, *from, false)
-                        .into_iter()
-                        .filter(|id| *id != source && fits(id, what))
-                        .collect(),
+                    _ => {
+                        let all = self.cards_there(p, *zone, false).into_iter();
+                        all.filter(|id| *id != source && fits(id, what)).collect()
+                    }
                 };
+                let mut cards: Vec<ObjectId> = [Some(from), or_from.as_ref()]
+                    .into_iter()
+                    .flatten()
+                    .flat_map(there)
+                    .collect();
                 if *top {
                     let graveyard = &self.player(p).graveyard;
                     cards.sort_by_key(|id| std::cmp::Reverse(graveyard.iter().position(|x| x == id)));
@@ -304,13 +332,21 @@ impl Game {
                 found(cards, count, Use::Gone).map(|c| Candidates {
                     power,
                     by_mana_value: true,
+                    until: until.as_ref().map(|u| (*u.clone(), ctx.clone())),
                     ..c
                 })
             }
             Cost::AddCounters {
-                on: Some(what), kind, ..
+                on: Some(what),
+                kind,
+                anyones,
+                ..
             } => {
-                let ids = mine(what).into_iter().filter(|id| !self.never_gets(*id, kind));
+                let ids = match anyones {
+                    true => self.battlefield.iter().copied().filter(|id| fits(id, what)).collect(),
+                    false => mine(what),
+                };
+                let ids = ids.into_iter().filter(|id| !self.never_gets(*id, kind));
                 found(ids.collect(), &Value::N(1), Use::Kept)
             }
             Cost::RemoveCounters {
@@ -346,6 +382,10 @@ impl Game {
 
     /// Whether these objects pay the whole cost that `cands` are for.
     pub(crate) fn enough(&self, cands: &Candidates, chosen: &[ObjectId]) -> bool {
+        if let Some((until, ctx)) = &cands.until {
+            let last = chosen.iter().copied().map(Target::Object).collect();
+            return self.look().condition(until, &EffectCtx { last, ..ctx.clone() });
+        }
         match cands.power {
             Some(n) => {
                 let power = |id: &ObjectId| self.counts_as(*id, cands);
@@ -389,8 +429,9 @@ impl Game {
     }
 
     /// Whether players can gain the life that a cost gives them. Without a
-    /// chosen opponent one of them has to be able to.
-    pub(crate) fn can_do(&self, effects: &[Effect], ctx: &EffectCtx) -> bool {
+    /// chosen opponent one of them has to be able to. And whether there is enough
+    /// to choose from, if they do this so many times.
+    pub(crate) fn can_do(&self, effects: &[Effect], ctx: &EffectCtx, times: usize) -> bool {
         let look = self.look();
         let gains = |p: PlayerId| self.can_gain_life(p);
         effects.iter().all(|e| match e {
@@ -398,6 +439,11 @@ impl Game {
                 look.players(&Sel::EachOpponent, ctx).into_iter().any(gains)
             }
             Effect::GainLife { who, .. } => look.players(who, ctx).into_iter().all(gains),
+            Effect::Pick(p) if !p.up_to && !p.any_number && !p.all => {
+                let from = look.objects(&p.from, ctx).into_iter();
+                let fits = from.filter(|id| look.matches(*id, &p.what, ctx.pov())).count();
+                fits >= times * look.value(&p.count, ctx).max(0) as usize
+            }
             _ => true,
         })
     }
@@ -427,12 +473,30 @@ impl Game {
         for (i, c) in costs.iter().enumerate() {
             if let Some(mut cands) = self.cost_candidates(ctx, c, costs) {
                 let have = chosen.get(i).map_or(&[][..], |v| v);
+                if matches!(c, Cost::Sacrifice { .. }) {
+                    let kept = |id: &ObjectId| self.bill_forbids(bill, Some(*id));
+                    if have.iter().any(kept) {
+                        return false;
+                    }
+                    cands.objects.retain(|id| !kept(id));
+                }
+                if cands.until.is_some() {
+                    if !self.enough(&cands, &[have, &cands.objects].concat()) {
+                        return false;
+                    }
+                    continue;
+                }
                 let missing = match cands.power {
                     Some(goal) => goal - have.iter().map(|id| self.counts_as(*id, &cands)).sum::<i32>(),
                     None => cands.count as i32 - have.len() as i32,
                 };
                 if cands.how == Use::Kept {
-                    if (cands.objects.len() as i32) < cands.count as i32 {
+                    // No counter can be removed for two costs.
+                    let times = match c {
+                        Cost::RemoveCounters { .. } => costs.iter().filter(|x| *x == c).count(),
+                        _ => 1,
+                    };
+                    if cands.objects.len() < times * cands.count as usize {
                         return false;
                     }
                     continue;
@@ -483,9 +547,13 @@ impl Game {
                 Cost::Tap => self.can_tap(source),
                 Cost::Untap => self.can_untap(source),
                 Cost::DiscardThis => o.is_some_and(|o| o.zone == Zone::Hand),
-                Cost::SacrificeThis => o.is_some() && self.can_sacrifice(ctx.controller, source),
+                Cost::SacrificeThis => {
+                    o.is_some() && self.can_sacrifice(ctx.controller, source) && !self.bill_forbids(bill, Some(source))
+                }
                 Cost::ExileThis | Cost::ReturnThis | Cost::ThisToBottom => o.is_some(),
-                Cost::PayLife(_) => r.life == 0 || self.life_to_pay(ctx.controller) >= r.life,
+                Cost::PayLife(_) => {
+                    r.life == 0 || self.life_to_pay(ctx.controller) >= r.life && !self.bill_forbids(bill, None)
+                }
                 Cost::Discard { count, .. } => pl.hand.iter().filter(|c| **c != source).count() >= n(count) as usize,
                 Cost::Mill(v) | Cost::ExileTop(v) => pl.library.len() >= n(v) as usize,
                 Cost::RemoveCounters { kind, count, .. } => o.map_or(0, |o| counters_of(o, kind)) >= n(count),
@@ -498,7 +566,7 @@ impl Game {
                     own(counters::LOYALTY) as i32 + more.sum::<i32>() >= ctx.x as i32
                 }
                 // "Rather than pay this spell's mana cost, you may have an opponent gain 3 life."
-                Cost::Do(effects) => self.can_do(effects, ctx),
+                Cost::Do(effects) => self.can_do(effects, ctx, costs.iter().filter(|x| *x == c).count()),
                 Cost::XIsOneOf { among, value } => {
                     let look = self.look();
                     let is = |t: Target| {
@@ -776,7 +844,7 @@ impl Game {
         let source = ctx.source;
         let n = |g: &Game, v: &Value| g.look().value(v, ctx).max(0) as u32;
         let mut paid: Vec<ObjectId> = vec![];
-        let mut removed = 0;
+        let (mut removed, mut life_paid, mut sacrificed) = (0, 0, 0);
         // Something can be tapped and then sacrificed for the same costs.
         let mut order: Vec<(usize, &Cost)> = costs.iter().enumerate().collect();
         order.sort_by_key(|(_, c)| match c {
@@ -790,6 +858,7 @@ impl Game {
             | Cost::XOf(_)
             | Cost::OnlyChosenColor
             | Cost::ManaXTimes(_)
+            | Cost::Generic(_)
             | Cost::LessForIt(_)
             | Cost::LessItsCost
             | Cost::PlusItsCost
@@ -809,7 +878,10 @@ impl Game {
                 Cost::Mana(_) | Cost::OneOf(_) => {}
                 Cost::Tap => self.tap(source),
                 Cost::Untap => self.untap(source),
-                Cost::SacrificeThis => self.sacrifice(p, vec![source]),
+                Cost::SacrificeThis => {
+                    sacrificed += 1;
+                    self.sacrifice(p, vec![source]);
+                }
                 Cost::ExileThis => {
                     self.move_objects(vec![Move {
                         by: Some(source),
@@ -820,10 +892,14 @@ impl Game {
                     self.move_objects(vec![Move::new(source, Zone::Hand)]);
                 }
                 Cost::DiscardThis => {
+                    if matches!(ctx.ability.as_deref(), Some(Ability::Activated(a)) if a.cycling) {
+                        self.objects.entry(source).and_modify(|o| o.cast.way = "cycled".into());
+                    }
                     self.discard(p, vec![source]);
                 }
                 Cost::Sacrifice { .. } => {
                     let first = picked.clone();
+                    sacrificed += picked.len() as u32;
                     self.sacrifice(p, picked);
                     if matches!(costs.get(i + 1), Some(Cost::LessForIt(_))) {
                         self.did_all(first, "is sacrificed for emerge", source);
@@ -887,7 +963,13 @@ impl Game {
                         self.reveal(p, card);
                     }
                 }
-                Cost::Exile { .. } => self.exile_by(source, picked),
+                Cost::Exile { .. } => {
+                    // Said before it is gone, so that it can still trigger itself.
+                    if matches!(ctx.ability.as_deref(), Some(Ability::Activated(a)) if a.called == "craft") {
+                        self.did_all(picked.clone(), "is exiled for crafting", source);
+                    }
+                    self.exile_by(source, picked);
+                }
                 Cost::Return { .. } => {
                     self.move_objects(picked.into_iter().map(|id| Move::new(id, Zone::Hand)).collect());
                 }
@@ -919,7 +1001,9 @@ impl Game {
                     }
                 }
                 Cost::PayLife(v) => {
-                    self.pay_life(p, n(self, v));
+                    let n = n(self, v);
+                    life_paid += n;
+                    self.pay_life(p, n);
                 }
                 Cost::RemoveCounters { kind: None, .. } => {}
                 Cost::RemoveCounters {
@@ -940,7 +1024,7 @@ impl Game {
                     self.remove_counters(source, kind, n);
                 }
                 Cost::PayCounters { kind, count } => self.take_counters(p, kind, n(self, count)),
-                Cost::AddCounters { kind, count, on } => {
+                Cost::AddCounters { kind, count, on, .. } => {
                     let n = n(self, count);
                     let on = if on.is_some() { picked } else { vec![source] };
                     for id in on {
@@ -972,6 +1056,7 @@ impl Game {
                 | Cost::XOf(_)
                 | Cost::OnlyChosenColor
                 | Cost::ManaXTimes(_)
+                | Cost::Generic(_)
                 | Cost::LessForIt(_)
                 | Cost::LessItsCost
                 | Cost::PlusItsCost
@@ -987,6 +1072,8 @@ impl Game {
         ctx.paid = paid;
         ctx.left |= costs.iter().any(Cost::takes_the_source);
         ctx.removed = removed;
+        ctx.life_paid = life_paid;
+        ctx.sacrificed = sacrificed;
         // What a cost moved can be found in its new zone (rule 400.7j).
         if !self.objects.contains_key(&source) {
             ctx.went.push(source);

@@ -276,3 +276,166 @@ fn a_commander_game_can_be_saved_and_replayed() {
     let again = Session::from_record(rules_cards::starter_db(), &serde_json::from_str(&text).unwrap()).unwrap();
     assert_eq!(again.summary(), s.summary());
 }
+
+/// Answers everything that the settings answer, and the rest at random.
+/// Returns where each seat was asked with priority, and whose turn that was.
+fn play_with(s: &mut Session, prefs: &[Prefs; 2], rounds: usize) -> Vec<(PlayerId, Step, bool)> {
+    let mut rng = Rng::new(5);
+    let mut asked = vec![];
+    for _ in 0..rounds {
+        let Some(p) = s.waiting_for() else { break };
+        if let Some(option) = s.automatic(p, &prefs[p.0 as usize]) {
+            s.choose(p, option).unwrap();
+            continue;
+        }
+        let g = s.game();
+        if g.decision().unwrap().kind == DecisionKind::Priority {
+            asked.push((p, g.step(), g.active_player() == p));
+        }
+        s.choose_with(p, |_, d| rng.below(d.options.len())).unwrap();
+    }
+    asked
+}
+
+fn prefs(json: Value) -> Prefs {
+    serde_json::from_value(json).unwrap()
+}
+
+#[test]
+fn settings_answer_for_a_player() {
+    let all = || prefs(json!({}));
+    let useful = || prefs(json!({"stops": "useful", "auto_pay": true}));
+    // Without settings nothing is answered.
+    let mut s = start(3);
+    assert_eq!(s.automatic(P0, &all()), None);
+    let asked = play_with(&mut s, &[all(), all()], 2_000);
+    assert!(asked.iter().any(|(_, step, _)| *step == Step::Upkeep));
+    // With them, only where something can be done.
+    let mut s = start(3);
+    let asked = play_with(&mut s, &[all(), useful()], 20_000);
+    let of = |seat: PlayerId| asked.iter().filter(move |(p, ..)| *p == seat).collect::<Vec<_>>();
+    assert!(of(P0).len() > 2 * of(P1).len() && !of(P1).is_empty());
+    for (_, step, mine) in asked.iter().filter(|(p, ..)| *p == P1) {
+        // Draw steps and the like only when somebody did something there.
+        assert!(!*mine || *step != Step::EndCombat, "{step:?}");
+    }
+    // Everything is asked with full control.
+    let s = start(3);
+    let p = s.waiting_for().unwrap();
+    let full = prefs(json!({"stops": "useful", "full_control": true}));
+    assert_eq!(s.automatic(p, &full), None);
+}
+
+#[test]
+fn skipping_to_a_step() {
+    let mut s = start(4);
+    while s.game().decision().unwrap().kind != DecisionKind::Priority {
+        let p = s.waiting_for().unwrap();
+        s.choose(p, 0).unwrap();
+    }
+    let me = s.waiting_for().unwrap();
+    let turn = s.game().turn();
+    let mut mine = prefs(json!({"skip": {"turn": turn, "step": "end"}}));
+    let other = prefs(json!({"stops": "useful"}));
+    while let Some(option) = s.automatic(
+        s.waiting_for().unwrap(),
+        if s.waiting_for() == Some(me) { &mine } else { &other },
+    ) {
+        let p = s.waiting_for().unwrap();
+        s.choose(p, option).unwrap();
+    }
+    assert_eq!(
+        (s.waiting_for(), s.game().turn(), s.game().step()),
+        (Some(me), turn, Step::End)
+    );
+    // They have arrived, so that is over with whatever they do.
+    mine.chose(s.game(), 0);
+    assert_eq!(mine.skip, None);
+}
+
+#[test]
+fn automatic_over_json() {
+    let mut s = start(3);
+    let p = s.waiting_for().unwrap();
+    let revision = s.revision();
+    let a = ask(&mut s, p, json!({"type": "automatic", "prefs": {"stops": "useful"}}));
+    assert_eq!(a, json!({"type": "automatic", "revision": revision, "option": null}));
+    let wrong = ask(&mut s, p, json!({"type": "automatic", "prefs": {"stop": "useful"}}));
+    assert_eq!(wrong["code"], "bad_request");
+    assert_eq!(s.revision(), revision);
+}
+
+/// Seat 255 belongs to nobody and sees what everybody sees.
+#[test]
+fn somebody_who_watches() {
+    let mut s = start(5);
+    let mut rng = Rng::new(2);
+    for _ in 0..400 {
+        if s.result().is_some() {
+            break;
+        }
+        step(&mut s, &mut rng);
+        let u = ask(&mut s, SPECTATOR, json!({"type": "look"}));
+        assert_eq!(u["type"], "update", "{u}");
+        assert!(u["decision"].is_null() && u["view"]["hand"].as_array().unwrap().is_empty());
+        // What they see, each of the players sees as well.
+        for c in u["view"]["looking_at"].as_array().unwrap() {
+            for p in [P0, P1] {
+                let theirs = serde_json::to_value(s.game().view(p)).unwrap();
+                let there = |from: &str| theirs[from].as_array().unwrap().iter().any(|x| x["id"] == c["id"]);
+                assert!(there("looking_at") || there("hand"));
+            }
+        }
+    }
+    let revision = s.revision();
+    let no = ask(
+        &mut s,
+        SPECTATOR,
+        json!({"type": "choose", "revision": revision, "option": 0}),
+    );
+    assert_eq!(no["code"], "unknown_seat");
+}
+
+/// "Always yes" and "always no" to a trigger.
+#[test]
+fn what_they_always_say_to_a_trigger() {
+    for yes in [true, false] {
+        let lands = vec!["Mountain".to_string(); 3];
+        let me = SeatSetup {
+            hand: vec!["Scrapyard Gremlin".into()],
+            battlefield: lands,
+            library: vec!["Mountain".into(); 5],
+            ..SeatSetup::default()
+        };
+        let you = SeatSetup {
+            battlefield: vec!["Iron Blade".into()],
+            library: vec!["Mountain".into(); 5],
+            ..SeatSetup::default()
+        };
+        let db = rules_cards::starter_db();
+        let mut g = Game::from_position(db, GameConfig::default(), &[me, you], 1).unwrap();
+        let mine = prefs(json!({"auto_pay": true, "stops": "possible",
+            "triggers": [{"card": "Somebody Else", "yes": !yes}, {"card": "Scrapyard Gremlin", "yes": yes}]}));
+        let mut asked = vec![];
+        for _ in 0..30 {
+            let d = g.decision().unwrap().clone();
+            let option = automatic(&g, d.player, &mine, false).unwrap_or_else(|| {
+                asked.push(g.question(&d));
+                let casts = |c: &Choice| matches!(c, Choice::Cast(_));
+                d.options.iter().position(casts).unwrap_or(0)
+            });
+            g.choose(option).unwrap();
+            if g.step() != Step::PrecombatMain && asked.len() > 1 {
+                break;
+            }
+        }
+        assert!(asked.iter().all(|q| !q.starts_with("Use")), "{asked:?}");
+        let blades = g
+            .view(P0)
+            .battlefield
+            .iter()
+            .filter(|c| c.now.name == "Iron Blade")
+            .count();
+        assert_eq!(blades == 0, yes, "{asked:?}");
+    }
+}

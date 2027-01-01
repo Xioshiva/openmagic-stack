@@ -8,7 +8,7 @@ use rules_core::*;
 
 /// Resolves everything. Questions that offer one of these get it, each once
 /// and in this order, and all others the first answer.
-fn steer(t: &mut Table, names: &[&str]) {
+pub fn steer(t: &mut Table, names: &[&str]) {
     let mut names = names.iter().peekable();
     while !t.game.stack().is_empty() || !t.has_priority() {
         t.resolve_all();
@@ -17,7 +17,7 @@ fn steer(t: &mut Table, names: &[&str]) {
         }
         let wanted = names.peek().map(|n| n.to_string());
         let of = |c: &&Choice| match (c, &wanted) {
-            (Choice::Object(o) | Choice::Target(Target::Object(o)), Some(n)) => t.game.name(*o) == *n,
+            (Choice::Object(o) | Choice::Target(Target::Object(o)) | Choice::Cast(o), Some(n)) => t.game.name(*o) == *n,
             (Choice::Done, Some(n)) => n == "done",
             (Choice::No, Some(n)) => n == "no",
             _ => false,
@@ -34,7 +34,7 @@ fn steer(t: &mut Table, names: &[&str]) {
     assert!(names.next().is_none(), "not everything was asked for");
 }
 
-fn tapped_lands(t: &Table, p: PlayerId) -> usize {
+pub fn tapped_lands(t: &Table, p: PlayerId) -> usize {
     let of = |n: &&str| {
         let all = t.all_on_field(n).into_iter();
         all.filter(|id| t.game.controller(*id) == Some(p) && t.game.object(*id).unwrap().tapped)
@@ -3007,5 +3007,996 @@ fn kaerveks_torch() {
         t.give_priority(B);
         t.cast(B, "Counterspell", &[it]);
         assert_eq!(tapped_lands(&t, B), paid);
+    }
+}
+fn has(t: &Table, name: &str, k: Keyword) -> bool {
+    t.now(name).has(&k)
+}
+
+#[test]
+fn lovisa_and_early_harvest() {
+    let mut t = duel(
+        (
+            &[
+                "Lovisa Coldeyes",
+                "Berserkers of Blood Ridge",
+                "Grizzly Bears",
+                "Pendelhaven",
+            ],
+            &["Early Harvest", "Craw Wurm"],
+        ),
+        (&[], &[]),
+    );
+    assert!(has(&t, "Berserkers of Blood Ridge", Keyword::Haste) && !has(&t, "Grizzly Bears", Keyword::Haste));
+    assert_eq!(t.pt("Lovisa Coldeyes"), (3, 3));
+    t.cast_and_resolve(A, "Craw Wurm", &[]);
+    t.cast(A, "Early Harvest", &[Target::Player(A)]);
+    assert_eq!(tapped_lands(&t, A), 9);
+    t.resolve_all();
+    assert_eq!(tapped_lands(&t, A), 0);
+}
+
+/// Only a 1/1, and it's still one as this resolves.
+#[test]
+fn pendelhaven() {
+    let mut t = duel(
+        (&["Pendelhaven", "Cultivator of Blades", "Grizzly Bears"], &[]),
+        (&["Cultivator of Blades"], &[]),
+    );
+    let pump = t.activations("Pendelhaven").into_iter().next().unwrap();
+    t.submit(pump);
+    assert!(aimable(&t, "Cultivator of Blades") && !aimable(&t, "Grizzly Bears"));
+    choose(&mut t, "Cultivator of Blades");
+    t.resolve_all();
+    let all = t.all_on_field("Cultivator of Blades");
+    assert!(all.iter().any(|o| t.game.characteristics(*o).unwrap().power == Some(2)));
+}
+
+#[test]
+fn banewhip_punisher() {
+    let mut t = duel((&[], &["Banewhip Punisher"]), (&["Craw Wurm", "Hill Giant"], &[]));
+    t.cast(A, "Banewhip Punisher", &[]);
+    t.until(|t| t.asked() == "choose_target");
+    choose(&mut t, "Craw Wurm");
+    finish(&mut t, true);
+    assert_eq!(t.pt("Craw Wurm"), (5, 3));
+    let end = t.activations("Banewhip Punisher")[0].clone();
+    t.submit(end);
+    assert!(aimable(&t, "Craw Wurm") && !aimable(&t, "Hill Giant"));
+    choose(&mut t, "Craw Wurm");
+    finish(&mut t, true);
+    assert!(t.in_graveyard(B, "Craw Wurm") && t.in_graveyard(A, "Banewhip Punisher"));
+}
+
+/// From the graveyard it can be used only as a sorcery.
+#[test]
+fn gollums_bite() {
+    let mut t = duel((&["Grizzly Bears"], &["Gollum's Bite"]), (&["Ornithopter"], &[]));
+    let it = t.target("Ornithopter");
+    t.cast_and_resolve(A, "Gollum's Bite", &[it]);
+    assert!(t.in_graveyard(B, "Ornithopter"));
+    let bite = dead(&t, A, "Gollum's Bite").object().unwrap();
+    let tempt = t.activations_of(bite)[0].clone();
+    t.to(Step::BeginCombat);
+    assert!(t.activations_of(bite).is_empty());
+    t.to(Step::PostcombatMain);
+    t.submit(tempt);
+    t.whatever();
+    finish(&mut t, true);
+    assert!(t.in_exile("Gollum's Bite") && t.now("Grizzly Bears").supertypes.contains(&Supertype::Legendary));
+}
+
+#[test]
+fn flash_thompson() {
+    let name = "Flash Thompson, Spider-Fan";
+    let mut t = duel((&["Grizzly Bears"], &[name]), (&["Hill Giant"], &[]));
+    t.attack(&["Grizzly Bears"]);
+    t.cast(A, name, &[]);
+    t.resolve();
+    t.submit(Choice::Mode(0));
+    t.submit(Choice::Mode(1));
+    choose(&mut t, "Hill Giant");
+    choose(&mut t, "Grizzly Bears");
+    t.resolve_all();
+    assert!(t.object("Hill Giant").tapped && !t.object("Grizzly Bears").tapped);
+}
+
+/// It attacks at once, and it has to attack again when it's back.
+#[test]
+fn besmirch() {
+    let mut t = duel((&[], &["Besmirch"]), (&["Hill Giant"], &[]));
+    let giant = t.target("Hill Giant");
+    t.cast_and_resolve(A, "Besmirch", &[giant]);
+    t.attack(&["Hill Giant"]);
+    t.go_to_turn(2, Step::PrecombatMain);
+    assert_eq!((t.life(B), mine(&t, B, "Hill Giant")), (17, 1));
+    t.go_to_attackers();
+    assert!(!t.options().contains(&Choice::Done));
+}
+
+#[test]
+fn shield_of_kaldra() {
+    let mut t = duel(
+        (
+            &["Shield of Kaldra", "Sword of Kaldra", "Grizzly Bears", "Sol Ring"],
+            &[],
+        ),
+        (&[], &[]),
+    );
+    for (n, safe) in [
+        ("Shield of Kaldra", true),
+        ("Sword of Kaldra", true),
+        ("Sol Ring", false),
+        ("Grizzly Bears", false),
+    ] {
+        assert_eq!(has(&t, n, Keyword::Indestructible), safe);
+    }
+    let bears = t.target("Grizzly Bears");
+    t.activate(A, "Shield of Kaldra", &[bears]);
+    t.resolve_all();
+    assert!(has(&t, "Grizzly Bears", Keyword::Indestructible));
+}
+
+#[test]
+fn beyond_the_quiet() {
+    let mut t = duel(
+        (&["Grizzly Bears", "Sol Ring"], &["Beyond the Quiet"]),
+        (&["Hill Giant"], &[]),
+    );
+    t.cast_and_resolve(A, "Beyond the Quiet", &[]);
+    assert!(t.in_exile("Grizzly Bears") && t.in_exile("Hill Giant") && t.lives("Sol Ring"));
+}
+
+/// Only with the initiative, and a second card with a completed dungeon.
+#[test]
+fn imoen() {
+    let mut t = duel((&["Imoen, Mystic Trickster"], &["Aarakocra Sneak"]), (&[], &[]));
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!(t.hand_size(A), 1);
+    t.go_to_turn(3, Step::PrecombatMain);
+    t.cast(A, "Aarakocra Sneak", &[]);
+    finish(&mut t, true);
+    let hand = t.hand_size(A);
+    t.go_to_turn(4, Step::Upkeep);
+    assert_eq!(t.hand_size(A), hand + 1);
+}
+
+/// Only those who attack you or your walkers, and for the whole turn.
+#[test]
+fn jace_reality_sculptor_guards() {
+    let name = "Jace, Reality Sculptor";
+    let mut t = duel((&[name], &[]), (&["Craw Wurm", "Hill Giant"], &[]));
+    let all = t.activations(name);
+    t.submit(all[1].clone());
+    t.resolve_all();
+    t.go_to_turn(2, Step::PrecombatMain);
+    t.attack_what(Target::Player(A), &["Craw Wurm", "Hill Giant"]);
+    t.resolve_all();
+    assert_eq!((t.pt("Craw Wurm"), t.pt("Hill Giant")), ((1, 4), (-2, 3)));
+    t.go_to_turn(3, Step::PrecombatMain);
+    assert_eq!(t.life(A), 19);
+}
+
+/// The top creature card, whatever lies above it, and only for this turn.
+#[test]
+fn shallow_grave_and_wake_the_dead() {
+    let mut t = setup_and(
+        (&[], &["Shallow Grave"]),
+        (&[], &["Wake the Dead"]),
+        &["Craw Wurm", "Hill Giant", "Shock", "Grizzly Bears"],
+    );
+    t.seat(A).graveyard = vec!["Craw Wurm".into(), "Hill Giant".into(), "Shock".into()];
+    t.seat(B).graveyard = vec!["Craw Wurm".into(), "Hill Giant".into(), "Grizzly Bears".into()];
+    let mut t = t.start();
+    t.cast_and_resolve(A, "Shallow Grave", &[]);
+    assert!(t.lives("Hill Giant") && has(&t, "Hill Giant", Keyword::Haste) && !t.castable("Wake the Dead"));
+    t.attack(&["Hill Giant"]);
+    let back = [dead(&t, B, "Craw Wurm"), dead(&t, B, "Grizzly Bears")];
+    cast_x(&mut t, B, "Wake the Dead", 2, &back);
+    t.resolve_all();
+    assert_eq!((mine(&t, B, "Craw Wurm"), mine(&t, B, "Grizzly Bears")), (1, 1));
+    t.go_to_turn(2, Step::PrecombatMain);
+    assert!(t.in_exile("Hill Giant") && t.in_graveyard(B, "Craw Wurm") && t.in_graveyard(B, "Grizzly Bears"));
+}
+
+/// Each opponent may, and it gets only one counter in each combat.
+#[test]
+fn desecration_demon_and_reservoir_kraken() {
+    let mut t = duel(
+        (&["Desecration Demon", "Reservoir Kraken"], &[]),
+        (&["Grizzly Bears", "Ornithopter"], &[]),
+    );
+    t.to(Step::BeginCombat);
+    finish(&mut t, true);
+    assert!(t.object("Desecration Demon").tapped && t.object("Reservoir Kraken").tapped);
+    assert_eq!(
+        (counters(&t, "Desecration Demon", "+1/+1"), mine(&t, A, "Fish")),
+        (1, 1)
+    );
+    assert_eq!(
+        t.all_on_field("Grizzly Bears").len() + t.all_on_field("Ornithopter").len(),
+        1
+    );
+    // In the turn of the opponent the Kraken is still tapped.
+    t.go_to_turn(2, Step::BeginCombat);
+    finish(&mut t, false);
+    assert_eq!(
+        (counters(&t, "Desecration Demon", "+1/+1"), mine(&t, A, "Fish")),
+        (1, 1)
+    );
+}
+
+#[test]
+fn urborg_and_hammerheim() {
+    let mut t = duel(
+        (&["Urborg", "Hammerheim", "Bog Wraith", "White Knight"], &[]),
+        (&[], &[]),
+    );
+    let it = t.target("White Knight");
+    t.submit(t.activations("Urborg")[0].clone());
+    t.submit(Choice::Target(it));
+    t.resolve();
+    t.submit(Choice::Word("first strike".into()));
+    assert!(!has(&t, "White Knight", Keyword::FirstStrike));
+    assert_eq!(t.now("Bog Wraith").keywords.len(), 1);
+    let it = t.target("Bog Wraith");
+    t.submit(t.activations("Hammerheim")[0].clone());
+    t.submit(Choice::Target(it));
+    t.resolve_all();
+    assert_eq!(t.now("Bog Wraith").keywords.len(), 0);
+}
+
+/// Any number of cards, until there are four types among them.
+#[test]
+fn nethergoyf() {
+    let mut s = setup_and(
+        (&[], &[]),
+        (&[], &[]),
+        &["Nethergoyf", "Grizzly Bears", "Hill Giant", "Shock", "Ornithopter"],
+    );
+    s.seat(A).graveyard = ["Nethergoyf", "Grizzly Bears", "Hill Giant", "Shock", "Forest"]
+        .map(Into::into)
+        .to_vec();
+    assert!(!s.start().castable("Nethergoyf"));
+    let mut s = setup_and(
+        (&[], &[]),
+        (&[], &[]),
+        &["Nethergoyf", "Grizzly Bears", "Hill Giant", "Shock", "Ornithopter"],
+    );
+    s.seat(A).graveyard = [
+        "Nethergoyf",
+        "Grizzly Bears",
+        "Hill Giant",
+        "Shock",
+        "Forest",
+        "Ornithopter",
+    ]
+    .map(Into::into)
+    .to_vec();
+    let mut t = s.start();
+    t.cast_by(A, "Nethergoyf", "escape");
+    for n in ["Ornithopter", "Shock"] {
+        assert!(!t.options().contains(&Choice::Done));
+        t.submit(named(&t, n));
+    }
+    assert!(!t.options().contains(&Choice::Done));
+    t.submit(named(&t, "Forest"));
+    t.submit(Choice::Done);
+    finish(&mut t, true);
+    assert_eq!((t.pt("Nethergoyf"), t.in_graveyard(A, "Hill Giant")), ((1, 2), true));
+}
+
+/// Nobody draws, and the card has to be cast if that is possible.
+#[test]
+fn omen_machine() {
+    let s = setup_and(
+        (&["Omen Machine"], &["Divination"]),
+        (&[], &[]),
+        &["Hill Giant", "Shock"],
+    )
+    .on_top(B, &["Hill Giant", "Shock"]);
+    let mut t = s.on_top(A, &["Forest"]).start();
+    t.cast_and_resolve(A, "Divination", &[]);
+    assert_eq!(t.hand_size(A), 0);
+    t.go_to_turn(2, Step::Draw);
+    t.resolve();
+    assert!(!t.options().contains(&Choice::No));
+    t.whatever();
+    t.resolve_all();
+    assert_eq!((mine(&t, B, "Hill Giant"), t.hand_size(B)), (1, 0));
+    t.go_to_turn(3, Step::PrecombatMain);
+    assert!(t.in_exile("Shock") || t.lives("Forest"));
+}
+
+/// A card without a legal target stays in the hand.
+#[test]
+fn wild_evocation() {
+    let mut t = duel((&["Wild Evocation"], &[]), (&[], &["Doom Blade"]));
+    t.go_to_turn(2, Step::Upkeep);
+    t.resolve_all();
+    assert!(t.has_priority());
+    t.to(Step::Draw);
+    assert!(t.holds(B, "Doom Blade"));
+    let mut t = duel((&["Wild Evocation"], &[]), (&[], &["Hill Giant"]));
+    t.go_to_turn(2, Step::Upkeep);
+    t.resolve();
+    assert!(!t.options().contains(&Choice::No));
+    t.whatever();
+    t.resolve_all();
+    assert_eq!(mine(&t, B, "Hill Giant"), 1);
+}
+
+#[test]
+fn disa_and_tarmogoyf_nest() {
+    let mut s = setup_and(
+        (&["Disa the Restless", "Grizzly Bears"], &["Tarmogoyf Nest"]),
+        (&[], &[]),
+        &["Shock", "Tarmogoyf"],
+    );
+    s.seat(B).graveyard = vec!["Shock".into(), "Forest".into()];
+    let mut t = s.start();
+    t.attack(&["Disa the Restless", "Grizzly Bears"]);
+    t.to(Step::PostcombatMain);
+    assert_eq!((t.all_on_field("Tarmogoyf").len(), t.pt("Tarmogoyf")), (1, (2, 3)));
+    t.cast_and_resolve(A, "Tarmogoyf Nest", &[Target::Object(t.all_on_field("Forest")[0])]);
+    t.go_to_turn(3, Step::PrecombatMain);
+    let nested = t
+        .all_on_field("Forest")
+        .into_iter()
+        .find(|o| !t.activations_of(*o).is_empty())
+        .unwrap();
+    t.submit(t.activations_of(nested).last().unwrap().clone());
+    t.whatever();
+    t.resolve_all();
+    assert_eq!(t.all_on_field("Tarmogoyf").len(), 2);
+}
+
+/// The counters are about the spell, with its X.
+#[test]
+fn runadi() {
+    let mut t = duel(
+        (&["Runadi, Behemoth Caller"], &["Hydroid Krasis", "Craw Wurm"]),
+        (&[], &[]),
+    );
+    t.cast(A, "Craw Wurm", &[]);
+    t.resolve_all();
+    assert_eq!(
+        (counters(&t, "Craw Wurm", "+1/+1"), has(&t, "Craw Wurm", Keyword::Haste)),
+        (2, false)
+    );
+    cast_x(&mut t, A, "Hydroid Krasis", 6, &[]);
+    t.resolve_all();
+    assert_eq!(
+        (
+            counters(&t, "Hydroid Krasis", "+1/+1"),
+            has(&t, "Hydroid Krasis", Keyword::Haste)
+        ),
+        (10, true)
+    );
+}
+
+/// Three players: one discards, one sacrifices, and the third gets the damage.
+#[test]
+fn zoyowa_and_sticktwister() {
+    let s = setup_and(
+        (&["Zoyowa Lava-Tongue", "Osseous Sticktwister"], &["Forest"]),
+        (&["Sol Ring"], &[]),
+        &["Shock", "Ornithopter"],
+    );
+    let mut s = s.players(3);
+    s.seat(A).graveyard = vec!["Shock".into(), "Forest".into(), "Ornithopter".into()];
+    s.seat(PlayerId(2)).battlefield = vec![];
+    let mut t = s.start();
+    t.go_to_turn(1, Step::End);
+    assert_eq!(t.game.stack().len(), 1);
+    t.resolve();
+    // The other player has nothing to give away.
+    t.yes();
+    choose(&mut t, "Sol Ring");
+    t.resolve_all();
+    assert_eq!((t.life(B), t.life(PlayerId(2)), t.life(A)), (20, 18, 22));
+}
+
+/// What came goes back to the hand, and the rest of the cards below.
+#[test]
+fn arthur() {
+    let name = "Arthur, Marigold Knight";
+    let s = setup_and(
+        (&[name, "Grizzly Bears"], &[]),
+        (&[], &[]),
+        &["Shock", "Craw Wurm", "Hill Giant"],
+    )
+    .on_top(A, &["Shock", "Craw Wurm", "Hill Giant"]);
+    let mut t = s.start();
+    t.attack(&[name, "Grizzly Bears"]);
+    steer(&mut t, &["Craw Wurm"]);
+    t.to(Step::CombatDamage);
+    assert_eq!(t.life(B), 20 - 4 - 2 - 6);
+    t.to(Step::PostcombatMain);
+    assert!(t.holds(A, "Craw Wurm") && !t.lives("Craw Wurm") && t.lives(name));
+}
+
+#[test]
+fn mirko() {
+    let name = "Mirko, Obsessive Theorist";
+    let mut s = setup_and((&[name], &["Consider"]), (&[], &[]), &["Grizzly Bears", "Ornithopter"]);
+    s.seat(A).graveyard = vec!["Grizzly Bears".into(), "Ornithopter".into()];
+    let mut t = s.start();
+    t.cast_and_resolve(A, "Consider", &[]);
+    finish(&mut t, true);
+    assert_eq!(counters(&t, name, "+1/+1"), 1);
+    t.until(|t| t.asked() == "choose_target");
+    assert!(aimable(&t, "Ornithopter") && !aimable(&t, "Grizzly Bears"));
+    choose(&mut t, "Ornithopter");
+    finish(&mut t, true);
+    assert_eq!(counters(&t, "Ornithopter", "finality"), 1);
+}
+
+/// Its power with the Equipment counts.
+#[test]
+fn thorin() {
+    let name = "Thorin, Mountain-king";
+    let mut t = duel(
+        (&["Bonesplitter", "Vulshok Morningstar", "Ornithopter"], &[name]),
+        (&["Craw Wurm"], &[]),
+    );
+    t.cast(A, name, &[]);
+    t.resolve();
+    choose(&mut t, "Bonesplitter");
+    choose(&mut t, "Vulshok Morningstar");
+    t.until(|t| t.options().iter().any(|c| *c == named(t, "Ornithopter")));
+    choose(&mut t, "Ornithopter");
+    t.until(|t| aimable(t, "Craw Wurm"));
+    assert_eq!(t.pt("Ornithopter"), (4, 4));
+    choose(&mut t, "Craw Wurm");
+    t.resolve_all();
+    assert!(t.in_graveyard(B, "Craw Wurm"));
+}
+
+#[test]
+fn worldfire() {
+    let mut s = setup_and(
+        (&["Grizzly Bears"], &["Worldfire", "Shock"]),
+        (&["Sol Ring"], &["Forest"]),
+        &["Hill Giant"],
+    );
+    s.seat(B).graveyard = vec!["Hill Giant".into()];
+    let mut t = s.start();
+    t.cast_and_resolve(A, "Worldfire", &[]);
+    assert!(["Grizzly Bears", "Sol Ring", "Hill Giant", "Shock"]
+        .iter()
+        .all(|n| t.in_exile(n)));
+    assert_eq!(
+        (t.life(A), t.life(B), t.hand_size(B), t.game.battlefield().len()),
+        (1, 1, 0, 0)
+    );
+}
+
+/// Three that fly, tapped, for the time of an instant.
+#[test]
+fn tegwylls_scouring_and_final_word_phantom() {
+    let mut t = duel(
+        (&["Ornithopter", "Ornithopter", "Serra Angel"], &["Tegwyll's Scouring"]),
+        (&["Final-Word Phantom"], &["Hill Giant"]),
+    );
+    t.to(Step::End);
+    t.pass();
+    assert!(t.castable("Hill Giant"));
+    t.go_to_turn(2, Step::Upkeep);
+    t.cast_by(A, "Tegwyll's Scouring", "flash");
+    for _ in 0..3 {
+        let it = t.options()[0].clone();
+        t.submit(it);
+    }
+    t.whatever();
+    t.resolve_all();
+    assert!(t.in_graveyard(A, "Serra Angel") && mine(&t, A, "Faerie Rogue") == 3);
+}
+
+#[test]
+fn valgavoths_onslaught() {
+    let mut t = duel((&[], &["Valgavoth's Onslaught"]), (&[], &[]));
+    cast_x(&mut t, A, "Valgavoth's Onslaught", 3, &[]);
+    finish(&mut t, true);
+    let here = t
+        .game
+        .battlefield()
+        .iter()
+        .copied()
+        .filter(|o| t.game.object(*o).unwrap().face_down.is_some());
+    let sizes: Vec<_> = here
+        .map(|o| t.game.characteristics(o).unwrap().power.unwrap())
+        .collect();
+    assert_eq!((sizes, t.game.player(A).graveyard.len()), (vec![5, 5, 5], 4));
+}
+
+#[test]
+fn ashes_of_the_abhorrent() {
+    let mut s = setup_and(
+        (&["Ashes of the Abhorrent"], &["Shock"]),
+        (&["Ornithopter"], &[]),
+        &["Think Twice", "Loam Dryad", "Firebolt", "Scavenging Ghoul"],
+    );
+    s.seat(A).graveyard = vec![
+        "Think Twice".into(),
+        "Loam Dryad".into(),
+        "Firebolt".into(),
+        "Scavenging Ghoul".into(),
+    ];
+    let mut t = s.start();
+    assert!(!t.castable("Think Twice") && !t.castable("Firebolt"));
+    t.cast_and_resolve(A, "Shock", &[t.target("Ornithopter")]);
+    assert_eq!(t.life(A), 21);
+}
+
+/// A card that surveil put into the graveyard comes back, if it is cheap enough.
+#[test]
+fn enlightened_confidant() {
+    for (top, back) in [("Ornithopter", true), ("Hill Giant", false)] {
+        let mut t = setup_and(
+            (&["Enlightened Confidant"], &[]),
+            (&[], &[]),
+            &["Ornithopter", "Hill Giant"],
+        )
+        .on_top(A, &[top])
+        .start();
+        t.attack(&["Enlightened Confidant"]);
+        t.to(Step::End);
+        finish(&mut t, true);
+        assert_eq!((t.life(A), t.holds(A, top), t.in_graveyard(A, top)), (22, back, !back));
+    }
+}
+
+#[test]
+fn dyadrine() {
+    let name = "Dyadrine, Synthesis Amalgam";
+    let mut t = duel((&["Grizzly Bears"], &[name]), (&[], &[]));
+    cast_x(&mut t, A, name, 3, &[]);
+    t.resolve_all();
+    assert_eq!((t.pt(name), counters(&t, name, "+1/+1")), ((5, 6), 5));
+    t.go_to_turn(3, Step::PrecombatMain);
+    // There is only one creature with counters.
+    t.attack(&[name]);
+    finish(&mut t, true);
+    assert_eq!((counters(&t, name, "+1/+1"), t.lives("Robot")), (5, false));
+    let mut t = duel((&["Dragonscale Boon", "Servant of the Scale"], &[name]), (&[], &[]));
+    cast_x(&mut t, A, name, 0, &[]);
+    t.resolve_all();
+    t.go_to_turn(3, Step::PrecombatMain);
+    let hand = t.hand_size(A);
+    t.attack(&[name]);
+    finish(&mut t, true);
+    assert_eq!(
+        (counters(&t, name, "+1/+1"), t.hand_size(A), mine(&t, A, "Robot")),
+        (1, hand + 1, 1)
+    );
+}
+
+/// Only abilities that target a creature or a player.
+#[test]
+fn ertha_jo() {
+    let name = "Ertha Jo, Frontier Mentor";
+    let mut t = duel(
+        (&["Prodigal Sorcerer", "Icy Manipulator", "Sol Ring"], &[name]),
+        (&["Hill Giant"], &[]),
+    );
+    t.cast(A, name, &[]);
+    t.resolve_all();
+    t.activate(A, "Prodigal Sorcerer", &[Target::Player(B)]);
+    finish(&mut t, false);
+    assert_eq!(t.life(B), 18);
+    let ring = t.target("Sol Ring");
+    t.activate(A, "Icy Manipulator", &[ring]);
+    assert_eq!(t.game.stack().len(), 1);
+}
+
+/// It works from the command zone, and the token goes at the next end step.
+#[test]
+fn inalla() {
+    let name = "Inalla, Archmage Ritualist";
+    let s = setup_and(
+        (&[], &["Prodigal Sorcerer"]),
+        (&[], &[]),
+        &["Inalla, Archmage Ritualist"],
+    )
+    .commanders(A, &[name]);
+    let mut t = s.start();
+    t.cast(A, "Prodigal Sorcerer", &[]);
+    finish(&mut t, true);
+    assert_eq!(mine(&t, A, "Prodigal Sorcerer"), 2);
+    let quick = t
+        .all_on_field("Prodigal Sorcerer")
+        .into_iter()
+        .filter(|o| t.game.characteristics(*o).unwrap().has(&Keyword::Haste));
+    assert_eq!(quick.count(), 1);
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!(mine(&t, A, "Prodigal Sorcerer"), 1);
+}
+
+/// The base power counts, also of a creature with counters.
+#[test]
+fn angelic_aberration() {
+    let mut t = duel(
+        (
+            &["Ornithopter", "Llanowar Elves", "Grizzly Bears"],
+            &["Angelic Aberration"],
+        ),
+        (&[], &[]),
+    );
+    t.cast(A, "Angelic Aberration", &[]);
+    t.until(|t| t.options().contains(&Choice::Done) && !t.has_priority());
+    assert!(!aimable(&t, "Grizzly Bears"));
+    choose(&mut t, "Ornithopter");
+    choose(&mut t, "Llanowar Elves");
+    t.whatever();
+    t.resolve_all();
+    let angels = t.all_on_field("Eldrazi Angel");
+    let strong = |o: &ObjectId| t.game.characteristics(*o).unwrap().power == Some(4);
+    assert!(angels.len() == 2 && angels.iter().all(strong));
+}
+
+/// The counter changes what is odd.
+#[test]
+fn zimones_hypothesis() {
+    let mut t = duel(
+        (&["Grizzly Bears", "Hill Giant"], &["Zimone's Hypothesis"]),
+        (&["Craw Wurm", "Ornithopter"], &[]),
+    );
+    t.cast(A, "Zimone's Hypothesis", &[]);
+    t.resolve();
+    choose(&mut t, "Hill Giant");
+    t.until(|t| t.options().contains(&Choice::Word("even".into())));
+    t.submit(Choice::Word("even".into()));
+    t.resolve_all();
+    assert_eq!(
+        t.game
+            .battlefield()
+            .iter()
+            .filter(|o| t.game.characteristics(**o).unwrap().is_creature())
+            .count(),
+        0
+    );
+}
+
+/// Tokens count as well, and the birds come with the next upkeep.
+#[test]
+fn the_eagles_are_coming() {
+    let mut t = duel(
+        (
+            &["Grizzly Bears", "Hill Giant", "Ornithopter"],
+            &["The Eagles Are Coming!"],
+        ),
+        (&[], &[]),
+    );
+    t.to(Step::End);
+    let way = t.ways("The Eagles Are Coming!");
+    assert_eq!(way.len(), 1);
+    t.submit(Choice::Cast(t.in_hand(A, "The Eagles Are Coming!")));
+    t.yes();
+    choose(&mut t, "Grizzly Bears");
+    choose(&mut t, "Hill Giant");
+    t.submit(Choice::Done);
+    t.whatever();
+    t.resolve_all();
+    assert!(t.holds(A, "Hill Giant") && !t.lives("Bird Soldier"));
+    t.go_to_turn(2, Step::Draw);
+    assert_eq!(mine(&t, A, "Bird Soldier"), 2);
+}
+
+#[test]
+fn angels_trumpet() {
+    let mut t = duel(
+        (&["Angel's Trumpet", "Grizzly Bears", "Hill Giant", "Ornithopter"], &[]),
+        (&["Craw Wurm"], &[]),
+    );
+    t.attack(&["Hill Giant"]);
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!((t.life(A), t.life(B)), (18, 17));
+    assert!(t.object("Grizzly Bears").tapped && !t.object("Hill Giant").tapped && !t.object("Craw Wurm").tapped);
+}
+
+/// What was sacrificed says how much is drawn, and what can come.
+#[test]
+fn venom() {
+    let mut s = setup_and(
+        (
+            &["Eddie Brock", "Hill Giant"],
+            &["Craw Wurm", "Serra Angel", "Bog Wraith"],
+        ),
+        (&[], &[]),
+        &["Ornithopter"],
+    );
+    s.seat(A).graveyard = vec!["Ornithopter".into()];
+    let mut t = s.start();
+    t.activate(A, "Eddie Brock", &[]);
+    t.resolve_all();
+    let hand = t.hand_size(A);
+    t.attack(&["Venom, Lethal Protector"]);
+    t.resolve();
+    t.yes();
+    choose(&mut t, "Hill Giant");
+    t.until(|t| aimable(t, "Bog Wraith"));
+    assert_eq!(t.hand_size(A), hand + 4);
+    let all = t.options();
+    assert!(
+        !all.contains(&Choice::Object(t.in_hand(A, "Craw Wurm")))
+            && !all.contains(&Choice::Object(t.in_hand(A, "Serra Angel")))
+    );
+    choose(&mut t, "Bog Wraith");
+    t.resolve_all();
+    assert!(t.lives("Bog Wraith") && t.in_graveyard(A, "Hill Giant"));
+}
+
+#[test]
+fn tangle_wire() {
+    let mut t = duel((&[], &["Tangle Wire"]), (&["Craw Wurm", "Omniscience"], &[]));
+    t.cast_and_resolve(A, "Tangle Wire", &[]);
+    t.go_to_turn(2, Step::Upkeep);
+    finish(&mut t, true);
+    t.to(Step::Draw);
+    let tapped = t
+        .game
+        .battlefield()
+        .iter()
+        .filter(|o| t.game.object(**o).unwrap().tapped && t.game.controller(**o) == Some(B));
+    assert_eq!((tapped.count(), t.object("Omniscience").tapped), (4, false));
+}
+
+/// Two cards with all card types in common, and not just one of them.
+#[test]
+fn demonic_covenant() {
+    for (top, stays) in [
+        (["Hill Giant", "Craw Wurm"], false),
+        (["Hill Giant", "Ornithopter"], true),
+        (["Shock", "Forest"], true),
+    ] {
+        let mut t = setup_and(
+            (&["Demonic Covenant"], &[]),
+            (&[], &[]),
+            &["Hill Giant", "Craw Wurm", "Ornithopter", "Shock"],
+        )
+        .on_top(A, &top)
+        .start();
+        t.go_to_turn(2, Step::Upkeep);
+        assert_eq!((t.lives("Demonic Covenant"), mine(&t, A, "Demon")), (stays, 1));
+    }
+}
+
+/// A creature from there has haste and goes at the end step, an instant doesn't.
+#[test]
+fn strago_and_relm() {
+    let s = setup_and((&["Strago and Relm"], &[]), (&[], &[]), &["Hill Giant", "Shock"])
+        .on_top(B, &["Forest", "Hill Giant", "Shock"]);
+    let mut t = s.start();
+    t.activate(A, "Strago and Relm", &[Target::Player(B)]);
+    t.resolve();
+    t.submit(t.options()[0].clone());
+    t.resolve_all();
+    assert!(t.in_exile("Forest") && mine(&t, A, "Hill Giant") == 1);
+    t.attack(&["Hill Giant"]);
+    t.go_to_turn(2, Step::Upkeep);
+    assert!(t.in_graveyard(B, "Hill Giant") && t.life(B) == 17);
+}
+
+#[test]
+fn sandman_returns() {
+    let name = "Sandman, Shifting Scoundrel";
+    let mut s = setup_and((&[], &[]), (&[], &[]), &["Pendelhaven", "Sandman, Shifting Scoundrel"]);
+    s.seat(A).graveyard = vec![name.into(), "Pendelhaven".into()];
+    let mut t = s.start();
+    let him = dead(&t, A, name).object().unwrap();
+    let it = dead(&t, A, "Pendelhaven");
+    t.submit(t.activations_of(him)[0].clone());
+    t.submit(Choice::Target(it));
+    t.submit(Choice::AutoPay);
+    t.resolve_all();
+    assert!(t.object(name).tapped && t.object("Pendelhaven").tapped);
+    // Eight of each basic land, and the one that came back.
+    assert_eq!(t.now(name).power, Some(41));
+}
+
+/// They come back as an artifact that is no creature, and only once.
+#[test]
+fn tom_bert_and_william() {
+    let name = "Tom, Bert, and William";
+    let mut t = duel(
+        (&[name, "Craw Wurm"], &["Doom Blade", "Forest"]),
+        (&[], &["Shatter", "Murder"]),
+    );
+    t.submit(t.activations(name)[0].clone());
+    t.whatever();
+    t.resolve_all();
+    while !t.has_priority() {
+        t.whatever();
+    }
+    assert_eq!(t.hand_size(A), 2 + 6 - 1);
+    t.cast(B, "Murder", &[t.target(name)]);
+    t.resolve_all();
+    let now = t.now(name);
+    assert!(now.types.contains(&CardType::Artifact) && !now.is_creature());
+    t.cast(B, "Shatter", &[t.target(name)]);
+    t.resolve_all();
+    assert!(t.in_graveyard(A, name));
+}
+
+/// Five different mana values, with the card of this time.
+#[test]
+fn azors_gateway() {
+    let names = ["Forest", "Shock", "Grizzly Bears", "Bog Wraith", "Craw Wurm"];
+    let mut t = duel((&["Azor's Gateway", "Reliquary Tower"], &names), (&[], &[]));
+    for (i, n) in names.iter().enumerate() {
+        t.go_to_turn(2 * i as u32 + 1, Step::PrecombatMain);
+        t.activate(A, "Azor's Gateway", &[]);
+        t.resolve();
+        choose(&mut t, n);
+        t.resolve_all();
+        assert_eq!(t.lives("Sanctum of the Sun"), i == 4);
+    }
+    assert!(t.life(A) == 25 && !t.object("Sanctum of the Sun").tapped);
+}
+
+#[test]
+fn campsite_cuisine() {
+    let mut t = duel(
+        (
+            &["Grizzly Bears", "Hill Giant", "Ornithopter"],
+            &["Campsite Cuisine", "Campsite Cuisine"],
+        ),
+        (&[], &[]),
+    );
+    t.cast_and_resolve(A, "Campsite Cuisine", &[]);
+    t.cast_and_resolve(A, "Campsite Cuisine", &[]);
+    assert_eq!(mine(&t, A, "Food"), 2);
+    t.attack(&["Grizzly Bears", "Hill Giant", "Ornithopter"]);
+    t.resolve();
+    let food = t.options()[0].clone();
+    t.submit(food);
+    let food = t.options()[0].clone();
+    t.submit(food);
+    t.until(|t| aimable(t, "Ornithopter"));
+    choose(&mut t, "Ornithopter");
+    choose(&mut t, "Grizzly Bears");
+    finish(&mut t, false);
+    assert_eq!(
+        (t.pt("Ornithopter"), t.pt("Grizzly Bears"), t.pt("Hill Giant")),
+        ((3, 5), (5, 5), (3, 3))
+    );
+}
+
+/// Two creatures with the same power can't both be chosen.
+#[test]
+fn sigardas_vanguard() {
+    let mut t = duel(
+        (
+            &["Grizzly Bears", "Serra Angel", "Ornithopter"],
+            &["Sigarda's Vanguard"],
+        ),
+        (&["Bear Cub"], &[]),
+    );
+    t.cast(A, "Sigarda's Vanguard", &[]);
+    t.until(|t| aimable(t, "Grizzly Bears"));
+    choose(&mut t, "Grizzly Bears");
+    assert!(!aimable(&t, "Bear Cub"));
+    choose(&mut t, "Serra Angel");
+    finish(&mut t, false);
+    assert!(has(&t, "Grizzly Bears", Keyword::DoubleStrike) && !has(&t, "Ornithopter", Keyword::DoubleStrike));
+}
+
+/// The types of what was put away, which is then below all others.
+#[test]
+fn reality_scramble() {
+    let s = setup_and(
+        (&["Ornithopter"], &["Reality Scramble"]),
+        (&[], &[]),
+        &["Shock", "Sol Ring", "Craw Wurm"],
+    )
+    .on_top(A, &["Forest", "Shock", "Sol Ring", "Craw Wurm"]);
+    let mut t = s.start();
+    t.cast_and_resolve(A, "Reality Scramble", &[t.target("Ornithopter")]);
+    assert!(t.lives("Sol Ring") && !t.lives("Ornithopter") && library_top(&t, A) == "Craw Wurm");
+}
+
+#[test]
+fn gigantoplasm() {
+    let mut t = duel((&["Hill Giant"], &["Gigantoplasm"]), (&[], &[]));
+    t.cast(A, "Gigantoplasm", &[]);
+    finish(&mut t, true);
+    let it = t
+        .all_on_field("Hill Giant")
+        .into_iter()
+        .find(|o| !t.activations_of(*o).is_empty())
+        .unwrap();
+    t.submit(t.activations_of(it)[0].clone());
+    t.submit(Choice::Number(4));
+    t.resolve_all();
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!(t.game.characteristics(it).unwrap().power, Some(4));
+}
+
+/// He is a creature in your turns only, and nothing hurts him then.
+#[test]
+fn gideon_blackblade() {
+    let name = "Gideon Blackblade";
+    let mut t = duel((&[name, "Ornithopter"], &[]), (&["Craw Wurm"], &["Shock"]));
+    assert_eq!(t.pt(name), (4, 4));
+    let bird = t.target("Ornithopter");
+    t.submit(t.activations(name)[0].clone());
+    t.submit(Choice::Target(bird));
+    t.resolve();
+    t.submit(Choice::Word("lifelink".into()));
+    assert!(has(&t, "Ornithopter", Keyword::Lifelink) && counters(&t, name, "loyalty") == 5);
+    t.cast(B, "Shock", &[t.target(name)]);
+    t.resolve_all();
+    assert_eq!(counters(&t, name, "loyalty"), 5);
+    t.go_to_turn(2, Step::PrecombatMain);
+    assert!(!t.now(name).is_creature());
+}
+
+/// Free as the first spell of the game.
+#[test]
+fn once_upon_a_time() {
+    let mut t = duel(
+        (&[], &["Once Upon a Time", "Shock"]),
+        (&[], &["Once Upon a Time", "Shock"]),
+    );
+    assert!(t.ways("Once Upon a Time").iter().any(|w| w.1 == "free"));
+    t.cast(B, "Shock", &[Target::Player(A)]);
+    t.resolve_all();
+    assert!(t.ways("Once Upon a Time").iter().any(|w| w.1 == "free"));
+    t.cast(A, "Shock", &[Target::Player(A)]);
+    t.resolve_all();
+    assert!(!t.ways("Once Upon a Time").iter().any(|w| w.1 == "free"));
+}
+
+/// Three artifacts, legends or Sagas once, and then the story stays.
+#[test]
+fn storied() {
+    let fili = "Fíli the Pathfinder";
+    let mut t = duel(
+        (
+            &[fili, "Sol Ring"],
+            &["Ornithopter", "Shatter", "Balin, Loremaster", "Shock"],
+        ),
+        (&["Grizzly Bears"], &[]),
+    );
+    assert_eq!(t.pt(fili), (2, 2));
+    t.cast_and_resolve(A, "Ornithopter", &[]);
+    assert_eq!((t.pt(fili), t.pt("Ornithopter")), ((3, 3), (1, 3)));
+    t.cast_and_resolve(A, "Shatter", &[t.target("Sol Ring")]);
+    assert_eq!((t.pt(fili), t.pt("Grizzly Bears")), ((3, 3), (2, 2)));
+    t.go_to_turn(3, Step::PrecombatMain);
+    let hand = t.hand_size(A) as i32 - 1;
+    t.cast(A, "Balin, Loremaster", &[]);
+    finish(&mut t, true);
+    assert!(mine(&t, A, "Dwarf") == 1 && hand > 0);
+    // For himself and for the token, each time with the whole hand.
+    assert_eq!((t.life(B), t.hand_size(A) as i32), (20 - 2 * hand, hand));
+}
+
+/// Only one kicked spell in each turn.
+#[test]
+fn vine_gecko() {
+    let mut t = duel(
+        (
+            &["Vine Gecko"],
+            &["Burst Lightning", "Burst Lightning", "Burst Lightning"],
+        ),
+        (&[], &[]),
+    );
+    let mut before = 0;
+    for (kicked, paid) in [(false, 1), (true, 4), (true, 5)] {
+        t.cast(A, "Burst Lightning", &[]);
+        while !t.has_priority() {
+            let one = match t.asked().as_str() {
+                "choose_target" => Choice::Target(Target::Player(B)),
+                "pay_mana" => Choice::AutoPay,
+                _ if kicked => t.options().iter().find(|c| **c != Choice::No).unwrap().clone(),
+                _ => Choice::No,
+            };
+            t.submit(one);
+        }
+        assert_eq!(tapped_lands(&t, A) - before, paid);
+        before = tapped_lands(&t, A);
+        t.resolve_all();
     }
 }

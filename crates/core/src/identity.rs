@@ -88,9 +88,14 @@ impl Symbols {
                 }
             }
             Ability::AttackCost(a) => self.costs(&a.toll.cost),
-            Ability::EntersAsCopy(c) => self.modifications(&c.except),
+            Ability::EntersAsCopy(c) => {
+                self.modifications(&c.except);
+                c.if_it.iter().for_each(|(_, more)| self.modifications(more));
+                c.when_you_do.iter().for_each(|b| self.body(b));
+            }
             Ability::AsTurnedFaceUp(effects)
             | Ability::AsTransforms(effects)
+            | Ability::AsAttached(effects)
             | Ability::AsEnters(effects)
             | Ability::AsAttacks(effects)
             | Ability::AsDrawn { effects, .. }

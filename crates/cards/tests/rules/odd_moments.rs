@@ -441,3 +441,360 @@ fn quilled_greatwurm() {
     let n = |name| counters(&t, name, "+1/+1");
     assert_eq!((n("Quilled Greatwurm"), n("Giant Spider"), n("Hill Giant")), (7, 2, 0));
 }
+
+/// Short games for cards that do nothing unusual.
+#[test]
+fn a_dagger_and_a_mill() {
+    let mut s = setup_and(
+        (&[], &["Dagger Caster", "Dark Matter Manipulator"]),
+        (&["Savannah Lions", "Hill Giant"], &[]),
+        &["Shock"],
+    );
+    s.seat(A).graveyard = vec!["Shock".into(); 11];
+    let mut t = s.start();
+    t.cast_and_resolve(A, "Dagger Caster", &[]);
+    assert_eq!((t.life(B), t.life(A)), (19, 20));
+    assert!(!t.lives("Savannah Lions") && t.lives("Dagger Caster"));
+    t.cast_and_resolve(A, "Dark Matter Manipulator", &[]);
+    assert_eq!((graveyard(&t, A).len(), t.pt("Dark Matter Manipulator")), (14, (5, 2)));
+}
+
+#[test]
+fn dragon_turtle_and_procrastinate() {
+    let mut t = duel(
+        (&[], &["Dragon Turtle", "Procrastinate"]),
+        (&["Hill Giant", "Craw Wurm"], &[]),
+    );
+    let (giant, wurm) = (t.target("Hill Giant"), t.target("Craw Wurm"));
+    t.cast_and_resolve(A, "Dragon Turtle", &[]);
+    aim(&mut t, &[giant]);
+    t.resolve_all();
+    assert!(t.object("Hill Giant").tapped && t.object("Dragon Turtle").tapped);
+    t.cast(A, "Procrastinate", &[]);
+    while !t.has_priority() {
+        match t.asked().as_str() {
+            "choose_x" | "choose_number" => t.submit(Choice::Number(2)),
+            "choose_target" => t.submit(Choice::Target(wurm)),
+            _ => t.whatever(),
+        }
+    }
+    t.resolve_all();
+    assert_eq!(
+        (t.object("Craw Wurm").tapped, counters(&t, "Craw Wurm", "stun")),
+        (true, 4)
+    );
+    t.go_to_turn(2, Step::PrecombatMain);
+    assert!(t.object("Hill Giant").tapped && t.object("Craw Wurm").tapped);
+    t.go_to_turn(3, Step::PrecombatMain);
+    assert!(t.object("Dragon Turtle").tapped);
+    t.go_to_turn(5, Step::PrecombatMain);
+    assert!(!t.object("Dragon Turtle").tapped && !t.object("Hill Giant").tapped);
+}
+
+#[test]
+fn jiang_yanggu_and_narfi() {
+    let mut t = duel(
+        (&["Jiang Yanggu", "Narfi, Betrayer King", "Scathe Zombies"], &[]),
+        (&["Gravecrawler"], &[]),
+    );
+    assert_eq!((t.pt("Scathe Zombies"), t.pt("Gravecrawler")), ((3, 3), (2, 1)));
+    activate(&mut t, "Jiang Yanggu", 1, &[]);
+    t.resolve_all();
+    assert_eq!((t.pt("Mowu"), counters(&t, "Jiang Yanggu", "loyalty")), ((3, 3), 3));
+}
+
+#[test]
+fn ox_drover_and_rhino() {
+    let mut t = duel((&["Ox Drover", "Rhino, Barreling Brute"], &["Craw Wurm"]), (&[], &[]));
+    t.cast_and_resolve(A, "Craw Wurm", &[]);
+    let hand = t.hand_size(A);
+    t.attack(&["Ox Drover", "Rhino, Barreling Brute"]);
+    finish(&mut t, true);
+    assert_eq!((mine(&t, B, "Ox"), t.pt("Ox"), t.hand_size(A)), (1, (2, 4), hand + 2));
+    assert!(!t.object("Ox Drover").tapped);
+    t.go_to_blockers();
+    let ox = t.on_field("Ox");
+    let blocked: Vec<String> = t
+        .options()
+        .iter()
+        .filter_map(|c| match c {
+            Choice::Block { blocker, attacker } if *blocker == ox => Some(t.game.name(*attacker).to_string()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(blocked, ["Rhino, Barreling Brute"]);
+}
+
+#[test]
+fn park_heights_maverick_and_venser() {
+    let mut t = duel(
+        (&["Park Heights Maverick", "Venser, Corpse Puppet"], &["Shock"]),
+        (&["Chandra, Heart of Fire"], &[]),
+    );
+    let maverick = t.target("Park Heights Maverick");
+    let before = counters(&t, "Chandra, Heart of Fire", "loyalty");
+    t.cast_and_resolve(A, "Shock", &[maverick]);
+    finish(&mut t, true);
+    assert_eq!(counters(&t, "Chandra, Heart of Fire", "loyalty"), before + 1);
+    assert_eq!(t.pt("The Hollow Sentinel"), (3, 3));
+}
+
+#[test]
+fn spy_network() {
+    let mut t = setup_and((&[], &["Spy Network"]), (&[], &["Shock"]), &["Hill Giant", "Craw Wurm"])
+        .on_top(A, &["Hill Giant", "Craw Wurm"])
+        .start();
+    t.cast_and_resolve(A, "Spy Network", &[Target::Player(B)]);
+    finish(&mut t, true);
+    let top: Vec<String> = names(
+        &t,
+        &t.game
+            .player(A)
+            .library
+            .iter()
+            .rev()
+            .take(4)
+            .copied()
+            .collect::<Vec<_>>(),
+    );
+    assert!(top.contains(&"Hill Giant".to_string()) && top.contains(&"Craw Wurm".to_string()));
+    assert_eq!(graveyard(&t, A), ["Spy Network"]);
+}
+
+/// Each of their creatures that is chosen goes where its owner says.
+#[test]
+fn tolarian_contempt() {
+    let mut t = duel(
+        (&["Hill Giant"], &["Tolarian Contempt"]),
+        (&["Savannah Lions", "Craw Wurm"], &[]),
+    );
+    t.cast_and_resolve(A, "Tolarian Contempt", &[]);
+    assert_eq!(
+        (
+            counters(&t, "Craw Wurm", "rejection"),
+            counters(&t, "Hill Giant", "rejection")
+        ),
+        (1, 0)
+    );
+    t.until(|t| t.asked() == "choose_target");
+    let wurm = t.target("Craw Wurm");
+    aim(&mut t, &[wurm]);
+    t.resolve();
+    assert_eq!((t.asked_player(), t.options().len()), (B, 2));
+    let bottom = t.options()[1].clone();
+    t.submit(bottom);
+    t.resolve_all();
+    let under = *t.game.player(B).library.first().unwrap();
+    assert!(t.lives("Savannah Lions") && t.game.name(under) == "Craw Wurm");
+}
+
+/// Only who returns a card gives you another one.
+#[test]
+fn tempt_with_immortality() {
+    for (yes, n) in [(true, 2), (false, 1)] {
+        let mut s = setup_and(
+            (&[], &["Tempt with Immortality"]),
+            (&[], &[]),
+            &["Hill Giant", "Craw Wurm", "Grizzly Bears", "Savannah Lions"],
+        );
+        s.seat(A).graveyard = ["Hill Giant", "Craw Wurm", "Grizzly Bears"].map(String::from).to_vec();
+        s.seat(B).graveyard = vec!["Savannah Lions".into()];
+        let mut t = s.start();
+        t.cast(A, "Tempt with Immortality", &[]);
+        t.resolve();
+        while !t.has_priority() {
+            let first = t.options()[0].clone();
+            let one = if t.asked_player() == B && !yes {
+                Choice::Done
+            } else {
+                first
+            };
+            t.submit(one);
+        }
+        assert_eq!((t.lives("Savannah Lions"), graveyard(&t, A).len()), (yes, 4 - n));
+    }
+}
+
+/// It needs a permanent of the same type, and is exiled when it leaves.
+#[test]
+fn spirit_sisters_call() {
+    let mut s = setup_and(
+        (&["Spirit-Sister's Call", "Grizzly Bears"], &["Shock"]),
+        (&[], &[]),
+        &["Savannah Lions"],
+    );
+    s.seat(A).graveyard = vec!["Savannah Lions".into()];
+    let mut t = s.start();
+    t.to(Step::End);
+    let lions = dead(&t, A, "Savannah Lions");
+    aim(&mut t, &[lions]);
+    finish(&mut t, true);
+    assert!(!t.lives("Grizzly Bears") && t.lives("Savannah Lions"));
+    let lions = t.target("Savannah Lions");
+    t.cast_and_resolve(A, "Shock", &[lions]);
+    assert!(t.in_exile("Savannah Lions"));
+}
+
+/// Both choose without knowing what the other one chose.
+#[test]
+fn malik() {
+    for (mine, theirs, left) in [(0, 1, 1), (0, 0, 2)] {
+        let mut t = duel(
+            (&[], &["Malik, Grim Manipulator"]),
+            (&["Hill Giant", "Savannah Lions", "Craw Wurm"], &[]),
+        );
+        t.cast_and_resolve(A, "Malik, Grim Manipulator", &[]);
+        aim(&mut t, &[Target::Player(B)]);
+        t.resolve();
+        for (p, nth) in [(A, mine), (B, theirs)] {
+            assert_eq!((t.asked_player(), t.options().len()), (p, 3));
+            let one = t.options()[nth].clone();
+            t.submit(one);
+        }
+        t.resolve_all();
+        let there = ["Hill Giant", "Savannah Lions", "Craw Wurm"]
+            .iter()
+            .filter(|n| t.lives(n))
+            .count();
+        assert_eq!((there, mine_of(&t)), (left, 3 - left));
+    }
+}
+fn mine_of(t: &Table) -> usize {
+    mine(t, A, "Treasure")
+}
+
+/// A card that was put there in this combat can't come back.
+#[test]
+fn storrev() {
+    let mut s = setup_and(
+        (&["Storrev, Devkarin Lich", "Grizzly Bears"], &["Shock"]),
+        (&[], &[]),
+        &["Savannah Lions"],
+    );
+    s.seat(A).graveyard = vec!["Savannah Lions".into()];
+    let mut t = s.start();
+    t.attack(&["Storrev, Devkarin Lich"]);
+    let bears = t.target("Grizzly Bears");
+    t.cast_and_resolve(A, "Shock", &[bears]);
+    t.until(|t| !t.game.stack().is_empty() || t.asked() == "choose_target");
+    let lions = dead(&t, A, "Savannah Lions");
+    assert_eq!(t.options(), [Choice::Target(lions)]);
+    aim(&mut t, &[lions]);
+    t.resolve_all();
+    assert!(t.holds(A, "Savannah Lions"));
+}
+
+#[test]
+fn suffer_the_past_and_spiteful_repossession() {
+    let mut s = setup_and(
+        (&[], &["Suffer the Past", "Spiteful Repossession"]),
+        (&["Forest", "Forest", "Forest"], &[]),
+        &["Shock"],
+    );
+    s.seat(B).graveyard = vec!["Shock".into(); 3];
+    let mut t = s.start();
+    t.cast(A, "Spiteful Repossession", &[]);
+    t.resolve_all();
+    assert_eq!((t.life(B), mine(&t, A, "Treasure")), (17, 3));
+    t.cast(A, "Suffer the Past", &[]);
+    while !t.has_priority() {
+        match t.asked().as_str() {
+            "choose_x" => t.submit(Choice::Number(2)),
+            "choose_target" if t.options().contains(&at(B)) => t.submit(at(B)),
+            _ => t.whatever(),
+        }
+    }
+    t.resolve_all();
+    assert_eq!((t.life(B), t.life(A), graveyard(&t, B).len()), (15, 22, 1));
+}
+
+/// Nothing but mana abilities in combat, and one attacker alone is faster.
+#[test]
+fn yuriko_blade_of_the_mighty() {
+    let name = "Yuriko, Blade of the Mighty";
+    for (attackers, life) in [(&["Hill Giant"][..], 14), (&["Hill Giant", "Grizzly Bears"], 15)] {
+        let mut t = duel((&[name, "Hill Giant", "Grizzly Bears"], &["Shock"]), (&[], &["Shock"]));
+        assert!(t.castable("Shock"));
+        t.attack(attackers);
+        assert!(!t.castable("Shock"));
+        t.to(Step::PostcombatMain);
+        assert_eq!((t.life(B), t.castable("Shock")), (life, true));
+    }
+}
+
+/// Everything without a rope goes as soon as somebody doesn't pay.
+#[test]
+fn fraying_line() {
+    let mut t = duel(
+        (&["Grizzly Bears", "Hill Giant"], &["Fraying Line"]),
+        (&["Craw Wurm"], &[]),
+    );
+    t.cast_and_resolve(A, "Fraying Line", &[]);
+    let bears = t.target("Grizzly Bears");
+    aim(&mut t, &[bears]);
+    t.resolve_all();
+    t.go_to_turn(2, Step::Upkeep);
+    t.resolve();
+    assert_eq!(t.asked_player(), B);
+    finish(&mut t, true);
+    assert_eq!(counters(&t, "Craw Wurm", "rope"), 1);
+    t.go_to_turn(3, Step::Upkeep);
+    t.resolve();
+    assert_eq!(t.asked_player(), A);
+    finish(&mut t, false);
+    assert!(t.in_exile("Fraying Line") && t.in_exile("Hill Giant"));
+    assert_eq!(
+        (counters(&t, "Craw Wurm", "rope"), counters(&t, "Grizzly Bears", "rope")),
+        (0, 0)
+    );
+}
+
+/// As many cards as lands went away, and only artifacts and lands stay.
+#[test]
+fn hew_the_entwood() {
+    let t = setup_and(
+        (&[], &["Hew the Entwood"]),
+        (&[], &[]),
+        &["Sol Ring", "Shock", "Hill Giant"],
+    );
+    let mut t = t.on_top(A, &["Sol Ring", "Shock", "Forest", "Hill Giant"]).start();
+    let lands = t.game.battlefield().len();
+    t.cast(A, "Hew the Entwood", &[]);
+    t.resolve();
+    for _ in 0..3 {
+        let one = t.options()[0].clone();
+        t.submit(one);
+    }
+    t.submit(Choice::Done);
+    while !t.has_priority() {
+        t.whatever();
+    }
+    assert!(t.lives("Sol Ring") && !t.lives("Hill Giant") && !t.in_exile("Shock"));
+    assert_eq!(t.game.battlefield().len(), lands - 3 + 2);
+}
+
+/// It stays for who it belonged to, suspected.
+#[test]
+fn presumed_dead() {
+    let mut t = duel((&[], &["Presumed Dead", "Lightning Bolt"]), (&["Hill Giant"], &[]));
+    let giant = t.target("Hill Giant");
+    t.cast_and_resolve(A, "Presumed Dead", &[giant]);
+    assert_eq!(t.pt("Hill Giant"), (5, 3));
+    t.cast_and_resolve(A, "Lightning Bolt", &[giant]);
+    t.resolve_all();
+    assert_eq!((mine(&t, B, "Hill Giant"), t.pt("Hill Giant")), (1, (3, 3)));
+    assert!(t.now("Hill Giant").marks.iter().any(|m| m == "suspected"));
+}
+
+/// The copy fights only if both colours were spent.
+#[test]
+fn mythos_of_illuna() {
+    let mut t = duel((&["Hill Giant"], &["Mythos of Illuna"]), (&["Savannah Lions"], &[]));
+    let giant = t.target("Hill Giant");
+    t.cast_and_resolve(A, "Mythos of Illuna", &[giant]);
+    assert_eq!((t.has_priority(), t.all_on_field("Hill Giant").len()), (true, 2));
+    let mut t = duel((&["Hill Giant"], &["Savage Punch"]), (&["Goblin Piker"], &[]));
+    let (giant, piker) = (t.target("Hill Giant"), t.target("Goblin Piker"));
+    t.cast_and_resolve(A, "Savage Punch", &[giant, piker]);
+    assert_eq!((t.lives("Goblin Piker"), t.pt("Hill Giant")), (false, (3, 3)));
+}

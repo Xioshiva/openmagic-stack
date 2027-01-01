@@ -228,6 +228,10 @@ impl Game {
             }
             Task::Shuffle(q) => *q != p,
             Task::NewTargets(t) => t.player != p,
+            Task::Detour(open) => {
+                open.retain(|(q, _)| *q != p);
+                true
+            }
             Task::Merge { player, .. } => *player != p,
             Task::Blockers(players) => {
                 players.retain(|q| *q != p);
@@ -239,6 +243,10 @@ impl Game {
             Task::OpenAttraction(player) | Task::Opened { player, .. } => *player != p,
             Task::CommanderColors(waiting) => {
                 waiting.retain(|i| self.commanders[*i as usize].owner != p);
+                true
+            }
+            Task::CircleColors(waiting) => {
+                waiting.retain(|(q, _)| *q != p);
                 true
             }
             Task::Companions(waiting) | Task::Conspiracies(waiting) => {
@@ -287,10 +295,11 @@ impl Game {
                     | Duration::EndOfYourNextUpkeep
                     | Duration::YourNextEndStep
                     | Duration::EndOfYourNextTurn
+                    | Duration::EndOfCombatOnYourNextTurn
             )
         };
         let theirs = |d: &Duration| match d {
-            Duration::NextTurnOf(s) | Duration::UntapStepOf(s) | Duration::TurnOf(s) => {
+            Duration::NextTurnOf(s) | Duration::EndOfNextTurnOf(s) | Duration::UntapStepOf(s) | Duration::TurnOf(s) => {
                 **s == Sel::These(vec![Target::Player(p)])
             }
             _ => false,

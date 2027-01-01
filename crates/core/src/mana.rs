@@ -62,17 +62,32 @@ impl Pip {
         }
     }
     /// Whether 2 life can pay for it.
+    /// The same symbol if no life can be paid for it.
+    pub fn without_life(self) -> Self {
+        match self {
+            Pip::Phyrexian(c) => Pip::One(c.into()),
+            Pip::PhyrexianHybrid(a, b) => Pip::Hybrid(a.into(), b.into()),
+            other => other,
+        }
+    }
     pub fn takes_life(self) -> bool {
         matches!(self, Pip::Phyrexian(_) | Pip::PhyrexianHybrid(..))
     }
-    /// What pays for it, apart from two mana or life.
+    /// What pays for it, apart from two mana or life. A kind that counts as
+    /// nothing in `as_though` only counts as colourless mana.
     fn accepts(self, any: AnyMana, as_though: &[(ManaType, Kinds)]) -> Kinds {
         let any_mana = match any {
             AnyMana::Type => true,
             AnyMana::Color => self != Pip::One(ManaType::C),
-            AnyMana::No => false,
+            AnyMana::No | AnyMana::Snow | AnyMana::Colorless => false,
         };
-        match self {
+        let c = plain(ManaType::C);
+        let snow = match any {
+            AnyMana::Snow if self != Pip::One(ManaType::C) => ALL_SNOW,
+            AnyMana::Colorless if !matches!(self, Pip::Snow) => c | c << SNOW,
+            _ => 0,
+        };
+        snow | match self {
             Pip::Snow => ALL_SNOW,
             Pip::Tap => ALL_MANA | HELP_COLORS | OTHER_HELP | TAPPING,
             _ if any_mana => ALL_MANA | self.helpers(),
@@ -84,7 +99,12 @@ impl Pip {
                         .filter(|(_, to)| to & k != 0)
                         .fold(k, |k, (t, _)| k | plain(*t))
                 };
-                kinds.map(of).fold(self.helpers(), |all, k| all | k | k << SNOW)
+                let all = kinds.map(of).fold(0, |all, k| all | k | k << SNOW);
+                // Mana that can only be spent as though it were colourless.
+                let dull = as_though.iter().filter(|(_, to)| *to == 0);
+                let dull = dull.fold(0, |all, (t, _)| all | plain(*t) | plain(*t) << SNOW);
+                let paid = if all & c != 0 { all | dull } else { all & !dull };
+                self.helpers() | paid
             }
         }
     }
@@ -469,10 +489,14 @@ fn mana_kind(t: ManaType, snow: bool) -> Kinds {
 pub enum AnyMana {
     #[default]
     No,
+    /// Mana from snow sources as though it were mana of any colour.
+    Snow,
     /// As though it were mana of any colour.
     Color,
     /// As though it were mana of any type, which includes colourless.
     Type,
+    /// Colorless mana as though it were mana of any color.
+    Colorless,
 }
 
 /// How something helps to pay.
@@ -611,6 +635,39 @@ struct Assigned {
     generic: u32,
     delve: u32,
     with_life: u32,
+}
+
+impl ManaCost {
+    /// The same cost with colours for a part of its generic mana, those with the
+    /// most colours first. `{2/G}` can be two mana of any colours, too.
+    pub(crate) fn in_more_colors(&self) -> Vec<ManaCost> {
+        let twos = self.pips.iter().filter(|p| matches!(p, Pip::TwoOr(_))).count();
+        let mut all: Vec<(usize, ManaCost)> = vec![];
+        for as_two in 0..=twos {
+            let mut plain = self.clone();
+            let mut left = as_two;
+            plain.pips.retain(|p| {
+                let gone = left > 0 && matches!(p, Pip::TwoOr(_));
+                left -= usize::from(gone);
+                !gone
+            });
+            plain.generic += 2 * as_two as u32;
+            let has = |c: &Color| plain.pips.contains(&Pip::One((*c).into()));
+            let new = Vec::from_iter(Color::ALL.into_iter().filter(|c| !has(c)));
+            for set in 1u32..1 << new.len() {
+                let n = set.count_ones();
+                if n <= plain.generic {
+                    let chosen = new.iter().enumerate().filter(|(i, _)| set >> i & 1 == 1);
+                    let mut cost = plain.clone();
+                    cost.generic -= n;
+                    cost.pips.extend(chosen.map(|(_, c)| Pip::One((*c).into())));
+                    all.push((5 - new.len() + n as usize, cost));
+                }
+            }
+        }
+        all.sort_by_key(|(colors, _)| std::cmp::Reverse(*colors));
+        all.into_iter().map(|(_, cost)| cost).collect()
+    }
 }
 
 /// Whether some of this mana could pay for it, with 0 for X. Only so much of

@@ -854,7 +854,7 @@ impl Agent for RuleBot {
                     _ => sign * e.vote(*player, c, votes, then),
                 })
             }
-            DecisionKind::Choose { source, topic } => {
+            DecisionKind::Choose { source, topic, .. } => {
                 let e = e.with_source(view.card(*source));
                 best(options, |c| e.choice(*topic, c))
             }
@@ -883,6 +883,7 @@ impl Agent for RuleBot {
                 })
             }
             // From a hand it costs no more than before.
+            DecisionKind::OntoLibrary { .. } => first(Choice::No),
             DecisionKind::CommandZone { to, .. } => first(if *to == Zone::Hand { Choice::No } else { Choice::Yes }),
             // Words don't cost a permanent.
             DecisionKind::SaveIt { .. } => best(options, |c| match c {

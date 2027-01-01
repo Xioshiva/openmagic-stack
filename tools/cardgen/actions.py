@@ -103,7 +103,8 @@ def a_incubate(m, c, p):
 @rule(r"investigate (twice|three times|x times|" + N + r" times)(?:, where)?")
 def a_investigate(m, c, p):
     n = {"twice": 2}.get(m[1].lower()) or value(m[1].rsplit(" ", 1)[0], c)
-    return [{"create_token": {"token": token("Clue token", c, p), "count": n}}]
+    token("Clue token", c, p)
+    return [{"action": {"investigate": {"number": n}}}]
 
 
 # ---- What something becomes ----

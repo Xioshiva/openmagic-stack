@@ -35,6 +35,15 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
+/// Coins that somebody flipped for one flip: all but one are ignored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoinsSeen {
+    pub player: PlayerId,
+    pub coins: u32,
+    /// How many came up heads, or are won.
+    pub good: u32,
+}
+
 /// Why the player is being asked.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -73,6 +82,10 @@ pub enum DecisionKind {
     Choose {
         source: ObjectId,
         topic: Topic,
+        /// For coins of which one is ignored: all that still have to be
+        /// decided, this one first.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        flips: Vec<CoinsSeen>,
     },
     /// What `player` votes for; that is somebody else if you choose how they
     /// vote. [`Choice::Done`] is no vote, or not another one.
@@ -252,6 +265,10 @@ pub enum DecisionKind {
     /// (rule 616.1). Options are the sources of those effects.
     OrderReplacements {
         damage: DamageSpec,
+    },
+    /// Put this on top of its owner's library instead of into a graveyard?
+    OntoLibrary {
+        object: ObjectId,
     },
     /// Put your commander into the command zone instead of `to`, or from there
     /// if it is a graveyard or exile (rule 903.9).

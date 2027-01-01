@@ -45,6 +45,7 @@ it, so 35,000 cards load in about a tenth of a second.
 | `enchant`, `enchant_player` | For Auras: a filter, or `"any"` or `"opponent"` for Auras that enchant players. See [Auras on players](#auras-on-players) |
 | `enchant_card` | For Auras that enchant a card in a graveyard: a filter. `"host"` is that card |
 | `color_as_commander` | `true` if its owner chooses a colour for it before the game when it is their commander |
+| `circled_colors` | As the deck is made, its owner chooses so many colours for cards with this name, see `noted_colors` |
 | `only_for_ante` | `true` if it is removed from decks that don't play for ante. See [Playing for ante](#playing-for-ante) |
 | `companion` | What the starting deck has to be like. See [Companions](#companions) |
 | `beginning` | What a conspiracy changes about how the game starts. See [Conspiracies](#conspiracies) |
@@ -91,6 +92,7 @@ Others can ask for a keyword by its name, whatever stands behind it: `{"has_keyw
   the same mode again. A mode can have a `cost` of its own, and `"escalate": COST` is paid for each mode after the first.
   "Up to five {P} worth of modes" is `"choose": 5` with `"worth": 2` in the modes that take more than one.
 - "Choose one that hasn't been chosen" is `"unchosen": "ever"`, or `"this_turn"`, next to `modes`.
+- `"random": true`, next to `modes`: chance chooses them.
 - `"opponent_chooses": true`: an opponent chooses the modes, and is `"that_player"` afterwards.
 - A body can have both: `targets` and `effects` outside the modes come first.
 - `"target_is_chosen": true`, for a triggered ability: the player who is its target is `"chosen_player"` for the other
@@ -137,11 +139,11 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `"less_its_cost"` | Not a cost: the total cost is less by the mana cost of what is picked for the part before it, as for offering. `"plus_its_cost"`: it is that much more, "exile a creature card from your graveyard and pay its mana cost" |
 | `{"x_is_one_of": {"among": "each_opponent", "value": {"count_sel": {"cards_in": {"who": "whom", "zone": "hand"}}}}}` | Not a cost: X is this value for one of these, which is `"whom"` in it |
 | `{"behold": {"what": FILTER, "count": 1, "exile": false}}` | Reveal such cards from the hand or choose such permanents of yours. With `"from": "exile"` the cards are there and not in the hand |
-| `{"exile": {"what": FILTER, "from": "graveyard", "count": 1}}` | Other cards of the player. With `"top": true` those nearest to the top |
+| `{"exile": {"what": FILTER, "from": "graveyard", "count": 1}}` | Other cards of the player. With `"top": true` those nearest to the top, and with `"until": CONDITION` in place of `count` any number for which this is true, where `"last"` are these cards: "with four or more card types among them". `"or_from": "battlefield"` takes them from there as well |
 | `{"put": {"what": FILTER, "count": 1, "from": "graveyard", "to": "library", "bottom": true}}` | From one zone into another. With `"anyones": true` also cards that other players own |
 | `"this_to_bottom"` | This card goes to the bottom of its owner's library |
 | `{"mill": 2}`, `{"exile_top": 1}`, `{"pay_life": 2}` | |
-| `{"remove_counters": {"kind": "charge", "count": 1, "from": FILTER}}`, `add_counters` | On this permanent, or removed from any that match `from`. Without `kind` the player picks the counters. Afterwards `"counters_removed"` is how many there were |
+| `{"remove_counters": {"kind": "charge", "count": 1, "from": FILTER}}`, `add_counters` | On this permanent, or removed from any that match `from`. Without `kind` the player picks the counters. Afterwards `"counters_removed"` is how many there were. `add_counters` with `"anyones": true` can use permanents of others |
 | `{"loyalty": -2}`, `"loyalty_minus_x"` | |
 | `"nonzero_x"`, `{"x_at_most": VALUE}` | "X can't be 0" and "X can't be greater than ...", next to the parts with X |
 | `{"x_of": ["B"]}`, `"only_chosen_color"` | "Spend only black mana on X", and only mana of the chosen colour on all of it |
@@ -150,6 +152,7 @@ A `COST` is a mana cost as text, one part, or a list of parts: `"{1}{G}"`, `{"pa
 | `{"one_of": [COST, COST]}` | The player chooses |
 | `{"waterbend": "{5}"}` | Mana, for which the player may tap artifacts and creatures: each pays for {1}. `{"does": {"who": "you", "word": "waterbends"}}` triggers on it |
 | `{"less_for_it": VALUE}` | So much generic mana less for what is given up in the part before it, such as `{"power_of": "paid"}`. In a `disguise` cost it is simply less: "reduced by {1} for each instant card in your graveyard" |
+| `{"generic": VALUE}` | So much generic mana, only for what is paid while something resolves: "pay {X}, where X is its power" |
 | `{"do": [EFFECTS]}` | Not a cost: this happens right after the others are paid, before anyone can respond |
 | `"promise_opponent"` | An opponent whom the player chooses, who is `"promised"` afterwards |
 
@@ -235,12 +238,12 @@ such as those that cost mana, work too, but players have to activate them before
 it triggers once for each spell, however much of the mana it was, and only if the permanent is still there. `"that"` is the spell.
 
 "You may spend mana as though it were mana of any colour" is the ability `{"any_mana": {"any": "color"}}`, or `"type"`
-for any type. `{"only": ["W", ["R"]]}` is "you may spend white mana as though it were red mana". `on` limits it like `only` above, and `"everyone": true` is for all players. `may_play` has a field `any_mana` for the cards that it is about.
+for any type. `{"only": ["W", ["R"]]}` is "you may spend white mana as though it were red mana", and `"others_as_colorless": true` next to it "you may spend other mana only as though it were colorless mana". `on` limits it like `only` above, and `"everyone": true` is for all players. `may_play` has a field `any_mana` for the cards that it is about.
 The values `"mana_spent"`, `"colors_spent"` and `"snow_spent"` ask what a spell was paid with, and
-`"paid_with_life"` for how many symbols like {B/P} life was paid. `{"spent_of": {"what": "W"}}` is how much of it was of this kind: a colour, `"C"`, `"snow"`, `"treasure"`, `"creature"`, `"artifact"`, `"desert"` or `"cave"`. With
+`"paid_with_life"` for how many symbols like {B/P} life was paid. `{"spent_of": {"what": "W"}}` is how much of it was of this kind: a colour, `"C"`, `"snow"`, `"treasure"`, `"creature"`, `"artifact"`, `"snow_of_its_colors"`, `"desert"` or `"cave"`. With
 `on`, it is about other spells: `{"spent_of": {"what": "creature", "on": "that"}}`. Nothing was spent on a copy. `"word": true`
 says that the text calls the colour by its name ("three white mana") and not by its symbol, for effects that change words.
-`{"only_mana_from": {"from": "basic_land", "as": "flashback"}}` is an ability of a spell: it can only be paid with such mana,
+`{"only_mana_from": {"from": "basic_land", "as": "flashback"}}` (or `"from": "nothing"`, "you can't spend mana to cast this") is an ability of a spell: it can only be paid with such mana,
 or only if it is cast in that way.
 
 `{"unspent_mana": SELECTOR}` is how much mana these players have now, `{"unspent_mana_of": {"who": "you", "kinds": ["G"]}}`
@@ -260,7 +263,7 @@ The card is the front. `faces` holds the others, each a definition with a name o
 | Layout | |
 |---|---|
 | `transform` | The back only shows on the battlefield, through `{"transform": SELECTOR}` or `"transformed": true` in `put_onto_battlefield` |
-| `modal` | Either side can be played |
+| `modal` | Either side can be played. On the battlefield it can turn over if the other side is a permanent |
 | `split`, `fuse`, `aftermath` | The card only has a name; both halves are in `faces` |
 | `room` | A Room: like `split`, with both doors in `faces` and the same types on both; see [Rooms](#rooms) |
 | `adventure`, `omen` | The other part is in `faces` |
@@ -336,11 +339,19 @@ in the definition. What belongs to it:
   enters while it lasts; its numbers are counted once, as the effect begins. `"under": SELECTOR` lets you choose one of these
   players who controls it ("enters under the control of an opponent of your choice"), and `gives` are modifications that it
   has for as long as it stays. `"counters_of": SELECTOR` is the same number and kinds of counters as on these, `"kinds_on": SELECTOR` is a counter of each kind that is on one of these
+- `{"as_attached": [EFFECTS]}`: "as this Equipment becomes attached to a creature, choose a color"
+- `{"cast_while_searching": {}}`: while you search your library, you may cast this from there
+- `{"keeps_counters": {}}`: its counters stay on it as it moves to any zone other than a hand or a library
+- `{"change_action": {"action": "explore", "what": FILTER, "first": [EFFECTS], "more": 1}}`: "if a creature you control would
+  explore, instead it explores, then it explores again". `first` is what you do before that
 - `{"enters_as_copy": FILTER}`: may enter as a copy of a matching permanent. In full:
   `{"enters_as_copy": {"of": FILTER, "from": "graveyard", "except": [MODIFICATION], "with": [{"tapped": true}], "if": CONDITION}}`.
+  A card can have several with different `if`: the first one whose condition is true counts.
   `with` is how it enters then, written as in `enters_with`, on top of what the original says; copies of it don't get that.
   With `until` it is a copy only for that long, and without the exceptions if the original matches `unless`.
-  In it, `"this"` is what enters and `"that"` is the original. With `"always": true` nobody is asked whether it does
+  In it, `"this"` is what enters and `"that"` is the original. With `"always": true` nobody is asked whether it does.
+  `"if_it": [[FILTER, [MODIFICATION]]]` are more exceptions for an original like that ("and, if it's a creature, ..."), and
+  `"when_you_do": BODY` is an ability that triggers as it enters as a copy
 - `{"as_attacks": [EFFECTS]}`: "you may exert this as it attacks". The effect `{"as_you_untap": [EFFECTS]}` happens
   as you untap your permanents in your next untap step
 - `{"as_turned_face_up": [EFFECTS]}`: see [Face-down cards](#face-down-cards). `{"as_transforms": [EFFECTS]}` is the same for
@@ -350,7 +361,8 @@ in the definition. What belongs to it:
 - `{"instead_of_dying": {"what": FILTER, "do": [EFFECTS]}}`: the same, and this happens as well. `"that"` is the exiled card
 - `{"instead_of_graveyard": {"what": "this", "to": "library", "dying": true, "at": "top"}}`: "if this would die, put it on
   top of its owner's library instead". Without `dying` it is about every zone it would come from, without `at` ("top" or
-  "bottom") it is shuffled into the library.
+  "bottom") it is shuffled into the library. `"may": true` ("you may put it ...") is only for `"this"` on the battlefield:
+  its controller is asked before anything moves
 - `{"instead_of_graveyard": {"what": FILTER, "to": "exile"}}`: from anywhere, also spells and cards that are
   discarded or milled. `"to": "library"` shuffles them in. With `"what": "this"` it works wherever the card is.
   With `"discarded": true` only as it is discarded, as for madness, and with `"by": "opponent"` only if a spell or ability of
@@ -416,6 +428,7 @@ The others count something. They have `"times": 2` (0 for none), `"plus": 1` or 
 `"by": "you"` (only what this player puts there) and `"not_costs": true` (only what an effect says):
 
 - `{"change_counters": {"on": FILTER, "kind": "+1/+1", "plus": 1}}`, `{"change_player_counters": {"who": "you", "times": 2}}`.
+  With `"by_ability": "modular"` only if an ability with this name puts them there.
   With `"times": 0` there is no such thing any more: "counters can't be put on it", "players can't get counters". A cost
   that would put some there can't be paid then. `"becomes": 1` is for any number of counters, `"no_more_this_turn": true` gives
   the player the rule `{"cant_get_more": "poison"}` afterwards
@@ -423,7 +436,8 @@ The others count something. They have `"times": 2` (0 for none), `"plus": 1` or 
   `{"change_life_loss": {"who": "opponent", "times": 2}}`
 - `{"change_tokens": {"who": "you", "what": FILTER, "times": 2, "plus": 1}}`. `"also": ["Food"]` are created in addition, one
   of each or with `"as_many": true` as many as there would be, and `"into": ["Clue", "Food"]` stands for each of them.
-  `"except": [MODIFICATION]` is what is different about the tokens of both
+  `"yours": true` creates them under your control instead. `"may_be": {"copies_of": SELECTOR}` or `{"one_of": ["Food"]}`: the
+  player may create as many of these instead. `"except": [MODIFICATION]` is what is different about the tokens of both
 
 `{"change_mana": {"what": FILTER, "times": 2}}` is about permanents that are tapped for mana (106.12b). `"into_chosen": true` stands for the chosen colour, and `"into": ["C"]` gives
 these types instead, with `"only_one"` just one mana, and `"at_least": 2` asks for so much. `"of": ["W"]`: only mana of these
@@ -434,8 +448,8 @@ the land needs not be tapped, and the condition `{"shares_produced_color": SELEC
 produced.
 
 `{"triggers_again": {"of": FILTER, "by": TRIGGER}}`: abilities of these permanents trigger an additional time, if `by` is what
-makes them trigger. `"spells": FILTER` adds such abilities of spells ("when you cast this spell"), and `"emblems": true` those
-of your emblems. `{"stops_triggers": {"by": TRIGGER, "of": FILTER}}`: they don't trigger at all. With `"ward": true` only ward
+makes them trigger. `"spells": FILTER` adds such abilities of spells ("when you cast this spell"), `"emblems": true` those
+of your emblems, and `"rooms": true` room abilities of dungeons that you own. `{"stops_triggers": {"by": TRIGGER, "of": FILTER}}`: they don't trigger at all. With `"ward": true` only ward
 abilities don't.
 
 ### What costs more or less
@@ -454,6 +468,9 @@ ability costs {1} less to activate". It says what it is about, and how much.
 | `who` | Who casts or activates it: `"you"` if left out, `"opponent"` or `"any"`. It is `"that_player"` in conditions and values, and the spell or the permanent is `"that"` |
 | `if` | A condition |
 | `targets` | Only if one of the targets matches this filter |
+| `targets_player` | Only if one of the targets is such a player, `"you"`, `"opponent"` or `"any"`. Together with `targets`: one of both kinds |
+| `targets_these` | Only if one of these is a target: "that target enchanted player" |
+| `targets_at_least` | So many of the targets have to be like that: "if it targets two creatures you control" |
 | `by` | Generic mana, less if it is negative. `{"target": 0}` in it is the target |
 | `more`, `less` | Mana: `"{1}{R}"`. With `times` it counts that often |
 | `plus` | Something else to pay on top, any `COST`: "cost an additional 3 life". `times` counts for it as well |
@@ -461,7 +478,7 @@ ability costs {1} less to activate". It says what it is about, and how much.
 | `only_colored` | `less` never takes away generic mana |
 | `less_cost_of` | Less by the mana costs of these objects |
 | `each_target` | `true`: once for each target beyond the first |
-| `for_targets` | a filter: once for each target that matches, `"by": -1` with `{"type": "creature"}` is "costs {1} less for each creature it targets" |
+| `for_targets` | a filter: once for each target that matches (`"any"` counts players as well), `"by": -1` with `{"type": "creature"}` is "costs {1} less for each creature it targets" |
 | `each_symbol` | `"B"`: `more`, `less` and `plus` once for each black mana symbol in the mana cost or the activation cost |
 | `keeps` | It can't take away more than what leaves this much mana |
 | `at_least` | In the end it costs at least this much mana |
@@ -495,7 +512,7 @@ The cost can be anything: mana, life, a sacrifice.
 | `what` | Asked for later with |
 |---|---|
 | `"color"`, `{"colors": ["W", "U"]}` | `{"chosen": "color"}` |
-| `"creature_type"`, `{"creature_types": ["Elf", "Orc"]}`, `{"creature_type_but": ["Wall"]}`, `"new_creature_type"` (one that this hasn't chosen yet) | `{"chosen": "creature_type"}` |
+| `"creature_type"`, `{"creature_types": ["Elf", "Orc"]}`, `{"creature_type_but": ["Wall"]}`, `"new_creature_type"` (one that this hasn't chosen yet), `{"new_creature_type_of": SELECTOR}` (the same, and one that these have) | `{"chosen": "creature_type"}` |
 | `"basic_land_type"`, `"nonbasic_land_type"`, `"land_type"` | `{"chosen": "land_type"}` |
 | `{"card_type": ["artifact", "land"]}` | `{"chosen": "card_type"}` |
 | `{"name": FILTER}`: a card with such types | `{"chosen": "name"}` |
@@ -506,6 +523,9 @@ The cost can be anything: mana, life, a sacrifice.
 | `{"word": ["odd", "even"]}` | the filter `{"odd_as_chosen": "mana_value"}` |
 | `{"counter_kind": SELECTOR}`: a kind of counter that is on one of these permanents or players | the kind `"chosen"` in `put_counters` and `counters_on` |
 | `{"new_counter_kind": {"of": ["flying", "reach"], "without": SELECTOR}}`: one that these don't have yet | the same |
+
+`{"shared_card_type": SELECTOR}` is a card type that at least two of these have, and `{"unmarked_number": [VALUE, VALUE]}` a
+number that this permanent isn't marked with yet: "that hasn't been chosen".
 
 `"or_more": true` lets the player choose `count` of them or more: "the color or colors of your choice". "For each player,
 choose friend or foe" is `{"choose": {"what": {"player": "each_player"}, "count": 0, "or_more": true}}`: those are the
@@ -519,7 +539,7 @@ With several players as `who`, everybody chooses, and `{"chosen": ...}` matches 
 only what that player said.
 
 `{"chosen": ...}` is a filter. As a modification it is `{"chosen": "add_color"}`, `set_color`, `add_creature_type`,
-`set_creature_type`, `add_land_type` or `set_land_type`. `{"chosen": "color_words"}` puts the chosen colour in place of every colour word in
+`set_creature_type`, `add_land_type`, `set_land_type` or `set_name`. `{"chosen": "color_words"}` puts the chosen colour in place of every colour word in
 the text of these permanents and spells. The rest of the spell or ability knows the choice, and if it
 comes from a permanent, that permanent remembers it for its other abilities.
 
@@ -627,7 +647,8 @@ Examples:
 - `"counters_removed"` is the number that the last of these effects or the cost took away
 - `{"put_counters_of": {"of": SELECTOR, "on": SELECTOR}}`: as many of each kind as `of` has, or had when it left
 - `{"for_each_kind": {"on": SELECTOR, "do": [EFFECTS]}}` does it once for each kind of counter on these permanents and players,
-  with `"chosen"` as the kind: "for each kind of counter on target permanent, put another counter of that kind on it"
+  with `"chosen"` as the kind: "for each kind of counter on target permanent, put another counter of that kind on it". With
+  `"those": true` it is once for each kind that the trigger was about
 - The trigger `{"gets_counters": {"what": FILTER, "kind": "+1/+1", "by": "you", "reaches": 3}}`: `by` is who puts them,
   `reaches` is for "when the third ... counter is put on it". `"that_much"` is how many
 
@@ -637,7 +658,7 @@ Examples:
 - `{"stays_tapped": SELECTOR}`: it doesn't untap during its controller's next untap step. `{"stays_tapped_for": {"what": SELECTOR, "times": 2}}` holds it for that many of them.
 - Counters of one kind can hold: `{"rule": "keeps_stun_counters"}`: they can't be removed from it.
 - `{"rule": "keeps_damage"}`: damage on it isn't removed as turns end. `{"rule": "cant_be_turned_face_up"}` is for face-down
-  permanents.
+  permanents. `{"rule": "cant_transform"}` is for those with two faces.
 - `{"keep_tapped": {"who": "you", "what": {"type": "land"}}}`: whatever they control then, also what came later. With
   `"everyones": true` also what others control: "creatures don't untap during target player's next untap step". `{"exert": SELECTOR}`: not
   during your next untap step, whoever controls it then. `{"rule": "doesnt_untap"}` is for every untap step, `{"rule": "cant_become_untapped"}` for everything that would untap it,
@@ -687,13 +708,16 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `{"cant_play": FILTER}` | Lands like this |
 | `{"spared_by_triggers": FILTER}` | Their own triggered abilities can't cause them to sacrifice or exile these permanents of theirs |
 | `"discards_on_library"` | If an effect causes them to discard a card, they may put it on top of their library |
+| `{"discards_on_library_for": WHO}` | The same only for spells and abilities of such a player |
 | `"others_graveyards"` | They may play lands and cast spells from other graveyards as though those cards were in theirs: only what could be cast from there anyway, such as with flashback |
 | `{"cant_be_made_to": ["sacrifice", "discard"]}` | Spells and abilities of opponents can't cause them to do it, also not as a choice or a cost |
-| `{"cant_cast": {"what": FILTER, "from": ["graveyard"], "limit": 1}}` | Every part can be left out. With `limit`, not more than that many each turn. `"that_player"` in the filter is who would cast it |
+| `{"cant_cast": {"what": FILTER, "from": ["graveyard"], "limit": 1}}` | Every part can be left out. With `limit`, not more than that many each turn. `"that_player"` in the filter is who would cast it. `"from_now": true`, for an effect: what they have cast before it doesn't count ("you can cast only one more spell this turn") |
+| `{"cant_pay_with": {"life": true, "sacrifices": FILTER, "but_mana": true}}` | They can't pay life or sacrifice these to cast spells or to activate abilities, with `but_mana` other than mana abilities |
 | `{"spells_gain": {"what": FILTER, "gives": [MODIFICATION], "next": true}}` | Spells like that have it as they are cast. With `next` only the next one |
 | `{"cast_as_sorcery": FILTER}` | Only when they could cast a sorcery |
 | `{"cant_activate": {"what": FILTER, "mana": false, "cards": false}}` | Abilities of these permanents; mana abilities only with `"mana": true`, only some with `"called": "loyalty"` or all others with `"except_called": "loyalty"`, and cards that are not on the battlefield (as for "sources with the chosen name") only with `"cards": true` |
 | `"attacks_chosen_by_you"`, `"blocks_chosen_by_you"` | You choose which of their creatures attack (they still say whom, and creatures that they would have to pay for stay at home), and which of them block and how |
+| `"blocks_chosen_by_attacker"` | The same by the attacking player |
 | `{"cant_enter": {"what": FILTER, "from": ["graveyard", "library"]}}` | Cards of theirs can't enter the battlefield from there, or without `from` from anywhere. They stay where they are |
 | `"hand_revealed"` | They play with their hand revealed |
 | `{"may_do": {"cost": COST, "do": [EFFECTS]}}` | "Any time you could cast an instant, you may pay this. If you do, ...": a special action, which nobody can respond to. `"you"` in the effects is whoever does it |
@@ -701,9 +725,11 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `{"activates_as_instant": {"called": "equip", "of": FILTER}}` | Such abilities, whenever they could cast an instant. `"loyalty"` is a name, too |
 | `{"spells_cant_be_countered": FILTER}` | |
 | `{"cant_be_countered": {"what": KIND, "by": {"only": "spells", "from": FILTER}}}` | The same for abilities as well: `KIND` is what a target can be, such as `{"ability": "any"}`. With `by` only by such spells and abilities, as for `cant_be_target_of` |
+| `"plays_instead_of_countering"` | Spells that their spells and abilities would counter are exiled instead, and they may play these cards without paying their mana costs |
 | `"copies_spells_once_more"` | Whenever they copy a spell they get one more, and may choose new targets for that one |
 | `{"pays_life_for": {"color": "B", "spells": FILTER}}` | "For each {B} in a cost, you may pay 2 life rather than pay that mana". With `spells` only for one such symbol in the cost of each of these |
 | `{"cant_be_attacked": {"by": FILTER, "planeswalkers": false, "battles": false}}` | "You or planeswalkers you control", "you or permanents you control" with both |
+| `{"plots_from_library": {"plot": [{"its_mana": {}}]}}` | The top card of their library has this plot ability, and they may plot nonland cards from there |
 | `{"special_action": {"name": "foretell", "less": 1, "any_turn": true}}` | Special actions (`foretell`, `plot`, `unlock`) cost them so much less generic mana, or more if it is negative; `morph` is for turning creatures face up. With `any_turn` they can foretell in the turns of others, too |
 | `{"attack_cost": {...}}`, `{"block_cost": {...}}` | See [What attacking and blocking costs](#what-attacking-and-blocking-costs) |
 | `{"max_attackers": 1}`, `{"attacks_with_at_most": 1}`, `{"blocks_with_at_most": 1}`, `{"blocks_in_all": 2}` | How many creatures can attack them, how many they can attack or block with, and "no more than two creatures can block each combat" |
@@ -712,6 +738,9 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"pays_life_from_library"` | Whenever they would pay life, they exile as many cards from the top of their library instead, if it has so many |
 | `{"cant_gain_title": "monarch"}` | They can't become the monarch |
 | `{"damage_leaves": 7}` | The same for who has so much life: damage leaves them with that |
+| `"damage_costs_no_life"` | Damage is dealt to them, but it doesn't cause them to lose life |
+| `"damage_as_infect"`, `"damage_as_wither"` | Damage is dealt to them as though its source had infect, or to their creatures as though it had wither |
+| `{"instead_of_no_life": [EFFECTS]}` | "If your life total would be reduced to 0 or less, ... instead", for `"that_player"` |
 | `{"instead_of_losing": {"do": [EFFECTS]}}` | "If you would lose the game, ... instead", for `"that_player"`; not if they give up or if somebody wins. With `"once": true` only the next time |
 | `"no_loss_from_life"`, `"cant_lose"`, `"cant_win"` | The first one: 0 or less life is no reason to lose |
 | `"cant_get_counters"`, `{"draw_limit": 1}`, `"cant_search"` | |
@@ -719,18 +748,23 @@ instead of `if`, and lasts until the end of the turn if that is left out.
 | `"faces_choices_again"` | They face every villainous choice once more |
 | `{"searches_top": 4}` | Searches only that many cards of a library |
 | `{"instead_of_draw": {"do": [EFFECTS]}}` | "If you would draw a card, ... instead", see below |
+| `"draws_from_bottom"` | They draw cards from the bottom of their library |
 | `"controlled_while_searching"`, `"exiles_what_they_find"` | You make their decisions while they search their own library; what they find there is exiled, and you may play it with mana of any color |
 | `{"untaps_at_most": {"what": FILTER, "count": 1}}` | Of the permanents like this that they control, no more than so many untap in their untap step. They choose which, and several limits all hold |
+| `{"before_untapping": [EFFECTS]}` | Happens in their untap step before they untap anything, for `"that_player"` |
 | `{"skip_step": "untap"}`, `"skips_extra_turns"` | `"begin_combat"` stands for the whole combat phase |
 | `{"may_skip_step": {"step": "draw", "do": [EFFECTS]}}`, `{"may_skip_turn": {"do": [EFFECTS]}}` | They are asked as it would begin; this happens if they skip it |
 | `{"change_mill": {"times": 2, "plus": 0}}`, `"proliferates_twice"` | |
+| `{"change_scry": {"times": 1, "plus": 1, "surveil": false}}`, `"draws_instead_of_scrying"` | The same for the number of cards they scry, or surveil. The other one: they draw as many instead |
+| `{"more_devotion": 1}` | Their devotion to each colour and each combination of colours is so much greater |
+| `"gains_life_from_radiation"` | They gain the life that they would lose from rad counters |
 | `{"shuffled_instead_of_entering": {"what": FILTER, "from": ["exile"]}}` | Such cards that would enter from there, or that were cast from there, are shuffled into their owners' libraries instead |
 | `{"exiled_unless_cast": FILTER}` | Such permanents that would enter under their control without being cast are exiled instead |
 | `{"keeps_mana": ["G"]}` | Unspent mana of these types stays |
 | `{"mana_becomes": "C"}`, `"mana_burns"` | What happens to unspent mana that they would lose: it becomes mana of this type, or they lose that much life |
 | `{"extra_vote": {"optional": true}}`, `"votes_chosen_by_you"` | See [Votes](#votes) |
 | `{"change_cost": {...}}` | See [What costs more or less](#what-costs-more-or-less) |
-| `{"sees_top_card": {"everyone": false}}`, `{"cant_target": FILTER}` | They may look at the top card of their library at any time, or everyone may; what they can't target |
+| `{"sees_top_card": {"everyone": false}}`, `{"cant_target": FILTER}` | They may look at the top card of their library at any time, or everyone may, or with `"by_you": true` whoever this comes from; what they can't target |
 | `{"must_target": FILTER}` | As they cast spells and activate abilities, they have to choose at least one of these permanents as a target if they can |
 | `{"may_play": {...}}` | Cards from unusual places, or for another cost, see below |
 | `{"exiled_instead_of_graveyard": FILTER}` | "If a card would be put into your graveyard from anywhere, exile it instead": what matches, such as `{"not": "token"}` |
@@ -772,6 +806,8 @@ flash". `{"not": {"type": "land"}}` in `what` leaves out lands. The other fields
 | `"gives": [MODIFICATION]` | What the spell and the permanent get, also a land that is played |
 | `"anyones": true` | Also cards that others own |
 | `"by": "name"` | For `cast_as` |
+| `"way": "sneak"` | Only by this way of the card: "using their sneak abilities" |
+| `"then": [EFFECTS]` | "When you do, ...", if it is used up with that, see `once` |
 
 As an effect, "until end of turn, you may cast spells from your graveyard" is the same rule. For some cards that were
 picked before there is the effect [`may_play`](#building-blocks).
@@ -782,7 +818,8 @@ picked before there is the effect [`may_play`](#building-blocks).
 - `"reverse_turn_order"`: the turns go round the other way from now on
 - `{"skip_turn": SELECTOR}`, `{"skip_step": {"who": SELECTOR, "step": "draw"}}`: the next one
 - `{"control_player": {"who": SELECTOR, "during": "next_turn", "extra_turn": true}}`: you make all of their decisions during
-  that turn, or with `"next_combat"` during that combat phase. With `extra_turn` they get another turn after it. With
+  that turn, or with `"next_combat"` during that combat phase. With `extra_turn` they get another turn after it, and with `"by": SELECTOR`
+  another player makes the decisions. With
   `"resolving"` it is while this spell resolves, or the one that `"spell": SELECTOR` names
 - `{"extra_phases": ["combat", "main"]}`: after this phase, in this order. `"beginning"` is untap, upkeep and draw
 - `{"extra_turn": SELECTOR}`. In `{"extra_turn_with": {"who": SELECTOR, "begins": [EFFECTS]}}` and `{"extra_combat": {"begins":
@@ -824,7 +861,7 @@ The abilities that come with these are part of the engine, which shows them in t
 
 | Effect | Trigger | Condition or value |
 |---|---|---|
-| `{"gain_title": {"who": "you", "title": "monarch"}}`, also `"initiative"` and `"citys_blessing"` | `{"gains_title": {"who": "you", "title": "monarch"}}` | `{"has_title": {"who": "you", "title": "monarch"}}` |
+| `{"gain_title": {"who": "you", "title": "monarch"}}`, also `"initiative"`, `"citys_blessing"` and `"enduring_story"` | `{"gains_title": {"who": "you", "title": "monarch"}}` | `{"has_title": {"who": "you", "title": "monarch"}}`, with `"as_turn_began": true` whether they had it then |
 | `{"venture": {}}`, or `{"venture": {"into": "Undercity"}}` | `{"ventures": "you"}`, `{"completes_dungeon": "you"}` | `{"completed_dungeon": "NAME"}`, `{"tally": {"of": "dungeons"}}` (how many were completed), `dungeon_names` (with different names) |
 | `{"the_ring_tempts": "you"}` | `{"ring_tempts": "you"}`; `"that"` is the Ring-bearer | the filter `"ring_bearer"`, `{"tally": {"of": "ring_temptations"}}` |
 | `{"speed_up": "you"}`, `{"slow_down": "you"}` (not below 1) | | `{"tally": {"of": "speed"}}`; "max speed" is `{"at_least": [{"tally": {"of": "speed"}}, 4]}` |
@@ -832,7 +869,7 @@ The abilities that come with these are part of the engine, which shows them in t
 | `{"set_time": "night"}` | `"time_changes"` (from day to night or back) | `{"time": "day"}` |
 
 - "Your Ring-bearer" is `{"all": ["ring_bearer", {"controller": "you"}]}`
-- The keywords `ascend`, `daybound`, `nightbound` and `start_your_engines` do everything by themselves on permanents. An
+- The keywords `ascend`, `storied`, `daybound`, `nightbound` and `start_your_engines` do everything by themselves on permanents. An
   instant or sorcery with ascend starts with
   `{"if": {"is": {"at_least": [{"count": {"controller": "you"}}, 10]}, "then": [{"gain_title": {"title": "citys_blessing"}}]}}`
 - Rad counters are `{"get_counters": {"kind": "rad"}}`
@@ -855,7 +892,7 @@ entered by `into`:
 
 ## Copies
 
-`{"create_copy": {"of": SELECTOR, "count": 1, "except": [...]}}` makes tokens, and
+`{"create_copy": {"of": SELECTOR, "count": 1, "except": [...]}}` makes tokens (with `attached` and `counters` as in `create_token`), and
 `{"become_copy": {"what": "this", "of": SELECTOR, "until": "end_of_turn", "except": [...]}}` changes a permanent;
 without `until` it stays that way. `except` is a list of modifications that later copies have too:
 `[{"set_name": "Husk"}, {"set_pt": [4, 4]}, {"add_keyword": "haste"}, "no_mana_cost"]`. `"this_ability"` in it is
@@ -866,7 +903,8 @@ copies on the stack, and `last` are the copies then. With `"aimed_at": SELECTOR`
 these that the spell could target, and that is its only target. `{"new_targets": SELECTOR}` lets you choose new targets,
 and `{"change_targets": {"of": SELECTOR, "to": SELECTOR, "only": KIND}}` changes all of them, or none if that is
 impossible, and with `"one": true` only one of them: to these, or to
-something of this kind. A copy of a permanent spell becomes a token.
+something of this kind. With `"random": true` each of them becomes any legal one of these at random, which can be the same
+again. A copy of a permanent spell becomes a token.
 
 **Phasing**: `{"phase_out": {"what": SELECTOR}}`. More fields: `until_this_leaves` (it stays away until the source
 leaves), `tapped` (it phases in tapped), and `back` (a filter: phased-out permanents like this phase in at the same time).
@@ -886,7 +924,7 @@ Without `until` it lasts. `{"exchange_text": {"what": [SELECTOR, SELECTOR], "unt
 creatures; `this` may still be entering. `{"exchange_power": {"what": [SELECTOR, SELECTOR], "until": ...}}` exchanges their
 power, until the end of the turn if nothing is said.
 
-**Cards**: `{"copy_cards": {"what": SELECTOR, "count": 1}}` makes copies next to the cards, which can be cast while
+**Cards**: `{"copy_named": "Shock"}` makes a copy of the card with this name in exile, to cast it. `{"copy_cards": {"what": SELECTOR, "count": 1}}` makes copies next to the cards, which can be cast while
 something resolves (`cast`, with `last`) and are gone afterwards. With `"into": "exile"` the copies are made there, also of
 a card that is gone. The value `"times_resolved"` counts how often this player has resolved a spell with this name.
 `{"encode": {"what": SELECTOR, "on": SELECTOR}}` ties an exiled card to a creature, which is then its `"host"`
@@ -987,7 +1025,7 @@ that nobody knows which is which. A player who picks a card that they may not lo
 
 `{"put_onto_battlefield": {"what": SELECTOR, "face_down": [MODIFICATIONS]}}` puts any card there as a 2/2 creature, or as
 what the modifications make of that: `[{"add_type": "artifact"}, {"set_creature_types": ["Cyberman"]}]`.
-`"must": true` in `cast`: they have to, if they can. `"masked": true` in `cast` has a creature card cast as a 2/2 creature that is turned face up just before it is tapped, or
+`"masked": true` in `cast` has a creature card cast as a 2/2 creature that is turned face up just before it is tapped, or
 deals or is dealt damage. Only creatures that `masked` mana could have paid for are offered.
 
 Soulbond is a keyword as well. `{"pair": {"what": "this", "with": SELECTOR}}` pairs two creatures of yours for as long as
@@ -1019,6 +1057,13 @@ counters, as in `{"static": {"affects": "this", "gives": [...], "if": {"matches"
 - Case: at the end step it gets the mark `solved`, if its condition is true
 - "∞" abilities: the mark `harnessed`, from the keyword action `harness`
 
+Craft has no part of its own either. It is an activated ability with `"sorcery_speed": true` and `"called": "craft"`, whose
+cost exiles the permanent and the materials, and which puts it back with its other side up:
+`{"activated": {"cost": [{"mana": "{5}"}, "exile_this", {"exile": {"what": FILTER, "from": "battlefield", "or_from": "graveyard",
+"count": 2}}], "sorcery_speed": true, "called": "craft", "do": {"effects": [{"put_onto_battlefield": {"what": "this",
+"transformed": true}}]}}}`. "One or more" is `"until": {"at_least": [{"count_sel": "last"}, 1]}` in place of `count`, and the other
+side finds its materials with `exiled_with_this`. `craft(…)` in `tools/cardgen/hand_more.py` writes all this.
+
 `{"unmark": {"what": SELECTOR, "word": "suspected"}}` takes a mark away, with everything that came with it.
 
 ## Sagas
@@ -1037,7 +1082,8 @@ lists them. An entry has `name`, `takes`, `text` and `do`, which is a list of ef
   say it, or `null` if it has to. With only one, a card gives it directly.
 - `number`, `what` and `who` are settled before the first effect happens.
 - `{"does": {"word": "explores"}}` in it makes `{"does": {"what": FILTER, "word": "explores"}}` trigger. With
-  `"to": SELECTOR` it says what it was done to, which is `"aimed"` for the ability that triggers.
+  `"to": SELECTOR` it says what it was done to, which is `"aimed"` for the ability that triggers. With `who` it is
+  about a player: "whenever you investigate" is `{"does": {"who": "you", "word": "investigates"}}`.
 
 ## Targets that belong together
 
@@ -1054,14 +1100,15 @@ What a triggered ability waits for: `{"enters": FILTER}`, `dies`, `leaves`, `att
 `{"moves": {"what": FILTER, "from": "graveyard"}}`, `{"cycles": {"what": "this"}}`, `{"searches_library": "opponent"}`,
 `{"activates": {"who": "you", "of": FILTER, "called": "exhaust", "targets": FILTER, "not_mana": true, "with_tap": false}}` (where every
 part can be left out; `"that"` is the ability on the stack) and more; see `enum Trigger`. With `"x_in_cost": true` only abilities
-with {X} in their cost count, and with `"from": "graveyard"` only those that are used there (without it only those of permanents).
+with {X} in their cost count, with `"only_mana": true` only mana abilities (the amount is the mana), and with `"from": "graveyard"` only those that are used there (without it only those of permanents).
 
 `{"causes_trigger": {"by": TRIGGER}}`: "whenever a creature entering causes a triggered ability of that creature to trigger".
-`"that"` is this ability on the stack.
+`"that"` is this ability on the stack. With `"of_any": true` it is about abilities of anything.
 
 `{"becomes_target": {"what": FILTER, "by": "opponent"}}` is about permanents: "whenever a creature you control becomes the
 target of a spell or ability an opponent controls". `"of": FILTER` says of which spells or abilities, and `"player": "you"`
-adds players. `"that"` is the spell or ability, `"that_player"` who controls it, and `"aimed"` the permanent.
+adds players, and `"spells": true` such spells: "a creature or creature spell you control". `"that"` is the spell or ability, `"that_player"` who controls it, and `"aimed"` the permanent.
+`{"put_on_stack": "single_target"}` is a spell or ability that is put onto the stack, in whatever way, and has one target.
 `{"chooses_targets": {"who": "any"}}` with `"one_or_more": true` is "whenever a player chooses one or more targets", also by
 changing them; `"except_by": FILTER` leaves out what the abilities of such a permanent change.
 
@@ -1078,17 +1125,22 @@ spell or ability an opponent controls causes you to discard this". `{"countered"
 - `{"becomes_attached": {"what": FILTER, "to": FILTER}}` and `{"becomes_unattached": {"what": "this"}}`: `"that"` is the
   permanent on the other side
 - `{"is_dealt": {"what": "this", "by": FILTER, "combat_only": true, "at_least": 3}}`. With `"source": true` it is
-  "whenever a source deals damage to this": once for each source, which is `"that"`. Also `at_least` and `at_most` in
+  "whenever a source deals damage to this": once for each source, which is `"that"`. With `"aimed": true` it is only
+  about damage from spells and abilities that target it. Also `at_least` and `at_most` in
   `deals_damage`: so much at once. In `deals_damage`, `"that"` is the permanent that was dealt damage; for a player, and with
   `"to": "anything"`, it is the source
-- `{"scries": "you"}` and `{"surveils": "you"}`: `"that_much"` is how many cards were really looked at
+- `{"scries": "you"}` and `{"surveils": "you"}`: `"that_much"` is how many cards were really looked at. After the
+  effect `surveil`, `"last"` are the cards that it put into the graveyard
 - `{"damage_prevented": {"to": "you"}}`: "whenever damage that would be dealt to you is prevented", by whatever. All damage
   that is prevented at the same time is `"that_much"`
 - `{"draws_card": {"who": "opponent", "first_of_draw_step": false}}`: "except the first one they draw in each of their draw steps"
 - `{"attack_with": {"at_least": 2, "exactly": true}}`, and `"total_power": 12`
 - `{"attacks_a": {"what": "this", "permanent": {"type": "planeswalker"}}}`: "attacks a planeswalker"
+- `{"player_loses_counters": {"who": "you", "kind": "energy"}}`: they pay or lose some; `"that_much"` is how many
+- `{"tapped_not_to_attack": FILTER}`: `becomes_tapped`, but not because it is declared as an attacker
 - `{"regenerates": {"what": FILTER, "this_way": true}}`: with `this_way` only through the spell or ability that waits for it
-- `{"loses_control": {"what": FILTER}}`: "when you lose control of this", also as it leaves the battlefield. `"that"` is what it was
+- `{"loses_control": {"what": FILTER}}`: "when you lose control of this", also as it leaves the battlefield. `"that"` is what it was.
+  With `"to": "opponent"` only if such a player has it now
 - `{"plays_land": {"from": "exile"}}`; `from` in `moves` can be a list of zones
 
 With `one_or_more`, or if several creatures attack together, `"those"` are all of them: "whenever you attack with two or more
@@ -1119,7 +1171,8 @@ permanent, with the spell or the source of the ability in `to`, and `"pays its e
 The same patterns ask about the past. `{"happened": TRIGGER}` is how often it happened this turn, `{"total_of": TRIGGER}`
 adds up the amounts, and the filter `{"this_turn": TRIGGER}` matches what `"that"` was in such an event. With `moves` it matches the card in its new
 zone: "that was put there from the battlefield this turn" is `{"this_turn": {"moves": {"what": "any", "from": "battlefield", "to": "graveyard"}}}`.
-`{"objects_of": TRIGGER}` and `{"players_of": TRIGGER}` are how many different ones there were:
+`{"objects_of": TRIGGER}` and `{"players_of": TRIGGER}` are how many different ones there were, and `{"most_of": TRIGGER}` is the
+greatest amount that one such event was about:
 
 - "if a creature died this turn": `{"at_least": [{"happened": {"dies": {"type": "creature"}}}, 1]}`
 - "the life you gained this turn": `{"total_of": {"gains_life": "you"}}`
@@ -1140,12 +1193,16 @@ These conditions ask the same questions about another time:
   `{"last_turn": {"is": {"not": {"at_least": [{"happened": {"casts_spell": {"who": "any"}}}, 1]}}}}`. With `"since": "its_start"`
   it is also true for what happened after that turn began, up to now ("since your last upkeep"), and with `"its_end"` only for what came after it
 - `{"came_since_upkeep": SELECTOR}`: it came under its controller's control since the beginning of their last upkeep
-- How things were as this turn began: the filter `"began_untapped"` and the value `{"hand_at_turn_start": SELECTOR}`
+- How things were as this turn began: the filter `"began_untapped"`, and the values `{"hand_at_turn_start": SELECTOR}` and
+  `{"life_at_turn_start": SELECTOR}`. `{"life_before": SELECTOR}` is their life as the spell or ability began to resolve
+- `{"last_combat": {"is": CONDITION, "of": SELECTOR}}`: the same about the combat phase before this one, in a turn of one of these
 - `{"this_combat": CONDITION}` and `{"this_step": CONDITION}`: only what happened since the last combat, or the last step, began
 - `{"as_cast": 0}`: whether the first condition in the card's `as_cast` was true when it was cast: "if you controlled a
   Dragon as you cast this spell". Never for a copy
 - `{"cast_this_game": "Rat"}` is how many spells with this name you have cast this game, `{"cast_this_game": null}` all of
-  them, and `{"tally": {"of": "turns"}}` how many turns you have begun
+  them, `{"cycled_this_game": "Rat"}` how many of these cards you have cycled, `"players_lost"` how many players have lost the game,
+  and `{"tally": {"of": "turns"}}` how many turns you have begun. The condition `{"struck_by": {"who": SELECTOR, "by": "Rat"}}` is
+  true if a creature with this name has dealt combat damage to them this game
 
 ## What an effect did
 
@@ -1181,7 +1238,7 @@ they control" is `{"lose_life": {"who": "each_player", "amount": {"count": {"all
   "each opponent who has three or more poison counters"
 - `{"half": {"of": VALUE, "rounded_up": true}}`: "half their life, rounded up". `{"power_of_two": VALUE}` is 2 to the power of it
 - `{"happened_to": {"what": TRIGGER, "who": "whom"}}` counts what happened this turn to these players: "each opponent who was
-  dealt damage this turn". With `"total": true` it adds up the amounts
+  dealt damage this turn". With `"total": true` it adds up the amounts, and with `"different": true` every object counts only once
 - `{"pick": {"who": "each_player", "from": {"cards_in": {"zone": "hand", "who": "that_player"}}, "up_to": true}}`: everybody
   chooses, and the next effect moves all of the cards at once ("each player may put a land card from their hand ...")
 
@@ -1194,7 +1251,7 @@ control". `"among": SELECTOR` next to it is read as you: "a creature that dealt 
 
 More for "each player ...":
 
-- `{"lowest": {"among": "each_player", "value": VALUE}}` and `highest`: with `"that_player"` in the value, "the number of lands
+- `{"lowest": {"among": "each_player", "value": VALUE}}` and `highest`, also among objects, each of which is `"whom"`: with `"that_player"` in the value, "the number of lands
   controlled by the player who controls the fewest"
 - `{"share": {"of": VALUE, "parts": 3, "rounded_up": true}}` is a third of a number. "X damage divided evenly, rounded down, among
   any number of targets" has `{"count_sel": {"target": 0}}` as its `parts`
@@ -1205,6 +1262,9 @@ More for "each player ...":
   hasn't been phased out with this". `"last_noted"` is what it remembered last, `"all_noted"` everything.
   `{"note_copy": SELECTOR}` remembers what something looks like (its copiable values), and the modification
   `"become_noted"` makes something a copy of that
+- `{"exiled_with": {"what": SELECTOR, "with": SELECTOR}}`: from now on these cards count as exiled with another object, such as a
+  token that got the other half of the ability
+- `{"piles": [SELECTOR, SELECTOR]}` makes them `"last"` and `"rest"`, for `choose_pile`
 - `{"note": "one"}` makes `{"chose": "one"}` true until the next note: "repeat this process until no one does"
 - In a cost, `{"do": [{"note": "modified"}]}` tells the spell which of two ways it was paid, and the question shows the word
 - `{"starting_with": SELECTOR}` is everybody in turn order from this player on, and `{"left_of": SELECTOR}` and
@@ -1227,7 +1287,7 @@ hidden until all of them are there, and with `"optional": true` they can vote fo
 | `{"votes": "death"}`, `{"votes_for": SELECTOR}` | Values: how many there were for a word, or for these players or objects |
 | `"voted"`, `"most_voted"` | What got votes, or the most of them or tied |
 | `{"voters": "death"}`, `{"voters_of_number": VALUE}` | Who voted for it, once for each vote |
-| `"highest_vote"`, `"lowest_vote"` | The highest and the lowest number with a vote |
+| `"highest_vote"`, `"lowest_vote"`, `{"voted_number": SELECTOR}` | The highest and the lowest number with a vote, and the one that these players chose |
 | `"voted_as_you"`, `"voted_differently"` | The opponents who voted for something that you voted for, or did not vote for |
 
 The trigger `"players_finish_voting"` knows the same. With `"choosers": "each_opponent"` it is no vote: "each opponent chooses
@@ -1246,7 +1306,10 @@ money, friends, or secrets", each of them once.
   `{"under": {"what": FILTER, "at_least": 3}}` (a card in a graveyard with three or more such cards above it, or with `"directly": true` right below one),
   `{"mana_costs": ["{0}", "{1}"]}` (one of these mana costs), `"has_mana_ability"`, `"has_tap_ability"` (an activated ability with {T} in its cost), `{"where": CONDITION}` (anything else about it, which is `"whom"` in the condition: "with power equal to its toughness"),
   `"outside_identity"` (a colour that is not in the colour identity of your commanders), combined with `{"all": [...]}`, `{"any_of": [...]}`, `{"not": ...}`.
-- **More selectors**: `{"attached_to": SELECTOR}` (Auras and Equipment attached to these, or that were as it left) and
+- **More filters**: `"has_dealt_damage"` and `"has_dealt_combat_damage"` (since it came to where it is), `"had_to_attack"` (something required that as it was declared),
+  `"modal"` (a spell that modes were chosen for).
+- **More selectors**: `{"became": SELECTOR}` (what these became as they left, such as the cards of Auras that were attached to
+  something), `{"attached_to": SELECTOR}` (Auras and Equipment attached to these, or that were as it left) and
   `{"newest": SELECTOR}` (the one of these that came to its zone last, or the player who was chosen last).
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
@@ -1268,8 +1331,11 @@ money, friends, or secrets", each of them once.
   `{"counters_on": {"on": SELECTOR, "kind": "+1/+1"}}` (without `kind` all counters), `{"removed_for": "that"}` (how many counters were removed to activate that ability),
   `{"devotion": ["B"]}`, `{"mana_symbols": {"of": SELECTOR, "colors": ["R"]}}` (so many symbols in their mana costs, and with `"phyrexian": true` only those that life can pay for), `"identity_colors"` (how many colours your commanders' identity has), `{"command_zone_casts": SELECTOR}` (how often these commanders were cast from there), `{"party": "you"}`, `"starting_life"`, `"attack_power"` (the total power of the creatures that were
   declared as attackers this combat, as they were then),
-  `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"colors_spent_on": SELECTOR}`, `{"keyword_of": {"of": SELECTOR, "named": "rampage"}}` (the number of such a keyword), `{"station_power_of": SELECTOR}` (as it counts for stationing), `{"x_of": SELECTOR}` (the X that was chosen for this spell), `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
+  `"mana_spent"`, `"colors_spent"`, `{"mana_spent_on": SELECTOR}`, `{"colors_spent_on": SELECTOR}`, `{"keyword_of": {"of": SELECTOR, "named": "rampage"}}` (the number of such a keyword), `{"types_noted_for": SELECTOR}` (how many creature types were noted for them), `{"station_power_of": SELECTOR}` (as it counts for stationing), `{"x_of": SELECTOR}` (the X that was chosen for this spell), `{"if": {"is": CONDITION, "then": 2, "else": 1}}` ...
   In a static ability, `"that"` in a value is what gets it: "+1/+1 for each other creature that shares a type with it".
+- **More values**, about spells, permanents and abilities on the stack: `{"life_paid_for": SELECTOR}`, `{"sacrificed_for": SELECTOR}` (how many
+  permanents), `{"modes_chosen": SELECTOR}`. `{"would_be_excess": {"amount": VALUE, "on": SELECTOR}}` is how much of such damage
+  from this would be more than what is lethal.
 - **"If you do"**: the condition `"done"` asks whether the effect just before changed anything: something moved, was tapped,
   turned over, attached and so on. For counters taken away use the value `"counters_removed"`.
 - **Conditions**: `"your_turn"`, `{"at_least": [VALUE, VALUE]}`, `{"prime": VALUE}` (a prime number), `{"matches": [SELECTOR, FILTER]}`, `"was_cast"`, `"cast_off_time"` (when a sorcery couldn't have been cast),
@@ -1288,7 +1354,9 @@ money, friends, or secrets", each of them once.
 - **Abilities of others**: the modification `{"add_abilities_of": {"of": SELECTOR, "only": "activated"}}` gives it the abilities
   that these have (`"triggered"`, `"loyalty"`, `"activated_not_loyalty"` and `"activated_not_mana"` are the others), as its own: `"this"` is the one that has
   them now. `{"add_keywords_of": {"of": SELECTOR, "named": "protection"}}` does it for a keyword with what stands behind it.
-  With `"any_mana": "color"` mana of any color pays for these abilities. An activated ability can have the same field.
+  With `"any_mana": "color"` mana of any color pays for these abilities, and with `"mana_as": ["U", ["W", "B"]]` only mana of this type,
+  as though it were of these. An activated ability can have the same fields. `"once_per_turn": true` allows each of them once
+  each turn. `{"mana_costs_life": 1}` makes its mana abilities cost life.
 - **What protection leaves attached**: `{"protection": {"all": [{"color": "W"}, {"keeps": "this"}]}}` is "protection from white. This
   effect doesn't remove this Aura", and `{"keeps": {"subtype": "Aura"}}` is for all Auras. Everywhere else `keeps` is true for anything.
 - **Doubling**: the effect `{"multiply_pt": {"what": SELECTOR, "power": true, "toughness": true, "times": 2}}` gives each of them as
@@ -1304,7 +1372,9 @@ money, friends, or secrets", each of them once.
   is unblocked, a creature of the defending player instead) and `divides_damage` (among that player and any number of their
   creatures). `attacks_untapped` is vigilance without the keyword. The filter `"could_attack"` is for what could have been
   declared as an attacker this turn
-- **Damage to it**: `survives_shared_damage` (only what one source alone dealt can destroy it), `damage_for_sure` (can't be
+- **Blocking it, and blocking with it**: `{"combat": "blocked_by_all"}` ("can't be blocked unless all creatures defending player controls
+  block it") and the rule `blocks_tapped`. `tramples_over_planeswalkers` is for the damage it deals.
+- **Damage to it**: `lethal_by_power` (lethal damage is determined by its power), `survives_shared_damage` (only what one source alone dealt can destroy it), `damage_for_sure` (can't be
   prevented or dealt to something else instead), and for a source, also on the stack, `colorless_damage`
 - **Attacking in spite of defender**: `{"attacks_despite_defender": ...}`, with the same words as `cant_attack`.
 - **Attacking a player now**: `{"reselect": {"what": SELECTOR, "to": PLAYER}}`, without a choice.
@@ -1324,11 +1394,14 @@ money, friends, or secrets", each of them once.
   `{"mark": "monstrous"}` gives one, usually with `"until": "forever"`, and the filter `{"marked": "monstrous"}` asks for it.
   `{"late_mark": "strongest"}` is the same for static abilities that depend on power and toughness.
   `saddle` marks as `saddled`.
+- **Who controls it**: `{"controlled_by": SELECTOR}` as a modification, "the monarch controls enchanted creature".
+- **Planeswalkers**: the rules `lives_without_loyalty` (it stays there without loyalty counters) and `keeps_one_loyalty` (if damage
+  would take all of them away, one stays). `{"starting_loyalty": VALUE}` stands in the `except` of a copy.
 - **Counters** named like `+1/+1` or like a keyword (`flying`, `trample` ...) have their effect by themselves.
 - **How long** a `modify` lasts, in `until`: `"end_of_turn"` (if left out), `"your_next_turn"` and
   `"your_next_upkeep"` (until it begins), `"end_of_your_next_turn"`, `"your_next_end_step"` (until it begins), `"forever"`, `{"while_this": FILTER}` ("for as long as you control this" is
   `{"while_this": {"controller": "you"}}`), `{"while_it": FILTER}` ("for as long as it has a flood counter on it") and
-  `{"while": CONDITION}`, `"end_of_combat"`, `{"end_of_turn_or": TRIGGER}` (whichever comes first), `{"until": TRIGGER}` ("until a player casts a creature spell"), `"end_of_your_next_upkeep"`, `{"next_turn_of": SELECTOR}` (only during the next turn of that player and not before), `{"turn_of": SELECTOR}` (until the next turn of that player begins), `{"untap_step_of": SELECTOR}`, `"end_of_next_turn"` (this turn and the next one), and `{"until_paid": "{W}"}`, which its controller can pay whenever they have priority
+  `{"while": CONDITION}`, `"end_of_combat"`, `"end_of_combat_on_your_next_turn"`, `{"end_of_next_turn_of": SELECTOR}`, `{"end_of_turn_or": TRIGGER}` (whichever comes first), `{"until": TRIGGER}` ("until a player casts a creature spell"), `"end_of_your_next_upkeep"`, `{"next_turn_of": SELECTOR}` (only during the next turn of that player and not before, also as the `until` of `later`), `{"turn_of": SELECTOR}` (until the next turn of that player begins), `{"untap_step_of": SELECTOR}`, `"end_of_next_turn"` (this turn and the next one), and `{"until_paid": "{W}"}`, which its controller can pay whenever they have priority
   and nobody can respond to. Once it is over, it does not come back.
 - **An Aura for a while**: what an ability says about itself is `"lose_this_ability"` ("this loses this ability"), and
   `{"enchants": FILTER}` gives "enchant ..." to what becomes an Aura. Together with `set_types`, `add_subtype` and an `attach` effect
@@ -1340,6 +1413,7 @@ money, friends, or secrets", each of them once.
 - **Several that deal damage**: "Each creature you control deals damage equal to its power to that creature" is
   `{"damage": {"amount": {"power_of": "whom"}, "from": SELECTOR, "each": true, "to": SELECTOR}}`. `"whom"` is the one that
   deals it. All of it is dealt at once.
+- **Damage that is divided as it resolves**: `{"damage_shared": {"amount": 5, "among": SELECTOR, "by": SELECTOR}}`.
 - **More damage than needed**: `{"damage": {"amount": 5, "to": SELECTOR, "excess": SELECTOR}}` deals the excess damage to somebody
   else instead: "excess damage is dealt to that creature's controller instead" is `{"controller_of": "that"}`.
 - **Out of combat**: `{"remove_from_combat": SELECTOR}`.
@@ -1355,6 +1429,8 @@ money, friends, or secrets", each of them once.
   `{"attached_only_to": FILTER}` is for an Equipment that fits only some creatures (rule 301.5c),
   and `{"max_counters": {"kind": "dream", "count": 7}}` for what can't have more of them.
 - **Devour**: how many creatures it devoured is its `"chosen_number"`.
+- **Beginning again**: `{"restart": {"leaving": SELECTOR, "then": [EFFECTS]}}`. These cards stay in exile, and `then` happens just before
+  the first turn, when they are `"those"`.
 - **Ending things**: the effect `{"end": "turn"}` exiles everything on the stack and goes on with the cleanup step, and
   `{"end": "combat"}` ends the combat phase if there is one. What stands behind it still happens.
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
@@ -1389,12 +1465,15 @@ money, friends, or secrets", each of them once.
 - **Entering while attacking**: `attacking` in `put_onto_battlefield`, `create_token`, `create_copy` and `enter` is `true` (whom you
   like), `{"player": SELECTOR}`, `{"near": SELECTOR}` (that player or a planeswalker of theirs), or `{"like": SELECTOR}`
   (whatever that creature attacks or attacked). `{"blocking": SELECTOR}` makes it block that attacker instead, for whoever that
-  creature attacks. The effect `{"become_blocked": SELECTOR}` makes attackers blocked by nothing.
+  creature attacks, and `{"permanent": SELECTOR}` is this planeswalker or battle. `{"join_attack": {"what": SELECTOR, "attacking": true}}` is for what
+  is on the battlefield already; with `"who": "you"` you say whom it attacks, and not the active player. The effect `{"become_blocked": SELECTOR}` makes attackers blocked by nothing.
 - **Bands**: `"banding"` and `{"bands_with_other": FILTER}` are keywords. `form_bands` is asked after attackers were chosen if
   some of them can be a band. `{"banded_with": SELECTOR}` is a filter for the others in the same band.
 - **Playing cards**: `{"cast": {"what": SELECTOR, "free": true, "count": 1}}` offers cards right now, and `spell` in it limits
   what the spell may be. With `"play": true` a land can be played, too, and with `"rest": true` the cards that nobody cast are
-  `"rest"` then. With `"any_mana": "type"` mana of any type can be spent on it;
+  `"rest"` then. `"total_mana_value": 10` limits all of them together, `"bottom_after": true` puts
+  the spells on the bottom of their owners' libraries, and `gives` is what the spells and lands get ("each land played this way enters
+  tapped"). With `"must": true` ("casts it if able") they can't refuse, except to pay mana for additional costs of what is free. With `"any_mana": "type"` mana of any type can be spent on it;
   `{"may_play": {"what": "last", "until": "end_of_your_next_turn"}}` allows it for a while. More fields: `who`, `spell` (a filter:
   "you may cast red spells from among them"), `cost`
   (instead of the mana cost), `plus` (in addition to it), `by` (a name for `cast_as`), `later` (not this turn), `at_sorcery_speed`, `only_cast` (no lands), `any_mana` (`"color"` or `"type"`),

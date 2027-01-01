@@ -47,8 +47,8 @@ pub(crate) const LAYERS: [Layer; 11] = [
 pub(crate) fn layer_of(m: &Modification) -> Layer {
     use Modification::*;
     match m {
-        NoManaCost | ThisAbility | Become(_) => Layer::Copy,
-        GainControl => Layer::Control,
+        NoManaCost | StartingLoyalty(_) | ThisAbility | Become(_) => Layer::Copy,
+        GainControl | ControlledBy(_) | Controller(_) => Layer::Control,
         SetName(_)
         | EveryCreatureName
         | AddWord { .. }
@@ -57,7 +57,7 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         | FullTextOf(_)
         | FullText(_)
         | BecomeNoted => Layer::Text,
-        Chosen(ChosenAs::ColorWords) => Layer::Text,
+        Chosen(ChosenAs::ColorWords | ChosenAs::SetName) => Layer::Text,
         AddType(_)
         | RemoveType(_)
         | SetTypes(_)
@@ -91,6 +91,7 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
         Rule(_)
         | BlockMore(_)
         | MoreLoyalty(_)
+        | ManaCostsLife(_)
         | MoreUses { .. }
         | BlockedOnlyBy(_)
         | BlocksOnly(_)
@@ -213,6 +214,9 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::ExiledBy(_)
         | Filter::InZone(_)
         | Filter::Goaded
+        | Filter::HadToAttack
+        | Filter::HasDealtDamage
+        | Filter::HasDealtCombatDamage
         | Filter::Marked(_)
         | Filter::Commander
         | Filter::OnBattlefield
@@ -222,6 +226,7 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::TriggeredAbility
         | Filter::AbilityCalled(_)
         | Filter::CastAs(_)
+        | Filter::Modal
         | Filter::CastFrom(_)
         | Filter::MayBeCast(_)
         | Filter::XInCost
@@ -263,6 +268,7 @@ fn quality_reads(q: Quality) -> u8 {
         | Quality::Supertype
         | Quality::Subtype
         | Quality::CreatureType
+        | Quality::PlaneswalkerType
         | Quality::BasicLandType => about::TYPES,
         Quality::Color => about::COLORS,
         Quality::Power | Quality::Toughness => about::POWER,
@@ -295,7 +301,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::TargetsOf(s)
         | Sel::HurtBy(s) => sel_reads(s),
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
-        Sel::AttachedTo(s) | Sel::Newest(s) => sel_reads(s),
+        Sel::AttachedTo(s) | Sel::Newest(s) | Sel::Became(s) => sel_reads(s),
         Sel::Together(all) => all.iter().fold(0, |r, s| r | sel_reads(s)),
         Sel::PlayersWho(s, c) => sel_reads(s) | condition_reads(c),
         // They all look at who controls the source.
@@ -357,13 +363,17 @@ fn value_reads(v: &Value) -> u8 {
         | Value::TimesMutated(s)
         | Value::StationPowerOf(s)
         | Value::ToxicOf(s)
+        | Value::TypesNotedFor(s)
         | Value::KeywordOf { of: s, .. }
         | Value::LifeOf(s)
         | Value::HandSizeOf(s)
         | Value::PoisonOf(s) => sel_reads(s),
-        Value::Devotion(_) | Value::Happened(_) | Value::TotalOf(_) | Value::ObjectsOf(_) | Value::PlayersOf(_) => {
-            about::CONTROL
-        }
+        Value::Devotion(_)
+        | Value::Happened(_)
+        | Value::TotalOf(_)
+        | Value::MostOf(_)
+        | Value::ObjectsOf(_)
+        | Value::PlayersOf(_) => about::CONTROL,
         Value::Kinds { of, what }
         | Value::Alike { of, what }
         | Value::Greatest { of, what }
@@ -374,7 +384,14 @@ fn value_reads(v: &Value) -> u8 {
         }
         Value::CountersOn { on, .. } => sel_reads(on),
         Value::Stickers(v) => sel_reads(&v.on),
-        Value::AlikeStored(s) | Value::RemovedFor(s) => sel_reads(s),
+        Value::AlikeStored(s)
+        | Value::RemovedFor(s)
+        | Value::LifePaidFor(s)
+        | Value::SacrificedFor(s)
+        | Value::ModesChosen(s)
+        | Value::LifeBefore(s)
+        | Value::VotedNumber(s) => sel_reads(s),
+        Value::WouldBeExcess { amount, on } => value_reads(amount) | sel_reads(on),
         Value::VotesFor(s)
         | Value::CommandZoneCasts(s)
         | Value::ManaSpentOn(s)
@@ -382,6 +399,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::XOf(s)
         | Value::TimesPaidFor { of: s, .. }
         | Value::HandAtTurnStart(s)
+        | Value::LifeAtTurnStart(s)
         | Value::SpentOf { on: Some(s), .. } => sel_reads(s),
         Value::UnlockedDoors(f) => filter_reads(f),
         Value::Party(s) => about::TYPES | about::CONTROL | sel_reads(s),
@@ -422,9 +440,11 @@ fn value_reads(v: &Value) -> u8 {
         | Value::PaidWithLife
         | Value::StartingLife
         | Value::IdentityColors
+        | Value::PlayersLost
         | Value::DraftNumber(_)
         | Value::DraftRemoved { .. }
         | Value::CastThisGame(_)
+        | Value::CycledThisGame(_)
         | Value::TimesResolved
         | Value::AttackPower
         | Value::SpentOf { on: None, .. } => 0,
@@ -444,10 +464,11 @@ fn condition_reads(c: &Condition) -> u8 {
         Condition::CameSinceUpkeep(s) => about::CONTROL | sel_reads(s),
         Condition::HasTitle { who, .. } => sel_reads(who),
         Condition::CompletedDungeon(_) => about::CONTROL,
+        Condition::StruckBy { .. } => 0,
         Condition::WouldDestroy { spell, what } => sel_reads(spell) | filter_reads(what),
         Condition::AnyPlayer(s, c) => sel_reads(s) | condition_reads(c),
         Condition::Not(c) | Condition::LastTurn { is: c, .. } => condition_reads(c),
-        Condition::ThisCombat(c) | Condition::ThisStep(c) => condition_reads(c),
+        Condition::ThisCombat(c) | Condition::ThisStep(c) | Condition::LastCombat { is: c, .. } => condition_reads(c),
         Condition::All(v) | Condition::AnyOf(v) => v.iter().fold(0, |r, c| r | condition_reads(c)),
         Condition::During(_)
         | Condition::Time(_)
@@ -844,7 +865,9 @@ impl Work<'_> {
             match m {
                 Modification::AddAbilitiesOf { of, .. } => out |= about::GIVEN | sel_reads(of),
                 Modification::AddKeywordsOf { of, .. } => out |= about::KEYWORDS | sel_reads(of),
-                Modification::AddStickerAbilities(of) | Modification::FullTextOf(of) => out |= sel_reads(of),
+                Modification::AddStickerAbilities(of)
+                | Modification::FullTextOf(of)
+                | Modification::ControlledBy(of) => out |= sel_reads(of),
                 Modification::SetCreatureTypesOf(of) => out |= about::TYPES | sel_reads(of),
                 _ => {}
             }
@@ -1149,6 +1172,7 @@ impl Characteristics {
             | AddKeywordsOf { .. }
             | AddStickerAbilities(_)
             | FullTextOf(_)
+            | ControlledBy(_)
             | BecomeNoted
             | SetCreatureTypesOf(_) => {}
             // It needs to know what says so: see `take_duty`.
@@ -1166,7 +1190,10 @@ impl Characteristics {
                 }
             }
             NoManaCost => self.mana_value = 0,
+            // It only counts as it enters.
+            StartingLoyalty(_) => {}
             GainControl => self.controller = you,
+            Controller(p) => self.controller = *p,
             AddType(t) => {
                 self.types.insert(*t);
             }
@@ -1264,6 +1291,17 @@ impl Characteristics {
             }
             BlockMore(_) => self.extra_blocks += p.unwrap_or(0).max(0) as u32,
             MoreLoyalty(n) => self.more_loyalty += n,
+            ManaCostsLife(n) => {
+                for a in &mut self.abilities {
+                    if let Ability::Activated(x) = &**a {
+                        if x.is_mana_ability() {
+                            let mut x = x.clone();
+                            x.cost.push(Cost::PayLife(Value::N(*n as i32)));
+                            *a = Arc::new(Ability::Activated(x));
+                        }
+                    }
+                }
+            }
             MoreUses { called, times } => self.more_uses.push((called.clone(), *times)),
             BlockedOnlyBy(f) => self.blocked_only_by.push(f.clone()),
             BlocksOnly(f) => self.blocks_only.push(f.clone()),

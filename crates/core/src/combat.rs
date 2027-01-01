@@ -24,6 +24,9 @@ pub struct Attacker {
     pub blockers: Vec<ObjectId>,
     /// Stays true even if every blocker leaves (rule 509.1h).
     pub blocked: bool,
+    /// Whether something required it to attack as it was declared.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) had_to: bool,
     /// Everything that has blocked it, also what does not any more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) blocked_by: Vec<ObjectId>,
@@ -70,6 +73,9 @@ pub(crate) struct DamageTask {
     /// attackers and the damage that is left.
     blockers: Vec<(ObjectId, Vec<ObjectId>, u32)>,
     assigned: Vec<DamageSpec>,
+    /// Those that can trample over the planeswalker they attack.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    over_walkers: Vec<ObjectId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -391,7 +397,7 @@ impl Game {
         }
         for a in &attackers {
             if self.taps_to_attack(a.id) {
-                self.tap(a.id);
+                self.tap_to(a.id, true);
             }
         }
         self.agenda.push(Task::AttackersDeclared);
@@ -547,6 +553,10 @@ impl Game {
                 let players = self.look().players(s, ctx);
                 all.retain(|t| t.player().is_some_and(|p| players.contains(&p)));
             }
+            AttackOf::Permanent(s) => {
+                let these = self.look().objects(s, ctx);
+                all.retain(|t| t.object().is_some_and(|id| these.contains(&id)));
+            }
             AttackOf::Near(s) => {
                 let players = self.look().players(s, ctx);
                 all.retain(|t| self.look().is_player_or_walker(*t));
@@ -641,8 +651,22 @@ impl Game {
         }
     }
 
+    /// A creature that is there already attacks one of these, which its
+    /// controller chooses (rule 508.4).
+    pub(crate) fn attacks_now(&mut self, id: ObjectId, what: &[Target], by: PlayerId) {
+        let attacks = |c: &Combat| c.attackers.iter().any(|a| a.id == id);
+        if self.combat.as_ref().is_some_and(attacks) || self.cache.get(&id).is_none_or(|c| !c.is(CardType::Creature)) {
+            return;
+        }
+        let Some((first, defending)) = what.first().and_then(|t| Some((*t, self.defending_player(*t)?))) else {
+            return;
+        };
+        self.add_attacker(id, first, defending);
+        self.agenda.push(Task::JoinAttack(id, what.to_vec(), by));
+    }
+
     /// What entered attacking can attack any of these, if there are several.
-    pub(crate) fn join_attack(&mut self, id: ObjectId, what: Vec<Target>, answer: Option<Choice>) {
+    pub(crate) fn join_attack(&mut self, id: ObjectId, what: Vec<Target>, by: PlayerId, answer: Option<Choice>) {
         let there = |c: &Combat| c.attackers.iter().any(|a| a.id == id);
         if !self.combat.as_ref().is_some_and(there) {
             return;
@@ -654,7 +678,7 @@ impl Game {
                 let attack = |&defender: &Target| Choice::Attack { attacker: id, defender };
                 let options = defenders.iter().map(attack).collect();
                 let kind = DecisionKind::AttackWhat { attacker: id };
-                self.ask(self.active, kind, options, Task::JoinAttack(id, what));
+                self.ask(by, kind, options, Task::JoinAttack(id, what, by));
             }
             return;
         };
@@ -697,6 +721,9 @@ impl Game {
 
     fn add_attacker(&mut self, id: ObjectId, defender: Target, defending: PlayerId) {
         let whose = defender.object().and_then(|o| self.look().controller(o));
+        let now = &self.cache[&id];
+        let asks = |d: &crate::chars::CombatDuty| matches!(d.rule, CombatRule::Goaded | CombatRule::MustAttack(_));
+        let had_to = now.restricted(Restriction::MustAttack) || now.combat.iter().any(asks);
         if let Some(c) = &mut self.combat {
             self.dirty = true;
             c.attackers.push(Attacker {
@@ -706,6 +733,7 @@ impl Game {
                 whose,
                 blockers: vec![],
                 blocked: false,
+                had_to,
                 blocked_by: vec![],
                 band: None,
             });
@@ -732,7 +760,7 @@ impl Game {
     pub(crate) fn can_block(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
         let (b, a) = (&self.cache[&blocker], &self.cache[&attacker]);
         b.can_fight()
-            && !self.objects[&blocker].tapped
+            && (!self.objects[&blocker].tapped || b.restricted(Restriction::BlocksTapped))
             && !b.restricted(Restriction::CantBlock)
             && !a.restricted(Restriction::CantBeBlocked)
             && (!a.has(&Keyword::Flying)
@@ -768,7 +796,10 @@ impl Game {
                 return self.make_piles(piles, None);
             }
             if !std::mem::take(&mut done) {
-                let chooser = self.decided_by(p, PlayerRule::BlocksChosenByYou);
+                let chooser = match self.has_rule(p, &PlayerRule::BlocksChosenByAttacker) {
+                    true => self.active,
+                    false => self.decided_by(p, PlayerRule::BlocksChosenByYou),
+                };
                 let options = self.block_options(p, &mine, chooser == p);
                 if options.iter().any(|o| *o != Choice::Done) {
                     let then = Task::Blockers(players);
@@ -938,10 +969,13 @@ impl Game {
             split: None,
             blockers: vec![],
             assigned: vec![],
+            over_walkers: vec![],
         };
         for a in &self.combat.as_ref().unwrap().attackers {
             if dealing.contains(&a.id) {
                 task.attackers.push(a.id);
+                let over = self.cache[&a.id].restricted(Restriction::TramplesOverPlaneswalkers);
+                task.over_walkers.extend(over.then_some(a.id));
             }
             for &b in a.blockers.iter().filter(|b| dealing.contains(b)) {
                 match task.blockers.iter_mut().find(|x| x.0 == b) {
@@ -980,7 +1014,7 @@ impl Game {
                 .filter(|d| d.target == Target::Object(blocker))
                 .map(|d| d.amount)
                 .sum::<u32>();
-        let need = (c.tough() - already as i32).max(0) as u32;
+        let need = (c.takes_to_die() - already as i32).max(0) as u32;
         if self.cache[&attacker].has(&Keyword::Deathtouch) {
             need.min(1)
         } else {
@@ -1174,6 +1208,37 @@ impl Game {
             } else {
                 t.split = Some(s);
             }
+        }
+        // What is more than a planeswalker's loyalty can go to its controller.
+        while let Some(&id) = t.over_walkers.first() {
+            let attackers = self.combat.iter().flat_map(|c| &c.attackers);
+            let player = attackers.filter(|a| a.id == id).map(|a| a.defending).next();
+            let walker = |d: &DamageSpec| {
+                let there = d.target.object().and_then(|o| Some((o, self.cache.get(&o)?)));
+                let (o, _) = there.filter(|(_, c)| d.source == id && c.is(CardType::Planeswalker))?;
+                let loyalty = self.objects[&o].counters.get(crate::types::counters::LOYALTY);
+                let all = t.assigned.iter().filter(|x| x.target == d.target).map(|x| x.amount);
+                let more = all.sum::<u32>().saturating_sub(loyalty.copied().unwrap_or(0));
+                Some(more.min(d.amount))
+            };
+            let hit = t.assigned.iter().position(|d| walker(d).is_some_and(|n| n > 0));
+            if let (Some(i), Some(p)) = (hit, player) {
+                let Some(n) = answer.take() else {
+                    let most = walker(&t.assigned[i]).unwrap();
+                    let kind = DecisionKind::AssignDamage {
+                        attacker: id,
+                        to: Target::Player(p),
+                        remaining: t.assigned[i].amount,
+                    };
+                    let options = (0..=most).rev().map(Choice::Number).collect();
+                    self.ask(self.active, kind, options, Task::Damage(t));
+                    return;
+                };
+                t.assigned[i].amount -= n;
+                t.assigned.push(self.hit(id, Target::Player(p), n));
+                t.assigned.retain(|d| d.amount > 0);
+            }
+            t.over_walkers.remove(0);
         }
         while let Some((b, blocked, left)) = t.blockers.first_mut() {
             let (b, a) = (*b, blocked[0]);

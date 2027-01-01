@@ -291,6 +291,7 @@ impl Game {
             let kind = DecisionKind::Choose {
                 source: r.ctx.source,
                 topic: Topic::OldWord,
+                flips: vec![],
             };
             return self.ask(r.player, kind, options, Task::Rewording(Box::new(r)));
         };
@@ -302,6 +303,7 @@ impl Game {
             let kind = DecisionKind::Choose {
                 source: r.ctx.source,
                 topic: Topic::NewWord,
+                flips: vec![],
             };
             return self.ask(r.player, kind, options, Task::Rewording(Box::new(r)));
         };

@@ -30,6 +30,10 @@ id_type!(
     u32
 );
 
+/// Nobody's seat: whoever only watches. [`crate::Game::view`] then only has
+/// what everybody can see.
+pub const SPECTATOR: PlayerId = PlayerId(u8::MAX);
+
 impl CardId {
     const SIDE: u32 = 28;
     /// Numbers from here on belong to the rules themselves, not to a card.
@@ -77,6 +81,10 @@ impl Color {
 
     pub fn name(self) -> &'static str {
         ["white", "blue", "black", "red", "green"][self as usize]
+    }
+    /// The colour that one of the letters "WUBRG" stands for.
+    pub fn from_letter(letter: &str) -> Option<Color> {
+        Color::ALL.into_iter().find(|c| format!("{c:?}") == letter)
     }
 }
 
@@ -289,6 +297,6 @@ pub mod counters {
 
 impl fmt::Display for PlayerId {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "Player {}", self.0 + 1)
+        write!(f, "Player {}", u32::from(self.0) + 1)
     }
 }

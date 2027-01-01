@@ -39,6 +39,7 @@ impl Event {
             | Event::Cycled { card, .. }
             | Event::Milled { card, .. } => vec![*card],
             Event::LandPlayed { land, .. } => vec![*land],
+            Event::Regenerated { object, .. } => vec![*object],
             Event::RingTempted { bearer, .. } => bearer.iter().copied().collect(),
             Event::SpellCast { spell, targets, .. } => {
                 let objects = targets.iter().filter_map(|t| t.object());
@@ -74,6 +75,7 @@ impl Event {
             | Event::VotingFinished { .. }
             | Event::Searched { .. }
             | Event::PlayerGotCounters { .. }
+            | Event::PlayerLostCounters { .. }
             | Event::Proliferated { .. }
             | Event::TitleGained { .. }
             | Event::Ventured { .. }
@@ -131,6 +133,8 @@ pub(crate) struct Batch {
     pub unsure: Vec<Waiting>,
     /// All the damage that is dealt now.
     pub damage: Vec<DamageSpec>,
+    /// The targets of the spell or ability that deals it.
+    pub aimed_at: Vec<Target>,
 }
 
 impl Batch {
@@ -177,6 +181,7 @@ impl Game {
     pub(crate) fn collect_entered_attached(&mut self, object: ObjectId, now: &CharMap) {
         if let Some(to) = self.objects.get(&object).and_then(|o| o.attached_to) {
             self.collect_triggers(&Event::Attached { object, to }, now, false);
+            self.as_attached(object);
         }
     }
 
@@ -290,6 +295,7 @@ impl<'a> Look<'a> {
         let same = |a: &About| match t {
             Trigger::BecomesTarget { .. }
             | Trigger::ChoosesTargets { .. }
+            | Trigger::PutOnStack(_)
             | Trigger::Moves { .. }
             | Trigger::Enters(_)
             | Trigger::Dies(_)
@@ -340,6 +346,25 @@ impl<'a> Look<'a> {
         };
         Look {
             past: Some(all.iter().rposition(begins).map_or(&[], |at| &all[at..])),
+            ..*self
+        }
+    }
+
+    /// The same game, but "this turn" is only the combat phase before the one
+    /// that goes on, in the turns of these players.
+    pub(crate) fn last_combat(&self, of: Option<Vec<PlayerId>>) -> Look<'a> {
+        let theirs = |p: PlayerId| of.as_ref().is_none_or(|of| of.contains(&p));
+        let begins = |e: &Arc<Past>| matches!(e.event, Event::StepBegan { step } if step == Step::BeginCombat);
+        let last = |all: &'a [Arc<Past>]| all.iter().rposition(begins).map(|at| (&all[..at], &all[at..]));
+        let fighting = (Step::BeginCombat..=Step::EndCombat).contains(&self.g.step);
+        let mut now: &[_] = if theirs(self.g.active) { &self.g.this_turn } else { &[] };
+        if fighting {
+            now = last(now).map_or(&[], |(before, _)| before);
+        }
+        let turns = self.g.last_turns.iter().rev().filter(|(p, _)| theirs(*p));
+        let all = [now].into_iter().chain(turns.map(|(_, all)| &all[..]));
+        Look {
+            past: Some(all.filter_map(last).next().map_or(&[], |(_, combat)| combat)),
             ..*self
         }
     }
@@ -439,6 +464,7 @@ pub(crate) fn looks_back(card: &CardDef) -> bool {
         "ThisTurn(",
         "SpellsCast",
         "LastTurn",
+        "LastCombat",
         "FirstEachTurn(",
         "CastAsNumber(",
     ]
@@ -499,6 +525,7 @@ fn about_an_object(t: &Trigger) -> bool {
             | Trigger::Surveils(_)
             | Trigger::SearchesLibrary(_)
             | Trigger::PlayerGetsCounters { .. }
+            | Trigger::PlayerLosesCounters { .. }
             | Trigger::Proliferates(_)
             | Trigger::GainsTitle { .. }
             | Trigger::Ventures(_)
