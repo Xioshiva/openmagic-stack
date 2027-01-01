@@ -701,3 +701,25 @@ fn every_offered_payment_works() {
     }
     assert!(paid.len() == 4 && paid.values().all(|n| *n > 50), "{paid:?}");
 }
+
+/// A land that turns itself into a creature is better paid for by other lands,
+/// but it can pay for itself if there is nothing else.
+#[test]
+fn own_mana_comes_last() {
+    let machine = card(
+        "Machine",
+        json!({"types": ["land"], "abilities": [
+            tap_for(&["{C}"]),
+            {"activated": {"cost": [{"mana": "{1}"}], "do": {"effects": [{"modify": {"what": "this", "gives": [
+                {"add_type": "creature"}, {"set_pt": [2, 2]}]}}]}}}]}),
+    );
+    for others in [true, false] {
+        let field: &[&str] = if others { &["Machine", "Woods"] } else { &["Machine"] };
+        let mut t = game(vec![machine.clone(), forest()]).field(A, field).start();
+        t.activate(A, "Machine", &[]);
+        t.resolve_all();
+        assert_eq!(t.pt("Machine"), (2, 2));
+        assert_eq!(t.object("Machine").tapped, !others);
+        assert!(!others || t.object("Woods").tapped);
+    }
+}

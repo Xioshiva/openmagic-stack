@@ -1247,8 +1247,8 @@ CARDS = {
         "8ecebb": [when({"casts_spell": {"who": "opponent"}}, {"rules_for": {"rules": [
             {"cant_be_attacked": {"by": every(CREATURE, {"controlled_by": "that_player"}), "planeswalkers": True}}]}},
             **{"while": {"turn_of": "that_player"}})],
-        "555e78": [rules({"cant_cast": {}}, who=players(happened_to(
-            {"attacks_player": {"what": every(CREATURE, {"controlled_by": "whom"}), "whom": "you", "planeswalkers": True}}), "each_opponent"))]},
+        "555e78": [rules({"cant_cast": {}}, who=players({"at_least": [{"happened": {
+            "attacks_player": {"what": every(CREATURE, {"controlled_by": "whom"}), "whom": "you", "planeswalkers": True}}}, 1]}, "each_opponent"))]},
     "Master of the Wild Hunt": {"527b54": [activated(
         ["tap"], {"pick": {"from": {"each": every(CREATURE, {"subtype": "Wolf"}, {"not": "tapped"}, YOURS)}, "all": True}}, {"tap": "picked"},
         for_each("picked", {"damage": {"from": "that", "amount": {"power_of": "that"}, "to": FIRST}}),

@@ -1148,7 +1148,8 @@ spell or ability an opponent controls causes you to discard this". `{"countered"
 - `{"tapped_not_to_attack": FILTER}`: `becomes_tapped`, but not because it is declared as an attacker
 - `{"regenerates": {"what": FILTER, "this_way": true}}`: with `this_way` only through the spell or ability that waits for it
 - `{"loses_control": {"what": FILTER}}`: "when you lose control of this", also as it leaves the battlefield. `"that"` is what it was.
-  With `"to": "opponent"` only if such a player has it now
+  With `"to": "opponent"` only if such a player has it now. With `"who": "opponent", "to": "you"` it is "when you gain control of
+  this from another player", and triggers for the player who has it now
 - `{"plays_land": {"from": "exile"}}`; `from` in `moves` can be a list of zones
 
 With `one_or_more`, or if several creatures attack together, `"those"` are all of them: "whenever you attack with two or more

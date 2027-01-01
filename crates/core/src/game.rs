@@ -2641,11 +2641,17 @@ impl Game {
                 out.extend(self.cast_choices(p, id, &ways, false));
             }
         }
+        // "{3}{B/G}{B/G}: Put this card from exile onto the battlefield tapped."
+        let mine_in_exile = |id: &ObjectId| {
+            let o = &self.objects[id];
+            o.owner == p && o.face_down.is_none()
+        };
         for id in self
             .usable_by(p)
             .chain(pl.hand.iter().copied())
             .chain(pl.graveyard.iter().copied())
             .chain(pl.command.iter().copied())
+            .chain(self.exile.iter().copied().filter(mine_in_exile))
             .chain(self.stack.iter().filter(|i| i.is_spell()).map(|i| i.id))
         {
             for ability in self.activatable(p, id) {
@@ -2838,11 +2844,15 @@ impl Game {
         if self.dirty {
             self.refresh();
         }
-        // Whoever lost it looks back at it (rule 603.10d).
+        // Whoever lost it looks back at it (rule 603.10d), whoever gains it has it already.
+        let now = (!changed.is_empty()).then(|| self.cache.clone());
         for object in changed {
             let (from, to) = (old[&object].controller, self.cache.get(&object).map(|c| c.controller));
             let ev = Event::ControlChanged { object, from, to };
             self.collect_triggers(&ev, &old, true);
+            if let Some(now) = &now {
+                self.collect_triggers(&ev, now, false);
+            }
             self.events.push(ev);
         }
         self.check_states();

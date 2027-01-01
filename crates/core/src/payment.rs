@@ -572,6 +572,15 @@ const LIFE: u32 = 4;
 const GIVE_UP: u32 = 6;
 const GIVE_UP_OTHER: u32 = 7;
 
+/// A land that turns into a creature should not be tapped for that, as long as
+/// other lands can pay.
+pub(crate) fn own_mana_last(b: &Bill, usable: &mut [Usable]) {
+    let own = |u: &&mut Usable| b.what == Purpose::Ability && u.object == b.ctx.source && u.taps;
+    for u in usable.iter_mut().filter(own) {
+        u.price = u.price.max(TAP_CREATURE);
+    }
+}
+
 /// Whether this mana stays as a step or phase ends, unless the turn is over.
 fn stays(m: &Mana, fighting: bool) -> bool {
     m.rule.as_ref().is_some_and(|r| r.keeps || r.in_combat && fighting)

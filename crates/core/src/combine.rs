@@ -293,6 +293,7 @@ impl Game {
     pub(crate) fn usable_beside(&self, b: &Bill, r: &Reserved) -> Vec<Usable> {
         let mut usable = self.usable(b.ctx.controller);
         self.right_mana(b, &mut usable);
+        own_mana_last(b, &mut usable);
         self.still_usable(b, r, usable)
     }
 
