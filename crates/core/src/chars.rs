@@ -67,7 +67,7 @@ pub struct Characteristics {
     pub saddle_power: i32,
     /// What others say about how it enters.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) enters: Vec<EntersWith>,
+    pub(crate) enters: Vec<(EntersWith, Option<ObjectId>)>,
     /// Words such as "saddled" and "monstrous".
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marks: BTreeSet<String>,
@@ -487,6 +487,17 @@ impl<'a> Look<'a> {
             .or_else(|| self.g.lki.get(&id).map(|l| &l.object))
     }
 
+    /// What is attached to it, or was as it left.
+    pub(crate) fn attached_to(&self, id: ObjectId) -> Vec<ObjectId> {
+        match self.g.lki.get(&id) {
+            Some(l) if !self.g.battlefield.contains(&id) => l.attached.clone(),
+            _ => {
+                let on_it = |a: &&ObjectId| self.g.objects[*a].attached_to == Some(id);
+                self.g.battlefield.iter().filter(on_it).copied().collect()
+            }
+        }
+    }
+
     /// Controller; for cards outside the battlefield and stack, the owner.
     pub fn controller(&self, id: ObjectId) -> Option<PlayerId> {
         if let Some(c) = self.map.get(&id) {
@@ -681,6 +692,7 @@ impl<'a> Look<'a> {
                 these.contains(&id) || o.zone != Zone::Battlefield && these.iter().any(became)
             }
             Filter::OnBattlefield => o.zone == Zone::Battlefield && self.g.objects.contains_key(&id),
+            Filter::NewlyControlled => o.sick,
             Filter::SummoningSick => o.sick && c.is_creature() && !c.has(&Keyword::Haste),
             Filter::CastFrom(zones) => {
                 let from = match self.as_spell(id) {
@@ -693,6 +705,10 @@ impl<'a> Look<'a> {
             Filter::CastAsNumber(n) => self.cast_as_number(id) == Some(*n),
             Filter::BeganUntapped => self.g.turn_start.untapped.contains(&id),
             Filter::WasExiledWithThis => o.was_exiled_by.is_some() && o.was_exiled_by == pov.source,
+            Filter::CreatedWithThis => o.created_by.is_some() && o.created_by == pov.source,
+            Filter::HasEnchant(f) => c.enchant.as_ref() == Some(&**f),
+            Filter::Drafted { with, by } => self.is_drafted(o, c, *by, pov.you, with),
+            Filter::CouldProduce(t) => self.could_produce(id).contains(t),
             Filter::FirstEachTurn(f) => self.matches(id, f, pov) && self.first_each_turn(id, f),
             Filter::SingleTarget
             | Filter::WithTargets
@@ -711,10 +727,7 @@ impl<'a> Look<'a> {
                 let mut with = self.simple_objects(with, pov).into_iter();
                 with.any(|other| self.alike(&[id, other], *what) == 2 && !(*another && other == id))
             }
-            Filter::HasAttached(f) => self.g.battlefield.iter().any(|a| {
-                let on = |o: &Object| o.attached_to == Some(id);
-                self.g.objects.get(a).is_some_and(on) && self.matches(*a, f, pov)
-            }),
+            Filter::HasAttached(f) => self.attached_to(id).iter().any(|a| self.matches(*a, f, pov)),
             Filter::AttachedTo(s) => {
                 let to = o.attached_to;
                 to.is_some_and(|to| self.simple_objects(s, pov).contains(&to))
@@ -722,7 +735,13 @@ impl<'a> Look<'a> {
             }
             Filter::CouldEnchant(s) => {
                 let mut hosts = self.simple_objects(s, pov).into_iter();
-                hosts.any(|to| self.g.can_enchant(id, pov.you, to))
+                // What is gone counts as it last was.
+                let gone = |to: ObjectId| {
+                    let enchant = self.g.db.card(o.face()).enchant.as_ref();
+                    let fits = |f: &Filter| self.matches(to, f, Pov::new(pov.you, id)) && !self.repels(to, id);
+                    !self.g.objects.contains_key(&to) && enchant.is_some_and(fits)
+                };
+                hosts.any(|to| self.g.can_enchant(id, pov.you, to) || gone(to))
             }
             Filter::EnchantableBy(s) => {
                 let mut auras = self.simple_objects(s, pov).into_iter();

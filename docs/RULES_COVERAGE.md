@@ -91,7 +91,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Keyword actions as data (701): amass, airbend, blight, bolster, clash, connive, discover, earthbend, endure, exert,
   explore, learn, populate, recruit and [others](KEYWORDS.md)
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)
-- Conspiracies (103.2e, 315, 905.4) with hidden and double agenda (702.106). The draft itself (905.1) is not part of the engine
+- Conspiracies (103.2e, 315, 905.4) with hidden and double agenda (702.106). The draft itself (905.1) is not part of the engine,
+  but decks can say what players noted and removed in it (905.2)
 - Attractions and their deck (701.51, 701.52, 702.159, 718)
 - Stickers (123) with the sheets of a player, tickets, and names, art, abilities and power and toughness that stay on a card
   from one public zone to the next
@@ -136,6 +137,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - "Whenever ... leaves" works for the battlefield and graveyards. Cards that are drawn or shuffled away set off nothing
 - Effects that change how many tokens, counters or how much life apply in the order that is best for the
   affected player, without asking (616.1)
+- Somebody is asked about a commander that would go to a library instead of a graveyard (903.9b) a moment later; it waits in
+  the command zone until then
 - A commander that would be drawn, found in a library or picked from a graveyard for the hand gets there without
   the offer to put it into the command zone instead (903.9b)
 - When a pool holds several kinds of mana, the engine picks which one pays generic costs

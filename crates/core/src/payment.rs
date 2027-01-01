@@ -79,6 +79,10 @@ pub(crate) struct Reserved {
     pub life: i32,
     /// Generic mana that need not be paid because of what was picked.
     pub saves: u32,
+    /// The mana costs of what was picked, which are taken off the cost.
+    pub less: ManaCost,
+    /// The mana costs of what was picked, which are paid as well.
+    pub more: ManaCost,
     /// What mana abilities would have done already, to find out whether the
     /// rest can be paid then.
     pub tapped: Vec<ObjectId>,
@@ -284,6 +288,10 @@ impl Look<'_> {
             ManaOf::Chosen => self.chosen_colors(ctx.pov()).into_iter().map(ManaType::from).collect(),
             ManaOf::Commander => self.identity(ctx.controller).into_iter().map(ManaType::from).collect(),
             ManaOf::ColorsOf(s) => self.colors_of(s, ctx),
+            ManaOf::NotedColors(with) => {
+                let colors = self.draft_colors(ctx.controller, with);
+                colors.into_iter().map(ManaType::from).collect()
+            }
             ManaOf::EachColorOf(s) => {
                 let mut all = ManaPool::default();
                 self.colors_of(s, ctx)
@@ -361,6 +369,7 @@ pub(crate) struct Usable {
     pub ability: usize,
     pub rule: Option<Arc<ManaRule>>,
     pub snow: bool,
+    pub from: ManaFrom,
     pub taps: bool,
     pub goes: bool,
     /// Life that is paid or lost.
@@ -415,7 +424,36 @@ impl ManaFrom {
             artifact: c.types.contains(&CardType::Artifact),
             desert: c.is_a("Desert"),
             cave: c.is_a("Cave"),
+            basic_land: c.is(CardType::Land) && c.supertypes.contains(&Supertype::Basic),
         }
+    }
+    fn is(&self, what: SpentKind, kind: ManaType) -> bool {
+        match what {
+            SpentKind::W => kind == ManaType::W,
+            SpentKind::U => kind == ManaType::U,
+            SpentKind::B => kind == ManaType::B,
+            SpentKind::R => kind == ManaType::R,
+            SpentKind::G => kind == ManaType::G,
+            SpentKind::C => kind == ManaType::C,
+            SpentKind::Snow => self.snow,
+            SpentKind::Treasure => self.treasure,
+            SpentKind::Creature => self.creature,
+            SpentKind::Artifact => self.artifact,
+            SpentKind::Desert => self.desert,
+            SpentKind::Cave => self.cave,
+            SpentKind::BasicLand => self.basic_land,
+        }
+    }
+}
+
+impl Look<'_> {
+    /// What this land could produce (rule 106.7).
+    pub(crate) fn could_produce(&self, land: ObjectId) -> BTreeSet<ManaType> {
+        let this = Filter::Is(Box::new(Sel::These(vec![Target::Object(land)])));
+        let Some(you) = self.controller(land) else {
+            return BTreeSet::new();
+        };
+        self.lands_could_produce(&this, &EffectCtx::new(land, you), true, &mut vec![])
     }
 }
 
@@ -530,6 +568,7 @@ impl Game {
                     ability,
                     rule: look.settled_mana(s.rule, ctx.pov()),
                     snow: c.supertypes.contains(&Supertype::Snow),
+                    from: ManaFrom::of(c),
                     taps: s.taps,
                     goes: s.goes,
                     life,
@@ -612,15 +651,67 @@ impl Game {
         self.player(p).marked.iter().any(|m| so(&m.rule)) || self.usable(p).iter().any(|u| so(&u.rule))
     }
 
+    /// What kind of mana this has to be paid with, and nothing else.
+    fn only_mana(&self, b: &Bill) -> Option<SpentKind> {
+        let c = b.look.chars(b.ctx.source).filter(|_| b.what == Purpose::Spell)?;
+        c.abilities.iter().find_map(|a| match &**a {
+            Ability::OnlyManaFrom { from, way } if way.as_ref().is_none_or(|w| *w == b.ctx.cast.way) => Some(*from),
+            _ => None,
+        })
+    }
+    /// Keeps what can be used for this, if it has to be a kind of mana.
+    pub(crate) fn right_mana(&self, b: &Bill, usable: &mut Vec<Usable>) {
+        let Some(only) = self.only_mana(b) else { return };
+        for u in usable.iter_mut() {
+            let right = |m: &Made| m.others.total() == 0 && m.mana.kinds().all(|k| u.from.is(only, k));
+            u.gives.iter_mut().for_each(|(_, all)| all.retain(right));
+            u.gives.retain(|(_, all)| !all.is_empty());
+        }
+        usable.retain(|u| !u.gives.is_empty());
+    }
+
+    /// The source of mana, as far as anything in this game could mind.
+    pub(crate) fn mana_from(&self, c: &Characteristics) -> ManaFrom {
+        let from = ManaFrom::of(c);
+        ManaFrom {
+            basic_land: from.basic_land && self.minds_basics,
+            ..from
+        }
+    }
+
+    /// Which mana counts as what else, for whoever pays this.
+    fn as_though(&self, b: &Bill) -> Vec<(ManaType, Kinds)> {
+        let p = b.ctx.controller;
+        let all = self
+            .acting()
+            .flat_map(|(_, c)| c.abilities.iter().map(move |a| (c.controller == p, a)));
+        all.filter_map(|(own, a)| match &**a {
+            Ability::AnyMana {
+                on,
+                everyone,
+                only: Some((from, to)),
+                ..
+            } if own || *everyone => {
+                let fits = on.as_ref().is_none_or(|on| self.may_spend(b, on));
+                fits.then(|| (*from, kinds_of(to)))
+            }
+            _ => None,
+        })
+        .collect()
+    }
+
     fn any_mana(&self, b: &Bill) -> AnyMana {
         let p = b.ctx.controller;
         let given = self
             .acting()
             .flat_map(|(_, c)| c.abilities.iter().map(move |a| (c.controller == p, a)));
         let given = given.filter_map(|(own, a)| match &**a {
-            Ability::AnyMana { on, any, everyone } if own || *everyone => {
-                on.as_ref().is_none_or(|on| self.may_spend(b, on)).then_some(*any)
-            }
+            Ability::AnyMana {
+                on,
+                any,
+                everyone,
+                only: None,
+            } if own || *everyone => on.as_ref().is_none_or(|on| self.may_spend(b, on)).then_some(*any),
             _ => None,
         });
         let own = match b.ctx.ability.as_deref() {
@@ -633,11 +724,12 @@ impl Game {
     /// The mana in the pool that can be spent on this.
     fn pool(&self, b: &Bill) -> Vec<InPool> {
         let pl = self.player(b.ctx.controller);
+        let only = self.only_mana(b);
         let mut left = pl.mana;
         let mut out = vec![];
         for (i, m) in pl.marked.iter().enumerate() {
             left.0[m.kind as usize] -= 1;
-            if self.fits_rule(b, m.rule.as_ref()) {
+            if self.fits_rule(b, m.rule.as_ref()) && only.is_none_or(|only| m.from.is(only, m.kind)) {
                 out.push(InPool {
                     kind: m.kind,
                     snow: m.from.snow,
@@ -653,7 +745,8 @@ impl Game {
                 not_generic: false,
                 marked: None,
             };
-            out.extend((0..left.0[kind as usize]).map(|_| plain));
+            let fits = only.is_none_or(|only| ManaFrom::default().is(only, kind));
+            out.extend((0..left.0[kind as usize]).filter(|_| fits).map(|_| plain));
         }
         out
     }
@@ -662,6 +755,7 @@ impl Game {
         Budget {
             pool: self.pool(b),
             any: self.any_mana(b),
+            as_though: self.as_though(b),
             ..Budget::default()
         }
     }
@@ -789,7 +883,7 @@ impl Game {
         let ability = chars.abilities[ability].clone();
         let Ability::Activated(a) = &*ability else { return None };
         let s = simple_mana(a)?;
-        let from = ManaFrom::of(&chars);
+        let from = self.mana_from(&chars);
         let mut ctx = EffectCtx::new(object, p);
         let rule = self.look().settled_mana(s.rule, ctx.pov());
         ctx.paid = with.into_iter().collect();

@@ -95,6 +95,7 @@ hand. A card has them in `keywords`, and `add_keyword` gives them to others. See
 | `"myriad"` | Whenever this attacks, you may create a token copy for each other opponent that attacks them. The tokens are exiled at end of combat. |
 | `{"ninjutsu": COST}` | Pay this and return an unblocked attacker to its owner's hand: put this card from your hand onto the battlefield tapped and attacking. |
 | `{"number_in_deck": N}` | A deck can have up to this many of these. |
+| `{"offering": FILTER}` | You may cast this as though it had flash if you sacrifice such a permanent as you cast it. The mana cost of that permanent is taken off the cost. |
 | `{"offspring": COST}` | You may pay this on top of the other costs. If you do, a 1/1 token copy comes along when the creature enters. |
 | `{"outlast": COST}` | Tap this: put a +1/+1 counter on it. Only as a sorcery. |
 | `"paradigm"` | It is exiled as it resolves. If it is the first spell of yours with this name that resolves, you may cast a copy of it for free at the beginning of each of your first main phases. |

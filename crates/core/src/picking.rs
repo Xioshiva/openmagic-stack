@@ -25,6 +25,8 @@ pub(crate) struct Selecting {
     max: u32,
     limit: Option<PickLimit>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    most: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     apart: bool,
     reveal: bool,
     /// The libraries that are searched.
@@ -70,6 +72,17 @@ impl Game {
             graveyard,
         };
         self.agenda.push(Task::Pick(Pick::new(p, kind, cards, 0, max, then)));
+    }
+
+    /// The player may put cards of their graveyard on top, one after the other.
+    pub(crate) fn reorder_graveyard(&mut self, p: PlayerId) {
+        let cards = self.player(p).graveyard.clone();
+        let max = cards.len() as u32;
+        if max > 1 {
+            let kind = DecisionKind::ToGraveyard;
+            self.agenda
+                .push(Task::Pick(Pick::new(p, kind, cards, 0, max, PickThen::OnGraveyard)));
+        }
     }
 
     /// Whether the player can't see this card by the rules of its zone.
@@ -175,6 +188,7 @@ impl Game {
             let (min, max) = match &how {
                 h if h.all && h.search => (0, u32::MAX),
                 h if h.all => (u32::MAX, u32::MAX),
+                h if h.most => (1, u32::MAX),
                 h if h.any_number => (0, u32::MAX),
                 h if !h.up_to && matches!(h.limit, Some(PickLimit::EachOf(_))) => (1, u32::MAX),
                 h if h.up_to => (0, n),
@@ -193,6 +207,7 @@ impl Game {
                 min,
                 max,
                 limit: how.limit.clone(),
+                most: how.most,
                 apart: how.apart,
                 reveal: how.reveal,
                 ask: how.library_optional && !search.is_empty(),
@@ -212,6 +227,9 @@ impl Game {
 
     /// Whether the player may stop here.
     fn may_stop(&self, s: &Selecting) -> bool {
+        if s.most {
+            return self.pickable(s).is_empty();
+        }
         let Some(PickLimit::EachOf(kinds)) = &s.limit else {
             return s.picked.len() >= s.min as usize;
         };

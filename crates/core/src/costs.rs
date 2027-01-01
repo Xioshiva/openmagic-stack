@@ -53,6 +53,8 @@ struct ToPick {
     missing: i32,
     /// How much mana each of them saves, if this depends on it.
     saves: Vec<(ObjectId, u32)>,
+    /// Their mana costs are taken off the cost, or added to it.
+    costs: Option<Cost>,
     /// What each two of them have to do with each other.
     pairs: Option<Pairs>,
 }
@@ -60,6 +62,7 @@ struct ToPick {
 #[derive(Clone, Copy, PartialEq)]
 enum Pairs {
     DifferentNames,
+    SameOwner,
     Sharing(Quality),
 }
 
@@ -417,13 +420,22 @@ impl Game {
                     None => cands.objects.sort_by_key(|id| self.worth_as_mana(*id)),
                 }
                 let mut saves: Vec<(ObjectId, u32)> = vec![];
-                if let Some(Cost::LessForIt(_)) = costs.get(i + 1) {
+                let its_cost = costs
+                    .get(i + 1)
+                    .filter(|c| matches!(c, Cost::LessItsCost | Cost::PlusItsCost));
+                if its_cost == Some(&Cost::PlusItsCost) {
+                    // Without a mana cost it can't be paid (rule 118.6).
+                    let has_one = |id: &ObjectId| self.db.card(self.objects[id].face()).cost.is_some();
+                    cands.objects.retain(has_one);
+                }
+                if its_cost == Some(&Cost::LessItsCost) || matches!(costs.get(i + 1), Some(Cost::LessForIt(_))) {
                     saves.extend(cands.objects.iter().map(|id| (*id, self.saves(ctx, costs, i, *id))));
                     saves.sort_by_key(|s| std::cmp::Reverse(s.1));
                     cands.objects = saves.iter().map(|s| s.0).collect();
                 }
                 let pairs = match costs.get(i + 1) {
                     Some(Cost::DifferentNames) => Some(Pairs::DifferentNames),
+                    Some(Cost::SameOwner) => Some(Pairs::SameOwner),
                     Some(Cost::Sharing(q)) => Some(Pairs::Sharing(*q)),
                     _ => None,
                 };
@@ -433,6 +445,7 @@ impl Game {
                 picks.push(ToPick {
                     missing,
                     saves,
+                    costs: its_cost.cloned(),
                     pairs,
                     from: cands,
                 });
@@ -506,9 +519,11 @@ impl Game {
             let same = |p: &ToPick| {
                 p.from.objects.contains(&a) == p.from.objects.contains(&b)
                     && p.saves(a) == p.saves(b)
+                    && (p.costs.is_none() || self.printed_cost(a) == self.printed_cost(b))
                     && match p.pairs {
                         None => true,
                         Some(Pairs::DifferentNames) => self.share_a_name(&[a, b]),
+                        Some(Pairs::SameOwner) => self.objects[&a].owner == self.objects[&b].owner,
                         Some(Pairs::Sharing(_)) => false,
                     }
                     && (p.from.power.is_none() || self.counts_as(a, &p.from) == self.counts_as(b, &p.from))
@@ -556,11 +571,16 @@ impl Game {
             let worth = pick.from.power.map_or(1, |_| self.counts_as(*id, &pick.from));
             let used = if tapped { &mut r.busy } else { &mut r.leaving };
             used.push(*id);
-            r.saves += pick.saves(*id);
+            let before = (r.saves, r.less.clone(), r.more.clone());
+            match pick.costs {
+                Some(Cost::PlusItsCost) => r.more = r.more.plus(&self.printed_cost(*id)),
+                Some(_) => r.less = r.less.plus(&self.printed_cost(*id)),
+                None => r.saves += pick.saves(*id),
+            }
             let found = self.try_picks(picks, alike, tries, (at, i + 1, missing - worth), r, works);
             let used = if tapped { &mut r.busy } else { &mut r.leaving };
             used.pop();
-            r.saves -= pick.saves(*id);
+            (r.saves, r.less, r.more) = before;
             if found {
                 return true;
             }
@@ -573,6 +593,7 @@ impl Game {
         match pairs {
             None => false,
             Some(Pairs::DifferentNames) => self.share_a_name(of),
+            Some(Pairs::SameOwner) => of.iter().any(|id| self.objects[id].owner != self.objects[&of[0]].owner),
             Some(Pairs::Sharing(q)) => {
                 let mut all = (1..of.len()).flat_map(|i| (0..i).map(move |j| (of[i], of[j])));
                 all.any(|(a, b)| self.look().alike(&[a, b], q) < 2)
@@ -602,7 +623,18 @@ impl Game {
         let mut r = Reserved::default();
         for (i, c) in costs.iter().enumerate() {
             let picked = chosen.get(i).into_iter().flatten().copied();
-            r.saves += picked.clone().map(|id| self.saves(ctx, costs, i, id)).sum::<u32>();
+            match costs.get(i + 1) {
+                Some(c @ (Cost::LessItsCost | Cost::PlusItsCost)) => {
+                    let all = picked.clone().map(|id| self.printed_cost(id));
+                    let to = if *c == Cost::PlusItsCost {
+                        &mut r.more
+                    } else {
+                        &mut r.less
+                    };
+                    all.for_each(|c| *to = to.plus(&c));
+                }
+                _ => r.saves += picked.clone().map(|id| self.saves(ctx, costs, i, id)).sum::<u32>(),
+            }
             match c {
                 Cost::Tap | Cost::Untap => r.busy.push(ctx.source),
                 Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis | Cost::DiscardThis | Cost::ThisToBottom => {
@@ -624,10 +656,18 @@ impl Game {
         r
     }
 
+    /// Without X. Nothing if it has none.
+    fn printed_cost(&self, id: ObjectId) -> ManaCost {
+        let o = self.objects.get(&id).map(|o| self.db.card(o.face()));
+        o.and_then(|d| d.cost.clone()).unwrap_or_default().with_x(0)
+    }
+
     /// How much generic mana it saves to use this object for the cost `i`.
     fn saves(&self, ctx: &EffectCtx, costs: &[Cost], i: usize, id: ObjectId) -> u32 {
-        let Some(Cost::LessForIt(v)) = costs.get(i + 1) else {
-            return 0;
+        let v = match costs.get(i + 1) {
+            Some(Cost::LessForIt(v)) => v,
+            Some(Cost::LessItsCost) => return self.printed_cost(id).mana_value(),
+            _ => return 0,
         };
         let with = EffectCtx {
             paid: vec![id],
@@ -690,7 +730,10 @@ impl Game {
             | Cost::OnlyChosenColor
             | Cost::ManaXTimes(_)
             | Cost::LessForIt(_)
+            | Cost::LessItsCost
+            | Cost::PlusItsCost
             | Cost::DifferentNames
+            | Cost::SameOwner
             | Cost::Sharing(_)
             | Cost::ItsMana { .. } => 3,
             Cost::Do(_) | Cost::LoyaltyMinusX => 4,
@@ -867,7 +910,10 @@ impl Game {
                 | Cost::OnlyChosenColor
                 | Cost::ManaXTimes(_)
                 | Cost::LessForIt(_)
+                | Cost::LessItsCost
+                | Cost::PlusItsCost
                 | Cost::DifferentNames
+                | Cost::SameOwner
                 | Cost::Sharing(_) => {}
             }
         }
@@ -877,6 +923,10 @@ impl Game {
         }
         ctx.paid = paid;
         ctx.removed = removed;
+        // What a cost moved can be found in its new zone (rule 400.7j).
+        if !self.objects.contains_key(&source) {
+            ctx.went.push(source);
+        }
         self.dirty = true;
         self.refresh();
     }

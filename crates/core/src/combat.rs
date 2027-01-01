@@ -48,9 +48,10 @@ pub struct Combat {
     /// From here on, attackers are blocked or unblocked creatures.
     #[serde(default)]
     pub(crate) blocks_declared: bool,
-    /// What creatures attacked that are not attacking any more.
+    /// What creatures attacked that are not attacking any more, and who was
+    /// the defending player.
     #[serde(default)]
-    pub(crate) former: Vec<(ObjectId, Target)>,
+    pub(crate) former: Vec<(ObjectId, Target, PlayerId)>,
     /// The attacks of everything that left the battlefield, and those it was
     /// blocking, as they were just before that.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -110,7 +111,11 @@ impl Game {
         if let Some(c) = &mut self.combat {
             let fighters = |c: &Combat| c.attackers.iter().map(|a| 1 + a.blockers.len()).sum::<usize>();
             let before = fighters(c);
-            let gone = c.attackers.iter().filter(|a| a.id == id).map(|a| (id, a.defender));
+            let gone = c
+                .attackers
+                .iter()
+                .filter(|a| a.id == id)
+                .map(|a| (id, a.defender, a.defending));
             c.former.extend(gone);
             c.attackers.retain(|a| a.id != id);
             for a in &mut c.attackers {
@@ -304,7 +309,7 @@ impl Game {
                 let pays = !due.is_free();
                 let willing = !pays || chooser == self.active;
                 if willing && self.can_pay_due(self.active, &so_far.clone().and(due), &busy) {
-                    at.push((defender, self.met_by_attack(attacker, defender), pays));
+                    at.push((defender, self.met_by_attack(attacker, defender, &attackers), pays));
                 }
             }
             ready.push(Ready { id: attacker, at });
@@ -498,7 +503,9 @@ impl Game {
                 let like = self.look().objects(s, ctx);
                 let of = |c: &Combat| {
                     let now = c.attackers.iter().map(|a| (a.id, a.defender));
-                    let both = now.chain(c.former.iter().copied()).filter(|(id, _)| like.contains(id));
+                    let both = now
+                        .chain(c.former.iter().map(|f| (f.0, f.1)))
+                        .filter(|(id, _)| like.contains(id));
                     both.map(|(_, t)| t).collect::<Vec<_>>()
                 };
                 let same = self.combat.as_ref().map_or(vec![], of);

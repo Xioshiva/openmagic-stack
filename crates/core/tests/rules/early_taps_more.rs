@@ -200,7 +200,6 @@ fn room(text: &str) -> Json {
 /// The view tells what a Room says: on the card, on one that has only one door
 /// open, and for the trigger of that door.
 #[test]
-#[ignore = "engine: a Room has no text"]
 fn what_a_room_says() {
     let (cellar, attic) = (
         "When a creature enters: gain 1 life.",
@@ -250,7 +249,6 @@ fn triggers_about_something_hidden() {
 /// Two triggers of an Aura for a card in a graveyard: what it enchants is a
 /// sentence of its own.
 #[test]
-#[ignore = "engine: the text of an ability is missing for such an Aura"]
 fn triggers_of_an_aura_for_a_card() {
     let gain = |n: u32| trigger(json!({"enters": "this"}), json!([{"gain_life": {"amount": n}}]));
     let shade = card(

@@ -37,6 +37,7 @@ SIMPLE = {
         [combat("haste_against", {"near": "each_opponent"})],
     "assigns no combat damage": [{"rule": "no_combat_damage"}],
     "can't be regenerated": [{"rule": "cant_be_regenerated"}],
+    "can't be enchanted": [{"cant_be_attached": {"subtype": "Aura"}}],
     "is goaded": [combat("goaded")], "are goaded": [combat("goaded")],
     "can't attack you": [combat("cant_attack", {"player": "you"})],
     "can't attack you or planeswalkers you control": [combat("cant_attack", {"near": "you"})],

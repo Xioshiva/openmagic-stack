@@ -235,6 +235,15 @@ fn settled(g: &Game) {
     }
 }
 
+/// Whether something makes players play with their hands revealed.
+fn plays_open(g: &Game) -> bool {
+    let says = |id: &ObjectId| {
+        let card = g.db().card(g.object(*id).unwrap().card);
+        serde_json::to_string(card).unwrap().contains("hand_revealed")
+    };
+    g.battlefield().iter().any(says)
+}
+
 /// Nobody sees the hands of others, and everybody sees their own options.
 fn check_views(g: &Game, _: u64) {
     let Some(d) = g.decision() else { return };
@@ -244,7 +253,8 @@ fn check_views(g: &Game, _: u64) {
         let hands = g.players().iter().filter(|q| q.id != p.id).flat_map(|q| &q.hand);
         // A spell or ability can show them until it is done.
         for id in hands.filter(|_| d.kind == DecisionKind::Priority) {
-            assert!(v.card(*id).is_none(), "{} sees {} in a hand", p.id, g.name(*id));
+            let seen = v.card(*id).is_some() && !plays_open(g);
+            assert!(!seen, "{} sees {} in a hand", p.id, g.name(*id));
         }
         // A source of damage can be a spell.
         let on_stack = |id: ObjectId| v.stack.iter().any(|i| i.id == id);

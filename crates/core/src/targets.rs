@@ -281,6 +281,7 @@ impl Sel {
                 | Sel::OwnerOf(s)
                 | Sel::PartnerOf(s)
                 | Sel::Defending(s)
+                | Sel::Now(s)
                 | Sel::AttackedBy(s)
                 | Sel::HurtBy(s)
                 | Sel::StartingWith(s)

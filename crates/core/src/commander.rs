@@ -23,6 +23,18 @@ pub struct Commander {
     pub damage: Vec<u32>,
     /// The object its owner was last asked about.
     asked: Option<ObjectId>,
+    /// Where it was about to go instead of a graveyard. It waits in the command
+    /// zone until its owner has chosen (rule 903.9b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) bound_for: Option<BoundFor>,
+}
+
+/// A hand or a place in a library.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct BoundFor {
+    pub to: Zone,
+    pub bottom: bool,
+    pub shuffled: bool,
 }
 
 impl Look<'_> {
@@ -76,6 +88,7 @@ impl Game {
             casts: 0,
             damage: vec![0; players],
             asked: None,
+            bound_for: None,
         });
         Ok(())
     }
@@ -94,7 +107,8 @@ impl Game {
     }
 
     /// Rule 903.9a: commanders that have just been put into a graveyard or
-    /// exile. Their owners are asked once.
+    /// exile. Their owners are asked once. So are those of commanders that
+    /// would have gone elsewhere instead of a graveyard.
     pub(crate) fn commanders_to_save(&mut self) -> Vec<Task> {
         let mut out = vec![];
         let order = self.apnap();
@@ -102,11 +116,12 @@ impl Game {
         all.sort_by_key(|c| order.iter().position(|p| *p == c.owner));
         for c in all {
             let Some(o) = self.objects.get(&c.object) else { continue };
-            if matches!(o.zone, Zone::Graveyard | Zone::Exile) && c.asked != Some(o.id) {
+            let held = c.bound_for.as_ref().filter(|_| o.zone == Zone::Command);
+            if (held.is_some() || matches!(o.zone, Zone::Graveyard | Zone::Exile)) && c.asked != Some(o.id) {
                 c.asked = Some(o.id);
                 out.push(Task::CommandZone {
                     object: o.id,
-                    to: o.zone,
+                    to: held.map_or(o.zone, |b| b.to),
                     instead: false,
                 });
             }
@@ -173,6 +188,20 @@ impl Game {
                 Task::CommandZone { object, to, instead },
             ),
             Some(c) if instead => self.diverted.push((object, c == Choice::Yes)),
+            Some(c) if o.zone == Zone::Command => {
+                let (owner, commander) = (o.owner, o.commander.unwrap() as usize);
+                let bound = self.commanders[commander].bound_for.take();
+                if let Some(b) = bound.filter(|_| c == Choice::No) {
+                    let bottom = b.bottom;
+                    self.move_objects(vec![Move {
+                        bottom,
+                        ..Move::new(object, b.to)
+                    }]);
+                    if b.shuffled {
+                        self.shuffle(owner);
+                    }
+                }
+            }
             Some(Choice::Yes) => {
                 self.move_objects(vec![Move::new(object, Zone::Command)]);
             }

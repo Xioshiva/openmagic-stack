@@ -29,7 +29,6 @@ fn null_summoner() {
 /// Gone at the cleanup only if it was its own permission that let it be cast at
 /// a time when a sorcery could not have been.
 #[test]
-#[ignore = "card: it is sacrificed although something else let it be cast"]
 fn necromancy_at_other_times() {
     let cases = [
         ("plainly", "", true),
@@ -122,7 +121,6 @@ fn two_animate_deads() {
 
 /// Only its controller's own graveyard counts, and any card in exile.
 #[test]
-#[ignore = "card: cards in an opponent's graveyard cost less, too"]
 fn doc_aurlock() {
     let mut s = setup_and(
         (&["Doc Aurlock, Grizzled Genius", "Tinybones, the Pickpocket"], &[]),
@@ -154,7 +152,6 @@ fn finish_combat(t: &mut Table) {
 /// "Counters can't be put on that creature" stays true if it loses all its
 /// abilities, and ends when Suncleanser leaves.
 #[test]
-#[ignore = "card: it needs a rule for the creature, which now is an ability that it can lose"]
 fn suncleanser_and_lost_abilities() {
     let mut t = duel(
         (&["Hill Giant"], &["Battlegrowth", "Battlegrowth"]),
@@ -294,7 +291,6 @@ fn attacks(t: &Table) -> Vec<(ObjectId, Target)> {
 /// "The first activated ability of an artifact you activate each turn", and a
 /// mana ability is one too.
 #[test]
-#[ignore = "engine: mana abilities are not remembered as activated this turn"]
 fn tezzeret_and_mana_abilities() {
     let untapped = |t: &Table| {
         let lands = BASICS.iter().flat_map(|b| t.all_on_field(b));
@@ -324,7 +320,6 @@ fn tezzeret_and_mana_abilities() {
 /// It can be attached to any creature that a black Aura may enchant, and not to
 /// itself.
 #[test]
-#[ignore = "card: it can be put on a creature with protection from black"]
 fn gift_of_doom() {
     let mut t = duel(
         (&["Grizzly Bears", "Merfolk of the Pearl Trident"], &["Gift of Doom"]),
@@ -378,7 +373,6 @@ fn gift_of_doom_for_nobody() {
 /// "If you didn't activate a loyalty ability of a planeswalker this turn": one
 /// without targets is one too.
 #[test]
-#[ignore = "engine: abilities without targets are not remembered as activated this turn"]
 fn chain_veil_and_an_ability_without_targets() {
     let mut t = setup((&["The Chain Veil", "Tezzeret, Betrayer of Flesh"], &[]), (&[], &[]))
         .library_size(A, 20)
@@ -394,7 +388,6 @@ fn chain_veil_and_an_ability_without_targets() {
 }
 /// Any ability of an artifact is the first one, also without a target.
 #[test]
-#[ignore = "engine: abilities without targets are not remembered as activated this turn"]
 fn tezzeret_and_an_ability_without_targets() {
     let mut t = setup(
         (&["Tezzeret, Betrayer of Flesh", "Jayemdae Tome", "Rod of Ruin"], &[]),
@@ -441,7 +434,6 @@ fn ghireds_belligerence() {
 
 /// Whoever controlled it gets it back, and it enchants a creature of theirs.
 #[test]
-#[ignore = "card: its owner gets it back"]
 fn bronzehide_lion_stolen() {
     let mut t = duel(
         (&["Grizzly Bears"], &["Act of Treason", "Murder"]),
@@ -471,7 +463,6 @@ fn bronzehide_lion_alone() {
 /// A nontoken copy comes back as the Aura, with the two abilities alone. Clone
 /// doesn't copy anything this time, because it has no such ability any more.
 #[test]
-#[ignore = "engine: a card that is put onto the battlefield without its abilities enters as they say"]
 fn bronzehide_lion_and_a_clone() {
     let mut t = duel(
         (&["Bronzehide Lion", "Grizzly Bears"], &["Clone", "Murder"]),
@@ -497,7 +488,6 @@ fn bronzehide_lion_and_a_clone() {
 
 /// Whoever controlled them when they died puts them onto the battlefield.
 #[test]
-#[ignore = "card: their owner gets them back"]
 fn others_that_come_back_to_a_thief() {
     for name in ["Harold and Bob, First Numens", "Nine-Lives Familiar"] {
         let mut t = setup((&[], &["Act of Treason", "Murder"]), (&[], &[name]))
@@ -518,7 +508,6 @@ fn others_that_come_back_to_a_thief() {
 
 /// The same with the Forest. The lands and the abilities are the controller's.
 #[test]
-#[ignore = "card: its owner gets it back"]
 fn old_growth_troll_stolen() {
     let mut t = duel((&[], &["Act of Treason", "Murder"]), (&["Old-Growth Troll"], &[]));
     let troll = t.target("Old-Growth Troll");
@@ -709,7 +698,6 @@ fn slicer() {
 
 /// Eight damage for X targets: no more than there are, and no more than eight.
 #[test]
-#[ignore = "engine: X can be more than there is to divide"]
 fn meteor_swarm() {
     for (others, most) in [(2, 2), (10, 8)] {
         let many = vec!["Grizzly Bears"; others];
@@ -973,7 +961,6 @@ fn smoke_and_a_creature_that_stays_tapped() {
 
 /// The copy is one of the card, which has its front face up.
 #[test]
-#[ignore = "card: it copies the creature and not the card"]
 fn myrkul_and_a_transformed_creature() {
     let mut t = setup(
         (&["Myrkul, Lord of Bones", "Village Messenger"], &["Murder"]),
@@ -1078,7 +1065,6 @@ fn harold_and_bob() {
 /// "Whenever damage from a creature is prevented this way" triggers, so a
 /// commander that dies in the same combat is not there any more (rule 603.3).
 #[test]
-#[ignore = "card: the damage is dealt at once and not by a trigger"]
 fn judgment_of_alexander_comes_too_late() {
     let mut t = setup(
         (&[], &["Judgment of Alexander", "Isamaru, Hound of Konda"]),
@@ -1125,7 +1111,6 @@ fn blaster_combat_dj() {
 /// What Clone itself is, not what it had copied: the token can copy something
 /// else, and then it is no enchantment.
 #[test]
-#[ignore = "card: it copies the creature and not the card"]
 fn myrkul_and_a_clone() {
     let mut t = duel(
         (&["Myrkul, Lord of Bones", "Craw Wurm"], &["Clone", "Murder"]),
@@ -1165,7 +1150,6 @@ fn mathemagics_with_a_large_x() {
 /// That the life comes back is a trigger, too, and too late for somebody who
 /// loses the rest in the same combat.
 #[test]
-#[ignore = "card: the life comes at once and not by a trigger"]
 fn samite_ministration_comes_too_late() {
     for (life, over) in [(6, true), (7, false)] {
         let mut t = setup((&[], &["Samite Ministration"]), (&["Craw Wurm", "Gray Ogre"], &[]))

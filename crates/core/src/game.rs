@@ -12,7 +12,7 @@ use crate::chars::*;
 use crate::chosen::{Choosing, Chosen};
 use crate::coins::Flipping;
 use crate::combat::{Combat, DamageTask};
-use crate::commander::Commander;
+use crate::commander::{BoundFor, Commander};
 use crate::conspiracies::Hands;
 use crate::copies::{Copied, Retarget};
 use crate::counting::Taking;
@@ -21,6 +21,7 @@ use crate::db::CardDb;
 use crate::decision::*;
 use crate::dice::{Rerolling, Rolled, Rolling};
 use crate::doors::DoorTask;
+use crate::drafted::DraftNote;
 use crate::drawing::{Drawing, Draws};
 use crate::effects::{EffectCtx, OneByOne, Pick, PickThen, Shield};
 use crate::entering::apart;
@@ -42,7 +43,7 @@ use crate::random::Proliferating;
 use crate::rng::Rng;
 use crate::states::watches_states;
 use crate::stickers::{Placed, Sticking};
-use crate::tapped::{watches_taps, Yield};
+use crate::tapped::{minds_basics, watches_taps, Yield};
 use crate::titles::{is_ordinary, Status, Venturing};
 use crate::triggers::{Delayed, Waiting};
 use crate::types::*;
@@ -123,6 +124,9 @@ pub struct Player {
     /// The sheets of stickers that they can use (rule 123.2c).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) sheets: Vec<CardId>,
+    /// What they noted as they drafted their cards.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drafted: Vec<DraftNote>,
     /// See [`Condition::PoolUsed`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pool_used: bool,
@@ -167,7 +171,7 @@ pub struct Player {
     pub(crate) skip_turns: u32,
     /// What doesn't untap in their next untap step, and because of what.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) keeps_tapped: Vec<(ObjectId, Filter)>,
+    pub(crate) keeps_tapped: Vec<KeepsTapped>,
     /// The monarch, dungeons, the Ring and so on.
     #[serde(default, skip_serializing_if = "is_ordinary")]
     pub status: Status,
@@ -244,6 +248,16 @@ pub struct Object {
     /// What had exiled it before it went to the stack or the battlefield.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) was_exiled_by: Option<ObjectId>,
+    /// What created this token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) created_by: Option<ObjectId>,
+    /// The card with which it was exiled before the game, see [`DraftNote`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) drafted_with: Option<String>,
+    /// An effect that looks like an emblem ends then. The number is the turn in
+    /// which it began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) passes: Option<(Duration, u32)>,
     /// Who protects this battle (rule 310.9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protector: Option<PlayerId>,
@@ -725,6 +739,9 @@ pub struct Game {
     /// Whether any card cares about permanents being tapped for mana.
     #[serde(default)]
     pub(crate) watches_taps: bool,
+    /// Whether something can only be paid with mana from basic lands.
+    #[serde(default)]
+    pub(crate) minds_basics: bool,
     /// What is done about permanents that are about to be destroyed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) ways_chosen: Vec<(ObjectId, Choice)>,
@@ -794,6 +811,9 @@ pub struct SeatCards {
     /// Sheets of stickers. If there are more than three, three are chosen at
     /// random as the game starts (rule 123.2a).
     pub stickers: Vec<String>,
+    /// What was noted for cards that are about the draft.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub drafted: Vec<DraftNote>,
 }
 
 /// One player's side of a position for [`Game::from_position`], by card name.
@@ -814,6 +834,8 @@ pub struct SeatSetup {
     pub attractions: Vec<String>,
     /// Sheets of stickers.
     pub stickers: Vec<String>,
+    /// What they noted as they drafted their cards.
+    pub drafted: Vec<DraftNote>,
 }
 
 /// How long the engine may run without anybody choosing something before it
@@ -939,6 +961,16 @@ impl ExtraPhase {
     }
 }
 
+/// What doesn't untap in a player's next untap step.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct KeepsTapped {
+    pub source: ObjectId,
+    pub what: Filter,
+    /// Not only what that player controls.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub everyones: bool,
+}
+
 /// Where something goes instead of a graveyard, and what sends it there.
 struct Detour {
     to: Zone,
@@ -1001,7 +1033,12 @@ impl Game {
             let cards = s.deck.iter().map(|c| &c.0);
             let all = cards.chain(&s.commanders).chain(s.sideboard.iter().map(|c| &c.0));
             let more = s.attractions.iter().map(|c| name_and_lights(&c.0).0.to_string());
-            all.cloned().chain(more).chain(s.stickers.iter().cloned()).collect()
+            let drafted = s.drafted.iter().flat_map(|n| n.cards().cloned());
+            all.cloned()
+                .chain(more)
+                .chain(s.stickers.iter().cloned())
+                .chain(drafted)
+                .collect()
         };
         for name in seats.iter().flat_map(names) {
             used.push(db.find(&name).ok_or_else(|| format!("unknown card {name:?}"))?);
@@ -1014,6 +1051,7 @@ impl Game {
             looks_back: db.any_side(&used, looks_back),
             watches_mana: db.any_side(&used, watches_mana),
             watches_taps: db.any_side(&used, watches_taps),
+            minds_basics: db.any_side(&used, minds_basics),
             watches_states: db.any_side(&used, watches_states),
             resolving: None,
             masteries: vec![],
@@ -1119,6 +1157,7 @@ impl Game {
             let sheets = g.sticker_sheets(&seat.stickers)?;
             g.players.push(Player {
                 id,
+                drafted: vec![],
                 life: g.config.starting_life,
                 counters: BTreeMap::new(),
                 mana: ManaPool::default(),
@@ -1151,6 +1190,7 @@ impl Game {
                 resolved: vec![],
                 status: Status::default(),
             });
+            g.take_notes(id, &seat.drafted)?;
             for name in &seat.commanders {
                 g.add_commander(id, name, seats.len())?;
             }
@@ -1199,10 +1239,11 @@ impl Game {
                 &s.attractions,
                 &s.stickers,
             ];
-            all.map(|z| z.clone())
+            let drafted = s.drafted.iter().flat_map(|n| n.cards().cloned());
+            all.into_iter().flatten().cloned().chain(drafted).collect::<Vec<_>>()
         };
         let mut used = vec![];
-        for name in seats.iter().flat_map(zones).flatten() {
+        for name in seats.iter().flat_map(zones) {
             let name = name_and_lights(&name).0;
             used.push(db.find(name).ok_or_else(|| format!("unknown card {name:?}"))?);
         }
@@ -1216,6 +1257,7 @@ impl Game {
         g.looks_back = g.db.any_side(&g.used, looks_back);
         g.watches_mana = g.db.any_side(&g.used, watches_mana);
         g.watches_taps = g.db.any_side(&g.used, watches_taps);
+        g.minds_basics = g.db.any_side(&g.used, minds_basics);
         g.watches_states = g.db.any_side(&g.used, watches_states);
         g.outside = g.db.any_side(&g.used, works_outside);
         g.pending = None;
@@ -1253,6 +1295,7 @@ impl Game {
             attractions.reverse();
             g.players[i].attractions = attractions;
             g.players[i].sheets = g.sticker_sheets(&seat.stickers)?;
+            g.take_notes(p, &seat.drafted)?;
             let pl = &mut g.players[i];
             pl.library.reverse();
             pl.drew_from_empty = false;
@@ -1710,6 +1753,7 @@ impl Game {
                 self.permissions.retain(|x| !over(&x.until, x.player, x.since));
                 self.delayed.retain(|d| !over(&d.until, d.waiting.controller, d.since));
                 self.shields.retain(|s| !over(&s.until, s.ctx.controller, s.since));
+                self.effects_pass(|o| matches!(&o.passes, Some((until, since)) if over(until, o.owner, *since)));
                 self.prevent_combat_damage = false;
                 self.dirty = true;
             }
@@ -2646,6 +2690,9 @@ impl Game {
                 stickers: vec![],
                 hurt: vec![],
                 was_exiled_by: None,
+                created_by: None,
+                drafted_with: None,
+                passes: None,
                 protector: None,
                 sick: true,
                 loyalty_used: 0,
@@ -2724,7 +2771,7 @@ impl Game {
         // Where the cards in a token go if that is somewhere else (rule 731.3e).
         let mut cards_in_it: BTreeMap<ObjectId, Zone> = BTreeMap::new();
         let mut also = vec![];
-        plan.retain(|m| m.to != Zone::Battlefield || !self.cant_enter(m.id));
+        plan.retain(|m| m.to != Zone::Battlefield || !self.cant_enter(m.id, m.face_down.is_some()));
         for m in &mut plan {
             let exiled = before.contains_key(&m.id).then(|| self.exiled_instead(m.id, m.to));
             if let Some((by, more)) = exiled.flatten() {
@@ -2750,6 +2797,17 @@ impl Game {
                 let to = self.where_its_cards_go(m.id);
                 cards_in_it.extend(to.filter(|to| *to != m.to).map(|to| (m.id, to)));
                 let shuffled = m.to == Zone::Library && instead.at.is_none();
+                // Its owner is asked before anything else happens (rule 903.9b).
+                let commander = self.objects.get(&m.id).and_then(|o| o.commander);
+                let asked = self.diverted.iter().any(|(d, _)| *d == m.id);
+                if let Some(c) = commander.filter(|_| !asked && matches!(m.to, Zone::Hand | Zone::Library)) {
+                    self.commanders[c as usize].bound_for = Some(BoundFor {
+                        to: m.to,
+                        bottom: m.bottom,
+                        shuffled,
+                    });
+                    self.diverted.push((m.id, true));
+                }
                 to_shuffle.extend(shuffled.then(|| self.objects[&m.id].owner));
             }
             if matches!(m.to, Zone::Hand | Zone::Library) && self.diverted.contains(&(m.id, true)) {
@@ -2872,6 +2930,7 @@ impl Game {
                     o.tapped = m.tapped;
                     (o.attached_to, o.on_player) = apart(m.attach);
                     o.chosen = m.chosen;
+                    o.noted = old.noted.clone(); // Chosen as it enters.
                     let you = o.controller;
                     let enters = |g: &mut Game| g.enters_with(id, &entered, &m.counters, m.with.as_ref());
                     match origin.objects.is_empty() {
@@ -3078,7 +3137,7 @@ impl Game {
         let face = self.db.card(o.face());
         let printed = [(counters::LOYALTY, face.loyalty), (counters::DEFENSE, face.defense)];
         let you = o.controller;
-        let ctx = EffectCtx {
+        let mut ctx = EffectCtx {
             x: o.cast.x,
             cast: o.cast.clone(),
             that: with.map(|(_, original)| *original),
@@ -3109,12 +3168,14 @@ impl Game {
             self.add_counters(id, counters::LORE, first.unwrap_or(1), you);
         }
         let own = base.abilities.iter().filter_map(|a| match &**a {
-            Ability::EntersWith(how) => Some(how),
+            Ability::EntersWith(how) => Some((how, None)),
             _ => None,
         });
-        let copied = with.iter().flat_map(|(how, _)| how);
+        let copied = with.iter().flat_map(|(how, _)| how).map(|how| (how, None));
+        let given = base.enters.iter().map(|(how, giver)| (how, *giver));
         let mut stays_untapped = false;
-        for how in own.chain(&base.enters).chain(copied) {
+        for (how, giver) in own.chain(given).chain(copied) {
+            ctx.giver = giver;
             let EntersWith {
                 tapped,
                 untapped,
@@ -3170,7 +3231,19 @@ impl Game {
         self.permissions.retain(|x| !(x.until == now && x.player == p));
         self.delayed.retain(|d| !(d.until == now && d.waiting.controller == p));
         self.shields.retain(|s| !(s.until == now && s.ctx.controller == p));
+        self.effects_pass(|o| o.owner == p && matches!(&o.passes, Some((until, _)) if *until == now));
         self.dirty = true;
+    }
+
+    /// Takes away the effects with abilities that are over.
+    fn effects_pass(&mut self, over: impl Fn(&Object) -> bool) {
+        for p in &mut self.players {
+            let gone = p.command.iter().copied().filter(|id| over(&self.objects[id]));
+            for id in gone.collect::<Vec<_>>() {
+                p.command.retain(|x| *x != id);
+                self.objects.remove(&id);
+            }
+        }
     }
 
     /// Whether something gives others an ability about how they enter.
@@ -3242,6 +3315,12 @@ impl Game {
         if o.zone == Zone::Stack && o.cast.exile_if_buried {
             return to(Zone::Exile);
         }
+        if o.zone == Zone::Stack && o.cast.bottom_after {
+            return Detour {
+                at: Some(LibraryEnd::Bottom),
+                ..to(Zone::Library)
+            };
+        }
         let look = self.look();
         let plain = to;
         let to = |a: &Arc<Ability>, own: bool, pov: Pov| match &**a {
@@ -3309,8 +3388,13 @@ impl Game {
         let keeps = std::mem::take(&mut self.players[p.0 as usize].keeps_tapped);
         let mine: Vec<ObjectId> = self.controlled_by(p).collect();
         let look = self.look();
-        let kept = |id: &&ObjectId| keeps.iter().any(|(s, f)| look.matches(**id, f, Pov::new(p, *s)));
-        exerted.extend(mine.iter().filter(kept).copied().collect::<Vec<_>>());
+        let kept = |id: &&ObjectId| {
+            let same = |k: &&KeepsTapped| k.everyones || self.controller(**id) == Some(p);
+            let mut those = keeps.iter().filter(same);
+            those.any(|k| look.matches(**id, &k.what, Pov::new(p, k.source)))
+        };
+        let kept: Vec<ObjectId> = self.battlefield.iter().filter(kept).copied().collect();
+        exerted.extend(&kept);
         for id in mine {
             let steps = &mut self.objects.get_mut(&id).unwrap().stays_tapped;
             let held = *steps > 0 || exerted.contains(&id);
@@ -3327,7 +3411,8 @@ impl Game {
                     let more = self
                         .battlefield
                         .iter()
-                        .filter(|id| self.objects[id].tapped && look.matches(**id, f, pov));
+                        .filter(|id| self.objects[id].tapped && look.matches(**id, f, pov))
+                        .filter(|id| !kept.contains(id));
                     out.extend(more);
                 }
             }
@@ -3409,6 +3494,13 @@ impl Game {
         if self.objects.get(&id).is_some_and(|o| o.zone == Zone::Exile) {
             return count;
         }
+        if self
+            .cache
+            .get(&id)
+            .is_some_and(|c| c.restricted(Restriction::CantGetCounters))
+        {
+            return 0;
+        }
         let look = self.look();
         self.changed_amount(count, kind != counters::MINUS_ONE, |a, pov| match a {
             Ability::ChangeCounters { on, kind: only, change }
@@ -3425,6 +3517,13 @@ impl Game {
 
     /// Whether something says that it can't get counters of this kind.
     pub(crate) fn never_gets(&self, id: ObjectId, kind: &str) -> bool {
+        if self
+            .cache
+            .get(&id)
+            .is_some_and(|c| c.restricted(Restriction::CantGetCounters))
+        {
+            return true;
+        }
         let look = self.look();
         self.acting().any(|(source, c)| {
             let pov = Pov::new(c.controller, source);

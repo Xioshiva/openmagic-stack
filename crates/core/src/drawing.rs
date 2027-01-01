@@ -217,6 +217,7 @@ impl Game {
         // "Cards drawn this way" are also those that something else added, and those
         // of an offer to somebody else (rule 614.6).
         let mut inner: Option<(ObjectId, ObjectId)> = None;
+        let mut instead = false;
         for t in self.agenda.iter_mut().rev() {
             let Task::Effects { ctx, .. } = t else { continue };
             let here = (ctx.source, ctx.item);
@@ -224,7 +225,12 @@ impl Game {
                 break;
             }
             add_to(&mut ctx.done, Target::Player(p), d.drawn.len() as u32);
-            ctx.drawn.extend(&d.drawn);
+            // But what an effect does with the card that it draws is not for one that
+            // is drawn instead (rule 121.6c).
+            if !instead {
+                ctx.drawn.extend(&d.drawn);
+            }
+            instead |= !ctx.applied.is_empty();
             inner = ctx.applied.is_empty().then_some(here);
             // What a thief has drawn was not drawn by whoever it is about.
             if inner.is_none() && ctx.that_player != Some(p) {

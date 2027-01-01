@@ -183,13 +183,13 @@ def r_transform(m, c, p):
 
 @rule(r"exile (~|it|that \w+), then return (?:it|them|that card) to the battlefield( tapped)?(?: and)?( transformed)?(?: under (?:its|their) (owner|owner's|owners'|owners) control| under (your) control)?( transformed)?")
 def r_flicker(m, c, p):
-    return flicker(objects(m[1], c), m[2], m[3] or m[6], m[5], c)
+    return flicker(objects(m[1], c), m[2], m[3] or m[6], m[5] or not m[4], c)
 
 
 @rule(r"return (~|it) to the battlefield( tapped)?(?: and)? transformed(?: under (?:its owner's|(your)) control)?")
 def r_return_transformed(m, c, p):
     what = objects(m[1], c)
-    out = flicker(what, m[2], True, m[3], c)[1:]
+    out = flicker(what, m[2], True, m[3] or "control" not in m[0], c)[1:]
     out[0]["put_onto_battlefield"]["what"] = what
     return out
 
@@ -266,7 +266,8 @@ def r_return(m, c, p):
         e["tapped"] = True
     if m[3]:
         e["attacking"] = True
-    if m[4]:
+    # Whoever puts it there controls it if nothing else is said (rule 110.2a).
+    if m[4] or "control" not in m[0] and "graveyard" not in m[0]:
         e["yours"] = True
     c.moved, c.it, c.last = None, "last", "moved"
     return [{"put_onto_battlefield": e}]
@@ -1501,7 +1502,7 @@ def after_choice(t, c, p, before):
         out = [reflexive(m[4], c, p)] if m[1].lower() == "when" else sentence(m[4], c, p, [])
         return [{"if": {"is": {"at_least": [{"count_sel": "last"}, 1]}, "then": out}}]
     if name in ("sacrifice", "discard") and m[2].lower() != "you" and m[1].lower() == "if" and e.get("count", 1) == 1 and (name == "sacrifice" or no) \
-            and (e.get("who") in ("that_player", "each_opponent", "enchanted_player") or aimed_at_one(e.get("who"), c)) \
+            and (e.get("who") in ("that_player", "each_opponent", "enchanted_player", {"defending": "this"}, {"defending": "host"}) or aimed_at_one(e.get("who"), c)) \
             and (e["who"] != "each_opponent" or " opponent" not in m[2]):
         if e["who"] == "each_opponent":
             fail("if you do", t)

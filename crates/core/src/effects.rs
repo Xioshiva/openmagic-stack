@@ -17,7 +17,7 @@ use crate::event::{Event, LossReason};
 use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::history::about_the_past;
-use crate::mana::{ManaFrom, ManaPool, Pip};
+use crate::mana::{ManaPool, Pip};
 use crate::mastery::Mastery;
 use crate::pay::Paying;
 use crate::payment::{combinations, Mixing};
@@ -65,6 +65,9 @@ pub struct EffectCtx {
     /// The permanent whose static ability gave the source this ability.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub giver: Option<ObjectId>,
+    /// It is a triggered ability, or one that an effect has set up.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub triggered: bool,
     /// What it is exiled with, if that is not the source: a spell that
     /// something else exiles as it resolves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -177,6 +180,7 @@ impl EffectCtx {
             amount: 0,
             ability: None,
             giver: None,
+            triggered: false,
             exiler: None,
             last: vec![],
             went: vec![],
@@ -289,6 +293,8 @@ pub(crate) enum PickThen {
         graveyard: bool,
     },
     OrderTop,
+    /// The picked cards go on top of their graveyard, the last one highest.
+    OnGraveyard,
     /// The cards that are not picked are the lowest ones.
     IntoLibrary {
         bottom: bool,
@@ -466,18 +472,8 @@ impl Look<'_> {
                 all.into_iter().map(Target::Player).collect()
             }
             Sel::AttachedTo(s) => {
-                let on = |id: ObjectId| match g.lki.get(&id) {
-                    Some(l) if !g.battlefield.contains(&id) => l.attached.clone(),
-                    _ => {
-                        let on_it = |a: &&ObjectId| g.objects[*a].attached_to == Some(id);
-                        g.battlefield.iter().filter(on_it).copied().collect()
-                    }
-                };
-                self.objects(s, ctx)
-                    .into_iter()
-                    .flat_map(on)
-                    .map(Target::Object)
-                    .collect()
+                let to = self.objects(s, ctx).into_iter();
+                to.flat_map(|id| self.attached_to(id)).map(Target::Object).collect()
             }
             Sel::Newest(s) => {
                 let all = self.select(s, ctx).into_iter().enumerate();
@@ -617,15 +613,26 @@ impl Look<'_> {
             Sel::Dug => ctx.dug.clone(),
             Sel::Agreed => ctx.agreed.iter().copied().map(Target::Player).collect(),
             Sel::Searched => ctx.searched.iter().copied().map(Target::Player).collect(),
+            Sel::Now(s) => self.select(s, ctx),
+            Sel::NotedPlayers(with) => {
+                let players = self.draft_players(ctx.controller, with).into_iter();
+                players.map(Target::Player).collect()
+            }
             Sel::AttackedPlayers => {
                 let players = g.combat.iter().flat_map(|c| &c.attacked_players);
                 players.map(|p| Target::Player(*p)).collect()
             }
             Sel::Defending(s) => {
-                let all = g.combat.iter().flat_map(|c| &c.attackers);
+                // What attacks no more still has the last one (rule 508.5).
                 let of = self.objects(s, ctx);
-                let of = all.filter(|a| of.contains(&a.id));
-                of.map(|a| Target::Player(a.defending)).collect()
+                let last = |c: &crate::Combat| {
+                    let now = c.attackers.iter().map(|a| (a.id, a.defending));
+                    let former = c.former.iter().rev().map(|f| (f.0, f.2));
+                    let all: Vec<_> = now.chain(former).collect();
+                    let of = of.iter().filter_map(|id| all.iter().find(|a| a.0 == *id));
+                    of.map(|a| Target::Player(a.1)).collect()
+                };
+                g.combat.as_ref().map_or(vec![], last)
             }
             Sel::AttackedBy(s) => {
                 let of = self.objects(s, ctx);
@@ -787,6 +794,8 @@ impl Look<'_> {
                 let of = self.objects(s, ctx).into_iter().filter_map(|id| self.object(id));
                 of.map(Object::times_mutated).sum()
             }
+            Value::DraftNumber(with) => self.draft_number(ctx.controller, with) as i32,
+            Value::DraftRemoved { with, what } => self.draft_removed(ctx.controller, with, what.as_deref()) as i32,
             Value::TimesPaid(name) => ctx.cast.times_paid(name) as i32,
             Value::TimesPaidFor { cost, of } => {
                 let of = self.objects(of, ctx).into_iter().filter_map(|id| self.object(id));
@@ -1515,9 +1524,13 @@ impl Game {
                     o.stays_tapped = o.stays_tapped.max(times);
                 }
             }
-            Effect::KeepTapped { who, what } => {
+            Effect::KeepTapped { who, what, everyones } => {
                 for p in self.look().players(&who, &ctx) {
-                    self.players[p.0 as usize].keeps_tapped.push((ctx.source, what.clone()));
+                    self.players[p.0 as usize].keeps_tapped.push(KeepsTapped {
+                        source: ctx.source,
+                        what: what.clone(),
+                        everyones,
+                    });
                 }
             }
             Effect::Exert(s) => {
@@ -1530,6 +1543,18 @@ impl Game {
                     if let Some(o) = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Stack) {
                         o.cast.exile_if_buried = true;
                     }
+                }
+            }
+            Effect::BottomAfter(s) => {
+                for id in self.look().objects(&s, &ctx) {
+                    if let Some(o) = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Stack) {
+                        o.cast.bottom_after = true;
+                    }
+                }
+            }
+            Effect::ReorderGraveyard(s) => {
+                for p in self.look().players(&s, &ctx).into_iter().rev() {
+                    self.reorder_graveyard(p);
                 }
             }
             Effect::Draw { who, count } => {
@@ -1586,7 +1611,17 @@ impl Game {
                 or_more,
                 random,
                 adds,
-            } => self.choose_something(&who, what, (count, or_more), (random, adds), &ctx),
+                secret,
+            } => self.choose_something(&who, what, (count, or_more), (random, adds, secret), &ctx),
+            Effect::RevealChoice(s) => {
+                for id in self.look().objects(&s, &ctx) {
+                    let Some(o) = self.objects.get_mut(&id) else { continue };
+                    let other = o.chosen_as.as_mut().map(|(_, c)| c);
+                    for c in o.chosen.iter_mut().chain(other) {
+                        Arc::make_mut(c).secret = None;
+                    }
+                }
+            }
             Effect::Enter {
                 tapped,
                 counters,
@@ -1641,6 +1676,10 @@ impl Game {
                     };
                     let options = match taps {
                         Some(taps) => self.yields(p, ctx.source, taps, options),
+                        None if self.watches_taps => {
+                            let options = self.changed_mana(p, ctx.source, false, options);
+                            options.into_iter().map(Yield::plain).collect()
+                        }
                         None => options.into_iter().map(Yield::plain).collect(),
                     };
                     self.agenda.push(Task::ChooseMana {
@@ -1835,6 +1874,7 @@ impl Game {
                 exile_after,
                 transformed,
                 any_mana,
+                plus,
             } => {
                 let objects = self.live(&what, &ctx);
                 // The madness cost can be the mana cost of the card itself.
@@ -1865,6 +1905,7 @@ impl Game {
                         exile_after,
                         transformed,
                         any_mana,
+                        plus: plus.clone(),
                         cast: vec![],
                     })));
                 }
@@ -2762,11 +2803,22 @@ impl Game {
                 players.into_iter().for_each(|p| self.slow_down(p));
             }
             Effect::SetTime(t) => self.set_time(t),
-            Effect::Emblem { who, abilities, text } => {
+            Effect::Emblem {
+                who,
+                abilities,
+                text,
+                until,
+            } => {
                 let chosen = self.look().choices_for(ctx.pov());
+                let card = match until {
+                    Some(_) => builtin::EFFECT,
+                    None => builtin::EMBLEM,
+                };
                 for p in self.look().players(&who, &ctx) {
-                    let id = self.make_emblem(p, builtin::EMBLEM, abilities.clone(), text.clone());
-                    self.objects.get_mut(&id).unwrap().chosen = chosen.clone();
+                    let id = self.make_emblem(p, card, abilities.clone(), text.clone());
+                    let until = until.clone().map(|until| (until, self.turn));
+                    let o = self.objects.get_mut(&id).unwrap();
+                    (o.chosen, o.passes) = (chosen.clone(), until);
                 }
             }
             Effect::Script(name) => {
@@ -3538,7 +3590,7 @@ impl Game {
             }
         };
         let source = self.look().chars(ctx.source);
-        let from = source.map(ManaFrom::of).unwrap_or_default();
+        let from = source.map(|c| self.mana_from(c)).unwrap_or_default();
         let rule = self.look().settled_mana(&rule, ctx.pov());
         let more = self.add_yield(who, ctx.source, taps, options.swap_remove(at), from, rule);
         self.agenda.extend(more);
@@ -3628,6 +3680,12 @@ impl Game {
                     ..Move::new(id, Zone::Library)
                 });
                 self.move_objects(moves.collect());
+            }
+            PickThen::OnGraveyard => {
+                let graveyard = &mut self.players[p.player.0 as usize].graveyard;
+                graveyard.retain(|c| !picked.contains(c));
+                graveyard.extend(picked);
+                self.dirty = true;
             }
             PickThen::LookedAt { cards, graveyard } => {
                 let rest: Vec<ObjectId> = cards.into_iter().filter(|c| !picked.contains(c)).collect();

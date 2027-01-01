@@ -199,7 +199,7 @@ impl Game {
     /// Asks what has to be asked, and then puts them onto the battlefield.
     pub(crate) fn enter(&mut self, mut e: Entering) {
         e.all
-            .retain(|a| self.objects.contains_key(&a.object) && !self.cant_enter(a.object));
+            .retain(|a| self.objects.contains_key(&a.object) && !self.cant_enter(a.object, false));
         for i in 0..e.all.len() {
             if e.all[i].asked == Asked::Nothing && self.exiled_unless_cast(&e.all[i]) {
                 (e.all[i].instead, e.all[i].asked) = (Some(Zone::Exile), Asked::Everything);
@@ -216,18 +216,30 @@ impl Game {
                     return self.hand_over(object, p, who, None);
                 }
             }
-            let a = &mut e.all[i];
+            let a = &e.all[i];
             let tasks = match a.asked {
                 Asked::Nothing => {
+                    let a = &mut e.all[i];
                     a.asked = Asked::WhatToCopy;
                     self.what_to_copy(&e.all[i])
                 }
+                // What it copies may be something that can't enter.
+                Asked::WhatToCopy if a.copies.is_some() && self.cant_enter_like_that(&e.all[i]) => {
+                    let a = &mut e.all[i];
+                    a.asked = Asked::Everything;
+                    match self.objects[&a.object].zone {
+                        Zone::Stack => a.instead = Some(Zone::Graveyard),
+                        _ => a.stays = true,
+                    }
+                    vec![]
+                }
                 Asked::WhatToCopy => {
+                    let a = &mut e.all[i];
                     a.asked = Asked::AsItEnters;
                     self.as_it_enters(&e.all[i])
                 }
                 _ => {
-                    a.asked = Asked::Everything;
+                    e.all[i].asked = Asked::Everything;
                     let host = self.what_to_enchant(&e.all[i]);
                     let a = &mut e.all[i];
                     match self.objects[&a.object].zone {
@@ -297,11 +309,24 @@ impl Game {
     }
 
     /// "Creature cards in graveyards and libraries can't enter the battlefield."
-    pub(crate) fn cant_enter(&self, id: ObjectId) -> bool {
+    /// But what "lands" can't do is not about one that enters face down.
+    pub(crate) fn cant_enter(&self, id: ObjectId, face_down: bool) -> bool {
         let (o, look) = (&self.objects[&id], self.look());
         self.any_rule(o.owner, |r| match &r.rule {
             PlayerRule::CantEnter { what, from } => {
-                from.as_ref().is_none_or(|f| f.contains(&o.zone)) && look.matches(id, what, r.pov())
+                from.as_ref().map_or(!face_down, |f| f.contains(&o.zone)) && look.matches(id, what, r.pov())
+            }
+            _ => false,
+        })
+    }
+
+    /// The same for what it will be as a copy.
+    fn cant_enter_like_that(&self, a: &Arrival) -> bool {
+        let (o, chars) = (&self.objects[&a.object], self.entering_base(a));
+        let look = self.look_as(a.controller, a.object, &chars);
+        self.any_rule(o.owner, |r| match &r.rule {
+            PlayerRule::CantEnter { what, from } => {
+                from.as_ref().is_none_or(|f| f.contains(&o.zone)) && look.matches(a.object, what, r.pov())
             }
             _ => false,
         })
@@ -424,7 +449,10 @@ impl Game {
             _ => None,
         };
         let given = a.gives.iter().flat_map(|(gives, _)| gives).find_map(as_aura);
-        let aura = given.is_some() || self.db.card(card).is_aura();
+        // "Return it as a non-Aura enchantment."
+        let no_aura = |m: &Modification| matches!(m, Modification::SetSubtypes(v) if !v.iter().any(|w| w == "Aura"));
+        let not_now = a.gives.iter().flat_map(|(gives, _)| gives).any(no_aura);
+        let aura = given.is_some() || self.db.card(card).is_aura() && !not_now;
         if a.attach.is_some() || a.instead.is_some() || !aura {
             return Host::Clear;
         }
@@ -569,8 +597,15 @@ impl Game {
                 except,
                 attached,
             } => {
-                let except = self.settled(except.clone(), ctx);
+                let mut except = self.settled(except.clone(), ctx);
                 let card = self.db.find(token);
+                // It is named after its types unless it has another name (rule 111.4).
+                let unnamed = card.is_some_and(|c| self.db.card(c).name == self.db.card(c).subtypes.join(" "));
+                let types = except.iter().find_map(|m| match m {
+                    Modification::SetCreatureTypes(v) => Some(v.join(" ")),
+                    _ => None,
+                });
+                except.extend(types.filter(|_| unnamed).map(Modification::SetName));
                 if let (Some(to), Some(card)) = (attached, card) {
                     let to = look.objects(to, ctx).into_iter().map(Some);
                     hosts = to.collect();
@@ -632,6 +667,8 @@ impl Game {
         for o in self.changed_tokens(orders) {
             for _ in 0..o.n {
                 let id = self.new_token(&o);
+                let by = each[o.group].source;
+                self.objects.get_mut(&id).unwrap().created_by = Some(by);
                 let (card, aura) = (o.copied.card, self.db.card(o.copied.card).enchant.is_some());
                 let fits = |h: &ObjectId| match aura {
                     true => self.can_enchant_as(id, card, o.player, *h),

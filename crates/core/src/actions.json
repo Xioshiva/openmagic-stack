@@ -231,12 +231,19 @@
     "name": "learn",
     "text": "You may discard a card and draw one. If you did not, you may put a Lesson of yours from outside the game into your hand.",
     "is": [
-      {"pay": {
-        "cost": [{"discard": {}}],
-        "then": [{"draw": {}}],
+      {"pick": {"from": {"cards_in": {"zone": "graveyard", "who": "you", "filter": {"marked": "returns instead of learning"}}}, "up_to": true}},
+      {"if": {
+        "is": {"at_least": [{"count_sel": "picked"}, 1]},
+        "then": [{"put_onto_battlefield": {"what": "picked"}}],
         "else": [
-          {"pick": {"from": {"cards_in": {"zone": "outside", "who": "you", "filter": {"subtype": "Lesson"}}}, "up_to": true, "reveal": true}},
-          {"return_to_hand": "picked"}
+          {"pay": {
+            "cost": [{"discard": {}}],
+            "then": [{"draw": {}}],
+            "else": [
+              {"pick": {"from": {"cards_in": {"zone": "outside", "who": "you", "filter": {"subtype": "Lesson"}}}, "up_to": true, "reveal": true}},
+              {"return_to_hand": "picked"}
+            ]
+          }}
         ]
       }}
     ]

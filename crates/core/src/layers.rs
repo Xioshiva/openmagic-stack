@@ -211,7 +211,14 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::Paid(_) => 0,
         Filter::OutsideIdentity => about::COLORS | about::CONTROL,
         Filter::FirstEachTurn(_) => about::CONTROL,
-        Filter::CastAsNumber(_) | Filter::BeganUntapped | Filter::WasExiledWithThis => 0,
+        Filter::CastAsNumber(_)
+        | Filter::BeganUntapped
+        | Filter::NewlyControlled
+        | Filter::WasExiledWithThis
+        | Filter::CreatedWithThis => 0,
+        Filter::HasEnchant(_) => about::ABILITIES,
+        Filter::Drafted { .. } => about::TYPES | about::COLORS,
+        Filter::CouldProduce(_) => about::ABILITIES | about::TYPES | about::CONTROL | about::GIVEN,
         Filter::TargetsOnly(kind) | Filter::Targets(kind) => kind_reads(kind),
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
         Filter::RingBearer | Filter::AttachedToOwn => about::CONTROL,
@@ -256,6 +263,7 @@ fn sel_reads(s: &Sel) -> u8 {
         Sel::OwnerOf(s)
         | Sel::PartnerOf(s)
         | Sel::Defending(s)
+        | Sel::Now(s)
         | Sel::AttackedBy(s)
         | Sel::TargetsOf(s)
         | Sel::HurtBy(s) => sel_reads(s),
@@ -300,6 +308,7 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::Agreed
         | Sel::Whom
         | Sel::AttackedPlayers
+        | Sel::NotedPlayers(_)
         | Sel::EachPlayer => 0,
         Sel::StartingWith(s) | Sel::LeftOf(s) | Sel::RightOf(s) => sel_reads(s),
     }
@@ -378,6 +387,8 @@ fn value_reads(v: &Value) -> u8 {
         | Value::PaidWithLife
         | Value::StartingLife
         | Value::IdentityColors
+        | Value::DraftNumber(_)
+        | Value::DraftRemoved { .. }
         | Value::CastThisGame(_)
         | Value::TimesResolved
         | Value::AttackPower
@@ -1033,6 +1044,9 @@ impl Work<'_> {
                     let (what, you) = (what.clone(), pov.you);
                     c.repels.push(Repelled { what, you, source });
                 }
+                if let (Modification::EntersWith(_), Some((_, giver))) = (g, c.enters.last_mut()) {
+                    *giver = pov.source;
+                }
                 if let (Modification::AddAbility(_), Some(giver)) = (g, giver) {
                     c.given.push((c.abilities.len() - 1, giver));
                 }
@@ -1124,7 +1138,8 @@ impl Characteristics {
             }
             SetSubtypes(all) => {
                 let kinds: Vec<CardType> = all.iter().map(|s| subtype_of(s)).collect();
-                self.subtypes.retain(|s| !kinds.contains(&subtype_of(s)));
+                self.subtypes
+                    .retain(|s| !all.is_empty() && !kinds.contains(&subtype_of(s)));
                 self.subtypes.extend(all.iter().cloned());
             }
             SetLandTypes(all) => {
@@ -1196,7 +1211,7 @@ impl Characteristics {
             MaxCounters { kind, count } => self.max_counters.push((kind.clone(), *count)),
             CrewPower(n) => self.crew_power += n,
             SaddlePower(n) => self.saddle_power += n,
-            EntersWith(how) => self.enters.push((**how).clone()),
+            EntersWith(how) => self.enters.push(((**how).clone(), None)),
             Mark(word) => {
                 self.marks.insert(word.clone());
             }

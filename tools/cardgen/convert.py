@@ -507,9 +507,9 @@ class Converter:
         c.attacks = any(re.fullmatch(r"activate only if (?:~|this card) is attacking", x, re.I) for x in limits.found)
         c.has_x = False
         frm = None
-        if re.search(r"exile ~ from your graveyard", cost, re.I):
+        if re.search(r"(?:exile|reveal|put) ~ from your graveyard", cost, re.I):
             frm = "graveyard"
-        elif re.search(r"discard ~", cost, re.I):
+        elif re.search(r"discard ~|(?:exile|reveal|put) ~ from your hand", cost, re.I):
             frm = "hand"
         elif re.search(r"return ~ from your graveyard|put ~ from your graveyard", limits.text, re.I):
             frm = "graveyard"
@@ -622,6 +622,9 @@ class Converter:
             # five other Mountains": others than that one.
             a["if"] = than(a["if"], {"not": {"is": "that"}})
         c.compared = a.get("if")
+        attacker = next((v for k, v in a["when"].items() if k in ATTACKING), None) if isinstance(a["when"], dict) else None
+        if c.they == "that_player" and attacker in ("this", "host") and "defending player" in text.lower():
+            c.they = {"defending": attacker}  # Who that is by then (rule 508.5).
         a["do"] = self.do(text, c)
         known = (self.x_cost and a["when"] in ({"enters": "this"}, {"casts_spell": {"what": "this"}})
                  or self.x_cycling and a["when"] == {"cycles": {"what": "this"}}
@@ -1038,6 +1041,8 @@ def creatures(f):
     return '"creature"' in json.dumps(f) and not re.search('"(?:artifact|enchantment|Aura|Equipment)"', json.dumps(f))
 
 
+# Triggers of something that attacks a player.
+ATTACKING = ("attacks", "attacks_alone", "unblocked", "becomes_blocked")
 ATTACKED = {"matches": ["this", {"this_turn": {"attacks": "any"}}]}
 
 

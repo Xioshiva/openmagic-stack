@@ -66,7 +66,7 @@ impl Pip {
         matches!(self, Pip::Phyrexian(_) | Pip::PhyrexianHybrid(..))
     }
     /// What pays for it, apart from two mana or life.
-    fn accepts(self, any: AnyMana) -> Kinds {
+    fn accepts(self, any: AnyMana, as_though: &[(ManaType, Kinds)]) -> Kinds {
         let any_mana = match any {
             AnyMana::Type => true,
             AnyMana::Color => self != Pip::One(ManaType::C),
@@ -78,7 +78,13 @@ impl Pip {
             _ if any_mana => ALL_MANA | self.helpers(),
             _ => {
                 let kinds = self.options().into_iter().flatten().map(plain);
-                kinds.fold(self.helpers(), |all, k| all | k | k << SNOW)
+                let of = |k: Kinds| {
+                    as_though
+                        .iter()
+                        .filter(|(_, to)| to & k != 0)
+                        .fold(k, |k, (t, _)| k | plain(*t))
+                };
+                kinds.map(of).fold(self.helpers(), |all, k| all | k | k << SNOW)
             }
         }
     }
@@ -366,6 +372,9 @@ pub struct ManaFrom {
     pub desert: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cave: bool,
+    /// Only noted if something in the game minds it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub basic_land: bool,
 }
 
 /// One mana with something special about it. Its amount is in the
@@ -401,6 +410,10 @@ const TRIES: u32 = 3000;
 
 fn plain(t: ManaType) -> Kinds {
     1 << t as u32
+}
+/// Any of these types.
+pub(crate) fn kinds_of(types: &[ManaType]) -> Kinds {
+    types.iter().fold(0, |all, t| all | plain(*t))
 }
 fn not_generic(so: bool) -> Kinds {
     if so {
@@ -518,6 +531,8 @@ pub(crate) struct Budget {
     /// Life that may be spent on Phyrexian symbols.
     pub life: u32,
     pub any: AnyMana,
+    /// Mana of this type can be spent as though it were of these.
+    pub as_though: Vec<(ManaType, Kinds)>,
 }
 
 /// How to pay a cost.
@@ -740,7 +755,9 @@ impl Budget {
                 None => {
                     // The first offer that fits what its unit is for.
                     let mine = units.iter().position(|u| u.from == Origin::Source(i));
-                    let accepts = mine.and_then(|u| a.owner[u]).map(|p| a.pips[p].accepts(self.any));
+                    let accepts = mine
+                        .and_then(|u| a.owner[u])
+                        .map(|p| a.pips[p].accepts(self.any, &self.as_though));
                     let fits = |o: &Offer| accepts.is_none_or(|a| o.units().iter().any(|k| k & a != 0));
                     self.sources[i].iter().position(fits).unwrap_or(0)
                 }
@@ -792,7 +809,7 @@ impl Budget {
             }
             false
         }
-        let accepts: Vec<Kinds> = pips.iter().map(|p| p.accepts(self.any)).collect();
+        let accepts: Vec<Kinds> = pips.iter().map(|p| p.accepts(self.any, &self.as_though)).collect();
         // What only pays for a waterbend cost is used for it before mana is.
         let mut order: Vec<usize> = (0..units.len()).collect();
         order.sort_by_key(|u| units[*u].kinds != TAPPING);

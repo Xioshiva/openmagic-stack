@@ -48,6 +48,7 @@ impl Event {
             Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
             Event::CountersAdded { object, .. }
             | Event::CountersRemoved { object, .. }
+            | Event::ControlChanged { object, .. }
             | Event::Marked { object, .. } => vec![*object],
             Event::Did { object, to, .. } => [Some(*object), *to].into_iter().flatten().collect(),
             Event::PlayerDid { object, .. } => object.iter().copied().collect(),

@@ -1,3 +1,4 @@
+use rules_core::DraftNote;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
@@ -19,6 +20,10 @@ pub struct Deck {
     /// Sheets of stickers, by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<String>,
+    /// What its owner noted as they drafted it, for cards that ask for it. Deck
+    /// lists as text leave it out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drafted: Vec<DraftNote>,
 }
 
 impl Deck {
@@ -32,7 +37,8 @@ impl Deck {
             .map(|l| Self::count(l))
             .iter()
             .sum();
-        lists + (self.commanders.len() + self.stickers.len()) as u64
+        let notes: usize = self.drafted.iter().map(DraftNote::size).sum();
+        lists + (self.commanders.len() + self.stickers.len() + notes) as u64
     }
 }
 

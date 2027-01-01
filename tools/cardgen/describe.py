@@ -36,6 +36,8 @@ def keyword(k):
         return f"bands with other {noun(v)}"
     if name in ("affinity", "champion", "partner_with"):
         return f"{say(name)}{' for' * (name == 'affinity')} {noun(v)}"
+    if name == "offering":
+        return f"offering of {noun(v)}"
     if name == "number_in_deck":
         return f"a deck can have {v} of these"
     if name == "landwalk" and v == {"chosen": "land_type"}:
@@ -92,6 +94,8 @@ def noun(f, one=False):
              "exiled_with_this": lambda: post.append("exiled with this"),
              "outside_identity": lambda: pre.append("(other colors than in your commander's identity)"),
              "was_exiled_with_this": lambda: post.append("that was exiled with this"),
+             "created_with_this": lambda: post.append("that this created"),
+             "newly_controlled": lambda: post.append("that came under its controller's control since their last turn began"),
              "began_untapped": lambda: post.append("that was untapped as this turn began"),
              "noted": lambda: post.append("remembered by this"),
              "single_target": lambda: post.append("with a single target"),
@@ -219,6 +223,13 @@ def noun(f, one=False):
             post.append(f"with {say(k[:-8])} {NOW.val(v)} or less")
         elif k == "cast_from":
             post.append("cast from " + ("elsewhere than the hand" if len(v) > 2 and "hand" not in v else join([ZONE.get(z, z) for z in v], "or")))
+        elif k == "has_enchant":
+            post.append(f"that says it enchants {noun(v)}")
+        elif k == "could_produce":
+            post.append("that could produce {%s}" % v)
+        elif k == "drafted":
+            post.append({"name": "with a name that you noted", "creature_type": "with a creature type that you noted", "color": "with a color that you noted",
+                         "exiled": "that you exiled before the game"}[v["by"]] + f" for cards named {v['with']}")
         elif k == "cast_as_number":
             post.append(f"cast as number {v} this turn")
         elif k == "may_be_cast":
@@ -338,6 +349,8 @@ class Say:
             return f"what {self.sel(v)} targets"
         if k == "moved_to":
             return f"what went to the {v} this way"
+        if k == "now":
+            return f"{self.sel(v)} (as of now)"
         if k == "defending":
             return "the defending player" if v == "this" else f"the player {self.sel(v)} attacks"
         if k == "cards_in":
@@ -357,6 +370,8 @@ class Say:
             return "the monarch"
         if k == "players_who":
             return f"{self.sel(v[0])} for whom {self.cond(v[1])}"
+        if k == "noted_players":
+            return f"each player you noted for cards named {v}"
         if k == "hurt_by":
             return f"everyone that {self.sel(v)} dealt damage to this game"
         if k == "partner_of":
@@ -453,6 +468,11 @@ class Say:
         k, w = only(v)
         if k == "rolls_of":
             return f"the number of results that are {w}"
+        if k == "draft_number":
+            return f"the highest number you noted for cards named {w}"
+        if k == "draft_removed":
+            what = noun(w["what"]) + " " if "what" in w else ""
+            return f"the number of {what}cards you removed from the draft with cards named {w['with']}"
         if k == "removed_for":
             return f"the number of counters removed to activate {self.sel(w)}"
         if k == "alike_stored":
@@ -664,7 +684,7 @@ class Say:
             elif k in ("set_creature_types", "set_land_types") and not v:
                 out.append(f"loses all {k[4:].replace('_', ' ')}")
             elif k == "set_subtypes":
-                out.append(f"is a {' '.join(v)}")
+                out.append(f"is a {' '.join(v)}" if v else "loses all subtypes")
             elif k == "enchants":
                 out.append(f"can be attached to {noun(v)}")
             elif k == "add_sticker_abilities":
@@ -685,7 +705,7 @@ class Say:
                             "as_though_unblocked": "may assign its combat damage as if nothing blocked it", "doesnt_untap": "doesn't untap in the untap step",
                             "damage_by_toughness": "deals combat damage by its toughness, not its power", "no_combat_damage": "deals no combat damage",
                             "crews_by_toughness": "crews with its toughness, not its power", "saddles_by_toughness": "saddles with its toughness, not its power",
-                            "cant_be_countered": "can't be countered", "cant_be_copied": "can't be copied", "cant_be_regenerated": "can't be regenerated", "cant_crew": "can't crew Vehicles", "always_regenerates": "regenerates whenever it would be destroyed", "cant_be_sacrificed": "can't be sacrificed",
+                            "cant_be_countered": "can't be countered", "cant_be_copied": "can't be copied", "cant_be_regenerated": "can't be regenerated", "cant_get_counters": "can't have counters put on it", "cant_crew": "can't crew Vehicles", "always_regenerates": "regenerates whenever it would be destroyed", "cant_be_sacrificed": "can't be sacrificed",
                             "may_stay_tapped": "may stay tapped in the untap step", "boast_twice": "can boast twice each turn", "loyalty_twice": "can use loyalty abilities twice each turn", "exiled_instead_of_dying": "is exiled if it would go to the graveyard",
                             "cant_activate_but_mana": "can't use activated abilities except mana abilities",
                             "cant_activate": "can't use activated abilities", "cant_activate_with_tap": "can't use activated abilities with {T} in the cost",
@@ -752,6 +772,8 @@ class Say:
         if k in ("attacks_only_with", "blocks_only_with"):
             others = noun(v.get("what", "any")).replace("anything", "creature")
             return f"can only {k[:6].rstrip('s')} together with {v.get('count', 1)} other {others}"
+        if k == "attacks_if":
+            return f"attacks if able if {noun(v)} attacks"
         if k in ("must_block", "cant_block"):
             return f"{'must' if k[0] == 'm' else 'cannot'} block {self.sel(v)}"
         if k in ("must_be_blocked", "lures"):
@@ -913,6 +935,14 @@ class Say:
         if k == "extra_steps":
             n = "" if v.get("count", 1) == 1 else f"{val(v['count'])} times "
             return f"after this {'phase' if v.get('after_phase') else 'step'} there is {n}another {say(v['step'])} step"
+        if k == "emblem" and "until" in v:
+            return f"for {s(v.get('who', 'you'))}{self.until(v['until'])}: \"{' '.join(sentence(ability(a)) for a in v['abilities'])}\""
+        if k == "reveal_choice":
+            return f"everyone sees what was chosen in secret for {s(v)}"
+        if k == "reorder_graveyard":
+            return f"{s(v)} puts the cards in their graveyard in any order"
+        if k == "bottom_after":
+            return f"{s(v)} is put on the bottom of its owner's library if it would go to the graveyard"
         if k == "emblem":
             return f"{s(v.get('who', 'you'))} get{'s' * ('who' in v)} an emblem with \"{' '.join(sentence(ability(a)) for a in v['abilities'])}\""
         if k == "exert":
@@ -923,6 +953,8 @@ class Say:
             return f"{s(v['what'])} doesn't untap in its next {val(v['times'])} untap steps"
         if k == "keep_tapped":
             whose = "you control" if v.get("who", "you") == "you" else f"that {s(v['who'])} controls"
+            if v.get("everyones"):
+                return f"whatever {noun(v['what'])} there is doesn't untap in the next untap step of {s(v.get('who', 'you'))}"
             return f"whatever {noun(v['what'])} {whose} doesn't untap in the next untap step"
         if k == "exile_after":
             return f"{s(v)} is exiled if it would go to the graveyard"
@@ -953,6 +985,7 @@ class Say:
             t += "any number of them" if many else s(v["what"])
             t += " as " + noun(v["spell"]).replace("anything", "") + " spells" if "spell" in v else ""
             t += f" by paying {cost(v['cost'])}" if "cost" in v else ""
+            t += f" for {cost(v['plus'])} in addition" if "plus" in v else ""
             t += " with its other side up" if v.get("transformed") else ""
             t += f", with mana of any {v['any_mana']}" if "any_mana" in v else ""
             return t.replace("  ", " ") + (" without paying its mana cost" if v.get("free", True) and "cost" not in v else "")
@@ -1132,9 +1165,9 @@ class Say:
             t += ", next to those chosen before" if v.get("adds") else ""
             if v.get("or_more"):
                 return t + (", or several" if v.get("count", 1) == 1 else ", any number")
-            return t + (f", {n} different ones" if v.get("count", 1) != 1 else "") + (" at random" if v.get("random") else "")
+            return t + (f", {n} different ones" if v.get("count", 1) != 1 else "") + (" at random" if v.get("random") else "") + (" in secret" if v.get("secret") else "")
         if k == "enter":
-            t = "this enters" + (" tapped" if v.get("tapped") else "") + "".join(f" with {val(m)} {kind} counters" for kind, m in v.get("counters", []))
+            t = "this enters" + (" tapped" if v.get("tapped") else "") + (" attacking" if v.get("attacking") else "") + "".join(f" with {val(m)} {kind} counters" for kind, m in v.get("counters", []))
             return f"put this into {ZONE[v['instead']]} instead" if "instead" in v else t
         if k == "sacrifice":
             # The filter is read as the player who does it.
@@ -1261,6 +1294,8 @@ def mana_of(of):
     k, v = only(of)
     if k == "type":
         return "{%s}" % v
+    if k == "noted_colors":
+        return f"one mana of a colour that you noted for cards named {v}"
     if k == "each_color_of":
         return f"one mana of each colour that {PLAIN.sel(v)} has"
     if k == "colors_of":
@@ -1304,6 +1339,8 @@ NOW = PLAIN
 
 def body(b):
     out = Say(b.get("targets", [])).all(b["effects"]) if b.get("effects") else ""
+    if b.get("target_is_chosen"):
+        out += " (the target is the chosen player from when this triggers)"
     if b.get("modes"):
         parts = [(f"(+ {cost(m['cost'])}) " if "cost" in m else f"({m['worth']} each) " if "worth" in m else "") + Say(m.get("targets", [])).all(m["effects"]) for m in b["modes"]]
         n = PLAIN.val(b.get("choose", 1)) + (" or none" if b.get("or_none") else "")
@@ -1313,7 +1350,7 @@ def body(b):
         if any(t.get("apart") for m in b["modes"] for t in m.get("targets", [])):
             again += ", each with another target"
         again += {"ever": " that was not chosen before", "this_turn": " that was not chosen this turn"}.get(b.get("unchosen"), "")
-        out += ("; " if out else "") + f"choose {n}{again}: " + "; or ".join(parts)
+        out += ("; " if out else "") + ("an opponent chooses" if b.get("opponent_chooses") else "choose") + f" {n}{again}: " + "; or ".join(parts)
     return out
 
 
@@ -1482,6 +1519,7 @@ def part(c):
     if isinstance(c, str):
         return {"tap": "tap", "untap": "untap", "return_this": "return this to its owner's hand", "loyalty_minus_x": "-X", "nonzero_x": "X is not 0",
                 "only_chosen_color": "with mana of the chosen color only", "different_names": "all of them with different names",
+                "same_owner": "all of them from one player", "less_its_cost": "which takes its mana cost off the cost", "plus_its_cost": "pay its mana cost",
                 "reveal_hand": "reveal your hand", "reveal_this": "reveal this card", "this_to_bottom": "put this on the bottom of its owner's library"}.get(c) or say(c)
     k, v = only(c)
     if k == "sharing":
@@ -1752,6 +1790,7 @@ def cost_change(v, own=False):
     if "at_least" in v:
         parts.append(f"at least {v['at_least']} mana")
     t = what + " " + " and ".join(parts)
+    t += f" if its {v['of_extra']} cost is paid (at most the generic mana of that cost)" if "of_extra" in v else ""
     t += " for each target beyond the first" if v.get("each_target") else ""
     t += f" if it targets {noun(v['targets'])}" if "targets" in v else ""
     t += f" if {of.cond(v['if'])}" if "if" in v else ""
@@ -1815,7 +1854,11 @@ def change_of_tokens(v):
 
 def change_of_mana(v):
     who = WHO[v.get("who", "you")]
-    t = f"if {who} tap{'' if who == 'you' else 's'} {noun(v.get('what', 'any'))} for {'%s or more ' % v['at_least'] if 'at_least' in v else ''}mana, "
+    of = "".join("{%s}" % x for x in v.get("of", [])) + " " * ("of" in v)
+    of = "colored " if len(v.get("of", [])) == 5 else of
+    t = f"if {who} tap{'' if who == 'you' else 's'} {noun(v.get('what', 'any'))} for {'%s or more ' % v['at_least'] if 'at_least' in v else ''}{of}mana, "
+    if v.get("any_way"):
+        t = f"if a spell or ability that {who} control{'' if who == 'you' else 's'} would add {of}mana, "
     if "into" in v:
         mana = "mana of any colour" if len(v["into"]) == 5 else join(["{%s}" % x for x in v["into"]], "or")
         return t + f"it gives {'one ' if v.get('only_one') else 'as much '}{mana} instead"
@@ -1946,6 +1989,13 @@ def ability(a):
         return f"as it transforms into this, {none.all(v)}"
     if k == "as_attacks":
         return f"as it attacks, {none.all(v)}"
+    if k == "only_mana_from":
+        cast = f"if its {v['as']} cost is paid, " if "as" in v else ""
+        source = v["from"]
+        return f"{cast}only {'{%s} mana' % source if len(source) == 1 else f'mana from {say(source)}s'} can be spent on this"
+    if k == "any_mana" and "only" in v:
+        kind, instead = v["only"]
+        return f"{'each player' if v.get('everyone') else 'you'} may spend {COLOR.get(kind, 'colorless')} mana as though it were {join([COLOR.get(x, 'colorless') for x in instead], 'or')} mana" + (f" to {spend_on(v['on'])}" if "on" in v else "")
     if k == "any_mana":
         return f"{'each player' if v.get('everyone') else 'you'} may spend mana as though it were mana of any {v['any']}" + (f" to {spend_on(v['on'])}" if "on" in v else "")
     if k == "as_turned_face_up":

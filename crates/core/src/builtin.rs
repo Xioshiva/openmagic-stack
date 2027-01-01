@@ -21,6 +21,9 @@ pub(crate) const fn ring(level: u32) -> CardId {
     nth(CardId::FACE_DOWN + 5 + level)
 }
 
+/// An effect with abilities that ends, which acts like an emblem until then.
+pub(crate) const EFFECT: CardId = nth(CardId::FACE_DOWN + 9);
+
 pub(crate) fn card(id: CardId) -> &'static (Arc<CardDef>, Arc<Characteristics>) {
     static CELL: OnceLock<Vec<(Arc<CardDef>, Arc<Characteristics>)>> = OnceLock::new();
     let all = CELL.get_or_init(|| {

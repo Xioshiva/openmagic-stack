@@ -134,6 +134,7 @@ Some files mix two or more rules on purpose:
 - `limits_more.rs`: how many can attack and block, with creatures that must, costs and several players
 - `luck_more.rs`: coins that are sure, the planar die, modes for different players, loyalty abilities used by two players
 - `odd_ones.rs`: forms that only a few cards need, such as skipped turns by choice, what replaces untapping or destroying, and how long effects last
+- `rarest.rs`: effects with abilities that end, tokens of one permanent, mana only from some sources, creatures that attack together, secret choices, offering, notes from a draft
 
 Scenarios with real cards are in `../../../cards/tests/rules/`, where `"card: ..."` marks a test
 that waits for a better definition of a card. Random Commander games with real cards are in

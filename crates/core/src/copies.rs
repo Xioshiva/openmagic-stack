@@ -14,6 +14,7 @@ use crate::layers::{added, fixed_numbers, is_defining, subtypes_last};
 use crate::targets::TargetSet;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
@@ -188,17 +189,49 @@ impl Game {
         gives.into_iter().filter_map(settle).collect()
     }
 
-    /// "Enchant creature put onto the battlefield with this" is about that one.
+    /// "Enchant creature put onto the battlefield with this" is about that one,
+    /// and "except by creatures in that pile" about those that are in it now.
     fn settled_host(&self, m: Modification, ctx: &EffectCtx) -> Modification {
-        let these = |f: Filter| match f {
-            Filter::Is(s) => Filter::Is(Box::new(Sel::These(self.look().select(&s, ctx)))),
-            f => f,
-        };
         match m {
             Modification::Enchants(Filter::All(v)) => {
+                let these = |f| self.settled_these(f, ctx);
                 Modification::Enchants(Filter::All(v.into_iter().map(these).collect()))
             }
+            Modification::BlockedOnlyBy(f) => Modification::BlockedOnlyBy(self.settled_these(f, ctx)),
+            Modification::BlocksOnly(f) => Modification::BlocksOnly(self.settled_these(f, ctx)),
+            Modification::AddAbility(a) => Modification::AddAbility(self.settled_now(a, ctx)),
             m => m,
+        }
+    }
+
+    /// The same ability with what [`Sel::Now`] stands for.
+    fn settled_now(&self, a: Arc<Ability>, ctx: &EffectCtx) -> Arc<Ability> {
+        fn fix(json: Json, now: &dyn Fn(Sel) -> Sel) -> Json {
+            match json {
+                Json::Array(all) => all.into_iter().map(|x| fix(x, now)).collect(),
+                Json::Object(mut all) => match all.remove("now").map(serde_json::from_value) {
+                    Some(Ok(s)) => serde_json::to_value(now(s)).unwrap_or_default(),
+                    _ => Json::Object(all.into_iter().map(|(k, x)| (k, fix(x, now))).collect()),
+                },
+                json => json,
+            }
+        }
+        let Ok(json) = serde_json::to_value(&*a) else { return a };
+        if !json.to_string().contains(r#"{"now":"#) {
+            return a;
+        }
+        let now = |s: Sel| Sel::These(self.look().select(&s, ctx));
+        serde_json::from_value(fix(json, &now)).map_or(a, Arc::new)
+    }
+
+    fn settled_these(&self, f: Filter, ctx: &EffectCtx) -> Filter {
+        let all = |v: Vec<Filter>| v.into_iter().map(|f| self.settled_these(f, ctx)).collect();
+        match f {
+            Filter::Is(s) if *s != Sel::This => Filter::Is(Box::new(Sel::These(self.look().select(&s, ctx)))),
+            Filter::All(v) => Filter::All(all(v)),
+            Filter::AnyOf(v) => Filter::AnyOf(all(v)),
+            Filter::Not(f) => Filter::Not(Box::new(self.settled_these(*f, ctx))),
+            f => f,
         }
     }
 

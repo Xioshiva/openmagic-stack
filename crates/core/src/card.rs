@@ -5,6 +5,7 @@ use crate::actions::NamedAction;
 use crate::companions::DeckRule;
 use crate::conspiracies::Beginning;
 use crate::copies::Copied;
+use crate::drafted::DraftedBy;
 use crate::keywords::NamedKeyword;
 use crate::mana::{AnyMana, ManaCost};
 use crate::mastery::Reign;
@@ -499,6 +500,14 @@ pub struct Body {
     pub or_none: bool,
     /// The same mode can be chosen again.
     pub repeat: bool,
+    /// An opponent chooses the mode (rule 700.2e). They are `that_player` then.
+    #[serde(skip_serializing_if = "is_false")]
+    pub opponent_chooses: bool,
+    /// The player who is the target is the chosen one of the permanent from the
+    /// moment when the ability is put on the stack: "that player" of an ability
+    /// that may resolve before this one.
+    #[serde(skip_serializing_if = "is_false")]
+    pub target_is_chosen: bool,
     /// The text of cards that were spliced onto this spell. No card has it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spliced: Vec<Mode>,
@@ -529,6 +538,8 @@ impl Default for Body {
             at_least: None,
             or_none: false,
             repeat: false,
+            opponent_chooses: false,
+            target_is_chosen: false,
             spliced: vec![],
             escalate: None,
             unchosen: None,
@@ -962,6 +973,9 @@ pub enum Filter {
     OnBattlefield,
     /// A creature that cannot attack or use {T} yet (rule 302.6).
     SummoningSick,
+    /// Its controller has not controlled it continuously since their most
+    /// recent turn began, whether it is a creature with haste or not.
+    NewlyControlled,
     Goaded,
     /// Somebody's commander.
     Commander,
@@ -998,6 +1012,19 @@ pub enum Filter {
     BeganUntapped,
     /// A card, or the spell or permanent it became, that this exiled.
     WasExiledWithThis,
+    /// A token that this created.
+    CreatedWithThis,
+    /// An Aura that says it enchants just this: `{"has_enchant": {"type":
+    /// "creature"}}` for "enchant creature".
+    HasEnchant(Box<Filter>),
+    /// A land that could produce mana of this type (rule 106.7).
+    CouldProduce(ManaType),
+    /// What you noted as you drafted cards with this name is about it, see
+    /// [`crate::DraftNote`].
+    Drafted {
+        with: String,
+        by: DraftedBy,
+    },
     /// It has a colour, a creature type or something else in common with one
     /// of these.
     Shares {
@@ -1232,6 +1259,11 @@ pub enum Sel {
     Whom,
     /// Players that were attacked with creatures this combat.
     AttackedPlayers,
+    /// Players that you noted as you drafted cards with this name.
+    NotedPlayers(String),
+    /// In an ability that an effect gives: what this is as the effect begins,
+    /// from then on. "It gains 'At the beginning of that player's upkeep, ...'"
+    Now(Box<Sel>),
     /// The defending player for each of these attackers.
     Defending(Box<Sel>),
     /// What these creatures attack: players, planeswalkers or battles.
@@ -1403,6 +1435,15 @@ pub enum Value {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<Sel>,
     },
+    /// The highest number that you noted as you drafted cards with this name.
+    DraftNumber(String),
+    /// How many cards, or how many cards like this, you removed from the draft
+    /// with cards of this name.
+    DraftRemoved {
+        with: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        what: Option<Box<Filter>>,
+    },
     /// How many spells you have cast this game, or only those with this name.
     CastThisGame(Option<String>),
     /// How many spells of yours with the name of this one have resolved this
@@ -1491,6 +1532,9 @@ pub enum SpentKind {
     Desert,
     #[serde(rename = "cave")]
     Cave,
+    /// Mana from basic lands. Only remembered for [`Ability::OnlyManaFrom`].
+    #[serde(rename = "basic_land")]
+    BasicLand,
 }
 
 /// What [`Value::Kinds`], [`Value::Greatest`] and [`Filter::Shares`] look at.
@@ -1766,9 +1810,19 @@ pub enum Cost {
     /// much generic mana away, for example `{"mana_value_of": "paid"}` for
     /// emerge.
     LessForIt(Value),
+    /// Not a cost itself: the mana cost of what is sacrificed for the cost before
+    /// this one is taken off the total cost (rule 702.48, offering).
+    LessItsCost,
+    /// Not a cost itself: the mana cost of what is picked for the cost before this
+    /// one is paid, too: "exile a creature card from your graveyard and pay its
+    /// mana cost".
+    PlusItsCost,
     /// Not a cost itself: what is picked for the cost before this one has
     /// different names: "sacrifice three artifact tokens with different names".
     DifferentNames,
+    /// Not a cost itself: what is picked for the cost before this one has the same
+    /// owner: "put two cards from a single graveyard on the bottom".
+    SameOwner,
     /// Not a cost itself: each two of what is picked for the cost before this one
     /// share this: "tap two creatures you control that share a creature type".
     Sharing(Quality),
@@ -1943,10 +1997,22 @@ pub enum Ability {
         /// Only on this.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<SpendOn>,
+        #[serde(default, skip_serializing_if = "is_no")]
         any: AnyMana,
         /// For every player, and not only for you.
         #[serde(default, skip_serializing_if = "is_false")]
         everyone: bool,
+        /// Only mana of this type, and only as though it were of these: "you
+        /// may spend white mana as though it were red mana".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        only: Option<(ManaType, Vec<ManaType>)>,
+    },
+    /// Only mana from such sources can be spent on this spell, or only if it is
+    /// cast in this way.
+    OnlyManaFrom {
+        from: SpentKind,
+        #[serde(default, rename = "as", skip_serializing_if = "Option::is_none")]
+        way: Option<String>,
     },
     /// Creatures can't attack you unless their controller pays for each of
     /// them (rule 508.1d).
@@ -2509,6 +2575,12 @@ pub struct ManaChange {
     /// Only one mana then, however much it was.
     #[serde(default, skip_serializing_if = "is_false")]
     pub only_one: bool,
+    /// Only mana of these types changes, and the rest stays. Left out, all of it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub of: Vec<ManaType>,
+    /// Also mana for which nothing is tapped, such as that of a spell.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub any_way: bool,
 }
 
 /// "You may cast creature spells from the top of your library", "you may cast
@@ -2679,6 +2751,10 @@ pub struct CostChange {
     /// Only for the next one, in a rule that ends after it.
     #[serde(skip_serializing_if = "is_false")]
     pub next: bool,
+    /// Only for spells with this optional cost paid, such as "buyback", and
+    /// `by` takes away no more than its generic mana.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub of_extra: Option<String>,
 }
 impl Default for CostChange {
     fn default() -> Self {
@@ -2697,6 +2773,7 @@ impl Default for CostChange {
             less: None,
             only_colored: false,
             less_cost_of: None,
+            of_extra: None,
             instead: None,
             plus: Costs::default(),
             times: Value::N(1),
@@ -3607,7 +3684,7 @@ pub enum Modification {
     /// Loses its other creature types.
     SetCreatureTypes(Vec<String>),
     /// Replaces the subtypes of the same kind: "it's a Treasure artifact". Not
-    /// for lands.
+    /// for lands. An empty list takes all of them away.
     SetSubtypes(Vec<String>),
     /// Becomes a land of these basic types and loses its other abilities
     /// (rule 305.7).
@@ -3736,6 +3813,8 @@ pub enum CombatRule {
     /// "It can't attack alone."
     AttacksOnlyWith(Company),
     AttacksOnlyAlone,
+    /// It attacks if able if something else like this attacks.
+    AttacksIf(Filter),
     /// It blocks these if able.
     MustBlock(Sel),
     CantBlock(Sel),
@@ -3869,6 +3948,8 @@ pub enum Restriction {
     /// No copies of this spell can be made.
     CantBeCopied,
     CantBeRegenerated,
+    /// No counters can be put on it.
+    CantGetCounters,
     /// "If this would be destroyed, regenerate it."
     AlwaysRegenerates,
     CantPhaseOut,
@@ -3998,6 +4079,9 @@ pub struct PickSome {
     pub all: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<PickLimit>,
+    /// As many as possible within `limit`, instead of `count`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub most: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub random: bool,
     /// Shows the chosen cards to everyone.
@@ -4185,6 +4269,8 @@ pub enum ManaOf {
     Commander,
     /// The colours that these objects have.
     ColorsOf(Sel),
+    /// Colours that you noted as you drafted cards with this name.
+    NotedColors(String),
     /// One mana of each of the colours that they have, all of it together.
     EachColorOf(Sel),
     /// As much mana of one colour as your devotion to it (rule 700.5).
@@ -4411,6 +4497,10 @@ pub enum Effect {
         #[serde(default = "sel_you")]
         who: Sel,
         what: Filter,
+        /// Not only what they control: "creatures don't untap during target
+        /// player's next untap step".
+        #[serde(default, skip_serializing_if = "is_false")]
+        everyones: bool,
     },
     /// These permanents don't untap in your next untap step (rule 701.43).
     Exert(Sel),
@@ -4479,7 +4569,12 @@ pub enum Effect {
         /// What was chosen before still counts as well.
         #[serde(default, skip_serializing_if = "is_false")]
         adds: bool,
+        /// Nobody else gets to know it until [`Effect::RevealChoice`].
+        #[serde(default, skip_serializing_if = "is_false")]
+        secret: bool,
     },
+    /// Everybody sees now what was chosen in secret for these.
+    RevealChoice(Sel),
     /// Only inside of `as_enters`: how the permanent enters.
     Enter {
         #[serde(default)]
@@ -4691,6 +4786,9 @@ pub enum Effect {
         /// "And mana of any type can be spent to cast that spell."
         #[serde(default, skip_serializing_if = "is_no")]
         any_mana: AnyMana,
+        /// Paid in addition to its other costs.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        plus: Option<Costs>,
     },
     /// You may play these cards from where they are.
     MayPlay {
@@ -4737,6 +4835,10 @@ pub enum Effect {
     },
     /// If this spell would be put into a graveyard, it is exiled instead.
     ExileAfter(Sel),
+    /// The same, but it goes to the bottom of its owner's library.
+    BottomAfter(Sel),
+    /// These players put the cards in their graveyard in any order.
+    ReorderGraveyard(Sel),
     /// "When you do, ...": an ability with its own targets that goes on the
     /// stack afterwards (rule 603.12). It remembers `last`.
     WhenYouDo(Body),
@@ -5226,6 +5328,10 @@ pub enum Effect {
         /// What it says, in the author's own words.
         #[serde(default)]
         text: String,
+        /// Not an emblem, but an effect that ends: "until end of turn, if you
+        /// would put counters on a creature, put one more on it instead".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<Duration>,
     },
     /// Runs a script registered with [`crate::CardDb::register_script`].
     Script(String),

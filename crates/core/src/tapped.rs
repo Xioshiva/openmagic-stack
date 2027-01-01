@@ -51,6 +51,20 @@ pub(crate) fn watches_taps(card: &CardDef) -> bool {
     text.contains("TapsForMana") || text.contains("ChangeMana")
 }
 
+/// Whether something in it minds which lands mana is from.
+pub(crate) fn minds_basics(card: &CardDef) -> bool {
+    let only = |a: &Arc<Ability>| {
+        matches!(
+            &**a,
+            Ability::OnlyManaFrom {
+                from: SpentKind::BasicLand,
+                ..
+            }
+        )
+    };
+    card.abilities.iter().any(only)
+}
+
 impl Triggered {
     /// Rule 605.1b: it triggers from a mana ability, has no target and could
     /// add mana.
@@ -78,10 +92,7 @@ impl Game {
             return options.into_iter().map(Yield::plain).collect();
         }
         let mut out: Vec<Yield> = vec![];
-        let options = match taps {
-            true => self.changed_mana(p, object, options),
-            false => options,
-        };
+        let options = self.changed_mana(p, object, taps, options);
         for own in options {
             let mut all = vec![Yield::plain(own)];
             for w in self.mana_triggers(p, object, taps, own) {
@@ -139,7 +150,13 @@ impl Game {
     }
 
     /// "It produces twice as much of that mana instead" (rule 614).
-    fn changed_mana(&self, p: PlayerId, object: ObjectId, mut options: Vec<ManaPool>) -> Vec<ManaPool> {
+    pub(crate) fn changed_mana(
+        &self,
+        p: PlayerId,
+        object: ObjectId,
+        taps: bool,
+        mut options: Vec<ManaPool>,
+    ) -> Vec<ManaPool> {
         let look = self.look();
         let abilities = self.acting().flat_map(|(id, c)| {
             let changes = c.abilities.iter().filter_map(|a| match &**a {
@@ -156,7 +173,7 @@ impl Game {
             _ => None,
         });
         for (m, pov) in abilities.chain(rules) {
-            if !look.matches(object, &m.what, pov) {
+            if !(taps || m.any_way) || !look.matches(object, &m.what, pov) {
                 continue;
             }
             let mut next: Vec<ManaPool> = vec![];
@@ -165,13 +182,24 @@ impl Game {
                 false => next.push(new),
             };
             for old in options {
-                let n = old.total();
+                let mut stays = ManaPool::default();
+                for t in ManaType::ALL
+                    .into_iter()
+                    .filter(|t| !m.of.is_empty() && !m.of.contains(t))
+                {
+                    stays.0[t as usize] = old.0[t as usize];
+                }
+                let n = old.total() - stays.total();
                 if n == 0 || n < m.at_least || m.into.is_empty() {
                     add(old.times(if n < m.at_least { 1 } else { m.times }));
                     continue;
                 }
                 let n = if m.only_one { 1 } else { n * m.times };
-                m.into.iter().for_each(|t| add(ManaPool::one(*t).times(n)));
+                for t in &m.into {
+                    let mut new = ManaPool::one(*t).times(n);
+                    new.add(&stays);
+                    add(new);
+                }
             }
             options = next;
         }
@@ -257,7 +285,7 @@ impl Game {
             let mut queue = t.body.effects.clone();
             if let (Some(mana), [Effect::AddMana { rule, .. }, ..]) = (mana, &queue[..]) {
                 let look = self.look();
-                let from = look.chars(w.ctx.source).map(ManaFrom::of).unwrap_or_default();
+                let from = look.chars(w.ctx.source).map(|c| self.mana_from(c)).unwrap_or_default();
                 let rule = look.settled_mana(rule, w.ctx.pov());
                 self.add_mana(p, w.ctx.source, mana, from, rule);
                 queue.remove(0);

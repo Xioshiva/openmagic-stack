@@ -262,6 +262,7 @@ impl Game {
     /// Mana abilities that can still be used if these things are reserved.
     pub(crate) fn usable_beside(&self, b: &Bill, r: &Reserved) -> Vec<Usable> {
         let mut usable = self.usable(b.ctx.controller);
+        self.right_mana(b, &mut usable);
         usable.retain_mut(|u| {
             let id = u.object;
             // A card does not pay for itself while it is cast.
@@ -408,9 +409,9 @@ impl Game {
     }
 
     pub(crate) fn can_pay(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> bool {
-        match r.saves {
-            0 => self.enough_with(b, cost, r, &[]),
-            n => self.enough_with(b, &cost.cheaper(n), r, &[]),
+        match r.saves == 0 && r.less == ManaCost::default() && r.more == ManaCost::default() {
+            true => self.enough_with(b, cost, r, &[]),
+            false => self.enough_with(b, &cost.saved(r), r, &[]),
         }
     }
 

@@ -111,6 +111,9 @@ pub struct CastInfo {
     /// It is exiled instead of going to the graveyard from the stack.
     #[serde(default)]
     pub exile_if_buried: bool,
+    /// It goes to the bottom of its owner's library instead.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bottom_after: bool,
     /// What was sacrificed, discarded, exiled... to pay the costs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with: Vec<ObjectId>,
@@ -173,6 +176,9 @@ pub(crate) struct Offer {
     pub transformed: bool,
     #[serde(default)]
     pub any_mana: AnyMana,
+    /// Paid on top of its other costs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plus: Option<Costs>,
     pub cast: Vec<Target>,
 }
 
@@ -203,6 +209,7 @@ impl CastInfo {
             SpentKind::Artifact => self.artifact_spent,
             SpentKind::Desert => self.desert_spent,
             SpentKind::Cave => self.cave_spent,
+            SpentKind::BasicLand => 0,
         }
     }
     /// Forgets the mana that was spent.
@@ -765,6 +772,7 @@ impl Game {
             any_mana: way.any_mana,
             then: way.then,
             exile_if_buried: way.exile_if_buried,
+            bottom_after: false,
             gained: [way.gives, gave]
                 .into_iter()
                 .filter(|g| !g.is_empty())
@@ -1145,9 +1153,7 @@ impl Game {
                 Stage::CostChoices => {
                     let i = c.ready;
                     if i == c.costs.len() {
-                        c.mana = c
-                            .mana
-                            .cheaper(self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen).saves);
+                        c.mana = c.mana.saved(&self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen));
                         c.stage = Stage::Assist;
                         continue;
                     }
@@ -1302,6 +1308,7 @@ impl Game {
                     if !c.mana.is_free() {
                         let r = Reserved {
                             saves: 0,
+                            less: ManaCost::default(),
                             ..self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen)
                         };
                         let mut again = Box::new(c.clone());
@@ -1361,9 +1368,33 @@ impl Game {
     /// Whether all modes are chosen; if not, a decision is pending. `None` if
     /// not enough of them are possible.
     fn choose_modes(&mut self, c: &mut Casting, answer: Option<Choice>) -> Option<bool> {
-        let p = c.ctx.controller;
+        let mut p = c.ctx.controller;
         if c.body.modes.is_empty() {
             return Some(true);
+        }
+        if c.body.opponent_chooses {
+            match answer {
+                Some(Choice::Player(q)) => c.ctx.that_player = Some(q),
+                None => c.ctx.that_player = None,
+                _ => {}
+            }
+            p = match c.ctx.that_player {
+                Some(q) => q,
+                None => match self.look().players(&Sel::EachOpponent, &c.ctx)[..] {
+                    [] => return None,
+                    [q] => q,
+                    ref all => {
+                        let kind = DecisionKind::Choose {
+                            source: c.ctx.source,
+                            topic: Topic::Player,
+                        };
+                        let options = all.iter().copied().map(Choice::Player).collect();
+                        self.ask(p, kind, options, Task::Cast(Box::new(c.clone())));
+                        return Some(false);
+                    }
+                },
+            };
+            c.ctx.that_player = Some(p);
         }
         let finished = answer == Some(Choice::Done);
         if let Some(Choice::Mode(m)) = answer {
@@ -2023,6 +2054,10 @@ impl Game {
         }
         if let Some(card) = cycled {
             self.emit(Event::Cycled { player: p, card });
+        }
+        if c.body.target_is_chosen {
+            let players = targets.iter().filter_map(|t| t.player()).collect();
+            self.choose_players(source, players);
         }
         let mut told = vec![];
         for target in targets {

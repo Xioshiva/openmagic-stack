@@ -35,6 +35,9 @@ pub struct Chosen {
     /// Words that stand for something on the card.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<String>,
+    /// Only this player knows what was chosen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<PlayerId>,
 }
 
 impl Chosen {
@@ -64,6 +67,7 @@ impl Chosen {
         list(&mut self.players, &new.players, adds);
         list(&mut self.words, &new.words, adds);
         self.number = new.number.or(self.number);
+        self.secret = new.secret;
     }
 
     fn add(&mut self, topic: Topic, c: Choice) {
@@ -106,7 +110,7 @@ impl Game {
         who: &Sel,
         what: ChooseWhat,
         (count, or_more): (u32, bool),
-        (random, adds): (bool, bool),
+        (random, adds, secret): (bool, bool, bool),
         ctx: &EffectCtx,
     ) {
         if adds {
@@ -121,7 +125,7 @@ impl Game {
         }
         let players = self.look().players(who, ctx);
         for (i, p) in players.into_iter().enumerate().rev() {
-            self.one_chooses(p, what.clone(), (count, or_more), (random, adds || i > 0), ctx);
+            self.one_chooses(p, what.clone(), (count, or_more), (random, adds || i > 0, secret), ctx);
         }
     }
 
@@ -130,7 +134,7 @@ impl Game {
         player: PlayerId,
         what: ChooseWhat,
         (count, or_more): (u32, bool),
-        (random, adds): (bool, bool),
+        (random, adds, secret): (bool, bool, bool),
         ctx: &EffectCtx,
     ) {
         let look = self.look();
@@ -201,7 +205,10 @@ impl Game {
         if options.is_empty() || count == 0 && !or_more {
             return;
         }
-        let mut chosen = Chosen::default();
+        let mut chosen = Chosen {
+            secret: secret.then_some(player),
+            ..Chosen::default()
+        };
         if random {
             self.rng.shuffle(&mut options);
             options.truncate(count as usize);
@@ -275,6 +282,16 @@ impl Game {
                 Task::Effects { ctx, .. } if ctx.item == item => ctx.sums.push((p, n)),
                 _ => {}
             }
+        }
+    }
+
+    /// The target of one ability is "that player" in another one.
+    pub(crate) fn choose_players(&mut self, source: ObjectId, players: Vec<PlayerId>) {
+        let now = self.objects.get_mut(&source);
+        let gone = self.lki.get_mut(&source).map(|l| &mut l.object);
+        if let Some(o) = now.or(gone) {
+            Arc::make_mut(o.chosen.get_or_insert_default()).players = players;
+            self.dirty = true;
         }
     }
 

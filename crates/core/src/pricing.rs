@@ -6,6 +6,7 @@ use crate::chars::*;
 use crate::effects::EffectCtx;
 use crate::game::*;
 use crate::mana::{ManaCost, Pip};
+use crate::payment::Reserved;
 use crate::types::*;
 use std::borrow::Cow;
 use std::cell::OnceCell;
@@ -171,6 +172,13 @@ impl ManaCost {
         cost
     }
 
+    /// Without what the picked objects save, and with what they cost.
+    pub(crate) fn saved(&self, r: &Reserved) -> ManaCost {
+        let mut cost = self.clone();
+        cost.reduce(&r.less, false);
+        cost.cheaper(r.saves).plus(&r.more)
+    }
+
     fn at_least(&mut self, n: u32) {
         self.generic += n.saturating_sub(self.mana_value());
     }
@@ -234,9 +242,11 @@ impl Game {
             Priced::Ability(a) if c.except_mana && a.is_mana_ability() => &None,
             Priced::Ability(_) => &c.abilities,
         };
+        let paid = |n: &String| matches!(what, Priced::Spell) && ctx.cast.times_paid(n) > 0;
         f.as_ref()
             .is_some_and(|f| *f != Filter::This && look.matches(ctx.source, f, pov))
             && self.right_kind(ctx, what, c)
+            && c.of_extra.as_ref().is_none_or(paid)
     }
 
     /// Ends the rules about the next such spell or ability.
@@ -312,6 +322,15 @@ impl Game {
                     };
                     aims().each().map(with).min().unwrap_or(0)
                 }
+            };
+            let by = match &c.of_extra {
+                Some(name) => {
+                    let o = self.objects.get(&it);
+                    let extras = o.map(|o| &self.db.card(o.face()).optional_costs);
+                    let extras = extras.into_iter().flatten().filter(|x| x.name == *name);
+                    by.max(-extras.map(|x| x.cost.mana().generic as i32).sum::<i32>())
+                }
+                None => by,
             };
             steps.push(Step {
                 by: by * often.max(0),

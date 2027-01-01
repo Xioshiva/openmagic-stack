@@ -65,8 +65,6 @@ pub(crate) struct Allowed {
     pub free: bool,
     /// Paid instead of the mana cost.
     pub cost: Option<Costs>,
-    /// Generic mana on top.
-    pub tax: u32,
     /// Only this face.
     pub side: Option<u8>,
     /// With the back face of a double-faced card up (rule 712.14a).
@@ -94,7 +92,6 @@ impl Default for Allowed {
         Allowed {
             free: false,
             cost: None,
-            tax: 0,
             side: None,
             transformed: false,
             face_down: None,
@@ -286,10 +283,7 @@ impl Game {
         out.sort_by_key(|a| !a.free);
         match o.zone {
             Zone::Hand if o.owner == p && out.is_empty() => out.push(Allowed::default()),
-            Zone::Command if o.owner == p && o.commander.is_some() && out.is_empty() => out.push(Allowed {
-                tax: self.commander_tax(id),
-                ..Allowed::default()
-            }),
+            Zone::Command if o.owner == p && o.commander.is_some() && out.is_empty() => out.push(Allowed::default()),
             Zone::Exile if out.is_empty() && self.prepared_spells(p).any(|x| x == id) => out.push(Allowed {
                 name: PREPARED.into(),
                 ..Allowed::default()
@@ -566,6 +560,9 @@ impl Game {
     }
 
     pub(crate) fn cast_ways_if(&self, p: PlayerId, id: ObjectId, allowed: &[Allowed]) -> Vec<CastWay> {
+        // Rule 903.8 is about every way to cast it from there.
+        let there = self.objects.get(&id).is_some_and(|o| o.zone == Zone::Command);
+        let tax = if there { self.commander_tax(id) } else { 0 };
         let o = &self.objects[&id];
         let card = o.card.front();
         let mut out: Vec<CastWay> = vec![];
@@ -601,7 +598,7 @@ impl Game {
             let new = CastWay {
                 side,
                 name: w.map_or(&a.name, |w| &w.name).clone(),
-                mana: base.mana().plus(&mana_in(&extra)).plus(&ManaCost::generic(a.tax)),
+                mana: base.mana().plus(&mana_in(&extra)).plus(&ManaCost::generic(tax)),
                 costs: base
                     .rest()
                     .chain(&extra)
@@ -706,7 +703,7 @@ impl Game {
                 out.push(CastWay {
                     side: 0,
                     name: name.into(),
-                    mana: ManaCost::generic(3 + a.tax).plus(
+                    mana: ManaCost::generic(3 + tax).plus(
                         &a.plus
                             .iter()
                             .map(|c| c.mana())
@@ -844,6 +841,7 @@ impl Game {
             side: o.transformed.then_some(1),
             transformed: o.transformed,
             any_mana: o.any_mana,
+            plus: o.plus.clone(),
             ..Allowed::default()
         };
         let mut ways = self.cast_ways_if(o.player, id, &self.with_rules(o.player, id, vec![allowed]));

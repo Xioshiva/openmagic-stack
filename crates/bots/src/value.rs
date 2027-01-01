@@ -345,10 +345,13 @@ impl<'a> Eval<'a> {
             Filter::Commander => c.commander,
             Filter::Is(s) => self.select(s).contains(&Target::Object(c.id)),
             Filter::OnBattlefield => c.zone == Zone::Battlefield,
+            Filter::NewlyControlled => c.sick,
             Filter::SummoningSick => c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste),
             Filter::CastAsNumber(n) => *n <= 2,
             Filter::BeganUntapped => !c.tapped,
-            Filter::WasExiledWithThis => false,
+            Filter::WasExiledWithThis | Filter::CreatedWithThis => false,
+            Filter::HasEnchant(_) | Filter::Drafted { .. } => false,
+            Filter::CouldProduce(_) => c.now.types.contains(&CardType::Land),
             Filter::SingleTarget
             | Filter::WithTargets
             | Filter::TargetsOnly(_)
@@ -824,6 +827,7 @@ impl<'a> Eval<'a> {
                 all.retain(|t| self.about(*t).condition(is));
                 all
             }
+            Sel::NotedPlayers(_) => vec![],
             Sel::AttackedPlayers => {
                 let mut all: Vec<Target> = self.view.combat.iter().map(|a| a.defender).collect();
                 all.retain(|t| matches!(t, Target::Player(_)));
@@ -836,6 +840,7 @@ impl<'a> Eval<'a> {
                 let items = self.view.stack.iter().filter(|i| of.contains(&Target::Object(i.id)));
                 items.flat_map(|i| i.targets.iter().copied()).collect()
             }
+            Sel::Now(s) => self.select(s),
             Sel::Defending(s) => {
                 let of = self.select(s);
                 let all = self
@@ -1059,7 +1064,7 @@ impl<'a> Eval<'a> {
             },
             Value::StartingLife => 20,
             Value::IdentityColors => 2,
-            Value::CastThisGame(_) | Value::TimesResolved => 1,
+            Value::CastThisGame(_) | Value::TimesResolved | Value::DraftNumber(_) | Value::DraftRemoved { .. } => 1,
             Value::UnlockedDoors(f) => {
                 let there = self.view.battlefield.iter().filter(|c| self.matches(c, f));
                 there.flat_map(|c| &c.doors).filter(|d| d.unlocked).count() as i32
@@ -1366,7 +1371,7 @@ impl<'a> Eval<'a> {
                     .map(|c| -self.sign(c.now.controller) * 0.3 * self.permanent(c))
                     .sum()
             }
-            Effect::KeepTapped { who, what } => {
+            Effect::KeepTapped { who, what, .. } => {
                 let cards = self.cards(&Sel::Each(what.clone()));
                 let whose = self.players(who);
                 let theirs = cards.iter().filter(|c| whose.contains(&c.now.controller));
@@ -1886,6 +1891,9 @@ impl<'a> Eval<'a> {
             | Cost::OnlyChosenColor
             | Cost::LessForIt(_)
             | Cost::DifferentNames
+            | Cost::SameOwner
+            | Cost::LessItsCost
+            | Cost::PlusItsCost
             | Cost::XIsOneOf { .. }
             | Cost::Sharing(_)
             | Cost::ItsMana { .. } => 0.0,

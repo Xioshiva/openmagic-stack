@@ -313,9 +313,8 @@ impl Game {
     /// can't make them sacrifice or exile this.
     pub(crate) fn spared_by_triggers(&self, id: ObjectId) -> bool {
         let Some(c) = self.cache.get(&id) else { return false };
-        let triggered = |x: &EffectCtx| matches!(x.ability.as_deref(), Some(Ability::Triggered(_)));
         self.cause()
-            .is_some_and(|x| x.controller == c.controller && triggered(x))
+            .is_some_and(|x| x.controller == c.controller && x.triggered)
             && self.any_rule(c.controller, |r| match &r.rule {
                 PlayerRule::SparedByTriggers(f) => self.look().matches(id, f, r.pov()),
                 _ => false,

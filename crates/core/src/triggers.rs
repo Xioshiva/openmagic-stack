@@ -1238,7 +1238,11 @@ impl Game {
         let w = self.waiting.remove(index);
         let chapter = w.is_chapter();
         let Ability::Triggered(t) = &*w.ability else { return };
-        let c = Casting::new(CastKind::Trigger, t.body.clone(), t.condition.clone(), w.ctx);
+        let ctx = EffectCtx {
+            triggered: true,
+            ..w.ctx
+        };
+        let c = Casting::new(CastKind::Trigger, t.body.clone(), t.condition.clone(), ctx);
         self.agenda
             .push(Task::Cast(Box::new(c.chapter(chapter).called(w.item))));
     }

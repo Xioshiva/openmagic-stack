@@ -255,7 +255,7 @@ CAST_THIS_TURN = every("on_battlefield", {"this_turn": {"enters": "any"}}, {"cas
 
 def AS_AN_AURA(on, ability, loses=True):
     """It comes back as an Aura, with this ability."""
-    return {"put_onto_battlefield": {"what": "this", "gives": [
+    return {"put_onto_battlefield": {"what": "this", "yours": True, "gives": [
         *(["lose_all_abilities"] if loses else []), {"set_types": ["enchantment"]}, {"add_subtype": "Aura"}, {"enchants": on}, {"add_ability": ability}]}}
 
 
@@ -790,7 +790,7 @@ CARDS = {
     "Nine-Lives Familiar": {"2bc738": [when(
         {"dies": "this"},
         {"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [
-            {"put_onto_battlefield": {"what": "that", "counters": [["revival", minus({"counters_on": {"on": "this", "kind": "revival"}}, 1)]]}}]}},
+            {"put_onto_battlefield": {"what": "that", "yours": True, "counters": [["revival", minus({"counters_on": {"on": "this", "kind": "revival"}}, 1)]]}}]}},
         **{"if": {"matches": ["this", {"has_counter": "revival"}]}})]},
     "Zul Ashur, Lich Lord": {"fec958": [activated(
         ["tap"], {"may_play": {"what": FIRST, "until": "end_of_turn", "only_cast": True}}, targets=[grave({"subtype": "Zombie"}, CREATURE)])]},
@@ -1601,8 +1601,8 @@ CARDS = {
     "Doubling Cube": {"30ce70": [activated([{"mana": "{3}"}, "tap"], *(
         {"add_mana": {"mana": ["{%s}" % k], "times": {"unspent_mana_of": {"kinds": [k]}}}} for k in "WUBRGC"))]},
     "Judgment of Alexander": {"c936e1": body({"change_damage": {"how": {"from": {"all": [{"controller": "opponent"}]}, "to": "you", "prevent": "that_much", "then": [
-        {"if": {"is": {"matches": ["that", CREATURE]}, "then": [{"damage": {
-            "amount": {"power_of": "whom"}, "to": "that", "from": {"each": every(CREATURE, "commander", YOURS)}, "each": True}}]}}]}}})},
+        {"if": {"is": {"matches": ["that", CREATURE]}, "then": [{"when_you_do": body({"damage": {
+            "amount": {"power_of": "whom"}, "to": "that", "from": {"each": every(CREATURE, "commander", YOURS)}, "each": True}})}]}}]}}})},
     "Dead Man's Chest": {"d48ba5": [when(
         {"dies": "host"}, {"exile": top({"power_of": "that"}, who={"owner_of": "that"})},
         {"may_play": {"what": "last", "until": "forever", "only_cast": True, "any_mana": "type"}})]},
@@ -1676,7 +1676,8 @@ CARDS = {
     "Animate Dead": {"5778e6": [when({"enters": "this"}, *RISEN({"put_onto_battlefield": {"what": "host", "yours": True}}), **{"if": THERE})]},
     "Dance of the Dead": {
         "82e942": [when({"enters": "this"}, *RISEN({"put_onto_battlefield": {"what": "host", "yours": True, "tapped": True}}), **{"if": THERE})]},
-    "Necromancy": {"9eb0c9": [when(
+    "Necromancy": {"52fcba": [{"card": {"ways": [{"name": "flash", "flash": True}]}}, {"as_enters": [{"if": {"is": {"all": ["cast_off_time", {"cast_as": "flash"}]}, "then": [
+        {"later": {"when": {"step_begins": {"step": "cleanup", "whose": "any"}}, "do": [{"controller_sacrifices": "this"}]}}]}}]}], "9eb0c9": [when(
         {"enters": "this"}, modify("this", {"add_subtype": "Aura"}, until="forever"), *RISEN({"put_onto_battlefield": {"what": FIRST, "yours": True}}),
         targets=[target({"card_in": {"zone": "graveyard", "filter": CREATURE}})], **{"if": THERE})]},
     "Spellweaver Volute": {"1558d6": [when(
@@ -1966,7 +1967,7 @@ CARDS = {
     "Myrkul, Lord of Bones": {"43338b": [when(
         {"dies": every(CREATURE, "other", {"not": "token"}, YOURS)},
         {"may": {"do": [{"exile": "that"}, {"if": {"is": {"at_least": [{"count_sel": "moved"}, 1]}, "then": [
-            {"create_copy": {"of": "that", "except": [{"set_types": ["enchantment"]}]}}]}}]}})]},
+            {"create_copy": {"of": "moved", "except": [{"set_types": ["enchantment"]}]}}]}}]}})]},
     "Bronzehide Lion": {"12d420": [when({"dies": "this"}, AS_AN_AURA(
         every(CREATURE, YOURS), activated([{"mana": "{G}{W}"}], modify("host", {"add_keyword": "indestructible"}))))]},
     "Harold and Bob, First Numens": {"2ed59e": [when({"dies": "this"}, AS_AN_AURA(
@@ -1989,13 +1990,13 @@ CARDS = {
         {"put_on_library": {"what": {"among": {"those": "dug", "what": {"in_zone": "library"}}}, "bottom": True, "random": True}},
         {"cast": {"what": "picked"}})},
     "Gift of Doom": {"5c1ada": [{"as_turned_face_up": [
-        {"pick": {"from": {"each": CREATURE}, "up_to": True}}, {"attach": {"what": "this", "to": "picked"}}]}]},
+        {"pick": {"from": {"each": CREATURE}, "what": {"enchantable_by": "this"}, "up_to": True}}, {"attach": {"what": "this", "to": "picked"}}]}]},
     "Cecil, Dark Knight": {"705242": [when(
         {"deals_damage": {"source": "this", "to": "anything"}}, {"lose_life": {"amount": "that_much"}},
         {"if": {"is": {"at_least": ["starting_life", {"times": [2, {"life_of": "you"}]}]}, "then": [{"untap": "this"}, {"transform": "this"}]}})]},
     "Suncleanser": {"7908b8": [{"triggered": {"when": {"enters": "this"}, "do": {"modes": [
         body({"remove_all_counters": {"from": FIRST}},
-             modify(FIRST, {"add_ability": {"change_counters": {"on": "this", "times": 0}}}, until={"while_this": "any"}), targets=[permanent(CREATURE)]),
+             modify(FIRST, {"rule": "cant_get_counters"}, until={"while_this": "any"}), targets=[permanent(CREATURE)]),
         body({"lose_counters": {"who": FIRST}}, rules("cant_get_counters", who=FIRST, until={"while_this": "any"}), targets=[target({"player": "opponent"})])]}}}]},
     "Robber of the Rich": {"fac673": [when(
         {"attacks": "this"}, {"exile": top(who={"defending": "this"})},
@@ -2037,7 +2038,8 @@ CARDS = {
         {"dies": every(CREATURE, {"has_attached": {"subtype": "Aura"}})}, {"draw": {"count": {"count_sel": were_attached("that", every({"subtype": "Aura"}, YOURS))}}})]},
     "Fumble": {"a9c587": body(
         {"return_to_hand": FIRST}, modify(were_attached(FIRST, AURA_OR_EQUIPMENT), "gain_control", until="forever"),
-        {"pick": {"from": {"each": every(CREATURE, {"not": {"is": FIRST}})}}}, {"attach": {"what": were_attached(FIRST, AURA_OR_EQUIPMENT), "to": "picked"}},
+        {"pick": {"from": {"each": every(CREATURE, {"not": {"is": FIRST}})}, "what": {"where": {"not": {"at_least": [
+            {"count_sel": were_attached(FIRST, every({"subtype": "Aura"}, {"not": {"could_enchant": "whom"}}))}, 1]}}}}}, {"attach": {"what": were_attached(FIRST, AURA_OR_EQUIPMENT), "to": "picked"}},
         targets=[permanent(CREATURE)])},
     "Murderous Spoils": {"a66187": body(
         modify(FIRST, {"rule": "cant_be_regenerated"}), {"destroy": FIRST}, modify(were_attached(FIRST, {"subtype": "Equipment"}), "gain_control", until="forever"),
@@ -2069,7 +2071,7 @@ CARDS = {
         {"enters": "this"}, {"for_each": {"of": {"each": every(CREATURE, "attacking")}, "do": [reselect("that")]}}, **DECLARING)]},
     "Capricopian": {"9ec1d5": [activated(
         [{"mana": "{2}"}], {"put_counters": {"on": "this", "kind": "+1/+1"}}, {"may": {"do": [{"reselect": {"what": "this", "players": True}}]}},
-        **{"by": {"defending": "this"}, "if": {"during": ["declare_attackers"]}})]},
+        **{"by": {"attacked_by": "this"}, "if": {"during": ["declare_attackers"]}})]},
     "Biomancer's Familiar": {"196211": [activated(["tap"], modify(FIRST, {"mark": "adapts freely"}), targets=[permanent(CREATURE)])]},
     "Derevi, Empyrial Tactician": {"6e9736": [activated(
         [{"mana": "{1}{G}{W}{U}"}], {"put_onto_battlefield": {"what": "this"}}, **{"from": "command"})]},
@@ -2093,7 +2095,7 @@ CARDS = {
     "Geode Golem": {"d92181": [when(
         {"deals_damage": {"source": "this", "to": "player", "combat_only": True}}, {"cast": {"what": cards("command", every("commander", {"owner": "you"})), "count": 1}})]},
     "Master Biomancer": {"73b42f": [{"static": {"affects": every(CREATURE, "other", YOURS), "gives": [
-        {"enters_with": {"counters": [["+1/+1", {"power_of": "this"}]], "gives": [{"add_subtype": "Mutant"}]}}]}}]},
+        {"enters_with": {"counters": [["+1/+1", {"power_of": "giver"}]], "gives": [{"add_subtype": "Mutant"}]}}]}}]},
     "The Great Synthesis": {"eda35d": [when(
         {"chapter": [1]}, {"draw": {"count": {"hand_size_of": "you"}}}, rules("no_max_hand_size", until={"while_this": YOURS}))]},
     "Selective Obliteration": {"173cfa": body(

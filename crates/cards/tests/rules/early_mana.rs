@@ -93,7 +93,6 @@ fn what_can_be_taken_back() {
 /// "Exile this card from your hand", "Reveal this card from your hand", "Put
 /// this card from your graveyard on the bottom": not with the permanent.
 #[test]
-#[ignore = "card: they work on the battlefield and not where they should"]
 fn abilities_of_a_card_elsewhere() {
     let uses = |t: &Table, name: &str| {
         let of = |c: &&Choice| match c {
@@ -156,7 +155,6 @@ fn enchanted_lands() {
 /// B is only still there because of A's Demon. Once it is sacrificed, B has
 /// lost (rule 704.5a) and left the game, and that can't be taken back.
 #[test]
-#[ignore = "engine: a tap can be taken back after somebody has lost by it"]
 fn somebody_lost_the_game() {
     let mut t = setup((&["Ashnod's Altar", "Abyssal Persecutor"], &[]), (&[], &[]))
         .players(3)

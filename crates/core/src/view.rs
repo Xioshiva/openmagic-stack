@@ -343,7 +343,9 @@ impl Game {
             face_down: o.face_down,
             secret,
             known_as: known_as.unwrap_or_default(),
-            chosen: o.choices().filter(|_| self.sees(viewer, id)).cloned(),
+            chosen: (o.choices())
+                .filter(|c| self.sees(viewer, id) && c.secret.is_none_or(|p| p == viewer))
+                .cloned(),
             exiled_by: o.exiled_by,
             doors: self.door_views(id),
             under: o.below().collect(),
@@ -961,8 +963,11 @@ impl std::fmt::Display for Cost {
             Cost::ManaXTimes(m) => write!(f, "{m} any number of times"),
             Cost::LessForIt(Value::ManaValueOf(_)) => write!(f, "its mana value less to pay"),
             Cost::LessForIt(Value::PowerOf(_)) => write!(f, "its power less to pay"),
+            Cost::PlusItsCost => write!(f, "pay its mana cost"),
+            Cost::LessItsCost => write!(f, "its mana cost less to pay"),
             Cost::LessForIt(_) => write!(f, "less to pay for it"),
             Cost::DifferentNames => write!(f, "all of them with different names"),
+            Cost::SameOwner => write!(f, "all of them with the same owner"),
             Cost::Sharing(q) => write!(f, "with the same {}", format!("{q:?}").to_lowercase()),
             Cost::ItsMana { less, as_generic, .. } => {
                 let what = if *as_generic { "mana value" } else { "mana cost" };

@@ -105,11 +105,17 @@ impl Game {
     }
 
     /// How many requirements this creature meets by attacking this.
-    pub(crate) fn met_by_attack(&self, id: ObjectId, what: Target) -> u32 {
+    /// `others` attack already.
+    pub(crate) fn met_by_attack(&self, id: ObjectId, what: Target, others: &[Attacker]) -> u32 {
         let c = &self.cache[&id];
         let one = |d: &CombatDuty| match &d.rule {
             CombatRule::Goaded => 1 + u32::from(what.player().is_some_and(|p| p != d.you)),
             CombatRule::MustAttack(of) => u32::from(self.is_attack_of(what, of, d)),
+            CombatRule::AttacksIf(f) => {
+                let ctx = duty_ctx(d);
+                let like = |a: &Attacker| a.id != id && self.look().matches(a.id, f, ctx.pov());
+                u32::from(others.iter().any(like))
+            }
             _ => 0,
         };
         u32::from(c.restricted(Restriction::MustAttack)) + c.combat.iter().map(one).sum::<u32>()
@@ -162,7 +168,7 @@ impl Game {
             let declared = attackers.iter().find(|a| i >= ready.len() && a.id == id);
             let now = |d: &Target| declared.is_some_and(|a| a.defender == *d);
             let can = |d: &Target| match now(d) {
-                true => Some(self.met_by_attack(id, *d)),
+                true => Some(self.met_by_attack(id, *d, attackers)),
                 false => at(d).map(|a| a.1),
             };
             let with = self.cache[&id].combat.iter().filter_map(|d| match &d.rule {

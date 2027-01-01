@@ -15,7 +15,7 @@
     "text": "Whenever this becomes blocked, the defending player loses so much life.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"becomes_blocked": "this"}, "do": {"effects": [{"lose_life": {"who": "that_player", "amount": "$number"}}]}}}
+        {"triggered": {"when": {"becomes_blocked": "this"}, "do": {"effects": [{"lose_life": {"who": {"defending": "this"}, "amount": "$number"}}]}}}
       ]
     }
   },
@@ -35,7 +35,7 @@
     "text": "Whenever this attacks, the defending player sacrifices so many permanents.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"sacrifice": {"who": "that_player", "what": "any", "count": "$number"}}]}}}
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"sacrifice": {"who": {"defending": "this"}, "what": "any", "count": "$number"}}]}}}
       ]
     }
   },
@@ -857,7 +857,7 @@
     "text": "Whenever this attacks, you may create a token copy for each other opponent that attacks them. The tokens are exiled at end of combat.",
     "is": {
       "abilities": [
-        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"for_each": {"of": {"except": ["each_opponent", "that_player"]}, "do": [{"may": {"do": [{"create_copy": {"of": "this", "tapped": true, "attacking": {"near": "that_player"}}}, {"later": {"when": {"step_begins": {"step": "end_combat", "whose": "any"}}, "do": [{"exile": "last"}]}}]}}]}}]}}}
+        {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"for_each": {"of": {"except": ["each_opponent", {"defending": "this"}]}, "do": [{"may": {"do": [{"create_copy": {"of": "this", "tapped": true, "attacking": {"near": "that_player"}}}, {"later": {"when": {"step_begins": {"step": "end_combat", "whose": "any"}}, "do": [{"exile": "last"}]}}]}}]}}]}}}
       ]
     }
   },
@@ -875,6 +875,16 @@
     "name": "number_in_deck",
     "takes": ["number"],
     "text": "A deck can have up to this many of these."
+  },
+  {
+    "name": "offering",
+    "takes": ["filter"],
+    "text": "You may cast this as though it had flash if you sacrifice such a permanent as you cast it. The mana cost of that permanent is taken off the cost.",
+    "is": {
+      "ways": [
+        {"name": "offering", "flash": true, "plus": [{"sacrifice": {"what": "$filter"}}, "less_its_cost"]}
+      ]
+    }
   },
   {
     "name": "offspring",
@@ -974,7 +984,7 @@
         {"triggered": {"when": {"attacks": "this"}, "do": {"effects": [{"may": {"do": [
           {"untap": {"target": 0}},
           {"modify": {"what": {"target": 0}, "gives": [{"combat": {"must_block": "this"}}], "until": "end_of_combat"}}
-        ]}}], "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controlled_by": "that_player"}]}}}]}}}
+        ]}}], "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controlled_by": {"defending": "this"}}]}}}]}}}
       ]
     }
   },
@@ -1126,7 +1136,8 @@
     "text": "This can block and be blocked only by creatures with shadow.",
     "is": {
       "abilities": [
-        {"static": {"affects": "this", "gives": [{"blocked_only_by": {"any_of": [{"has_keyword": "shadow"}, {"marked": "blocks shadow"}]}}, {"blocks_only": {"has_keyword": "shadow"}}]}}
+        {"static": {"affects": "this", "gives": [{"blocked_only_by": {"any_of": [{"has_keyword": "shadow"}, {"marked": "blocks shadow"}, {"marked": "ignores shadow"}]}}, {"blocks_only": {"has_keyword": "shadow"}}]}},
+        {"static": {"affects": "this", "if": {"matches": ["this", {"marked": "ignores shadow"}]}, "gives": [{"rule": "cant_block"}]}}
       ]
     }
   },
