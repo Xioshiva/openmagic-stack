@@ -3916,7 +3916,7 @@ pub enum Trigger {
     },
     /// See [`Effect::Does`].
     Does {
-        /// Only what players did, and only these players.
+        /// Only what these players did, or permanents that they control.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         who: Option<Who>,
         /// What did it, or what a player did it to.

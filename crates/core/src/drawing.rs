@@ -61,6 +61,8 @@ impl Game {
         let Some(Task::Effects { ctx, .. }) = self.agenda.last_mut() else {
             return;
         };
+        // "If you didn't draw cards this way"
+        ctx.did = false;
         (ctx.done, ctx.drawn) = (vec![], vec![]);
         // The first card takes the place of the one that is not drawn (rule 616.1f).
         let counted = ctx.instead_of.filter(|p| each.iter().any(|(q, n)| p == q && *n > 0));
@@ -232,6 +234,7 @@ impl Game {
             if inner.is_some_and(|x| x != here) {
                 break;
             }
+            ctx.did |= !d.drawn.is_empty();
             add_to(&mut ctx.done, Target::Player(p), d.drawn.len() as u32);
             // But what an effect does with the card that it draws is not for one that
             // is drawn instead (rule 121.6c).

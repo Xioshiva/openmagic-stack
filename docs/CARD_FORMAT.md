@@ -1163,7 +1163,7 @@ More fields of a triggered ability:
 
 Marks and names tell abilities about each other. `{"becomes": {"what": FILTER, "word": "monstrous"}}` triggers when
 something gets that mark. `{"any_of": [TRIGGER, TRIGGER]}` is one ability with several events. `{"does": {"what": FILTER, "word": "exploits"}}` triggers when the effect
-`{"does": {"word": "exploits"}}` says so. With `who`, it is about what a player does: `{"does": {"who": "you", "word": "wins a clash"}}`. `{"does": {"what": FILTER, "word": "crews", "to": "this"}}` says what it was done to, and that is `"aimed"`. The engine itself says `"is sacrificed for emerge"` and `"is tapped for"` (to pay a cost) about a
+`{"does": {"word": "exploits"}}` says so. With `who`, it is about what that player does, or a permanent that they control: `{"does": {"who": "you", "word": "wins a clash"}}`. `{"does": {"what": FILTER, "word": "crews", "to": "this"}}` says what it was done to, and that is `"aimed"`. The engine itself says `"is sacrificed for emerge"` and `"is tapped for"` (to pay a cost) about a
 permanent, with the spell or the source of the ability in `to`, and `"pays its echo cost"`, `"pays its cumulative upkeep"` (with how much black and red mana was spent as `"that_much"`), `"doesn't pay its cumulative upkeep"`. `"expends 4"` is the fourth mana that a player spends in a turn. `{"loses_counters": {"what": FILTER, "kind": "time", "last": true}}` is for
 "when the last is removed".
 

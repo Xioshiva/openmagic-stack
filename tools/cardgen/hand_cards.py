@@ -761,7 +761,7 @@ CARDS = {
         {"deals_damage": {"source": "host", "to": "player", "combat_only": True}},
         {"gain_life": {"amount": 3}}, {"may": {"do": [{"return_to_hand": FIRST}]}}, targets=[grave(CREATURE, min=0)])]},
     "Deep Gnome Terramancer": {"61a91e": [when(
-        {"enters": every(LAND, THEIRS, {"not": {"this_turn": {"plays_land": {"who": "any"}}}})},
+        {"caused": {"event": {"enters": every(LAND, THEIRS)}}},
         {"may": {"do": [
             {"does": {"who": "you", "word": ONCE}}, {"pick": {"from": cards("library"), "what": {"subtype": "Plains"}, "search": True}},
             {"put_onto_battlefield": {"what": "last", "tapped": True}}, {"shuffle": "searched"}]}}, one_or_more=True, **NOT_YET)]},

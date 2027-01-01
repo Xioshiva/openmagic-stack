@@ -185,7 +185,7 @@ CARDS = {
     "Arwen, Mortal Queen": {"332bad": [activated(
         [{"mana": "{1}"}, {"remove_counters": {"kind": "indestructible", "count": 1}}], modify(FIRST, {"add_keyword": "indestructible"}),
         *[{"put_counters": {"on": on, "kind": k}} for on in (FIRST, "this") for k in ("+1/+1", "lifelink")],
-        targets=[permanent(CREATURE, another=True)])]},
+        targets=[permanent(CREATURE, "other")])]},
     "Esper Terra": {
         "bf8fc2": [when(
             {"chapter": [1, 2, 3]}, {"create_copy": {"of": FIRST}}, modify("last", {"add_keyword": "haste"}, until="forever"),
