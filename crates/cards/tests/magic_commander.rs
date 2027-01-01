@@ -247,11 +247,11 @@ fn settled(g: &Game) {
             c.name
         );
         if let Some(host) = o.attached_to {
-            assert!(
-                host != *id && g.battlefield().contains(&host),
-                "{} hangs in the air",
-                c.name
-            );
+            // Animate Dead enchants the card until its ability has brought it back.
+            let card = g.db().card(o.card).enchant_card.is_some();
+            let zone = g.object(host).map(|h| h.zone);
+            let there = zone == Some(Zone::Battlefield) || card && zone == Some(Zone::Graveyard);
+            assert!(host != *id && there, "{} hangs in the air", c.name);
             assert!(!c.is_creature(), "{} is a creature and attached", c.name);
         }
         let legend = c.supertypes.contains(&Supertype::Legendary)
@@ -349,8 +349,10 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
     let own = |p: &Player| [&p.library, &p.hand, &p.graveyard, &p.outside].map(|z| z.len());
     let zones = |p: &Player| own(p).iter().sum::<usize>() + commanders(p);
     // A permanent that is prepared from the start has a copy in exile.
-    let exiled = g.exile().iter().filter(|id| !g.object(**id).unwrap().token).count();
-    let cards = g.players().iter().map(zones).sum::<usize>() + g.battlefield().len() + exiled;
+    // What dies at once can leave tokens behind.
+    let shared = g.exile().iter().chain(g.battlefield());
+    let shared = shared.filter(|id| !g.object(**id).unwrap().token).count();
+    let cards = g.players().iter().map(zones).sum::<usize>() + shared;
     let mut announced: Option<Game> = None;
     for _ in 0..2500 {
         // Copies of copies can get out of hand.
