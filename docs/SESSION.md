@@ -109,6 +109,7 @@ answered under their hands.
 | `triggers` | What they always say to triggers that ask `may` or `may_pay`: `[{"card": "Dawn Herald", "yes": true}]`, with `question` only for the one with this question | none |
 
 A `skip` ends when the player does something themselves or arrives. In Rust, `Prefs::chose` takes care of that.
+In a game within the game, all this is about that game's turns and steps, which are those in the view.
 
 An error, when nothing changed: `{"type": "error", "code": "stale", "message": "..."}`
 
