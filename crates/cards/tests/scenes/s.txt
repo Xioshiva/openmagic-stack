@@ -1,3 +1,23 @@
+== Samurai of the Pale Curtain: artifacts are exiled too
+A: Samurai of the Pale Curtain
+B: Sol Ring; Hill Giant; Forest
+Ah: Naturalize; Stone Rain; Shock
+c Naturalize : Sol Ring
+f
+c Stone Rain : Forest
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Naturalize, Stone Rain
+|   35 of 39 basic lands untapped
+|   Samurai of the Pale Curtain 2/2 [W Creature Fox Samurai] bushido
+| Player 2: 20 life, 30 cards in library
+|   41 of 41 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| exile: Sol Ring, Forest
+
 == Saruman of Many Colors
 A: Saruman of Many Colors
 Ag: Divination
@@ -178,6 +198,27 @@ s
 |   graveyard: Shock
 |   40 of 40 basic lands untapped
 |   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
+
+== Sengir, the Dark Baron: life that a player had as the turn began
+players 3
+A: Sengir, the Dark Baron
+Bn: 2
+Ah: Shock; Shock
+t 4
+c Shock : B
+f
+s
+| turn 4, PrecombatMain, Player 1
+| Player 1: 22 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Sengir, the Dark Baron 4/4 [B Creature Noble Vampire] flying, partner
+| Player 2: 0 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 3: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
 
 == The Seventh Doctor
 A: The Seventh Doctor; Sol Ring

@@ -349,7 +349,8 @@ in the definition. What belongs to it:
   A card can have several with different `if`: the first one whose condition is true counts.
   `with` is how it enters then, written as in `enters_with`, on top of what the original says; copies of it don't get that.
   With `until` it is a copy only for that long, and without the exceptions if the original matches `unless`.
-  In it, `"this"` is what enters and `"that"` is the original. With `"always": true` nobody is asked whether it does.
+  In it, `"this"` is what enters and `"that"` is the original. With `"always": true` nobody is asked whether it does,
+  and an original named with `is` that has left the battlefield is copied as it last was.
   `"if_it": [[FILTER, [MODIFICATION]]]` are more exceptions for an original like that ("and, if it's a creature, ..."), and
   `"when_you_do": BODY` is an ability that triggers as it enters as a copy
 - `{"as_attacks": [EFFECTS]}`: "you may exert this as it attacks". The effect `{"as_you_untap": [EFFECTS]}` happens
@@ -521,7 +522,7 @@ The cost can be anything: mana, life, a sacrifice.
 | `{"number": [VALUE, VALUE]}` | `{"chosen": "number"}` (mana value), the value `"chosen_number"` |
 | `{"word": ["Dawn", "Dusk"]}` | the condition `{"chose": "Dawn"}` |
 | `{"word": ["odd", "even"]}` | the filter `{"odd_as_chosen": "mana_value"}` |
-| `{"counter_kind": SELECTOR}`: a kind of counter that is on one of these permanents or players | the kind `"chosen"` in `put_counters` and `counters_on` |
+| `{"counter_kind": SELECTOR}`: a kind of counter that is on one of these permanents or players | the kind `"chosen"` in `put_counters`, `move_counters` and `counters_on` |
 | `{"new_counter_kind": {"of": ["flying", "reach"], "without": SELECTOR}}`: one that these don't have yet | the same |
 
 `{"shared_card_type": SELECTOR}` is a card type that at least two of these have, and `{"unmarked_number": [VALUE, VALUE]}` a

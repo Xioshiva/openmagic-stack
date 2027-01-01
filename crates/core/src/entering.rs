@@ -466,7 +466,12 @@ impl Game {
             when_you_do: copy.when_you_do.clone().map(Box::new),
         };
         let kind = DecisionKind::ChooseCopy { object };
-        let from: Vec<ObjectId> = from.collect();
+        let mut from: Vec<ObjectId> = from.collect();
+        // "As copies of the chosen creature": if that is gone, as it last was.
+        if let (true, true, Filter::Is(s)) = (from.is_empty(), copy.always, &copy.of) {
+            let known = |id: &ObjectId| !a.copied.contains(id) && look.object(*id).is_some();
+            from = look.simple_objects(s, pov).into_iter().filter(known).collect();
+        }
         let least = u32::from(copy.always && !from.is_empty());
         let task = Task::Pick(Pick::new(a.controller, kind, from, least, 1, then));
         Some((at + 1, task))
@@ -1073,6 +1078,7 @@ impl Game {
         self.bless();
         let now = self.cache.clone();
         self.begin_batch();
+        let mut arrived = vec![];
         for id in &made {
             let o = &self.objects[id];
             let (card, owner) = (o.face(), o.owner);
@@ -1095,6 +1101,11 @@ impl Game {
             self.collect_triggers(&entered, &now, false);
             self.collect_entered_counters(*id, &now);
             self.collect_entered_attached(*id, &now);
+            arrived.push(entered);
+        }
+        // "The next time one or more creatures enter" is over once all are there.
+        if self.waits_for_events() {
+            arrived.iter().for_each(|ev| self.end_with(ev, None));
         }
         made.into_iter().map(Some).collect()
     }

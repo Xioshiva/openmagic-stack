@@ -190,6 +190,39 @@ s
 | Player 2: 8 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Goldberry, River-Daughter: takes one of each kind and passes some on
+A: Goldberry, River-Daughter; Arcbound Worker; Hill Giant
+Ah: Battlegrowth; Battlegrowth
+cr Battlegrowth : Hill Giant
+a Goldberry, River-Daughter #0 : Hill Giant
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Battlegrowth
+|   graveyard: Battlegrowth
+|   39 of 40 basic lands untapped
+|   Goldberry, River-Daughter 2/4 [U Creature Nymph], 1 +1/+1, tapped
+|   Arcbound Worker 1/1 [Artifact Creature Construct] modular, 1 +1/+1
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+a Goldberry, River-Daughter #1 : Hill Giant
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Battlegrowth, 2 Wastes
+|   graveyard: Battlegrowth
+|   39 of 40 basic lands untapped
+|   Goldberry, River-Daughter 1/3 [U Creature Nymph], tapped
+|   Arcbound Worker 1/1 [Artifact Creature Construct] modular, 1 +1/+1
+|   Hill Giant 4/4 [R Creature Giant], 1 +1/+1
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == The Golden Throne
 A: The Golden Throne
 An: 2

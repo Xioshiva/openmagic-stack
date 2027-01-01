@@ -638,6 +638,47 @@ s
 |   40 of 40 basic lands untapped
 | exile: Shock, Lightning Bolt
 
+== Mystic Reflection: a planeswalker becomes one that has left
+A: Serra Angel
+Ah: Mystic Reflection; Jace Beleren; Murder
+c Mystic Reflection : Serra Angel
+f
+c Murder : Serra Angel
+f
+c Jace Beleren
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mystic Reflection, Serra Angel, Murder
+|   32 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Mystic Reflection: the chosen creature has left
+A: Hill Giant; Grizzly Bears
+Ah: Mystic Reflection; Shock; Raise the Alarm; Craw Wurm
+c Mystic Reflection : Grizzly Bears
+f
+c Shock : Grizzly Bears
+f
+c Raise the Alarm
+f
+c Craw Wurm
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mystic Reflection, Shock, Grizzly Bears, Raise the Alarm
+|   29 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear], token
+|   Grizzly Bears 2/2 [G Creature Bear], token
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Mystic Reflection: two tokens at once
 Ah: Mystic Reflection; Raise the Alarm
 A: Shivan Dragon
@@ -649,7 +690,6 @@ s
 | turn 1, PrecombatMain, Player 1
 | Player 1: 20 life, 30 cards in library
 |   graveyard: Mystic Reflection, Raise the Alarm
-|   command: Effect
 |   34 of 40 basic lands untapped
 |   Shivan Dragon 5/5 [R Creature Dragon] flying
 |   Shivan Dragon 5/5 [R Creature Dragon] flying, token
@@ -745,6 +785,84 @@ s
 |   Stoneforged Blade [Artifact Equipment] indestructible, equip, token, on Hill Giant
 | Player 2: 20 life, 23 cards in library
 |   hand: 7 Wastes
+|   40 of 40 basic lands untapped
+
+== Narci, Fable Singer: chapters two and three in one line
+A: Narci, Fable Singer
+Ah: King Narfi's Betrayal
+c King Narfi's Betrayal
+f
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 25 cards in library
+|   hand: Wastes
+|   graveyard: 4 Wastes
+|   40 of 40 basic lands untapped
+|   Narci, Fable Singer 3/3 [W B G Creature Bard Human] lifelink
+|   King Narfi's Betrayal [U B Enchantment Saga], 2 lore
+| Player 2: 20 life, 25 cards in library
+|   hand: Wastes
+|   graveyard: 4 Wastes
+|   40 of 40 basic lands untapped
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 23 life, 23 cards in library
+|   hand: 3 Wastes
+|   graveyard: 4 Wastes, King Narfi's Betrayal
+|   40 of 40 basic lands untapped
+|   Narci, Fable Singer 3/3 [W B G Creature Bard Human] lifelink
+| Player 2: 17 life, 24 cards in library
+|   hand: 2 Wastes
+|   graveyard: 4 Wastes
+|   40 of 40 basic lands untapped
+
+== Narci, Fable Singer: two lore counters at once
+A: Doubling Season; Narci, Fable Singer
+Ah: King Narfi's Betrayal
+c King Narfi's Betrayal
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 26 cards in library
+|   graveyard: 4 Wastes
+|   37 of 40 basic lands untapped
+|   Doubling Season [G Enchantment]
+|   Narci, Fable Singer 3/3 [W B G Creature Bard Human] lifelink
+|   King Narfi's Betrayal [U B Enchantment Saga], 2 lore
+| Player 2: 20 life, 26 cards in library
+|   graveyard: 4 Wastes
+|   40 of 40 basic lands untapped
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 23 life, 24 cards in library
+|   hand: 2 Wastes
+|   graveyard: 4 Wastes, King Narfi's Betrayal
+|   40 of 40 basic lands untapped
+|   Doubling Season [G Enchantment]
+|   Narci, Fable Singer 3/3 [W B G Creature Bard Human] lifelink
+| Player 2: 17 life, 25 cards in library
+|   hand: Wastes
+|   graveyard: 4 Wastes
+|   40 of 40 basic lands untapped
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 23 life, 23 cards in library
+|   hand: 3 Wastes
+|   graveyard: 4 Wastes, King Narfi's Betrayal
+|   40 of 40 basic lands untapped
+|   Doubling Season [G Enchantment]
+|   Narci, Fable Singer 3/3 [W B G Creature Bard Human] lifelink
+| Player 2: 17 life, 24 cards in library
+|   hand: 2 Wastes
+|   graveyard: 4 Wastes
 |   40 of 40 basic lands untapped
 
 == Nephalia Academy

@@ -691,6 +691,40 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Tom Bombadil: two chapters in one line
+A: Tom Bombadil
+Ah: King Narfi's Betrayal
+Al: Elspeth Conquers Death; Wastes; Wastes; Wastes; History of Benalia
+c King Narfi's Betrayal
+f
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: History of Benalia
+|   graveyard: Elspeth Conquers Death, 3 Wastes
+|   40 of 40 basic lands untapped
+|   Tom Bombadil 4/4 [W U B R G Creature Bard God]
+|   King Narfi's Betrayal [U B Enchantment Saga], 2 lore
+| Player 2: 20 life, 25 cards in library
+|   hand: Wastes
+|   graveyard: 4 Wastes
+|   40 of 40 basic lands untapped
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: History of Benalia, Wastes
+|   graveyard: Elspeth Conquers Death, 3 Wastes, King Narfi's Betrayal
+|   40 of 40 basic lands untapped
+|   Tom Bombadil 4/4 [W U B R G Creature Bard God]
+| Player 2: 20 life, 24 cards in library
+|   hand: 2 Wastes
+|   graveyard: 4 Wastes
+|   40 of 40 basic lands untapped
+
 == Tombstone Stairwell
 A: Tombstone Stairwell
 Ag: Grizzly Bears; Hill Giant; Shock
@@ -996,6 +1030,30 @@ s
 |   Sol Ring [Artifact]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Ugin's Nexus: exiled for an extra turn
+A: Ugin's Nexus
+Ah: Naturalize
+c Naturalize : Ugin's Nexus
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Naturalize
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Ugin's Nexus
+t 2
+s
+| turn 2, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Naturalize
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Ugin's Nexus
 
 == Ulalek, Fused Atrocity
 A: Ulalek, Fused Atrocity; Wastes; Wastes; Wastes; Wastes; Prodigal Sorcerer

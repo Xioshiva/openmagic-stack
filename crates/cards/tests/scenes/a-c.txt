@@ -1631,6 +1631,41 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Cosmic Intervention: everything comes back
+A: Sol Ring; Hill Giant
+Ah: Cosmic Intervention; Naturalize; Raise the Alarm
+cr Raise the Alarm
+c Cosmic Intervention
+f
+c Naturalize : Sol Ring
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Raise the Alarm, Cosmic Intervention, Naturalize
+|   command: Effect
+|   32 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Sol Ring
+t 1 end
+f
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Raise the Alarm, Cosmic Intervention, Naturalize
+|   command: Effect
+|   32 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Sol Ring [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Coveted Falcon
 Ah: Coveted Falcon
 A: Sol Ring; Grizzly Bears

@@ -777,3 +777,30 @@ fn gather_specimens_and_tokens() {
     t.cast_and_resolve(A, "Brand", &[]);
     assert_eq!(mine(&t, A, "Soldier"), 2);
 }
+
+/// "One or more Dragons attack an opponent" counts each opponent on their own,
+/// and aims at a creature of theirs.
+#[test]
+fn firkraag_and_two_opponents() {
+    let c = PlayerId(2);
+    let mine = ["Firkraag, Cunning Instigator", "Shivan Dragon", "Furnace Whelp"];
+    let mut t = setup_and((&mine, &[]), (&["Hill Giant"], &[]), &["Craw Wurm"])
+        .players(3)
+        .field(c, &["Craw Wurm"])
+        .start();
+    t.go_to_attackers();
+    for (name, p) in [(mine[0], B), (mine[1], B), (mine[2], c)] {
+        let (attacker, defender) = (t.on_field(name), Target::Player(p));
+        t.submit(Choice::Attack { attacker, defender });
+    }
+    // The attack is over once nobody is left to attack; then the triggers are ordered and aimed.
+    t.until(|t| t.has_priority());
+    let mut aims: Vec<Target> = t
+        .game
+        .stack()
+        .iter()
+        .flat_map(|i| i.parts[0].targets.concat())
+        .collect();
+    aims.sort_by_key(|a| *a != t.target("Hill Giant"));
+    assert_eq!(aims, [t.target("Hill Giant"), t.target("Craw Wurm")]);
+}
