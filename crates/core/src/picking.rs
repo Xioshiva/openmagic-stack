@@ -179,7 +179,14 @@ impl Game {
             _ => None,
         });
         let enters = !how.search
-            && matches!(next, Some(Effect::PutOntoBattlefield { what: Sel::Picked | Sel::Last, face_down: None, .. }));
+            && matches!(
+                next,
+                Some(Effect::PutOntoBattlefield {
+                    what: Sel::Picked | Sel::Last,
+                    face_down: None,
+                    ..
+                })
+            );
         for p in who.into_iter().rev() {
             let ctx = ctx.about(&how.who, p);
             let look = self.look();

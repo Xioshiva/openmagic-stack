@@ -66,6 +66,26 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 | exile: Market Gnome
 
+== Jaded Response
+Ah: Jaded Response
+A: Grizzly Bears
+Bh: Giant Growth; Shock
+t 2
+c Giant Growth : Grizzly Bears
+p
+c Jaded Response : Giant Growth
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Jaded Response
+|   38 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Giant Growth
+|   39 of 40 basic lands untapped
+
 == Jaws, Relentless Predator: an artifact is destroyed
 A: Jaws, Relentless Predator
 B: Sol Ring; Hill Giant
@@ -95,11 +115,35 @@ s
 | turn 1, PrecombatMain, Player 1
 | Player 1: 20 life, 30 cards in library
 |   hand: Esper Charm, Divination, Hill Giant, Lightning Helix
+|   mana: {W}{U}{B}{R}
 |   0 of 1 basic lands untapped
 |   Jegantha, the Wellspring 5/5 [R G Creature Elemental Elk], tapped
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
 | stack: Grizzly Bears
+
+== Jester's Scepter counters a spell with the name of the card that is put down
+Ah: Jester's Scepter
+Bl: Shock; Hill Giant; Fire // Ice; Shock; Plains
+Bh: Shock; Shock; Fire // Ice
+c Jester's Scepter
+r
+x B
+r
+t 2
+c Shock : A
+a Jester's Scepter : Shock | Shock
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Jester's Scepter [Artifact], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Fire // Ice, Wastes
+|   graveyard: 2 Shock
+|   39 of 40 basic lands untapped
+| exile: 4 a face-down card
 
 == Jhoira's Timebug: with Watcher of Hours
 A: Jhoira's Timebug
@@ -490,6 +534,37 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== The Kenriths' Royal Funeral
+Ag: Emrakul, the Promised End; Isamaru, Hound of Konda; Grizzly Bears
+Ah: The Kenriths' Royal Funeral; Thalia, Guardian of Thraben
+c The Kenriths' Royal Funeral
+r1
+x Emrakul, the Promised End
+x Isamaru, Hound of Konda
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 7 life, 17 cards in library
+|   hand: Thalia, Guardian of Thraben, 13 Wastes
+|   graveyard: Grizzly Bears
+|   36 of 40 basic lands untapped
+|   The Kenriths' Royal Funeral [W B Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Emrakul, the Promised End, Isamaru, Hound of Konda
+c Thalia, Guardian of Thraben
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 7 life, 17 cards in library
+|   hand: 13 Wastes
+|   graveyard: Grizzly Bears
+|   35 of 40 basic lands untapped
+|   The Kenriths' Royal Funeral [W B Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Emrakul, the Promised End, Isamaru, Hound of Konda
+| stack: Thalia, Guardian of Thraben
+
 == Kethis, the Hidden Hand
 A: Kethis, the Hidden Hand
 Ag: Karn, Silver Golem; Shalai, Voice of Plenty; Atraxa, Praetors' Voice; Urza, Lord High Artificer; Shock
@@ -578,6 +653,27 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Kinsbaile Borderguard with -1/-1 counters as well
+A: Goldmeadow Stalwart; Goldmeadow Stalwart; Goldmeadow Stalwart
+Ah: Instill Infection; Kinsbaile Borderguard; Humble Defector; Murder
+cr Kinsbaile Borderguard
+c Murder : Kinsbaile Borderguard
+c Instill Infection : Kinsbaile Borderguard
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Humble Defector, Wastes
+|   graveyard: Instill Infection, Kinsbaile Borderguard, Murder
+|   30 of 40 basic lands untapped
+|   Goldmeadow Stalwart 2/2 [W Creature Kithkin Soldier]
+|   Goldmeadow Stalwart 2/2 [W Creature Kithkin Soldier]
+|   Goldmeadow Stalwart 2/2 [W Creature Kithkin Soldier]
+|   Kithkin Soldier 1/1 [W Creature Kithkin Soldier], token
+|   Kithkin Soldier 1/1 [W Creature Kithkin Soldier], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Kinzu of the Bleak Coven: and a copy of it
 A: Kinzu of the Bleak Coven
 B: Hill Giant
@@ -608,6 +704,28 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 | exile: Clone
+
+== Kiora, Master of the Depths and a modal card
+A: Kiora, Master of the Depths
+Al: Kazandu Mammoth; Forest; Grizzly Bears; Plains
+ar Kiora, Master of the Depths #1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   40 of 40 basic lands untapped
+|   Kiora, Master of the Depths [U G Planeswalker Kiora], 2 loyalty
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Kazandu Mammoth, Forest
+|   graveyard: Grizzly Bears, Plains
+|   40 of 40 basic lands untapped
+|   Kiora, Master of the Depths [U G Planeswalker Kiora], 2 loyalty
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Knights of the Black Rose
 players 3
@@ -737,6 +855,34 @@ s
 | Player 2: 18 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Lava Burst on a creature can't be prevented
+Ah: Lava Burst
+B: White Knight
+Bh: Healing Salve
+c Lava Burst : 2 | White Knight
+p
+c Healing Salve : Mode 2 | White Knight
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Lava Burst
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Healing Salve, White Knight
+|   39 of 40 basic lands untapped
+
+== Lavinia dies: detained until the next turn
+A: Grizzly Bears
+Ah: Lavinia of the Tenth; Murder
+B: Mind Stone; Grizzly Bears
+cr Lavinia of the Tenth
+cr Murder : Lavinia
+t 2
+not a Mind Stone
+t 4
+a Mind Stone
+
 == Leori, Sparktouched Hunter
 A: Leori, Sparktouched Hunter; Merfolk Looter
 B: Hill Giant
@@ -761,6 +907,37 @@ s
 | Player 2: 17 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Leyline of Singularity and tokens
+A: Leyline of Singularity
+Ah: Raise the Alarm
+cr Raise the Alarm
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Raise the Alarm
+|   38 of 40 basic lands untapped
+|   Leyline of Singularity [U Enchantment]
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Library of Leng with an effect
+A: Library of Leng; Merfolk Looter
+Ah: Shock; Faithless Looting; Island
+ar Merfolk Looter
+x Shock
+x Shock
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Faithless Looting, Island, Wastes
+|   40 of 40 basic lands untapped
+|   Library of Leng [Artifact]
+|   Merfolk Looter 1/1 [U Creature Merfolk Rogue], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Lich's Mastery
 A: Lich's Mastery
@@ -812,6 +989,23 @@ s
 | exile: 3 Plains
 | over: Won(PlayerId(1))
 
+== Lich's Mirror and Immortal Coil
+A: Lich's Mirror; Immortal Coil
+An: 3
+Ah: Shock
+Bh: Lava Axe
+t 2
+cr Lava Axe : A
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 15 life, 66 cards in library
+|   hand: 3 Wastes, Plains, Mountain, 2 Wastes
+|   0 of 0 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lava Axe
+|   35 of 40 basic lands untapped
+
 == Liege of the Hollows
 A: Liege of the Hollows
 Ah: Murder
@@ -824,6 +1018,52 @@ s
 |   37 of 40 basic lands untapped
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Life and Limb, Blood Moon and a Saproling: a loop goes by timestamps
+bare
+A: Life and Limb; Bayou; Forest; Forest; Swamp; Mountain; Mountain; Mountain
+Ah: Blood Moon; Saproling Migration
+c Saproling Migration : No
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Blood Moon
+|   graveyard: Saproling Migration
+|   4 of 6 basic lands untapped
+|   Life and Limb [G Enchantment]
+|   Bayou 1/1 [G Creature Land Forest Saproling Swamp]
+|   Saproling 1/1 [G Creature Land Forest Saproling], token
+|   Saproling 1/1 [G Creature Land Forest Saproling], token
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+c Blood Moon
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Saproling Migration
+|   1 of 6 basic lands untapped
+|   Life and Limb [G Enchantment]
+|   Bayou 1/1 [G Creature Land Mountain Saproling]
+|   Saproling 1/1 [G Creature Land Mountain Saproling], token
+|   Saproling 1/1 [G Creature Land Mountain Saproling], token
+|   Blood Moon [R Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
+== Life and Limb, then Blood Moon
+bare
+A: Life and Limb; Bayou; Forest; Blood Moon
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   1 of 1 basic lands untapped
+|   Life and Limb [G Enchantment]
+|   Bayou [Land Mountain]
+|   Blood Moon [R Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
 
 == Lifeline: a board wipe brings nobody back
 B: Lifeline
@@ -976,6 +1216,22 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Living Death and Mycoloth
+Ah: Living Death
+Ag: Mycoloth; Grizzly Bears
+A: Hill Giant
+c Living Death
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Hill Giant, Living Death
+|   35 of 40 basic lands untapped
+|   Mycoloth 4/4 [G Creature Fungus] devour
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Lobelia Sackville-Baggins
 B: Hill Giant
 Bg: Craw Wurm
@@ -1100,4 +1356,21 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   graveyard: Trespasser's Curse
+|   40 of 40 basic lands untapped
+
+== Lyzolda, the Blood Witch
+A: Lyzolda, the Blood Witch; Hill Giant; Zombie Goliath
+Ah: Terminate
+a Lyzolda, the Blood Witch : B | Hill Giant
+r
+a Lyzolda, the Blood Witch : B | Lyzolda
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Terminate, Wastes
+|   graveyard: Hill Giant, Lyzolda, the Blood Witch
+|   36 of 40 basic lands untapped
+|   Zombie Goliath 4/3 [B Creature Giant Zombie]
+| Player 2: 16 life, 30 cards in library
 |   40 of 40 basic lands untapped

@@ -3651,14 +3651,15 @@ impl Activated {
     /// moves no card to or from a library.
     pub fn is_mana_ability(&self) -> bool {
         use Effect::*;
-        let library = self.body.effects.iter().any(|e| {
-            matches!(
+        let library = self.body.effects.iter().any(|e| match e {
+            // Cards can be revealed from a hand.
+            Pick(how) => !matches!(how.from, Sel::CardsIn { zone: Zone::Hand, .. }),
+            _ => matches!(
                 e,
                 Draw { .. }
                     | Mill { .. }
                     | Search { .. }
                     | DigUntil { .. }
-                    | Pick(_)
                     | LookAt(_)
                     | Reveal(_)
                     | Scry(_)
@@ -3666,9 +3667,15 @@ impl Activated {
                     | Surveil(_)
                     | PutOnLibrary { .. }
                     | ShuffleIntoLibrary(_)
-            )
+            ),
         });
+        let pays = |c: &Cost| match c {
+            Cost::Mill(_) | Cost::ExileTop(_) | Cost::ThisToBottom => true,
+            Cost::Put { to, .. } => *to == Zone::Library,
+            _ => false,
+        };
         !library
+            && !self.cost.iter().any(pays)
             && self.body.targets.is_empty()
             && self.body.modes.is_empty()
             && self.body.could_add_mana()

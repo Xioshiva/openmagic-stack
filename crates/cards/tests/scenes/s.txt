@@ -1,3 +1,31 @@
+== Sacellum Godspeaker shows large creature cards for mana at once
+bare
+A: Sacellum Godspeaker
+Ah: Craw Wurm; Colossal Dreadmaw; Grizzly Bears
+a Sacellum Godspeaker
+x Craw Wurm
+x Colossal Dreadmaw
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Craw Wurm, Colossal Dreadmaw, Grizzly Bears
+|   mana: {G}{G}
+|   0 of 0 basic lands untapped
+|   Sacellum Godspeaker 2/2 [G Creature Druid Elf], tapped
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+c Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Craw Wurm, Colossal Dreadmaw
+|   0 of 0 basic lands untapped
+|   Sacellum Godspeaker 2/2 [G Creature Druid Elf], tapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
 == Samurai of the Pale Curtain: artifacts are exiled too
 A: Samurai of the Pale Curtain
 B: Sol Ring; Hill Giant; Forest
@@ -46,6 +74,22 @@ s
 | Player 2: 19 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Sanguimancy and devotion
+A: Gray Merchant of Asphodel; Phyrexian Obliterator
+Ah: Sanguimancy
+c Sanguimancy
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 14 life, 24 cards in library
+|   hand: 6 Wastes
+|   graveyard: Sanguimancy
+|   35 of 40 basic lands untapped
+|   Gray Merchant of Asphodel 2/4 [B Creature Zombie]
+|   Phyrexian Obliterator 5/5 [B Creature Horror Phyrexian] trample
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Saruman of Many Colors
 A: Saruman of Many Colors
 Ag: Divination
@@ -66,6 +110,41 @@ s
 |   graveyard: Divination, 2 Wastes
 |   40 of 40 basic lands untapped
 | exile: Lightning Bolt
+
+== Satsuki, the Living Lore moves each Saga on
+A: Satsuki, the Living Lore
+B: Grizzly Bears
+Ah: The Eldest Reborn
+Bh: Shock; Shock
+c The Eldest Reborn
+f
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Satsuki, the Living Lore 1/3 [W G Creature Druid Human]
+|   The Eldest Reborn [B Enchantment Saga], 2 lore
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Grizzly Bears, Shock
+|   40 of 40 basic lands untapped
+a Satsuki, the Living Lore
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: The Eldest Reborn
+|   40 of 40 basic lands untapped
+|   Satsuki, the Living Lore 1/3 [W G Creature Druid Human], tapped
+|   Grizzly Bears 2/2 [G Creature Bear], owned by Player 2
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
 
 == Scarlet Spider, Ben Reilly
 A: Craw Wurm
@@ -157,6 +236,19 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Scourge of the Skyclaves with a kick
+Ah: Scourge of the Skyclaves
+An: 15
+c Scourge of the Skyclaves : Yes
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 7 life, 30 cards in library
+|   33 of 40 basic lands untapped
+|   Scourge of the Skyclaves 10/10 [B Creature Demon]
+| Player 2: 10 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Scout's Warning
 Ah: Scout's Warning; Grizzly Bears; Hill Giant
 t 2
@@ -192,6 +284,75 @@ s
 |   40 of 40 basic lands untapped
 | Player 3: 20 life, 30 cards in library
 |   graveyard: Forest
+|   40 of 40 basic lands untapped
+
+== Search for Glory and snow
+bare
+A: Snow-Covered Plains; Snow-Covered Plains; Plains
+Ah: Search for Glory
+An: 10
+c Search for Glory
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 12 life, 30 cards in library
+|   graveyard: Search for Glory
+|   0 of 1 basic lands untapped
+|   Snow-Covered Plains [Land Plains], tapped
+|   Snow-Covered Plains [Land Plains], tapped
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
+== Season of the Witch
+A: Season of the Witch; Grizzly Bears; Hill Giant; Wall of Omens; Serra Angel
+B: Elvish Mystic
+atk Serra Angel; Hill Giant
+t 1 end
+r
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Season of the Witch [B Enchantment]
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Wall of Omens 0/4 [W Creature Wall] defender
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 13 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Elvish Mystic 1/1 [G Creature Druid Elf]
+
+== Second Sunrise
+Ah: Second Sunrise; Damnation
+A: Grizzly Bears; Sol Ring
+B: Hill Giant; Mind Control
+cr Damnation
+cr Second Sunrise
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Damnation, Second Sunrise
+|   33 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Mind Control
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
+== Sekki, Seasons' Guide
+Ah: Shock
+A: Sekki, Seasons' Guide
+cr Shock : Sekki, Seasons' Guide
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Sekki, Seasons' Guide 6/6 [G Creature Spirit], 6 +1/+1
+|   Spirit 1/1 [Creature Spirit], token
+|   Spirit 1/1 [Creature Spirit], token
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Sen Triplets
@@ -263,6 +424,34 @@ s
 |   Sol Ring [Artifact]
 |   Clue [Artifact Clue], token
 | Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Shape of the Wiitigo
+A: Grizzly Bears
+Ah: Shape of the Wiitigo
+cr Shape of the Wiitigo : Grizzly Bears
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 7/7 [G Creature Bear], 5 +1/+1
+|   Shape of the Wiitigo [G Enchantment Aura], on Grizzly Bears
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+atk Grizzly Bears
+t 5
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 8/8 [G Creature Bear], 6 +1/+1
+|   Shape of the Wiitigo [G Enchantment Aura], on Grizzly Bears
+| Player 2: 13 life, 28 cards in library
+|   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 
 == Share the Spoils
@@ -371,6 +560,60 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Sheltering Ancient without a creature of an opponent
+A: Sheltering Ancient
+t 3 upkeep
+f
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Sheltering Ancient
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Shifting Shadow
+A: Grizzly Bears
+Ah: Shifting Shadow
+Al: Island; Craw Wurm; Forest; Swamp
+t 1
+cr Shifting Shadow : Grizzly Bears
+t 3 upkeep
+r
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 33 cards in library
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Shifting Shadow [R Enchantment Aura], on Craw Wurm
+|   Craw Wurm 6/4 [G Creature Wurm] haste
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Shining Shoal by exiling a white card
+A: Serra Angel
+Ah: Shining Shoal; Knight of the White Orchid
+Bh: Lightning Bolt
+t 2
+c Lightning Bolt : Serra Angel
+c Shining Shoal #1 : 2 | Player 2 | Knight of the White Orchid
+r1
+x Lightning Bolt
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shining Shoal
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 18 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+| exile: Knight of the White Orchid
+
 == Shirei, Shizo's Caretaker
 A: Shirei, Shizo's Caretaker; Elvish Mystic; Llanowar Elves; Grizzly Bears
 Ah: Shock; Shock; Shock
@@ -399,6 +642,23 @@ s
 |   Elvish Mystic 1/1 [G Creature Druid Elf]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Show and Tell with a Clone and a Serra Angel
+Ah: Show and Tell; Clone
+Bh: Serra Angel
+B: Hill Giant
+cr Show and Tell
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Show and Tell
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
 
 == Shredder, Shadow Master: every copy is sacrificed
 players 4
@@ -461,6 +721,22 @@ s
 |   40 of 40 basic lands untapped
 | stack: ability of Sigurd, Jarl of Ravensthorpe, ability of History of Benalia
 
+== Silent Arbiter
+A: Silent Arbiter; Grizzly Bears
+B: Hill Giant; Craw Wurm
+t 1
+atk Silent Arbiter
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Silent Arbiter 1/5 [Artifact Creature Construct], tapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+
 == Silver Scrutiny
 Ah: Silver Scrutiny; Silver Scrutiny
 c Silver Scrutiny
@@ -514,6 +790,19 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 
+== Sindbad and Thought Reflection: two cards
+A: Sindbad; Thought Reflection
+ar Sindbad
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Sindbad 1/1 [U Creature Human], tapped
+|   Thought Reflection [U Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Sinister Concierge: no creature to take along
 A: Sinister Concierge
 Ah: Shock; Shock
@@ -561,6 +850,20 @@ s
 | Player 2: 17 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Skull Raid with one card to discard
+Ah: Skull Raid
+Bh: Shock
+cr Skull Raid : B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Skull Raid
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Shock
 |   40 of 40 basic lands untapped
 
 == Skull Storm
@@ -676,6 +979,50 @@ s
 |   graveyard: Hill Giant, Craw Wurm
 |   40 of 40 basic lands untapped
 
+== Solemnity and Dark Depths
+A: Solemnity
+Ah: Dark Depths; Devoted Druid
+cr Dark Depths
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Devoted Druid
+|   graveyard: Dark Depths
+|   40 of 40 basic lands untapped
+|   Solemnity [W Enchantment]
+|   Marit Lage 20/20 [B Creature Avatar] flying, indestructible, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Devoted Druid
+t 3
+not a Devoted Druid #1
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Dark Depths
+|   40 of 40 basic lands untapped
+|   Solemnity [W Enchantment]
+|   Marit Lage 20/20 [B Creature Avatar] flying, indestructible, token
+|   Devoted Druid 0/2 [G Creature Druid Elf]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Song of the Dryads on Humility
+A: Humility; Serra Angel
+Ah: Song of the Dryads
+cr Song of the Dryads : Humility
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Humility [Land Forest]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Song of the Dryads [G Enchantment Aura], on Humility
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Soul Partition
 A: Grizzly Bears
 Ah: Soul Partition; Soul Partition
@@ -756,6 +1103,60 @@ s
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 | exile: Shock, Hill Giant, Craw Wurm
+
+== Spare Dagger
+A: Spare Dagger; Grizzly Bears
+B: Elvish Mystic
+t 1
+ar Spare Dagger : Grizzly Bears
+atk Grizzly Bears
+r
+x Yes
+x Elvish Mystic
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Spare Dagger
+|   39 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Elvish Mystic
+|   40 of 40 basic lands untapped
+
+== Spark Double on a planeswalker
+A: Jace Beleren
+Ah: Spark Double
+cr Spark Double
+x Jace
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Jace Beleren [U Planeswalker Jace], 3 loyalty
+|   Jace Beleren [U Planeswalker Jace], 4 loyalty
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Speedway Fanatic gives haste to the Vehicle it crews
+A: Speedway Fanatic
+Ah: Sky Skiff
+Al: Island
+t 1
+c Sky Skiff
+r
+a Sky Skiff
+x Speedway Fanatic
+r
+atk Sky Skiff
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 31 cards in library
+|   38 of 40 basic lands untapped
+|   Speedway Fanatic 2/1 [R Creature Human Pilot] haste, tapped
+|   Sky Skiff 2/3 [Artifact Creature Vehicle] flying, crew, haste, tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Spellweaver Helix
 Ah: Spellweaver Helix; Divination
@@ -842,6 +1243,56 @@ s
 |   40 of 40 basic lands untapped
 | exile: Craw Wurm, Shock, Sol Ring
 
+== Spore Cloud
+A: Hill Giant; Craw Wurm
+B: Grizzly Bears
+Bh: Spore Cloud
+atk Hill Giant
+blk Grizzly Bears > Hill Giant
+p
+c Spore Cloud
+f
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Spore Cloud
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Spore Cloud
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+
+== Spy Kit has all the names: Bile Blight
+A: Hill Giant; Spy Kit; Grizzly Bears
+Ah: Bile Blight
+ar Spy Kit : Hill Giant
+cr Bile Blight : Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Bile Blight, Grizzly Bears
+|   36 of 40 basic lands untapped
+|   Hill Giant 1/1 [R Creature Giant]
+|   Spy Kit [Artifact Equipment] equip, on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Squandered Resources
 bare
 A: Squandered Resources; Island; Forest; Mana Confluence
@@ -852,6 +1303,7 @@ s
 | Player 1: 20 life, 30 cards in library
 |   hand: Sol Ring
 |   graveyard: Island
+|   mana: {U}
 |   1 of 1 basic lands untapped
 |   Squandered Resources [B G Enchantment]
 |   Mana Confluence [Land]
@@ -964,6 +1416,39 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Steal Enchantment on Persuasion
+A: Grizzly Bears
+B: Mind Control
+Bh: Persuasion
+Ah: Steal Enchantment
+t 2
+cr Persuasion : Grizzly Bears
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Steal Enchantment
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Mind Control
+|   35 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], owned by Player 1
+|   Persuasion [U Enchantment Aura], on Grizzly Bears
+t 3
+cr Steal Enchantment : Persuasion
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   38 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Persuasion [U Enchantment Aura], on Grizzly Bears, owned by Player 2
+|   Steal Enchantment [U Enchantment Aura], on Persuasion
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Mind Control
+|   35 of 40 basic lands untapped
+
 == Stick Together
 Ah: Stick Together
 A: White Knight; Merfolk Looter
@@ -982,6 +1467,24 @@ s
 |   40 of 40 basic lands untapped
 |   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
 |   Goblin Piker 2/1 [R Creature Goblin Warrior]
+
+== Sting, the Glinting Dagger
+A: Sting, the Glinting Dagger; Grizzly Bears
+B: Raging Goblin
+a Sting, the Glinting Dagger : Grizzly Bears
+r
+atk Grizzly Bears
+blk Raging Goblin > Grizzly Bears
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Sting, the Glinting Dagger [Artifact Equipment] equip, on Grizzly Bears
+|   Grizzly Bears 3/3 [G Creature Bear] haste, tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Raging Goblin
+|   40 of 40 basic lands untapped
 
 == Storage Matrix
 A: Storage Matrix; Grizzly Bears; Sol Ring
@@ -1020,6 +1523,58 @@ s
 |   0 of 2 basic lands untapped
 |   Elvish Visionary 1/1 [G Creature Elf Shaman]
 
+== Strict Proctor and Lotus Field
+A: Strict Proctor
+Ah: Lotus Field
+cr Lotus Field
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Strict Proctor 1/3 [W Creature Cleric Spirit] flying
+|   Lotus Field [Land] hexproof, tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Strict Proctor and Lotus Vale
+A: Strict Proctor
+Ah: Lotus Vale
+cr Lotus Vale
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Plains
+|   38 of 38 basic lands untapped
+|   Strict Proctor 1/3 [W Creature Cleric Spirit] flying
+|   Lotus Vale [Land]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Strionic Resonator
+A: Strionic Resonator
+Ah: Flametongue Kavu
+B: Hill Giant; Serra Angel
+t 1
+c Flametongue Kavu
+r
+x Hill Giant
+a Strionic Resonator : Flametongue Kavu
+r1
+x Serra Angel
+r
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   34 of 40 basic lands untapped
+|   Strionic Resonator [Artifact], tapped
+|   Flametongue Kavu 4/2 [R Creature Kavu]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Serra Angel, Hill Giant
+|   40 of 40 basic lands untapped
+
 == Strong, the Brutish Thespian
 A: Strong, the Brutish Thespian
 Ah: Shock
@@ -1047,6 +1602,43 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
+
+== Strongarm Tactics and an Adventure creature
+Ah: Strongarm Tactics; Bonecrusher Giant
+Bh: Shock
+cr Strongarm Tactics
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Bonecrusher Giant, Strongarm Tactics
+|   38 of 40 basic lands untapped
+| Player 2: 16 life, 30 cards in library
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+
+== Stuffy Doll that chose its own controller, with Pariah
+A: Grizzly Bears
+Ah: Stuffy Doll; Pariah
+Bh: Lightning Bolt
+c Stuffy Doll
+r
+x A
+cr Pariah : Stuffy Doll
+t 2
+c Lightning Bolt : A
+r1
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   32 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Stuffy Doll 0/1 [Artifact Creature Construct] indestructible
+|   Pariah [W Enchantment Aura], on Stuffy Doll
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+| stack: ability of Stuffy Doll
 
 == Stunning Reversal
 An: 2
@@ -1111,6 +1703,55 @@ s
 |   graveyard: Hill Giant
 |   40 of 40 basic lands untapped
 
+== Sundial of the Infinite and Final Fortune
+A: Sundial of the Infinite
+Ah: Final Fortune
+t 1
+c Final Fortune
+r
+t 2 end
+s
+| turn 2, End, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Final Fortune
+|   40 of 40 basic lands untapped
+|   Sundial of the Infinite [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: ability of something
+a Sundial of the Infinite
+r
+s
+| turn 3, Upkeep, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Final Fortune
+|   39 of 40 basic lands untapped
+|   Sundial of the Infinite [Artifact], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Sundial of the Infinite and Sneak Attack
+A: Sneak Attack; Sundial of the Infinite
+Ah: Serra Angel
+ar Sneak Attack
+x Yes
+t 1 end
+a Sundial of the Infinite
+r
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Sneak Attack [R Enchantment]
+|   Sundial of the Infinite [Artifact], tapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, haste
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Sunken Ruins
 bare
 A: Island; Sunken Ruins
@@ -1143,6 +1784,24 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 | exile: Hill Giant, Shock
+
+== Synthetic Destiny
+A: Elvish Mystic; Grizzly Bears
+Ah: Synthetic Destiny
+Al: Plains; Hill Giant; Shock; Serra Angel; Craw Wurm
+cr Synthetic Destiny
+t 1 end
+f
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 33 cards in library
+|   graveyard: Synthetic Destiny
+|   34 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Elvish Mystic, Grizzly Bears
 
 == Szat's Will
 players 3

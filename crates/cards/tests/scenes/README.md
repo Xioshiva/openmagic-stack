@@ -76,6 +76,7 @@ on the battlefield and a library of 30 Wastes, and begins with these:
 | `c Shock : Grizzly Bears` | Cast a spell or play a land, pay for it, and give these answers to what is asked. More than one answer: `c Fireball : 3 \| B`. |
 | `a Prodigal Sorcerer : B` | Use an ability, in the same way. |
 | `c Clone #1`, `a Karn #2` | The second way to cast it, the third ability, if there are more. |
+| `a Exalted Angel` | Turn it face up, when it is face down. `c Exalted Angel #1` casts it that way. |
 | `cr …`, `ar …` | The same, and then everything on the stack resolves. |
 | `x Yes`, `x Grizzly Bears \| Done` | Answers to what is asked now. |
 | `r`, `r1` | Everything on the stack resolves, or only its top. |
@@ -85,7 +86,7 @@ on the battlefield and a library of 30 Wastes, and begins with these:
 | `atk Hill Giant; Craw Wurm > B` | Attack with these, if need be this player or permanent. |
 | `blk Grizzly Bears > Hill Giant` | Block. |
 | `not c Shock`, `not a …`, `not atk …`, `not blk …` | This can't be done now. |
-| `s` | Here the state of the game is written down. |
+| `s` | Here the state of the game is written down, also mana that is left over. |
 
 An answer is `Yes`, `No`, `Done`, a number, the letter of a player, the name of
 a card, any part of what the option says, or `#2` for the third option.
