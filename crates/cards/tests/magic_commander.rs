@@ -311,6 +311,47 @@ fn check_guesses(g: &Game, seed: u64) {
     }
 }
 
+/// Somebody gives up now, and the others play on for a while (rule 800.4).
+fn check_leaving(g: &Game, seed: u64) {
+    let Some(d) = g.decision() else { return };
+    let there: Vec<PlayerId> = g.players().iter().filter(|p| !p.lost).map(|p| p.id).collect();
+    if there.len() < 3 {
+        return;
+    }
+    let now = g.turn() as u64 * 1009 + g.battlefield().len() as u64 * 31 + d.options.len() as u64;
+    let mut rng = Rng::new(seed ^ now << 20);
+    // Not at every question, which would take a minute.
+    if rng.below(5) > 0 {
+        return;
+    }
+    let who = [d.player, there[rng.below(there.len())]][rng.below(2)];
+    let mut g = g.clone();
+    let mut done = vec![format!("{who} leaves at {:?} for {}", d.kind, d.player)];
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        g.concede(who).unwrap();
+        for _ in 0..30 {
+            check(&g, 0);
+            let Some(d) = g.decision().cloned() else { break };
+            let gone = |p: &PlayerId| g.player(*p).lost;
+            let absent = d.options.iter().find(|o| match o {
+                Choice::Player(p) | Choice::Target(Target::Player(p)) => gone(p),
+                Choice::Attack { defender, .. } => matches!(defender, Target::Player(p) if gone(p)),
+                _ => false,
+            });
+            assert!(absent.is_none(), "{absent:?} is offered for {:?}", d.kind);
+            let i = choose(&d, &mut rng);
+            done.push(format!("{}: {} [{:?}]", d.player, g.describe(&d.options[i]), d.kind));
+            g.choose(i).unwrap();
+        }
+    }));
+    if let Err(e) = result {
+        let text = e.downcast_ref::<String>().map(String::as_str);
+        let text = text.or(e.downcast_ref::<&str>().copied()).unwrap_or("?");
+        let last: Vec<String> = done.iter().map(|t| t.chars().take(300).collect()).collect();
+        panic!("{text}\n  {}", last.join("\n  "));
+    }
+}
+
 /// Both have to be equal once they are saved. Otherwise it shows the first difference.
 fn same(a: &impl serde::Serialize, b: &impl serde::Serialize, what: &str) {
     let [a, b] = [serde_json::to_string(a), serde_json::to_string(b)].map(|t| t.unwrap());
@@ -422,6 +463,11 @@ fn commander_games_with_real_cards() {
 #[test]
 fn guesses_with_real_cards() {
     many_games(5, check_guesses);
+}
+
+#[test]
+fn players_who_leave() {
+    many_games(5, check_leaving);
 }
 
 fn many_games(games: u64, more: fn(&Game, u64)) {

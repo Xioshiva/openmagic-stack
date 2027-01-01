@@ -2205,7 +2205,9 @@ CARDS = {
     "Charmed Pendant": {"5aeab5": [activated(["tap", {"mill": 1}], {"add_mana": {"of": {"symbols_of": "paid"}}})]},
     "Well-Laid Plans": {"609837": [{"change_damage": {"from": CREATURE, "to": {"permanents": every(CREATURE, {"not": {"is": "that"}}, {"shares": {"what": "color", "with": "that"}})}, "prevent": "that_much"}}]},
     "Stand or Fall": {"f78553": [when(COMBAT, {"for_each": {"of": "each_opponent", "do": [
-        {"pick": {"from": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "any_number": True}}, {"choose_pile": {"who": "that_player"}}, modify("rest", {"rule": "cant_block"})]}})]},
+        {"pick": {"from": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "any_number": True}}, {"choose_pile": {"who": "that_player"}},
+        # What comes later is in no pile either.
+        modify({"each": every(CREATURE, {"controlled_by": "that_player"}, {"not": {"is": "last"}})}, {"rule": "cant_block"})]}})]},
     "Illusionary Terrain": {"85f3e1": [{"as_enters": [{"choose": {"what": {"word": [f"{a} to {b}" for a in BASIC_TYPES for b in BASIC_TYPES if a != b]}}}]}],
         "ccf714": [static(every(BASIC_LAND, {"subtype": a}), {"set_land_types": [b]}, **{"if": {"chose": f"{a} to {b}"}}) for a in BASIC_TYPES for b in BASIC_TYPES if a != b]},
     "Bill Potts": {"18819c": [when({"any_of": [

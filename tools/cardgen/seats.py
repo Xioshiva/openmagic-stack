@@ -8,9 +8,7 @@ import players
 import words
 from phrases import fail
 from picking import chosen, pick
-from words import exact_noun
-
-FIRST = {"you": "you", "the next opponent in turn order": {"left_of": "you"}}
+from words import FROM_NEXT, FROM_YOU, NEXT_THEN_YOU, exact_noun
 
 
 @fx.SENTENCES.append
@@ -20,9 +18,9 @@ def around(t, c, p, before):
     m = re.fullmatch(r"(?:then )?starting with (you|the next opponent in turn order), each (player|opponent) (?:(may) choose|chooses) (.+)", t, re.I)
     if not m:
         return None
-    who = {"starting_with": FIRST[m[1].lower()]}
+    who = FROM_YOU if m[1].lower() == "you" else NEXT_THEN_YOU
     if m[2].lower() == "opponent":
-        who = {"except": [who, "you"]}
+        who = FROM_NEXT
     c.they = "that_player"
     what = m[4].lower()
     apart = re.fullmatch(r"(.+?) that hasn't been chosen|an? (different .+)", what)

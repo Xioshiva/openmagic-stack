@@ -40,7 +40,12 @@ impl Scene {
     }
 
     fn submit(&mut self, choice: &Choice) {
-        match self.game.submit(choice) {
+        let happened = self.game.submit(choice).map_err(|e| e.to_string());
+        self.tell_all(happened);
+    }
+
+    fn tell_all(&mut self, happened: Result<Vec<Event>, String>) {
+        match happened {
             Ok(events) => {
                 for e in events {
                     let dull = matches!(
@@ -52,7 +57,7 @@ impl Scene {
                     }
                 }
             }
-            Err(e) => self.stop(&e.to_string()),
+            Err(e) => self.stop(&e),
         }
     }
 
@@ -352,6 +357,11 @@ impl Scene {
             "atk" => self.attack(rest),
             "blk" => self.block(rest),
             "not" => self.not(rest),
+            "leave" => {
+                let happened = self.game.concede(player(rest).expect("a player"));
+                self.tell_all(happened);
+                self.ask();
+            }
             _ => self.stop(&format!("what is {command:?}?")),
         }
     }

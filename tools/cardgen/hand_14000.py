@@ -453,7 +453,7 @@ CARDS = {
     "Nullstone Gargoyle": {"457348": [when({"casts_spell": {"who": "any", "what": {"not": CREATURE}}}, {"counter": "that"}, **{"while": {"not": at_least({"happened": {"casts_spell": {"who": "any", "what": {"not": CREATURE}}}}, 2)}})]},
     "Faith's Shield": {"76dd87": body({"choose": {"what": "color"}}, if_({"at_least": [5, {"life_of": "you"}]}, modify(MINE, {"add_keyword": {"protection": {"chosen": "color"}}}), {"rules_for": {"rules": [{"protection": {"chosen": "color"}}]}},
         otherwise=[modify(FIRST, {"add_keyword": {"protection": {"chosen": "color"}}})]), targets=[permanent(YOURS)]), "747f5b": {"effects": []}},
-    "Manifold Insights": {"17353f": body({"reveal": top(10)}, pick("last", NONLAND, who="each_opponent", apart=True), {"return_to_hand": "picked"}, REST_TO_BOTTOM)},
+    "Manifold Insights": {"17353f": body({"reveal": top(10)}, pick("last", NONLAND, who={"except": [{"starting_with": "you"}, "you"]}, apart=True), {"return_to_hand": "picked"}, REST_TO_BOTTOM)},
     "Ant-Man, Colony Commander": {"16684b": [when({"gets_counters": {"what": CREATURE, "kind": "+1/+1", "by": "you"}}, token("1/1 green Insect creature token"), once_per_turn=True)]},
     "Abuelo's Awakening": {"2d8eb4": body({"put_onto_battlefield": {"what": FIRST, "counters": [["+1/+1", "x"]], "gives": [{"add_type": "creature"}, {"add_subtype": "Spirit"}, {"add_keyword": "flying"}, {"set_pt": [1, 1]}]}},
         targets=[grave({"any_of": [ARTIFACT, every(ENCHANTMENT, {"not": {"subtype": "Aura"}})]})])},

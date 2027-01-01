@@ -193,6 +193,9 @@ def more(v, a, other, c, by=1):
         return none(at_least({"count_sel": {"players_who": ["each_player", at_least(v("whom"), v(a))]}}, 2))
     if a != "you":
         fail("condition", "more than " + other)
+    if other == "that player":
+        # Only the one who is meant, not everybody else.
+        return at_least(v(a), plus(v(c.they or fail("player", other)), by))
     if other == "an opponent":
         return {"any_player": ["each_opponent", at_least(v("you"), plus(v("that_player"), by))]}
     return none({"any_player": ["each_opponent", none(at_least(v("you"), plus(v("that_player"), by)))]})
