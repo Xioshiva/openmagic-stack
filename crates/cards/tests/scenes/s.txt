@@ -95,6 +95,20 @@ s
 |   40 of 40 basic lands untapped
 |   Goblin Sharpshooter 1/1 [R Creature Goblin]
 
+== Scourge of Nel Toth
+A: Hill Giant; Grizzly Bears
+Ag: Scourge of Nel Toth
+c Scourge of Nel Toth : Hill Giant | Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Hill Giant, Grizzly Bears
+|   38 of 40 basic lands untapped
+|   Scourge of Nel Toth 6/6 [B Creature Dragon Zombie] flying
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Scout's Warning
 Ah: Scout's Warning; Grizzly Bears; Hill Giant
 t 2
@@ -182,6 +196,84 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Share the Spoils
+players 3
+Al: Grizzly Bears; Shock
+Bl: Forest; Hill Giant
+Cl: Mountain; Shock
+Ah: Share the Spoils
+cr Share the Spoils
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   38 of 40 basic lands untapped
+|   Share the Spoils [R Enchantment]
+| Player 2: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| exile: Grizzly Bears, Forest, Mountain
+c Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Share the Spoils [R Enchantment]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| exile: Forest, Mountain, Shock
+not c Forest
+t 2
+c Forest
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Share the Spoils [R Enchantment]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   hand: Hill Giant
+|   41 of 41 basic lands untapped
+| Player 3: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| exile: Mountain, Shock
+| stack: ability of Share the Spoils
+
+== Shelob, Child of Ungoliant
+A: Shelob, Child of Ungoliant
+B: Hill Giant; Grizzly Bears
+Ah: Prey Upon; Shock
+c Prey Upon : Shelob | Hill Giant
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Prey Upon
+|   39 of 40 basic lands untapped
+|   Shelob, Child of Ungoliant 8/8 [B G Creature Demon Spider] deathtouch, ward
+|   Hill Giant 3/3 [R Artifact Food], token
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+c Shock : Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Prey Upon, Shock
+|   38 of 40 basic lands untapped
+|   Shelob, Child of Ungoliant 8/8 [B G Creature Demon Spider] deathtouch, ward
+|   Hill Giant 3/3 [R Artifact Food], token
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant, Grizzly Bears
+|   40 of 40 basic lands untapped
+
 == Sheltering Ancient
 A: Sheltering Ancient
 B: Hill Giant
@@ -210,6 +302,96 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Shirei, Shizo's Caretaker
+A: Shirei, Shizo's Caretaker; Elvish Mystic; Llanowar Elves; Grizzly Bears
+Ah: Shock; Shock; Shock
+cr Shock : Elvish Mystic
+cr Shock : Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Shock, Elvish Mystic, Shock, Grizzly Bears
+|   38 of 40 basic lands untapped
+|   Shirei, Shizo's Caretaker 2/2 [B Creature Spirit]
+|   Llanowar Elves 1/1 [G Creature Druid Elf]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 1 end
+f
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: 2 Shock, Grizzly Bears
+|   38 of 40 basic lands untapped
+|   Shirei, Shizo's Caretaker 2/2 [B Creature Spirit]
+|   Llanowar Elves 1/1 [G Creature Druid Elf]
+|   Elvish Mystic 1/1 [G Creature Druid Elf]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Shredder, Shadow Master: every copy is sacrificed
+players 4
+A: Shredder, Shadow Master
+t 5 draw
+atk Shredder, Shadow Master > B
+r
+s
+| turn 5, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Shredder, Shadow Master 5/5 [B Creature Human Ninja], tapped
+|   Shredder, Shadow Master 5/5 [B Creature Human Ninja], tapped, token
+|   Shredder, Shadow Master 5/5 [B Creature Human Ninja], tapped, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| Player 4: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 5 postcombat
+s
+| turn 5, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Shredder, Shadow Master 5/5 [B Creature Human Ninja], tapped
+| Player 2: 7 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| Player 3: 7 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| Player 4: 7 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Sigurd, Jarl of Ravensthorpe
+A: Sigurd, Jarl of Ravensthorpe; Grizzly Bears
+Ah: History of Benalia
+c History of Benalia
+r
+f
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Sigurd, Jarl of Ravensthorpe 3/3 [W R G Creature Human Warrior] vigilance, trample, lifelink
+|   Grizzly Bears 3/3 [G Creature Bear], 1 +1/+1
+|   History of Benalia [W Enchantment Saga], 2 lore
+|   Knight 2/2 [W Creature Knight] vigilance, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| stack: ability of Sigurd, Jarl of Ravensthorpe, ability of History of Benalia
+
 == Silver Scrutiny
 Ah: Silver Scrutiny; Silver Scrutiny
 c Silver Scrutiny
@@ -232,6 +414,101 @@ s
 |   34 of 40 basic lands untapped
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Sin Prodder
+A: Sin Prodder
+Al: Craw Wurm; Shock; Hill Giant
+t 3 upkeep
+r
+x Yes
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 32 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+|   Sin Prodder 3/2 [R Creature Devil] menace
+| Player 2: 14 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 5 upkeep
+r
+x No
+s
+| turn 5, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock, Hill Giant
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+|   Sin Prodder 3/2 [R Creature Devil] menace
+| Player 2: 14 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
+== Sinister Concierge: no creature to take along
+A: Sinister Concierge
+Ah: Shock; Shock
+B: Hill Giant
+c Shock : Sinister Concierge
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Shock, Sinister Concierge
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+x Done
+r
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| exile: Sinister Concierge
+
+== Sivriss, Nightmare Speaker
+A: Sivriss, Nightmare Speaker; Ornithopter
+players 3
+Al: Hill Giant; Shock
+a Sivriss, Nightmare Speaker : Ornithopter
+r
+x Yes
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Ornithopter, Hill Giant
+|   40 of 40 basic lands untapped
+|   Sivriss, Nightmare Speaker 3/3 [B Creature Cleric Snake Warlock] choose_a_background, tapped
+| Player 2: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Skull Storm
+players 3
+B: Grizzly Bears
+Ah: Skull Storm
+c Skull Storm
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Skull Storm
+|   31 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+| Player 3: 10 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Skullbriar, the Walking Grave
@@ -282,6 +559,21 @@ s
 |   30 of 40 basic lands untapped
 |   Skullbriar, the Walking Grave 2/2 [B G Creature Elemental Zombie] haste, 1 +1/+1
 | Player 2: 40 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Slumbering Trudge: X is more than three
+Ah: Slumbering Trudge; Slumbering Trudge
+c Slumbering Trudge : 5
+r
+c Slumbering Trudge : 1
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   32 of 40 basic lands untapped
+|   Slumbering Trudge 6/6 [G Creature Beast Plant]
+|   Slumbering Trudge 6/6 [G Creature Beast Plant], 2 stun, tapped
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Smoke Spirits' Aid
@@ -415,6 +707,53 @@ s
 |   40 of 40 basic lands untapped
 | exile: Divination, Rampant Growth
 
+== Spider-Verse
+A: Spider-Verse
+Ag: Think Twice; Scourge of Nel Toth; Hill Giant; Grizzly Bears
+Ah: Mana Geyser
+c Think Twice
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Mana Geyser, 2 Wastes
+|   graveyard: Scourge of Nel Toth, Hill Giant, Grizzly Bears
+|   37 of 40 basic lands untapped
+|   Spider-Verse [R Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Think Twice
+
+== Spider-Verse: a permanent
+A: Spider-Verse; Hill Giant; Grizzly Bears
+Ag: Scourge of Nel Toth; Think Twice
+c Scourge of Nel Toth : Hill Giant | Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Think Twice, Hill Giant, Grizzly Bears
+|   38 of 40 basic lands untapped
+|   Spider-Verse [R Enchantment]
+|   Scourge of Nel Toth 6/6 [B Creature Dragon Zombie] flying, haste, token
+|   Scourge of Nel Toth 6/6 [B Creature Dragon Zombie] flying
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Think Twice
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Hill Giant, Grizzly Bears
+|   35 of 40 basic lands untapped
+|   Spider-Verse [R Enchantment]
+|   Scourge of Nel Toth 6/6 [B Creature Dragon Zombie] flying, haste, token
+|   Scourge of Nel Toth 6/6 [B Creature Dragon Zombie] flying
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Think Twice
+
 == Spirit of Resilience
 A: Spirit of Resilience
 B: Tormod's Crypt
@@ -501,6 +840,46 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Stangg, Echo Warrior: two Auras
+A: Stangg, Echo Warrior; Bonesplitter
+Ah: Holy Strength; Unholy Strength
+cr Holy Strength : Stangg
+cr Unholy Strength : Stangg
+ar Bonesplitter : Stangg
+t 3
+atk Stangg, Echo Warrior
+r
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Stangg, Echo Warrior 8/7 [R G Creature Human Warrior], tapped
+|   Bonesplitter [Artifact Equipment] equip, on Stangg, Echo Warrior
+|   Holy Strength [W Enchantment Aura], on Stangg, Echo Warrior
+|   Unholy Strength [B Enchantment Aura], on Stangg, Echo Warrior
+|   Stangg Twin 8/7 [R G Creature Human Warrior], tapped, token
+|   Bonesplitter [Artifact Equipment] equip, token, on Stangg Twin
+|   Holy Strength [W Enchantment Aura], token, on Stangg Twin
+|   Unholy Strength [B Enchantment Aura], token, on Stangg Twin
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 3 end
+r
+s
+| turn 3, End, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Stangg, Echo Warrior 8/7 [R G Creature Human Warrior], tapped
+|   Bonesplitter [Artifact Equipment] equip, on Stangg, Echo Warrior
+|   Holy Strength [W Enchantment Aura], on Stangg, Echo Warrior
+|   Unholy Strength [B Enchantment Aura], on Stangg, Echo Warrior
+| Player 2: 4 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Starlight Spectacular
 A: Starlight Spectacular; Grizzly Bears; Hill Giant; Llanowar Elves
 t 1 combat
@@ -572,6 +951,34 @@ s
 |   0 of 2 basic lands untapped
 |   Elvish Visionary 1/1 [G Creature Elf Shaman]
 
+== Strong, the Brutish Thespian
+A: Strong, the Brutish Thespian
+Ah: Shock
+c Shock : Strong
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 3 rad, 30 cards in library
+|   graveyard: Shock
+|   command: Radiation
+|   39 of 40 basic lands untapped
+|   Strong, the Brutish Thespian 10/10 [G Creature Berserker Mutant] ward, 3 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 3 rad, 26 cards in library
+|   hand: Wastes
+|   graveyard: Shock, 3 Wastes
+|   command: Radiation
+|   40 of 40 basic lands untapped
+|   Strong, the Brutish Thespian 10/10 [G Creature Berserker Mutant] ward, 3 +1/+1
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Stunning Reversal
 An: 2
 Ah: Stunning Reversal
@@ -591,6 +998,35 @@ s
 |   graveyard: Shock
 |   39 of 40 basic lands untapped
 | exile: Stunning Reversal
+
+== Sudden Substitution
+A: Elvish Mystic
+B: Hill Giant
+Ah: Divination; Shock; Sudden Substitution
+c Shock : B
+c Sudden Substitution : Shock | Hill Giant
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Divination
+|   35 of 40 basic lands untapped
+|   Elvish Mystic 1/1 [G Creature Druid Elf]
+|   Hill Giant 3/3 [R Creature Giant], owned by Player 2
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Shock, Sudden Substitution
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Divination
+|   graveyard: Sudden Substitution, Shock
+|   35 of 40 basic lands untapped
+|   Elvish Mystic 1/1 [G Creature Druid Elf]
+|   Hill Giant 3/3 [R Creature Giant], owned by Player 2
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Summon: Magus Sisters
 Ah: Summon: Magus Sisters
@@ -624,3 +1060,41 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 | exile: Hill Giant, Shock
+
+== Szat's Will
+players 3
+A: Shivan Dragon
+B: Grizzly Bears; Hill Giant
+C: Craw Wurm; Grizzly Bears
+Ah: Szat's Will
+cr Szat's Will : Mode 1
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Szat's Will
+|   35 of 40 basic lands untapped
+|   Shivan Dragon 5/5 [R Creature Dragon] flying
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 3: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+
+== Szat's Will: without a creature of one's own
+B: Grizzly Bears; Hill Giant
+Ah: Szat's Will
+cr Szat's Will : Mode 1
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Szat's Will
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]

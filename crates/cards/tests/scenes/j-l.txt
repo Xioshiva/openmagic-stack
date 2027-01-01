@@ -1,3 +1,35 @@
+== Jace Reawakened
+Ah: Jace Reawakened; Hill Giant; Grizzly Bears
+t 7
+c Jace Reawakened
+f
+a Jace Reawakened #1
+r
+x Grizzly Bears
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: Hill Giant, 3 Wastes
+|   38 of 40 basic lands untapped
+|   Jace Reawakened [U Planeswalker Jace], 4 loyalty
+| Player 2: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   40 of 40 basic lands untapped
+| exile: Grizzly Bears
+t 9
+c Grizzly Bears
+f
+s
+| turn 9, PrecombatMain, Player 1
+| Player 1: 20 life, 26 cards in library
+|   hand: Hill Giant, 4 Wastes
+|   40 of 40 basic lands untapped
+|   Jace Reawakened [U Planeswalker Jace], 4 loyalty
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 26 cards in library
+|   hand: 4 Wastes
+|   40 of 40 basic lands untapped
+
 == Jace, Multiverse Architect
 Ah: Jace, Multiverse Architect
 B: Hill Giant; Grizzly Bears
@@ -33,6 +65,121 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 | exile: Market Gnome
+
+== Jaws, Relentless Predator: an artifact is destroyed
+A: Jaws, Relentless Predator
+B: Sol Ring; Hill Giant
+Ah: Smash to Smithereens; Naturalize
+c Naturalize : Sol Ring
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Smash to Smithereens
+|   graveyard: Naturalize
+|   38 of 40 basic lands untapped
+|   Jaws, Relentless Predator 5/5 [R Creature Shark] trample, haste
+| Player 2: 19 life, 30 cards in library
+|   graveyard: Sol Ring
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
+== Jhoira's Timebug: with Watcher of Hours
+A: Jhoira's Timebug
+Ah: Watcher of Hours
+a Watcher of Hours
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Jhoira's Timebug 1/2 [Artifact Creature Insect]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Watcher of Hours
+a Jhoira's Timebug : Watcher
+r
+x Yes
+x remove
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Jhoira's Timebug 1/2 [Artifact Creature Insect], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Watcher of Hours
+| stack: ability of Watcher of Hours
+f
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: Wastes
+|   graveyard: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Jhoira's Timebug 1/2 [Artifact Creature Insect]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Watcher of Hours
+
+== Jinnie Fay, Jetmir's Second
+A: Jinnie Fay, Jetmir's Second
+Ah: Raise the Alarm
+c Raise the Alarm
+r
+x Dog
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Raise the Alarm
+|   38 of 40 basic lands untapped
+|   Jinnie Fay, Jetmir's Second 3/3 [W R G Creature Druid Elf]
+|   Dog 3/1 [G Creature Dog] vigilance, token
+|   Dog 3/1 [G Creature Dog] vigilance, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Kaito, Bane of Nightmares
+A: Kaito, Bane of Nightmares
+Ah: Shock
+a Kaito, Bane of Nightmares #0
+f
+t 3
+a Kaito, Bane of Nightmares #1
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: Shock, Wastes
+|   graveyard: 2 Wastes
+|   command: Emblem
+|   40 of 40 basic lands untapped
+|   Kaito, Bane of Nightmares 4/5 [U B Creature Ninja] ninjutsu, hexproof, 5 loyalty
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Kaito, Dancing Shadow
+A: Kaito, Dancing Shadow; Grizzly Bears
+B: Hill Giant
+t 3
+atk Grizzly Bears
+t 3 postcombat
+f
+a Kaito, Dancing Shadow #0
+f
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes, Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Kaito, Dancing Shadow [U B Planeswalker Kaito], 4 loyalty
+| Player 2: 18 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Karai, Future of the Foot
 A: Ornithopter
@@ -188,6 +335,49 @@ s
 | Player 3: 20 life, 28 cards in library
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
+
+== Karplusan Minotaur: another player's coins don't count
+A: Karplusan Minotaur
+Bh: Squee's Revenge; Squee's Revenge; Squee's Revenge
+t 2
+c Squee's Revenge
+r
+x 4
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Karplusan Minotaur 3/3 [R Creature Minotaur Warrior] cumulative_upkeep
+| Player 2: 20 life, 29 cards in library
+|   hand: 2 Squee's Revenge, Wastes
+|   graveyard: Squee's Revenge
+|   37 of 40 basic lands untapped
+f
+c Squee's Revenge
+r
+x 4
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Karplusan Minotaur 3/3 [R Creature Minotaur Warrior] cumulative_upkeep
+| Player 2: 20 life, 29 cards in library
+|   hand: Squee's Revenge, Wastes
+|   graveyard: 2 Squee's Revenge
+|   34 of 40 basic lands untapped
+t 3 upkeep
+r
+x Yes
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Karplusan Minotaur 3/3 [R Creature Minotaur Warrior] cumulative_upkeep, 1 age
+| Player 2: 20 life, 29 cards in library
+|   hand: Squee's Revenge, Wastes
+|   graveyard: 2 Squee's Revenge
+|   34 of 40 basic lands untapped
 
 == Kav Landseeker
 Ah: Kav Landseeker
@@ -371,6 +561,37 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Kinzu of the Bleak Coven: and a copy of it
+A: Kinzu of the Bleak Coven
+B: Hill Giant
+Ah: Clone; Lightning Bolt
+c Clone
+r
+x Hill Giant
+c Lightning Bolt : Hill Giant #147
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Kinzu of the Bleak Coven 5/4 [B Creature Phyrexian Vampire] flying
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| stack: Lightning Bolt
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 18 life, 30 cards in library
+|   graveyard: Lightning Bolt
+|   35 of 40 basic lands untapped
+|   Kinzu of the Bleak Coven 5/4 [B Creature Phyrexian Vampire] flying
+|   Hill Giant 1/1 [R Creature Giant] toxic, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| exile: Clone
+
 == Knights of the Black Rose
 players 3
 Ah: Knights of the Black Rose
@@ -439,6 +660,35 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 | exile: Prodigal Sorcerer, Serra Angel
 
+== Kotis, Sibsig Champion
+A: Kotis, Sibsig Champion
+Ag: Grizzly Bears; Shock; Shock; Shock; Hill Giant; Shock; Shock; Shock
+Ah: Gray Ogre
+cr Gray Ogre
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears, 3 Shock, Hill Giant, 3 Shock
+|   37 of 40 basic lands untapped
+|   Kotis, Sibsig Champion 3/3 [U B G Creature Warrior Zombie]
+|   Gray Ogre 2/2 [R Creature Ogre]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Grizzly Bears : Shock | Shock | Shock
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Hill Giant, 3 Shock
+|   35 of 40 basic lands untapped
+|   Kotis, Sibsig Champion 5/5 [U B G Creature Warrior Zombie], 2 +1/+1
+|   Gray Ogre 2/2 [R Creature Ogre]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: 3 Shock
+not c Hill Giant
+
 == Kytheon, Hero of Akros
 A: Kytheon, Hero of Akros; Grizzly Bears; Hill Giant
 atk Kytheon, Hero of Akros; Grizzly Bears; Hill Giant
@@ -451,6 +701,23 @@ s
 |   Hill Giant 3/3 [R Creature Giant], tapped
 |   Gideon, Battle-Forged [W Planeswalker Gideon], 3 loyalty
 | Player 2: 13 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Lasting Tarfire: a creature enters with a counter
+A: Lasting Tarfire
+Ah: Thrive; Servant of the Scale
+c Servant of the Scale
+f
+t 1 end
+f
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Thrive
+|   39 of 40 basic lands untapped
+|   Lasting Tarfire [R Enchantment]
+|   Servant of the Scale 1/1 [G Creature Human Soldier], 1 +1/+1
+| Player 2: 18 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Leori, Sparktouched Hunter
@@ -478,6 +745,56 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 
+== Lich's Mastery
+A: Lich's Mastery
+Ag: Shock
+Ah: Chaplain's Blessing; Lightning Bolt; Disenchant
+c Chaplain's Blessing
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 25 life, 25 cards in library
+|   hand: Lightning Bolt, Disenchant, 5 Wastes
+|   graveyard: Shock, Chaplain's Blessing
+|   39 of 40 basic lands untapped
+|   Lich's Mastery [B Enchantment] hexproof
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Lightning Bolt : A
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 22 life, 25 cards in library
+|   hand: Disenchant, 5 Wastes
+|   graveyard: Shock, Chaplain's Blessing, Lightning Bolt
+|   38 of 40 basic lands untapped
+|   Lich's Mastery [B Enchantment] hexproof
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 22 life, 25 cards in library
+|   hand: Disenchant, 5 Wastes
+|   graveyard: Shock, Chaplain's Blessing, Lightning Bolt
+|   36 of 37 basic lands untapped
+|   Lich's Mastery [B Enchantment] hexproof
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: 3 Plains
+c Disenchant : Lich's Mastery
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 22 life, 25 cards in library
+|   hand: 5 Wastes
+|   graveyard: Shock, Chaplain's Blessing, Lightning Bolt, Lich's Mastery, Disenchant
+|   34 of 37 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: 3 Plains
+| over: Won(PlayerId(1))
+
 == Liege of the Hollows
 A: Liege of the Hollows
 Ah: Murder
@@ -490,6 +807,51 @@ s
 |   37 of 40 basic lands untapped
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Lifeline: a board wipe brings nobody back
+B: Lifeline
+A: Grizzly Bears; Hill Giant
+Ah: Shock; Day of Judgment
+c Shock : Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Day of Judgment
+|   graveyard: Shock, Grizzly Bears
+|   39 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Lifeline [Artifact]
+t 1 end
+f
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Day of Judgment
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Lifeline [Artifact]
+t 3
+c Day of Judgment
+f
+t 3 end
+f
+s
+| turn 3, End, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock, Hill Giant, Grizzly Bears, Day of Judgment
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Lifeline [Artifact]
 
 == Lightstall Inquisitor
 players 3
@@ -550,6 +912,72 @@ s
 |   hand: Wastes
 |   graveyard: Shock
 |   38 of 40 basic lands untapped
+
+== Lightwheel Enhancements: cast from the graveyard at full speed
+Ag: Lightwheel Enhancements
+A: Grizzly Bears
+not c Lightwheel Enhancements
+
+== Littjara Mirrorlake
+A: Littjara Mirrorlake; Hill Giant
+t 3
+a Littjara Mirrorlake #0 : Hill Giant
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Littjara Mirrorlake
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Hill Giant 4/4 [R Creature Giant], 1 +1/+1, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Lobelia Sackville-Baggins
+B: Hill Giant
+Bg: Craw Wurm
+Ah: Lightning Bolt; Lobelia Sackville-Baggins
+cr Lightning Bolt : Hill Giant
+c Lobelia Sackville-Baggins
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Lightning Bolt
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Craw Wurm, Hill Giant
+|   40 of 40 basic lands untapped
+| stack: Lobelia Sackville-Baggins
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Lightning Bolt
+|   36 of 40 basic lands untapped
+|   Lobelia Sackville-Baggins 2/3 [B Creature Citizen Halfling] flash, menace
+|   Treasure [Artifact Treasure], token
+|   Treasure [Artifact Treasure], token
+|   Treasure [Artifact Treasure], token
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+
+== Loki, Lord of Misrule
+A: Loki, Lord of Misrule; Hill Giant; Grizzly Bears
+a Loki, Lord of Misrule : Loki
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   39 of 40 basic lands untapped
+|   Loki, Lord of Misrule 3/4 [U Creature God Sorcerer Villain], tapped
+|   Loki, Lord of Misrule 3/4 [U Creature God Sorcerer Villain]
+|   Loki, Lord of Misrule 3/4 [U Creature God Sorcerer Villain]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Lucy MacLean, Positively Armed
 players 3

@@ -30,6 +30,81 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Pawpatch Recruit
+A: Pawpatch Recruit; Hill Giant
+Bh: Forked Bolt; Shock
+t 2
+c Shock : Hill Giant
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Pawpatch Recruit 3/2 [G Creature Rabbit Warrior] offspring, trample, 1 +1/+1
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Forked Bolt, Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+
+== The Peregrine Dynamo
+A: The Peregrine Dynamo; Arcanis the Omnipotent
+a Arcanis the Omnipotent #0
+a The Peregrine Dynamo : Arcanis
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 24 cards in library
+|   hand: 6 Wastes
+|   39 of 40 basic lands untapped
+|   The Peregrine Dynamo 1/5 [Artifact Creature Construct] haste, tapped
+|   Arcanis the Omnipotent 3/4 [U Creature Wizard], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Phyrexian Unlife
+A: Phyrexian Unlife
+An: 2
+Ah: Lightning Bolt; Shock; Shock; Shock
+cr Lightning Bolt : A
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: -1 life, 30 cards in library
+|   hand: 3 Shock
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+|   Phyrexian Unlife [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Shock : A
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: -1 life, 2 poison, 30 cards in library
+|   hand: 2 Shock
+|   graveyard: Lightning Bolt, Shock
+|   38 of 40 basic lands untapped
+|   Phyrexian Unlife [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Pia's Revolution
+A: Pia's Revolution; Ornithopter
+Ah: Shatter
+c Shatter : Ornithopter
+r1
+x B
+r
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Ornithopter
+|   graveyard: Shatter
+|   38 of 40 basic lands untapped
+|   Pia's Revolution [R Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Portent
 Ah: Portent
 Bl: Shock; Forest; Divination; Hill Giant
@@ -46,6 +121,25 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Power Sink
+Ah: Power Sink
+Bh: Hill Giant
+t 2
+c Hill Giant
+c Power Sink : 10 | Hill Giant
+r
+x No
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Power Sink
+|   29 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Hill Giant
+|   0 of 40 basic lands untapped
+
 == Preston Garvey, Minuteman
 A: Preston Garvey, Minuteman
 t 1 attackers
@@ -57,6 +151,40 @@ s
 |   Settlement [G Enchantment Aura], token, on Plains
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Primordial Mist
+A: Primordial Mist
+Al: Hill Giant; Grizzly Bears
+t 1 end
+f
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+|   Primordial Mist [U Enchantment]
+|   a face-down card 2/2 [Creature]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Primordial Mist
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+|   Primordial Mist [U Enchantment]
+|   a face-down card 2/2 [Creature]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Primordial Mist [U Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
 
 == Princess Yue
 A: Princess Yue
@@ -229,6 +357,21 @@ s
 |   Sol Ring [Artifact]
 | exile: Shock
 
+== Quakebringer
+A: Hill Giant
+Ag: Quakebringer
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Quakebringer
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 18 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Queen Kayla bin-Kroog
 A: Queen Kayla bin-Kroog
 Ah: Grizzly Bears; Sol Ring; Craw Wurm; Hill Giant; Shock
@@ -276,6 +419,37 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
+
+== Radiant Performer
+A: Grizzly Bears
+B: Hill Giant; Craw Wurm; Sol Ring
+Ah: Shock; Radiant Performer
+c Shock : Grizzly Bears
+c Radiant Performer
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   34 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Radiant Performer 2/2 [R Creature Human Wizard] flash
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Sol Ring [Artifact]
+| stack: Shock
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 18 life, 30 cards in library
+|   graveyard: Radiant Performer, Shock, Grizzly Bears
+|   34 of 40 basic lands untapped
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Sol Ring [Artifact]
 
 == Ral, Monsoon Mage
 seed 2
@@ -480,6 +654,31 @@ s
 |   graveyard: Disenchant, Hill Giant
 |   38 of 40 basic lands untapped
 
+== Reckless Blaze
+A: Craw Wurm; Grizzly Bears; Yargle, Glutton of Urborg; Colossal Dreadmaw
+Ah: Reckless Blaze; Murder; Shock
+c Reckless Blaze
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder, Shock
+|   graveyard: Reckless Blaze, Craw Wurm, Grizzly Bears, Yargle, Glutton of Urborg
+|   35 of 40 basic lands untapped
+|   Colossal Dreadmaw 6/6 [G Creature Dinosaur] trample
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Murder : Colossal Dreadmaw
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Reckless Blaze, Craw Wurm, Grizzly Bears, Yargle, Glutton of Urborg, Colossal Dreadmaw, Murder
+|   33 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == The Red Terror
 A: The Red Terror; Hill Giant
 Ah: Shock; Fury; Pyroclasm
@@ -510,6 +709,69 @@ s
 |   graveyard: Grizzly Bears
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
+
+== Rendmaw, Creaking Nest
+A: Hill Giant
+Ah: Rendmaw, Creaking Nest; Solemn Simulacrum; Darksteel Citadel; Dryad Arbor
+c Rendmaw, Creaking Nest
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Solemn Simulacrum, Darksteel Citadel, Dryad Arbor
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Rendmaw, Creaking Nest 5/5 [B G Artifact Creature Scarecrow] reach, menace
+|   Bird 2/2 [B Creature Bird] flying, tapped, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Bird 2/2 [B Creature Bird] flying, tapped, token
+c Solemn Simulacrum
+f
+c Dryad Arbor
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Darksteel Citadel
+|   31 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Rendmaw, Creaking Nest 5/5 [B G Artifact Creature Scarecrow] reach, menace
+|   Bird 2/2 [B Creature Bird] flying, tapped, token
+|   Bird 2/2 [B Creature Bird] flying, tapped, token
+|   Solemn Simulacrum 2/2 [Artifact Creature Golem]
+|   Wastes [Land], tapped
+|   Dryad Arbor 1/1 [G Creature Land Dryad Forest]
+|   Bird 2/2 [B Creature Bird] flying, tapped, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Bird 2/2 [B Creature Bird] flying, tapped, token
+|   Bird 2/2 [B Creature Bird] flying, tapped, token
+|   Bird 2/2 [B Creature Bird] flying, tapped, token
+t 2 attackers
+
+== Reservoir Kraken: two players tap a creature
+B: Reservoir Kraken
+players 3
+A: Hill Giant; Grizzly Bears
+C: Grizzly Bears
+t 1 combat
+r
+x Yes
+f
+s
+| turn 1, BeginCombat, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Reservoir Kraken 6/6 [U Creature Kraken] trample, ward, tapped
+|   Fish 1/1 [U Creature Fish], token
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
 
 == Reverse the Sands
 players 3
@@ -630,6 +892,82 @@ s
 |   graveyard: Wastes, Consider
 |   39 of 40 basic lands untapped
 
+== River Song's Diary
+A: River Song's Diary
+Ah: Shock; Shock; Opt; Divination
+cr Shock : B
+cr Shock : B
+c Opt
+f
+cr Divination
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   34 of 40 basic lands untapped
+|   River Song's Diary [Artifact Book]
+| Player 2: 16 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: 2 Shock, Opt, Divination
+t 3 upkeep
+f
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 26 cards in library
+|   hand: 4 Wastes
+|   graveyard: Opt
+|   40 of 40 basic lands untapped
+|   River Song's Diary [Artifact Book]
+| Player 2: 16 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: 2 Shock, Divination
+
+== Rocco, Street Chef
+A: Rocco, Street Chef
+Al: Hill Giant; Forest
+Bl: Shock
+t 1 end
+f
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+|   Rocco, Street Chef 2/4 [W R G Creature Druid Elf]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Hill Giant, Shock
+t 2
+c Shock : A
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 18 life, 31 cards in library
+|   40 of 40 basic lands untapped
+|   Rocco, Street Chef 3/5 [W R G Creature Druid Elf], 1 +1/+1
+|   Food [Artifact Food], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+| exile: Hill Giant
+t 3
+c Hill Giant
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 18 life, 30 cards in library
+|   hand: Forest
+|   36 of 40 basic lands untapped
+|   Rocco, Street Chef 4/6 [W R G Creature Druid Elf], 2 +1/+1
+|   Food [Artifact Food], token
+|   Food [Artifact Food], token
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+
 == Rod of Absorption
 A: Rod of Absorption
 Ah: Shock; Divination
@@ -675,6 +1013,43 @@ s
 | Player 2: 18 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Rowan Kenrith
+players 3
+A: Rowan Kenrith
+Bh: Raging Goblin
+B: Grizzly Bears
+a Rowan Kenrith : B
+r
+t 2
+c Raging Goblin
+r
+p
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Rowan Kenrith [R Planeswalker Rowan] partner_with, can_be_commander, 6 loyalty
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   39 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Raging Goblin 1/1 [R Creature Berserker Goblin] haste
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2 end
+s
+| turn 2, End, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Rowan Kenrith [R Planeswalker Rowan] partner_with, can_be_commander, 6 loyalty
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   39 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Raging Goblin 1/1 [R Creature Berserker Goblin] haste, tapped
+| Player 3: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Rowan, Scion of War
 bare
 A: Rowan, Scion of War; Swamp; Mountain; Mana Confluence
@@ -692,6 +1067,35 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   0 of 0 basic lands untapped
+
+== The Ruinous Powers
+A: The Ruinous Powers
+Bl: Wastes; Hill Giant
+t 3 upkeep
+f
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   The Ruinous Powers [B R Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+c Hill Giant
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   36 of 40 basic lands untapped
+|   The Ruinous Powers [B R Enchantment]
+|   Hill Giant 3/3 [R Creature Giant], owned by Player 2
+| Player 2: 16 life, 30 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
 
 == Ruric Thar, Magecrusher
 A: Ruric Thar, Magecrusher; Prodigal Pyromancer
