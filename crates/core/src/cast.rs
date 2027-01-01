@@ -11,7 +11,7 @@ use crate::event::Event;
 use crate::game::*;
 use crate::mana::{AnyMana, ManaCost, ManaPool, Pip};
 use crate::pay::Paying;
-use crate::payment::{assisting, simple_mana, Bill, Paid, Purpose, Reserved, Spent};
+use crate::payment::{assisting, Bill, Paid, Purpose, Reserved, Spent};
 use crate::prepared::PREPARED;
 use crate::pricing::{Aims, Price, Priced};
 use crate::special::SpecialAction;
@@ -722,7 +722,7 @@ impl Game {
                 giver: c.giver(i),
                 ..EffectCtx::new(id, p)
             };
-            if simple_mana(look, a, &ctx).is_some() {
+            if self.is_one_step(&c.abilities[i], &ctx) {
                 continue;
             }
             if self.split_second() && !a.is_mana_ability() {
@@ -2364,13 +2364,10 @@ impl Game {
     }
 
     /// Whether this is the chapter ability with the greatest number that a
-    /// Saga has (rule 714.2d).
+    /// Saga has (rule 714.2d). "II, III" are two of them.
     fn is_final_chapter(&self, item: &StackItem) -> bool {
-        let Some(Ability::Triggered(t)) = item.ctx.ability.as_deref().filter(|_| item.chapter) else {
-            return false;
-        };
         let last = self.look().shared_chars(item.source).and_then(|c| c.last_chapter());
-        last.is_some() && t.when.chapters().iter().max().copied() == last
+        item.chapter && last.is_some_and(|n| item.ctx.amount == n as i32)
     }
 
     pub(crate) fn finish_spell(&mut self, id: ObjectId) {

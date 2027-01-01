@@ -13,6 +13,60 @@ s
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Galadriel's Dismissal
+Ah: Galadriel's Dismissal; Galadriel's Dismissal
+A: Grizzly Bears
+B: Hill Giant; Craw Wurm; Bonesplitter
+c Galadriel's Dismissal : No | Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Galadriel's Dismissal
+|   graveyard: Galadriel's Dismissal
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Bonesplitter [Artifact Equipment] equip
+c Galadriel's Dismissal : Yes | B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Galadriel's Dismissal
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Bonesplitter [Artifact Equipment] equip
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Galadriel's Dismissal
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Bonesplitter [Artifact Equipment] equip
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: 2 Galadriel's Dismissal
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Bonesplitter [Artifact Equipment] equip
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+
 == Galloping Lizrog
 Ah: Galloping Lizrog
 A: Servant of the Scale; Hardened Scales; Arcbound Ravager
@@ -167,6 +221,16 @@ s
 |   graveyard: Craw Wurm
 |   40 of 40 basic lands untapped
 
+== Goblin Charbelcher: no land in the library
+A: Goblin Charbelcher
+Ah: Traumatize; Traumatize
+bare
+A: Goblin Charbelcher; Sol Ring; Sol Ring; Mountain
+Al: Shock
+a Sol Ring
+a Goblin Charbelcher : B
+r
+
 == Goblin Game
 Ah: Goblin Game
 c Goblin Game
@@ -178,6 +242,85 @@ s
 |   graveyard: Goblin Game
 |   33 of 40 basic lands untapped
 | Player 2: 8 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Goldberry, River-Daughter: takes one of each kind and passes some on
+A: Goldberry, River-Daughter; Arcbound Worker; Hill Giant
+Ah: Battlegrowth; Battlegrowth
+cr Battlegrowth : Hill Giant
+a Goldberry, River-Daughter #0 : Hill Giant
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Battlegrowth
+|   graveyard: Battlegrowth
+|   39 of 40 basic lands untapped
+|   Goldberry, River-Daughter 2/4 [U Creature Nymph], 1 +1/+1, tapped
+|   Arcbound Worker 1/1 [Artifact Creature Construct] modular, 1 +1/+1
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+a Goldberry, River-Daughter #1 : Hill Giant
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Battlegrowth, 2 Wastes
+|   graveyard: Battlegrowth
+|   39 of 40 basic lands untapped
+|   Goldberry, River-Daughter 1/3 [U Creature Nymph], tapped
+|   Arcbound Worker 1/1 [Artifact Creature Construct] modular, 1 +1/+1
+|   Hill Giant 4/4 [R Creature Giant], 1 +1/+1
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== The Golden Throne
+A: The Golden Throne
+An: 2
+Ah: Shock; Shock
+cr Shock : A
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 1 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: The Golden Throne
+cr Shock : A
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: -1 life, 30 cards in library
+|   graveyard: 2 Shock
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: The Golden Throne
+| over: Won(PlayerId(1))
+
+== Gollum, Obsessed Stalker
+A: Gollum, Obsessed Stalker
+Ah: Chaplain's Blessing
+players 3
+atk Gollum, Obsessed Stalker > B
+r
+t 1 postcombat
+cr Chaplain's Blessing
+t 1 end
+f
+s
+| turn 1, End, Player 1
+| Player 1: 25 life, 30 cards in library
+|   graveyard: Chaplain's Blessing
+|   39 of 40 basic lands untapped
+|   Gollum, Obsessed Stalker 1/1 [B Creature Halfling Horror] skulk, tapped
+| Player 2: 14 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Gollum, Scheming Guide
@@ -515,6 +658,54 @@ s
 |   39 of 39 basic lands untapped
 | stack: ability of Herald of Leshrac
 
+== Herald of Leshrac: the lands go back
+A: Herald of Leshrac
+Ah: Murder
+t 3 upkeep
+r
+x Yes
+x Forest
+t 5 upkeep
+r
+x Yes
+x Forest
+x Island
+t 5
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Murder, 2 Wastes
+|   43 of 43 basic lands untapped
+|   Herald of Leshrac 5/7 [B Creature Avatar] flying, cumulative_upkeep, 2 age
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   37 of 37 basic lands untapped
+c Murder : Herald
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Herald of Leshrac, Murder
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
+== Herald of the Forgotten
+Ah: Herald of the Forgotten
+Ag: Generous Ent; Eternal Dragon; Grizzly Bears; Waker of Waves
+c Herald of the Forgotten
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Generous Ent, Eternal Dragon, Grizzly Bears, Waker of Waves
+|   32 of 40 basic lands untapped
+|   Herald of the Forgotten 6/6 [W Creature Beast Cat] flying
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Hierophant Bio-Titan
 bare
 A: Servant of the Scale; Triskelion; Hill Giant; Forest; Forest; Forest; Forest; Forest; Forest
@@ -576,6 +767,50 @@ s
 |   Craw Wurm 6/4 [G Creature Wurm]
 t 2 precombat
 not c Shock
+
+== Hinata, Dawn-Crowned: her own spells
+A: Hinata, Dawn-Crowned
+B: Hill Giant; Grizzly Bears
+Ah: Forked Bolt; Blaze
+c Blaze : 5 | B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Forked Bolt
+|   35 of 40 basic lands untapped
+|   Hinata, Dawn-Crowned 4/4 [W U R Creature Kirin Spirit] flying, trample
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| stack: Blaze
+
+== Hinata, Dawn-Crowned: one player aimed at twice
+A: Hinata, Dawn-Crowned
+Bh: Kolaghan's Command; Shock
+t 2
+c Kolaghan's Command : Mode 2 | Mode 4 | A | A
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hinata, Dawn-Crowned 4/4 [W U R Creature Kirin Spirit] flying, trample
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   36 of 40 basic lands untapped
+| stack: Kolaghan's Command
+f
+c Shock : Hinata
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hinata, Dawn-Crowned 4/4 [W U R Creature Kirin Spirit] flying, trample
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Kolaghan's Command
+|   34 of 40 basic lands untapped
+| stack: Shock
 
 == Hofri Ghostforge
 A: Hofri Ghostforge; Grizzly Bears
@@ -642,6 +877,37 @@ s
 |   hand: Plated Sliver, Grizzly Bears
 |   41 of 41 basic lands untapped
 
+== Hope-Ender Coatl
+Ah: Shock
+Bh: Hope-Ender Coatl
+c Shock : B
+p
+c Hope-Ender Coatl
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+| stack: Shock, Hope-Ender Coatl
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+| stack: Shock, Hope-Ender Coatl
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   38 of 40 basic lands untapped
+| Player 2: 18 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Hope-Ender Coatl 2/2 [Creature Eldrazi Snake] devoid, flash, flying
+
 == Hostile Negotiations
 Ah: Hostile Negotiations
 Al: Shock; Forest; Grizzly Bears; Sol Ring; Hill Giant; Craw Wurm
@@ -678,6 +944,36 @@ s
 |   Serra Angel 3/3 [W Artifact Creature Angel] flying, vigilance
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Hylda of the Icy Crown
+A: Hylda of the Icy Crown
+B: Grizzly Bears; Hill Giant
+Ah: Frost Breath
+c Frost Breath : Grizzly Bears | Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Frost Breath
+|   37 of 40 basic lands untapped
+|   Hylda of the Icy Crown 3/4 [W U Creature Human Warlock]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Frost Breath
+|   35 of 40 basic lands untapped
+|   Hylda of the Icy Crown 3/4 [W U Creature Human Warlock]
+|   Elemental 4/4 [W U Creature Elemental], token
+|   Elemental 4/4 [W U Creature Elemental], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
 
 == Ian Malcolm, Chaotician
 A: Ian Malcolm, Chaotician
@@ -805,6 +1101,89 @@ s
 | Player 2: 17 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+
+== Imperiosaur and Mirari's Wake
+bare
+A: Forest; Forest; Forest; Forest; Mirari's Wake
+Ah: Imperiosaur
+c Imperiosaur
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   0 of 4 basic lands untapped
+|   Mirari's Wake [W G Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+| stack: Imperiosaur
+
+== Imperiosaur and Mirari's Wake with two lands
+bare
+A: Forest; Forest; Mirari's Wake
+Ah: Imperiosaur
+not c Imperiosaur
+
+== Imposing Grandeur: a commander on the battlefield
+Ac: Shivan Dragon
+Ah: Imposing Grandeur; Shock
+c Shivan Dragon
+f
+c Imposing Grandeur
+r
+x Yes
+x Yes
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 40 life, 24 cards in library
+|   hand: 6 Wastes
+|   graveyard: Shock, Imposing Grandeur
+|   29 of 40 basic lands untapped
+|   Shivan Dragon 5/5 [R Creature Dragon] flying
+| Player 2: 40 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Imposing Grandeur: one draws, one has nothing to discard, one keeps the hand
+players 3
+Ac: Shivan Dragon
+Bc: Craw Wurm
+Ah: Imposing Grandeur; Shock
+Ch: Shock
+c Imposing Grandeur
+r
+x Yes
+x Yes
+x No
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 40 life, 24 cards in library
+|   hand: 6 Wastes
+|   graveyard: Shock, Imposing Grandeur
+|   command: Shivan Dragon
+|   35 of 40 basic lands untapped
+| Player 2: 40 life, 24 cards in library
+|   hand: 6 Wastes
+|   command: Craw Wurm
+|   40 of 40 basic lands untapped
+| Player 3: 40 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+
+== Incite Rebellion
+A: Elvish Mystic
+B: Hill Giant; Grizzly Bears; Craw Wurm
+Ah: Incite Rebellion
+c Incite Rebellion
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 19 life, 30 cards in library
+|   graveyard: Incite Rebellion, Elvish Mystic
+|   34 of 40 basic lands untapped
+| Player 2: 17 life, 30 cards in library
+|   graveyard: Hill Giant, Grizzly Bears
+|   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 
 == Indominus Rex, Alpha

@@ -351,10 +351,15 @@ CARDS = {
     "Qasali Ambusher": {"cd7154": [{"card": {"ways": [{"name": "other cost", "cost": "{0}", "flash": True, "if": {"all": [
         UNDER_ATTACK, have({"subtype": "Forest"}), have({"subtype": "Plains"})]}}]}}]},
     "Conundrum Sphinx": {"e01794": [when(
-        {"attacks": "this"}, {"choose": {"who": "each_player", "what": {"name": "any"}}},
+        {"attacks": "this"},
+        # What another player says doesn't count, so the right card is marked before the next one chooses.
+        {"for_each": {"of": "each_player", "do": [
+            {"choose": {"who": "that_player", "what": {"name": "any"}}},
+            {"if": {"is": {"matches": [top(who="that_player"), {"chosen": "name"}]}, "then": [
+                modify(top(who="that_player"), {"mark": "named"})]}}]}},
         {"for_each": {"of": "each_player", "do": [
             {"reveal": top(who="that_player")},
-            {"if": {"is": {"matches": ["last", {"chosen": "name"}]}, "then": [{"return_to_hand": "last"}], "else": [{"put_on_library": {"what": "last", "bottom": True}}]}}]}})]},
+            {"if": {"is": {"matches": ["last", {"marked": "named"}]}, "then": [{"return_to_hand": "last"}], "else": [{"put_on_library": {"what": "last", "bottom": True}}]}}]}})]},
     "The Three Seasons": {"78f13a": [when(
         {"chapter": [3]}, {"pick": {"who": "each_player", "chosen_by": "you", "from": cards("graveyard", who="that_player"), "count": 3}},
         {"shuffle_into_library": "picked"})]},

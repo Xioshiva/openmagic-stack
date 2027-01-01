@@ -460,6 +460,8 @@ const OTHER_HELP: Kinds = 1 << 17;
 const TAPPING: Kinds = 1 << 18;
 /// Mana that can't pay generic costs.
 const NOT_GENERIC: Kinds = 1 << 19;
+/// Mana that can only be spent on what is paid for, not on mana abilities.
+const BOUND: Kinds = 1 << 20;
 const ALL_SNOW: Kinds = 0b111111 << SNOW;
 const ALL_MANA: Kinds = ALL_SNOW | 0b111111;
 /// How many ways to use sources with several bigger alternatives are tried.
@@ -472,12 +474,9 @@ fn plain(t: ManaType) -> Kinds {
 pub(crate) fn kinds_of(types: &[ManaType]) -> Kinds {
     types.iter().fold(0, |all, t| all | plain(*t))
 }
-fn not_generic(so: bool) -> Kinds {
-    if so {
-        NOT_GENERIC
-    } else {
-        0
-    }
+fn limits(not_generic: bool, bound: bool) -> Kinds {
+    let mark = |so: bool, mark: Kinds| if so { mark } else { 0 };
+    mark(not_generic, NOT_GENERIC) | mark(bound, BOUND)
 }
 fn mana_kind(t: ManaType, snow: bool) -> Kinds {
     plain(t) << if snow { SNOW } else { 0 }
@@ -525,6 +524,8 @@ pub(crate) struct Offer {
     /// It does damage, which is no reason not to use it, but the engine does
     /// not kill anybody by itself.
     pub hurts: bool,
+    /// The mana that is spent on the ability, once the engine has picked it.
+    pub feed: Vec<Kinds>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -535,9 +536,13 @@ pub(crate) enum Gives {
         mana: ManaPool,
         /// The part of it that is not from the object itself.
         others: ManaPool,
+        /// That part is of no use for what is paid for.
+        only_own: bool,
         snow: bool,
         /// It can't pay generic costs.
         not_generic: bool,
+        /// It can't pay for mana abilities.
+        bound: bool,
         /// What is sacrificed, tapped... for it, apart from the object itself.
         with: Option<ObjectId>,
     },
@@ -555,13 +560,18 @@ impl Offer {
             Gives::Mana {
                 mana,
                 others,
+                only_own,
                 snow,
-                not_generic: fussy,
+                not_generic,
+                bound,
                 ..
             } => {
                 let each = ManaType::ALL.into_iter().zip(mana.0.into_iter().zip(others.0));
                 each.flat_map(|(t, (n, others))| {
-                    (0..n).map(move |i| mana_kind(t, *snow && i >= others) | not_generic(*fussy))
+                    (0..n).map(move |i| match i < others {
+                        true if *only_own => limits(true, true),
+                        other => mana_kind(t, *snow && !other) | limits(*not_generic, *bound),
+                    })
                 })
                 .collect()
             }
@@ -579,7 +589,22 @@ pub(crate) struct InPool {
     pub kind: ManaType,
     pub snow: bool,
     pub not_generic: bool,
+    pub bound: bool,
     pub marked: Option<usize>,
+}
+
+impl InPool {
+    pub fn kinds(&self) -> Kinds {
+        mana_kind(self.kind, self.snow) | limits(self.not_generic, self.bound)
+    }
+}
+
+/// A source that costs mana itself, such as a Signet (rule 605.3a).
+#[derive(Clone, Debug)]
+pub(crate) struct Convert {
+    /// Its position among the sources.
+    pub source: usize,
+    pub cost: ManaCost,
 }
 
 /// Everything there is to pay with.
@@ -594,6 +619,12 @@ pub(crate) struct Budget {
     pub any: AnyMana,
     /// Mana of this type can be spent as though it were of these.
     pub as_though: Vec<(ManaType, Kinds)>,
+    /// Sources that cost mana, all of which are used, one after the other.
+    /// Each of them can only be paid for with mana that is there by then.
+    pub converts: Vec<Convert>,
+    /// Their order is still open, so they can pay for each other. This only
+    /// tells what is impossible in any order.
+    pub any_order: bool,
 }
 
 /// How to pay a cost.
@@ -609,6 +640,9 @@ pub(crate) struct Payment {
     pub with_life: u32,
     /// What mana has to pay, without the part of life and helpers.
     pub rest: ManaCost,
+    /// For each of `Budget::converts` the mana that is spent on it, with the
+    /// source that it is from unless it was there before.
+    pub feeds: Vec<Vec<(Option<usize>, Kinds)>>,
 }
 
 /// One unit that can pay for something.
@@ -626,9 +660,25 @@ enum Origin {
     Guess,
 }
 
+/// Something that one unit has to pay for.
+#[derive(Clone, Copy, Debug)]
+struct Need {
+    /// `None` is generic mana for one of `Budget::converts`.
+    pip: Option<Pip>,
+    accepts: Kinds,
+    /// Which one of `Budget::converts` it is for.
+    of: Option<usize>,
+}
+
+impl Need {
+    fn takes_life(&self) -> bool {
+        self.of.is_none() && self.pip.is_some_and(Pip::takes_life)
+    }
+}
+
 /// The result of [`Budget::assign`].
 struct Assigned {
-    pips: Vec<Pip>,
+    needs: Vec<Need>,
     /// Which symbol each unit pays for.
     owner: Vec<Option<usize>>,
     /// Generic mana that the other units pay for, after `delve`.
@@ -679,6 +729,7 @@ pub(crate) fn could_pay(cost: &ManaCost, mana: &ManaPool, most: u32) -> bool {
         kind,
         snow: false,
         not_generic: false,
+        bound: false,
         marked: None,
     };
     let b = Budget {
@@ -710,7 +761,7 @@ pub(crate) fn solve(b: &Budget, cost: &ManaCost) -> Option<Payment> {
         let most = s.iter().map(|o| o.units().len()).max();
         std::cmp::Reverse((prices.clone().min(), prices.max(), s.len(), most, i))
     });
-    for i in order {
+    for i in order.into_iter().filter(|i| !b.converts.iter().any(|c| c.source == *i)) {
         let fewer: Vec<usize> = used.iter().copied().filter(|j| *j != i).collect();
         if b.pay(&fewer, &[], cost).is_some() {
             used = fewer;
@@ -765,7 +816,7 @@ impl Budget {
         let mut units: Vec<Unit> = vec![];
         for (i, m) in self.pool.iter().enumerate() {
             units.push(Unit {
-                kinds: mana_kind(m.kind, m.snow) | not_generic(m.not_generic),
+                kinds: m.kinds(),
                 from: Origin::Pool(i),
             });
         }
@@ -774,9 +825,13 @@ impl Budget {
         // Sources that give several mana in different ways need a decision.
         let mut open: Vec<(usize, Vec<Vec<Kinds>>)> = vec![];
         for &i in sources {
-            let each: Vec<Vec<Kinds>> = self.sources[i].iter().map(Offer::units).collect();
+            let mut each: Vec<Vec<Kinds>> = self.sources[i].iter().map(Offer::units).collect();
+            if self.converts.is_empty() {
+                each.iter_mut().flatten().for_each(|k| *k &= !BOUND);
+            }
             let from = Origin::Source(i);
-            if each.iter().all(|u| u.len() == 1) {
+            let limits = |k: Kinds| k & (NOT_GENERIC | BOUND);
+            if each.iter().all(|u| u.len() == 1 && limits(u[0]) == limits(each[0][0])) {
                 let kinds = each.iter().fold(0, |k, u| k | u[0]);
                 units.push(Unit { kinds, from });
             } else if let [all] = &each[..] {
@@ -791,7 +846,7 @@ impl Budget {
         // As if each of them could give everything at once.
         let mut guess = units.clone();
         for (_, each) in &open {
-            let kinds = each.iter().flatten().fold(0, |k, u| k | u) & !NOT_GENERIC;
+            let kinds = each.iter().flatten().fold(0, |k, u| k | u) & !(NOT_GENERIC | BOUND);
             let most = each.iter().map(|u| u.len()).max().unwrap_or(0);
             guess.extend((0..most).map(|_| Unit { kinds, from }));
         }
@@ -868,9 +923,7 @@ impl Budget {
                 None => {
                     // The first offer that fits what its unit is for.
                     let mine = units.iter().position(|u| u.from == Origin::Source(i));
-                    let accepts = mine
-                        .and_then(|u| a.owner[u])
-                        .map(|p| a.pips[p].accepts(self.any, &self.as_though));
+                    let accepts = mine.and_then(|u| a.owner[u]).map(|n| a.needs[n].accepts);
                     let fits = |o: &Offer| accepts.is_none_or(|a| o.units().iter().any(|k| k & a != 0));
                     self.sources[i].iter().position(fits).unwrap_or(0)
                 }
@@ -883,10 +936,26 @@ impl Budget {
         };
         let helps = |u: &Unit| matches!(u.from, Origin::Source(i) if help(i));
         let mut rest = ManaCost::generic(a.generic);
-        for (i, p) in a.pips.iter().enumerate() {
-            let by = a.owner.iter().position(|o| *o == Some(i));
-            if by.is_some_and(|u| !helps(&units[u])) {
-                rest.pips.push(*p);
+        let mut feeds = vec![vec![]; self.converts.len()];
+        for (i, n) in a.needs.iter().enumerate() {
+            let Some(u) = a.owner.iter().position(|o| *o == Some(i)) else {
+                continue;
+            };
+            match (n.of, n.pip) {
+                (Some(k), _) => {
+                    let Unit { kinds, from } = units[u];
+                    feeds[k].push(match from {
+                        // Of several offers, the one that was picked above.
+                        Origin::Source(i) => {
+                            let offer = uses.iter().find(|x| x.0 == i).map_or(0, |x| x.1);
+                            let of_it = self.sources[i][offer].units();
+                            (Some(i), if of_it.len() == 1 { of_it[0] } else { kinds })
+                        }
+                        _ => (None, kinds),
+                    });
+                }
+                (None, Some(p)) if !helps(&units[u]) => rest.pips.push(p),
+                _ => {}
             }
         }
         let help = units.iter().zip(&a.owner);
@@ -898,65 +967,146 @@ impl Budget {
             delve: a.delve,
             with_life: a.with_life,
             rest,
+            feeds,
         })
+    }
+
+    /// Everything that needs a unit of its own.
+    fn needs(&self, pips: &[Pip]) -> Vec<Need> {
+        let mut out = vec![];
+        for (k, c) in self.converts.iter().enumerate() {
+            let of = Some(k);
+            // What counts as another colour does so for this cost only.
+            out.extend(c.cost.pips.iter().map(|p| Need {
+                pip: Some(*p),
+                accepts: p.accepts(AnyMana::No, &[]) & ALL_MANA,
+                of,
+            }));
+            let generic = Need {
+                pip: None,
+                accepts: ALL_MANA,
+                of,
+            };
+            out.extend((0..c.cost.generic).map(|_| generic));
+        }
+        out.extend(pips.iter().map(|p| Need {
+            pip: Some(*p),
+            accepts: p.accepts(self.any, &self.as_though),
+            of: None,
+        }));
+        out
+    }
+
+    /// Whether this unit can pay for that.
+    fn fits(&self, u: &Unit, n: &Need) -> bool {
+        let there = |k: usize| {
+            let from = match u.from {
+                Origin::Source(i) => self.converts.iter().position(|c| c.source == i),
+                _ => None,
+            };
+            let in_time = from.is_none_or(|j| if self.any_order { j != k } else { j < k });
+            in_time && u.kinds & BOUND == 0 && (n.pip.is_some() || u.kinds & NOT_GENERIC == 0)
+        };
+        u.kinds & n.accepts != 0 && n.of.is_none_or(there)
     }
 
     /// Matches symbols with units (augmenting paths).
     fn assign(&self, units: &[Unit], pips: Vec<Pip>, mut generic: u32, least: u32) -> Option<Assigned> {
         fn place(
-            pip: usize,
-            accepts: &[Kinds],
-            (units, order): (&[Unit], &[usize]),
+            need: usize,
+            fits: &dyn Fn(usize, usize) -> bool,
+            order: &[usize],
             owner: &mut [Option<usize>],
             seen: &mut [bool],
         ) -> bool {
             for &u in order {
-                if seen[u] || units[u].kinds & accepts[pip] == 0 {
+                if seen[u] || !fits(u, need) {
                     continue;
                 }
                 seen[u] = true;
-                if owner[u].is_none_or(|other| place(other, accepts, (units, order), owner, seen)) {
-                    owner[u] = Some(pip);
+                if owner[u].is_none_or(|other| place(other, fits, order, owner, seen)) {
+                    owner[u] = Some(need);
                     return true;
                 }
             }
             false
         }
-        let accepts: Vec<Kinds> = pips.iter().map(|p| p.accepts(self.any, &self.as_though)).collect();
+        /// This unit takes the place of one that could be for something else.
+        fn replace(
+            unit: usize,
+            fits: &dyn Fn(usize, usize) -> bool,
+            only_symbols: &dyn Fn(usize) -> bool,
+            owner: &mut [Option<usize>],
+            seen: &mut [bool],
+        ) -> bool {
+            for need in 0..seen.len() {
+                if seen[need] || !fits(unit, need) {
+                    continue;
+                }
+                seen[need] = true;
+                let Some(other) = owner.iter().position(|o| *o == Some(need)) else {
+                    continue;
+                };
+                if !only_symbols(other) || replace(other, fits, only_symbols, owner, seen) {
+                    if owner[other] == Some(need) {
+                        owner[other] = None;
+                    }
+                    owner[unit] = Some(need);
+                    return true;
+                }
+            }
+            false
+        }
+        let needs = self.needs(&pips);
+        let fits = |u: usize, n: usize| self.fits(&units[u], &needs[n]);
         // What only pays for a waterbend cost is used for it before mana is.
         let mut order: Vec<usize> = (0..units.len()).collect();
         order.sort_by_key(|u| units[*u].kinds != TAPPING);
-        let units_by = (units, &order[..]);
         let mut owner = vec![None; units.len()];
         let mut with_life = 0;
-        for (i, p) in pips.iter().enumerate() {
-            if place(i, &accepts, units_by, &mut owner, &mut vec![false; units.len()]) {
+        for (i, n) in needs.iter().enumerate() {
+            if place(i, &fits, &order, &mut owner, &mut vec![false; units.len()]) {
                 continue;
             }
-            match p {
-                Pip::TwoOr(_) => generic += 2,
-                p if p.takes_life() => with_life += 1,
+            match n.pip {
+                Some(Pip::TwoOr(_)) if n.of.is_none() => generic += 2,
+                _ if n.takes_life() => with_life += 1,
                 _ => return None,
+            }
+        }
+        // Mana that can't be generic pays for symbols in place of mana that can.
+        let only_symbols = |u: usize| units[u].kinds & NOT_GENERIC != 0;
+        for u in (0..units.len()).filter(|u| only_symbols(*u)) {
+            if owner[u].is_none() {
+                replace(u, &fits, &only_symbols, &mut owner, &mut vec![false; needs.len()]);
             }
         }
         let missing = |owner: &[Option<usize>]| {
             let usable = |k: Kinds| k != TAPPING && k & NOT_GENERIC == 0;
             let open = |(o, u): (&Option<usize>, &Unit)| o.is_none() && usable(u.kinds);
             let free = owner.iter().zip(units).filter(|x| open(*x)).count() as u32;
-            let used = owner.iter().flatten().count() as u32;
+            let used = owner.iter().flatten().filter(|n| needs[**n].of.is_none()).count() as u32;
             let all = generic.max(least.saturating_sub(used));
             (all, free)
         };
         let delve = self.delve.min(missing(&owner).0);
         // Life can also make up for mana that is missing elsewhere.
         while missing(&owner).0 > missing(&owner).1 + delve {
-            let u = owner.iter().rposition(|o| o.is_some_and(|p| pips[p].takes_life()))?;
-            owner[u] = None;
+            // Without this unit for a symbol, as long as that frees one that can be generic.
+            let without = |u: usize| {
+                owner[u].filter(|n| needs[*n].takes_life())?;
+                let mut then = owner.clone();
+                then[u] = None;
+                let frees =
+                    !only_symbols(u) || replace(u, &fits, &only_symbols, &mut then, &mut vec![false; needs.len()]);
+                frees.then_some(then)
+            };
+            owner = (0..units.len()).rev().find_map(without)?;
             with_life += 1;
         }
         let generic = missing(&owner).0 - delve;
         (with_life * 2 <= self.life).then_some(Assigned {
-            pips,
+            needs,
             owner,
             generic,
             delve,
@@ -1000,6 +1150,7 @@ mod tests {
             price,
             life: 0,
             hurts: false,
+            feed: vec![],
         }
     }
     fn src(id: u32, alts: &[&str]) -> ManaSource {
@@ -1007,8 +1158,10 @@ mod tests {
             ability: 0,
             mana: cost(a).as_mana(),
             others: ManaPool::default(),
+            only_own: false,
             snow: false,
             not_generic: false,
+            bound: false,
             with: None,
         };
         alts.iter().map(|a| offer(id, mana(a), 1)).collect()
@@ -1055,6 +1208,38 @@ mod tests {
         assert_eq!(p.uses, [(0, 1), (1, 0)]);
         assert!(!can(&b, "{U}{U}"));
         assert_eq!(solve(&b, &cost("{W}")).unwrap().uses, [(1, 0)]);
+    }
+
+    /// Two Signets: {1}, {T}: Add {U}{B}, and {1}, {T}: Add {R}{G}.
+    #[test]
+    fn sources_that_cost_mana() {
+        let with = |sources: &[ManaSource], converts: &[(usize, &str)], any_order| Budget {
+            converts: converts
+                .iter()
+                .map(|(i, c)| Convert {
+                    source: *i,
+                    cost: cost(c),
+                })
+                .collect(),
+            any_order,
+            ..with(sources)
+        };
+        let all = [src(1, &["{G}"]), src(2, &["{U}{B}"]), src(3, &["{R}{G}"])];
+        let b = with(&all, &[(1, "{1}"), (2, "{1}")], false);
+        assert!(can(&b, "{U}{R}{G}") && can(&b, "{B}{R}{G}") && !can(&b, "{U}{B}{R}") && !can(&b, "{4}"));
+        let p = solve(&b, &cost("{U}{R}{G}")).unwrap();
+        assert_eq!(
+            p.feeds,
+            [[(Some(0), plain(ManaType::G))], [(Some(1), plain(ManaType::B))]]
+        );
+        // The other way round.
+        let b = with(&all, &[(2, "{1}"), (1, "{1}")], false);
+        assert!(can(&b, "{U}{B}{R}") && !can(&b, "{U}{R}{G}"));
+        // Nothing pays for itself, and two can't pay for each other.
+        let b = with(&all[1..], &[(0, "{1}"), (1, "{1}")], false);
+        assert!(!can(&b, "{U}"));
+        let b = with(&all[1..2], &[(0, "{1}")], true);
+        assert!(!can(&b, "{U}"));
     }
 
     #[test]
