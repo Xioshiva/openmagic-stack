@@ -353,6 +353,54 @@ fn skipping_to_a_step() {
     assert_eq!(mine.skip, None);
 }
 
+/// Rule 730.1: a game within the game has turns and steps of its own, and
+/// these say when somebody is asked there.
+#[test]
+fn settings_in_a_game_within_the_game() {
+    let card = r#"{"name": "Inner Game", "cost": "{W}", "types": ["sorcery"], "spell": {"effects": ["play_subgame"]}}"#;
+    let cards = rules_cards::CardPack::new(card);
+    let db = rules_cards::build_db(&[&rules_cards::StarterSet, &cards]).unwrap();
+    let deck = "24 Plains\n20 Inner Game\n16 Dawn Recruit";
+    let seats = vec![seat("Ann", deck), seat("Ben", deck)];
+    let mut s = Session::start(std::sync::Arc::new(db), &DeckRules::open(), seats, 7).unwrap();
+    let mut useful = prefs(json!({"stops": "useful", "auto_pay": true}));
+    let mut main_phases = [0, 0];
+    while main_phases.iter().any(|n| *n < 3) {
+        let p = s.waiting_for().expect("the game goes on");
+        if let Some(option) = s.automatic(p, &useful) {
+            s.choose(p, option).unwrap();
+            continue;
+        }
+        let view = s.game().view(p);
+        let d = s.game().decision().unwrap().clone();
+        if view.within > 0 && d.kind == DecisionKind::Priority && view.stack.is_empty() {
+            let mine = view.active == p;
+            let main = matches!(view.step, Step::PrecombatMain | Step::PostcombatMain);
+            assert!(
+                mine == main || view.step == Step::DeclareBlockers,
+                "{p} is asked in {:?}",
+                view.step
+            );
+            main_phases[p.0 as usize] += usize::from(main);
+            // On the way to the end of this turn nobody asks.
+            useful.skip = Some(Skip {
+                turn: view.turn,
+                step: Some(Step::End),
+                whatever_happens: false,
+            });
+            assert!(s.automatic(p, &useful).is_some());
+            useful.chose(s.game(), 0);
+            assert_eq!(useful.skip.is_none(), d.options[0] != Choice::Pass);
+            useful.skip = None;
+        }
+        let acts = |o: &Choice| matches!(o, Choice::PlayLand(_) | Choice::Cast(_));
+        // That card only once, or there are more and more games.
+        let acts = |o: &&Choice| acts(o) && (view.within == 0 || matches!(o, Choice::PlayLand(_)));
+        let option = d.options.iter().position(|o| acts(&o)).unwrap_or(0);
+        s.choose(p, option).unwrap();
+    }
+}
+
 #[test]
 fn automatic_over_json() {
     let mut s = start(3);
