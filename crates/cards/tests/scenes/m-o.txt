@@ -787,6 +787,48 @@ s
 |   hand: 7 Wastes
 |   40 of 40 basic lands untapped
 
+== Nahiri, the Unforgiving
+players 3
+A: Nahiri, the Unforgiving; Grizzly Bears
+Ag: Grizzly Bears; Serra Angel; Bonesplitter; Shivan Dragon
+B: Hill Giant
+ar Nahiri, the Unforgiving #2 : Bonesplitter
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears, Serra Angel, Shivan Dragon
+|   40 of 40 basic lands untapped
+|   Nahiri, the Unforgiving [W R Planeswalker Nahiri] compleated, 5 loyalty
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Bonesplitter [Artifact Equipment] equip, haste, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Bonesplitter
+t 2
+t 4
+ar Nahiri, the Unforgiving : Hill Giant
+t 5 attackers
+x Attack Player 3
+s
+| turn 5, DeclareAttackers, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Grizzly Bears, Serra Angel, Shivan Dragon
+|   40 of 40 basic lands untapped
+|   Nahiri, the Unforgiving [W R Planeswalker Nahiri] compleated, 6 loyalty
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 3: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Bonesplitter
+
 == Narci, Fable Singer: chapters two and three in one line
 A: Narci, Fable Singer
 Ah: King Narfi's Betrayal
@@ -1186,6 +1228,21 @@ s
 |   40 of 40 basic lands untapped
 | stack: ability of Radiation
 
+== Nykthos, Shrine to Nyx
+bare
+A: Nykthos, Shrine to Nyx; Swamp; Swamp; Swamp; Phyrexian Obliterator
+Ah: Gray Merchant of Asphodel
+cr Gray Merchant of Asphodel
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 26 life, 30 cards in library
+|   0 of 3 basic lands untapped
+|   Nykthos, Shrine to Nyx [Land], tapped
+|   Phyrexian Obliterator 5/5 [B Creature Horror Phyrexian] trample
+|   Gray Merchant of Asphodel 2/4 [B Creature Zombie]
+| Player 2: 14 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
 == Nyssa of Traken
 A: Nyssa of Traken; Sol Ring; Ornithopter
 B: Hill Giant; Craw Wurm
@@ -1371,6 +1428,26 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: Shock, Lightning Bolt, Fireball
+
+== Osgir, the Reconstructor
+A: Osgir, the Reconstructor
+Ag: Bonesplitter; Ornithopter; Juggernaut
+t 3
+a Osgir, the Reconstructor : 4 | Juggernaut
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Bonesplitter, Ornithopter
+|   36 of 40 basic lands untapped
+|   Osgir, the Reconstructor 4/4 [W R Creature Artificer Giant] vigilance, tapped
+|   Juggernaut 5/3 [Artifact Creature Juggernaut], token
+|   Juggernaut 5/3 [Artifact Creature Juggernaut], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Juggernaut
 
 == Oskar, Rubbish Reclaimer
 A: Oskar, Rubbish Reclaimer

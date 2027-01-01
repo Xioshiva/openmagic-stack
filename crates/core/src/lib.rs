@@ -29,6 +29,7 @@ mod combine;
 mod commander;
 mod companions;
 mod conspiracies;
+mod convert;
 mod copies;
 mod costs;
 mod counting;

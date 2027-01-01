@@ -123,6 +123,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Soulbond (702.95) and piles (700.3), also face-down ones that are shuffled
 - Phasing (702.26, 502.1), and Sagas with read ahead (702.155)
 - Blocks that are decided by putting attackers into piles, and paying mana with lands of other players (106.12)
+- Mana abilities that cost mana, such as those of Signets and filter lands, in the middle of paying for something, also one
+  after the other (605.3a)
 - Playing for ante (407), only if the game is set up for it, and cards that change who owns what
 - A game within the game (730), see below
 - Battles and Sieges (310), with whoever protects them (704.5w, x) and the other side cast for free
@@ -146,7 +148,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - A commander that would be drawn, found in a library or picked from a graveyard for the hand gets there without
   the offer to put it into the command zone instead (903.9b)
 - When a pool holds several kinds of mana, the engine picks which one pays generic costs
-- Mana abilities that cost mana can be activated with priority, but not while something is being paid for (605.3a)
+- When a player picks a mana ability that costs mana while paying for something, the engine picks the mana for it,
+  so that the rest can still be paid
 - Other replacement effects exist only as the ones above, those about how something enters, and exile instead of dying
 - "Choose a card name" offers the names of the cards that this copy of the engine knows
 - A permanent that something says enters untapped enters untapped, without asking for the order (616.1)

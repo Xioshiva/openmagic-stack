@@ -191,6 +191,37 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Desculpting Blast
+A: Grizzly Bears
+Bh: Desculpting Blast; Desculpting Blast
+B: Hill Giant
+t 3
+atk Grizzly Bears
+p
+cr Desculpting Blast : Grizzly Bears
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes, Grizzly Bears
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Desculpting Blast, Wastes
+|   graveyard: Desculpting Blast
+|   38 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Drone 1/1 [Artifact Creature Drone] flying, token
+cr Desculpting Blast : Hill Giant
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes, Grizzly Bears
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes, Hill Giant
+|   graveyard: 2 Desculpting Blast
+|   36 of 40 basic lands untapped
+|   Drone 1/1 [Artifact Creature Drone] flying, token
+
 == Desertion
 Ah: Desertion; Desertion
 Bh: Hill Giant; Shock
@@ -211,6 +242,32 @@ s
 |   graveyard: Shock
 |   35 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Dimir Signet
+bare
+A: Mountain; Dimir Signet
+Ah: Tidehollow Strix; Counterspell
+not c Counterspell
+c Tidehollow Strix
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Counterspell
+|   0 of 1 basic lands untapped
+|   Dimir Signet [Artifact], tapped
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+| stack: Tidehollow Strix
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Counterspell
+|   0 of 1 basic lands untapped
+|   Dimir Signet [Artifact], tapped
+|   Tidehollow Strix 2/1 [U B Artifact Creature Bird] flying, deathtouch
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
 
 == Disa the Restless: a Tarmogoyf is discarded
 A: Disa the Restless; Grizzly Bears
@@ -903,6 +960,54 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Etali, Primal Conqueror
+players 3
+Ah: Etali, Primal Conqueror
+Al: Forest; Shock; Plains
+Bl: Island; Island; Hill Giant; Opt
+Cl: Counterspell; Opt
+cr Etali, Primal Conqueror
+x Hill Giant
+x Shock
+x B
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   33 of 40 basic lands untapped
+|   Etali, Primal Conqueror 7/7 [R Creature Dinosaur Elder] trample
+| Player 2: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| exile: Forest, 2 Island, Counterspell
+| stack: Hill Giant, Shock
+
+== Etali, Primal Storm
+players 3
+A: Etali, Primal Storm
+Al: Shock
+Bl: Hill Giant
+Cl: Forest
+atk Etali, Primal Storm > B
+r
+x Hill Giant
+x Shock
+x B
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+|   Etali, Primal Storm 6/6 [R Creature Dinosaur Elder], tapped
+|   Hill Giant 3/3 [R Creature Giant], owned by Player 2
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Forest
+
 == Everlasting Torment
 A: Everlasting Torment
 B: Craw Wurm; Hill Giant
@@ -1242,6 +1347,37 @@ s
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm], owned by Player 2
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Fiery Gambit: no effect after a lost flip
+seed 5
+Ah: Fiery Gambit
+B: Hill Giant
+c Fiery Gambit : Hill Giant
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Fiery Gambit
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
+== Fiery Gambit: stopped after one flip
+seed 2
+Ah: Fiery Gambit
+B: Hill Giant
+c Fiery Gambit : Hill Giant
+r
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Fiery Gambit
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
 
 == Firkraag, Cunning Instigator: three Dragons are one trigger
 players 3

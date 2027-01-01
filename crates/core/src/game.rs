@@ -42,6 +42,7 @@ use crate::payment::Mixing;
 use crate::phasing::Phased;
 use crate::picking::{Piles, Selecting};
 use crate::players::Ruled;
+use crate::pricing::changes_prices;
 use crate::random::Proliferating;
 use crate::rng::Rng;
 use crate::states::watches_states;
@@ -838,6 +839,9 @@ pub struct Game {
     /// Whether something can only be paid with mana from basic lands.
     #[serde(default)]
     pub(crate) minds_basics: bool,
+    /// Whether any card changes what abilities cost.
+    #[serde(default)]
+    pub(crate) changes_prices: bool,
     /// Whether somebody could have to say where a permanent goes, see [`crate::detours`].
     #[serde(default)]
     pub(crate) asks_where: bool,
@@ -1201,6 +1205,7 @@ impl Game {
             watches_mana: db.any_side(&used, watches_mana),
             watches_taps: db.any_side(&used, watches_taps),
             minds_basics: db.any_side(&used, minds_basics),
+            changes_prices: db.any_side(&used, changes_prices),
             asks_where: db.any_side(&used, asks_where),
             minds_strikes: db.any_side(&used, minds_strikes),
             after_restart: None,
@@ -1420,6 +1425,7 @@ impl Game {
         g.watches_mana = g.db.any_side(&g.used, watches_mana);
         g.watches_taps = g.db.any_side(&g.used, watches_taps);
         g.minds_basics = g.db.any_side(&g.used, minds_basics);
+        g.changes_prices = g.db.any_side(&g.used, changes_prices);
         g.asks_where = g.db.any_side(&g.used, asks_where);
         g.minds_strikes = g.db.any_side(&g.used, minds_strikes);
         g.watches_states = g.db.any_side(&g.used, watches_states);

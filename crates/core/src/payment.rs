@@ -9,6 +9,7 @@ use crate::effects::EffectCtx;
 use crate::event::Event;
 use crate::game::*;
 use crate::mana::*;
+use crate::pricing::{Aims, Priced};
 use crate::special::SpecialAction;
 use crate::tapped::Yield;
 use crate::types::*;
@@ -115,9 +116,9 @@ pub(crate) enum Paid {
     Impossible,
 }
 
-/// A mana ability that the payment solver understands: it needs no mana,
-/// something limits it, and adding mana is the first thing that it does.
-/// Players activate the others like any other ability.
+/// A mana ability that the payment solver understands: something limits it,
+/// and adding mana is the first thing that it does. Players activate the others
+/// like any other ability, and with priority also those that need mana.
 pub(crate) struct SimpleMana<'a> {
     mana: &'a [ManaCost],
     of: Option<&'a ManaOf>,
@@ -133,6 +134,15 @@ pub(crate) struct SimpleMana<'a> {
     counters: Option<(&'a str, &'a Value)>,
     /// Another object is sacrificed, tapped... for it.
     with: Option<&'a Cost>,
+    /// It costs mana, before anything changes that.
+    mana_cost: bool,
+}
+
+impl SimpleMana<'_> {
+    /// Whether players can use it at any time in one go.
+    pub fn is_free(&self) -> bool {
+        !self.mana_cost
+    }
 }
 
 /// A mana ability that only needs to be described by what it costs and the mana
@@ -173,9 +183,11 @@ pub(crate) fn simple_mana<'a>(look: Look, a: &'a Activated, ctx: &EffectCtx) -> 
         life: None,
         counters: None,
         with: None,
+        mana_cost: false,
     };
     for c in &a.cost {
         match c {
+            Cost::Mana(m) if m.x == 0 => s.mana_cost = !m.is_free(),
             Cost::Tap => s.taps = true,
             Cost::SacrificeThis | Cost::ExileThis | Cost::ReturnThis | Cost::DiscardThis => s.goes = true,
             Cost::PayLife(v) if s.life.is_none() => s.life = Some(v),
@@ -205,7 +217,7 @@ pub(crate) fn simple_mana<'a>(look: Look, a: &'a Activated, ctx: &EffectCtx) -> 
         }
     }
     let limits = a.once_per_turn || a.times_per_turn.is_some() || a.only_once;
-    let costs = s.taps || s.goes || s.life.is_some() || s.counters.is_some() || s.with.is_some();
+    let costs = s.taps || s.goes || s.life.is_some() || s.counters.is_some() || s.with.is_some() || s.mana_cost;
     (limits || costs).then_some(s)
 }
 
@@ -408,6 +420,7 @@ impl Look<'_> {
 }
 
 /// A simple mana ability that could be used now.
+#[derive(Clone)]
 pub(crate) struct Usable {
     pub object: ObjectId,
     pub ability: usize,
@@ -427,6 +440,10 @@ pub(crate) struct Usable {
     /// What happens to that object.
     pub how: Use,
     pub price: u32,
+    /// The mana that it costs, if it costs some.
+    pub cost: Option<ManaCost>,
+    /// What other permanents add to its mana is of no use.
+    pub only_own: bool,
 }
 
 /// All the mana, and the part of it that other permanents add.
@@ -444,13 +461,16 @@ impl Usable {
                 ability: self.ability,
                 mana: m.mana,
                 others: m.others,
+                only_own: self.only_own,
                 snow: self.snow,
                 not_generic: self.rule.as_ref().is_some_and(|r| r.not_generic),
+                bound: is_bound(self.rule.as_ref()),
                 with,
             },
             price: self.price,
             life: self.life,
             hurts: self.hurts,
+            feed: vec![],
         })
     }
     /// Whether it uses up the object that has it.
@@ -492,6 +512,11 @@ impl ManaFrom {
 }
 
 impl Look<'_> {
+    /// Whether this is about activating a mana ability.
+    pub(crate) fn is_mana_ability(&self, ctx: &EffectCtx) -> bool {
+        matches!(ctx.ability.as_deref(), Some(Ability::Activated(a)) if a.is_mana_ability())
+    }
+
     /// What this land could produce (rule 106.7).
     pub(crate) fn could_produce(&self, land: ObjectId) -> BTreeSet<ManaType> {
         let this = Filter::Is(Box::new(Sel::These(vec![Target::Object(land)])));
@@ -525,6 +550,19 @@ impl Offer {
             _ => None,
         }
     }
+    /// Whether the other one has to be used before this, because something that
+    /// it needs leaves the battlefield.
+    pub(crate) fn ends(&self, other: &Offer) -> bool {
+        let uses =
+            |w: ObjectId| other.object == w || matches!(other.gives, Gives::Mana { with: Some(x), .. } if x == w);
+        self.gives_up().is_some_and(uses)
+    }
+}
+
+/// Whether mana with this rule is only for what is paid for now, not for a
+/// mana ability on the way to it.
+fn is_bound(rule: Option<&Arc<ManaRule>>) -> bool {
+    rule.is_some_and(|r| r.only.is_some())
 }
 
 // How much it hurts to pay with something.
@@ -540,16 +578,48 @@ fn stays(m: &Mana, fighting: bool) -> bool {
 }
 
 impl Game {
-    /// Everything a player could add mana with now, apart from abilities that
-    /// need mana themselves.
+    /// What a mana ability costs now, if that is mana.
+    fn mana_price(&self, ctx: &EffectCtx, a: &Arc<Ability>) -> Option<ManaCost> {
+        let Ability::Activated(own) = &**a else { return None };
+        let printed = own.mana_cost();
+        if !self.changes_prices && own.costs.is_empty() {
+            return (!printed.is_free()).then_some(printed);
+        }
+        let ctx = EffectCtx {
+            ability: Some(a.clone()),
+            ..ctx.clone()
+        };
+        let price = self.adjusted_cost(self.look(), &ctx, printed, Priced::Ability(own), &Aims::default);
+        (!price.mana.is_free()).then_some(price.mana)
+    }
+
+    fn costs_mana(&self, p: PlayerId, c: &Choice) -> bool {
+        let Choice::TapForMana { object, ability, .. } = c else {
+            return false;
+        };
+        let chars = self.look().chars(*object);
+        let mut ctx = EffectCtx::new(*object, p);
+        ctx.giver = chars.and_then(|c| c.giver(*ability));
+        let a = chars.and_then(|c| c.abilities.get(*ability));
+        a.is_some_and(|a| self.mana_price(&ctx, a).is_some())
+    }
+
+    /// Whether this is a mana ability that needs no mana, so that using it is
+    /// one step.
+    pub(crate) fn is_one_step(&self, a: &Arc<Ability>, ctx: &EffectCtx) -> bool {
+        let Ability::Activated(own) = &**a else { return false };
+        simple_mana(self.look(), own, ctx).is_some_and(|s| s.is_free()) && self.mana_price(ctx, a).is_none()
+    }
+
+    /// Everything a player could add mana with now. Some of it costs mana.
     pub(crate) fn usable(&self, p: PlayerId) -> Vec<Usable> {
         let look = self.look();
         let mut out = vec![];
         for id in self.usable_by(p).chain(self.player(p).hand.iter().copied()) {
             let Some(c) = look.chars(id) else { continue };
             let o = &self.objects[&id];
-            for (ability, a) in c.abilities.iter().enumerate() {
-                let Ability::Activated(a) = &**a else { continue };
+            for (ability, whole) in c.abilities.iter().enumerate() {
+                let Ability::Activated(a) = &**whole else { continue };
                 if a.from != o.zone {
                     continue;
                 }
@@ -565,6 +635,7 @@ impl Game {
                 if self.use_forbidden(p, id, a) {
                     continue;
                 }
+                let cost = self.mana_price(&ctx, whole);
                 let n = |v: &Value, ctx: &EffectCtx| look.value(v, ctx).max(0) as u32;
                 let harm = harm(s.more);
                 let life = s.life.map_or(0, |v| n(v, &ctx)) + harm;
@@ -629,17 +700,19 @@ impl Game {
                     gives,
                     how,
                     price,
+                    cost,
+                    only_own: false,
                 });
             }
         }
         out
     }
 
-    /// Every simple mana ability, for a player with priority.
+    /// Every simple mana ability that costs no mana, for a player with priority.
     pub(crate) fn mana_choices(&self, p: PlayerId) -> Vec<Choice> {
         let life = self.life_to_pay(p);
         let mut out = vec![];
-        for u in self.usable(p) {
+        for u in self.usable(p).iter().filter(|u| u.cost.is_none()) {
             for (with, mana) in &u.gives {
                 out.extend(u.offers(*with, mana).map(|o| o.choice()));
             }
@@ -722,7 +795,14 @@ impl Game {
     pub(crate) fn right_mana(&self, b: &Bill, usable: &mut Vec<Usable>) {
         let Some(only) = self.only_mana(b) else { return };
         for u in usable.iter_mut() {
-            let right = |m: &Made| m.others.total() == 0 && m.mana.kinds().all(|k| u.from.is(only, k));
+            let own = |m: &Made| {
+                let (all, others) = (m.mana, m.others);
+                ManaType::ALL
+                    .into_iter()
+                    .filter(move |t| all.0[*t as usize] > others.0[*t as usize])
+            };
+            let right = |m: &Made| own(m).next().is_some() && own(m).all(|k| u.from.is(only, k));
+            u.only_own = true;
             u.gives.iter_mut().for_each(|(_, all)| all.retain(right));
             u.gives.retain(|(_, all)| !all.is_empty());
         }
@@ -791,7 +871,7 @@ impl Game {
     }
 
     /// The mana in the pool that can be spent on this.
-    fn pool(&self, b: &Bill) -> Vec<InPool> {
+    pub(crate) fn pool(&self, b: &Bill) -> Vec<InPool> {
         let pl = self.player(b.ctx.controller);
         let only = self.only_mana(b);
         let mut left = pl.mana;
@@ -803,6 +883,7 @@ impl Game {
                     kind: m.kind,
                     snow: m.from.snow,
                     not_generic: m.rule.as_ref().is_some_and(|r| r.not_generic),
+                    bound: is_bound(m.rule.as_ref()),
                     marked: Some(i),
                 });
             }
@@ -812,6 +893,7 @@ impl Game {
                 kind,
                 snow: false,
                 not_generic: false,
+                bound: false,
                 marked: None,
             };
             let fits = only.is_none_or(|only| ManaFrom::default().is(only, kind));
@@ -870,6 +952,7 @@ impl Game {
                 price,
                 life: 0,
                 hurts: false,
+                feed: vec![],
             };
             let mut offers = vec![];
             if improvise && c.is(CardType::Artifact) {
@@ -1048,8 +1131,12 @@ impl Game {
 
     /// The same with the ability or spell that is paid for.
     pub(crate) fn bill_forbids(&self, bill: &Bill, id: Option<ObjectId>) -> bool {
-        let mana = matches!(bill.ctx.ability.as_deref(), Some(Ability::Activated(a)) if a.is_mana_ability());
-        self.cant_pay_with(bill.ctx.controller, bill.what, id, mana)
+        self.cant_pay_with(
+            bill.ctx.controller,
+            bill.what,
+            id,
+            self.look().is_mana_ability(bill.ctx),
+        )
     }
 
     /// The cost with `{B/P}` for each `{B}`, if they may pay life for that.
@@ -1105,7 +1192,15 @@ impl Game {
             r
         };
         match answer {
-            Some(c @ Choice::TapForMana { .. }) => more.extend(self.use_mana_ability(p, &c)),
+            Some(c @ Choice::TapForMana { .. }) => {
+                if self.costs_mana(p, &c) {
+                    let bill = Bill::new(self.look(), ctx, what);
+                    let all = self.first_use(&bill, &cost, &beside(self), &c).unwrap_or_default();
+                    all.iter().for_each(|o| more.extend(self.use_offer(p, o)));
+                } else {
+                    more.extend(self.use_mana_ability(p, &c));
+                }
+            }
             Some(Choice::Help { object, by, color }) => {
                 cost = cost.helped(by, color).unwrap_or(cost);
                 self.help(ctx.source, by, vec![object]);
@@ -1127,7 +1222,7 @@ impl Game {
                 for o in uses {
                     match o.gives {
                         Gives::Help(by, _) => self.help(ctx.source, by, vec![o.object]),
-                        Gives::Mana { .. } => more.extend(self.use_mana_ability(p, &o.choice())),
+                        Gives::Mana { .. } => more.extend(self.use_offer(p, &o)),
                     }
                 }
                 if !exiled.is_empty() {
@@ -1175,7 +1270,7 @@ impl Game {
         Paid::NotYet
     }
 
-    fn spend(&mut self, p: PlayerId, spent: &[InPool]) -> Spent {
+    pub(crate) fn spend(&mut self, p: PlayerId, spent: &[InPool]) -> Spent {
         // "For each unspent mana you have."
         self.dirty |= !spent.is_empty();
         let pl = &mut self.players[p.0 as usize];

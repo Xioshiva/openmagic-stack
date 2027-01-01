@@ -84,6 +84,23 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 
+== Jegantha, the Wellspring
+bare
+A: Jegantha, the Wellspring; Forest
+Ah: Esper Charm; Grizzly Bears; Divination; Hill Giant; Lightning Helix
+not c Hill Giant
+not c Divination
+c Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Esper Charm, Divination, Hill Giant, Lightning Helix
+|   0 of 1 basic lands untapped
+|   Jegantha, the Wellspring 5/5 [R G Creature Elemental Elk], tapped
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+| stack: Grizzly Bears
+
 == Jhoira's Timebug: with Watcher of Hours
 A: Jhoira's Timebug
 Ah: Watcher of Hours
@@ -918,6 +935,30 @@ Ag: Lightwheel Enhancements
 A: Grizzly Bears
 not c Lightwheel Enhancements
 
+== Lim-Dûl's Hex
+A: Lim-Dûl's Hex
+t 3 upkeep
+r
+x No
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Lim-Dûl's Hex [B Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+x Yes
+x Mode 1
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Lim-Dûl's Hex [B Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   39 of 40 basic lands untapped
+
 == Littjara Mirrorlake
 A: Littjara Mirrorlake; Hill Giant
 t 3
@@ -978,30 +1019,6 @@ s
 |   Loki, Lord of Misrule 3/4 [U Creature God Sorcerer Villain]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
-
-== Lim-Dûl's Hex
-A: Lim-Dûl's Hex
-t 3 upkeep
-r
-x No
-s
-| turn 3, Upkeep, Player 1
-| Player 1: 20 life, 30 cards in library
-|   40 of 40 basic lands untapped
-|   Lim-Dûl's Hex [B Enchantment]
-| Player 2: 20 life, 29 cards in library
-|   hand: Wastes
-|   40 of 40 basic lands untapped
-x Yes
-x Mode 1
-s
-| turn 3, Upkeep, Player 1
-| Player 1: 19 life, 30 cards in library
-|   40 of 40 basic lands untapped
-|   Lim-Dûl's Hex [B Enchantment]
-| Player 2: 20 life, 29 cards in library
-|   hand: Wastes
-|   39 of 40 basic lands untapped
 
 == Lucy MacLean, Positively Armed
 players 3

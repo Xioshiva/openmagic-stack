@@ -119,6 +119,7 @@ impl Prefs {
     /// on. Whoever does something wants to see what comes of it, so that ends
     /// the skipping, and arriving does.
     pub fn chose(&mut self, game: &Game, option: usize) {
+        let game = game.innermost();
         let acts = game.decision().is_some_and(|d| match (&d.kind, d.options.get(option)) {
             (DecisionKind::Priority, Some(c)) => *c != Choice::Pass,
             (_, c) => matches!(c, Some(Choice::Attack { .. } | Choice::Block { .. })),
@@ -159,6 +160,8 @@ fn loses_mana(game: &Game, player: PlayerId) -> bool {
 /// `tapped`: they tapped something for mana in this step, before there was
 /// anything to pay. [`Session::automatic`] knows that by itself.
 pub fn automatic(game: &Game, seat: PlayerId, prefs: &Prefs, tapped: bool) -> Option<usize> {
+    // In a game within the game, that one's turns and steps count.
+    let game = game.innermost();
     let d = game.decision().filter(|d| d.player == seat)?;
     let find = |c: Choice| d.options.iter().position(|o| *o == c);
     if let DecisionKind::PayMana { life, .. } = d.kind {
@@ -233,9 +236,13 @@ impl Session {
     /// not their decision or they have to be asked. Choose it with
     /// [`Session::choose`], and ask again for what comes next.
     pub fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize> {
-        let now = Some((self.game.turn(), self.game.step()));
-        let tapped = self.tapped.get(seat.0 as usize).is_some_and(|t| *t == now);
+        let tapped = self.tapped.get(seat.0 as usize).is_some_and(|t| *t == self.now());
         automatic(&self.game, seat, prefs, tapped)
+    }
+
+    fn now(&self) -> Option<(u32, Step)> {
+        let game = self.game.innermost();
+        Some((game.turn(), game.step()))
     }
 
     /// Remembers that they tapped something before there was anything to pay.
@@ -243,8 +250,9 @@ impl Session {
         let taps = self.game.decision().is_some_and(|d| {
             d.kind == DecisionKind::Priority && matches!(d.options.get(option), Some(Choice::TapForMana { .. }))
         });
+        let now = self.now();
         if let Some(t) = self.tapped.get_mut(seat.0 as usize).filter(|_| taps) {
-            *t = Some((self.game.turn(), self.game.step()));
+            *t = now;
         }
     }
 }

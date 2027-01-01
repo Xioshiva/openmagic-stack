@@ -78,7 +78,7 @@ type Works<'w, T> = &'w mut dyn FnMut(&Budget, &[ObjectId]) -> Option<T>;
 
 impl Combiner<'_> {
     /// A budget in which nothing competes with anything.
-    fn at_best(&self) -> Budget {
+    pub(crate) fn at_best(&self) -> Budget {
         let mut sources = self.free.clone();
         for u in &self.pairs {
             sources.push(u.gives.iter().flat_map(|(w, mana)| u.offers(*w, mana)).collect());
@@ -243,6 +243,36 @@ impl Combiner<'_> {
     }
 }
 
+/// Tapping first, then giving things up in the order of the outlets.
+pub(crate) fn in_order(o: &Offer, outlets: &[ObjectId]) -> (bool, Option<usize>) {
+    let given = o.gives_up();
+    (
+        given.is_some(),
+        given.and_then(|w| outlets.iter().position(|x| *x == w)),
+    )
+}
+
+/// The best way to pay with this, and what is used for it in an order that works.
+fn pick(budget: &Budget, cost: &ManaCost, outlets: &[ObjectId]) -> Option<(Payment, Vec<Offer>)> {
+    let pay = solve(budget, cost)?;
+    let turn = |s: usize| budget.converts.iter().position(|c| c.source == s);
+    let offer = |(s, o): &(usize, usize)| {
+        let mut offer = budget.sources[*s][*o].clone();
+        if let Some(i) = turn(*s) {
+            offer.feed = pay.feeds[i].iter().map(|f| f.1).collect();
+        }
+        (turn(*s), offer)
+    };
+    let mut uses: Vec<(Option<usize>, Offer)> = pay.uses.iter().map(offer).collect();
+    // What costs mana comes after the rest, and what helps to pay last.
+    uses.sort_by_key(|(turn, o)| match o.gives {
+        Gives::Help(..) => (true, None, (false, None)),
+        _ => (false, *turn, in_order(o, outlets)),
+    });
+    let uses = uses.into_iter().map(|u| u.1).collect();
+    Some((pay, uses))
+}
+
 /// Every order of the first few, with the others behind them.
 fn orders(all: &[ObjectId]) -> Vec<Vec<ObjectId>> {
     let mut out: Vec<Vec<ObjectId>> = vec![vec![]];
@@ -263,6 +293,11 @@ impl Game {
     pub(crate) fn usable_beside(&self, b: &Bill, r: &Reserved) -> Vec<Usable> {
         let mut usable = self.usable(b.ctx.controller);
         self.right_mana(b, &mut usable);
+        self.still_usable(b, r, usable)
+    }
+
+    /// Those of them that can still be used if these things are reserved.
+    pub(crate) fn still_usable(&self, b: &Bill, r: &Reserved, mut usable: Vec<Usable>) -> Vec<Usable> {
         usable.retain_mut(|u| {
             let id = u.object;
             // A card does not pay for itself while it is cast.
@@ -372,18 +407,34 @@ impl Game {
     }
 
     /// Goes through everything that the player could pay with, until something
-    /// works with it. `extra` mana is there as well.
+    /// works with it. `extra` mana is there as well. Mana abilities that cost
+    /// mana are left out.
     fn each_budget<T>(
         &self,
         b: &Bill,
         r: &Reserved,
         (cost, extra): (&ManaCost, &[Kinds]),
+        works: impl FnMut(&Budget, &[ObjectId]) -> Option<T>,
+    ) -> Option<T> {
+        let mut usable = self.usable_beside(b, r);
+        usable.retain(|u| u.cost.is_none());
+        self.each_budget_of(b, r, &usable, (cost, extra), &|best| best, works)
+    }
+
+    /// The same with these abilities. `add` is what else there is in every
+    /// budget.
+    pub(crate) fn each_budget_of<T>(
+        &self,
+        b: &Bill,
+        r: &Reserved,
+        usable: &[Usable],
+        (cost, extra): (&ManaCost, &[Kinds]),
+        add: &dyn Fn(Budget) -> Budget,
         mut works: impl FnMut(&Budget, &[ObjectId]) -> Option<T>,
     ) -> Option<T> {
-        let usable = self.usable_beside(b, r);
-        let mut c = self.combiner(b, cost, r, &usable);
+        let mut c = self.combiner(b, cost, r, usable);
         if !c.is_simple() {
-            let best = c.at_best();
+            let best = add(c.at_best());
             let all: Vec<usize> = (0..best.sources.len()).collect();
             best.pay(&all, extra, cost)?;
         }
@@ -406,6 +457,7 @@ impl Game {
             budget.pay(&all, extra, cost).map(|_| ())
         };
         self.each_budget(b, r, (cost, extra), works).is_some()
+            || self.converting(b, r, (cost, extra), None, works).is_some()
     }
 
     pub(crate) fn can_pay(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> bool {
@@ -421,8 +473,11 @@ impl Game {
     pub(crate) fn payment(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> Option<(Payment, Vec<Offer>)> {
         let counts = b.what == Purpose::Spell && self.counts_colors(b.ctx.source);
         let colorful = if counts { cost.in_more_colors() } else { vec![] };
-        let best = colorful.iter().find_map(|cost| self.payment_for(b, cost, r));
-        best.or_else(|| self.payment_for(b, cost, r))
+        let all = || colorful.iter().chain([cost]);
+        let simple = all().find_map(|cost| self.each_budget(b, r, (cost, &[]), |budget, o| pick(budget, cost, o)));
+        simple.or_else(|| {
+            all().find_map(|cost| self.converting(b, r, (cost, &[]), None, |budget, o| pick(budget, cost, o)))
+        })
     }
 
     /// Whether it matters for this card how many colours of mana pay for it.
@@ -432,25 +487,17 @@ impl Game {
         json.is_some_and(|t| t.contains("\"colors_spent\"") || t.contains("\"sunburst\""))
     }
 
-    fn payment_for(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> Option<(Payment, Vec<Offer>)> {
-        self.each_budget(b, r, (cost, &[]), |budget, outlets| {
-            let pay = solve(budget, cost)?;
-            let mut uses: Vec<Offer> = pay.uses.iter().map(|(s, o)| budget.sources[*s][*o].clone()).collect();
-            // Tapping first, then giving things up, and what helps to pay last.
-            uses.sort_by_key(|o| match (&o.gives, o.gives_up()) {
-                (Gives::Help(..), _) => (2, None),
-                (_, None) => (0, None),
-                (_, Some(w)) => (1, outlets.iter().position(|x| *x == w)),
-            });
-            Some((pay, uses))
-        })
-    }
-
     /// Everything that can be done by hand so that the rest can still be paid.
     pub(crate) fn ways_to_pay(&self, b: &Bill, cost: &ManaCost, r: &Reserved) -> Vec<Choice> {
-        let usable = self.usable_beside(b, r);
+        let all = self.usable_beside(b, r);
+        let (costly, usable): (Vec<Usable>, Vec<Usable>) = all.into_iter().partition(|u| u.cost.is_some());
         let mut c = self.combiner(b, cost, r, &usable);
-        let mut out: Vec<Choice> = if c.is_simple() {
+        let plain = |budget: &Budget, _: &[ObjectId]| {
+            let all: Vec<usize> = (0..budget.sources.len()).collect();
+            budget.pay(&all, &[], cost).map(|_| ())
+        };
+        let enough = costly.is_empty() || self.each_budget(b, r, (cost, &[]), plain).is_some();
+        let mut out: Vec<Choice> = if c.is_simple() && enough {
             let only = c.pair(0, &mut |budget, _| Some(budget.clone()));
             let mut offers = only.map_or(vec![], |budget| useful(&budget, cost));
             // Something may have to be used before it is given up.
@@ -459,6 +506,16 @@ impl Game {
         } else {
             self.each_way(b, cost, r, &usable)
         };
+        for u in &costly {
+            for (_, mana) in u.gives.iter().filter(|g| g.0.is_none()) {
+                let all = u.offers(None, mana);
+                let good = all.filter(|o| match o.gives {
+                    Gives::Mana { ability, mana, .. } => self.can_be_first(b, cost, r, (o.object, ability, mana)),
+                    _ => false,
+                });
+                out.extend(good.map(|o| o.choice()));
+            }
+        }
         let delve = c.base.delve;
         if delve > 0
             && cost
