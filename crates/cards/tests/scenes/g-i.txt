@@ -13,6 +13,60 @@ s
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Galadriel's Dismissal
+Ah: Galadriel's Dismissal; Galadriel's Dismissal
+A: Grizzly Bears
+B: Hill Giant; Craw Wurm; Bonesplitter
+c Galadriel's Dismissal : No | Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Galadriel's Dismissal
+|   graveyard: Galadriel's Dismissal
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Bonesplitter [Artifact Equipment] equip
+c Galadriel's Dismissal : Yes | B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Galadriel's Dismissal
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Bonesplitter [Artifact Equipment] equip
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Galadriel's Dismissal
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Bonesplitter [Artifact Equipment] equip
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: 2 Galadriel's Dismissal
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Bonesplitter [Artifact Equipment] equip
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+
 == Galloping Lizrog
 Ah: Galloping Lizrog
 A: Servant of the Scale; Hardened Scales; Arcbound Ravager

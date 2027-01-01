@@ -47,23 +47,6 @@ s
 |   graveyard: Shock
 |   39 of 40 basic lands untapped
 
-== Rakdos Signet and another Signet with one land
-bare
-A: Mountain; Dimir Signet; Rakdos Signet
-Ah: Phyrexian Arena; Divination; Diabolic Tutor
-not c Diabolic Tutor
-cr Phyrexian Arena
-s
-| turn 1, PrecombatMain, Player 1
-| Player 1: 20 life, 30 cards in library
-|   hand: Divination, Diabolic Tutor
-|   0 of 1 basic lands untapped
-|   Dimir Signet [Artifact], tapped
-|   Rakdos Signet [Artifact], tapped
-|   Phyrexian Arena [B Enchantment]
-| Player 2: 20 life, 30 cards in library
-|   0 of 0 basic lands untapped
-
 == The Peregrine Dynamo
 A: The Peregrine Dynamo; Arcanis the Omnipotent
 a Arcanis the Omnipotent #0
@@ -468,6 +451,23 @@ s
 |   Craw Wurm 6/4 [G Creature Wurm]
 |   Sol Ring [Artifact]
 
+== Rakdos Signet and another Signet with one land
+bare
+A: Mountain; Dimir Signet; Rakdos Signet
+Ah: Phyrexian Arena; Divination; Diabolic Tutor
+not c Diabolic Tutor
+cr Phyrexian Arena
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Divination, Diabolic Tutor
+|   0 of 1 basic lands untapped
+|   Dimir Signet [Artifact], tapped
+|   Rakdos Signet [Artifact], tapped
+|   Phyrexian Arena [B Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
 == Ral, Monsoon Mage
 seed 2
 A: Ral, Monsoon Mage
@@ -565,6 +565,56 @@ s
 |   Hill Giant 5/5 [R Creature Giant]
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Rashmi and Ragavan
+A: Rashmi and Ragavan; Ornithopter
+Ah: Ornithopter; Ornithopter; Opt
+Bl: Shock; Grizzly Bears
+c Ornithopter : B
+r
+x Cast Shock
+x B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Ornithopter, Opt
+|   40 of 40 basic lands untapped
+|   Rashmi and Ragavan 2/4 [U R G Creature Elf Monkey]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Treasure [Artifact Treasure], token
+| Player 2: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| stack: Ornithopter, Shock
+
+== Rashmi and Ragavan without enough artifacts
+A: Rashmi and Ragavan
+Ah: Ornithopter; Opt
+Bl: Shock; Grizzly Bears
+c Ornithopter : B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Opt
+|   40 of 40 basic lands untapped
+|   Rashmi and Ragavan 2/4 [U R G Creature Elf Monkey]
+|   Treasure [Artifact Treasure], token
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| exile: Shock
+c Shock : B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Opt
+|   39 of 40 basic lands untapped
+|   Rashmi and Ragavan 2/4 [U R G Creature Elf Monkey]
+|   Treasure [Artifact Treasure], token
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+| stack: Shock
 
 == Rasputin Dreamweaver
 A: Rasputin Dreamweaver

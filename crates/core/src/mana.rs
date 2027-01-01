@@ -1031,6 +1031,32 @@ impl Budget {
             }
             false
         }
+        /// This unit takes the place of one that could be for something else.
+        fn replace(
+            unit: usize,
+            fits: &dyn Fn(usize, usize) -> bool,
+            only_symbols: &dyn Fn(usize) -> bool,
+            owner: &mut [Option<usize>],
+            seen: &mut [bool],
+        ) -> bool {
+            for need in 0..seen.len() {
+                if seen[need] || !fits(unit, need) {
+                    continue;
+                }
+                seen[need] = true;
+                let Some(other) = owner.iter().position(|o| *o == Some(need)) else {
+                    continue;
+                };
+                if !only_symbols(other) || replace(other, fits, only_symbols, owner, seen) {
+                    if owner[other] == Some(need) {
+                        owner[other] = None;
+                    }
+                    owner[unit] = Some(need);
+                    return true;
+                }
+            }
+            false
+        }
         let needs = self.needs(&pips);
         let fits = |u: usize, n: usize| self.fits(&units[u], &needs[n]);
         // What only pays for a waterbend cost is used for it before mana is.
@@ -1048,6 +1074,13 @@ impl Budget {
                 _ => return None,
             }
         }
+        // Mana that can't be generic pays for symbols in place of mana that can.
+        let only_symbols = |u: usize| units[u].kinds & NOT_GENERIC != 0;
+        for u in (0..units.len()).filter(|u| only_symbols(*u)) {
+            if owner[u].is_none() {
+                replace(u, &fits, &only_symbols, &mut owner, &mut vec![false; needs.len()]);
+            }
+        }
         let missing = |owner: &[Option<usize>]| {
             let usable = |k: Kinds| k != TAPPING && k & NOT_GENERIC == 0;
             let open = |(o, u): (&Option<usize>, &Unit)| o.is_none() && usable(u.kinds);
@@ -1059,8 +1092,16 @@ impl Budget {
         let delve = self.delve.min(missing(&owner).0);
         // Life can also make up for mana that is missing elsewhere.
         while missing(&owner).0 > missing(&owner).1 + delve {
-            let u = owner.iter().rposition(|o| o.is_some_and(|n| needs[n].takes_life()))?;
-            owner[u] = None;
+            // Without this unit for a symbol, as long as that frees one that can be generic.
+            let without = |u: usize| {
+                owner[u].filter(|n| needs[*n].takes_life())?;
+                let mut then = owner.clone();
+                then[u] = None;
+                let frees =
+                    !only_symbols(u) || replace(u, &fits, &only_symbols, &mut then, &mut vec![false; needs.len()]);
+                frees.then_some(then)
+            };
+            owner = (0..units.len()).rev().find_map(without)?;
             with_life += 1;
         }
         let generic = missing(&owner).0 - delve;

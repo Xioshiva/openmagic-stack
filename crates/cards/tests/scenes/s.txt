@@ -18,6 +18,34 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 | exile: Sol Ring, Forest
 
+== Sanctum Lurker
+A: Arlinn Kord
+Ah: Sanctum Lurker; Shock; Shock
+cr Sanctum Lurker
+cr Shock : Arlinn Kord
+cr Shock : Arlinn Kord
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Shock
+|   35 of 40 basic lands untapped
+|   Arlinn Kord [R G Planeswalker Arlinn]
+|   Sanctum Lurker 3/2 [B Creature Horror]
+|   Jace [U Planeswalker Jace], 1 loyalty, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+ar Arlinn Kord #2
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 21 life, 30 cards in library
+|   graveyard: 2 Shock
+|   35 of 40 basic lands untapped
+|   Arlinn Kord [R G Planeswalker Arlinn], 2 loyalty
+|   Sanctum Lurker 3/2 [B Creature Horror]
+|   Jace [U Planeswalker Jace], 1 loyalty, token
+| Player 2: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Saruman of Many Colors
 A: Saruman of Many Colors
 Ag: Divination
@@ -219,20 +247,6 @@ s
 | Player 3: 20 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
-
-== Sunken Ruins
-bare
-A: Island; Sunken Ruins
-Ah: Nantuko Shade
-cr Nantuko Shade
-s
-| turn 1, PrecombatMain, Player 1
-| Player 1: 20 life, 30 cards in library
-|   0 of 1 basic lands untapped
-|   Sunken Ruins [Land], tapped
-|   Nantuko Shade 2/1 [B Creature Insect Shade]
-| Player 2: 20 life, 30 cards in library
-|   0 of 0 basic lands untapped
 
 == The Seventh Doctor
 A: The Seventh Doctor; Sol Ring
@@ -1096,6 +1110,20 @@ s
 | Player 2: 20 life, 30 cards in library
 |   graveyard: Hill Giant
 |   40 of 40 basic lands untapped
+
+== Sunken Ruins
+bare
+A: Island; Sunken Ruins
+Ah: Nantuko Shade
+cr Nantuko Shade
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   0 of 1 basic lands untapped
+|   Sunken Ruins [Land], tapped
+|   Nantuko Shade 2/1 [B Creature Insect Shade]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
 
 == Suspend Aggression
 B: Hill Giant

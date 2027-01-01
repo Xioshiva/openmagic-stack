@@ -40,9 +40,20 @@ struct Makes {
     give: Option<&'static str>,
     tap_creature: bool,
     creatures_only: bool,
+    /// The mana can't pay generic costs.
+    not_generic: bool,
     /// Mana that it costs.
     price: Option<Symbol>,
     adds: Vec<Vec<u8>>,
+}
+
+/// One mana in a pool.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct Mana {
+    color: u8,
+    snow: bool,
+    creatures_only: bool,
+    not_generic: bool,
 }
 
 fn one(colors: &[u8]) -> Vec<Vec<u8>> {
@@ -172,6 +183,21 @@ fn kinds() -> Vec<Kind> {
                 ),
             ],
         ),
+        // Coloured mana, only for symbols.
+        land(
+            "Spring",
+            vec![Makes {
+                not_generic: true,
+                ..tap(vec![vec![U, BLACK, G]])
+            }],
+        ),
+        land(
+            "Brook",
+            vec![Makes {
+                not_generic: true,
+                ..tap(one(&[G, U]))
+            }],
+        ),
         land(
             "Star",
             vec![costs(
@@ -254,6 +280,9 @@ impl Makes {
         let mut add = json!({"mana": mana});
         if self.creatures_only {
             add = with(add, json!({"rule": {"only": {"spell": {"type": "creature"}}}}));
+        }
+        if self.not_generic {
+            add = with(add, json!({"rule": {"not_generic": true}}));
         }
         let mut effects = vec![json!({"add_mana": add})];
         if self.harm > 0 {
@@ -344,7 +373,7 @@ struct State {
     life: i32,
     hurt: bool,
     /// Type, snow, and whether it is only for creature spells.
-    pool: Vec<(u8, bool, bool)>,
+    pool: Vec<Mana>,
 }
 
 struct Search<'a> {
@@ -409,7 +438,12 @@ impl Search<'_> {
                     }
                     for add in &m.adds {
                         let mut next = next.clone();
-                        next.pool.extend(add.iter().map(|c| (*c, o.snow, m.creatures_only)));
+                        next.pool.extend(add.iter().map(|c| Mana {
+                            color: *c,
+                            snow: o.snow,
+                            creatures_only: m.creatures_only,
+                            not_generic: m.not_generic,
+                        }));
                         next.pool.sort();
                         if self.possible(next) {
                             return true;
@@ -423,16 +457,16 @@ impl Search<'_> {
 
     /// What can be left of the mana after paying for a mana ability. Mana for
     /// creature spells can't be spent on it.
-    fn after_price(&self, s: &State, price: Option<Symbol>) -> Vec<Vec<(u8, bool, bool)>> {
+    fn after_price(&self, s: &State, price: Option<Symbol>) -> Vec<Vec<Mana>> {
         let Some(price) = price else {
             return vec![s.pool.clone()];
         };
-        let pays = |(color, _, creatures): &(u8, bool, bool)| {
-            !creatures
+        let pays = |m: &Mana| {
+            !m.creatures_only
                 && match price {
-                    Symbol::Any => true,
-                    Symbol::Color(c) => *color == c,
-                    Symbol::Either(a, b) => *color == a || *color == b,
+                    Symbol::Any => !m.not_generic,
+                    Symbol::Color(c) => m.color == c,
+                    Symbol::Either(a, b) => m.color == a || m.color == b,
                     _ => false,
                 }
         };
@@ -486,10 +520,10 @@ impl Search<'_> {
         let Some((first, rest)) = cost.split_first() else {
             return true;
         };
-        let with_mana = |fits: &dyn Fn(u8, bool) -> bool, rest: &[Symbol]| {
+        let with_mana = |fits: &dyn Fn(&Mana) -> bool, rest: &[Symbol]| {
             (0..s.pool.len()).any(|i| {
-                let (color, snow, creatures) = s.pool[i];
-                if (creatures && !self.wish.creature) || !fits(color, snow) || (i > 0 && s.pool[i] == s.pool[i - 1]) {
+                let m = &s.pool[i];
+                if (m.creatures_only && !self.wish.creature) || !fits(m) || (i > 0 && s.pool[i] == s.pool[i - 1]) {
                     return false;
                 }
                 let mut s = s.clone();
@@ -513,10 +547,10 @@ impl Search<'_> {
                 self.symbols(&s, rest, cards)
             })
         };
-        let color = |c: u8| with_mana(&|m, _| m == c, rest) || (c != COLORLESS && with_help(Some(c)));
+        let color = |c: u8| with_mana(&|m| m.color == c, rest) || (c != COLORLESS && with_help(Some(c)));
         match *first {
             Symbol::Any => {
-                with_mana(&|_, _| true, rest)
+                with_mana(&|m| !m.not_generic, rest)
                     || with_help(None)
                     || (self.wish.delve && cards > 0 && self.symbols(s, rest, cards - 1))
             }
@@ -528,7 +562,7 @@ impl Search<'_> {
                 less.life -= 2;
                 color(c) || self.symbols(&less, rest, cards)
             }
-            Symbol::Snow => with_mana(&|_, snow| snow, rest),
+            Symbol::Snow => with_mana(&|m| m.snow, rest),
         }
     }
 }
@@ -841,6 +875,20 @@ fn signets_and_filter_lands_help_to_pay() {
         // Nothing to begin with.
         ("{1}", None, &["Signet", "Signet"]),
         ("{U}", None, &["Graven Ruins"]),
+    ]);
+}
+
+/// Mana that can't pay generic costs is for the symbols, and the rest for them.
+#[test]
+fn mana_for_symbols_only() {
+    check(&[
+        ("{1}{G}", None, &["Woods", "Spring"]),
+        ("{2/G}{G}", None, &["Woods", "Brook"]),
+        ("{1}{G}{U}", None, &["Brook", "Woods", "Woods"]),
+        ("{U/P}{1}", None, &["Brook", "Drift"]),
+        ("{1}", None, &["Spring"]),
+        ("{U}{B}", None, &["Spring", "Signet"]),
+        ("{G}{G}", None, &["Spring", "Brook"]),
     ]);
 }
 
