@@ -38,7 +38,17 @@ const EXTRA: &str = r#"[
     {"may": {"who": {"target": 0}, "do": [{"copy_spell": {"what": "this", "who": "that_player"}}]}}]}},
   {"name": "Endless Gain", "cost": "{R}", "types": ["enchantment"], "abilities": [
     {"triggered": {"when": {"gains_life": "you"}, "do": {"effects": [{"may": {"do": [{"gain_life": {"amount": 1}}]}}]}}},
-    {"triggered": {"when": {"step_begins": {"step": "end"}}, "do": {"effects": [{"gain_life": {"amount": 1}}]}}}]}
+    {"triggered": {"when": {"step_begins": {"step": "end"}}, "do": {"effects": [{"gain_life": {"amount": 1}}]}}}]},
+  {"name": "Mirror Maker", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1,
+    "abilities": [{"activated": {"cost": [{"mana": "{0}"}], "sorcery_speed": true, "do": {"effects": [{"create_copy": {"of": "this"}}]}}}]},
+  {"name": "Mender", "cost": "{R}", "types": ["creature"], "power": 0, "toughness": 1,
+    "abilities": [{"activated": {"cost": [{"mana": "{G}"}], "do": {
+      "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"regenerate": {"target": 0}}]}}}]},
+  {"name": "Blot Out", "cost": "{B}", "types": ["instant"], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}},
+  {"name": "Veil", "cost": "{G}", "types": ["instant"], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}],
+    "effects": [{"modify": {"what": {"target": 0}, "gives": [{"add_keyword": "hexproof"}]}}]}}
 ]"#;
 
 fn db() -> Arc<CardDb> {
@@ -61,7 +71,7 @@ fn side<'a>(life: i32, hand: &'a [&'a str], battlefield: &'a [&'a str]) -> Side<
 }
 
 /// Plays the first turn from a position and returns what happened, in words.
-fn first_turn(sides: [Side; 2], mut agents: [Box<dyn Agent>; 2]) -> String {
+fn first_turn<const N: usize>(sides: [Side; N], mut agents: [Box<dyn Agent>; N]) -> String {
     let names = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let seats = sides.map(|s| SeatSetup {
         life: Some(s.life),
@@ -202,7 +212,7 @@ fn chump_blocks_only_to_survive() {
 fn saves_tricks_for_combat() {
     let log = turn(
         side(20, &["Sudden Growth"], &["Forest", "Mist Drake"]),
-        side(20, &[], &[]),
+        side(10, &[], &[]),
     );
     let (attack, trick) = (log.find("attacks"), log.find("casts Sudden Growth"));
     assert!(attack.is_some() && trick > attack, "{log}");
@@ -211,6 +221,83 @@ fn saves_tricks_for_combat() {
         side(20, &[], &["Timber Bear"]),
     );
     assert!(!quiet.contains("casts"), "{quiet}");
+}
+
+/// Damage is for creatures as long as the opponent is far from dead.
+#[test]
+fn keeps_burn_for_creatures() {
+    let burn = |life, theirs: &[&str]| turn(side(20, &["Ember Bolt"], &["Mountain"]), side(life, &[], theirs));
+    assert!(!burn(12, &[]).contains("casts"));
+    let log = burn(12, &["Timber Bear"]);
+    assert!(log.contains("Ember Bolt targeting Timber Bear"), "{log}");
+    let log = burn(8, &[]);
+    assert!(log.contains("Ember Bolt targeting Player 2"), "{log}");
+}
+
+/// Neither for a little damage, nor for somebody else.
+#[test]
+fn growth_is_kept_for_more_than_damage() {
+    let attack = |life| {
+        turn(
+            side(20, &["Sudden Growth"], &["Forest", "Mist Drake"]),
+            side(life, &[], &[]),
+        )
+    };
+    assert!(!attack(18).contains("casts"));
+    assert!(attack(4).contains("Player 1 wins"));
+}
+
+#[test]
+fn saves_a_creature_with_a_trick() {
+    let answer = |attack: &[&str], trick: &[&str], mine: &[&str]| {
+        let lands = ["Mountain", "Swamp"];
+        turn(side(20, attack, &lands), side(20, trick, mine))
+    };
+    let log = answer(&["Ember Bolt"], &["Sudden Growth"], &["Forest", "Timber Bear"]);
+    assert!(log.contains("casts Sudden Growth targeting Timber Bear"), "{log}");
+    assert!(!log.contains("Graveyard"), "{log}");
+    // That wouldn't help.
+    let log = answer(&["Blot Out"], &["Sudden Growth"], &["Forest", "Timber Bear"]);
+    assert!(!log.contains("casts Sudden Growth"), "{log}");
+    let log = answer(&["Blot Out"], &["Veil"], &["Forest", "Timber Bear"]);
+    assert!(log.contains("casts Veil targeting Timber Bear"), "{log}");
+    assert!(!log.contains("Timber Bear goes to Graveyard"), "{log}");
+    let log = answer(&["Blot Out"], &[], &["Forest", "Timber Bear", "Mender"]);
+    assert!(log.contains("uses Mender targeting Timber Bear"), "{log}");
+    assert!(!log.contains("Timber Bear goes to Graveyard"), "{log}");
+}
+
+/// Only a creature of its own that would die, and once.
+#[test]
+fn regenerates_its_own_creatures() {
+    let fight = |first: &[&str], second: &[&str], third: &[&str]| {
+        let sides = [first, second, third].map(|b| side(20, &[], b));
+        first_turn(sides, [Box::new(AllOut), bot(), bot()])
+    };
+    let log = fight(&["Old Champion"], &["Stone Giant", "Mender", "Forest"], &[]);
+    assert!(log.contains("Stone Giant blocks"), "{log}");
+    assert!(!log.contains("Mender"), "{log}");
+    let log = fight(&["Stone Giant"], &["Stone Giant", "Mender", "Forest", "Forest"], &[]);
+    assert_eq!(log.matches("uses Mender targeting Stone Giant").count(), 1, "{log}");
+    assert_eq!(log.matches("Stone Giant goes to Graveyard").count(), 1, "{log}");
+    // Two others fight.
+    let log = fight(&["Stone Giant"], &["Stone Giant"], &["Mender", "Forest"]);
+    assert_eq!(log.matches("Stone Giant goes to Graveyard").count(), 2, "{log}");
+}
+
+/// It goes back anyway, so it neither stays at home nor spares itself.
+#[test]
+fn attacks_with_what_it_borrowed() {
+    let lands = ["Mountain"; 3];
+    for (life, theirs) in [
+        (20, &["Stone Giant"][..]),
+        (4, &["Stone Giant", "Old Champion"]),
+        (20, &["Old Champion", "Stone Giant", "Stone Giant"]),
+    ] {
+        let log = turn(side(life, &["Coup by Firelight"], &lands), side(20, &[], theirs));
+        assert!(log.contains("casts Coup by Firelight"), "{log}");
+        assert!(log.contains("attacks Player 2"), "{log}");
+    }
 }
 
 #[test]
@@ -284,6 +371,9 @@ fn a_band_saves_the_best_creature() {
 fn free_abilities_do_not_go_on_forever() {
     let log = turn(side(20, &[], &["Free Pump"]), side(20, &[], &[]));
     assert_eq!(log.matches("uses Free Pump").count(), 5, "{log}");
+    // Each copy has the ability, too.
+    let log = turn(side(20, &[], &["Mirror Maker"]), side(20, &[], &[]));
+    assert_eq!(log.matches("uses Mirror Maker").count(), 50, "{log}");
 }
 
 /// A chain that anybody may copy goes on only while it takes cards from

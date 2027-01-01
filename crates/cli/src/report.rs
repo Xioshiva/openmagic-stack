@@ -1,8 +1,9 @@
 //! Plays many games between two bots and sums them up.
 
-use crate::decks;
 use crate::seat::{bot, run};
+use crate::{decks, seat};
 use rules_core::*;
+use rules_formats::Deck;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -71,19 +72,39 @@ struct Played {
     decisions: u64,
 }
 
-fn play_one(db: &Arc<CardDb>, a: &str, b: &str, first_seed: u64, i: u64) -> Result<Played, String> {
+/// What is played in all games.
+pub struct Match {
+    /// Of each bot, with their names. Every deck plays against every one of the other bot.
+    pub decks: [Vec<(String, Deck)>; 2],
+    pub config: GameConfig,
+}
+
+impl Match {
+    /// Those that come with the program, without commanders.
+    pub fn with_all_decks() -> Self {
+        let plain = |(name, deck): (&str, Deck)| {
+            let commanders = vec![];
+            (name.to_string(), Deck { commanders, ..deck })
+        };
+        let all: Vec<_> = decks().into_iter().map(plain).collect();
+        Match {
+            decks: [all.clone(), all],
+            config: GameConfig::default(),
+        }
+    }
+}
+
+fn play_one(db: &Arc<CardDb>, m: &Match, a: &str, b: &str, first_seed: u64, i: u64) -> Result<Played, String> {
     // Every deck pairing, with each side going first, on the same seed.
-    let decks = decks();
-    let n = decks.len() as u64;
-    let (x, y) = ((i / 2 % n) as usize, (i / 2 / n % n) as usize);
-    let seed = first_seed + i / (2 * n * n);
+    let [n, k] = [0, 1].map(|p| m.decks[p].len() as u64);
+    let (x, y) = (&m.decks[0][(i / 2 % n) as usize], &m.decks[1][(i / 2 / n % k) as usize]);
+    let seed = first_seed + i / (2 * n * k);
     let a_first = i.is_multiple_of(2);
     let config = GameConfig {
         first_player: Some(PlayerId(u8::from(!a_first))),
-        ..GameConfig::default()
+        ..m.config.clone()
     };
-    let cards = [decks[x].1.main.clone(), decks[y].1.main.clone()];
-    let mut game = Game::new(db.clone(), config, &cards, seed)?;
+    let mut game = Game::with_seats(db.clone(), config, &[seat(&x.1), seat(&y.1)], seed)?;
     let mut seats = [bot(a, db, 2 * seed)?, bot(b, db, 2 * seed + 1)?];
     let mut reasons = vec![];
     let result = run(&mut game, &mut seats, LIMIT, |_, events| {
@@ -95,7 +116,7 @@ fn play_one(db: &Arc<CardDb>, a: &str, b: &str, first_seed: u64, i: u64) -> Resu
     })
     .map_err(|e| format!("game {i} (seed {seed}): {e}"))?;
     Ok(Played {
-        decks: format!("{} vs {}", decks[x].0, decks[y].0),
+        decks: format!("{} vs {}", x.0, y.0),
         a_first,
         result,
         reasons,
@@ -106,7 +127,7 @@ fn play_one(db: &Arc<CardDb>, a: &str, b: &str, first_seed: u64, i: u64) -> Resu
 
 /// Plays `games` games on all processor cores. The result does not depend on
 /// how many there are.
-pub fn selfplay(db: &Arc<CardDb>, a: &str, b: &str, games: u64, first_seed: u64) -> Result<Report, String> {
+pub fn selfplay(db: &Arc<CardDb>, m: &Match, a: &str, b: &str, games: u64, first_seed: u64) -> Result<Report, String> {
     let next = AtomicU64::new(0);
     let work = || {
         let mut out = vec![];
@@ -115,7 +136,7 @@ pub fn selfplay(db: &Arc<CardDb>, a: &str, b: &str, games: u64, first_seed: u64)
             if i >= games {
                 return Ok(out);
             }
-            out.push(play_one(db, a, b, first_seed, i)?);
+            out.push(play_one(db, m, a, b, first_seed, i)?);
         }
     };
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
@@ -183,7 +204,15 @@ mod tests {
     /// 160 games: a coin flip would reach 85% once in many billions of runs.
     #[test]
     fn rule_bot_clearly_beats_random_bot() {
-        let r = selfplay(&rules_cards::starter_db(), "rules", "random", 160, 1).unwrap();
+        let r = selfplay(
+            &rules_cards::starter_db(),
+            &Match::with_all_decks(),
+            "rules",
+            "random",
+            160,
+            1,
+        )
+        .unwrap();
         assert_eq!(r.unfinished, 0);
         assert!(r.decided.wins * 100 >= r.games * 85, "{r:?}");
     }
@@ -194,19 +223,50 @@ mod tests {
     fn a_program_can_let_a_built_in_bot_decide() {
         let db = rules_cards::starter_db();
         let played = |a: &str| {
-            let r = selfplay(&db, a, "random", 8, 3).unwrap();
+            let r = selfplay(&db, &Match::with_all_decks(), a, "random", 8, 3).unwrap();
             (r.decided.wins, r.turns, r.decisions)
         };
         assert_eq!(played("cmd:sed -u s/.*/rules/"), played("rules"));
-        assert!(selfplay(&db, "cmd:sed -u s/.*/maybe/", "random", 1, 3)
-            .unwrap_err()
-            .contains("\"maybe\""));
+        assert!(
+            selfplay(&db, &Match::with_all_decks(), "cmd:sed -u s/.*/maybe/", "random", 1, 3)
+                .unwrap_err()
+                .contains("\"maybe\"")
+        );
     }
 
     #[test]
     fn same_seed_same_report() {
         let db = rules_cards::starter_db();
-        let run = || format!("{:?}", selfplay(&db, "rules", "rules", 16, 7).unwrap());
+        let run = || {
+            format!(
+                "{:?}",
+                selfplay(&db, &Match::with_all_decks(), "rules", "rules", 16, 7).unwrap()
+            )
+        };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn chosen_decks() {
+        let deck = |name: &str| {
+            (
+                name.to_string(),
+                crate::find_deck(name, &rules_cards::full_db()).unwrap(),
+            )
+        };
+        let m = Match {
+            decks: [
+                vec![deck("commander-life")],
+                vec![deck("commander-rot"), deck("commander-fliers")],
+            ],
+            config: GameConfig::commander(),
+        };
+        let r = selfplay(&rules_cards::full_db(), &m, "rules", "rules", 8, 1).unwrap();
+        let pairs: Vec<&str> = r.by_decks.keys().map(|k| &**k).collect();
+        assert_eq!(
+            pairs,
+            ["commander-life vs commander-fliers", "commander-life vs commander-rot"]
+        );
+        assert!(r.by_decks.values().all(|s| s.games == 4), "{r:?}");
     }
 }

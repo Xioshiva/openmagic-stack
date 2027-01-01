@@ -32,6 +32,9 @@ pub struct Boost {
     pub power: i32,
     pub toughness: i32,
     pub keywords: Vec<Keyword>,
+    pub regenerates: bool,
+    /// Opponents can't target it any more.
+    pub hides: bool,
 }
 
 impl Fighter {
@@ -54,9 +57,16 @@ impl Fighter {
             deathtouch: has(Keyword::Deathtouch),
             trample: has(Keyword::Trample),
             lifelink: has(Keyword::Lifelink),
-            indestructible: has(Keyword::Indestructible),
+            // Close enough for a shield that it gets by regenerating.
+            indestructible: has(Keyword::Indestructible)
+                || e.shielded.contains(&c.id)
+                || boost.is_some_and(|b| b.regenerates),
             menace: has(Keyword::Menace),
-            value: e.permanent(c),
+            // What goes back at the end of the turn may die, and somebody else loses it.
+            value: match e.borrowed.contains(&c.id) && c.now.controller == e.you {
+                true => -0.5 * e.permanent(c),
+                false => e.permanent(c),
+            },
         }
     }
 
@@ -168,14 +178,27 @@ fn total(clashes: &[Clash]) -> Clash {
 /// Attackers with their blockers.
 pub type Lanes = Vec<(Fighter, Vec<Fighter>)>;
 
-/// Score for the attacker, and which creatures die.
-pub fn outcome(lanes: &Lanes, lives: Lives) -> (f32, Vec<ObjectId>) {
+/// How a combat ends.
+pub struct Outcome {
+    /// For the attacker.
+    pub score: f32,
+    pub dead: Vec<ObjectId>,
+    /// Life of the defender.
+    pub left: i32,
+}
+
+pub fn outcome(lanes: &Lanes, lives: Lives) -> Outcome {
     let mut dead = vec![];
     let clashes: Vec<Clash> = lanes
         .iter()
         .map(|(a, b)| clash(a, &b.iter().collect::<Vec<_>>(), &mut dead))
         .collect();
-    (total(&clashes).worth(lives), dead)
+    let all = total(&clashes);
+    Outcome {
+        score: all.worth(lives),
+        dead,
+        left: lives.defender - all.through + all.defender_gains,
+    }
 }
 
 /// A blocker, and the attacker that it takes instead of the one before.
@@ -445,7 +468,8 @@ impl<'a> Attack<'a> {
         }
         let home = chosen(&|i| {
             let c = self.mine[i];
-            !dead.contains(&c.id) && !c.tapped && (!set[i] || c.now.has(&Keyword::Vigilance))
+            let back = !set[i] || c.now.has(&Keyword::Vigilance);
+            back && !dead.contains(&c.id) && !c.tapped && !self.field.e.borrowed.contains(&c.id)
         });
         // Somebody else can use it, too, if too few stay at home.
         let other = self.other.map_or(0.0, |p| {
