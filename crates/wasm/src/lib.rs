@@ -15,7 +15,7 @@ use wasm_bindgen::prelude::*;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NewGame {
-    /// Id of a built-in format.
+    /// Id of a format, see [`formats`].
     #[serde(default = "sixty_card")]
     format: String,
     /// A number, or a text for numbers JavaScript cannot hold.
@@ -53,8 +53,15 @@ fn db() -> Arc<CardDb> {
     DB.with(|d| d.borrow_mut().get_or_insert_with(rules_cards::starter_db).clone())
 }
 
+thread_local!(static FORMATS: RefCell<Option<Vec<DeckRules>>> = const { RefCell::new(None) });
+
+/// The formats in use: the builtin ones, unless [`use_formats`] changed that.
+fn all_formats() -> Vec<DeckRules> {
+    FORMATS.with(|f| f.borrow_mut().get_or_insert_with(builtin).clone())
+}
+
 fn format(id: &str) -> Outcome<DeckRules> {
-    let found = builtin().into_iter().find(|f| f.id() == id);
+    let found = all_formats().into_iter().find(|f| f.id() == id);
     found.ok_or_else(|| fail(format!("unknown format {id:?}")))
 }
 
@@ -149,6 +156,17 @@ pub fn use_cards(list: Option<String>) -> Outcome<()> {
     Ok(())
 }
 
+/// Uses these formats besides the builtin ones: a JSON list and a text with the
+/// card pools they name, see `docs/FORMATS.md`. Without a list, only the builtin
+/// ones are left. Those for real cards are in `crates/cards/data/magic`.
+#[wasm_bindgen(js_name = useFormats)]
+pub fn use_formats(list: Option<String>, pools: Option<String>) -> Outcome<()> {
+    let new = list.map(|list| rules_formats::formats(&list, pools.unwrap_or_default()));
+    let new = new.transpose().map_err(fail)?;
+    FORMATS.with(|f| *f.borrow_mut() = new);
+    Ok(())
+}
+
 /// Every card definition. The position in the list is the `card` number in
 /// views and events. With thousands of cards, use [`card_names`] and [`card`].
 #[wasm_bindgen]
@@ -177,7 +195,7 @@ pub fn card(name: &str) -> Outcome<String> {
 /// The built-in formats.
 #[wasm_bindgen]
 pub fn formats() -> String {
-    write(&builtin())
+    write(&all_formats())
 }
 
 /// Names of the bots a seat can have, the best one first.
@@ -203,4 +221,37 @@ pub fn import_deck(text: &str) -> String {
 #[wasm_bindgen(js_name = checkDeck)]
 pub fn check_deck(format_id: &str, deck: &str) -> Outcome<String> {
     Ok(write(&format(format_id)?.check(&read(deck)?, &db())))
+}
+
+#[derive(Serialize)]
+struct Listed {
+    deck: Deck,
+    /// The same as a text.
+    list: String,
+}
+
+/// A deck with each of its cards that can be the commander in this format, the
+/// likeliest first: `[{"deck", "list"}]`.
+#[wasm_bindgen(js_name = withLeaders)]
+pub fn with_leaders(format_id: &str, deck: &str) -> Outcome<String> {
+    let decks = format(format_id)?.with_leaders(&read(deck)?, &db());
+    let listed = decks.into_iter().map(|deck| Listed {
+        list: deck.to_string(),
+        deck,
+    });
+    Ok(write(&listed.collect::<Vec<_>>()))
+}
+
+/// The decks that a format allows, from a text with a line `== Name` before each
+/// list: `[{"name", "list"}]`.
+#[wasm_bindgen(js_name = readyDecks)]
+pub fn ready_decks(text: &str, format_id: &str) -> Outcome<String> {
+    #[derive(Serialize)]
+    struct Ready<'a> {
+        name: &'a str,
+        list: &'a str,
+    }
+    let decks = format(format_id)?.ready_decks(text, &db()).into_iter();
+    let fitting = decks.map(|(name, list)| Ready { name, list });
+    Ok(write(&fitting.collect::<Vec<_>>()))
 }

@@ -110,6 +110,21 @@ fn free_first_mulligan() {
     }
 }
 
+/// Rule 903.12f: Brawl begins with 25 life for two players and 30 for more.
+#[test]
+fn starting_life_by_number_of_players() {
+    for (players, life) in [(2, 25), (3, 30), (6, 30)] {
+        let config = GameConfig {
+            starting_life: 25,
+            multiplayer_life: Some(30),
+            ..GameConfig::default()
+        };
+        let deck = vec![("Pebble".to_string(), 40)];
+        let g = Game::new(game(vec![]).db(), config, &vec![deck; players], 1).unwrap();
+        assert!(g.players().iter().all(|p| p.life == life), "{players} players");
+    }
+}
+
 /// Rule 802: each attacker may attack a different player, and each player
 /// blocks what attacks them.
 #[test]

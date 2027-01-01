@@ -168,6 +168,88 @@ fn commander_damage() {
     }));
 }
 
+/// Rule 903.12h: in formats without that rule, any amount of it does nothing special.
+#[test]
+fn no_commander_damage() {
+    let mut t = game(vec![with(legend("Boss", 30, 30), json!({"keywords": ["haste"]}))])
+        .config(GameConfig {
+            commander_damage: 0,
+            ..GameConfig::default()
+        })
+        .commanders(A, &["Boss"])
+        .life(B, 60)
+        .start();
+    cast_commander(&mut t, "Boss");
+    t.resolve_all();
+    t.attack(&["Boss"]);
+    t.go_to_turn(2, Step::Upkeep);
+    assert_eq!((t.life(B), t.game.result()), (30, None));
+}
+
+/// The Oathbreaker format: a planeswalker with an instant or sorcery as its signature
+/// spell, which its owner can only cast while they control the planeswalker.
+fn oathbreaker() -> Vec<Json> {
+    vec![
+        card(
+            "Walker",
+            json!({"types": ["planeswalker"], "supertypes": ["legendary"], "loyalty": 3}),
+        ),
+        instant(
+            "Zap",
+            &[json!("any_target")],
+            json!([{"damage": {"amount": 1, "to": {"target": 0}}}]),
+        ),
+        instant("No", &[json!({"spell": "any"})], json!([{"counter": {"target": 0}}])),
+        instant(
+            "Away",
+            &[json!({"permanent": "any"})],
+            json!([{"destroy": {"target": 0}}]),
+        ),
+    ]
+}
+
+#[test]
+fn a_signature_spell_needs_its_planeswalker() {
+    let mut t = game(oathbreaker())
+        .commanders(A, &["Walker", "Zap"])
+        .hand(B, &["Away"])
+        .start();
+    assert!(!t.castable("Zap"));
+    cast_commander(&mut t, "Walker");
+    t.resolve_all();
+    assert!(t.castable("Zap"));
+    // It is back in the command zone at once, without a question, and costs more.
+    let spell = t.in_command(A, "Zap").unwrap();
+    t.submit(Choice::Cast(spell));
+    t.announce(&[Target::Player(B)]);
+    t.resolve_all();
+    assert_eq!(t.life(B), 19);
+    assert!(t.in_command(A, "Zap").is_some() && !t.in_graveyard(A, "Zap"));
+    t.cast(B, "Away", &[t.target("Walker")]);
+    t.resolve();
+    t.yes();
+    t.give_priority(A);
+    assert!(t.in_command(A, "Walker").is_some() && !t.castable("Zap"));
+}
+
+#[test]
+fn a_countered_signature_spell_goes_back() {
+    let mut t = game(oathbreaker())
+        .commanders(A, &["Walker", "Zap"])
+        .hand(B, &["No"])
+        .start();
+    cast_commander(&mut t, "Walker");
+    t.resolve_all();
+    let spell = t.in_command(A, "Zap").unwrap();
+    t.submit(Choice::Cast(spell));
+    t.announce(&[Target::Player(B)]);
+    let zap = Target::Object(t.game.stack()[0].id);
+    t.cast(B, "No", &[zap]);
+    t.resolve_all();
+    assert_eq!(t.life(B), 20);
+    assert!(t.in_command(A, "Zap").is_some());
+}
+
 /// Rule 903.6: it starts face up in the command zone and is not in the deck.
 #[test]
 fn a_commander_starts_in_the_command_zone() {

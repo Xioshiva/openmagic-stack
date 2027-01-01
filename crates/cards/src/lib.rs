@@ -143,6 +143,20 @@ pub fn magic_total() -> usize {
         .expect("a number")
 }
 
+/// The formats of real cards, for `rules_formats::formats`. `tools/formats/update.py`
+/// brings them up to date after a new set or an announcement of bans.
+#[cfg(feature = "magic")]
+pub const MAGIC_FORMATS: &str = include_str!("../data/magic/formats.json");
+
+/// Which real cards belong to which of these formats.
+#[cfg(feature = "magic")]
+pub const MAGIC_POOLS: &str = include_str!("../data/magic/pools.txt");
+
+/// Ready-made decks of real cards, for `rules_formats::ready_decks`. Each is legal in
+/// at least one of these formats.
+#[cfg(feature = "magic")]
+pub const MAGIC_DECKS: &str = include_str!("../data/magic/decks.txt");
+
 /// The real cards and the starter set together. Where both have a card, as
 /// with basic lands, there is only one of it.
 #[cfg(feature = "magic")]

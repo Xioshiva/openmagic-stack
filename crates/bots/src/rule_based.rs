@@ -15,7 +15,8 @@ pub struct RuleBot {
     /// What it is casting or activating, chosen when it had priority.
     doing: Option<Plan>,
     /// Attacks or blocks still to declare, with the turn they were planned in.
-    attacks: Option<(u32, Vec<ObjectId>)>,
+    /// The whole attack goes at one player.
+    attacks: Option<(u32, Option<PlayerId>, Vec<ObjectId>)>,
     blocks: Option<(u32, Vec<(ObjectId, ObjectId)>)>,
     /// Abilities used this turn, so that free ones do not go on forever.
     used: (u32, Vec<(ObjectId, usize)>),
@@ -482,7 +483,8 @@ impl RuleBot {
                 let mut targets = vec![vec![]; specs.len()];
                 targets[slot].push(*t);
                 e.set_targets(specs, targets);
-                e.effects(effects) * if theirs { -1.0 } else { 1.0 }
+                let late = t.player().map_or(0.0, |p| e.late(p));
+                e.effects(effects) * if theirs { -1.0 } else { 1.0 } - late
             }
             _ => 0.05,
         })
@@ -506,12 +508,11 @@ impl RuleBot {
                 })
                 .collect();
             able.dedup();
-            let foe = e.opponents().min_by_key(|p| p.life).map(|p| p.id);
-            let set = foe.map_or(vec![], |f| combat::plan_attack(e, &able, f));
-            self.attacks = Some((view.turn, set));
+            let (foe, set) = combat::plan_attack(e, &able).unzip();
+            self.attacks = Some((view.turn, foe, set.unwrap_or_default()));
         }
-        let foe = e.opponents().min_by_key(|p| p.life);
-        let plan = &mut self.attacks.as_mut().unwrap().1;
+        let (_, foe, plan) = self.attacks.as_mut().unwrap();
+        let foe = foe.map(|p| &view.players[p.0 as usize]).filter(|p| !p.lost);
         while !plan.is_empty() {
             let attacker = plan.remove(0);
             let power = |o: ObjectId| view.card(o).map_or(0, |c| c.now.pow().max(0));
@@ -544,10 +545,11 @@ impl RuleBot {
         // Without "done" some creature has to attack.
         find(options, &Choice::Done).unwrap_or_else(|| {
             best(options, |c| match c {
-                Choice::Attack { attacker, .. } => {
+                Choice::Attack { attacker, defender } => {
                     let forced = view.card(*attacker);
                     let must = |c: &CardView| c.now.restricted(Restriction::MustAttack) || !c.now.combat.is_empty();
-                    f32::from(forced.is_some_and(must))
+                    let chosen = foe.is_some_and(|f| *defender == Target::Player(f.id));
+                    f32::from(forced.is_some_and(must)) + 0.5 * f32::from(chosen)
                 }
                 _ => 0.0,
             })

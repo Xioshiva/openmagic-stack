@@ -90,7 +90,7 @@ fn commander_decks() {
             deck(oriane, "98 Forest\n1 Island"),
             "Island has a colour that the commander does not have",
         ),
-        ("100 Forest".into(), "the deck has 0 commanders and needs one"),
+        ("100 Forest".into(), "the deck needs a commander"),
         (
             deck("1 Timber Bear", "99 Forest"),
             "Timber Bear is not a legendary creature and cannot be a commander",

@@ -1,4 +1,4 @@
-use rules_core::DraftNote;
+use rules_core::{CardDb, DraftNote};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
@@ -39,6 +39,26 @@ impl Deck {
             .sum();
         let notes: usize = self.drafted.iter().map(DraftNote::size).sum();
         lists + (self.commanders.len() + self.stickers.len() + notes) as u64
+    }
+
+    /// With every card under the one name that the database has for it, for
+    /// `Front // Back` finds the same card as `Front`.
+    pub(crate) fn with_short_names(&self, db: &CardDb) -> Deck {
+        let short = |name: &mut String| {
+            if let Some((front, _)) = name.split_once(" // ") {
+                let id = db.find(front);
+                if id.is_some() && id == db.find(name) {
+                    *name = front.to_string();
+                }
+            }
+        };
+        let mut out = self.clone();
+        out.main
+            .iter_mut()
+            .chain(&mut out.sideboard)
+            .for_each(|c| short(&mut c.0));
+        out.commanders.iter_mut().for_each(short);
+        out
     }
 }
 

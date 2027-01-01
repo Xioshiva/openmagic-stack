@@ -102,6 +102,7 @@ answered under their hands.
 |---|---|---|
 | `stops` | When they are asked with priority. `always`. `possible`: whenever they can do something other than tap for mana. `useful`: then too, but only in their main phases and after blocks, in the turns of others when they attack, after blocks and at the end, and when a spell or ability of somebody else is on top of the stack. Both also ask when mana would be lost at the end of the step that they could still use, or have just tapped for | `always` |
 | `stop_at` | `{"mine": ["upkeep"], "theirs": ["end"]}`: steps where they are always asked on an empty stack, in their own turns and in those of others | none |
+| `end_turn` | Their own turn only goes past its second main phase when they say so, even if nothing is left to do. A `skip` goes past it | `false` |
 | `full_control` | Ask everything, except how to pay mana if `auto_pay` is on | `false` |
 | `auto_pay` | Pay mana costs: `true` unless it costs life, `"always"` even then | `false` |
 | `skip` | `{"turn": 7, "step": "end"}`: go on to this step of this turn, or to the next turn without `step`, passing and attacking with nothing. They are still asked when somebody does something that they could answer, when mana would be lost, and at a step from `stop_at`. With `"whatever_happens": true` only blocks and other decisions are asked | nothing |
@@ -141,7 +142,7 @@ await init()
 
 const deck = JSON.parse(parseDeck('24 Forest\n36 Mountain'))
 const game = new GameSession(JSON.stringify({
-  format: 'sixty_card',                 // the default; or "commander", or "open" for any deck
+  format: 'sixty_card',                 // the default; or another one of `formats()`
   seed: Date.now(),
   seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'rules' }],
 }))
@@ -156,5 +157,7 @@ state = JSON.parse(game.handle(0, JSON.stringify({
 Also there: `game.record()`, `GameSession.fromRecord(text)`, `game.waitingFor()`,
 `useCards(text)` (your own card definitions instead of the starter set: a JSON list, or
 a text with one card per line for large sets), `cards()`, `cardNames()`, `card(name)`,
-`formats()`, `bots()` and `checkDeck(formatId, deckJson)`. Everything is
-JSON text, and problems with a setup are thrown as an `Error`.
+`useFormats(list, pools)` (more formats), `formats()`, `checkDeck(formatId, deckJson)`,
+`withLeaders(formatId, deckJson)`, `readyDecks(text, formatId)`, `importDeck(text)` (see
+[FORMATS.md](FORMATS.md) for all of them) and `bots()`. Everything is JSON text, and
+problems with a setup are thrown as an `Error`.
