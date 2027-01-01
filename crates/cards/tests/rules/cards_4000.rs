@@ -1701,8 +1701,6 @@ fn vendilion_clique() {
         t.resolve();
         t.submit(at(B));
         t.resolve();
-        let seen = t.options()[0].clone();
-        t.submit(seen);
         match takes {
             true => choose(&mut t, "Shock"),
             false => t.submit(Choice::Done),

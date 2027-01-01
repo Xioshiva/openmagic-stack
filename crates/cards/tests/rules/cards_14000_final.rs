@@ -615,8 +615,6 @@ fn word_of_command() {
     t.give_priority(A);
     t.cast(A, "Word of Command", &[Target::Player(B)]);
     t.resolve();
-    // First they see the cards.
-    t.submit(Choice::Done);
     choose(&mut t, "Lightning Bolt");
     // There is no way not to.
     while !t.has_priority() {

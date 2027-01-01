@@ -798,8 +798,8 @@ impl Agent for RuleBot {
                 Choice::Object(o) => 1.8 - wanted(o),
                 _ => 0.0,
             }),
-            // The last pick ends up on top.
-            DecisionKind::OrderTop => best(options, |c| match c {
+            // The last pick ends up above the others.
+            DecisionKind::OrderTop { .. } => best(options, |c| match c {
                 Choice::Object(o) => -wanted(o),
                 _ => 0.0,
             }),

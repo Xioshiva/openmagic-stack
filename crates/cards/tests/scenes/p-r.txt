@@ -3272,7 +3272,6 @@ A: Runo Stromkirk; Hill Giant
 Al: Craw Wurm
 t 3 upkeep
 r1
-x Done
 x Yes
 s
 | turn 3, Upkeep, Player 1

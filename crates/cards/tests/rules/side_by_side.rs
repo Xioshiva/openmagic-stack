@@ -265,8 +265,6 @@ fn feral_encounter_without_a_find() {
     let mut t = s.on_top(A, &top).start();
     t.cast(A, "Feral Encounter", &[]);
     t.resolve();
-    // First the cards are only looked at.
-    t.submit(Choice::Done);
     assert_eq!(t.asked(), "pick");
     t.submit(Choice::Done);
     assert!(t.game.exile().is_empty());
