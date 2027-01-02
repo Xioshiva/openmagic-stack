@@ -39,5 +39,14 @@ fn main() {
         "txt",
         false,
     );
+    out += "#[cfg(feature = \"magic\")]\n";
+    list(
+        &mut out,
+        "Code and description of every set of real cards that can be drafted. `rules-draft` reads them.",
+        "MAGIC_SETS",
+        "data/magic/sets",
+        "json",
+        false,
+    );
     fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("sets.rs"), out).unwrap();
 }

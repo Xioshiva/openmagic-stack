@@ -1,0 +1,19 @@
+[package]
+name = "rules-draft"
+description = "Booster drafts: packs, passing, bots that draft and build decks."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rules-bots.workspace = true
+rules-core.workspace = true
+rules-formats.workspace = true
+rules-session.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+rules-cards = { workspace = true, features = ["magic"] }

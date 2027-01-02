@@ -3,7 +3,8 @@
 
 use crate::combat::{self, WIN};
 use crate::mana;
-use crate::value::{mana_value, Eval, CARD};
+use crate::value::{mana_value, Eval, ABILITY, CARD};
+use crate::worth::arrival;
 use crate::Agent;
 use rules_core::*;
 use std::sync::Arc;
@@ -147,7 +148,32 @@ impl RuleBot {
         })
     }
 
-    fn eval<'a>(&mut self, view: &'a PlayerView, db: &'a CardDb) -> Eval<'a> {
+    pub(crate) fn db(&self) -> &Arc<CardDb> {
+        &self.db
+    }
+
+    /// What casting a card brings, without what it costs.
+    pub(crate) fn casting(&self, e: &Eval, choice: &Choice) -> Option<f32> {
+        let c = self.candidate(e, 0, choice, e.spare.unwrap_or(0))?;
+        let def = e.db.card(e.view.card(c.object)?.card);
+        if def.spell.is_some() {
+            return Some(c.plan.value + price(c.mana - c.plan.ward));
+        }
+        let (arrival, abilities) = arrival(self, &e.with_source(e.view.card(c.object)), def);
+        let counted = if def.is(CardType::Creature) {
+            ABILITY * abilities as f32
+        } else {
+            0.0
+        };
+        Some(c.plan.value - counted + arrival)
+    }
+
+    /// What a body does that costs nothing, with the best targets and modes.
+    pub(crate) fn free(&self, e: &Eval, body: &Body) -> f32 {
+        self.plan(e, body, &ManaCost::default(), &[], 0).value
+    }
+
+    pub(crate) fn eval<'a>(&mut self, view: &'a PlayerView, db: &'a CardDb) -> Eval<'a> {
         if self.this_turn.turn != view.turn {
             self.this_turn = ThisTurn {
                 turn: view.turn,
@@ -362,7 +388,7 @@ impl RuleBot {
         let total = w.mana.with_x(plan.x).mana_value() + plan.extra;
         if def.spell.is_some() && plan.value < WIN / 2.0 {
             // A card is worth something, so do not waste it on a trifle.
-            let price = 1.2 + 0.4 * total as f32;
+            let price = price(total);
             let crowded = e.view.hand.len() >= 7;
             plan.value -= if crowded { 0.5 * price } else { price };
         }
@@ -1160,6 +1186,11 @@ fn new_target(e: &Eval, item: ObjectId, old: Target, options: &[Choice]) -> usiz
         e.set_targets(&part.specs, targets);
         sign * e.guarded(&part.effects)
     })
+}
+
+/// What a spell for this much mana has to bring.
+fn price(mana: u32) -> f32 {
+    1.2 + 0.4 * mana as f32
 }
 
 /// Whether the spell that resolves copies itself with this.

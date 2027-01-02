@@ -704,3 +704,34 @@ fn decides_the_same_from_a_copy_sent_as_json() {
         g.choose(i).unwrap();
     }
 }
+
+/// What the cards of a hand are worth, for drafting.
+#[test]
+fn says_what_a_card_would_do() {
+    let cards = ["Blot Out", "Stone Giant", "Sharpshooter", "Bannerman"];
+    let hand: Vec<String> = cards.iter().map(|c| c.to_string()).collect();
+    let seat = |hand, battlefield: Vec<&str>| SeatSetup {
+        hand,
+        battlefield: battlefield.into_iter().map(String::from).collect(),
+        library: vec!["Mountain".into(); 10],
+        ..SeatSetup::default()
+    };
+    let worth = |foe: Vec<&str>| {
+        let seats = [seat(hand.clone(), vec!["Mountain"; 6]), seat(vec![], foe)];
+        let g = Game::from_position(db(), GameConfig::default(), &seats, 1).unwrap();
+        let view = g.view(PlayerId(0));
+        let found = RuleBot::new(db()).worth(&view);
+        let of = |i: usize| found.iter().find(|w| w.object == view.hand[i].id).map(|w| w.points);
+        [of(0), of(1), of(2), of(3)]
+    };
+    let [blot, giant, shooter, plain] = worth(vec!["Bannerman"]);
+    assert_eq!(blot, None, "there is no black mana");
+    assert!(giant > shooter, "{giant:?} {shooter:?}");
+    assert!(shooter > plain, "it also shoots something: {shooter:?} {plain:?}");
+    let alone = worth(vec![]);
+    assert!(alone[2] < shooter, "there is nothing to shoot: {alone:?}");
+    assert_eq!(
+        alone[1], giant,
+        "what it costs and who is there doesn't matter to a plain creature"
+    );
+}
