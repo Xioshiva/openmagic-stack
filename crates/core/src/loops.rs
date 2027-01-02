@@ -122,7 +122,8 @@ impl Game {
             let zones = [&p.library, &p.hand, &p.graveyard, &p.command, &p.outside].map(|z| cards(z));
             let _ = write!(kind, "{} {:?}", p.lost, cards(&p.hand));
             let _ = write!(sign, "{} {:?} {:?} {zones:?}", p.life, p.counters, p.mana);
-            left.extend([p.life as i64, p.library.len() as i64]);
+            // Whoever has less than that and is still here can't lose for it.
+            left.extend([p.life.max(0) as i64, p.library.len() as i64]);
         }
         // The order of permanents and exiled cards can't matter.
         let (mut kinds, mut all, mut strength) = (BTreeSet::new(), 0u64, 0);

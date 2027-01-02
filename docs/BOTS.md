@@ -23,6 +23,7 @@ It reads the `PlayerView` and the card definitions, which are public. It never s
 hidden cards and never looks at card names, so new cards work without changes here.
 
 - `value.rs` puts a number on creatures, cards and effects, from the card format's building blocks.
+- `mana.rs` knows what lands give, also those that give more with others around, and which colours are missing.
 - `combat.rs` plays out fights. It assumes that the defender blocks well, and counts
   what the opponent's next attack would cost. With several opponents it attacks the one where it
   gains most, rather somebody with strong creatures, and the next player if all are the same.
@@ -36,6 +37,10 @@ fight, or win the game. A creature that it has for one turn attacks.
 Ward is a part of the price. Before it aims at something, the bot counts the mana, life or cards that
 ward will cost after the spell or ability itself is paid for. What it can't pay for is no target, and
 what costs more than it gains isn't either.
+
+A land that is given up to search for another one is used at once if that mana pays for a card in hand, otherwise
+at the end of the opponent's turn. Lands that enter tapped, or that cost life to enter untapped, are judged the same way.
+A card that is a land on its other side is played as one while there are fewer than three lands.
 
 It always takes the first turn if it may choose, and keeps its deck between the games of a match.
 

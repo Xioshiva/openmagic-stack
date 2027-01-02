@@ -5,6 +5,7 @@ use crate::value::{life_value, Eval};
 use rules_core::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Score for winning the game on the spot.
 pub const WIN: f32 = 1000.0;
@@ -13,6 +14,9 @@ pub const WIN: f32 = 1000.0;
 #[derive(Clone, Debug)]
 pub struct Fighter {
     pub id: ObjectId,
+    /// The first creature on the battlefield that is just like this one. Trying one
+    /// of them is enough, which matters once there are many equal tokens.
+    like: ObjectId,
     power: i32,
     /// Toughness minus damage already marked.
     left: i32,
@@ -50,6 +54,7 @@ impl Fighter {
         };
         Fighter {
             id: c.id,
+            like: if boost.is_some() { c.id } else { first_like(e, c) },
             power: damage.max(0),
             left: c.now.tough() + more(|b| b.toughness) - c.damage as i32,
             double: has(Keyword::DoubleStrike),
@@ -77,6 +82,19 @@ impl Fighter {
             !self.first || self.double
         }
     }
+}
+
+fn first_like(e: &Eval, c: &CardView) -> ObjectId {
+    let same = |x: &&CardView| {
+        x.id == c.id
+            || x.card == c.card
+                && (x.tapped, x.sick, x.damage) == (c.tapped, c.sick, c.damage)
+                && x.counters == c.counters
+                && (Arc::ptr_eq(&x.now, &c.now) || x.now == c.now)
+                && e.borrowed.contains(&x.id) == e.borrowed.contains(&c.id)
+                && e.shielded.contains(&x.id) == e.shielded.contains(&c.id)
+    };
+    e.view.battlefield.iter().find(same).map_or(c.id, |x| x.id)
 }
 
 /// The result of one attacker and everything that blocks it.
@@ -166,8 +184,12 @@ impl Clash {
     /// How good it is for the attacker, if this is the whole combat.
     fn worth(&self, lives: Lives) -> f32 {
         let after = lives.defender - self.through + self.defender_gains;
-        self.trade + life_value(lives.defender) - life_value(after) + life_value(lives.attacker + self.attacker_gains)
-            - life_value(lives.attacker)
+        let change = |from: i32, to: i32| match from == to {
+            true => 0.0,
+            false => life_value(to) - life_value(from),
+        };
+        let won = change(lives.attacker, lives.attacker + self.attacker_gains);
+        self.trade + won - change(lives.defender, after)
     }
 }
 
@@ -230,13 +252,21 @@ pub fn best_blocks(
     let fight = |who: &[&Fighter], a: usize, dead: &mut Vec<ObjectId>| clash(&attackers[a], who, dead);
     let mut lanes: Vec<Clash> = (0..attackers.len()).map(|a| fight(&[], a, &mut vec![])).collect();
     let mut all = total(&lanes);
-    let mut score = all.worth(lives);
+    // While the defender dies, any blow less is a step towards enough blocks.
+    let rate = |all: &Clash| {
+        let after = lives.defender - all.through + all.defender_gains;
+        all.worth(lives) + 10.0 * after.min(0).abs() as f32
+    };
+    let mut score = rate(&all);
     // Trying pairs finds double blocks, but costs too much on huge boards.
     let pairs = blockers.len() * blockers.len() * attackers.len() <= 600;
     // How each fight would be if one blocker more came or one of them went, as far
     // as it is known. Most fights stay as they are while others change.
     let mut changed: Vec<Vec<Option<Option<Clash>>>> = vec![vec![None; blockers.len()]; attackers.len()];
-    for _ in 0..blockers.len() + 4 {
+    // Each attacker with its blockers, by what stands for them.
+    let like = |b: &usize| blockers[*b].like;
+    let mut looks: Vec<(ObjectId, Vec<ObjectId>)> = attackers.iter().map(|a| (a.like, vec![])).collect();
+    for _ in 0..2 * blockers.len() + 4 {
         let mut best: Option<(f32, Vec<Move>)> = None;
         let mut consider = |moved: &[Move]| {
             let mut sum = all;
@@ -259,19 +289,47 @@ pub fn best_blocks(
                 let Some(new) = new else { return };
                 sum = sum.and(&lanes[a], -1).and(&new, 1);
             }
-            let s = sum.worth(lives);
+            let s = rate(&sum);
             if s < score - 0.05 && best.as_ref().is_none_or(|b| s < b.0) {
                 best = Some((s, moved.to_vec()));
             }
         };
+        // Somebody before who is the same and does the same stands for the others. In big
+        // armies one of many equal fights stands for the others as well, and a second one
+        // for going from one to another.
+        let first = |b: usize, from: usize| (from..b).all(|c| like(&c) != like(&b) || at[c] != at[b]);
+        let mut fights: Vec<(usize, u32)> = vec![];
+        let mut goals: Vec<usize> = vec![];
+        let mut same = vec![0; attackers.len()];
+        for a in 0..attackers.len() {
+            same[a] = a;
+            match fights.iter_mut().find(|(x, _)| looks[*x] == looks[a]) {
+                Some((x, n)) => {
+                    *n += 1;
+                    same[a] = *x;
+                    if looks[a].1.is_empty() || !pairs && *n > 2 {
+                        continue;
+                    }
+                }
+                None => fights.push((a, 1)),
+            }
+            goals.push(a);
+        }
+        let mut tried: Vec<(ObjectId, Option<usize>)> = vec![];
         for b in 0..blockers.len() {
+            let does = (like(&b), at[b].map(|a| if pairs { a } else { same[a] }));
+            if tried.contains(&does) {
+                continue;
+            }
+            tried.push(does);
             if at[b].is_some() {
                 consider(&[(b, None)]);
             }
-            for a in (0..attackers.len()).filter(|a| able[b][*a] && at[b] != Some(*a)) {
+            for &a in goals.iter().filter(|a| able[b][**a] && at[b] != Some(**a)) {
                 consider(&[(b, Some(a))]);
                 if pairs {
                     let partners = (b + 1..blockers.len()).filter(|c| able[*c][a] && at[*c] != Some(a));
+                    let partners = partners.filter(|c| first(*c, b + 1));
                     partners.for_each(|c| consider(&[(b, Some(a)), (c, Some(a))]));
                 }
             }
@@ -284,16 +342,17 @@ pub fn best_blocks(
         for a in touched {
             with[a] = (0..blockers.len()).filter(|b| at[*b] == Some(a)).collect();
             lanes[a] = fight(&who(&with[a], &[], a), a, &mut vec![]);
+            looks[a].1 = with[a].iter().map(like).collect();
             changed[a].fill(None);
         }
         all = total(&lanes);
-        score = all.worth(lives);
+        score = rate(&all);
     }
     let mut dead = vec![];
     for (a, with) in with.iter().enumerate() {
         fight(&who(with, &[], a), a, &mut dead);
     }
-    (at, score, dead)
+    (at, all.worth(lives), dead)
 }
 
 /// The rules for a single block, as far as the view shows them.
@@ -515,7 +574,13 @@ impl<'a> Attack<'a> {
             let mut s = self.score(&set);
             for _ in 0..self.able.len().min(8) {
                 let mut step: Option<(f32, usize)> = None;
-                for &i in self.able.iter().take(16) {
+                let first = |i: usize, set: &[bool]| {
+                    let before = self.able.iter().take_while(|j| **j < i);
+                    let mut before = before.filter(|j| set[**j] == set[i]);
+                    before.all(|j| self.fighters[*j].like != self.fighters[i].like)
+                };
+                let each: Vec<usize> = self.able.iter().copied().filter(|i| first(*i, &set)).take(16).collect();
+                for i in each {
                     set[i] = !set[i];
                     let t = self.score(&set);
                     set[i] = !set[i];

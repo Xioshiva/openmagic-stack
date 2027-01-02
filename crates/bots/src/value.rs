@@ -5,6 +5,7 @@
 //! names, so new cards need no changes here.
 
 use crate::combat::{outcome, Boost, Fighter, Lanes, Lives, WIN};
+use crate::mana;
 use rules_core::*;
 use std::sync::Arc;
 
@@ -92,6 +93,9 @@ pub fn life_value(life: i32) -> f32 {
 }
 
 pub const CARD: f32 = 2.2;
+
+/// What a mana is worth that is used this turn and not only in the next.
+const NOW: f32 = 1.5;
 
 /// What part of its worth damage to an opponent has, from a card that could do
 /// something else later, by the life that it leaves them.
@@ -815,7 +819,13 @@ impl<'a> Eval<'a> {
         } else if n.is(CardType::Planeswalker) {
             3.0 + 0.5 * c.counters.get(counters::LOYALTY).copied().unwrap_or(0) as f32
         } else if n.is(CardType::Land) {
-            2.0
+            // One that gives no mana waits to be exchanged for another.
+            let mana = |a: &Arc<Ability>| matches!(&**a, Ability::Activated(a) if a.is_mana_ability());
+            if n.abilities.iter().any(mana) {
+                2.0
+            } else {
+                1.0
+            }
         } else {
             1.0 + 0.6 * n.mana_value as f32
         }
@@ -1291,7 +1301,7 @@ impl<'a> Eval<'a> {
         ids.filter_map(|o| self.view.card(o).or(self.source.filter(|s| s.id == o)))
             .collect()
     }
-    fn players(&self, s: &Sel) -> Vec<PlayerId> {
+    pub fn players(&self, s: &Sel) -> Vec<PlayerId> {
         self.select(s).into_iter().filter_map(|t| t.player()).collect()
     }
 
@@ -1487,7 +1497,7 @@ impl<'a> Eval<'a> {
         }
     }
 
-    fn condition(&self, c: &Condition) -> bool {
+    pub fn condition(&self, c: &Condition) -> bool {
         match c {
             Condition::AtLeast(a, b) => self.number(a) >= self.number(b),
             Condition::Prime(n) => is_prime(self.number(n)),
@@ -1993,8 +2003,9 @@ impl<'a> Eval<'a> {
             Effect::SacrificeObjects(s) | Effect::ControllerSacrifices(s) => self.lose(&self.cards(s), 1.0),
             Effect::Search { who, count: n, .. } => {
                 let each = self.players(who).into_iter().map(|p| self.sign(p));
-                2.5 * count(n) * each.sum::<f32>()
+                2.5 * count(n) * each.sum::<f32>() + if mana::at_once(self, e) { NOW } else { 0.0 }
             }
+            Effect::Enter { tapped: true, .. } => -if mana::short(self) { NOW } else { 0.1 },
             Effect::Scry(n) => 0.4 * count(n),
             Effect::TheyScry { who, count: n, .. } => {
                 let players = self.select(who).into_iter().filter_map(Target::player);

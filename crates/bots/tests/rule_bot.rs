@@ -67,7 +67,26 @@ const EXTRA: &str = r#"[
   {"name": "Cannon", "cost": "{R}", "types": ["artifact"], "abilities": [{"activated": {"cost": ["tap", {"mana": "{1}"}], "do": {
     "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}}}]},
   {"name": "Assassin", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1, "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {
-    "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "opponent"}]}}}], "effects": [{"destroy": {"target": 0}}]}}}]}
+    "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "opponent"}]}}}], "effects": [{"destroy": {"target": 0}}]}}}]},
+  {"name": "Crossing", "types": ["land"], "abilities": [{"activated": {"cost": ["tap", {"pay_life": 1}, "sacrifice_this"], "do": {"effects": [
+    {"search": {"what": {"any_of": [{"subtype": "Plains"}, {"subtype": "Island"}]}, "to": "battlefield"}}]}}}]},
+  {"name": "Far Crossing", "types": ["land"], "abilities": [{"activated": {"cost": ["tap", {"pay_life": 1}, "sacrifice_this"], "do": {"effects": [
+    {"search": {"what": {"any_of": [{"subtype": "Swamp"}, {"subtype": "Forest"}]}, "to": "battlefield"}}]}}}]},
+  {"name": "Twin Well", "types": ["land"], "abilities": [{"activated": {"cost": ["tap"], "do": {"effects": [
+    {"if": {"is": {"at_least": [{"count": {"all": [{"named": "Twin Well"}, {"controller": "you"}]}}, 2]},
+      "then": [{"add_mana": {"mana": ["{C}{C}{C}"]}}], "else": [{"add_mana": {"mana": ["{C}"]}}]}}]}}}]},
+  {"name": "Mixer", "types": ["land"], "abilities": [{"activated": {"cost": [{"mana": "{1}"}, "tap"], "do": {"effects": [{"add_mana": {"mana": ["{W}{U}"]}}]}}}]},
+  {"name": "Salt Spring", "types": ["land"], "subtypes": ["Plains", "Island"],
+    "abilities": [{"as_enters": [{"pay": {"cost": [{"pay_life": 2}], "else": [{"enter": {"tapped": true}}]}}]}]},
+  {"name": "Slow Meadow", "types": ["land"], "subtypes": ["Plains", "Forest"], "abilities": [{"enters_with": {"tapped": true}}]},
+  {"name": "White Cub", "cost": "{W}", "types": ["creature"], "power": 2, "toughness": 2},
+  {"name": "White Bear", "cost": "{1}{W}", "types": ["creature"], "power": 2, "toughness": 2},
+  {"name": "Six Golem", "cost": "{6}", "types": ["artifact", "creature"], "power": 6, "toughness": 6},
+  {"name": "Seven Golem", "cost": "{7}", "types": ["artifact", "creature"], "power": 7, "toughness": 7},
+  {"name": "Built Together", "cost": "{6}{W}", "types": ["artifact", "creature"], "power": 6, "toughness": 6, "keywords": ["improvise"]},
+  {"name": "Trinket", "cost": "{1}", "types": ["artifact"]},
+  {"name": "Scholar", "cost": "{3}{U}{U}{U}", "types": ["creature"], "power": 3, "toughness": 3, "layout": "modal",
+    "faces": [{"name": "Scholar's Shore", "types": ["land"], "abilities": [{"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{U}"]}}]}}}]}]}
 ]"#;
 
 fn db() -> Arc<CardDb> {
@@ -346,6 +365,96 @@ fn counts_what_ward_costs() {
     // Not for so little.
     let log = play(&["Doom"], &lands(5), &["Guarded Mouse"]);
     assert!(!log.contains("casts"), "{log}");
+}
+
+/// With many creatures no single block saves the bot, but enough of them do.
+#[test]
+fn holds_against_an_army() {
+    for (n, m, lives) in [
+        (12, 12, true),
+        (20, 11, true),
+        (20, 10, false),
+        (60, 60, true),
+        (60, 51, true),
+    ] {
+        let (many, mine) = (vec!["White Cub"; n], vec!["White Cub"; m]);
+        let log = first_turn([side(20, &[], &many), side(20, &[], &mine)], [Box::new(AllOut), bot()]);
+        assert_eq!(log.contains("wins"), !lives, "{n} attack {m}");
+    }
+}
+
+/// A land that is given up for another one is worth it, above all for a card in hand.
+#[test]
+fn exchanges_lands() {
+    let play = |life, hand: &[&str], lands: &[&str]| turn(side(life, hand, lands), side(20, &[], &[]));
+    let log = play(20, &["Crossing", "White Cub"], &[]);
+    assert!(log.contains("Crossing enters"), "{log}");
+    assert!(log.contains("Crossing goes to Graveyard"), "{log}");
+    assert!(log.contains("casts White Cub"), "{log}");
+    // Without a use for the mana there is time until the opponent's turn ends.
+    let log = play(20, &[], &["Crossing"]);
+    assert!(!log.contains("Crossing goes"), "{log}");
+    let log = play(1, &["White Cub"], &["Crossing"]);
+    assert!(!log.contains("Crossing goes"), "{log}");
+}
+
+#[test]
+fn counts_all_the_mana_of_a_land() {
+    let play = |card: &str, lands: &[&str]| turn(side(20, &[card], lands), side(20, &[], &[]));
+    for (card, lands, can) in [
+        ("Six Golem", &["Twin Well", "Twin Well"][..], true),
+        ("Seven Golem", &["Twin Well", "Twin Well"], false),
+        ("Seven Golem", &["Twin Well", "Twin Well", "Mountain"], true),
+        ("White Bear", &["Mixer", "Mountain"], true),
+        ("White Bear", &["Mixer", "Twin Well"], true),
+        // Artifacts pay for it.
+        (
+            "Built Together",
+            &[
+                "Plains", "Trinket", "Trinket", "Trinket", "Trinket", "Trinket", "Trinket",
+            ],
+            true,
+        ),
+        (
+            "Built Together",
+            &["Plains", "Trinket", "Trinket", "Trinket", "Trinket", "Trinket"],
+            false,
+        ),
+    ] {
+        let log = play(card, lands);
+        assert_eq!(log.contains(&format!("casts {card}")), can, "{card}, {lands:?}: {log}");
+    }
+}
+
+/// The colour that is missing, and tapped only while the mana isn't needed.
+#[test]
+fn plays_the_right_land() {
+    let play = |hand: &[&str], lands: &[&str]| turn(side(20, hand, lands), side(20, &[], &[]));
+    for other in ["Far Crossing", "Twin Well", "Mountain", "Slow Meadow"] {
+        for hand in [["Crossing", other, "White Cub"], [other, "Crossing", "White Cub"]] {
+            let log = play(&hand, &[]);
+            assert!(log.contains("Crossing enters"), "{log}");
+            assert!(log.contains("casts White Cub"), "{log}");
+        }
+    }
+    let log = play(&["Plains", "Slow Meadow", "Six Golem"], &[]);
+    assert!(log.contains("Slow Meadow enters"), "{log}");
+    let log = play(&["Salt Spring", "White Cub"], &[]);
+    assert!(log.contains("casts White Cub"), "{log}");
+    let log = play(&["Salt Spring", "Six Golem"], &[]);
+    assert!(log.contains("Salt Spring") && !log.contains("life"), "{log}");
+}
+
+/// A card that is a land on its other side is one while there are few.
+#[test]
+fn plays_the_land_side() {
+    let play = |hand: &[&str], lands: &[&str]| turn(side(20, hand, lands), side(20, &[], &[]));
+    let log = play(&["Scholar"], &["Island"]);
+    assert!(log.contains("Scholar's Shore enters"), "{log}");
+    let log = play(&["Scholar", "Island"], &["Island"]);
+    assert!(log.contains("Island enters"), "{log}");
+    let log = play(&["Scholar"], &["Island", "Island", "Island", "Island"]);
+    assert!(!log.contains("Shore"), "{log}");
 }
 
 #[test]
