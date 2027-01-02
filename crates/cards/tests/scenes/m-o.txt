@@ -365,6 +365,24 @@ s
 |   hand: 3 Wastes
 |   40 of 40 basic lands untapped
 
+== Magma Pummeler and damage that can't be prevented
+B: Leyline of Punishment
+Ah: Magma Pummeler; Shock
+c Magma Pummeler : 4
+r
+c Shock : Magma Pummeler
+r
+x B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock, Magma Pummeler
+|   33 of 40 basic lands untapped
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Leyline of Punishment [R Enchantment]
+
 == Magmatic Hellkite
 B: Gaea's Cradle
 Bl: Shock; Wastes
@@ -4720,6 +4738,50 @@ s
 |   0 of 2 basic lands untapped
 |   Grizzly Bears 2/2 [G Creature Bear]
 
+== Moonlit Meditation and Doubling Season
+A: Hill Giant; Doubling Season
+Ah: Moonlit Meditation; Raise the Alarm; Raise the Alarm
+c Moonlit Meditation : Hill Giant
+r
+c Raise the Alarm
+r
+x Hill Giant
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Raise the Alarm
+|   graveyard: Raise the Alarm
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Doubling Season [G Enchantment]
+|   Moonlit Meditation [U Enchantment Aura], on Hill Giant
+|   Hill Giant 3/3 [R Creature Giant], token
+|   Hill Giant 3/3 [R Creature Giant], token
+|   Hill Giant 3/3 [R Creature Giant], token
+|   Hill Giant 3/3 [R Creature Giant], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Raise the Alarm
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Raise the Alarm
+|   33 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Doubling Season [G Enchantment]
+|   Moonlit Meditation [U Enchantment Aura], on Hill Giant
+|   Hill Giant 3/3 [R Creature Giant], token
+|   Hill Giant 3/3 [R Creature Giant], token
+|   Hill Giant 3/3 [R Creature Giant], token
+|   Hill Giant 3/3 [R Creature Giant], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Moonmist on Jace, Vryn's Prodigy
 A: Jace, Vryn's Prodigy; Village Messenger
 Ah: Moonmist
@@ -6445,6 +6507,29 @@ s
 |   Hill Giant 3/3 [R Creature Giant], tapped
 | Player 2: 16 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Nemata and Rest in Peace, several creatures at once
+A: Nemata, Primeval Warden; Rest in Peace
+B: Grizzly Bears; Hill Giant; Craw Wurm
+Ah: Languish
+c Languish
+r
+x Nemata
+x Rest in Peace
+r
+x Nemata
+f
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Rest in Peace [W Enchantment]
+|   Saproling 1/1 [G Creature Saproling], token
+|   Saproling 1/1 [G Creature Saproling], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Languish, Nemata, Primeval Warden, Grizzly Bears, Hill Giant, Craw Wurm
 
 == Nemesis Trap
 bare
@@ -8894,6 +8979,39 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Opalescence twice, then Humility
+A: Opalescence; Opalescence
+Ah: Humility
+c Humility
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Opalescence 1/1 [W Creature Enchantment]
+|   Opalescence 1/1 [W Creature Enchantment]
+|   Humility 1/1 [W Creature Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Opalescence, Humility, and Opalescence again
+A: Opalescence
+Ah: Humility; Opalescence; Hill Giant
+c Humility
+r
+c Opalescence
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hill Giant
+|   32 of 40 basic lands untapped
+|   Opalescence 4/4 [W Creature Enchantment]
+|   Humility 4/4 [W Creature Enchantment]
+|   Opalescence 1/1 [W Creature Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Opalescence, then Humility: Humility is a 1/1
 A: Opalescence; Glorious Anthem; Serra Angel; Humility
 s
@@ -10353,6 +10471,31 @@ t 3
 not a Prodigal Sorcerer
 not a Triskelion
 a Jace Beleren
+
+== Overwhelming Splendor and Riddleform
+Ah: Shock
+Bh: Overwhelming Splendor
+A: Hill Giant; Riddleform
+t 2
+c Overwhelming Splendor : A
+r
+t 3
+c Shock : B
+r1
+x Yes
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Hill Giant 1/1 [R Creature Giant]
+|   Riddleform 3/3 [U Creature Enchantment Sphinx] flying
+| Player 2: 18 life, 29 cards in library
+|   hand: Wastes
+|   32 of 40 basic lands untapped
+|   Overwhelming Splendor [W Enchantment Aura Curse], on Player 1
 
 == Oviya, Automech Artisan
 A: Oviya, Automech Artisan

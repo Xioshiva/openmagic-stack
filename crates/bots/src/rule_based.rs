@@ -994,6 +994,28 @@ impl Agent for RuleBot {
             }
             // From a hand it costs no more than before.
             DecisionKind::OntoLibrary { .. } => first(Choice::No),
+            // Its own effects, then what has no source, then those of others.
+            DecisionKind::OrderReplacements { damage } => best(options, |c| match c {
+                Choice::Replacement { source, .. } if *source == damage.source => 0.0,
+                Choice::Replacement { source, .. }
+                    if view.card(*source).is_some_and(|c| c.now.controller == view.viewer) =>
+                {
+                    1.0
+                }
+                _ => -1.0,
+            }),
+            // What the card says itself is good for its owner, and what others do
+            // with it is not.
+            DecisionKind::InsteadOfGraveyard { object } => best(options, |c| match c {
+                Choice::Replacement { source, .. } if source == object => 2.0,
+                Choice::Replacement { source, .. }
+                    if view.card(*source).is_some_and(|c| c.now.controller == view.viewer) =>
+                {
+                    1.0
+                }
+                Choice::Replacement { .. } => -1.0,
+                _ => 0.0,
+            }),
             DecisionKind::CommandZone { to, .. } => first(if *to == Zone::Hand { Choice::No } else { Choice::Yes }),
             // Words don't cost a permanent.
             DecisionKind::SaveIt { .. } => best(options, |c| match c {

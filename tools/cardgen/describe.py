@@ -1,5 +1,6 @@
 """Describes a definition in our own words. The printed text is never used, so
 the description also shows what the converter really understood."""
+import ast
 import re
 
 import settled
@@ -17,6 +18,23 @@ def say(x):
 
 def only(d):
     return next(iter(d.items()))
+
+
+def token_words(t):
+    """The name of a token is what it is. Some of its keywords need words."""
+    out, at = "", 0
+    for m in re.finditer(r"\b([a-z_]+)-(?=\{'|\[)", t):
+        if m.start() < at:
+            continue
+        depth, end = 0, m.end()
+        while end < len(t):
+            depth += (t[end] in "{[") - (t[end] in "}]")
+            end += 1
+            if not depth:
+                break
+        out += t[at:m.start()] + keyword({m[1]: ast.literal_eval(t[m.end():end])})
+        at = end
+    return re.sub(r" #\d+$", "", out + t[at:])
 
 
 def join(parts, word="and"):
@@ -377,6 +395,8 @@ class Say:
             return f"what went to the {v} this way"
         if k == "now":
             return f"{self.sel(v)} (as of now)"
+        if k == "attacked_by":
+            return f"what {self.sel(v)} attacks"
         if k == "defending":
             return "the defending player" if v == "this" else f"the player {self.sel(v)} attacks"
         if k == "cards_in":
@@ -1167,7 +1187,7 @@ class Say:
             out += f"; if so, {self.all(v['then'])}" if v.get("then") else ""
             return out + (f"; if not, {self.all(v['else'])}" if v.get("else") else "")
         if k in ("create_token", "create_copy"):
-            what = f"[{v['token']}] token" if k == "create_token" else f"copy token of {s(v['of'])}"
+            what = f"[{token_words(v['token'])}] token" if k == "create_token" else f"copy token of {s(v['of'])}"
             tail = (" tapped and" if v.get("tapped") and v.get("attacking") else " tapped" if v.get("tapped") else "") + self.fighting(v)
             tail += f", except it {self.mods(v['except'])}" if v.get("except") else ""
             tail += f" attached to {s(v['attached'])}" if v.get("attached") else ""
@@ -1840,6 +1860,8 @@ def player_rule(r):
     k, v = only(r)
     if k == "cant_get_more":
         return f"can't get more {v} counters"
+    if k == "extra_vote":
+        return ("may " if v.get("optional") else "") + "vote once more"
     if k == "may_add_cost":
         c = v["cost"]
         return f"may pay {cost(c['cost'])} more {'any number of times ' * bool(c.get('any_number'))}for {noun(v['what'])} spells ({c['name']})"
@@ -2075,7 +2097,7 @@ def cost_change(v, own=False):
     if "targets" in v:
         t += f" if it targets {str(v['targets_at_least']) + ' ' if 'targets_at_least' in v else ''}{noun(v['targets'])}"
     t += f" if it targets {PLAIN.sel(v['targets_these'])}" if "targets_these" in v else ""
-    t += (" for each target" if v["for_targets"] == "any" else f" for each {say(v['for_targets'])} that it targets") if "for_targets" in v else ""
+    t += (" for each target" if v["for_targets"] == "any" else f" for each {noun(v['for_targets'])} that it targets") if "for_targets" in v else ""
     t += f" if {of.cond(v['if'])}" if "if" in v else ""
     t += " (only colored mana)" if v.get("only_colored") else ""
     t += " (not mana abilities)" if v.get("except_mana") else ""
@@ -2189,9 +2211,11 @@ def change_of_damage(v, start="if"):
     if "prevent" in v:
         n = v["prevent"]
         out.append("you may " * bool(v.get("may")) + "prevent " + ("it" if n == "that_much" else f"{NOW.val(n)} of it" + " for all damage of this source together" * bool(v.get("per_source"))))
-    if more(v):
+    if "becomes" not in v and more(v):
         out.append("it deals " + more(v))
-    if "becomes" in v:
+    if v.get("becomes") == 0:
+        out.append("it doesn't")
+    elif "becomes" in v:
         out.append(f"it deals {NOW.val(v['becomes'])} instead")
     if "onto" in v:
         out.append(f"{'you may have it deal' if v.get('may') else 'it deals'} that damage to {NOW.sel(v['onto'])} instead")

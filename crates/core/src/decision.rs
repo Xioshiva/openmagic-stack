@@ -276,6 +276,12 @@ pub enum DecisionKind {
     OrderReplacements {
         damage: DamageSpec,
     },
+    /// It would be put into a graveyard, and more than one thing can happen
+    /// instead: which one does? [`Choice::Replacement`] says what it is from,
+    /// [`Choice::Word`] what it is where nothing on the battlefield does it.
+    InsteadOfGraveyard {
+        object: ObjectId,
+    },
     /// Put this on top of its owner's library instead of into a graveyard?
     OntoLibrary {
         object: ObjectId,

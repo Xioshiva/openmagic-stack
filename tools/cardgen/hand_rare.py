@@ -2028,7 +2028,7 @@ CARDS = {
     "Henry Wu, InGen Geneticist": {"1f6eea": [when({"does": {"what": every(CREATURE, YOURS), "word": "exploits", "to": {"not": {"subtype": "Human"}}}}, {"draw": {}}, {"if": {"is": {"at_least": [{"power_of": "aimed"}, 3]}, "then": [{"create_token": {"token": "Treasure"}}]}})]},
     "Unnatural Aggression": {"b4b0b3": body({"fight": [FIRST, SECOND]}, modify(SECOND, {"rule": "exiled_instead_of_dying"}), targets=[permanent(CREATURE, YOURS), permanent(CREATURE, THEIRS)])},
     "Artificer's Hex": {"418ad0": [when(UPKEEP, {"destroy": {"each": every(CREATURE, {"has_attached": {"is": "host"}})}}, **{"if": {"at_least": [{"count": every(CREATURE, {"has_attached": {"is": "host"}})}, 1]}})]},
-    "Magma Pummeler": {"924a3a": [{"change_damage": {"to": {"permanents": "this"}, "if": {"matches": ["this", {"has_counter": "+1/+1"}]}, "prevent": "that_much", "then": [{"remove_counters": {"from": "this", "kind": "+1/+1", "count": "that_much"}},
+    "Magma Pummeler": {"924a3a": [{"change_damage": {"to": {"permanents": "this"}, "if": {"matches": ["this", {"has_counter": "+1/+1"}]}, "prevent": "that_much", "anyway": True, "then": [{"remove_counters": {"from": "this", "kind": "+1/+1", "count": "that_much"}},
         {"when_you_do": body({"damage": {"amount": "counters_removed", "to": FIRST}}, targets=[target("any_target")])}]}}]},
     "Thunderkin Awakener": {"0d6536": [when({"attacks": "this"}, {"put_onto_battlefield": {"what": FIRST, "tapped": True, "attacking": True}}, {"later": {"when": EACH_END_STEP, "do": [{"sacrifice_objects": "last"}]}},
         targets=[grave(every(CREATURE, {"subtype": "Elemental"}), {"toughness_at_most": {"plus": [{"toughness_of": "this"}, -1]}})])]},
@@ -2426,7 +2426,7 @@ CARDS = {
     "Quarum Trench Gnomes": {"de0eab": [activated(["tap"], modify(FIRST, {"add_ability": {"change_mana": {"who": "any", "what": "this", "of": ["W"], "into": ["C"]}}}, until="forever"), targets=[permanent({"subtype": "Plains"})])]},
     "Doc Aurlock, Grizzled Genius": {"d4577b": [{"change_cost": {"spells": {"owner": "you"}, "from": ["graveyard"], "by": -2}}, {"change_cost": {"spells": "any", "from": ["exile"], "by": -2}}]},
     "Samite Ministration": {"4706e2": body({"pick": {"from": {"together": [{"each": "any"}, {"cards_in": {"zone": "stack", "who": "each_player"}}]}}}, {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much", "then": [
-        {"if": {"is": {"matches": ["that", {"any_of": [{"color": "B"}, {"color": "R"}]}]}, "then": [{"when_you_do": body({"gain_life": {"amount": "that_much"}})}]}}]}}})},
+        {"if": {"is": {"all": [{"at_least": ["that_much", 1]}, {"matches": ["that", {"any_of": [{"color": "B"}, {"color": "R"}]}]}]}, "then": [{"when_you_do": body({"gain_life": {"amount": "that_much"}})}]}}]}}})},
     "Ogre Enforcer": {"f7520c": [static("this", {"rule": "survives_shared_damage"})]},
     "Cunning Giant": {"f6db3c": [static("this", {"rule": "may_hit_creature"})]},
     "Silhouette": {"84f385": body({"change_damage": {"how": {"to": {"players": FIRST}, "aimed": True, "prevent": "that_much"}}}, targets=[permanent(CREATURE)])},

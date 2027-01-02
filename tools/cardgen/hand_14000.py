@@ -358,7 +358,7 @@ CARDS = {
     "Captain Mar-Vell, Space-Born": {"cd63da": [{"cast_as_instant": {"where": did({"casts_spell": {"who": "opponent"}})}}]},
     "Portal Manipulator": {"9cbc53": [when({"enters": "this"}, {"reselect": {"what": SECOND, "to": FIRST}}, targets=[ANY_PLAYER, permanent(CREATURE, "attacking", {"controlled_by": {"except": ["each_player", FIRST]}}, max=99, min=0)], **DECLARING)]},
     "Jared Carthalion, True Heir": {"2372c2": [when({"enters": "this"}, {"gain_title": {"title": "monarch", "who": FIRST}}, rules({"cant_gain_title": "monarch"}), targets=[AN_OPPONENT])],
-        "a08aba": [{"change_damage": {"to": {"permanents": "this"}, "prevent": "that_much", "then": [put("this", "that_much")], "if": {"has_title": {"title": "monarch", "who": "you"}}}}]},
+        "a08aba": [{"change_damage": {"to": {"permanents": "this"}, "prevent": "that_much", "anyway": True, "then": [put("this", "that_much")], "if": {"has_title": {"title": "monarch", "who": "you"}}}}]},
     "Smelting Vat": {"72d1da": [activated([{"mana": "{1}"}, "tap", {"sacrifice": {"what": every(ARTIFACT, "other")}}], {"reveal": {"top_cards": {"count": 8}}},
         pick("last", every(ARTIFACT, {"not": CREATURE}), count=2, up_to=True, limit={"total": {"of": "mana_value", "at_most": {"mana_value_of": "paid"}}}), {"put_onto_battlefield": {"what": "picked"}},
         {"put_on_library": {"what": "rest", "bottom": True, "random": True}})]},

@@ -1604,6 +1604,14 @@ export type DecisionKind =
   | { order_replacements: {
     damage: CardPart
   } }
+  /**
+   * It would be put into a graveyard, and more than one thing can happen instead: which one does?
+   * `Choice.Replacement` says what it is from, `Choice.Word` what it is where nothing on the battlefield
+   * does it.
+   */
+  | { instead_of_graveyard: {
+    object: ObjectId
+  } }
   /** Put this on top of its owner's library instead of into a graveyard? */
   | { onto_library: {
     object: ObjectId

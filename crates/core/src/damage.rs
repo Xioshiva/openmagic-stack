@@ -80,6 +80,8 @@ enum Changer {
     Shield(usize),
     /// Shield counter on what the damage is for (rule 122.1c).
     ShieldCounter,
+    /// Protection (rule 702.16e), or no combat damage is dealt this turn.
+    Barrier,
 }
 
 /// Damage takes these counters away (rules 120.3c, 120.3h).
@@ -197,17 +199,7 @@ impl Game {
                 e.used = e.rest.pop().unwrap_or_default();
                 continue;
             };
-            let dealing = self.look_at_sources();
-            let protected = match d.target {
-                Target::Object(o) => dealing.protected(o, d.source),
-                Target::Player(p) => dealing.player_protected(p, d.source),
-            };
             let stoppable = self.is_stoppable(&d);
-            if stoppable && (protected || (d.combat && self.prevent_combat_damage)) {
-                e.prevented(d.target, d.amount);
-                e.specs[e.at].amount = 0;
-                continue;
-            }
             let open = self.changers(&d, &e, stoppable);
             if open.is_empty() {
                 e.at += 1;
@@ -217,7 +209,7 @@ impl Game {
             let index = match pick.take() {
                 Some(i) => i,
                 None if self.stops_it(&open, stoppable).is_some() => self.stops_it(&open, stoppable).unwrap_or(0),
-                None if self.order_matters(&open) => {
+                None if self.order_matters(&open, d.amount) => {
                     let options = open
                         .iter()
                         .enumerate()
@@ -225,7 +217,7 @@ impl Game {
                             let source = match c {
                                 Changer::Ability(id, _) => *id,
                                 Changer::Shield(i) => self.shields[*i].ctx.source,
-                                Changer::ShieldCounter => d.target.object().unwrap_or(d.source),
+                                Changer::ShieldCounter | Changer::Barrier => d.target.object().unwrap_or(d.source),
                             };
                             Choice::Replacement { source, index }
                         })
@@ -267,6 +259,10 @@ impl Game {
                         continue;
                     };
                     self.change_damage(&mut e, changer, &how, &ctx, stoppable, None);
+                }
+                Changer::Barrier => {
+                    e.prevented(d.target, d.amount);
+                    e.specs[e.at].amount = 0;
                 }
                 Changer::ShieldCounter => {
                     // One counter stops everything that is dealt at the same
@@ -394,7 +390,7 @@ impl Game {
                 };
                 Some((s.how.clone(), ctx))
             }
-            Changer::ShieldCounter => None,
+            Changer::ShieldCounter | Changer::Barrier => None,
         }
     }
 
@@ -511,6 +507,7 @@ impl Game {
             None => true,
         };
         let stops = |c: &Changer| match c {
+            Changer::Barrier => true,
             Changer::Shield(i) if self.shields[*i].left.is_some() => false,
             _ => self.changer(*c, 0).is_some_and(|(how, _)| how.just_stops()),
         };
@@ -554,6 +551,13 @@ impl Game {
         if d.target.object().is_some_and(guarded) {
             out.push(Changer::ShieldCounter);
         }
+        let protected = || match d.target {
+            Target::Object(o) => look.protected(o, d.source),
+            Target::Player(p) => look.player_protected(p, d.source),
+        };
+        if stoppable && (d.combat && self.prevent_combat_damage || protected()) {
+            out.push(Changer::Barrier);
+        }
         out.retain(|c| !e.used.contains(c));
         out
     }
@@ -582,6 +586,10 @@ impl Game {
                 (&s.how, s.ctx.clone(), s.left)
             }
             Some(Changer::ShieldCounter) => return "a shield counter is removed and prevents it".into(),
+            Some(Changer::Barrier) if d.combat && self.prevent_combat_damage => {
+                return "no combat damage is dealt this turn".into()
+            }
+            Some(Changer::Barrier) => return "protection prevents it".into(),
             None => return String::new(),
         };
         let mut out = vec![];
@@ -630,21 +638,66 @@ impl Game {
         !d.for_sure && !self.cannot_be_prevented(d.source, d.combat) && !self.is_hit_for_sure(d.target)
     }
 
-    /// Effects of one kind give the same result in any order.
-    fn order_matters(&self, open: &[Changer]) -> bool {
-        let kind = |c: &Changer| match self.changer(*c, 0) {
-            None => 4,
-            Some((how, _)) if how.may => 3,
-            Some((how, _)) if how.becomes.is_some() || how.onto.is_some() || !how.then.is_empty() => 3,
-            Some((how, _)) => match (how.prevent.is_some(), how.times, how.plus) {
-                (true, 1, Value::N(0)) => 0,
-                (false, _, Value::N(0)) => 1,
-                (false, 1, _) => 2,
-                _ => 3,
-            },
+    /// Whether these are one and the same change, several times.
+    fn same_change(&self, open: &[Changer], amount: u32) -> bool {
+        let does = |c: &Changer| {
+            // Of limited shields, the chosen one is used up first.
+            let limited = matches!(c, Changer::Shield(i) if self.shields[*i].left.is_some());
+            let (how, ctx) = (!limited).then(|| self.changer(*c, amount))??;
+            let value = |v: &Value| self.look().value(v, &ctx);
+            let numbers = [&how.at_least, &how.at_most, &how.prevent, &how.becomes].map(|v| v.as_ref().map(value));
+            let plus = value(&how.plus);
+            (!how.may && how.onto.is_none() && how.then.is_empty()).then_some((how, numbers, plus))
         };
-        let first = kind(&open[0]);
-        open.len() > 1 && (first == 3 || open.iter().any(|c| kind(c) != first))
+        let Some(first) = open.first().and_then(does) else {
+            return false;
+        };
+        open[1..].iter().all(|c| does(c).as_ref() == Some(&first))
+    }
+
+    /// Effects of one kind give the same result in any order. So do those that
+    /// add or take away a number, unless nothing is left in between.
+    fn order_matters(&self, open: &[Changer], amount: u32) -> bool {
+        if self.same_change(open, amount) {
+            return false;
+        }
+        let mut less = 0u32;
+        let mut kind = |c: &Changer| {
+            let Some((how, ctx)) = self.changer(*c, amount) else {
+                return 4;
+            };
+            let depends = how.at_least.is_some() || how.at_most.is_some();
+            if depends || how.may || how.becomes.is_some() || how.onto.is_some() || !how.then.is_empty() {
+                return 3;
+            }
+            let plus = self.look().value(&how.plus, &ctx);
+            if let Some(prevent) = &how.prevent {
+                let left = match c {
+                    Changer::Shield(i) => self.shields[*i].left,
+                    _ => None,
+                };
+                let n = self.look().value(prevent, &ctx).max(0) as u32;
+                less = less.saturating_add(n.min(left.unwrap_or(n)));
+                let fixed = matches!(prevent, Value::N(_) | Value::ThatMuch);
+                return if how.times == 1 && plus == 0 && fixed { 0 } else { 3 };
+            }
+            less = less.saturating_add(plus.min(0).unsigned_abs());
+            match (how.times, plus) {
+                (1, 0) => 0,
+                (_, 0) => 1,
+                (1, 1..) => 2,
+                (1, _) => 5,
+                _ => 3,
+            }
+        };
+        let kinds: Vec<u8> = open.iter().map(&mut kind).collect();
+        let Some(first) = kinds.first().filter(|_| kinds.len() > 1) else {
+            return false;
+        };
+        if kinds.iter().all(|k| matches!(k, 0 | 2 | 5)) {
+            return kinds.contains(&2) && less >= amount;
+        }
+        *first == 3 || kinds.iter().any(|k| k != first)
     }
 
     /// How much more than lethal damage each permanent is dealt (rule 120.10).

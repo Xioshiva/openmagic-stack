@@ -44,7 +44,9 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Limits on activating abilities (602.5b), devotion (700.5), crimes (701.65), cycling triggers (702.29c)
 - Dividing damage among targets (601.2d), several objects that deal damage at once, and triggers on
   damage that is prevented (615.13)
-- Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1)
+- Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1).
+  The controller of a permanent, or the owner of a card, chooses which of several effects puts it somewhere other than a
+  graveyard. Nobody is asked if the order makes no difference
 - More tokens, counters or life than an effect says (614)
 - Haunt (702.55), landwalk that does not count (609.4), regeneration "this way", losing control (603.10a), paying to avoid
   something that happens later, and special actions that a card offers (116)
@@ -145,7 +147,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 ## Works in a simplified way
 
 - "Whenever ... leaves" works for the battlefield and graveyards. Cards that are drawn or shuffled away set off nothing
-- Effects that change how many tokens, counters or how much life apply in the order that is best for the
+- Effects that change how many tokens, counters or cards to mill, or how much life, apply in the order that is best for the
   affected player, without asking (616.1)
 - Somebody is asked about a commander that would go to a library instead of a graveyard (903.9b) a moment later; it waits in
   the command zone until then
@@ -157,7 +159,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Other replacement effects exist only as the ones above, those about how something enters, and exile instead of dying
 - "Choose a card name" offers the names of the cards that this copy of the engine knows
 - A permanent that something says enters untapped enters untapped, without asking for the order (616.1)
-- When a card could go to exile and to another zone instead of the graveyard, its own ability comes first (616.1)
+- A spell with buyback goes back to the hand, also if something else would exile it as it resolves, such as rebound (616.1)
+- If several effects could keep something from untapping, or keep somebody in the game, the first one found applies (616.1)
 - With assist another player says how much they pay before the caster uses any mana abilities (601.2g)
 - When several sources hit at once, prevention shields stop damage in a fixed order (615.7)
 - Tokens stop existing as they leave the battlefield instead of at the next check (704.5d); triggers still see them

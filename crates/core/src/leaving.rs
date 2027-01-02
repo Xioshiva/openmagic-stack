@@ -362,6 +362,10 @@ impl Game {
                 open.retain(|(q, _)| *q != p);
                 true
             }
+            Task::WhichWay(open) => {
+                open.retain(|w| w.player != p);
+                true
+            }
             Task::Merge { player, .. } => *player != p,
             Task::Blockers(players) => {
                 players.retain(|q| *q != p);

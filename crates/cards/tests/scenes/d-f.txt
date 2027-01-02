@@ -208,6 +208,20 @@ s
 | Player 3: 18 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Darksteel Colossus and Rest in Peace
+A: Rest in Peace; Darksteel Colossus; Ashnod's Altar
+a Ashnod's Altar
+x Darksteel Colossus
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   mana: {C}{C}
+|   40 of 40 basic lands untapped
+|   Rest in Peace [W Enchantment]
+|   Ashnod's Altar [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Darksteel Reactor
 A: Darksteel Reactor; Doubling Season; Doubling Season; Doubling Season
 t 3
@@ -3892,6 +3906,19 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 r1
 
+== Dryad Arbor, Blood Moon and Conversion
+A: Dryad Arbor; Blood Moon; Conversion
+bare
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+|   Dryad Arbor 1/1 [G Creature Land Dryad Plains]
+|   Blood Moon [R Enchantment]
+|   Conversion [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
 == Dungeon Delver
 whole
 Ac: Hama Pashar, Ruin Seeker
@@ -6205,6 +6232,28 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Esix, a choice that is not repeated
+A: Esix, Fractal Bloom; Grizzly Bears
+Ah: Raise the Alarm; Raise the Alarm
+c Raise the Alarm
+r
+x Done
+c Raise the Alarm
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Raise the Alarm
+|   36 of 40 basic lands untapped
+|   Esix, Fractal Bloom 4/4 [U G Creature Fractal] flying
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Esper Origins // Summon: Esper Maduin
 Ah: Esper Origins; Shock; Forest
@@ -8829,6 +8878,39 @@ s
 | Player 2: 12 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Feather and Dreadhorde Arcanist
+A: Feather, the Redeemed; Dreadhorde Arcanist
+Ag: Gods Willing
+t 3 attackers
+x Attack Player 2 with Dreadhorde Arcanist
+x Done
+x Gods Willing
+r
+x Cast Gods Willing
+f
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Feather, the Redeemed 3/4 [W R Creature Angel] flying, protection
+|   Dreadhorde Arcanist 1/3 [R Creature Wizard Zombie] trample, tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Gods Willing
+t 4 upkeep
+s
+| turn 4, Upkeep, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes, Gods Willing
+|   40 of 40 basic lands untapped
+|   Feather, the Redeemed 3/4 [W R Creature Angel] flying
+|   Dreadhorde Arcanist 1/3 [R Creature Wizard Zombie] trample, tapped
+| Player 2: 19 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Federation Field Medic
 A: Hill Giant
 Ah: Federation Field Medic; Federation Field Medic
@@ -9429,6 +9511,22 @@ s
 |   Hill Giant 3/3 [R Creature Giant], tapped
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Firestorm Phoenix and Rest in Peace
+A: Rest in Peace; Firestorm Phoenix
+Ah: Murder
+c Murder : Firestorm Phoenix
+r
+x Firestorm Phoenix
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Firestorm Phoenix
+|   37 of 40 basic lands untapped
+|   Rest in Peace [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Murder
 
 == Firja's Retribution
 A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter

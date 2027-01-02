@@ -1041,6 +1041,27 @@ s
 |   39 of 40 basic lands untapped
 |   Shivan Dragon 5/5 [R Creature Dragon] flying
 
+== Phyrexian Metamorph and Containment Priest
+A: Containment Priest; Sol Ring; Quicksilver Amulet
+Ah: Phyrexian Metamorph
+t 3
+a Quicksilver Amulet
+r
+x Phyrexian Metamorph
+x Sol Ring
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   36 of 40 basic lands untapped
+|   Containment Priest 2/2 [W Creature Cleric Human] flash
+|   Sol Ring [Artifact]
+|   Quicksilver Amulet [Artifact], tapped
+|   Sol Ring [Artifact]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Phyrexian Scriptures
 A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
 Ah: Phyrexian Scriptures; Hill Giant; Shock; Island; Divination
@@ -1175,6 +1196,44 @@ s
 |   hand: Wastes
 |   graveyard: 4 Lightning Bolt
 |   36 of 40 basic lands untapped
+
+== Phyrexian Vindicator and a Fog
+A: Phyrexian Vindicator
+B: Wind Drake
+Ah: Fog
+c Fog
+r
+atk Phyrexian Vindicator
+blk Wind Drake > Phyrexian Vindicator
+p
+p
+x Vindicator
+x Wind Drake
+r
+s
+| turn 1, CombatDamage, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Fog
+|   39 of 40 basic lands untapped
+|   Phyrexian Vindicator 5/5 [W Creature Horror Phyrexian] flying, tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Wind Drake
+|   40 of 40 basic lands untapped
+
+== Phyrexian Vindicator and damage that can't be prevented
+A: Phyrexian Vindicator; Leyline of Punishment
+Ah: Shock
+c Shock : Phyrexian Vindicator
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Phyrexian Vindicator 5/5 [W Creature Horror Phyrexian] flying
+|   Leyline of Punishment [R Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Pia's Revolution
 A: Pia's Revolution; Ornithopter
@@ -2579,6 +2638,21 @@ s
 |   Craw Wurm 6/4 [G Creature Wurm]
 | exile: Grizzly Bears
 
+== Prismatic Omen and Blood Moon
+A: Blood Moon; Gaea's Cradle
+Ah: Prismatic Omen
+c Prismatic Omen
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Blood Moon [R Enchantment]
+|   Gaea's Cradle [Land Forest Island Mountain Plains Swamp]
+|   Prismatic Omen [G Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Prisoner's Dilemma
 players 3
 Ah: Prisoner's Dilemma; Prisoner's Dilemma; Prisoner's Dilemma
@@ -2989,6 +3063,22 @@ s
 |   36 of 40 basic lands untapped
 | Player 2: 20 life, 31 cards in library
 |   40 of 40 basic lands untapped
+
+== Pulmonic Sliver and Rest in Peace
+A: Pulmonic Sliver; Muscle Sliver; Rest in Peace
+Ah: Wrath of God
+c Wrath of God
+r
+x Yes
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   36 of 40 basic lands untapped
+|   Rest in Peace [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Muscle Sliver, Wrath of God
 
 == Pulmonic Sliver in combat and as a cost
 A: Pulmonic Sliver; Metallic Sliver
@@ -4644,6 +4734,28 @@ s
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance
 | exile: Grizzly Bears, Craw Wurm
 
+== Ravenous Slime of two players, and a third one chooses
+players 3
+A: Ravenous Slime
+B: Ravenous Slime
+C: Hill Giant
+Ah: Murder
+c Murder : Hill Giant
+r
+x Ravenous Slime
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Murder
+|   37 of 40 basic lands untapped
+|   Ravenous Slime 4/4 [G Creature Ooze], 3 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Ravenous Slime 1/1 [G Creature Ooze]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+
 == Ravenous Trap
 bare
 Ah: Ravenous Trap
@@ -4676,6 +4788,24 @@ s
 | Player 2: 20 life, 25 cards in library
 |   0 of 0 basic lands untapped
 | exile: Shock, 5 Wastes
+
+== Rayami and Leyline of the Void
+A: Rayami, First of the Fallen; Leyline of the Void
+B: Grizzly Bears
+Ah: Murder
+c Murder : Grizzly Bears
+r
+x Leyline of the Void
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Murder
+|   37 of 40 basic lands untapped
+|   Rayami, First of the Fallen 5/4 [U B G Creature Vampire]
+|   Leyline of the Void [B Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Grizzly Bears
 
 == Rayami, First of the Fallen
 A: Rayami, First of the Fallen
@@ -8337,6 +8467,41 @@ s
 |   graveyard: Murder
 |   37 of 40 basic lands untapped
 |   Wall of Stone 0/8 [R Creature Wall] defender
+
+== Rusted Relic as the fourth artifact and Imposing Sovereign
+A: Sol Ring; Sol Ring; Sol Ring
+B: Imposing Sovereign
+Ah: Rusted Relic
+c Rusted Relic
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Sol Ring [Artifact]
+|   Sol Ring [Artifact]
+|   Rusted Relic 5/5 [Artifact Creature Golem], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Imposing Sovereign 2/1 [W Creature Human Noble]
+
+== Rusted Relic as the third artifact and Imposing Sovereign
+A: Sol Ring; Sol Ring
+B: Imposing Sovereign
+Ah: Rusted Relic
+c Rusted Relic
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Sol Ring [Artifact]
+|   Rusted Relic 5/5 [Artifact Creature Golem]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Imposing Sovereign 2/1 [W Creature Human Noble]
 
 == Ryan Sinclair
 A: Ryan Sinclair

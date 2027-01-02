@@ -1703,6 +1703,22 @@ s
 |   graveyard: Grizzly Bears
 |   40 of 40 basic lands untapped
 
+== Alhammarret's Archive and Plague Drone of the opponent
+A: Alhammarret's Archive
+B: Plague Drone
+Ah: Angel's Mercy
+c Angel's Mercy
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 13 life, 30 cards in library
+|   graveyard: Angel's Mercy
+|   36 of 40 basic lands untapped
+|   Alhammarret's Archive [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Plague Drone 3/3 [B Creature Demon] flying
+
 == All Good Things...
 A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
 Ah: All Good Things...; Hill Giant; Shock; Island; Divination
@@ -3330,6 +3346,24 @@ s
 |   40 of 40 basic lands untapped
 | exile: 2 Shock, Hill Giant
 
+== Arcane Adaptation and Bramblewood Paragon
+A: Bramblewood Paragon
+Ah: Arcane Adaptation; Grizzly Bears
+c Arcane Adaptation
+r
+x Warrior
+c Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Bramblewood Paragon 2/2 [G Creature Elf Warrior]
+|   Arcane Adaptation [U Enchantment]
+|   Grizzly Bears 3/3 [G Creature Bear Warrior] trample, 1 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Arcane Denial
 Bh: Arcane Denial
 Ah: Serra Angel
@@ -3365,6 +3399,53 @@ s
 |   hand: Wastes
 |   graveyard: Arcane Denial
 |   40 of 40 basic lands untapped
+
+== Arcane Lighthouse and a creature that came later
+A: Arcane Lighthouse
+Bh: Briarpack Alpha; Ranger's Guile
+Ah: Murder
+a Arcane Lighthouse
+r
+p
+c Briarpack Alpha
+r
+x Briarpack Alpha
+r
+c Murder : Briarpack Alpha
+p
+c Ranger's Guile : Briarpack Alpha
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Murder
+|   36 of 40 basic lands untapped
+|   Arcane Lighthouse [Land], tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Ranger's Guile
+|   35 of 40 basic lands untapped
+|   Briarpack Alpha 6/6 [G Creature Wolf] flash, hexproof
+
+== Arcane Lighthouse before hexproof is given
+A: Arcane Lighthouse
+B: Grizzly Bears
+Bh: Ranger's Guile
+Ah: Murder
+a Arcane Lighthouse
+r
+c Murder : Grizzly Bears
+p
+c Ranger's Guile : Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Murder
+|   36 of 40 basic lands untapped
+|   Arcane Lighthouse [Land], tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Ranger's Guile, Grizzly Bears
+|   39 of 40 basic lands untapped
 
 == Archangel of Tithes attacks
 bare
@@ -3676,6 +3757,20 @@ s
 |   graveyard: Wastes
 |   40 of 40 basic lands untapped
 |   Arid Archway [Land Desert], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Arixmethes and Blood Moon
+A: Blood Moon
+Ah: Arixmethes, Slumbering Isle
+c Arixmethes, Slumbering Isle
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Blood Moon [R Enchantment]
+|   Arixmethes, Slumbering Isle 12/12 [U G Land Mountain], 5 slumber, tapped
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
@@ -10039,6 +10134,27 @@ s
 |   graveyard: Control Magic
 |   36 of 40 basic lands untapped
 
+== Bronzehide Lion, a Clone that returns as an Aura
+A: Bronzehide Lion; Hill Giant
+Ah: Clone; Murder
+c Clone
+r
+x Bronzehide
+c Murder : Bronzehide Lion #1
+r
+x Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Murder
+|   33 of 40 basic lands untapped
+|   Bronzehide Lion 3/3 [W G Creature Cat]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Clone 0/0 [U Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == The Brothers' War
 players 3
 A: The Brothers' War; Hill Giant
@@ -10078,6 +10194,22 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Bruvac and The Water Crystal
+A: Bruvac the Grandiloquent; The Water Crystal
+Ah: Tome Scour
+c Tome Scour : B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Tome Scour
+|   39 of 40 basic lands untapped
+|   Bruvac the Grandiloquent 1/4 [U Creature Advisor Human]
+|   The Water Crystal [U Artifact]
+| Player 2: 20 life, 16 cards in library
+|   graveyard: 14 Wastes
+|   40 of 40 basic lands untapped
 
 == Budding Insurgent
 A: Budding Insurgent
@@ -15886,6 +16018,30 @@ s
 |   graveyard: Raise the Alarm
 |   38 of 40 basic lands untapped
 
+== Crafty Cutpurse and the creator's Chatterfang
+B: Chatterfang, Squirrel General
+Ah: Crafty Cutpurse
+Bh: Raise the Alarm
+t 2
+p
+c Crafty Cutpurse
+r
+c Raise the Alarm
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   command: Effect
+|   36 of 40 basic lands untapped
+|   Crafty Cutpurse 2/2 [U Creature Human Pirate] flash
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Raise the Alarm
+|   38 of 40 basic lands untapped
+|   Chatterfang, Squirrel General 3/3 [G Creature Squirrel Warrior] landwalk
+
 == Cramped Vents and Access Maze
 B: Grizzly Bears
 Ah: Cramped Vents // Access Maze; Craw Wurm; Hill Giant; Shock
@@ -16200,6 +16356,21 @@ s
 |   40 of 40 basic lands untapped
 |   Darksteel Ingot [Artifact] indestructible
 |   Welding Jar [Artifact]
+
+== Crumbling Sanctuary and who is dealt the damage
+A: Crumbling Sanctuary
+Ah: Shock
+c Shock : B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Crumbling Sanctuary [Artifact]
+| Player 2: 20 life, 28 cards in library
+|   40 of 40 basic lands untapped
+| exile: 2 Wastes
 
 == Crush of Tentacles
 Ah: Shock; Crush of Tentacles
@@ -16851,6 +17022,27 @@ s
 |   Craw Wurm 6/4 [G Creature Wurm]
 |   Sol Ring [Artifact]
 |   Howling Mine [Artifact]
+
+== Cursed Rack, then Gnat Miser
+Ah: Cursed Rack; Gnat Miser
+Bh: Hill Giant; Hill Giant; Hill Giant; Hill Giant; Hill Giant; Hill Giant; Hill Giant
+c Cursed Rack
+r
+c Gnat Miser
+r
+t 2 end
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Cursed Rack [Artifact]
+|   Gnat Miser 1/1 [B Creature Rat Shaman]
+| Player 2: 20 life, 29 cards in library
+|   hand: 2 Hill Giant, Wastes
+|   graveyard: 5 Hill Giant
+|   40 of 40 basic lands untapped
 
 == Cursed Recording
 A: Cursed Recording

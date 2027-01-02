@@ -241,9 +241,9 @@ def outcome(t, c, p, e, it):
             return
         m = re.fullmatch(r"(?:instead (.+)|(.+?) instead)", t, re.I)
         if m and not re.search(r"\bdamage\b|\bprevent\b", t, re.I):
-            # Not a prevention, but no damage either.
+            # Not a prevention, but no damage either. "That player" would have been dealt it.
             e["becomes"] = 0
-            e["then"] = after([m[1] or m[2]], c, p, it)
+            e["then"] = after([m[1] or m[2]], c, p, it, "that_player" if THEIR.search(t) else "damaged")
             return
         fail("damage", t)
     finally:
@@ -254,11 +254,11 @@ THEIR = re.compile(r"\b(?:that|the) source's controller\b", re.I)
 WAY = r"(?:prevented )?this way"
 
 
-def after(texts, c, p, it):
+def after(texts, c, p, it, they="that_player"):
     """The effects that come from it. In them, `that` dealt the damage."""
     names = ("it", "they", "amount", "moved", "last", "pair", "event", "about_spell")
     keep = {k: getattr(c, k) for k in names}
-    c.it, c.they, c.amount, c.moved, c.last, c.pair, c.event, c.about_spell = it, "that_player", PREVENTED, None, None, None, None, False
+    c.it, c.they, c.amount, c.moved, c.last, c.pair, c.event, c.about_spell = it, they, PREVENTED, None, None, None, None, False
     out = []
     try:
         for t in texts:
@@ -384,15 +384,18 @@ def follow(t, c, p, it):
             keep = c.it, c.they, c.amount, c.last, c.event, c.about_spell
             c.it, c.they, c.amount, c.last, c.event, c.about_spell = it, "that_player", PREVENTED, None, None, False
             try:
-                return [fx.reflexive(THEIR.sub("that player", text), c, p)]
+                # Not if it couldn't be prevented.
+                then = [fx.reflexive(THEIR.sub("that player", text), c, p)]
+                return [{"if": {"is": conditions.at_least("that_much", 1), "then": then}}]
             finally:
                 c.it, c.they, c.amount, c.last, c.event, c.about_spell = keep
         if kind == "from":
             f = kind_of_source(m["from"].lower() + " source", c) if m["source"] else exact_noun(m["from"].lower(), c=c)
             out = after([text], c, p, "that")
+            fits = {"matches": ["that", f]}
             if t.lower().startswith("whenever"):
-                out = [{"when_you_do": {"effects": out}}]
-            return [{"if": {"is": {"matches": ["that", f]}, "then": out}}]
+                out, fits = [{"when_you_do": {"effects": out}}], {"all": [conditions.at_least("that_much", 1), fits]}
+            return [{"if": {"is": fits, "then": out}}]
         out = after([text], c, p, it)
         if kind == "if" and '"that_much"' not in json.dumps(out):
             out = [{"if": {"is": conditions.at_least("that_much", 1), "then": out}}]
