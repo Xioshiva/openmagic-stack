@@ -252,11 +252,13 @@ impl Game {
             all.filter(|id| self.objects.get(id).is_some_and(|o| o.exiled_by == Some(ctx.source)))
         });
         let cards: Vec<Vec<ObjectId>> = cards.map(Iterator::collect).collect();
-        let cards = cards.into_iter().find(|c| c.len() > 1);
-        let says = |c: &Characteristics| c.abilities.iter().any(|a| format!("{a:?}").contains("Newest("));
-        let (Some(cards), true) = (cards, self.look().chars(ctx.source).is_some_and(says)) else {
+        let Some(cards) = cards.into_iter().find(|c| c.len() > 1) else {
             return;
         };
+        let says = |c: &Characteristics| c.abilities.iter().any(|a| format!("{a:?}").contains("Newest("));
+        if !self.look().chars(ctx.source).is_some_and(says) {
+            return;
+        }
         let kind = DecisionKind::LastExiled { source: ctx.source };
         let then = PickThen::CameLast;
         self.agenda
