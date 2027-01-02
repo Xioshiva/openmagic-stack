@@ -132,11 +132,12 @@ fn with_floating_mana() {
     assert_eq!(ahead(&t, "Two"), Some(AutoPayment::default()));
 }
 
-/// The first target makes it too expensive, so that it would be taken back.
+/// The untapped creature is no choice, because that would cost more than there is.
 #[test]
-fn what_cannot_be_paid_for_is_no_answer() {
+fn a_target_makes_it_cheaper() {
     let mut t = start(&["Ruby", "Bear", "Bear"], &["Cheaper", "Tire"]);
     let bears = t.all_on_field("Bear");
     t.cast_and_resolve(A, "Tire", &[Target::Object(bears[1])]);
-    assert_eq!(ahead(&t, "Cheaper"), None);
+    let said = ahead(&t, "Cheaper").unwrap();
+    assert_eq!((uses(&t, &said), &*said.cost), (vec!["Ruby".to_string()], "{1}"));
 }

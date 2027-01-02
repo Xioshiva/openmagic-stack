@@ -46,10 +46,27 @@ export type Request =
     type: "concede_match"
     seen?: number
   }
+  /** Once the game is over: turn up the next card of my library. See `Session.next_card`. */
+  | {
+    type: "next_card"
+    seen?: number
+  }
+  /** Once the game is over: everybody may see my hand. See `Session.show_hand`. */
+  | {
+    type: "show_hand"
+    seen?: number
+  }
   /** Which option these `Prefs` stand for now. Changes nothing. */
   | {
     type: "automatic"
     prefs: Prefs
+  }
+  /** What the engine would use to pay the mana, see `Game.payment_ahead`. Changes nothing. */
+  | {
+    type: "payment"
+    revision: number
+    /** Without it, for what is being announced. */
+    option?: number
   }
 
 export type Response =
@@ -62,6 +79,12 @@ export type Response =
     type: "automatic"
     revision: number
     option: number | null
+  }
+  /** The answer to `Request.Payment`: `null` if there is nothing to pay for. */
+  | {
+    type: "payment"
+    revision: number
+    payment: AutoPayment | null
   }
   /** Nothing changed. */
   | { type: "error" } & Refusal
@@ -582,6 +605,21 @@ export type Update = {
   can_take_back: boolean
   /** Only there in a `Match` of several games. */
   match?: MatchView
+  /** By seat, once the game is over: the cards that were never played, as far as this seat may know them. */
+  after?: AfterView[]
+}
+
+/** What `Choice.AutoPay` would do. */
+export type AutoPayment = {
+  /**
+   * Everything that is tapped, sacrificed, exiled or used in another way for the mana, in this order. Empty
+   * if there is enough mana already.
+   */
+  objects: ObjectId[]
+  /** What is left to pay, such as "{2}{R}", with taxes and reductions. */
+  cost: string
+  /** Life that it costs as well. */
+  life: number
 }
 
 export type Refusal = {
@@ -922,6 +960,21 @@ export type MatchView = {
    * game before then.
    */
   next: NextGame | null
+}
+
+/** What a seat may know about the cards that another one, or itself, never played. */
+export type AfterView = {
+  /** The cards in hand. Missing if they belong to somebody else who has not shown them. */
+  hand?: CardId[]
+  /**
+   * The cards that they have turned up since the game is over, in the order in which they would have drawn
+   * them. Missing in the same way.
+   */
+  next?: CardId[]
+  /** How many are left in the library after those. */
+  left: number
+  /** Whether everybody may see these cards. */
+  shown: boolean
 }
 
 export type ErrorCode =
