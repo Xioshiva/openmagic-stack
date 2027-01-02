@@ -12,6 +12,8 @@ let mut s = Session::start(db, &DeckRules::sixty_card(), seats, seed)?;
 let reply: String = s.handle_json(PlayerId(0), r#"{"type": "look"}"#);
 ```
 
+`start_with` also takes who goes first, such as the loser of the game before. It is random otherwise.
+
 The session trusts you about the seat. A server must decide which seat a
 connection belongs to; the messages themselves do not say it. It never pushes
 anything, so after an action, call `update` for the other seats and send it to them.
@@ -144,6 +146,7 @@ const deck = JSON.parse(parseDeck('24 Forest\n36 Mountain'))
 const game = new GameSession(JSON.stringify({
   format: 'sixty_card',                 // the default; or another one of `formats()`
   seed: Date.now(),
+  first_player: 1,                      // who takes the first turn, by seat; random without it
   seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'rules' }],
 }))
 

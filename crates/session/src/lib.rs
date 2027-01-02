@@ -57,6 +57,17 @@ impl Session {
     /// Checks the decks against the format and starts the game. The seed
     /// decides every shuffle, so keep it from the players.
     pub fn start(db: Arc<CardDb>, format: &dyn Format, seats: Vec<Seat>, seed: u64) -> Result<Session, String> {
+        Self::start_with(db, format, seats, seed, None)
+    }
+
+    /// The same, where `first` takes the first turn. Without it, it is chosen at random.
+    pub fn start_with(
+        db: Arc<CardDb>,
+        format: &dyn Format,
+        seats: Vec<Seat>,
+        seed: u64,
+        first: Option<PlayerId>,
+    ) -> Result<Session, String> {
         let allowed = format.players();
         if !allowed.contains(&seats.len()) {
             return Err(format!(
@@ -72,11 +83,13 @@ impl Session {
                 return Err(format!("the deck of {}: {}", s.name, p.message));
             }
         }
+        let mut config = format.config();
+        config.first_player = first.or(config.first_player);
         Self::from_setup(
             db,
             Setup {
                 format: format.id().into(),
-                config: format.config(),
+                config,
                 seed,
                 seats,
             },

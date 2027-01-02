@@ -217,13 +217,15 @@ pub fn best_blocks(
         .map(|b| attackers.iter().map(|a| can(b, a)).collect())
         .collect();
     let mut at: Vec<Option<usize>> = vec![None; blockers.len()];
+    // The same by attacker, in order.
+    let mut with: Vec<Vec<usize>> = vec![vec![]; attackers.len()];
     // Who blocks this attacker after a few of the blockers have moved.
-    let who = |at: &[Option<usize>], moved: &[Move], a: usize| -> Vec<&Fighter> {
-        let goes = |b: usize| moved.iter().find(|m| m.0 == b).map_or(at[b], |m| m.1);
-        (0..blockers.len())
-            .filter(|b| goes(*b) == Some(a))
-            .map(|b| &blockers[b])
-            .collect()
+    let who = |with: &[usize], moved: &[Move], a: usize| -> Vec<&Fighter> {
+        let stays = |b: &usize| !moved.iter().any(|m| m.0 == *b);
+        let comes = moved.iter().filter(|m| m.1 == Some(a)).map(|m| m.0);
+        let mut all: Vec<usize> = with.iter().copied().filter(stays).chain(comes).collect();
+        all.sort_unstable();
+        all.into_iter().map(|b| &blockers[b]).collect()
     };
     let fight = |who: &[&Fighter], a: usize, dead: &mut Vec<ObjectId>| clash(&attackers[a], who, dead);
     let mut lanes: Vec<Clash> = (0..attackers.len()).map(|a| fight(&[], a, &mut vec![])).collect();
@@ -231,7 +233,9 @@ pub fn best_blocks(
     let mut score = all.worth(lives);
     // Trying pairs finds double blocks, but costs too much on huge boards.
     let pairs = blockers.len() * blockers.len() * attackers.len() <= 600;
-    let mut lost = vec![];
+    // How each fight would be if one blocker more came or one of them went, as far
+    // as it is known. Most fights stay as they are while others change.
+    let mut changed: Vec<Vec<Option<Option<Clash>>>> = vec![vec![None; blockers.len()]; attackers.len()];
     for _ in 0..blockers.len() + 4 {
         let mut best: Option<(f32, Vec<Move>)> = None;
         let mut consider = |moved: &[Move]| {
@@ -243,12 +247,17 @@ pub fn best_blocks(
                     continue;
                 }
                 seen[n] = Some(a);
-                let who = who(&at, moved, a);
-                if attackers[a].menace && who.len() == 1 {
-                    return;
-                }
-                lost.clear();
-                sum = sum.and(&lanes[a], -1).and(&fight(&who, a, &mut lost), 1);
+                let find = || {
+                    let who = who(&with[a], moved, a);
+                    let forbidden = attackers[a].menace && who.len() == 1;
+                    (!forbidden).then(|| fight(&who, a, &mut vec![]))
+                };
+                let new = match moved {
+                    [(b, _)] => *changed[a][*b].get_or_insert_with(find),
+                    _ => find(),
+                };
+                let Some(new) = new else { return };
+                sum = sum.and(&lanes[a], -1).and(&new, 1);
             }
             let s = sum.worth(lives);
             if s < score - 0.05 && best.as_ref().is_none_or(|b| s < b.0) {
@@ -273,14 +282,16 @@ pub fn best_blocks(
             at[b] = a;
         }
         for a in touched {
-            lanes[a] = fight(&who(&at, &[], a), a, &mut vec![]);
+            with[a] = (0..blockers.len()).filter(|b| at[*b] == Some(a)).collect();
+            lanes[a] = fight(&who(&with[a], &[], a), a, &mut vec![]);
+            changed[a].fill(None);
         }
         all = total(&lanes);
         score = all.worth(lives);
     }
     let mut dead = vec![];
-    for a in 0..attackers.len() {
-        fight(&who(&at, &[], a), a, &mut dead);
+    for (a, with) in with.iter().enumerate() {
+        fight(&who(with, &[], a), a, &mut dead);
     }
     (at, score, dead)
 }
