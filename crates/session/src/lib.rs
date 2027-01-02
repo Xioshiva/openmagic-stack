@@ -16,10 +16,12 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod auto;
+mod foresee;
 mod matches;
 mod message;
 mod record;
 pub use auto::*;
+pub use foresee::*;
 pub use matches::*;
 pub use message::*;
 pub use record::*;

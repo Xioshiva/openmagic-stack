@@ -46,6 +46,13 @@ pub enum Request {
     },
     /// Which option these [`Prefs`] stand for now. Changes nothing.
     Automatic { prefs: Prefs },
+    /// How the fight ends if nobody does anything else, as it stands or with these
+    /// attackers or blocks. Changes nothing.
+    ForeseeFight {
+        revision: usize,
+        #[serde(default)]
+        plan: Vec<Fight>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -57,6 +64,12 @@ pub enum Response {
     Automatic {
         revision: usize,
         option: Option<usize>,
+    },
+    /// The answer to [`Request::ForeseeFight`].
+    FightForeseen {
+        revision: usize,
+        #[serde(flatten)]
+        seen: Foreseen,
     },
     /// Nothing changed.
     Error(Refusal),
@@ -192,6 +205,7 @@ pub(crate) trait Table {
     fn waiting_for(&self) -> Option<PlayerId>;
     fn act(&mut self, seat: PlayerId, action: Action) -> Result<(), Refusal>;
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize>;
+    fn foresee_fight(&self, seat: PlayerId, plan: &[Fight]) -> Result<Foreseen, Refusal>;
     fn update(&self, seat: PlayerId, seen: usize) -> Update;
     fn summary(&self) -> Summary;
 }
@@ -220,6 +234,11 @@ fn try_answer(table: &mut impl Table, seat: PlayerId, request: Request) -> Resul
                 revision: table.revision(),
                 option: table.automatic(seat, &prefs),
             });
+        }
+        Request::ForeseeFight { revision, plan } => {
+            must_be_current(table, revision)?;
+            let seen = table.foresee_fight(seat, &plan)?;
+            return Ok(Response::FightForeseen { revision, seen });
         }
         Request::Choose { revision, option, seen } => {
             must_be_current(table, revision)?;
@@ -279,6 +298,9 @@ impl Table for Session {
     }
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize> {
         self.automatic(seat, prefs)
+    }
+    fn foresee_fight(&self, seat: PlayerId, plan: &[Fight]) -> Result<Foreseen, Refusal> {
+        self.foresee_fight(seat, plan)
     }
     fn update(&self, seat: PlayerId, seen: usize) -> Update {
         self.update(seat, seen)

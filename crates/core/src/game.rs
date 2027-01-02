@@ -935,6 +935,9 @@ pub struct Game {
     pub(crate) copying: bool,
     #[serde(skip, default = "yes")]
     pub(crate) dirty: bool,
+    /// Nothing triggers in this copy, see [`Game::foresee_fight`].
+    #[serde(skip)]
+    pub(crate) quiet: bool,
 }
 fn yes() -> bool {
     true
@@ -1333,6 +1336,7 @@ impl Game {
             rules: vec![],
             copying: false,
             dirty: true,
+            quiet: false,
             config,
             subgame: None,
         }
@@ -2648,6 +2652,9 @@ impl Game {
         };
         self.resolving = None;
         self.check_states();
+        if self.quiet {
+            self.waiting.clear();
+        }
         if self.waiting.is_empty() {
             return acted;
         }

@@ -25,6 +25,7 @@ anything, so after an action, call `update` for the other seats and send it to t
 | `{"type": "look", "seen": 0}` | Send me the game |
 | `{"type": "choose", "revision": 12, "option": 3, "seen": 40}` | I pick this option |
 | `{"type": "take_back", "revision": 12}` | Undo the spell or ability I am announcing, or my latest early tap for mana |
+| `{"type": "foresee_fight", "revision": 12, "plan": []}` | How would this fight end? Changes nothing, see [below](#how-a-fight-would-end) |
 | `{"type": "concede"}` | I give up, at any time. With more than two players the others go on |
 | `{"type": "sideboard"}`, `{"type": "concede_match"}` | Only in [matches](#matches) |
 
@@ -197,6 +198,36 @@ An error, when nothing changed: `{"type": "error", "code": "stale", "message": "
 | `stale` | The game went on. Look again |
 | `illegal` | Not possible now |
 | `game_over` | The game is over |
+
+## How a fight would end
+
+`{"type": "foresee_fight", "revision": 12}` asks how the fight ends, as it stands, if everybody passes from now on. Whoever
+is asked for attackers or blockers can add what they have in mind, without having chosen anything yet:
+
+```json
+{"type": "foresee_fight", "revision": 12, "plan": [{"creature": 31, "against": {"player": 1}}]}
+```
+
+`against` is a player or a permanent for an attacker, and the attacker, as `{"object": 31}`, for a blocker. The answer is:
+
+```json
+{"type": "fight_foreseen", "revision": 12, "gone": [44], "may_go": [], "at_risk": [31],
+ "players": [{"player": 1, "damage": 3, "life": 17, "poison": 0, "lost": false}], "unsure": false}
+```
+
+- `gone`: permanents that leave the battlefield by the time combat damage was dealt, mostly creatures that die.
+- `may_go`: creatures of which only some die, as their opponent divides the damage.
+- `at_risk`: attackers that one creature of the other side could block and kill. Only before blocks are declared, when the
+  rest of the answer is for a fight without blocks.
+- `players`: everybody who is different after it: the combat damage they are dealt, and then their life and poison counters.
+  `lost` means that they lose the game.
+- `unsure`: a trigger would ask somebody something, or depends on luck or on a card that this seat can't see. Then no
+  triggered ability is in the answer, nor what was on the stack.
+
+The engine plays the fight on a copy, so first strike, trample, lifelink, prevention and triggers are in it. Everything
+that the seat can't see is guessed anew on that copy, so the answer tells nothing about hidden cards: no tricks in hands, and
+not what a face-down creature is. The error `illegal` says that there is no fight, or that the plan is not allowed, for example
+because something else has to attack. In Rust: `Session::foresee_fight` and `Game::foresee_fight`.
 
 ## Saves and replays
 
