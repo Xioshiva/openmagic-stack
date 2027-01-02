@@ -48,6 +48,7 @@ impl Game {
             let each = Effect::ForEach {
                 of: Sel::These(mine.clone()),
                 in_chosen_order: false,
+                in_your_order: false,
                 as_them: false,
                 effects: [choose].into_iter().chain(SECTORS.map(mark)).collect(),
             };

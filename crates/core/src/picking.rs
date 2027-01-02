@@ -276,6 +276,9 @@ impl Game {
                 true => look.objects(&how.from, &ctx),
                 false => look.live(&how.from, &ctx),
             };
+            if !how.reveal {
+                all.retain(|id| !self.is_arriving(*id));
+            }
             // Whoever controls the player can't see those cards (rule 724.4).
             if self.master_of(p) != p {
                 all.retain(|id| self.objects.get(id).is_none_or(|o| o.zone != Zone::Outside));
@@ -559,7 +562,7 @@ impl Game {
     /// The owners of these cards discard them from their hands.
     pub(crate) fn discard_cards(&mut self, s: &Sel, ctx: &EffectCtx) {
         let mut ids = self.look().objects(s, ctx);
-        ids.retain(|id| self.objects.get(id).is_some_and(|o| o.zone == Zone::Hand));
+        ids.retain(|id| self.objects.get(id).is_some_and(|o| o.zone == Zone::Hand) && !self.is_arriving(*id));
         let of = |p: PlayerId| {
             let mine = ids.iter().copied().filter(|id| self.objects[id].owner == p);
             (p, mine.collect::<Vec<ObjectId>>())

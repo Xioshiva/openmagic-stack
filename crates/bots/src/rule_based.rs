@@ -969,10 +969,12 @@ impl Agent for RuleBot {
                 Choice::Object(o) => -wanted(o),
                 _ => 0.0,
             }),
-            DecisionKind::Search | DecisionKind::KeepLegend => best(options, |c| match c {
-                Choice::Object(o) => wanted(o),
-                _ => -1.0,
-            }),
+            DecisionKind::Search | DecisionKind::KeepLegend | DecisionKind::LastExiled { .. } => {
+                best(options, |c| match c {
+                    Choice::Object(o) => wanted(o),
+                    _ => -1.0,
+                })
+            }
             DecisionKind::AttachTo { aura } => {
                 let bonus = view.card(*aura).map_or(1.0, |a| e.host_bonus(e.db.card(a.card)));
                 best(options, |c| match c {

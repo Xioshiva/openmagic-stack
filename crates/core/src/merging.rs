@@ -2,9 +2,10 @@
 //! 713), and creatures that others merged with (rules 702.140, 731).
 
 use crate::card::*;
+use crate::chars::Characteristics;
 use crate::copies::Copied;
 use crate::decision::*;
-use crate::effects::EffectCtx;
+use crate::effects::{EffectCtx, Pick, PickThen};
 use crate::entering::{Arrival, Entering, Then};
 use crate::event::Event;
 use crate::face_down::FaceDown;
@@ -240,6 +241,26 @@ impl Game {
             all: vec![arrival],
             then: Then::Nothing,
         });
+    }
+
+    /// Whoever exiles a melded or merged permanent says in which order its cards came
+    /// (rule 713.8b). Only what is about the last one that it exiled cares.
+    pub(crate) fn which_half_came_last(&mut self, gone: &[ObjectId], ctx: &EffectCtx) {
+        let whole = gone.iter().filter_map(|id| self.lki.get(id));
+        let cards = whole.filter(|l| !l.others.is_empty()).map(|l| {
+            let all = l.became.into_iter().chain(l.others.iter().copied());
+            all.filter(|id| self.objects.get(id).is_some_and(|o| o.exiled_by == Some(ctx.source)))
+        });
+        let cards: Vec<Vec<ObjectId>> = cards.map(Iterator::collect).collect();
+        let cards = cards.into_iter().find(|c| c.len() > 1);
+        let says = |c: &Characteristics| c.abilities.iter().any(|a| format!("{a:?}").contains("Newest("));
+        let (Some(cards), true) = (cards, self.look().chars(ctx.source).is_some_and(says)) else {
+            return;
+        };
+        let kind = DecisionKind::LastExiled { source: ctx.source };
+        let then = PickThen::CameLast;
+        self.agenda
+            .push(Task::Pick(Pick::new(ctx.controller, kind, cards, 1, 1, then)));
     }
 
     /// The other card stops being an object of its own as the two are melded.

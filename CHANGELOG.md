@@ -51,6 +51,13 @@ For those who used the engine before the first version, this changed last:
   of a record has a `sign`, a number for which cards are where.
 - A new kind of decision, `instead_of_graveyard`: two or more effects put the same thing somewhere other than a graveyard, and
   its controller or owner chooses one, with `replacement` or `word`. Before, the engine took the first one. Bots answer it.
+- Another one, `last_exiled`: the two cards of a melded creature went into exile, and its controller chooses which of them was
+  the last. `which_next` can also offer players, for effects that do something for each of several targets.
+  `instead_of_graveyard` also asks if a creature would be destroyed while something exiles it.
+- Rules that were missing: an instant or sorcery that is legendary needs a legendary creature or planeswalker (205.4e), only
+  the newest world stays (704.5k), a library is shuffled even if there is nothing to shuffle into it (701.24d), and a stolen
+  spell or what it became goes back if the thief leaves the game (800.4a).
+- For card files: `in_your_order` in `for_each`, and the trigger `blocked_by_many`. The event `blocker_added` is new.
 - Bots count what ward costs before they aim at something. They use lands that search for others, count all the mana of lands
   that give more than one, and think for less time when there are many equal creatures.
 - Bots block with as many creatures as it takes to survive an attack. Before, they gave up if it took more than two.

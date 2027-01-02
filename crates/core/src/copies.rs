@@ -544,6 +544,8 @@ impl Game {
         };
         (i.controller, i.ctx.controller) = (player, player);
         if let Some(o) = self.objects.get_mut(&id) {
+            let by_default = o.put_by.unwrap_or(o.controller);
+            o.put_by = (by_default != player).then_some(by_default);
             o.controller = player;
         }
         self.dirty = true;

@@ -336,6 +336,8 @@ pub(crate) enum PickThen {
     /// Legend rule: the others leave together with everything else that
     /// state-based actions take away.
     KeepLegend,
+    /// It was exiled after the others.
+    CameLast,
     /// Untap step: the others of these untap.
     UntapRest {
         ids: Vec<ObjectId>,
@@ -378,6 +380,14 @@ pub(crate) enum PickThen {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct OneByOne {
     ids: Vec<ObjectId>,
+    pub ctx: EffectCtx,
+    effects: Vec<Effect>,
+}
+
+/// The same for objects and players, in the order of the one whose effect it is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct InYourOrder {
+    left: Vec<Target>,
     pub ctx: EffectCtx,
     effects: Vec<Effect>,
 }
@@ -1355,6 +1365,22 @@ impl Look<'_> {
         all.into_iter().flat_map(|id| self.now_is(id, ctx)).collect()
     }
 
+    /// Whose libraries are shuffled if these are shuffled into them. That happens also if
+    /// they are gone already, or if there are none in a hand or a graveyard (rules 701.24c
+    /// and 701.24d).
+    fn libraries_of(&self, s: &Sel, ctx: &EffectCtx) -> BTreeSet<PlayerId> {
+        match s {
+            Sel::Together(all) => all.iter().flat_map(|s| self.libraries_of(s, ctx)).collect(),
+            Sel::CardsIn { who, .. } => self.players(who, ctx).into_iter().collect(),
+            _ => {
+                let was = |id: &ObjectId| self.g.lki.get(id).map(|l| l.object.owner);
+                let owner = |id: ObjectId| self.g.objects.get(&id).map(|o| o.owner).or_else(|| was(&id));
+                let all = self.objects(s, ctx).into_iter().chain(self.live(s, ctx));
+                all.filter_map(owner).collect()
+            }
+        }
+    }
+
     /// This object, or what it became where the effect can find it.
     fn now_is(&self, id: ObjectId, ctx: &EffectCtx) -> Vec<ObjectId> {
         let g = self.g;
@@ -1666,10 +1692,13 @@ impl Game {
             Effect::Exile(s) => {
                 let mut ids = self.live(&s, &ctx);
                 ids.retain(|id| !self.spared_by_triggers(*id));
-                self.move_and_remember(ids, |id| Move {
+                let through = self.printed_on(&ctx);
+                self.move_and_remember(ids.clone(), |id| Move {
                     by: ctx.exiler.or(Some(ctx.source)),
+                    through: through.clone(),
                     ..Move::new(id, Zone::Exile)
                 });
+                self.which_half_came_last(&ids, &ctx);
             }
             Effect::ExileUntilLeaves(s) => self.exile_until_leaves(&s, &ctx),
             Effect::ExileUntil { what, until } => self.exile_until(&what, Some(until), &ctx),
@@ -1751,11 +1780,8 @@ impl Game {
                 self.dig_until(&who, &until, (n, by_mana_value), most, exile, &ctx);
             }
             Effect::ShuffleIntoLibrary(s) => {
-                let ids = self.live(&s, &ctx);
-                let mut owners: Vec<PlayerId> = ids.iter().map(|i| self.objects[i].owner).collect();
-                owners.sort();
-                owners.dedup();
-                self.move_and_remember(ids, |id| Move::new(id, Zone::Library));
+                let owners = self.look().libraries_of(&s, &ctx);
+                self.move_and_remember(self.live(&s, &ctx), |id| Move::new(id, Zone::Library));
                 for p in owners {
                     self.shuffle(p);
                 }
@@ -1983,7 +2009,8 @@ impl Game {
                 let mut cards = vec![];
                 for (p, n) in self.amounts(&who, &count, &ctx) {
                     let n = self.to_mill(p, n);
-                    cards.extend(self.player(p).library.iter().rev().take(n as usize).copied());
+                    let library = self.player(p).library.iter().rev();
+                    cards.extend(library.filter(|id| !self.is_arriving(**id)).take(n as usize).copied());
                 }
                 let new = self.move_and_remember(cards, |id| Move::new(id, Zone::Graveyard));
                 self.tell_milled(&new);
@@ -2743,8 +2770,11 @@ impl Game {
                     .iter()
                     .any(|m| matches!(m, Modification::Mark(w) if w == "suspected"))
                 {
-                    let cant = |id: &ObjectId| self.cache[id].restricted(Restriction::CantBecomeSuspected);
-                    objects.retain(|id| !cant(id));
+                    // What is suspected doesn't become it again (rule 701.60d).
+                    objects.retain(|id| {
+                        let c = &self.cache[id];
+                        !c.restricted(Restriction::CantBecomeSuspected) && !c.marks.contains("suspected")
+                    });
                 }
                 if gives.contains(&Modification::Rule(Restriction::CantPhaseIn)) {
                     let away = self.look().objects(&what, &ctx);
@@ -3088,6 +3118,16 @@ impl Game {
             } => {
                 let ids = self.look().objects(&of, &ctx);
                 self.do_next(Box::new(OneByOne { ids, ctx, effects }));
+            }
+            Effect::ForEach {
+                of,
+                in_your_order: true,
+                effects,
+                ..
+            } => {
+                let left = self.look().select(&of, &ctx);
+                self.agenda
+                    .push(Task::InYourOrder(Box::new(InYourOrder { left, ctx, effects })));
             }
             Effect::ForEach {
                 of, effects, as_them, ..
@@ -4340,6 +4380,46 @@ impl Game {
         self.agenda.push(Task::Pick(Pick::new(p, kind, ids, 1, 1, then)));
     }
 
+    /// Whoever's effect it is says which one is next among those of one player, the
+    /// active player first (rule 608.2f).
+    pub(crate) fn in_your_order(&mut self, mut all: Box<InYourOrder>, answer: Option<Choice>) {
+        let look = self.look();
+        let whose = |t: &Target| match t {
+            Target::Player(p) => Some(*p),
+            Target::Object(id) => look.controller(*id),
+        };
+        let of = |p: PlayerId| -> Vec<Target> { all.left.iter().copied().filter(|t| whose(t) == Some(p)).collect() };
+        let Some(next) = self.apnap().into_iter().map(of).find(|x| !x.is_empty()) else {
+            return;
+        };
+        let chosen = match (answer, &next[..]) {
+            (Some(Choice::Object(id)), _) => Target::Object(id),
+            (Some(Choice::Player(p)), _) => Target::Player(p),
+            (_, [only]) => *only,
+            _ => {
+                let kind = DecisionKind::WhichNext {
+                    source: all.ctx.source,
+                    effects: all.effects.clone(),
+                };
+                let option = |t: &Target| match t {
+                    Target::Object(id) => Choice::Object(*id),
+                    Target::Player(p) => Choice::Player(*p),
+                };
+                let options = next.iter().map(option).collect();
+                return self.ask(all.ctx.controller, kind, options, Task::InYourOrder(all));
+            }
+        };
+        all.left.retain(|t| *t != chosen);
+        let mut ctx = all.ctx.clone();
+        match chosen {
+            Target::Object(id) => ctx.that = Some(id),
+            Target::Player(p) => (ctx.that_player, ctx.each) = (Some(p), true),
+        }
+        let queue = all.effects.clone().into();
+        self.agenda.push(Task::InYourOrder(all));
+        self.agenda.push(Task::Effects { ctx, queue });
+    }
+
     pub(crate) fn pick(&mut self, mut p: Pick, answer: Option<Choice>) {
         if p.kind == DecisionKind::Search {
             // Something could be cast from there meanwhile.
@@ -4514,6 +4594,13 @@ impl Game {
                 let left = ids.into_iter().filter(|id| !among.contains(id) || picked.contains(id));
                 self.untap_these(p.player, left.collect());
             }
+            PickThen::CameLast => {
+                let now = self.tick();
+                for id in picked {
+                    self.objects.get_mut(&id).into_iter().for_each(|o| o.came = now);
+                }
+                self.dirty = true;
+            }
             PickThen::KeepLegend => {
                 self.kept.extend(picked);
             }
@@ -4550,8 +4637,15 @@ impl Game {
                 if unless.is_some_and(|f| self.look().matches(id, &f, pov)) {
                     except.clear();
                 }
-                for (_, more) in if_it.into_iter().filter(|(f, _)| self.look().matches(id, f, pov)) {
-                    except.extend(more);
+                if !if_it.is_empty() {
+                    let Some(as_copy) = self.copy_of(id, except.clone(), false) else {
+                        return;
+                    };
+                    for (f, more) in if_it {
+                        if self.would_be(object, as_copy.clone(), &f, p.player) {
+                            except.extend(more);
+                        }
+                    }
                 }
                 let Some(copies) = self.copy_of(id, except, false) else {
                     return;

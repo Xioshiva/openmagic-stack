@@ -759,8 +759,12 @@ impl<'a> Look<'a> {
                     .any(|i| self.could_aim_at(i, Target::Object(id)))
             }
             Filter::RepeatsManaSymbol => {
-                let cost = &self.g.db.card(o.face()).cost;
-                cost.as_ref().is_some_and(ManaCost::repeats)
+                let card = self.g.db.card(o.face());
+                let halves: Vec<&ManaCost> = match card.layout.is_joined() {
+                    true if o.face().side() == 0 => card.faces.iter().filter_map(|f| f.cost.as_ref()).collect(),
+                    _ => card.cost.iter().collect(),
+                };
+                ManaCost::repeats(&halves)
             }
             Filter::ManaCosts(these) => {
                 let cost = &self.g.db.card(o.face()).cost;
@@ -790,7 +794,10 @@ impl<'a> Look<'a> {
             Filter::Chosen(topic) => self.fits(it, &self.chosen_filter(*topic, pov), pov),
             Filter::ControlledByPlayer(p) => controller() == Some(*p),
             Filter::InZone(z) => o.zone == *z,
-            Filter::ExiledWithThis => o.zone == Zone::Exile && o.exiled_by.is_some() && o.exiled_by == pov.source,
+            Filter::ExiledWithThis => {
+                let by_it = o.zone == Zone::Exile && o.exiled_by.is_some() && o.exiled_by == pov.source;
+                by_it && self.g.is_linked(&o.exiled_through, pov.ctx)
+            }
             Filter::ExiledBy(w) => o.zone == Zone::Exile && o.exiled_for.is_some_and(|p| w.is(p, pov.you)),
             Filter::HasCounters => o.counters.values().any(|n| *n > 0),
             Filter::Goaded => c.is_goaded(),

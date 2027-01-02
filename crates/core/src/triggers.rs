@@ -613,6 +613,23 @@ impl Look<'_> {
                 player: self.attacked_by(*attacker),
                 ..a
             }),
+            (
+                Trigger::BlockedByMany { who, at_least },
+                Event::BecameBlocked { attacker } | Event::BlockerAdded { attacker },
+            ) => {
+                let attackers = &self.g.combat.as_ref()?.attackers;
+                let n = attackers.iter().find(|a| a.id == *attacker)?.blockers.len() as u32;
+                // One more than enough is nothing new.
+                let now = if matches!(ev, Event::BlockerAdded { .. }) {
+                    n == *at_least
+                } else {
+                    n >= *at_least
+                };
+                object(*attacker, who).filter(|_| now).map(|a| About {
+                    player: self.attacked_by(*attacker),
+                    ..a
+                })
+            }
             (Trigger::Unblocked(f), Event::NotBlocked { attacker, defender }) => object(*attacker, f).map(|a| About {
                 player: self.defending(*defender),
                 ..a

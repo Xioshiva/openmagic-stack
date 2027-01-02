@@ -993,6 +993,19 @@ pub(crate) fn is_defining(s: &Static) -> bool {
     s.zones.is_empty() && s.affects == Filter::This && s.condition.is_none() && s.gives.iter().all(defines)
 }
 
+/// What an effect gives a permanent defines nothing (rule 604.3a), so its power and
+/// toughness are set in the order of the timestamps like by any other effect.
+fn just_sets_pt(s: &Static) -> Arc<Ability> {
+    let sets = |m: &Modification| match m {
+        Modification::DefinePt(p, t) => Modification::SetPt(p.clone(), t.clone()),
+        m => m.clone(),
+    };
+    Arc::new(Ability::Static(Static {
+        gives: s.gives.iter().map(sets).collect(),
+        ..s.clone()
+    }))
+}
+
 /// Whether a card defines its own power or toughness.
 pub(crate) fn defines_power(card: &CardDef) -> bool {
     card.all_abilities().any(|a| match &**a {
@@ -1204,10 +1217,15 @@ impl Work<'_> {
             let (ptr, nth) = index_of(&c.abilities, i);
             let key = (id, ptr, nth);
             let given = self.given.get(&key).copied();
+            let ability = match given {
+                Some(_) if s.gives.iter().any(|m| matches!(m, Modification::DefinePt(..))) => just_sets_pt(s),
+                _ => a.clone(),
+            };
+            let Ability::Static(s) = &*ability else { continue };
             self.looked |= s.looks_at();
             all.push(Standing {
                 key,
-                ability: a.clone(),
+                ability: ability.clone(),
                 layers: Layers::of(&s.gives),
                 time: o.timestamp.max(given.unwrap_or(0)),
                 defining: given.is_none() && is_defining(s),

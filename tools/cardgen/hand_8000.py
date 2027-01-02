@@ -213,7 +213,7 @@ CARDS = {
         **{"if": {"all": ["was_cast", {"at_least": [{"count_sel": cards("graveyard", {"any_of": [{"subtype": "Dragon"}, {"subtype": "Lesson"}]})}, 3]}]}})]},
     "Ixidron": {"048041": [{"as_enters": [{"turn_face_down": {"each": every(CREATURE, {"not": "token"}, "other")}}]}]},
     "Mordenkainen": {"9af78d": [activated(
-        [{"loyalty": -10}], {"pick": {"from": cards("hand"), "all": True}}, {"return_to_hand": cards("library")}, {"shuffle_into_library": "picked"},
+        [{"loyalty": -10}], {"pick": {"from": cards("hand"), "all": True}}, {"return_to_hand": cards("library")}, shuffled_in("picked", zone="hand"),
         'you get an emblem with "You have no maximum hand size."')]},
     "Pirated Copy": {"16b5dd": [{"enters_as_copy": {"of": CREATURE, "except": [{"add_subtype": "Pirate"}, {"add_ability": when(
         {"deals_damage": {"source": {"any_of": ["this", every(CREATURE, {"shares": {"what": "name", "with": "this"}})]}, "to": "player", "combat_only": True}},

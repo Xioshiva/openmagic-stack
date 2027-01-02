@@ -1124,7 +1124,7 @@ What a spell or ability does, and not a cost, is `{"caused": {"by": "opponent", 
 spell or ability an opponent controls causes you to discard this". `{"countered": FILTER}`, `{"destroyed": FILTER}`,
 `{"mills": {"who": "any", "what": FILTER}}`, `{"shuffles": "opponent"}` and `{"loses_game": "any"}` go well with it.
 
-- `{"attacks_alone": FILTER}` (the only attacker), `{"becomes_blocked": FILTER}`, `{"becomes_untapped": FILTER}`, `{"is_dealt_damage": FILTER}`, each about
+- `{"attacks_alone": FILTER}` (the only attacker), `{"becomes_blocked": FILTER}`, `{"blocked_by_many": {"who": FILTER, "at_least": 2}}`, `{"becomes_untapped": FILTER}`, `{"is_dealt_damage": FILTER}`, each about
   a permanent, which is `"that"`
 - `{"loses_life": "opponent"}`, and `{"commits_crime": "you"}`: they target an opponent, something that an opponent controls or a
   card in an opponent's graveyard (rule 701.65)
@@ -1457,7 +1457,8 @@ money, friends, or secrets", each of them once.
 - **Effects**: `damage`, `destroy`, `exile`, `draw`, `create_token`, `put_counters`, `modify`, `search`,
   `scry`, `create_copy`, `may`, `if` and more; see `enum Effect`.
   `{"sacrifice_objects": SELECTOR}` sacrifices just these, if you control them, and `{"controller_sacrifices": SELECTOR}` lets whoever controls them do it.
-  `{"shuffle_into_library": SELECTOR}` is for the libraries of their owners. `"prevent_all_combat_damage"` lasts for the turn, and
+  `{"shuffle_into_library": SELECTOR}` is for the libraries of their owners, which are shuffled even if there is nothing to shuffle into them: the
+  players of a `cards_in` are these owners. `"prevent_all_combat_damage"` lasts for the turn, and
   `"for_sure": true` in `damage` is "the damage can't be prevented".
 - **The end of the game**: `"win_game"` (you), `{"lose_game": SELECTOR}` and `"draw_game"`.
 - **Delayed triggers**: `{"later": {"when": {"step_begins": {"step": "end", "whose": "any"}}, "do": [EFFECTS]}}`
@@ -1471,7 +1472,8 @@ money, friends, or secrets", each of them once.
 - **One after the other**: `{"for_each": {"of": SELECTOR, "do": [EFFECTS]}}`. In the effects, `"that"` or `"that_player"` is
   the one whose turn it is. Players do it in turn order. With `"as_them": true` each of these players
   is "you" in the effects: "its controller manifests dread". With `"in_chosen_order": true` the players who control the
-  objects choose which one is next, as for explore and connive. What an effect in `do` finds (`"last"`,
+  objects choose which one is next, as for explore and connive. With `"in_your_order": true` you choose it among those of
+  the same player, and among players and permanents: "choose any number of targets. For each of them, ...". What an effect in `do` finds (`"last"`,
   `"picked"`) is only known there; a mark (see above) keeps it for the effects after the `for_each`.
 - **Digging**: `{"dig_until": {"until": FILTER, "exile": true}}` turns cards over until enough match, or with
   `"by_mana_value": true` until their total mana value is `count`. `"at_most": 5` stops it after so many cards. Then `"last"` is

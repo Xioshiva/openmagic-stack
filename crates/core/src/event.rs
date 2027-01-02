@@ -403,6 +403,10 @@ pub enum Event {
     BecameBlocked {
         attacker: ObjectId,
     },
+    /// It was blocked already, and an effect added one more creature that blocks it.
+    BlockerAdded {
+        attacker: ObjectId,
+    },
     NotBlocked {
         attacker: ObjectId,
         defender: Target,
