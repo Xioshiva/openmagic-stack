@@ -208,6 +208,26 @@ answered under their hands.
 A `skip` ends when the player does something themselves or arrives. In Rust, `Prefs::chose` takes care of that.
 In a game within the game, all this is about that game's turns and steps, which are those in the view.
 
+## What will be tapped
+
+Before a player casts something, an interface can show what automatic payment would use for it:
+
+```json
+{"type": "payment", "revision": 12, "option": 3}
+```
+
+The answer is `{"type": "payment", "revision": 12, "payment": {"objects": [41, 42], "cost": "{1}{R}", "life": 0}}`. Nothing changes.
+`objects` are the lands and other permanents that are tapped, sacrificed or used in another way, and cards that are exiled for
+delve, in this order. It is empty if nothing has to be used, because the spell is free or there is enough mana already.
+
+- `option` is an option to cast, activate or turn something face up, or to pay for an effect. Without it, the
+  answer is about the spell or ability that is being announced, also while the question is how to pay for it.
+- `payment` is `null` if there is nothing to pay for, or if luck or another player has a say in it.
+- What the player has not been asked yet is taken as cheap as possible: X as small as it can be, no kicker, the first target. So ask
+  again after each of their answers. With the last one it is exactly what `auto_pay` uses.
+
+In Rust it is `Session::payment`, or `Game::payment_ahead` without a session.
+
 An error, when nothing changed: `{"type": "error", "code": "stale", "message": "..."}`
 
 | Code | Meaning |

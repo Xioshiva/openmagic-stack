@@ -19,6 +19,7 @@ mod after;
 mod auto;
 mod matches;
 mod message;
+mod payment;
 mod record;
 use after::After;
 pub use after::AfterView;
