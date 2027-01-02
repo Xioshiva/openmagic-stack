@@ -1169,7 +1169,10 @@ export type StackView = {
   card: CardId | null
   /** What the card says that it is or comes from. */
   text: string
-  /** The part of `text` about this ability, if it is one of the card's own. */
+  /**
+   * The part of `text` about this ability. If something else gave it, this is what that says. Empty if it is
+   * not clear.
+   */
   own_text?: string
   /** All of them, in the order of the text. */
   targets: Target[]
@@ -1177,6 +1180,8 @@ export type StackView = {
   x: number
   /** How it was cast: which way, optional costs and so on. */
   cast: CastInfo
+  /** The modes that were chosen, counted from 0 as its card lists them. They are left out if it has none. */
+  modes?: number[]
   /** What it will do: effects and targets of every chosen mode. */
   parts: CardPart[]
 }
@@ -1191,7 +1196,10 @@ export type Announcement = {
   card: CardId | null
   /** What the card says that it is or comes from. */
   text: string
-  /** The part of `text` about this ability, if it is one of the card's own. */
+  /**
+   * The part of `text` about this ability. If something else gave it, this is what that says. Empty if it is
+   * not clear.
+   */
   own_text?: string
   triggered: boolean
   /** All targets, modes and effects as printed. */

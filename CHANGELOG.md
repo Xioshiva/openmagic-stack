@@ -19,6 +19,8 @@ Messages: version 1.
 - Games for two to six players, Commander, Brawl, Oathbreaker, and matches with sideboards.
 - The engine from any language: `rules-cli serve`, a C library, and files for Python, C#, C and JavaScript.
 - A list of everything that the messages contain, `docs/messages.d.ts`.
+- `own_text` tells what an ability does also if something else gave it to the card, for the halves of Rooms, for emblems and for
+  keywords such as equip. Entries of the stack have `modes`, the numbers of the chosen modes.
 - The view says with `attacked` whether anything attacked in this combat. The automatic choice asks at every priority in
   combat.
 - `rules-cli replay` tells what happened in a saved game.
