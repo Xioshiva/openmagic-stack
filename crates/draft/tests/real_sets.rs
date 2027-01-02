@@ -53,3 +53,49 @@ fn bots_draft_every_set_and_build_decks_that_can_be_played() {
         assert_eq!(again.record(), draft.record());
     }
 }
+
+#[test]
+fn every_card_can_be_drafted_or_is_refused() {
+    let db = rules_cards::full_db();
+    let set = |cards: &[&str]| CardSet {
+        code: "all".into(),
+        name: "All".into(),
+        source: String::new(),
+        sheets: [("all".to_string(), cards.iter().map(|c| c.to_string()).collect())].into(),
+        pack: vec![Slot {
+            cards: 30,
+            from: [("all".to_string(), 1)].into(),
+        }],
+        single: true,
+        ratings: Default::default(),
+    };
+    let refused = |name: &str| set(&[name]).check(&db).err();
+    let (mut cards, mut reasons) = (vec![], BTreeSet::new());
+    for (_, name) in db.names() {
+        match refused(name) {
+            Some(why) => {
+                _ = reasons.insert(
+                    why.rsplit_once(&format!("{name} "))
+                        .expect("it says which card")
+                        .1
+                        .to_string(),
+                )
+            }
+            None => cards.push(name),
+        }
+    }
+    // No deck can have them, so nobody who took one could build theirs.
+    let expected = [
+        "belongs into the Attraction deck",
+        "is a token and cannot be in a deck",
+        "is only for games that are played for ante",
+    ];
+    assert_eq!(reasons, expected.map(String::from).into());
+
+    // Bots take each of the others once, and build decks.
+    assert!(cards.contains(&"Backup Plan"), "a conspiracy");
+    for some in cards.as_chunks::<60>().0 {
+        let seats = ["A", "B"].map(|name| DraftSeat::bot(name, "rules")).into();
+        assert!(Draft::open(db.clone(), seats, &[&set(some)], 1).unwrap().is_over());
+    }
+}

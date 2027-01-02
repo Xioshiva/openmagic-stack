@@ -59,8 +59,8 @@ pub struct DraftUpdate {
     /// From 1 on. One round is one pack for everybody.
     pub round: usize,
     pub rounds: usize,
-    /// The number of the card in this round that this seat takes next, from 1 on. `null` once
-    /// all cards are taken.
+    /// The number of the card in this round that this seat takes next, from 1 on. `null` if it
+    /// has taken its last one of this round.
     pub pick: Option<usize>,
     /// Who gets the rest of the pack. `null` once all cards are taken.
     pub passes_to: Option<PlayerId>,

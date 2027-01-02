@@ -1,5 +1,6 @@
 //! Sets of cards to draft, and opening their packs.
 
+use crate::draft::can_be_drafted;
 use crate::DraftCard;
 use rules_core::{CardDb, Rng};
 use serde::{Deserialize, Serialize};
@@ -59,7 +60,7 @@ impl CardSet {
         self.pack.iter().fold(0, |n, s| n.saturating_add(s.cards))
     }
 
-    /// Whether packs can be made of it, with cards that the database knows.
+    /// Whether packs can be made of it, with cards that can be in a deck of the format `limited`.
     pub fn check(&self, db: &CardDb) -> Result<(), String> {
         let wrong = |what: String| Err(format!("the set {}: {what}", self.name));
         if !(1..=MAX_PACK).contains(&self.pack_size()) {
@@ -70,11 +71,11 @@ impl CardSet {
                 return wrong(format!("there are no cards in {sheet:?}"));
             }
         }
-        let named = self.sheets.values().flatten().chain(self.ratings.keys());
-        if let Some(name) = named.into_iter().find(|name| db.find(name).is_none()) {
+        if let Some(name) = self.ratings.keys().find(|name| db.find(name).is_none()) {
             return wrong(format!("{name} is not a known card"));
         }
-        Ok(())
+        let names = self.sheets.values().flatten().map(String::as_str);
+        can_be_drafted(names, db).or_else(wrong)
     }
 }
 
@@ -86,6 +87,9 @@ pub fn open_packs(rounds: &[&CardSet], seats: usize, seed: u64) -> Result<Vec<Ve
     let mut out = vec![];
     for set in rounds {
         let from = boxes.entry(&set.code).or_insert_with(|| Box::new(set));
+        if from.set != *set {
+            return Err(format!("two different sets have the code {:?}", set.code));
+        }
         out.push((0..seats).map(|_| from.pack(&mut rng)).collect::<Result<_, _>>()?);
     }
     Ok(out)

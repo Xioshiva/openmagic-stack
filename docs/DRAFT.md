@@ -45,6 +45,8 @@ The answer to the others is the new state:
 - `stage` is `picking`, then `building`, and `done` when everybody has a deck.
 - Nobody has to wait for the slowest player: who has picked passes the pack on, and it waits in front of the next one. While no
   pack is in front of a seat, its `pack` is `null`. `packs` says how many wait for each seat.
+- `pick` is the number of the next card that this seat takes, and `null` when it has all its cards of this round. The next round
+  begins when everybody has theirs.
 - `revision` counts what this seat has done, so it doesn't change when others pick. Look again from time to time while you wait.
 - `sheet` is mostly the rarity.
 - Errors look as in a session: `stale`, `illegal`, `not_your_decision` while there is no pack, `unknown_seat`, `bad_request`.
@@ -84,6 +86,8 @@ Your own set or cube is the same kind of file:
   is one card, and in one of seven packs it is a mythic rare.
 - With `single`, each card of the lists is there once in the whole draft. Otherwise every pack is made on its own.
 - No pack has two cards with the same name.
+- Cards that no deck of the format `limited` can have are refused: tokens, Attractions, sheets of stickers and cards for ante.
+  Conspiracies are fine. Bots leave them in the sideboard.
 - `ratings`, if it is there, says how good cards are for the bots: `{"Serra Angel": 8.5}`.
 
 Foil cards and other versions of a card are not told apart, because they play the same.

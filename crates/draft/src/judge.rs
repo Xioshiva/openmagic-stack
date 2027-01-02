@@ -25,13 +25,15 @@ pub enum Kind {
     BasicLand,
     /// A land, and the colours that it has to do with.
     Land(Vec<Color>),
+    /// A conspiracy, which does what it does from the sideboard.
+    Conspiracy,
 }
 
 impl Rated {
     /// Whether a deck of these colours can cast it.
     pub fn fits(&self, colors: &[Color]) -> bool {
         match &self.kind {
-            Kind::BasicLand => false,
+            Kind::BasicLand | Kind::Conspiracy => false,
             Kind::Land(gives) => gives.len() > 1 && gives.iter().all(|c| colors.contains(c)),
             _ => self.pips.iter().all(|p| p.any_of(colors)),
         }
@@ -125,12 +127,13 @@ impl Judge {
         let kind = match &def {
             d if d.is(CardType::Land) && d.supertypes.contains(&Supertype::Basic) => Kind::BasicLand,
             d if d.is(CardType::Land) => Kind::Land(d.color_identity().into_iter().collect()),
+            d if d.is(CardType::Conspiracy) => Kind::Conspiracy,
             d if d.is(CardType::Creature) => Kind::Creature,
             _ => Kind::Spell,
         };
         let mana_value = cost.mana_value();
         let rating = match kind {
-            Kind::BasicLand | Kind::Land(_) => 0.0,
+            Kind::BasicLand | Kind::Land(_) | Kind::Conspiracy => 0.0,
             _ => {
                 let points = || self.points(name, &pips, mana_value).unwrap_or(USUAL);
                 let worked_out = || rating(points(), mana_value, &kind);

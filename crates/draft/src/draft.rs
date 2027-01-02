@@ -3,9 +3,9 @@
 use crate::*;
 use rules_core::{CardDb, PlayerId};
 use rules_formats::{Deck, DeckRules, Format, Problem};
-use rules_session::{ErrorCode, Refusal};
+use rules_session::{ErrorCode, Refusal, MAX_DECK};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 /// As many as one table has.
@@ -103,6 +103,9 @@ impl Draft {
     /// Starts with packs of these sets, one set for each round. The same seed opens the same
     /// packs.
     pub fn open(db: Arc<CardDb>, seats: Vec<DraftSeat>, rounds: &[&CardSet], seed: u64) -> Result<Draft, String> {
+        if rounds.len() > MAX_ROUNDS {
+            return Err(too_many(rounds.len()));
+        }
         for set in rounds {
             set.check(&db)?;
         }
@@ -144,10 +147,7 @@ impl Draft {
             return Err(format!("a draft is for 2 to {MAX_SEATS} players, not {n}"));
         }
         if !(1..=MAX_ROUNDS).contains(&record.packs.len()) {
-            return Err(format!(
-                "a draft has 1 to {MAX_ROUNDS} rounds, not {}",
-                record.packs.len()
-            ));
+            return Err(too_many(record.packs.len()));
         }
         for round in &record.packs {
             let size = round.first().map_or(0, Vec::len);
@@ -156,9 +156,7 @@ impl Draft {
             }
         }
         let cards = || record.packs.iter().flatten().flatten().map(|c| c.name.as_str());
-        if let Some(name) = cards().find(|name| db.find(name).is_none()) {
-            return Err(format!("{name} is not a known card"));
-        }
+        can_be_drafted(cards(), &db)?;
         let judge = Arc::new(Judge::new(db.clone(), cards()).knowing(&record.ratings));
         let bot = |(i, s): (usize, &DraftSeat)| {
             let Some(name) = &s.bot else { return Ok(None) };
@@ -227,6 +225,7 @@ impl Draft {
 
     /// What a bot would do in this seat now: the place of a card in the pack, or a main deck.
     pub fn ask_bot(&self, seat: PlayerId, bot: &str) -> Result<Advice, String> {
+        self.must_exist(seat).map_err(|r| r.message)?;
         let all = DRAFTERS.join(", ");
         let mut bot = drafter(bot, &self.judge, self.record.actions.len() as u64)
             .ok_or_else(|| format!("no bot {bot:?} can draft, only {all}"))?;
@@ -300,7 +299,7 @@ impl Draft {
         Ok(())
     }
 
-    /// Everything wrong with a main deck of this seat.
+    /// Everything wrong with a main deck of this seat. The seat must exist.
     pub fn problems(&self, seat: PlayerId, main: &[(String, u32)]) -> Vec<Problem> {
         let place = &self.places[seat.0 as usize];
         let have = counted(place.pool.iter().map(|c| (&c.name, 1)));
@@ -314,7 +313,14 @@ impl Draft {
                 });
             }
         }
-        out.extend(self.format.check(&self.with_rest(place, main.to_vec()), &self.db));
+        let deck = self.with_rest(place, main.to_vec());
+        if deck.size() > MAX_DECK {
+            out.push(Problem {
+                card: None,
+                message: format!("the deck has more than {MAX_DECK} cards"),
+            });
+        }
+        out.extend(self.format.check(&deck, &self.db));
         out
     }
 
@@ -388,6 +394,10 @@ impl Draft {
             ready: p.main.is_some(),
         });
         let before: usize = self.record.packs[..self.round].iter().map(|r| r[0].len()).sum();
+        let (taken, size) = (
+            place.pool.len() - before,
+            self.record.packs.get(self.round).map_or(0, |r| r[0].len()),
+        );
         DraftUpdate {
             seat,
             revision: place.revision,
@@ -398,7 +408,7 @@ impl Draft {
             },
             round: (self.round + 1).min(rounds),
             rounds,
-            pick: (!building).then(|| place.pool.len() - before + 1),
+            pick: (taken < size).then_some(taken + 1),
             passes_to: (!building).then(|| PlayerId(self.passes_to(seat.0 as usize) as u8)),
             seats: seats.collect(),
             pack: place.packs.front().cloned(),
@@ -420,6 +430,25 @@ pub enum Advice {
     Deck(Deck),
     /// There is nothing to do.
     Wait,
+}
+
+/// Checks that everybody can play with these cards, or at least have them in the sideboard. So
+/// whoever takes one can still build a deck.
+pub(crate) fn can_be_drafted<'a>(names: impl Iterator<Item = &'a str>, db: &CardDb) -> Result<(), String> {
+    let names: BTreeSet<&str> = names.collect();
+    let deck = Deck {
+        main: vec![("Plains".into(), DeckRules::limited().min_main)],
+        sideboard: names.into_iter().map(|name| (name.into(), 1)).collect(),
+        ..Deck::default()
+    };
+    match DeckRules::limited().check(&deck, db).into_iter().next() {
+        Some(problem) => Err(problem.message),
+        None => Ok(()),
+    }
+}
+
+fn too_many(rounds: usize) -> String {
+    format!("a draft has 1 to {MAX_ROUNDS} rounds, not {rounds}")
 }
 
 /// Each name once.

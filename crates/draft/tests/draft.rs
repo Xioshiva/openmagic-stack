@@ -114,6 +114,24 @@ fn nobody_waits_for_others_as_long_as_there_is_a_pack() {
 }
 
 #[test]
+fn the_next_round_begins_when_everybody_has_their_cards() {
+    let db = db();
+    let packs = marked(&db, 2, 2);
+    let mut draft = Draft::new(db, people(2), packs).unwrap();
+    for seat in [0, 1, 1] {
+        draft.pick(PlayerId(seat), 0).unwrap();
+    }
+    let waiting = look(&mut draft, 1);
+    assert_eq!(
+        (&waiting["round"], &waiting["pick"], &waiting["pack"]),
+        (&json!(1), &Value::Null, &Value::Null)
+    );
+    draft.pick(PlayerId(0), 0).unwrap();
+    let next = look(&mut draft, 1);
+    assert_eq!((&next["round"], &next["pick"]), (&json!(2), &json!(1)));
+}
+
+#[test]
 fn a_seat_only_learns_what_it_may_know() {
     let db = db();
     let packs = marked(&db, 4, 9);
@@ -163,6 +181,7 @@ fn what_is_not_possible_changes_nothing() {
     assert!(fails(people(1), &packs).contains("2 to 8"));
     assert!(fails(people(3), &packs).contains("a pack for each seat"));
     assert!(fails(people(2), &[]).contains("rounds"));
+    assert!(draft.ask_bot(PlayerId(2), "rules").unwrap_err().contains("there is no"));
     assert!(fails(vec![DraftSeat::bot("A", "nobody"), DraftSeat::person("B")], &packs).contains("nobody"));
     let mut unknown = packs.clone();
     unknown[1][1][3].name = "No Such Card".into();
@@ -199,6 +218,7 @@ fn a_deck_out_of_what_was_drafted() {
     let deck = |cards: u32, lands: u32| json!({"type": "deck", "main": [[name, cards], ["Forest", lands]]});
     assert_eq!(refused(&mut draft, 0, deck(n + 1, 40)), "illegal");
     assert_eq!(refused(&mut draft, 0, deck(*n, 39 - n)), "illegal");
+    assert_eq!(refused(&mut draft, 0, deck(*n, u32::MAX)), "illegal");
     assert_eq!(
         refused(
             &mut draft,
@@ -318,6 +338,13 @@ fn sets_that_make_no_sense_are_refused() {
     assert!(fails(json!({"a": ["Ember Bolt"]}), json!([{"from": {"b": 1}}])).contains("\"b\""));
     assert!(fails(json!({"a": []}), json!([{"from": {"a": 1}}])).contains("no cards"));
     assert!(fails(json!({"a": ["No Such Card"]}), json!([{"from": {"a": 1}}])).contains("No Such Card"));
+
+    let (one, two) = (["Ember Bolt"], ["Timber Bear"]);
+    let of = |cards| set(json!({"a": cards}), json!([{"from": {"a": 1}}]));
+    let opens = |rounds: &[&CardSet]| Draft::open(db.clone(), people(2), rounds, 1).err();
+    assert_eq!(opens(&[&of(one), &of(one)]), None);
+    assert!(opens(&[&of(one), &of(two)]).unwrap().contains("the code \"test\""));
+    assert!(opens(&vec![&of(one); 1_000_000]).unwrap().contains("rounds"));
 }
 
 #[test]
