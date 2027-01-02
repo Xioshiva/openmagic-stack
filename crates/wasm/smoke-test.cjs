@@ -38,6 +38,30 @@ const match = new GameSession(JSON.stringify({ seed: 5, seats }))
 match.runBots(100000)
 assert.equal(match.waitingFor(), undefined)
 
+// Best of three against a bot, with sideboarding after each game.
+const beside = JSON.parse(parseDeck('24 Forest\n36 Timber Bear\nSideboard\n4 Trampling Boar'))
+let three = new GameSession(JSON.stringify({ format: 'open', seed: 5, best_of: 3, seats: [{ name: 'Ann', deck: beside }, { name: 'Bot', deck, bot: 'rules' }] }))
+const tell = request => JSON.parse(three.handle(0, JSON.stringify(request)))
+let now = tell({ type: 'look' })
+let changed = 0
+while (!now.match.result) {
+  three.runBots(100000)
+  now = tell({ type: 'look' })
+  if (now.match.next) {
+    assert.deepEqual(now.match.next.ready, [false, true])
+    assert.equal(three.waitingFor(), 0)
+    three = GameSession.fromRecord(three.record())
+    now = tell({ type: 'sideboard', main: [['Forest', 24], ['Timber Bear', 32], ['Trampling Boar', 4]], sideboard: [['Timber Bear', 4]] })
+    assert.equal(now.type, 'update', now.message)
+    assert.equal(now.match.game, ++changed + 1)
+  } else if (now.decision) {
+    now = tell({ type: 'choose', revision: now.revision, option: 0 })
+  }
+}
+assert(changed >= 1)
+assert.equal(Math.max(...now.match.wins), 2)
+assert.throws(() => new GameSession(JSON.stringify({ seed: 5, best_of: 2, seats })), /odd/)
+
 // Other cards instead of the starter set.
 useCards(JSON.stringify([
   { name: 'Heath', types: ['land'], supertypes: ['basic'], subtypes: ['Forest'] },

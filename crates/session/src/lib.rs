@@ -1,5 +1,5 @@
-//! One game with everything a program around it needs: named seats, a log,
-//! JSON messages, and a record for saves and replays.
+//! One game, or a match of several, with everything a program around it needs:
+//! named seats, a log, JSON messages, and a record for saves and replays.
 //!
 //! ```text
 //! let mut s = Session::start(db, &DeckRules::sixty_card(), seats, seed)?;
@@ -11,14 +11,16 @@
 //! only holds what that player may know. See `docs/SESSION.md`.
 
 use rules_core::*;
-use rules_formats::{Deck, Format};
+use rules_formats::{Deck, DeckRules, Format};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod auto;
+mod matches;
 mod message;
 mod record;
 pub use auto::*;
+pub use matches::*;
 pub use message::*;
 pub use record::*;
 
@@ -68,35 +70,14 @@ impl Session {
         seed: u64,
         first: Option<PlayerId>,
     ) -> Result<Session, String> {
-        let allowed = format.players();
-        if !allowed.contains(&seats.len()) {
-            return Err(format!(
-                "{} is for {} to {} players, not {}",
-                format.name(),
-                allowed.start(),
-                allowed.end(),
-                seats.len()
-            ));
-        }
-        for s in &seats {
-            if let Some(p) = format.check(&s.deck, &db).first() {
-                return Err(format!("the deck of {}: {}", s.name, p.message));
-            }
-        }
-        let mut config = format.config();
-        config.first_player = first.or(config.first_player);
-        Self::from_setup(
-            db,
-            Setup {
-                format: format.id().into(),
-                config,
-                seed,
-                seats,
-            },
-        )
+        let setup = Setup::checked(&db, format, seats, seed, first)?;
+        Self::from_setup(db, setup)
     }
 
     fn from_setup(db: Arc<CardDb>, setup: Setup) -> Result<Session, String> {
+        if setup.best_of != 1 {
+            return Err("this is a match of several games and not a single one".into());
+        }
         if let Some(s) = setup.seats.iter().find(|s| s.deck.size() > MAX_DECK) {
             return Err(format!("the deck of {} has more than {MAX_DECK} cards", s.name));
         }
@@ -158,10 +139,14 @@ impl Session {
         seat: PlayerId,
         pick: impl FnOnce(&PlayerView, &Decision) -> usize,
     ) -> Result<(), Refusal> {
+        let option = self.picked(seat, pick)?;
+        self.choose(seat, option)
+    }
+
+    fn picked(&self, seat: PlayerId, pick: impl FnOnce(&PlayerView, &Decision) -> usize) -> Result<usize, Refusal> {
         self.must_decide(seat)?;
         let view = self.game.view(seat);
-        let option = pick(&view, view.decision.as_ref().expect("it is this seat's decision"));
-        self.choose(seat, option)
+        Ok(pick(&view, view.decision.as_ref().expect("it is this seat's decision")))
     }
 
     /// Whether the player can undo the spell or ability they are announcing.

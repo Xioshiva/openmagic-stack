@@ -48,6 +48,9 @@ pub struct CoinsSeen {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionKind {
+    /// Who takes the first turn (rule 103.1)? Options are all players, the one who
+    /// decides first. Only asked with [`crate::GameConfig::chooses_first`].
+    FirstTurn,
     Mulligan {
         taken: u32,
     },

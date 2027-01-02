@@ -93,6 +93,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Keyword actions as data (701): amass, airbend, blight, bolster, clash, connive, discover, earthbend, endure, exert,
   explore, learn, populate, recruit and [others](KEYWORDS.md)
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)
+- Matches of several games with sideboarding (100.4, 100.6a), where the loser of a game chooses who begins (103.1).
+  They are in `crates/session`, see [SESSION.md](SESSION.md#matches)
 - Conspiracies (103.2e, 315, 905.4) with hidden and double agenda (702.106). The draft itself (905.1) is not part of the engine,
   but decks can say what players noted and removed in it (905.2)
 - Attractions and their deck (701.51, 701.52, 702.159, 718)
@@ -173,6 +175,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - The cards of a merged or melded permanent go to the graveyard or library in a fixed order (731.3a). A permanent that
   is a copy for a while keeps showing the copy when something mutates onto it. If it holds two commanders, only the
   first can go to the command zone
+
+- Players can't agree on a draw (104.4i), and no clock ends a match
 
 ## Not there yet
 

@@ -457,3 +457,51 @@ fn conspiracies() {
     assert_eq!(wrong(limited(), "40 Forest\n1 Plan"), 1);
     assert_eq!(wrong(DeckRules::sixty_card(), "60 Forest\nSideboard\n1 Plan"), 1);
 }
+
+/// Rule 100.4: between the games of a match, cards change places with the sideboard.
+#[test]
+fn sideboarding() {
+    let db = rules_cards::starter_db();
+    let wrong = |f: &DeckRules, before: &str, after: &str| {
+        let [before, after] = [before, after].map(|list| list.parse().unwrap());
+        let found = f.check_sideboarding(&before, &after, &db);
+        found.into_iter().map(|p| p.message).collect::<Vec<_>>()
+    };
+    let (sixty, limited) = (DeckRules::sixty_card(), DeckRules::limited());
+    let before = "56 Forest\n4 Timber Bear\nSideboard\n4 Ember Bolt";
+    assert_eq!(wrong(&sixty, before, before), [""; 0]);
+    assert_eq!(
+        wrong(&sixty, before, "56 Forest\n4 Ember Bolt\nSideboard\n4 Timber Bear"),
+        [""; 0]
+    );
+    assert_eq!(wrong(&sixty, before, "56 Forest\n4 Ember Bolt\n4 Timber Bear"), [""; 0]);
+    // The same card in two lines.
+    assert_eq!(
+        wrong(
+            &sixty,
+            before,
+            "50 Forest\n6 Forest\n4 Timber Bear\nSideboard\n4 Ember Bolt"
+        ),
+        [""; 0]
+    );
+    let more = wrong(&sixty, before, "57 Forest\n4 Timber Bear\nSideboard\n3 Ember Bolt");
+    assert_eq!(
+        more,
+        [
+            "3 copies of Ember Bolt in main deck and sideboard, but there are 4",
+            "57 copies of Forest in main deck and sideboard, but there are 56",
+        ]
+        .map(String::from)
+    );
+    assert_eq!(
+        wrong(&sixty, before, "56 Forest\nSideboard\n4 Ember Bolt\n4 Timber Bear").len(),
+        1
+    );
+    // In Limited there are always more basic lands.
+    let pool = "40 Forest\nSideboard\n4 Ember Bolt";
+    assert_eq!(wrong(&limited, pool, "20 Forest\n20 Mountain\n4 Ember Bolt"), [""; 0]);
+    assert_eq!(wrong(&limited, pool, "36 Forest\n5 Ember Bolt").len(), 1);
+
+    assert!(sixty.has_matches() && limited.has_matches() && DeckRules::open().has_matches());
+    assert!(!DeckRules::commander().has_matches());
+}

@@ -75,6 +75,10 @@ pub struct GameConfig {
     pub free_mulligan: Option<bool>,
     /// Who starts. Random if empty.
     pub first_player: Option<PlayerId>,
+    /// This player decides who starts, such as the one who lost the last game of a
+    /// match (rule 103.1). Without effect together with `first_player`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chooses_first: Option<PlayerId>,
     /// Combat damage from one commander that makes a player lose (rule 903.10a).
     /// With 0 it never does (rule 903.12h).
     pub commander_damage: u32,
@@ -96,6 +100,7 @@ impl Default for GameConfig {
             poison_to_lose: 10,
             free_mulligan: None,
             first_player: None,
+            chooses_first: None,
             commander_damage: 21,
             min_deck: 60,
             ante: false,
@@ -441,6 +446,8 @@ impl StackItem {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Task {
+    /// This player decides who takes the first turn.
+    FirstTurn(PlayerId),
     /// A colour has to be chosen for these commanders, the last one first.
     CommanderColors(Vec<u8>),
     /// These players still choose colours for these cards of theirs, the last
@@ -1382,30 +1389,55 @@ impl Game {
                 g.add_commander(id, name, seats.len())?;
             }
         }
-        let first = match g.config.first_player {
-            Some(p) if (p.0 as usize) < seats.len() => p,
-            Some(_) => return Err("the first player does not exist".into()),
-            None => PlayerId(g.rng.below(seats.len()) as u8),
-        };
-        g.active = first;
-        g.regular = first;
-        g.first = first;
-        g.events.push(Event::GameStarted { first });
-        let has = |id: &ObjectId| g.db.card(g.objects[id].card).companion.is_some();
-        let companions = g.players.iter().flat_map(|p| &p.outside).any(has);
-        let plots = |id: &ObjectId| g.db.card(g.objects[id].card).is(CardType::Conspiracy);
-        let conspiracies = g.players.iter().flat_map(|p| &p.outside).any(plots);
-        g.agenda.push(Task::Deal);
-        if conspiracies {
-            g.agenda.push(Task::Conspiracies(g.apnap()));
+        let exists = |p: &PlayerId| (p.0 as usize) < seats.len();
+        let (first, chooser) = (g.config.first_player, g.config.chooses_first);
+        if !first.iter().chain(&chooser).all(exists) {
+            return Err("the first player does not exist".into());
         }
-        if companions {
-            g.agenda.push(Task::Companions(g.apnap()));
+        match (first, chooser) {
+            (Some(p), _) => g.start_with(p),
+            (None, Some(p)) => {
+                (g.active, g.regular, g.first) = (p, p, p);
+                g.agenda.push(Task::FirstTurn(p));
+            }
+            (None, None) => {
+                let p = PlayerId(g.rng.below(seats.len()) as u8);
+                g.start_with(p);
+            }
         }
-        g.agenda.push(Task::CommanderColors(g.colorless_commanders()));
-        g.agenda.push(Task::CircleColors(g.uncircled()));
         g.advance(None);
         Ok(g)
+    }
+
+    /// This player takes the first turn. What happens before it comes next (rule 103.2).
+    fn start_with(&mut self, first: PlayerId) {
+        (self.active, self.regular, self.first) = (first, first, first);
+        self.events.push(Event::GameStarted { first });
+        let has = |id: &ObjectId| self.db.card(self.objects[id].card).companion.is_some();
+        let companions = self.players.iter().flat_map(|p| &p.outside).any(has);
+        let plots = |id: &ObjectId| self.db.card(self.objects[id].card).is(CardType::Conspiracy);
+        let conspiracies = self.players.iter().flat_map(|p| &p.outside).any(plots);
+        self.agenda.push(Task::Deal);
+        if conspiracies {
+            self.agenda.push(Task::Conspiracies(self.apnap()));
+        }
+        if companions {
+            self.agenda.push(Task::Companions(self.apnap()));
+        }
+        self.agenda.push(Task::CommanderColors(self.colorless_commanders()));
+        self.agenda.push(Task::CircleColors(self.uncircled()));
+    }
+
+    /// Rule 103.1. If the chooser has left, the next player decides.
+    fn choose_first(&mut self, mut chooser: PlayerId, answer: Option<Choice>) {
+        if let Some(Choice::Player(first)) = answer {
+            return self.start_with(first);
+        }
+        if self.player(chooser).lost {
+            chooser = self.next_player(chooser);
+        }
+        let options = self.seats_from(chooser).into_iter().map(Choice::Player).collect();
+        self.ask(chooser, DecisionKind::FirstTurn, options, Task::FirstTurn(chooser));
     }
 
     /// Starts from a given position, in the first main phase of player 1's
@@ -1852,6 +1884,7 @@ impl Game {
     fn run(&mut self, task: Task, answer: Option<Choice>) {
         self.begin_batch();
         match task {
+            Task::FirstTurn(chooser) => self.choose_first(chooser, answer),
             Task::CommanderColors(waiting) => self.color_commanders(waiting, answer),
             Task::CircleColors(waiting) => self.circle_colors(waiting, answer),
             Task::Companions(waiting) => self.choose_companions(waiting, answer),

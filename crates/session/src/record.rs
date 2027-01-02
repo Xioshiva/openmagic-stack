@@ -1,6 +1,7 @@
-//! A game written down as its setup and every action. It serves as a save, to
+//! A game or a match written down as its setup and every action. It serves as a save, to
 //! go on playing, and as a replay, to watch again.
 
+use crate::message::Table;
 use crate::*;
 
 /// Contains the seed and all decks, so it gives away hidden cards. Only show
@@ -29,16 +30,77 @@ pub struct Setup {
     pub config: GameConfig,
     #[serde(with = "text_number")]
     pub seed: u64,
+    /// More than 1 if it is a [`Match`] of several games.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub best_of: u32,
+    /// With the decks as they are at the start.
     pub seats: Vec<Seat>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+fn one() -> u32 {
+    1
+}
+fn is_one(n: &u32) -> bool {
+    *n == 1
+}
+
+impl Setup {
+    /// A single game, if the format allows it.
+    pub(crate) fn checked(
+        db: &CardDb,
+        format: &dyn Format,
+        seats: Vec<Seat>,
+        seed: u64,
+        first: Option<PlayerId>,
+    ) -> Result<Setup, String> {
+        let allowed = format.players();
+        if !allowed.contains(&seats.len()) {
+            return Err(format!(
+                "{} is for {} to {} players, not {}",
+                format.name(),
+                allowed.start(),
+                allowed.end(),
+                seats.len()
+            ));
+        }
+        for s in &seats {
+            if let Some(p) = format.check(&s.deck, db).first() {
+                return Err(format!("the deck of {}: {}", s.name, p.message));
+            }
+        }
+        let mut config = format.config();
+        config.first_player = first.or(config.first_player);
+        Ok(Setup {
+            format: format.id().into(),
+            config,
+            seed,
+            best_of: 1,
+            seats,
+        })
+    }
+}
+
+/// The two parts of a deck that change between the games of a [`Match`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeckLists {
+    pub main: Vec<(String, u32)>,
+    pub sideboard: Vec<(String, u32)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
     /// The deciding player picked this option.
     Choose(u32),
     TakeBack,
     Concede(PlayerId),
+    /// Plays the next game of the match with these lists, or with the same deck as before.
+    Sideboard {
+        seat: PlayerId,
+        #[serde(default, flatten, skip_serializing_if = "Option::is_none")]
+        lists: Option<DeckLists>,
+    },
+    ConcedeMatch(PlayerId),
 }
 
 /// The state of a game in a few numbers, also handy for a list of saves.
@@ -50,6 +112,10 @@ pub struct Summary {
     pub result: Option<GameResult>,
     pub battlefield: usize,
     pub players: Vec<PlayerCounts>,
+    /// How many games each of them has won, in a [`Match`] of several games. The rest is
+    /// about the last one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wins: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +148,7 @@ impl Session {
                     graveyard: p.graveyard.len(),
                 })
                 .collect(),
+            wins: vec![],
         }
     }
 
@@ -99,33 +166,48 @@ impl Session {
     /// Plays a record again and stops where it ends. Needs the same cards and
     /// the same engine version.
     pub fn from_record(db: Arc<CardDb>, record: &Record) -> Result<Session, String> {
-        if record.version != VERSION {
-            return Err(format!("this record has layout {}, expected {VERSION}", record.version));
-        }
-        if record.engine != ENGINE {
-            return Err(format!(
-                "this game was played with engine {}, this is {ENGINE}",
-                record.engine
-            ));
-        }
+        check_version(record)?;
         let mut s = Self::from_setup(db, record.setup.clone())?;
-        if record.cards != s.game.cards_fingerprint() {
-            return Err("this game was played with other definitions of its cards".into());
-        }
-        for (i, a) in record.actions.iter().enumerate() {
-            let done = match (a, s.waiting_for()) {
-                (Action::Concede(p), _) => s.concede(*p),
-                (_, None) => Err(Refusal::new(ErrorCode::GameOver, "the game is already over")),
-                (Action::Choose(o), Some(p)) => s.choose(p, *o as usize),
-                (Action::TakeBack, Some(p)) => s.take_back(p),
-            };
-            done.map_err(|e| format!("action {}: {e}", i + 1))?;
-        }
-        if record.summary.as_ref().is_some_and(|x| *x != s.summary()) {
-            return Err("playing this record leads to a different game; the engine must have changed".into());
-        }
+        let cards = s.game.cards_fingerprint();
+        replay(&mut s, cards, record)?;
         Ok(s)
     }
+}
+
+pub(crate) fn check_version(record: &Record) -> Result<(), String> {
+    if record.version != VERSION {
+        return Err(format!("this record has layout {}, expected {VERSION}", record.version));
+    }
+    if record.engine != ENGINE {
+        return Err(format!(
+            "this game was played with engine {}, this is {ENGINE}",
+            record.engine
+        ));
+    }
+    Ok(())
+}
+
+/// Does everything again in a game that has just begun with the same setup.
+pub(crate) fn replay(table: &mut impl Table, cards: u64, record: &Record) -> Result<(), String> {
+    if record.cards != cards {
+        return Err("this game was played with other definitions of its cards".into());
+    }
+    for (i, a) in record.actions.iter().enumerate() {
+        let seat = match a {
+            Action::Concede(p) | Action::ConcedeMatch(p) | Action::Sideboard { seat: p, .. } => Some(*p),
+            Action::Choose(_) | Action::TakeBack => table.waiting_for(),
+        };
+        let done = match seat {
+            Some(p) if (p.0 as usize) < table.seats() => table.act(p, a.clone()),
+            Some(p) => Err(Refusal::new(ErrorCode::UnknownSeat, format!("there is no {p}"))),
+            None => Err(Refusal::new(ErrorCode::GameOver, "the game is already over")),
+        };
+        done.map_err(|e| format!("action {}: {e}", i + 1))?;
+    }
+    if record.summary.as_ref().is_some_and(|x| *x != table.summary()) {
+        return Err("playing this record leads to a different game; the engine must have changed".into());
+    }
+    Ok(())
 }
 
 /// JavaScript rounds large numbers, so they are written as text. Plain

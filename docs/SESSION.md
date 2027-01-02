@@ -1,7 +1,7 @@
 # Sessions
 
-`crates/session` runs one game for several seats. Use it when you build an
-interface or a server; use `rules-core` directly when you only need the rules.
+`crates/session` runs one game for several seats, or a [match](#matches) of several games. Use it
+when you build an interface or a server; use `rules-core` directly when you only need the rules.
 
 It adds to the core: decks checked against a format, JSON messages, texts for
 every option and event, protection against late or doubled answers, and records
@@ -26,6 +26,7 @@ anything, so after an action, call `update` for the other seats and send it to t
 | `{"type": "choose", "revision": 12, "option": 3, "seen": 40}` | I pick this option |
 | `{"type": "take_back", "revision": 12}` | Undo the spell or ability I am announcing, or my latest early tap for mana |
 | `{"type": "concede"}` | I give up, at any time. With more than two players the others go on |
+| `{"type": "sideboard"}`, `{"type": "concede_match"}` | Only in [matches](#matches) |
 
 `revision` is the one from the update you are answering. `seen` is the number of
 events you already have, and 0 if left out.
@@ -73,6 +74,8 @@ An update, for requests that worked:
 - When several triggers wait (`order_triggers`), the text of each option holds the same part, and what the trigger is
   about: "Trigger of Dawn Herald #12 about River Otter #31: Gain 1 life whenever another creature enters." `may` and
   `may_pay` have `"triggered": true` if a triggered ability asks.
+- `view.sideboard` has the player's own cards outside the game, and `view.players[].sideboard_size` tells everybody how
+  many each player has, if any.
 - `view.players[].command` holds the cards in the command zone, `commanders` how often each commander
   was cast and what combat damage it dealt to each player. `companion` is the card that they can still put into their hand.
 - `view.within` is missing except during a game within the game (Shahrazad): it says how deep that is, and the view, the
@@ -82,12 +85,75 @@ An update, for requests that worked:
   configuration).
 - `view.may_play` lists cards that may be played from exile and other unusual places, and whether that is free.
 
-### Somebody who only watches
+## Matches
+
+A `Match` runs games between two players until one of them has won most of them, with sideboarding between
+the games. It takes the same requests as a `Session` and gives the same answers. With `best_of` 1 it is a
+single game, for any number of players, and nothing about it is different. So a program only needs `Match`.
+
+```rust
+let format = Arc::new(DeckRules::sixty_card());
+let mut m = Match::start(db, format, seats, seed, 3, None)?;   // best of three
+let reply: String = m.handle_json(PlayerId(0), r#"{"type": "look"}"#);
+```
+
+`best_of` is 1, 3, 5 and so on. Draws count for nobody, so there can be more games than that. Commander
+and its variants have no sideboards and are played one game at a time.
+
+**Who begins** is a question at the start of each game, before anybody sees cards: a decision of the kind
+`first_turn` with the options `{"player": 0}` and `{"player": 1}`. Chance decides who is asked in the
+first game, later it is the loser of the game before, and after a draw whoever was asked before. If the setup
+says who takes the first turn, nobody is asked in the first game.
+
+Updates have one more field in matches of several games:
+
+```json
+"match": {
+  "best_of": 3,
+  "game": 1,
+  "wins": [0, 1],
+  "results": [{"won": 1}],
+  "result": null,
+  "next": {
+    "ready": [false, true],
+    "chooser": 0,
+    "deck": {"main": [["Forest", 56], ["Timber Bear", 4]], "sideboard": [["Trampling Boar", 4]]},
+    "original": {"main": [["Forest", 56], ["Timber Bear", 4]], "sideboard": [["Trampling Boar", 4]]},
+    "free_cards": []
+  }
+}
+```
+
+- `game` is the number of the game that the rest of the update is about, `wins` are the games that each seat has
+  won, and `results` is how each game ended: `{"won": seat}` or `"draw"`. `result` is set when the match is over.
+- `next` is only there between two games. The view still shows the end of the last one then, and `decision` is `null`.
+  `ready` says who has chosen their deck, and `chooser` who will be asked who begins. `deck` is the deck that this
+  seat has now, and `original` the one it came with. Nobody sees what the other player does.
+- `revision` and `seen` go on counting over the whole match. `events` are only those of the current game.
+
+Between two games every player sends one of these, in any order:
+
+| JSON | Meaning |
+|---|---|
+| `{"type": "sideboard"}` | I keep my deck as it is now |
+| `{"type": "sideboard", "main": [["Forest", 56], ...], "sideboard": [["Timber Bear", 2], ...]}` | I play with this one |
+
+Main deck and sideboard together have to be the same cards as in `original`, apart from `free_cards`, of which
+everybody can have as many as they like (basic lands in Limited). The format checks the deck again: the main deck can
+get larger, but not too small. What is wrong comes back as the error `illegal`, with a message for the player.
+It can be sent again until the other player is ready. Then the next game begins at once.
+
+`{"type": "concede_match"}` gives up the whole match at any time, and `concede` only the game.
+
+Bots answer `first_turn` like any other question. They need no answer of their own for sideboarding: send
+`{"type": "sideboard"}` for them, or in Rust call `sideboard(seat, None)`.
+
+## Somebody who only watches
 
 Seat 255 (`SPECTATOR`) belongs to nobody. `look` works for it, and the update only has what everybody can see: no hands, no
 decision, and revealed cards in `looking_at`. Everything else is refused with `unknown_seat`.
 
-### Answers without asking
+## Answers without asking
 
 Nobody wants to pass in every step. `Session::automatic(seat, prefs)` in Rust says which option a player's settings stand
 for, or nothing if they have to be asked. As a message it changes nothing either:
@@ -131,8 +197,11 @@ An error, when nothing changed: `{"type": "error", "code": "stale", "message": "
 plays it again. To save, store the record. To step through a replay, cut
 `actions` to the length you want and set `summary` to `null`.
 
+For a match it is `Match::record` and `Match::from_record`, at any time, also between two games. That one opens
+single games too. It asks for the format with the id in the record, because sideboarding needs its rules.
+
 A record holds the seed and all decks, so do not show it to players during a
-game. It needs the same card data and engine version, and is refused otherwise.
+game or match. It needs the same card data and engine version, and is refused otherwise.
 
 ## In JavaScript
 
@@ -147,6 +216,7 @@ const game = new GameSession(JSON.stringify({
   format: 'sixty_card',                 // the default; or another one of `formats()`
   seed: Date.now(),
   first_player: 1,                      // who takes the first turn, by seat; random without it
+  best_of: 3,                           // a match; a single game without it
   seats: [{ name: 'Ann', deck }, { name: 'Bot', deck, bot: 'rules' }],
 }))
 
@@ -156,6 +226,9 @@ state = JSON.parse(game.handle(0, JSON.stringify({
   type: 'choose', revision: state.revision, option: 0, seen: state.seen,
 })))
 ```
+
+In a match, `runBots` lets the bots keep their decks between the games, and `waitingFor` is the first seat that is
+still sideboarding.
 
 Also there: `game.record()`, `GameSession.fromRecord(text)`, `game.waitingFor()`,
 `useCards(text)` (your own card definitions instead of the starter set: a JSON list, or

@@ -148,6 +148,7 @@ impl Game {
             DecisionKind::Venture { enter: true } => "Which dungeon do you enter?".into(),
             DecisionKind::Venture { enter: false } => "Which room do you go to?".into(),
             DecisionKind::LeaveTapped => "Which of these stay tapped?".into(),
+            DecisionKind::FirstTurn => "Who takes the first turn?".into(),
             DecisionKind::Companion => {
                 "Which companion do you show? You can put it into your hand for {3} later.".into()
             }

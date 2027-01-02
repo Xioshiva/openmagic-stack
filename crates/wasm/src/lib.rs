@@ -23,17 +23,25 @@ struct NewGame {
     seed: u64,
     /// The place in `seats` of who takes the first turn. Random without it.
     first_player: Option<PlayerId>,
+    /// 3 for a match that somebody wins with two games, and so on.
+    #[serde(default = "one")]
+    best_of: u32,
     seats: Vec<Seat>,
 }
 fn sixty_card() -> String {
     "sixty_card".into()
 }
+fn one() -> u32 {
+    1
+}
 
-/// One game with its bots.
+/// One game, or a match of several, with its bots.
 #[wasm_bindgen]
 pub struct GameSession {
-    session: Session,
+    game: Match,
     bots: Vec<Option<Box<dyn Agent>>>,
+    /// The number of the game that the bots were made for.
+    bots_for: usize,
 }
 
 type Outcome<T> = Result<T, JsError>;
@@ -76,69 +84,86 @@ fn format(id: &str) -> Outcome<DeckRules> {
 
 #[wasm_bindgen]
 impl GameSession {
-    /// Starts a game from `{"format", "seed", "first_player", "seats": [{"name", "deck", "bot"}]}`.
+    /// Starts a game from `{"format", "seed", "first_player", "best_of", "seats": [{"name", "deck", "bot"}]}`.
     #[wasm_bindgen(constructor)]
     pub fn new(setup: &str) -> Outcome<GameSession> {
         let new: NewGame = read(setup)?;
-        let session =
-            Session::start_with(db(), &format(&new.format)?, new.seats, new.seed, new.first_player).map_err(fail)?;
-        Self::with_bots(session)
+        let format = Arc::new(format(&new.format)?);
+        let game = Match::start(db(), format, new.seats, new.seed, new.best_of, new.first_player);
+        Self::with_bots(game.map_err(fail)?)
     }
 
     /// Goes on with a game from [`GameSession::record`].
     #[wasm_bindgen(js_name = fromRecord)]
     pub fn from_record(record: &str) -> Outcome<GameSession> {
         let record: Record = read(record)?;
-        Self::with_bots(Session::from_record(db(), &record).map_err(fail)?)
+        let find = |id: &str| format(id).ok().map(|f| Arc::new(f) as Arc<dyn Format>);
+        Self::with_bots(Match::from_record(db(), &record, find).map_err(fail)?)
     }
 
     /// The game so far, for saves and replays. It gives away hidden cards.
     pub fn record(&self) -> String {
-        write(&self.session.record())
+        write(&self.game.record())
     }
 
     /// Answers a request from the player in this seat.
     pub fn handle(&mut self, seat: u8, request: &str) -> String {
-        self.session.handle_json(PlayerId(seat), request)
+        self.game.handle_json(PlayerId(seat), request)
     }
 
-    /// Seat that has to decide, or `undefined` when the game is over.
+    /// Seat that has to decide, or `undefined` when the game is over. Between two games
+    /// of a match the first one that is still sideboarding.
     #[wasm_bindgen(js_name = waitingFor)]
     pub fn waiting_for(&self) -> Option<u8> {
-        self.session.waiting_for().map(|p| p.0)
+        self.game.waiting_for().map(|p| p.0)
     }
 
     /// Lets bots decide until a person has to, the game is over, or `limit`
     /// decisions were made. Returns how many were. Use a limit of 1 to show
-    /// every step.
+    /// every step. Between two games of a match, bots keep their decks.
     #[wasm_bindgen(js_name = runBots)]
     pub fn run_bots(&mut self, limit: u32) -> Outcome<u32> {
         for done in 0..limit {
-            let Some(p) = self.session.waiting_for() else {
+            let refused = |e: Refusal| fail(e.message);
+            let bots = (0..self.bots.len()).filter(|i| self.bots[*i].is_some());
+            let mut bots = bots.map(|i| PlayerId(i as u8));
+            if let Some(p) = bots.find(|p| self.game.is_sideboarding(*p)) {
+                self.game.sideboard(p, None).map_err(refused)?;
+                continue;
+            }
+            let Some(p) = self.game.waiting_for() else {
                 return Ok(done);
             };
+            if self.bots_for != self.game.number() {
+                (self.bots, self.bots_for) = (bots_of(&self.game)?, self.game.number());
+            }
             let Some(bot) = &mut self.bots[p.0 as usize] else {
                 return Ok(done);
             };
-            self.session
-                .choose_with(p, |v, d| bot.choose(v, d))
-                .map_err(|e| fail(e.message))?;
+            self.game.choose_with(p, |v, d| bot.choose(v, d)).map_err(refused)?;
         }
         Ok(limit)
     }
 
-    fn with_bots(session: Session) -> Outcome<GameSession> {
-        let mut bots: Vec<Option<Box<dyn Agent>>> = vec![];
-        let seed = session.record().setup.seed ^ ((session.revision() as u64) << 32);
-        for (i, s) in session.seats().iter().enumerate() {
-            let seed = seed.wrapping_add(i as u64 + 1);
-            let bot = s.bot.as_deref().map(|name| {
-                rules_bots::by_name(name, &db(), seed).ok_or_else(|| fail(format!("unknown bot {name:?}")))
-            });
-            bots.push(bot.transpose()?);
-        }
-        Ok(GameSession { session, bots })
+    fn with_bots(game: Match) -> Outcome<GameSession> {
+        Ok(GameSession {
+            bots: bots_of(&game)?,
+            bots_for: game.number(),
+            game,
+        })
     }
+}
+
+/// New bots for the current game of a match.
+fn bots_of(game: &Match) -> Outcome<Vec<Option<Box<dyn Agent>>>> {
+    let seed = game.record().setup.seed ^ ((game.revision() as u64) << 32);
+    let bots = game.seats().iter().enumerate().map(|(i, s)| {
+        let seed = seed.wrapping_add(i as u64 + 1);
+        let bot = |name: &str| rules_bots::by_name(name, &db(), seed);
+        let bot = (s.bot.as_deref()).map(|name| bot(name).ok_or_else(|| fail(format!("unknown bot {name:?}"))));
+        bot.transpose()
+    });
+    bots.collect()
 }
 
 /// Uses these card definitions instead of the starter set: a JSON list as in

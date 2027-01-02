@@ -41,6 +41,11 @@ An Attraction deck (`attractions`) needs at least `min_attractions` cards. In fo
 Whoever plays with stickers brings at least `min_stickers` sheets of them, all different, and at most
 `max_stickers`. The game chooses three of them at random if there are more.
 
+Between the games of a [match](SESSION.md#matches), players change their deck with the cards of their
+sideboard, and `check_sideboarding` looks at the result: the same cards as before, and still a legal deck. Of
+`free_cards` everybody can take as many as they like then, as basic lands in `limited`. Formats with commanders
+have no sideboards and no matches.
+
 `restricted` are cards of which a deck can only have one, and `banned_companions` those that may be
 in a deck but not beside it. `allowed` is a short list of the only cards that a format has; a long one
 is a `pool`, see below. Of the numbers in `config`, `multiplayer_life` counts instead of
