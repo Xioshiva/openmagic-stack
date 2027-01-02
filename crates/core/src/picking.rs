@@ -28,11 +28,11 @@ pub(crate) struct Selecting {
     pub ctx: EffectCtx,
     /// Everything it is chosen from, and what can still be chosen.
     all: Vec<ObjectId>,
-    open: Vec<ObjectId>,
-    picked: Vec<ObjectId>,
+    pub open: Vec<ObjectId>,
+    pub picked: Vec<ObjectId>,
     min: u32,
     max: u32,
-    limit: Option<PickLimit>,
+    pub limit: Option<PickLimit>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     most: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -344,6 +344,22 @@ impl Game {
         s.min == 0 || kinds.iter().all(|k| has(&s.picked, k) || !has(&s.open, k))
     }
 
+    /// Of "an artifact, a creature, and a land" what can still be picked.
+    pub(crate) fn kinds_left(&self, s: &Selecting) -> Vec<Filter> {
+        let Some(PickLimit::EachOf(kinds)) = &s.limit else {
+            return vec![];
+        };
+        let (look, open) = (self.look(), self.pickable(s));
+        let left = (0..kinds.len()).filter(|i| {
+            // What is picked already stands for the others.
+            let mut others = kinds.clone();
+            let kind = others.remove(*i);
+            open.iter().any(|id| look.matches(*id, &kind, s.ctx.pov()))
+                && look.within(&PickLimit::EachOf(others), &s.picked, &s.ctx)
+        });
+        left.map(|i| kinds[i].clone()).collect()
+    }
+
     /// What can still be picked within the limit.
     fn pickable(&self, s: &Selecting) -> Vec<ObjectId> {
         let look = self.look();
@@ -435,9 +451,13 @@ impl Game {
             if self.may_stop(&s) {
                 options.push(Choice::Done);
             }
+            let kinds = match &s.limit {
+                Some(PickLimit::EachOf(all)) => self.kinds_left(&s).len().min(all.len() - s.picked.len()),
+                _ => open.len(),
+            };
             let kind = DecisionKind::Pick {
                 source: s.ctx.source,
-                left: left.min(open.len() as u32),
+                left: left.min(open.len().min(kinds) as u32),
                 then: self.what_follows(),
             };
             return self.ask(s.player, kind, options, Task::Select(s));

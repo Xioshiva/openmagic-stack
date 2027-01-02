@@ -1402,7 +1402,12 @@ impl Game {
     }
 
     /// Runs this, and notes for "if you do" whether it changed any of these.
-    fn changing<T: PartialEq>(&mut self, ids: &[ObjectId], state: impl Fn(&Object) -> T, run: impl FnOnce(&mut Game)) {
+    pub(crate) fn changing<T: PartialEq>(
+        &mut self,
+        ids: &[ObjectId],
+        state: impl Fn(&Object) -> T,
+        run: impl FnOnce(&mut Game),
+    ) {
         let states = |g: &Game| -> Vec<Option<T>> { ids.iter().map(|id| g.objects.get(id).map(&state)).collect() };
         let before = states(self);
         run(self);
@@ -2572,11 +2577,8 @@ impl Game {
                 let turn = |g: &mut Game| all.iter().for_each(|id| g.turn_up_by_effect(*id, &ctx));
                 self.changing(&all, |o| o.face_down.is_some(), turn);
             }
-            Effect::TurnFaceDown(s) => {
-                let all = self.on_battlefield(&s, &ctx);
-                let turn = |g: &mut Game| all.iter().for_each(|id| g.turn_face_down(*id));
-                self.changing(&all, |o| o.face_down.is_some(), turn);
-            }
+            Effect::TurnFaceDown(s) => self.turn_these_down(&s, vec![], &ctx),
+            Effect::TurnFaceDownAs { what, looks } => self.turn_these_down(&what, looks, &ctx),
             Effect::ShufflePile(s) => {
                 let cards = self.live(&s, &ctx);
                 self.shuffle_pile(&cards);

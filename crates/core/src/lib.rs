@@ -75,6 +75,7 @@ mod question;
 mod random;
 mod requirements;
 mod rng;
+mod saying;
 mod sba;
 mod searching;
 mod sectors;

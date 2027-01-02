@@ -657,7 +657,8 @@ impl Game {
     /// what is no card.
     pub(crate) fn exile_spell(&mut self, id: ObjectId, counters: Vec<(String, u32)>) -> Option<ObjectId> {
         let item = self.stack.iter().find(|i| i.id == id && i.is_spell())?.clone();
-        let cast = self.objects[&id].cast.clone();
+        let (cast, face_down) = (self.objects[&id].cast.clone(), self.objects[&id].face_down);
+        let looks = face_down.and_then(|_| self.copy_of(id, vec![], false));
         self.off_stack(id);
         let to = Move {
             counters,
@@ -666,13 +667,16 @@ impl Game {
         let new = self.move_objects(vec![to])[0]?;
         let o = self.objects.get_mut(&new).filter(|o| o.zone == Zone::Exile)?;
         o.was_spell = Some(Box::new((item, cast)));
+        o.looks = looks;
         Some(new)
     }
 
-    /// Puts it onto the stack as a copy of the spell that it was.
+    /// Puts it onto the stack as a copy of the spell that it was. If that was
+    /// face down, it is a face-up creature without a name now (rule 707.2b).
     pub(crate) fn resume_spell(&mut self, id: ObjectId) -> Option<ObjectId> {
         let old = self.objects.get_mut(&id).filter(|o| o.zone == Zone::Exile)?;
         let (mut item, mut cast) = *old.was_spell.take()?;
+        let copies = old.looks.take();
         let (side, player) = (self.look().object(item.id).map_or(0, |o| o.side), item.controller);
         let to = Move {
             controller: Some(player),
@@ -683,7 +687,8 @@ impl Game {
         for c in [&mut cast, &mut item.ctx.cast] {
             not_cast(c);
         }
-        self.objects.get_mut(&new).unwrap().cast = cast;
+        let o = self.objects.get_mut(&new).unwrap();
+        (o.cast, o.copies) = (cast, copies);
         for (p, old) in item.parts.iter_mut().zip(item.printed.take().into_iter().flatten()) {
             (p.specs, p.effects) = (old.specs, old.effects);
         }

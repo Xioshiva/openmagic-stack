@@ -749,8 +749,6 @@ fn tariff_takes_them_together() {
     t.no();
     assert!(t.lives("Blood Artist"));
     t.no();
-    assert_eq!(t.asked(), "order_triggers");
-    t.submit(t.options()[0].clone());
     t.submit(Choice::Target(Target::Player(B)));
     t.submit(Choice::Target(Target::Player(B)));
     t.resolve_all();

@@ -830,7 +830,10 @@ impl Game {
             Choice::Target(Target::Player(p)) => format!("Target {p}"),
             Choice::Target(Target::Object(o)) => format!("Target {}", with_id(o)),
             Choice::Object(o) => with_id(o),
-            Choice::Mode(m) => format!("Mode {}", m + 1),
+            Choice::Mode(m) => match self.say_numbered(*m) {
+                Some(does) => format!("Mode {}: {does}", m + 1),
+                None => format!("Mode {}", m + 1),
+            },
             Choice::Number(n) => n.to_string(),
             Choice::Color(c) => c.name().into(),
             Choice::Word(w) => w.clone(),

@@ -40,6 +40,11 @@ pub(crate) struct Delayed {
 }
 
 impl Waiting {
+    /// "When you do": an effect has set it up (rule 603.12).
+    pub(crate) fn is_about_a_deed(&self) -> bool {
+        matches!(&*self.ability, Ability::Triggered(t) if t.when == Trigger::WhenYouDo)
+    }
+
     /// Whether two triggers of the same ability could do something else, as they
     /// are about other things: "whenever a creature enters, you gain 1 life"
     /// does the same for every creature.
@@ -146,6 +151,18 @@ impl About {
             true => self.that.into_iter().collect(),
             false => self.those.clone(),
         }
+    }
+}
+
+/// "Put into a graveyard from anywhere" is never about leaving the
+/// battlefield, whatever happens to leave it (rule 603.6c).
+fn from_anywhere(t: &Trigger) -> bool {
+    match t {
+        Trigger::Moves { from, to, .. } => {
+            from.0.is_empty() && !to.0.is_empty() && to.0.iter().all(|z| matches!(z, Zone::Graveyard | Zone::Exile))
+        }
+        Trigger::AnyOf(all) => all.iter().all(from_anywhere),
+        _ => false,
     }
 }
 
@@ -1106,6 +1123,11 @@ impl Game {
                     && self.arrived(id)
                     && !itself(&t.when)
                 {
+                    continue;
+                }
+                // Nor does what left the battlefield together with them see it.
+                let gone = || !self.objects.contains_key(&id);
+                if looking_back && zone == Zone::Battlefield && from_anywhere(&t.when) && gone() {
                     continue;
                 }
                 let pov = Pov::new(you, id);

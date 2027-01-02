@@ -5514,6 +5514,12 @@ pub enum Effect {
     /// Permanents, or cards in exile.
     TurnFaceUp(Sel),
     TurnFaceDown(Sel),
+    /// "Turn it face down. It's a 2/2 Horror creature": what it is meanwhile,
+    /// also for whatever copies it (rule 708.2).
+    TurnFaceDownAs {
+        what: Sel,
+        looks: Vec<Modification>,
+    },
     /// Puts cards onto the battlefield face down, under your control.
     Manifest {
         what: Sel,
@@ -6645,6 +6651,7 @@ fn check_inner(effects: &mut [Effect]) -> Result<(), String> {
             // A granted ability has its own targets too.
             Effect::Modify { gives, .. }
             | Effect::BecomeCopy { except: gives, .. }
+            | Effect::TurnFaceDownAs { looks: gives, .. }
             | Effect::CreateToken { except: gives, .. }
             | Effect::PutOntoBattlefield {
                 face_down: Some(gives), ..

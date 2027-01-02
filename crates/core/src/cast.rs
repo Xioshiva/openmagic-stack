@@ -265,6 +265,12 @@ impl CastInfo {
     }
 }
 
+/// What [`Choice::Mode`] stands for.
+pub(crate) enum Numbered<'a> {
+    Cost(&'a Costs),
+    Mode(&'a Mode),
+}
+
 /// A spell or ability on its way to the stack.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Casting {
@@ -402,6 +408,34 @@ impl Casting {
     pub fn called(self, item: Option<ObjectId>) -> Self {
         Casting { item, ..self }
     }
+    /// What is paid while something resolves, and what happens then.
+    pub fn paying(&self) -> Option<&Paying> {
+        self.paying.as_ref()
+    }
+
+    /// The cost that objects are chosen for now, and how many there are so far.
+    pub fn being_paid(&self) -> Option<(&Cost, usize)> {
+        let n = self.chosen.get(self.ready).map_or(0, |all| all.len());
+        self.costs.get(self.ready).map(|c| (c, n))
+    }
+
+    /// What can be paid as well, if that is what is asked now.
+    pub fn extra(&self) -> Option<&Costs> {
+        self.extras.first().map(|e| &e.cost)
+    }
+
+    /// What is chosen by a number now.
+    pub fn numbered(&self, n: usize) -> Option<Numbered<'_>> {
+        match self.stage {
+            Stage::OneOf => self.costs.iter().find_map(|c| match c {
+                Cost::OneOf(all) => all.get(n).map(Numbered::Cost),
+                _ => None,
+            }),
+            Stage::Modes => self.body.modes.get(n).map(Numbered::Mode),
+            _ => None,
+        }
+    }
+
     pub fn payment(ctx: EffectCtx, cost: &Costs, paying: Paying) -> Self {
         Casting {
             stage: Stage::Agree,

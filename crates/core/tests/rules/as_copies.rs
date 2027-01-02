@@ -397,3 +397,36 @@ fn not_cast() {
             .token
     );
 }
+
+/// Rule 603.12: "when you do" is about the permanent, not about the spell that
+/// it was while its player chose what to copy.
+#[test]
+fn for_as_long_as_the_copy_is_there() {
+    let jailer = shape(
+        "Jailer",
+        json!({"when_you_do": {"effects": [
+            {"tap": "that"},
+            {"modify": {"what": "that", "gives": [{"rule": "doesnt_untap"}],
+                "until": {"while_this": {"controller": "you"}}}}
+        ]}}),
+    );
+    let kill = instant("Kill", &[a_creature()], json!([{"destroy": {"target": 0}}]));
+    let mut t = game(vec![jailer, creature("Ox", 2, 4), kill])
+        .field(B, &["Ox"])
+        .hand(A, &["Jailer", "Kill"])
+        .start();
+    let ox = t.on_field("Ox");
+    let tapped = |t: &Table| t.game.object(ox).unwrap().tapped;
+    t.cast(A, "Jailer", &[]);
+    as_copy_of(&mut t, &["Ox"]);
+    t.resolve_all();
+    assert!(tapped(&t));
+    t.go_to_turn(2, Step::PrecombatMain);
+    assert!(tapped(&t), "the Jailer is still there");
+    t.go_to_turn(3, Step::PrecombatMain);
+    let all = t.all_on_field("Ox");
+    let copy = *all.iter().find(|id| **id != ox).unwrap();
+    t.cast_and_resolve(A, "Kill", &[Target::Object(copy)]);
+    t.go_to_turn(4, Step::PrecombatMain);
+    assert!(!tapped(&t));
+}
