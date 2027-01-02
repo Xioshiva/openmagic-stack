@@ -19191,6 +19191,40 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Crystal Shard, one blue mana and no other
+bare
+A: Crystal Shard; Island
+B: Grizzly Bears
+ar Crystal Shard : Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   0 of 1 basic lands untapped
+|   Crystal Shard [Artifact], tapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Grizzly Bears
+|   0 of 0 basic lands untapped
+
+== Crystal Shard, two colorless mana are not enough, three are
+bare
+A: Crystal Shard; Wastes; Wastes
+Ah: Wastes
+B: Grizzly Bears
+not a Crystal Shard
+c Wastes
+ar Crystal Shard : Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+|   Crystal Shard [Artifact], tapped
+|   Wastes [Land], tapped
+|   Wastes [Land], tapped
+|   Wastes [Land], tapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Grizzly Bears
+|   0 of 0 basic lands untapped
+
 == Cultural Exchange for one
 players 3
 A: Hill Giant; Serra Angel
