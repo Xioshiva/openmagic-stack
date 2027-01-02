@@ -73,7 +73,11 @@ impl Game {
             let mut quiet = copy;
             quiet.quiet = true;
             quiet.waiting.clear();
-            if quiet.pending.as_ref()?.kind == DecisionKind::Priority {
+            // Nothing resolves while triggers are put in order either, see `place_trigger`.
+            if matches!(
+                quiet.pending.as_ref()?.kind,
+                DecisionKind::Priority | DecisionKind::OrderTriggers
+            ) {
                 quiet.stack.clear();
             }
             let seen = quiet.fight_to_the_end(viewer, plan)?;
