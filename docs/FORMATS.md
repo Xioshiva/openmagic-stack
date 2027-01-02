@@ -202,7 +202,8 @@ matter:
 
 Decks of real cards are in `decks.txt`, see above: a line `== Name` before each list. Those for the
 formats with the most cards stand first, so that the decks made for a format come before those that are
-only allowed there. A test checks that each is legal somewhere. `crates/cards/decks` holds the lists of starter cards, at the moment four
+only allowed there. Those without a commander have a sideboard of 15 cards, for [matches](SESSION.md#matches).
+A test checks that each is legal somewhere. `crates/cards/decks` holds the lists of starter cards, at the moment four
 Commander decks. A new `.txt` file there is picked up without code changes: every program
 finds it in `rules_cards::DECKS` as name and text, and a test checks that it is legal.
 
