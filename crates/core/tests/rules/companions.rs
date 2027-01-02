@@ -80,6 +80,9 @@ fn shown_and_paid_for() {
     assert_eq!((t.hand_size(A), t.hand_size(B)), (7, 7));
     let seen = |t: &Table| t.game.view(B).players[0].companion.clone().map(|c| c.now.name.clone());
     assert_eq!(seen(&t).as_deref(), Some("Friend"), "everybody knows");
+    let stone = t.game.db().find("Stone").unwrap();
+    let guess = t.game.guess_decks(B, 1, &[vec![stone]]);
+    assert_eq!(guess.view(B), t.game.view(B), "also in a guess of the rest");
     t.submit(Choice::Keep);
     t.submit(Choice::Keep);
     t.go_to_turn(1, Step::PrecombatMain);
