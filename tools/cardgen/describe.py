@@ -1033,6 +1033,9 @@ class Say:
         if k == "put_into_graveyard":
             return f"put {s(v)} into its owner's graveyard"
         if k == "shuffle_into_library":
+            # "None of those in the graveyard" only says whose library it is.
+            there = [x for x in v["together"] if "cards_in" not in x or x["cards_in"].get("filter") != {"not": "any"}] if "together" in v else [v]
+            v = there[0] if len(there) == 1 else {"together": there}
             return f"shuffle {s(v)} into its library"
         if k == "put_onto_battlefield":
             return f"put {s(v['what'])} onto the battlefield" + "".join(
@@ -1641,6 +1644,8 @@ def when(t):
         return f"when {WHO[v.get('who', 'you')]} draws {first}"
     if k == "blocks_one":
         return f"when {noun(v['who'])} blocks {noun(v.get('what', 'any'))}"
+    if k == "blocked_by_many":
+        return f"when {noun(v['who'])} becomes blocked by {v['at_least']} or more creatures"
     if k == "blocked_by":
         return f"when {noun(v.get('by', 'any'))} blocks {noun(v['who'])}"
     if k == "casts_spell":

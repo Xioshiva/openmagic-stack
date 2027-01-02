@@ -168,6 +168,30 @@ fn brawl() {
     assert_eq!((config.starting_life, config.multiplayer_life), (25, Some(30)));
 }
 
+/// Rules 903.4 to 903.5d: a colour can also be in the text, on the back of the card, or in
+/// a basic land type.
+#[test]
+fn colours_of_a_commander() {
+    let led = |leader: &str, cards: &str| problems("commander", &format!("Commander\n1 {leader}\n\nDeck\n{cards}"));
+    let wrong = |card: &str| vec![format!("{card} has a colour that the commander does not have")];
+    assert!(led("Bosh, Iron Golem", "99 Mountain").is_empty());
+    assert_eq!(led("Bosh, Iron Golem", "99 Forest"), wrong("Forest"));
+    let wort = |card: &str| led("Wort, the Raidmother", &format!("50 Mountain\n48 Forest\n1 {card}"));
+    for card in [
+        "Stomping Ground",
+        "Evolving Wilds",
+        "Kitchen Finks",
+        "Civilized Scholar",
+        "Breeding Pool",
+    ] {
+        let fits = matches!(card, "Stomping Ground" | "Evolving Wilds");
+        assert_eq!(wort(card), if fits { vec![] } else { wrong(card) });
+    }
+    let red_back = |leader: &str| led(leader, "98 Island\n1 Civilized Scholar");
+    assert!(red_back("Niv-Mizzet, Parun").is_empty());
+    assert_eq!(red_back("Talrand, Sky Summoner"), wrong("Civilized Scholar"));
+}
+
 #[test]
 fn oathbreaker() {
     let deck = |leaders: &str, cards: &str| format!("Commander\n{leaders}\n\nDeck\n{cards}");

@@ -271,7 +271,7 @@ CARDS = {
         {"pick": {"from": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "any_number": True}}, {"choose_pile": {"who": "that_player"}},
         rules({"cant_be_attacked": {"by": {"not": {"is": "last"}}, "planeswalkers": True, "battles": True}}, who="each_player"))]},
     "Lat-Nam's Legacy": {"d71521": body(
-        {"pick": {"from": cards("hand")}}, {"shuffle_into_library": "picked"},
+        {"pick": {"from": cards("hand")}}, shuffled_in("picked", zone="hand"),
         {"if": {"is": "done", "then": [{"later": {"when": NEXT_UPKEEP, "do": [{"draw": {"count": 2}}]}}]}})},
     "Hundred-Handed One": {"e6974e": [{"static": {
         "affects": "this", "gives": [{"add_keyword": "reach"}, {"block_more": 99}], "if": {"matches": ["this", {"marked": "monstrous"}]}}}]},
@@ -283,7 +283,7 @@ CARDS = {
         targets=[target("any_target")], **{"if": {"matches": ["this", MODIFIED]}})]},
     "Credit Voucher": {"a90e30": [activated(
         [{"mana": "{2}"}, "tap", "sacrifice_this"], {"pick": {"from": cards("hand"), "any_number": True}},
-        {"shuffle_into_library": "picked"}, {"draw": {"count": number_of("picked")}})]},
+        shuffled_in("picked", zone="hand"), {"draw": {"count": number_of("picked")}})]},
     "Stabwhisker the Odious": {"ec6c52": [when(
         {"step_begins": {"step": "upkeep", "whose": "opponent"}},
         {"if": {"is": {"not": {"at_least": [{"hand_size_of": "that_player"}, 3]}}, "then": [
@@ -560,7 +560,7 @@ CARDS = {
         called="power_up", only_once=True, costs=[{"if": {"matches": ["this", {"this_turn": {"enters": "any"}}]}, "less_cost_of": "this"}])]},
     "Shaun & Rebecca, Agents": {"019125": [activated(["tap"], {"add_mana": {"mana": ["{C}"]}}, {"when_you_do": body({"mill": {"count": 2}})})]},
     "Collision of Realms": {"691ae1": body(
-        {"shuffle_into_library": {"each": CREATURE}},
+        {"shuffle_into_library": cards("battlefield", CREATURE, "each_player")},
         until_found(CREATURE, who=players(some({"among": {"those": {"moved_to": "library"}, "what": every({"not": "token"}, {"owned_by": "whom"})}}))),
         {"put_onto_battlefield": {"what": "last"}}, BACK_HOME)},
     "Stangg, Echo Warrior": {"5fdda4": [when(

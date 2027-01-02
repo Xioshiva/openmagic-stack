@@ -6373,6 +6373,212 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant], tapped
 
+== Mystic Reflection, Lotus with March
+bare
+A: March of the Machines; Grizzly Bears; Gilded Lotus; Gilded Lotus; Gilded Lotus
+Ah: Mystic Reflection; Mind Stone
+c Mystic Reflection : Grizzly Bears
+r
+c Mind Stone
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mystic Reflection
+|   mana: {W}{U}
+|   0 of 0 basic lands untapped
+|   March of the Machines [U Enchantment]
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Gilded Lotus 5/5 [Artifact Creature], tapped
+|   Gilded Lotus 5/5 [Artifact Creature], tapped
+|   Gilded Lotus 5/5 [Artifact Creature]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
+== Mystic Reflection, a battle
+A: Grizzly Bears
+Ah: Mystic Reflection; Invasion of Kylem
+c Mystic Reflection : Grizzly Bears
+r
+c Invasion of Kylem
+r
+x
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mystic Reflection
+|   command: Effect
+|   34 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Invasion of Kylem [W R Battle Siege] siege, 5 defense
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Mystic Reflection, a battle that is a creature
+bare
+A: March of the Machines; Mycosynth Lattice; Grizzly Bears; Gilded Lotus; Gilded Lotus; Gilded Lotus
+Ah: Mystic Reflection; Invasion of Kylem
+c Mystic Reflection : Grizzly Bears
+r
+c Invasion of Kylem
+r
+x
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mystic Reflection
+|   0 of 0 basic lands untapped
+|   March of the Machines 4/4 [Artifact Creature Enchantment]
+|   Mycosynth Lattice 6/6 [Artifact Creature]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+|   Gilded Lotus 5/5 [Artifact Creature], tapped
+|   Gilded Lotus 5/5 [Artifact Creature], tapped
+|   Gilded Lotus 5/5 [Artifact Creature]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
+== Mystic Reflection, a creature with Lattice
+A: Mycosynth Lattice; Grizzly Bears
+Ah: Mystic Reflection; Hill Giant
+c Mystic Reflection : Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hill Giant
+|   graveyard: Mystic Reflection
+|   command: Effect
+|   38 of 40 basic lands untapped
+|   Mycosynth Lattice [Artifact]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mystic Reflection
+|   34 of 40 basic lands untapped
+|   Mycosynth Lattice [Artifact]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Mystic Reflection, a land with Lattice
+A: March of the Machines; Mycosynth Lattice; Grizzly Bears; Gilded Lotus; Gilded Lotus; Gilded Lotus
+Ah: Mystic Reflection; Karplusan Forest; Glorious Anthem
+c Mystic Reflection : Grizzly Bears
+r
+c Karplusan Forest
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Glorious Anthem
+|   graveyard: 8 Plains, 8 Island, 8 Swamp, 8 Mountain, 8 Forest, Mystic Reflection
+|   mana: {W}
+|   0 of 0 basic lands untapped
+|   March of the Machines 4/4 [Artifact Creature Enchantment]
+|   Mycosynth Lattice 6/6 [Artifact Creature]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+|   Gilded Lotus 5/5 [Artifact Creature], tapped
+|   Gilded Lotus 5/5 [Artifact Creature]
+|   Gilded Lotus 5/5 [Artifact Creature]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: 8 Plains, 8 Island, 8 Swamp, 8 Mountain, 8 Forest
+|   0 of 0 basic lands untapped
+
+== Mystic Reflection, a stone with Lattice
+A: March of the Machines; Mycosynth Lattice; Grizzly Bears; Gilded Lotus; Gilded Lotus; Gilded Lotus
+Ah: Mystic Reflection; Mind Stone; Glorious Anthem
+c Mystic Reflection : Grizzly Bears
+r
+c Mind Stone
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Glorious Anthem
+|   graveyard: 8 Plains, 8 Island, 8 Swamp, 8 Mountain, 8 Forest, Mystic Reflection
+|   mana: {W}{W}
+|   0 of 0 basic lands untapped
+|   March of the Machines 4/4 [Artifact Creature Enchantment]
+|   Mycosynth Lattice 6/6 [Artifact Creature]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+|   Gilded Lotus 5/5 [Artifact Creature], tapped
+|   Gilded Lotus 5/5 [Artifact Creature], tapped
+|   Gilded Lotus 5/5 [Artifact Creature]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: 8 Plains, 8 Island, 8 Swamp, 8 Mountain, 8 Forest
+|   0 of 0 basic lands untapped
+
+== Mystic Reflection, a stone with March
+A: March of the Machines; Grizzly Bears
+Ah: Mystic Reflection; Mind Stone
+c Mystic Reflection : Grizzly Bears
+r
+c Mind Stone
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mystic Reflection
+|   36 of 40 basic lands untapped
+|   March of the Machines [U Enchantment]
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Mystic Reflection, an artifact that is a creature
+A: March of the Machines; Grizzly Bears
+Ah: Mystic Reflection; Mind Stone; Sol Ring
+c Mystic Reflection : Grizzly Bears
+r
+c Mind Stone
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Sol Ring
+|   graveyard: Mystic Reflection
+|   36 of 40 basic lands untapped
+|   March of the Machines [U Enchantment]
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Mystic Reflection, an enchantment with Lattice
+A: March of the Machines; Mycosynth Lattice; Grizzly Bears; Gilded Lotus; Gilded Lotus; Gilded Lotus
+Ah: Mystic Reflection; Mind Stone; Glorious Anthem
+c Mystic Reflection : Grizzly Bears
+r
+c Glorious Anthem
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Mind Stone
+|   graveyard: 8 Plains, 8 Island, 8 Swamp, 8 Mountain, 8 Forest, Mystic Reflection
+|   mana: {W}
+|   0 of 0 basic lands untapped
+|   March of the Machines 4/4 [Artifact Creature Enchantment]
+|   Mycosynth Lattice 6/6 [Artifact Creature]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+|   Gilded Lotus 5/5 [Artifact Creature], tapped
+|   Gilded Lotus 5/5 [Artifact Creature], tapped
+|   Gilded Lotus 5/5 [Artifact Creature]
+|   Grizzly Bears 2/2 [Artifact Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: 8 Plains, 8 Island, 8 Swamp, 8 Mountain, 8 Forest
+|   0 of 0 basic lands untapped
+
 == Mystic Reflection: a planeswalker becomes one that has left
 A: Serra Angel
 Ah: Mystic Reflection; Jace Beleren; Murder

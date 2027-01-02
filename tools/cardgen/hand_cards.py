@@ -1,5 +1,7 @@
 """Definitions for single lines of cards, see by_hand.py."""
 
+from words import shuffled_in  # noqa: F401, for the other books too
+
 CREATURE, LAND, ARTIFACT, ENCHANTMENT = ({"type": x} for x in ("creature", "land", "artifact", "enchantment"))
 YOURS, THEIRS = {"controller": "you"}, {"controller": "opponent"}
 PERMANENT_TYPES = ["land", "artifact", "creature", "enchantment", "planeswalker", "battle"]

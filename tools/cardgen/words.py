@@ -695,3 +695,9 @@ def exact_noun(text, zone="battlefield", c=None):
             c.load(keep)
         raise why
     return f
+
+
+def shuffled_in(these, who="you", zone="graveyard"):
+    """Into the library of this player. If there are none, it is shuffled all the same (rule 701.24d): "none of the
+    cards in their graveyard" says whose library it is."""
+    return {"shuffle_into_library": {"together": [these, {"cards_in": {"zone": zone, "who": who, "filter": {"not": "any"}}}]}}

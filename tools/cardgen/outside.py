@@ -4,7 +4,7 @@ import re
 
 import effects as fx
 from phrases import N, exact_noun, fail
-from words import number
+from words import number, shuffled_in
 
 OWN = r"(?:an? )?(?P<what>(?:[^\",]+ )?cards?) you own(?P<named> named .+?)?(?P<zones> (?:from )?outside the game| from outside the game or choose a face-up (?P<exiled>.+? card) you own in exile)"
 HAND = r"(?P<hand> and put it into your hand)?"
@@ -45,7 +45,7 @@ def from_outside(t, c, p, before):
     m = re.fullmatch(r"shuffle (up to )?(" + N + r") cards you own from outside the game into your library", t, re.I)
     if m:
         cards = {"cards_in": {"zone": "outside", "who": "you", "filter": "any"}}
-        return done(c, [pick(cards, count=number(m[2].lower()), **({"up_to": True} if m[1] else {})), {"shuffle_into_library": "last"}])
+        return done(c, [pick(cards, count=number(m[2].lower()), **({"up_to": True} if m[1] else {})), shuffled_in("last")])
     return None
 
 

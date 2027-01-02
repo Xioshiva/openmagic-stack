@@ -6063,16 +6063,17 @@ B: Craw Wurm; Serra Angel
 Al: Shock; Hill Giant; Craw Wurm; Forest
 c Soulfire Eruption : B | Craw Wurm | Serra Angel | Done
 r
+x B
+x Craw Wurm
 s
 | turn 1, PrecombatMain, Player 1
 | Player 1: 20 life, 31 cards in library
 |   hand: Mountain
 |   graveyard: Soulfire Eruption
 |   31 of 40 basic lands untapped
-| Player 2: 14 life, 30 cards in library
-|   graveyard: Serra Angel
+| Player 2: 19 life, 30 cards in library
+|   graveyard: Craw Wurm, Serra Angel
 |   40 of 40 basic lands untapped
-|   Craw Wurm 6/4 [G Creature Wurm]
 | exile: Shock, Hill Giant, Craw Wurm
 t 2
 s
@@ -6081,11 +6082,10 @@ s
 |   hand: Mountain
 |   graveyard: Soulfire Eruption
 |   31 of 40 basic lands untapped
-| Player 2: 14 life, 29 cards in library
+| Player 2: 19 life, 29 cards in library
 |   hand: Wastes
-|   graveyard: Serra Angel
+|   graveyard: Craw Wurm, Serra Angel
 |   40 of 40 basic lands untapped
-|   Craw Wurm 6/4 [G Creature Wurm]
 | exile: Shock, Hill Giant, Craw Wurm
 t 3
 s
@@ -6094,11 +6094,10 @@ s
 |   hand: Mountain, Forest
 |   graveyard: Soulfire Eruption
 |   40 of 40 basic lands untapped
-| Player 2: 14 life, 29 cards in library
+| Player 2: 19 life, 29 cards in library
 |   hand: Wastes
-|   graveyard: Serra Angel
+|   graveyard: Craw Wurm, Serra Angel
 |   40 of 40 basic lands untapped
-|   Craw Wurm 6/4 [G Creature Wurm]
 | exile: Shock, Hill Giant, Craw Wurm
 
 == Soultether Golem
