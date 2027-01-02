@@ -1438,11 +1438,7 @@ impl Game {
                 }
                 Stage::Mana => {
                     if !c.mana.is_free() {
-                        let r = Reserved {
-                            saves: 0,
-                            less: ManaCost::default(),
-                            ..self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen)
-                        };
+                        let r = self.kept_for_costs(&c);
                         let mut again = Box::new(c.clone());
                         let again = |mana| {
                             again.mana = mana;
@@ -1499,6 +1495,25 @@ impl Game {
                     return;
                 }
             }
+        }
+    }
+
+    /// What can't be used for the mana, because other costs need it.
+    fn kept_for_costs(&self, c: &Casting) -> Reserved {
+        Reserved {
+            saves: 0,
+            less: ManaCost::default(),
+            ..self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen)
+        }
+    }
+
+    /// What is paid for if the question is how to pay the mana of a spell, an ability or an effect.
+    pub(crate) fn mana_asked(&self) -> Option<(Purpose, &EffectCtx, &ManaCost, Reserved)> {
+        match self.agenda.last() {
+            Some(Task::Cast(c)) if c.stage == Stage::Mana => {
+                Some((c.purpose(), &c.ctx, &c.mana, self.kept_for_costs(c)))
+            }
+            _ => None,
         }
     }
 

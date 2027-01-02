@@ -419,6 +419,9 @@ impl Table for Match {
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize> {
         self.automatic(seat, prefs)
     }
+    fn payment(&self, seat: PlayerId, option: Option<usize>) -> Option<AutoPayment> {
+        self.payment(seat, option)
+    }
     fn update(&self, seat: PlayerId, seen: usize) -> Update {
         self.update(seat, seen)
     }

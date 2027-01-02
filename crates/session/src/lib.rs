@@ -18,6 +18,7 @@ use std::sync::Arc;
 mod auto;
 mod matches;
 mod message;
+mod payment;
 mod record;
 pub use auto::*;
 pub use matches::*;

@@ -46,6 +46,13 @@ pub enum Request {
     },
     /// Which option these [`Prefs`] stand for now. Changes nothing.
     Automatic { prefs: Prefs },
+    /// What the engine would use to pay the mana, see [`Game::payment_ahead`]. Changes nothing.
+    Payment {
+        revision: usize,
+        /// Without it, for what is being announced.
+        #[serde(default)]
+        option: Option<usize>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -57,6 +64,11 @@ pub enum Response {
     Automatic {
         revision: usize,
         option: Option<usize>,
+    },
+    /// The answer to [`Request::Payment`]: `null` if there is nothing to pay for.
+    Payment {
+        revision: usize,
+        payment: Option<AutoPayment>,
     },
     /// Nothing changed.
     Error(Refusal),
@@ -192,6 +204,7 @@ pub(crate) trait Table {
     fn waiting_for(&self) -> Option<PlayerId>;
     fn act(&mut self, seat: PlayerId, action: Action) -> Result<(), Refusal>;
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize>;
+    fn payment(&self, seat: PlayerId, option: Option<usize>) -> Option<AutoPayment>;
     fn update(&self, seat: PlayerId, seen: usize) -> Update;
     fn summary(&self) -> Summary;
 }
@@ -219,6 +232,13 @@ fn try_answer(table: &mut impl Table, seat: PlayerId, request: Request) -> Resul
             return Ok(Response::Automatic {
                 revision: table.revision(),
                 option: table.automatic(seat, &prefs),
+            });
+        }
+        Request::Payment { revision, option } => {
+            must_be_current(table, revision)?;
+            return Ok(Response::Payment {
+                revision,
+                payment: table.payment(seat, option),
             });
         }
         Request::Choose { revision, option, seen } => {
@@ -279,6 +299,9 @@ impl Table for Session {
     }
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize> {
         self.automatic(seat, prefs)
+    }
+    fn payment(&self, seat: PlayerId, option: Option<usize>) -> Option<AutoPayment> {
+        self.payment(seat, option)
     }
     fn update(&self, seat: PlayerId, seen: usize) -> Update {
         self.update(seat, seen)

@@ -14,6 +14,7 @@
 //! ```
 
 mod actions;
+mod ahead;
 mod ante;
 mod attractions;
 mod battles;
@@ -95,6 +96,7 @@ mod ways;
 mod wording;
 
 pub use actions::{action_table, ActionInfo, NamedAction};
+pub use ahead::AutoPayment;
 pub use attractions::name_and_lights;
 pub use card::*;
 pub use cast::CastInfo;
