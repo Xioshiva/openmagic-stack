@@ -95,7 +95,7 @@ Foil cards and other versions of a card are not told apart, because they play th
 | `rules` | Takes the card that makes the best deck of two colours better. At first all colours count, later mostly those of its best cards |
 | `random` | Takes any card, to compare others with |
 
-Both build a deck with 23 cards besides lands. They don't look at what others seem to take, and never play a third colour.
+Both build a deck with 23 cards besides lands, or 22 when the next one is worse than a land. They don't look at what others seem to take, and never play a third colour.
 
 Their code knows no card by name. A `Judge` rates a card in one of two ways:
 

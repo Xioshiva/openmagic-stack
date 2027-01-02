@@ -9,6 +9,8 @@ use std::sync::Arc;
 /// Cards besides lands, and all cards, in a usual deck.
 const CARDS: usize = 23;
 const DECK: usize = 40;
+/// A finished deck has at least so many cards besides lands, if there are any to be had.
+const FEWEST: usize = 22;
 
 /// More of these only if there is nothing better: cards that are no creatures, cards for five
 /// or more mana, and cards for six or more.
@@ -18,6 +20,8 @@ const MOST: [usize; 3] = [9, 6, 3];
 const TOO_MANY: f32 = 1.5;
 /// How much worse an empty place is than a card that just fills the deck.
 const EMPTY: f32 = -2.5;
+/// What else it costs to have a 19th land, a 20th and so on.
+const LANDS_ONLY: f32 = -4.0;
 /// A land that gives both colours of the deck. It takes the place of a basic land.
 const BOTH_COLORS: f32 = 0.6;
 
@@ -60,10 +64,23 @@ pub(crate) fn choose(pool: &[Arc<Rated>], colors: [Color; 2]) -> Chosen {
     Chosen { worth, cards, lands }
 }
 
+/// A poor card is still better than land number 19, which is worse than the empty places before it.
+fn fill(mut deck: Chosen, pool: &[Arc<Rated>], colors: [Color; 2]) -> Chosen {
+    let fits = |i: &usize| pool[*i].fits(&colors) && !deck.cards.contains(i) && !deck.lands.contains(i);
+    let mut left: Vec<usize> = (0..pool.len()).filter(fits).collect();
+    left.sort_by(|a, b| pool[*b].rating.total_cmp(&pool[*a].rating));
+    let missing = FEWEST.saturating_sub(deck.cards.len());
+    left.truncate(missing);
+    deck.worth += left.iter().map(|i| pool[*i].rating - EMPTY).sum::<f32>();
+    deck.worth += LANDS_ONLY * (missing - left.len()) as f32;
+    deck.cards.extend(left);
+    deck
+}
+
 /// The best deck of two colours. Basic lands fill it up.
 pub(crate) fn best_deck(judge: &Judge, pool: &[DraftCard]) -> Vec<(String, u32)> {
     let rated: Vec<Arc<Rated>> = pool.iter().map(|c| judge.rate(&c.name)).collect();
-    let decks = pairs().map(|colors| (choose(&rated, colors), colors));
+    let decks = pairs().map(|colors| (fill(choose(&rated, colors), &rated, colors), colors));
     let (best, colors) = decks
         .max_by(|a, b| a.0.worth.total_cmp(&b.0.worth))
         .expect("there are colours");
