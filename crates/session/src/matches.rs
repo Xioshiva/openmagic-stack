@@ -193,14 +193,20 @@ impl Match {
         }
         // More than once if it is a game within the game.
         let plays = |s: &Session| s.result().is_none() && !s.game().players()[seat.0 as usize].lost;
+        if self.setup.best_of == 1 {
+            // Written down like in a session, which doesn't know matches.
+            self.concede(seat)?;
+            while plays(&self.session) {
+                self.concede(seat)?;
+            }
+            return Ok(());
+        }
         while plays(&self.session) {
             self.session.concede(seat)?;
         }
         self.done(Action::ConcedeMatch(seat));
-        if self.setup.best_of > 1 {
-            self.next = None;
-            self.result = Some(GameResult::Won(PlayerId(1 - seat.0)));
-        }
+        self.next = None;
+        self.result = Some(GameResult::Won(PlayerId(1 - seat.0)));
         Ok(())
     }
 
