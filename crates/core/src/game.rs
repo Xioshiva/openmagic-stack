@@ -1211,6 +1211,17 @@ impl Game {
         Self::with_seats(db, config, &seats, seed)
     }
 
+    /// Finds out again what the cards in `used` make necessary.
+    fn look_through_used(&mut self) {
+        let any = |test: fn(&CardDef) -> bool| self.db.any_side(&self.used, test);
+        (self.defines, self.reaches) = (any(defines_power), any(reaches_out));
+        (self.looks_back, self.watches_mana) = (any(looks_back), any(watches_mana));
+        (self.watches_taps, self.minds_basics) = (any(watches_taps), any(minds_basics));
+        (self.changes_prices, self.asks_where) = (any(changes_prices), any(asks_where));
+        (self.minds_strikes, self.watches_states) = (any(minds_strikes), any(watches_states));
+        (self.rewords, self.outside) = (any(rewords), any(works_outside));
+    }
+
     /// A game without players in which nothing has happened yet.
     pub(crate) fn blank(db: Arc<CardDb>, config: GameConfig, used: Vec<CardId>, seed: u64) -> Game {
         Game {
@@ -1440,20 +1451,9 @@ impl Game {
         let mut g = Game::new(db, config, &empty, seed)?;
         g.used = g.db.with_tokens(&used)?;
         g.fingerprint = g.db.fingerprint(&g.used);
-        g.defines = g.db.any_side(&g.used, defines_power);
-        g.reaches = g.db.any_side(&g.used, reaches_out);
+        g.look_through_used();
         g.events.clear();
         g.this_turn.clear();
-        g.looks_back = g.db.any_side(&g.used, looks_back);
-        g.watches_mana = g.db.any_side(&g.used, watches_mana);
-        g.watches_taps = g.db.any_side(&g.used, watches_taps);
-        g.minds_basics = g.db.any_side(&g.used, minds_basics);
-        g.changes_prices = g.db.any_side(&g.used, changes_prices);
-        g.asks_where = g.db.any_side(&g.used, asks_where);
-        g.minds_strikes = g.db.any_side(&g.used, minds_strikes);
-        g.watches_states = g.db.any_side(&g.used, watches_states);
-        g.rewords = g.db.any_side(&g.used, rewords);
-        g.outside = g.db.any_side(&g.used, works_outside);
         g.pending = None;
         g.agenda.clear();
         g.turn = 1;
@@ -1679,11 +1679,34 @@ impl Game {
 
     /// A copy in which everything `viewer` cannot see is shuffled among the
     /// places it could be. Search bots can play it out without cheating.
+    ///
+    /// The same seed gives the same guess, wherever the cards really are. It does
+    /// know which cards are in the decks of the others; [`Game::guess_decks`]
+    /// doesn't.
     pub fn guess_hidden(&self, viewer: PlayerId, seed: u64) -> Game {
+        self.guess_decks(viewer, seed, &[])
+    }
+
+    /// The same for a player who doesn't know the decks of the others. `decks` has
+    /// a guess for each player: all cards that they may have begun with. What
+    /// `viewer` has seen of their cards is taken out of it, and the rest fills the
+    /// places that `viewer` can't see; if there are too few, some come twice.
+    /// Without a guess, or with an empty one, the real cards are used.
+    ///
+    /// For many guesses with the same decks, call this once and then
+    /// [`Game::guess_hidden`] of what it returns, which is faster.
+    pub fn guess_decks(&self, viewer: PlayerId, seed: u64, decks: &[Vec<CardId>]) -> Game {
         let mut g = self.clone();
         let mut rng = Rng::new(seed);
+        let new = decks.iter().flatten().filter(|c| !self.used.contains(c)).copied();
+        let new: Vec<CardId> = new.collect::<BTreeSet<_>>().into_iter().collect();
+        if !new.is_empty() {
+            let more = g.db.with_tokens(&new).unwrap_or(new);
+            g.used.extend(more.into_iter().filter(|c| !self.used.contains(c)));
+            g.look_through_used();
+        }
         if let Some(s) = &mut g.subgame {
-            **s = s.guess_hidden(viewer, rng.next_u64());
+            **s = s.guess_decks(viewer, rng.next_u64(), decks);
         }
         let view = self.own_view(viewer);
         let used = view.announcing.map(|a| a.source);
@@ -1715,6 +1738,21 @@ impl Game {
                 .iter()
                 .map(|i| (g.objects[i].card, g.objects[i].commander))
                 .collect();
+            if let Some(deck) = decks.get(p).filter(|d| !d.is_empty() && !eyes.contains(&pl.id)) {
+                let mut left = deck.clone();
+                let open = |o: &&Object| o.owner == pl.id && !o.token && o.zone != Zone::Outside;
+                for o in g.objects.values().filter(open).filter(|o| !ids.contains(&o.id)) {
+                    if let Some(i) = left.iter().position(|c| *c == o.card) {
+                        left.swap_remove(i);
+                    }
+                }
+                rng.shuffle(&mut left);
+                for (card, _) in cards.iter_mut().filter(|c| c.1.is_none()) {
+                    *card = left.pop().unwrap_or_else(|| deck[rng.below(deck.len())]);
+                }
+            }
+            // In a fixed order first: where the cards really are makes no difference.
+            cards.sort_unstable();
             rng.shuffle(&mut cards);
             for (i, (card, commander)) in ids.iter().zip(cards) {
                 let o = g.objects.get_mut(i).unwrap();

@@ -52,7 +52,9 @@ impl Agent for FirstOption {
 
 `play` runs a game between any agents. A bot that searches ahead can also hold a
 `Game`: `Game::guess_hidden` makes a copy with the hidden cards shuffled, which it can
-play out without cheating.
+play out without cheating. That copy still has the real cards of the other decks.
+`Game::guess_decks` takes a guess of those as well, for a bot that only knows
+what it has seen.
 
 ## Your own bot in any language
 

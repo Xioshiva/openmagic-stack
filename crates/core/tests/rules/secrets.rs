@@ -727,3 +727,60 @@ fn two_ways_that_are_the_same() {
         assert_eq!(specials(&t).len(), ways, "{:?}", specials(&t));
     }
 }
+
+/// Somebody who doesn't know a deck guesses it: nothing in the guess comes from
+/// the real one, apart from what everybody has seen.
+#[test]
+fn a_guessed_deck_replaces_the_real_one() {
+    let mut t = game(vec![
+        creature("Seen", 2, 2),
+        creature("Secret", 3, 3),
+        creature("Guessed", 1, 1),
+        card(
+            "Token maker",
+            json!({"types": ["sorcery"], "spell": {"effects": gain(1)}}),
+        ),
+    ])
+    .field(A, &["Seen"])
+    .hand(A, &["Secret", "Secret", "Seen"])
+    .hand(B, &["Secret"])
+    .start();
+    t.game.take_events();
+    let db = t.game.db().clone();
+    let id = |name: &str| db.find(name).unwrap();
+    let hidden = |g: &Game, p: PlayerId| -> Vec<CardId> {
+        let pl = g.player(p);
+        let all = pl.hand.iter().chain(&pl.library);
+        all.map(|o| g.object(*o).unwrap().card).collect()
+    };
+    let places = hidden(&t.game, A).len();
+    // One of the two "Seen" is on the battlefield, so one is left.
+    let mut deck = vec![id("Guessed"); places - 1];
+    deck.extend([id("Seen"), id("Seen")]);
+    for seed in 0..10 {
+        let g = t.game.guess_decks(B, seed, &[deck.clone()]);
+        assert_eq!(g.view(B), t.game.view(B), "what B sees stays");
+        assert_eq!(hidden(&g, B).len(), hidden(&t.game, B).len());
+        assert!(hidden(&g, B).contains(&id("Secret")), "their own cards stay");
+        let mine = hidden(&g, A);
+        assert_eq!(mine.iter().filter(|c| **c == id("Seen")).count(), 1);
+        assert_eq!(mine.iter().filter(|c| **c == id("Guessed")).count(), places - 1);
+        // Shuffled again it is still the guess.
+        let again = g.guess_hidden(B, seed + 1);
+        assert!(!hidden(&again, A).contains(&id("Secret")));
+        // Two cards are enough for a guess.
+        let few = t.game.guess_decks(B, seed, &[vec![id("Guessed"), id("Seen")]]);
+        assert_eq!(hidden(&few, A).len(), places);
+        assert!(!hidden(&few, A).contains(&id("Secret")));
+    }
+    // Where the cards really are makes no difference for a guess.
+    let other = t.game.guess_hidden(B, 77);
+    assert_ne!(other.view(A), t.game.view(A));
+    for decks in [vec![], vec![deck]] {
+        let guesses = [&t.game, &other].map(|g| g.guess_decks(B, 5, &decks));
+        assert_eq!(guesses[0].view(A), guesses[1].view(A));
+    }
+    // Without a guess it is the real deck.
+    let real = t.game.guess_decks(B, 3, &[]);
+    assert_eq!(real.view(A), t.game.guess_hidden(B, 3).view(A));
+}
