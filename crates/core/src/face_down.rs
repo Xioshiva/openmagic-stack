@@ -202,6 +202,26 @@ impl Game {
         c.is_some_and(|c| c.restricted(Restriction::CantBeTurnedFaceUp))
     }
 
+    /// An effect turns this up: a permanent, a card in exile or a conspiracy.
+    pub(crate) fn turn_up_by_effect(&mut self, id: ObjectId, ctx: &EffectCtx) {
+        let o = &self.objects[&id];
+        let (zone, was) = (o.zone, o.face_down.is_some());
+        if zone == Zone::Exile {
+            self.objects.get_mut(&id).unwrap().face_down = None;
+            self.dirty = true;
+            return;
+        }
+        self.turn_face_up(id, if id == ctx.source { ctx.x } else { 0 });
+        if zone == Zone::Battlefield && was && self.objects[&id].face_down.is_none() {
+            self.emit(Event::PlayerDid {
+                player: ctx.controller,
+                word: "turns a permanent face up".into(),
+                object: Some(id),
+                amount: 0,
+            });
+        }
+    }
+
     /// `x` is the X of its morph cost.
     pub(crate) fn turn_face_up(&mut self, id: ObjectId, x: u32) {
         let Some(o) = self.objects.get(&id).filter(|o| o.face_down.is_some()) else {

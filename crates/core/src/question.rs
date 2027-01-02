@@ -198,10 +198,17 @@ impl Game {
             DecisionKind::MayCast { objects, free } => {
                 let free = if *free { " for free" } else { "" };
                 match &objects[..] {
-                    [object] => match self.other_face_to_cast(*object) {
-                        Some(name) => format!("Cast {name}{free}?"),
-                        None => format!("Cast {}{free}?", name(object)),
-                    },
+                    [object] => {
+                        let known = || self.known_card(d.player, *object);
+                        let (verb, free) = match d.options[0] {
+                            Choice::PlayLand(_) | Choice::PlayLandAs { .. } => ("Play", ""),
+                            _ => ("Cast", free),
+                        };
+                        match self.other_face_to_cast(*object).or_else(known) {
+                            Some(name) => format!("{verb} {name}{free}?"),
+                            None => format!("{verb} {}{free}?", name(object)),
+                        }
+                    }
                     _ => format!("Which card do you cast{free}?"),
                 }
             }
@@ -222,11 +229,18 @@ impl Game {
         self.known_name(viewer, id)
     }
 
+    /// The card that lies face down here, for those who may look at it. Whoever
+    /// plays it from exile plays it face up, so its name is enough.
+    pub(crate) fn known_card(&self, viewer: PlayerId, id: ObjectId) -> Option<&str> {
+        let o = self.objects.get(&id).filter(|o| o.face_down.is_some())?;
+        self.knows(viewer, id).then(|| self.card_name(o.card.front()))
+    }
+
     /// The name of an object, also of a face-down card for those who may look at it.
     pub(crate) fn known_name(&self, viewer: PlayerId, id: ObjectId) -> String {
-        match self.objects.get(&id).filter(|o| o.face_down.is_some()) {
-            Some(o) if self.knows(viewer, id) => format!("{} (face down)", self.db.card(o.card.front()).name),
-            _ => self.name(id),
+        match self.known_card(viewer, id) {
+            Some(name) => format!("{name} (face down)"),
+            None => self.name(id),
         }
     }
 }

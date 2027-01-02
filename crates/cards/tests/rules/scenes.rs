@@ -143,14 +143,19 @@ impl Scene {
     fn ways(&self, name: &str, cast: bool) -> Vec<Choice> {
         let game = &self.game;
         let is = |o: &ObjectId| game.name(*o) == name;
+        // A face-down card has no name here, but whoever may play it or turn it
+        // up knows it.
+        let says = |c: &Choice, verbs: [&str; 2]| {
+            let text = game.describe(c);
+            verbs.iter().any(|v| text.starts_with(&format!("{v} {name} #")))
+        };
         let of = |c: &Choice| match c {
-            Choice::Cast(o) | Choice::PlayLand(o) => cast && is(o),
+            Choice::Cast(o) | Choice::PlayLand(o) => cast && (is(o) || says(c, ["Cast", "Play"])),
             Choice::CastAs {
                 object, name: n, by, ..
             } => cast && (n == name || is(object) || *by == name),
             Choice::PlayLandAs { object, name: n, .. } => cast && (n == name || is(object)),
-            // A face-down card has no name here, but whoever turns it up knows it.
-            _ if !cast && game.describe(c).starts_with(&format!("Turn {name} ")) => true,
+            _ if !cast && says(c, ["Turn"; 2]) => true,
             Choice::Activate { object, .. } | Choice::Special { object, .. } => !cast && is(object),
             Choice::TapForMana { object, .. } => !cast && is(object) && !BASICS.contains(&name),
             _ => false,
@@ -610,10 +615,14 @@ fn scenes_lead_where_they_should() {
             if only.as_ref().is_some_and(|o| !name.contains(&**o)) {
                 continue;
             }
+            // First of all, so that it stands above the message if it can't be played.
+            if tell {
+                println!("== {name}");
+            }
             match catch_unwind(AssertUnwindSafe(|| play(&db, body))) {
                 Ok((now, told)) => {
                     if tell {
-                        println!("== {name}\n{told}");
+                        println!("{told}");
                     }
                     if now != body {
                         let differs = now.lines().zip(body.lines()).find(|(a, b)| a != b);
