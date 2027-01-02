@@ -57,6 +57,8 @@ impl Agent for FirstOption {
 play out without cheating. That copy still has the real cards of the other decks.
 `Game::guess_decks` takes a guess of those as well, for a bot that only knows
 what it has seen.
+`Game::hurry` makes playing out a copy faster: you say at which moments nobody would
+do anything, and the copy doesn't look for legal choices there.
 
 ## Your own bot in any language
 

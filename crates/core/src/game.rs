@@ -938,10 +938,16 @@ pub struct Game {
     pub(crate) copying: bool,
     #[serde(skip, default = "yes")]
     pub(crate) dirty: bool,
+    /// See [`Game::hurry`].
+    #[serde(skip)]
+    hurry: Option<Idle>,
 }
 fn yes() -> bool {
     true
 }
+
+/// Says whether this player does nothing with priority now.
+pub type Idle = fn(&Game, PlayerId) -> bool;
 
 /// What a player brings to a game, by card name.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1337,6 +1343,7 @@ impl Game {
             rules: vec![],
             copying: false,
             dirty: true,
+            hurry: None,
             config,
             subgame: None,
         }
@@ -1697,6 +1704,15 @@ impl Game {
     /// [`Game::new`] this is a complete replay. Conceding is not part of it.
     pub fn history(&self) -> &[u32] {
         &self.history
+    }
+
+    /// For copies of a game that a bot plays out in its head: saves the time to
+    /// find out what is legal when nobody would do anything. From the next priority
+    /// on, passing is the only option where `idle` says so, and elsewhere mana can only
+    /// be made while paying for something, as with [`Choice::AutoPay`]. Copies of the
+    /// copy hurry as well; a saved game doesn't.
+    pub fn hurry(&mut self, idle: Idle) {
+        self.hurry = Some(idle);
     }
 
     /// Reconnects a loaded game to its card data.
@@ -2709,7 +2725,10 @@ impl Game {
                 self.finish(GameResult::Draw);
                 return;
             }
-            let options = self.priority_options(self.priority);
+            let options = match self.hurry {
+                Some(idle) if idle(self, self.priority) => vec![Choice::Pass],
+                _ => self.priority_options(self.priority),
+            };
             self.ask(self.priority, DecisionKind::Priority, options, Task::Priority);
             return;
         };
@@ -2779,7 +2798,9 @@ impl Game {
             }
         }
         out.extend(self.special_choices(p));
-        out.extend(self.mana_choices(p));
+        if self.hurry.is_none() {
+            out.extend(self.mana_choices(p));
+        }
         out
     }
 

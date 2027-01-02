@@ -113,7 +113,7 @@ pub use drafted::{DraftNote, DraftedBy};
 pub use effects::{EffectCtx, Shield};
 pub use event::*;
 pub use face_down::FaceDown;
-pub use game::{Game, GameConfig, Object, Part, Player, SeatCards, SeatSetup, StackItem, StackKind};
+pub use game::{Game, GameConfig, Idle, Object, Part, Player, SeatCards, SeatSetup, StackItem, StackKind};
 pub use glossary::{glossary, terms_in, Term};
 pub use keywords::{keyword_table, KeywordInfo, NamedKeyword, Takes};
 pub use mana::*;
