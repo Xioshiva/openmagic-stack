@@ -618,7 +618,10 @@ export type DraftRequest =
     type: "deck"
     main: [string, number][]
   }
-  /** What a bot would do here. Changes nothing. */
+  /**
+   * What a bot would do here if it were a person: it goes by what is good for people, if the sets say so.
+   * Changes nothing.
+   */
   | {
     type: "ask_bot"
     bot?: string
@@ -650,6 +653,8 @@ export type DraftRecord = {
   packs: Pack[][]
   /** What the sets say about their cards, for the bots. */
   ratings?: { [key: string]: number }
+  /** The same for people, who ask what a bot would do. */
+  people?: { [key: string]: number }
   actions: DraftAction[]
 }
 
@@ -678,9 +683,16 @@ export type CardSet = {
   single?: boolean
   /**
    * How good cards are for the built-in bots, if somebody has measured it. Around 1 is a usual card, and
-   * below -2.5 a deck is better off without it. The bots work out the others by themselves.
+   * below -4 a deck is better off without it. The bots work out the others by themselves.
    */
   ratings?: { [key: string]: number }
+  /**
+   * How good they are for people, if somebody knows, on the same scale. Whoever asks what a bot would do is
+   * a person, so that goes by these.
+   */
+  people?: { [key: string]: number }
+  /** Who has to be named for the ratings. Show it to people where the ratings are used. */
+  credit?: string
 }
 
 /** What may be answered for a player. Nothing, if it is left as it is. */

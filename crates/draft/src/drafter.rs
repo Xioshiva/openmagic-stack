@@ -1,6 +1,7 @@
 //! Bots that draft.
 
 use crate::build::{best_deck, choose, pairs};
+use crate::judge::Kind;
 use crate::{DraftCard, Judge};
 use rules_core::Rng;
 use std::sync::Arc;
@@ -43,18 +44,22 @@ const OPEN: f32 = 4.0;
 impl Drafter for RuleDrafter {
     fn pick(&mut self, pool: &[DraftCard], pack: &[DraftCard]) -> usize {
         let mut cards: Vec<_> = pool.iter().map(|c| self.judge.rate(&c.name)).collect();
-        let decks: Vec<_> = pairs().map(|p| (p, choose(&cards, p).worth)).collect();
-        let best = decks.iter().map(|d| d.1).fold(f32::MIN, f32::max);
         let worth = pack.iter().map(|c| {
             let card = self.judge.rate(&c.name);
-            // If no deck wants it, somebody else might.
-            let mut worth = 0.01 * card.rating;
-            cards.push(card);
-            for (colors, before) in &decks {
-                worth += ((before - best) / OPEN).exp() * (choose(&cards, *colors).worth - before);
+            // Everybody has as many of them as they like.
+            if card.kind == Kind::BasicLand {
+                return f32::MIN;
             }
+            // If no deck wants it, somebody else might.
+            let small = 0.01 * card.rating;
+            cards.push(card);
+            let decks: Vec<f32> = pairs().map(|p| choose(&cards, p).worth).collect();
             cards.pop();
-            worth
+            // As good as the best deck, and a little better for each other one that is almost as
+            // good. So a card for every deck is not better than a good one for the best.
+            let best = decks.iter().copied().fold(f32::MIN, f32::max);
+            let open: f32 = decks.iter().map(|d| ((d - best) / OPEN).exp()).sum();
+            small + best + OPEN * open.ln()
         });
         let best = worth.enumerate().max_by(|a, b| a.1.total_cmp(&b.1));
         best.map_or(0, |(i, _)| i)

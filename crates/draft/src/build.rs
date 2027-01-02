@@ -19,7 +19,7 @@ const MOST: [usize; 3] = [9, 6, 3];
 /// What a card loses that is one too many of its kind.
 const TOO_MANY: f32 = 1.5;
 /// How much worse an empty place is than a card that just fills the deck.
-const EMPTY: f32 = -2.5;
+const EMPTY: f32 = -4.0;
 /// What else it costs to have a 19th land, a 20th and so on.
 const LANDS_ONLY: f32 = -4.0;
 /// A land that gives both colours of the deck. It takes the place of a basic land.

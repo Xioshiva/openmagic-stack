@@ -46,7 +46,7 @@ as types.
 | `{"type": "look"}` | Nothing. The answer is the state of the draft |
 | `{"type": "pick", "revision": 4, "card": 0}` | Takes the card at this place of `pack`. `revision` is that of the update with the pack |
 | `{"type": "deck", "main": [["Serra Angel", 1], ["Plains", 17]]}` | Plays with this main deck. All other cards are the sideboard. It can be sent again |
-| `{"type": "ask_bot", "bot": "rules"}` | Nothing. The answer is `draft_advice` with the `card` that this bot would take, or with a whole `deck` once all cards are taken |
+| `{"type": "ask_bot", "bot": "rules"}` | Nothing. The answer is `draft_advice` with the `card` that this bot would take, or with a whole `deck` once all cards are taken. Who asks is a person, so it goes by [what is good for people](#what-is-good-for-people) |
 
 The answer to the others is the new state:
 
@@ -87,7 +87,8 @@ A set is data. The engine brings some with real cards, in `rules_cards::MAGIC_SE
 
 They hold names, rarities and ratings for the bots, and no texts or pictures. `tools/draft_sets.py` writes them, nobody edits them by hand. To add one,
 add an entry with what is in its packs to that file and run it. Look up what was in the packs: many sets have something special,
-such as a place for double-faced cards. Then `python3 tools/draft_sets.py --measure CODE` rates the cards, see [Bots](#bots).
+such as a place for double-faced cards. Then rate the cards, see [Bots](#bots): `python3 tools/draft_sets.py --people CODE` if 17Lands
+has the set, and after that `--measure CODE`.
 
 Your own set or cube is the same kind of file:
 
@@ -104,7 +105,8 @@ Your own set or cube is the same kind of file:
 - No pack has two cards with the same name.
 - Cards that no deck of the format `limited` can have are refused: tokens, Attractions, sheets of stickers and cards for ante.
   Conspiracies are fine. Bots leave them in the sideboard.
-- `ratings`, if it is there, says how good cards are for the bots: `{"Serra Angel": 8.5}`.
+- `ratings`, if it is there, says how good cards are for the bots: `{"Serra Angel": 8.5}`. `people` says the same for people, and
+  `credit` who has to be named for it.
 
 Foil cards and other versions of a card are not told apart, because they play the same.
 
@@ -117,21 +119,57 @@ Foil cards and other versions of a card are not told apart, because they play th
 
 Both build a deck with 23 cards besides lands, or 22 when the next one is worse than a land. They don't look at what others seem to take, and never play a third colour.
 
-Their code knows no card by name. A `Judge` rates a card in one of two ways:
+Their code knows no card by name. A `Judge` rates a card. About 1 is a usual card, and a deck is better off without one below -4.
+For 2.4 more, a deck wins one more of 100 games with each copy of the card. The judge knows three kinds of ratings:
 
-- The set has `ratings`. The tool measures them: bots draft at random, play about 12,800 games against each other, and then it
-  looks which cards were in the decks that won. So they say what is good for these bots, and people may see it differently. About
-  1 is a usual card, and a deck is better off without a card below -2.5. When the playing bot gets better, measure again.
-- There is none, as with a set of your own. Then the `Judge` puts the card on an ordinary board, made of creatures from the same
-  draft, and asks the [playing bot](BOTS.md) what it does there.
+| Rating | Comes from | Who goes by it |
+|---|---|---|
+| `people` of the set | How people's drafts and games went | `ask_bot`, because a person asks |
+| `ratings` of the set | The same as a start, and then about 24,000 games between bots | Bots |
+| None, as with a set of your own | The judge puts the card on an ordinary board, made of creatures from the same draft, and asks the [playing bot](BOTS.md) what it does there | Both |
+
+People and bots need different ratings, because the playing bot can't do everything that people can. It wastes cheap tricks, cards
+that draw and mana creatures, and gets more out of large creatures that fly. Bots that draft by `people` win only 36% of their
+games in Foundations against bots that draft by `ratings`, and 27% in Bloomburrow. But what people know is a good start: with
+it, 2,000 games between bots say as much about the cards as about 5,000 without it.
+
+### What is good for people
+
+`tools/draft_people.py` works it out from the [public data sets](https://www.17lands.com/public_datasets) of
+[17Lands](https://www.17lands.com), which records the drafts and games of its users. For Foundations and Bloomburrow it uses 1.5
+million games. The data is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), so name 17Lands where you use these
+ratings: each of these sets has a `credit` that you can show. 17Lands has no part in this project. The data itself is not in the
+repository. Magic 2010 is older than 17Lands, so it has no such ratings.
+
+Win rates are easy to read wrongly, also [by 17Lands' own advice](https://blog.17lands.com/posts/using-win-rate-data/):
+
+- The win rate of a card in the hand (GIH WR) is high for cards of long games, of strong colours and of good players, and low for
+  cheap cards of quick decks. So the tool compares whole decks: how much more does one win for each copy of a card, given its other
+  cards, how well its player does otherwise, their rank, and who begins.
+- The win rate of a player is also made of the games that are looked at. Only players with at least 50 games count, or the result
+  of a game would be known before.
+- Hardly anybody plays a bad card, and who does has a reason. Cards that are played little are rated mostly by when good players
+  take them, and how often they play them then.
+- Players on 17Lands win 55% of their games, so what is good for them may be harder for others.
+
+To test the way, it got only 60% of the drafts. On 540,000 other games the ratings then said about twice as much about who wins as
+GIH WR, between 1.7 and 2.2 times.
+
+### What is good for bots
+
+The example `measure` lets bots draft 1,500 times, each with its own opinion of the cards, and play 24,000 games. Then it looks which
+cards were in the decks that won. Each card is as good as `people` says until the games say something else. If a set has no
+`people`, it starts from what the judge works out by itself. That rule was fitted to the ratings of Foundations and Bloomburrow, and
+with it bots win 62% of their games in Magic 2010 against bots with the rule that was there before. When the playing bot gets
+better, measure again.
 
 Measured on 2 January 2027, with four bots of each kind in every draft:
 
-| Set | `rules` against `random` | `rules` with measured ratings against `rules` without them |
-|---|---|---|
-| Foundations | 85% of 640 games | 63% of 1,024 games |
-| Bloomburrow | 93% | 69% |
-| Magic 2010 | 91% | 63% |
+| Set | `rules` against `random` | `rules` with measured ratings against `rules` without them | `rules` against `rules` before it started from 17Lands |
+|---|---|---|---|
+| Foundations | 90% of 640 games | 69% of 1,024 games | 57% of 3,200 games |
+| Bloomburrow | 94% | 67% | 58% |
+| Magic 2010 | 95% | 65% | 65% |
 
 `cargo run --release -p rules-draft --example measure -- SET.json` does the second comparison for any set.
 

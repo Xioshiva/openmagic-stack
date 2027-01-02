@@ -11,6 +11,13 @@ definitions of what the cards do in this engine's own format. The Mozilla Public
 nobody any rights to Wizards' content. If you load
 such content yourself, or build something with it, check Wizards' Fan Content Policy.
 
+## Data of 17Lands
+
+The ratings of cards in `crates/cards/data/magic/sets` whose files have a `credit`, and the rule in `crates/draft/src/judge.rs`, were
+worked out from the [public data sets](https://www.17lands.com/public_datasets) of [17Lands](https://www.17lands.com), which are
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They are changed:
+[docs/DRAFT.md](docs/DRAFT.md#bots) says how. 17Lands has no part in this project and doesn't endorse it.
+
 ## License of the source files
 
 The files in this repository carry no notice of their own. This one counts for all of them:

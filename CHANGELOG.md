@@ -54,6 +54,9 @@ For those who used the engine before the first version, this changed last:
 - Bots count what ward costs before they aim at something. They use lands that search for others, count all the mana of lands
   that give more than one, and think for less time when there are many equal creatures.
 - Bots block with as many creatures as it takes to survive an attack. Before, they gave up if it took more than two.
+- Draft bots take cards by new ratings, which start from the public data of [17Lands](https://www.17lands.com/public_datasets)
+  for Foundations and Bloomburrow. `ask_bot` in a draft goes by what wins for people. Sets and saved drafts can have `people`, sets
+  also `credit`, and the answer `sets` has it too: show it if you show advice. Bots no longer take basic lands before other cards.
 - Bots choose what to pay if a card leaves the choice, such as a creature or more mana. Before, they always took the first one.
 - An endless loop is a draw also if it costs the life of somebody who can't lose.
 - In Rust, `Game::hurry` makes playing out a copy faster.

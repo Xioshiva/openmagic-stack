@@ -43,10 +43,12 @@ impl Rated {
 /// For cards that do nothing on that board, such as an answer to something else.
 const USUAL: f32 = 4.0;
 
-/// The rating for what casting a card does, in the points that bots count in.
-fn rating(points: f32, mana_value: u32, kind: &Kind) -> f32 {
-    let spell = if *kind == Kind::Spell { 1.0 } else { 0.0 };
-    points - 1.1 * mana_value as f32 - 1.5 + spell
+/// The rating for what casting a card does, in the points that bots count in. The numbers fit
+/// the measured ratings of Foundations and Bloomburrow best, and then Magic 2010 as well.
+/// How much mana a card costs made no difference beyond that.
+fn rating(points: f32, kind: &Kind) -> f32 {
+    let creature = if *kind == Kind::Creature { 1.0 } else { 0.0 };
+    0.75 * points - 4.2 + creature
 }
 
 /// Rates cards on an ordinary board, made of creatures of the same draft. It remembers what
@@ -101,7 +103,7 @@ impl Judge {
         &self.db
     }
 
-    /// About 1 for a usual card. Below -2.5 a deck is better off without it.
+    /// About 1 for a usual card. Below -4 a deck is better off without it.
     pub fn rating(&self, name: &str) -> f32 {
         self.rate(name).rating
     }
@@ -136,7 +138,7 @@ impl Judge {
             Kind::BasicLand | Kind::Land(_) | Kind::Conspiracy => 0.0,
             _ => {
                 let points = || self.points(name, &pips, mana_value).unwrap_or(USUAL);
-                let worked_out = || rating(points(), mana_value, &kind);
+                let worked_out = || rating(points(), &kind);
                 self.measured.get(name).copied().unwrap_or_else(worked_out)
             }
         };

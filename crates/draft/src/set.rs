@@ -31,10 +31,17 @@ pub struct CardSet {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub single: bool,
     /// How good cards are for the built-in bots, if somebody has measured it. Around 1 is a
-    /// usual card, and below -2.5 a deck is better off without it. The bots work out the
+    /// usual card, and below -4 a deck is better off without it. The bots work out the
     /// others by themselves.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ratings: BTreeMap<String, f32>,
+    /// How good they are for people, if somebody knows, on the same scale. Whoever asks what a
+    /// bot would do is a person, so that goes by these.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub people: BTreeMap<String, f32>,
+    /// Who has to be named for the ratings. Show it to people where the ratings are used.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub credit: String,
 }
 
 /// Some cards of a pack that come from the same place.
@@ -71,7 +78,12 @@ impl CardSet {
                 return wrong(format!("there are no cards in {sheet:?}"));
             }
         }
-        if let Some(name) = self.ratings.keys().find(|name| db.find(name).is_none()) {
+        if let Some(name) = self
+            .ratings
+            .keys()
+            .chain(self.people.keys())
+            .find(|name| db.find(name).is_none())
+        {
             return wrong(format!("{name} is not a known card"));
         }
         let names = self.sheets.values().flatten().map(String::as_str);

@@ -98,7 +98,7 @@ A draft works like a game. Requests with a `draft` and a `seat` are for that pla
 
 | Request | Answer |
 |---|---|
-| `{"type": "sets"}` | `sets` that come with the engine, each with `code` and `name` |
+| `{"type": "sets"}` | `sets` that come with the engine, each with `code` and `name`, and as `credit` who has to be named where you show a bot's advice, or nothing |
 | `{"type": "start_draft", "sets": ["fdn", "fdn", "fdn"], "seats": [{"name": "Ann"}, {"bot": "rules"}]}` | `draft_started` with the number of the `draft`. There is one set for each round, as a code or as [a set of your own](DRAFT.md#sets), and two to eight seats. It also takes a `seed` |
 | `{"type": "load_draft", "record": {...}}` | The same, with a saved draft |
 | `{"type": "draft_record", "draft": 1}` | `draft_record` with the draft so far as a `record`, to save it. It gives away everybody's cards |
