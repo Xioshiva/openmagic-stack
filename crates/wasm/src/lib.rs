@@ -228,6 +228,14 @@ pub fn card(name: &str) -> Outcome<String> {
     db.read(id).map(|c| write(&**c)).map_err(fail)
 }
 
+/// Whether a `card` number in views and events stands for something that comes from
+/// the rules and is in no list of cards, such as a face-down card or an emblem. Its
+/// name, types and text are in the view.
+#[wasm_bindgen(js_name = isBuiltIn)]
+pub fn is_built_in(card: u32) -> bool {
+    CardId(card).is_built_in()
+}
+
 /// The words in a text that the engine can explain, in their order: `[{"name",
 /// "text"}]`. For what a card says and the keywords that it has.
 #[wasm_bindgen(js_name = termsIn)]
