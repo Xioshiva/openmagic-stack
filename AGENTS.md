@@ -9,7 +9,7 @@ OpenMagic Stack is a rules engine for Magic-style card games, a library in Rust.
 | Add the cards of a new Magic set | [docs/NEW_SET.md](docs/NEW_SET.md), it begins with one command |
 | Correct a card | [docs/NEW_SET.md](docs/NEW_SET.md), from "Lines by hand" on |
 | Look at a saved game, for example from an issue | `cargo run --release -p rules-cli -- replay FILE` |
-| Prepare a new version | [docs/RELEASE.md](docs/RELEASE.md). Tags and releases only if the owner asks for them |
+| Prepare a new version | [docs/RELEASE.md](docs/RELEASE.md). Only the owner publishes it, so don't set a tag and don't start the workflow |
 | Write a bot | [docs/BOTS.md](docs/BOTS.md) |
 | Change the rules engine | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), then the file it names |
 | Look up a word of the card format | `python3 tools/cards.py like REGEX`, `docs/CARD_FORMAT.md` (long: search in it) |

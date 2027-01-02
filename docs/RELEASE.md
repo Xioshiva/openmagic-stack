@@ -1,6 +1,7 @@
 # A new version
 
-Only the owner of the repository decides when there is one. Until the last step nothing is published.
+Only the owner of the repository decides when there is one, and only the owner publishes it: steps 5 and 6. Anybody can
+prepare it. Until the last step nothing is published.
 
 1. **Look at [CHANGELOG.md](../CHANGELOG.md).** What stands under *Not released yet* becomes the text of the version. Is
    everything in it, and does somebody understand it who wasn't there?
@@ -15,17 +16,15 @@ Only the owner of the repository decides when there is one. Until the last step 
 
 4. **Wait for the checks** and merge. The pull request also builds all files to download and plays with them on Windows,
    macOS, Linux and in Node, without publishing them.
-5. **Set the tag** on main. Everybody can see a tag, and it should never move to another commit:
+5. **Make the draft.** On the page of the [release workflow](https://github.com/Xioshiva/openmagic-stack/actions/workflows/release.yml),
+   press *Run workflow*, leave everything as it is, and press the green *Run workflow*. It builds the files again from main and
+   takes about ten minutes. Only the owner sees the draft.
+6. **Publish the draft.** It is then among the [releases](https://github.com/Xioshiva/openmagic-stack/releases), with the files and
+   the text from CHANGELOG.md. Press the pencil, read it, try the file for your own system, and press *Publish release*. This
+   also sets the tag, such as `v0.2.0`, on the commit that the files were built from. It should never move to another one.
 
-   ```sh
-   git tag v0.2.0 && git push origin v0.2.0
-   ```
-
-6. **Publish the draft.** After about ten minutes, a draft with the files and the text from CHANGELOG.md is among the
-   [releases](https://github.com/Xioshiva/openmagic-stack/releases). Read it, try the file for your own system, and press *Publish*.
-
-If something is wrong with the draft, delete it and the tag, correct it on main, and begin again with step 5. After it is
-published, correct it with a new version.
+If something is wrong with the draft, delete it, correct it on main, and begin again with step 5. After it is published,
+correct it with a new version.
 
 ## What is in the files
 
