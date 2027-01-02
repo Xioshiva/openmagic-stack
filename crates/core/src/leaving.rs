@@ -146,6 +146,7 @@ impl Game {
 
     /// Rule 800.4a: everything the player owns leaves with them.
     fn clear_away(&mut self, p: PlayerId) {
+        let unplayed = self.unplayed(p);
         self.drop_tasks(p);
         self.dirty = true;
         self.refresh();
@@ -181,6 +182,7 @@ impl Game {
             self.exile.retain(|i| *i != id);
         }
         let pl = &mut self.players[p.0 as usize];
+        pl.left_with = Some(unplayed);
         pl.library.clear();
         pl.hand.clear();
         pl.graveyard.clear();

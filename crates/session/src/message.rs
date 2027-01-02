@@ -44,6 +44,17 @@ pub enum Request {
         #[serde(default)]
         seen: usize,
     },
+    /// Once the game is over: turn up the next card of my library. See
+    /// [`Session::next_card`].
+    NextCard {
+        #[serde(default)]
+        seen: usize,
+    },
+    /// Once the game is over: everybody may see my hand. See [`Session::show_hand`].
+    ShowHand {
+        #[serde(default)]
+        seen: usize,
+    },
     /// Which option these [`Prefs`] stand for now. Changes nothing.
     Automatic { prefs: Prefs },
 }
@@ -81,6 +92,10 @@ pub struct Update {
     /// Only there in a [`Match`] of several games.
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
     pub of_match: Option<MatchView>,
+    /// By seat, once the game is over: the cards that were never played, as far as this
+    /// seat may know them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<AfterView>,
 }
 
 /// Where a [`Match`] stands.
@@ -191,6 +206,8 @@ pub(crate) trait Table {
     /// Who has to decide something in the game.
     fn waiting_for(&self) -> Option<PlayerId>;
     fn act(&mut self, seat: PlayerId, action: Action) -> Result<(), Refusal>;
+    fn next_card(&mut self, seat: PlayerId) -> Result<(), Refusal>;
+    fn show_hand(&mut self, seat: PlayerId) -> Result<(), Refusal>;
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize>;
     fn update(&self, seat: PlayerId, seen: usize) -> Update;
     fn summary(&self) -> Summary;
@@ -220,6 +237,15 @@ fn try_answer(table: &mut impl Table, seat: PlayerId, request: Request) -> Resul
                 revision: table.revision(),
                 option: table.automatic(seat, &prefs),
             });
+        }
+        // These two are no actions of the game.
+        Request::NextCard { seen } => {
+            table.next_card(seat)?;
+            return Ok(Response::Update(Box::new(table.update(seat, seen))));
+        }
+        Request::ShowHand { seen } => {
+            table.show_hand(seat)?;
+            return Ok(Response::Update(Box::new(table.update(seat, seen))));
         }
         Request::Choose { revision, option, seen } => {
             must_be_current(table, revision)?;
@@ -276,6 +302,12 @@ impl Table for Session {
                 Err(Refusal::illegal("this is a single game and not a match".into()))
             }
         }
+    }
+    fn next_card(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        self.next_card(seat)
+    }
+    fn show_hand(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        self.show_hand(seat)
     }
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize> {
         self.automatic(seat, prefs)
@@ -335,6 +367,7 @@ impl Session {
             decision,
             can_take_back: self.can_take_back(seat),
             of_match: None,
+            after: self.after(seat),
         }
     }
 }

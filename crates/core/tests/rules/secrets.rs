@@ -780,3 +780,25 @@ fn a_guessed_deck_replaces_the_real_one() {
     let real = t.game.guess_decks(B, 3, &[]);
     assert_eq!(real.view(A), t.game.guess_hidden(B, 3).view(A));
 }
+
+/// What somebody had as they left the game is for after it, and no guess knows it.
+#[test]
+fn guesses_know_nothing_of_who_has_left() {
+    let mut t = game(vec![creature("Secret", 2, 2)])
+        .players(3)
+        .hand(C, &["Secret"])
+        .start();
+    let before = t.game.unplayed(C);
+    assert_eq!(before.hand.len(), 1);
+    t.game.concede(C).unwrap();
+    assert!(t.game.player(C).hand.is_empty());
+    assert_eq!(t.game.unplayed(C), before);
+    for viewer in [A, B, C] {
+        let guess = t.game.guess_hidden(viewer, 1);
+        assert_eq!(guess.unplayed(C), Unplayed::default());
+        // Nor does anybody see it in the game that goes on.
+        let sees = serde_json::to_value(t.game.view(viewer)).unwrap();
+        assert!(sees["players"][2].get("left_with").is_none());
+        assert_eq!(sees["players"][2]["hand_size"], 0);
+    }
+}
