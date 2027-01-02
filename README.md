@@ -7,6 +7,9 @@ option, and you answer with the number of one.
 Build on it what you like: a client, a bot, a server, a deck tester, a puzzle solver, a training ground for AI.
 Graphics, sound, computer players, networking and storage are yours to choose or to leave out.
 
+**[Play a game in your browser](https://xioshiva.github.io/openmagic-stack-web/)** to see it at work: a simple page on top of this
+engine, against its computer players, with nothing to install.
+
 - **Every card.** All 32,627 cards that are, were or will soon be allowed in Vintage ([list](docs/MAGIC_CARDS.md)),
   and a [small set of our own](docs/CARDS.md) without real names.
 - **Every usual way to play.** Two to six players, Commander, Standard, Modern, Pauper, Limited and
@@ -36,7 +39,8 @@ cargo run --release -p rules-cli               # watch two bots play one game
 cargo run --release --example puzzle           # find the win this turn in a given situation
 ```
 
-The first build takes two or three minutes.
+The first build takes two or three minutes. Without Rust, take the program or the library ready-made from the
+[releases](https://github.com/Xioshiva/openmagic-stack/releases), from the first version on.
 
 ## Use it in your project
 
@@ -91,8 +95,8 @@ core has no files, threads, network or clock. The [examples](examples) are short
 
 ## Built on it
 
-- [openmagic-stack-web](https://github.com/Xioshiva/openmagic-stack-web): play in the browser, with cards you can click
-- [openmagic-stack-3d-table](https://github.com/Xioshiva/openmagic-stack-3d-table): play on a 3D table with characters around it, made with Godot
+- [openmagic-stack-web](https://github.com/Xioshiva/openmagic-stack-web): play in the browser, with cards you can click ([try it](https://xioshiva.github.io/openmagic-stack-web/))
+- [Tapped Out Isle](https://github.com/Xioshiva/openmagic-stack-3d-table): play in 3D on a floating island with characters around it, made with Godot
 - [openmagic-stack-agent](https://github.com/Xioshiva/openmagic-stack-agent): play against Claude or another AI agent
 
 Did you build something? Add it here with a pull request.
