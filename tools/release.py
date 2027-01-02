@@ -2,7 +2,7 @@
 """Everything for a new version of the engine. docs/RELEASE.md explains the steps.
 
     python3 tools/release.py prepare 0.2.0    writes the new version into the files
-    python3 tools/release.py check v0.2.0     do the files fit this tag?
+    python3 tools/release.py check            is the version in the files ready to be published? Prints its tag
     python3 tools/release.py notes            the text for the version's page on GitHub
     python3 tools/release.py pack SYSTEM      puts the built program and C library into one file to download
     python3 tools/release.py pack browser     the same for the JavaScript packages
@@ -166,19 +166,18 @@ def prepare(new):
     status = r"early, before the first release\.|early\. The newest version is \[[^\n]*?\)\."
     readme = replace(readme, status, f"early. The newest version is [{new}]({HOME}/releases/tag/v{new}).", "status in README.md")
     write("README.md", readme.replace(", from the first version on", ""))
-    check(f"v{new}")
+    check()
     print("Now read the changes with git diff, and go on with docs/RELEASE.md")
 
 
-def check(tag):
+def check():
     now = version()
-    if tag != f"v{now}":
-        sys.exit(f"The tag is {tag}, but Cargo.toml has the version {now}")
+    tag = f"v{now}"
     if section(f"## {now},") is None:
-        sys.exit(f"CHANGELOG.md says nothing about {now}")
+        sys.exit(f"CHANGELOG.md says nothing about {now}. First comes: python3 tools/release.py prepare")
     if f'tag = "{tag}"' not in read("README.md"):
         sys.exit(f"README.md doesn't use {tag}")
-    print(f"Everything says {now}")
+    return tag
 
 
 def notes():
@@ -340,8 +339,8 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["prepare", new]:
             prepare(new)
-        case ["check", tag]:
-            check(tag)
+        case ["check"]:
+            print(check())
         case ["notes"]:
             notes()
         case ["pack", system] if system == "browser" or system.split("-")[0] in FILES:
