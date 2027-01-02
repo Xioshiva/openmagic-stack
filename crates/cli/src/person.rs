@@ -94,8 +94,9 @@ impl Person {
                 let nothing = !useful.any(|c| !matches!(c, Choice::Pass | Choice::TapForMana { .. }));
                 let quiet = match view.stack.last() {
                     Some(top) => top.controller == view.viewer,
-                    None if view.active == view.viewer => !(view.step.is_main() || view.step == Step::DeclareBlockers),
-                    None => !matches!(view.step, Step::DeclareAttackers | Step::DeclareBlockers | Step::End),
+                    None if view.step == Step::BeginCombat || view.attacked => false,
+                    None if view.active == view.viewer => !view.step.is_main(),
+                    None => view.step != Step::End,
                 };
                 (nothing || quiet).then(|| d.options.iter().position(|c| *c == Choice::Pass))?
             }

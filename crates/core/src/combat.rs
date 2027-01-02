@@ -39,7 +39,7 @@ pub struct Attacker {
 pub struct Combat {
     pub attackers: Vec<Attacker>,
     /// Whether anything attacked, even if it is gone now (rule 508.8).
-    pub(crate) attacked: bool,
+    pub attacked: bool,
     /// Who had first or double strike when the first damage step began.
     pub(crate) struck_first: Vec<ObjectId>,
     /// Players that creatures were declared to attack.
