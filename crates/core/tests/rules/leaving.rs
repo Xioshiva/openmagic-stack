@@ -714,6 +714,84 @@ fn a_target_leaves_with_its_owner_during_payment() {
     assert!(t.in_graveyard(A, "Snipe"));
 }
 
+/// Rule 800.4a: cards that were picked to pay with leave with their owner. The
+/// others are picked instead, or the ability is taken back (rule 733.1).
+#[test]
+fn what_was_picked_for_a_cost_leaves_with_its_owner() {
+    let grunt = card(
+        "Grunt",
+        json!({"types": ["enchantment"], "abilities": [{"activated": {"cost": [{"put": {"count": 2, "from": "graveyard", "to": "exile", "anyones": true}}, "same_owner"],
+            "do": {"effects": [{"gain_life": {"amount": 1}}]}}}]}),
+    );
+    for (others, life) in [(1, 20), (2, 21)] {
+        let mut setup = game(vec![grunt.clone()]).players(3).field(A, &["Grunt"]);
+        setup.seat(B).graveyard = vec!["Pebble".into(); others];
+        setup.seat(C).graveyard = vec!["Pebble".into(); 2];
+        let mut t = setup.start();
+        let ability = t.activations("Grunt")[0].clone();
+        t.submit(ability);
+        let theirs = t.game.player(C).graveyard[0];
+        t.submit(Choice::Object(theirs));
+        t.leave(C);
+        if others == 2 {
+            assert_eq!((t.asked().as_str(), t.player_to_act()), ("pay_with", A));
+            while t.asked() == "pay_with" {
+                t.submit(t.options()[0].clone());
+            }
+            t.resolve_all();
+            assert!(t.game.player(B).graveyard.is_empty());
+        } else {
+            assert_eq!((t.asked().as_str(), t.player_to_act()), ("priority", A));
+            assert!(t.activations("Grunt").is_empty());
+        }
+        assert_eq!(t.life(A), life);
+    }
+}
+
+/// The same while the mana is being paid: then all of it is taken back, and
+/// nothing else has become impossible by that.
+#[test]
+fn what_a_spell_is_paid_with_leaves_with_its_owner() {
+    let cry = with(
+        instant("Cry", &[], json!([{"gain_life": {"amount": 5}}])),
+        json!({"cost": "{1}", "additional_costs": [{"sacrifice": {"what": {"type": "creature"}}}]}),
+    );
+    let seize = instant(
+        "Seize",
+        &[json!({"permanent": "any"})],
+        json!([{"modify": {"what": {"target": 0}, "gives": ["gain_control"], "until": "forever"}}]),
+    );
+    for stolen in ["Bear", "Rock"] {
+        let rock = mana_rock("Rock", "{C}");
+        let cards = vec![
+            cry.clone(),
+            seize.clone(),
+            rock,
+            creature("Bear", 2, 2),
+            creature("Wolf", 2, 2),
+        ];
+        let mut t = game(cards)
+            .players(3)
+            .field(A, if stolen == "Rock" { &["Wolf"] } else { &["Wolf", "Rock"] })
+            .field(C, &[stolen])
+            .hand(A, &["Cry", "Seize"])
+            .start();
+        t.cast_and_resolve(A, "Seize", &[t.target(stolen)]);
+        let cry = t.in_hand(A, "Cry");
+        t.submit(Choice::Cast(cry));
+        if t.asked() == "sacrifice" {
+            let given_up = if stolen == "Rock" { "Wolf" } else { "Bear" };
+            t.submit(Choice::Object(t.on_field(given_up)));
+        }
+        assert_eq!(t.asked(), "pay_mana", "{stolen}");
+        t.leave(C);
+        assert_eq!((t.asked().as_str(), t.player_to_act()), ("priority", A), "{stolen}");
+        assert!(t.holds(A, "Cry") && t.lives("Wolf"), "{stolen}");
+        assert!(t.options().contains(&Choice::Pass));
+        assert!(!t.castable("Cry"), "not offered again right away");
+    }
+}
+
 /// Rules 800.4a, 508.1b: a player leaves while attackers are being chosen.
 /// The attacker chosen for them hits nobody, and the rest goes on.
 #[test]

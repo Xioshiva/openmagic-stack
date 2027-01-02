@@ -901,6 +901,9 @@ pub struct Game {
     #[serde(skip)]
     pub(crate) batch: Batch,
     pub(crate) snapshot: Option<Box<Game>>,
+    /// In such a snapshot: what was tried then, if somebody has left since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) tried: Option<Choice>,
     /// What was tapped for mana with priority just now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) early: Option<Box<EarlyTaps>>,
@@ -1323,6 +1326,7 @@ impl Game {
             last_turns: vec![],
             batch: Default::default(),
             snapshot: None,
+            tried: None,
             early: None,
             cache: Default::default(),
             starts: Default::default(),
@@ -1648,6 +1652,7 @@ impl Game {
         }
         if let Some(snap) = self.snapshot.take() {
             *self = *snap;
+            self.tried = None;
         } else {
             let early = self.early.take().ok_or("there is nothing to take back")?;
             let EarlyTaps { before, mut at } = *early;
@@ -1672,8 +1677,12 @@ impl Game {
         let tried = history[before.history.len()] as usize;
         *self = *before;
         self.history = history;
+        let other = self.tried.take();
         if let Some(d) = &mut self.pending {
-            d.options.remove(tried);
+            let same = |c: &Choice| d.options.iter().position(|o| o == c);
+            if let Some(tried) = other.as_ref().map_or(Some(tried), same) {
+                d.options.remove(tried);
+            }
         }
         self.events.push(Event::ActionTakenBack { player });
     }
