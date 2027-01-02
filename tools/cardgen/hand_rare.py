@@ -1001,8 +1001,9 @@ CARDS = {
         {"may": {"do": [{"put_on_library": {"what": FIRST, "bottom": True}}], "otherwise": [{"put_on_library": {"what": FIRST}}]}}],
         "else": [{"put_on_library": {"what": FIRST}}]}}, targets=[permanent(CREATURE)])},
     "Dichotomancy": {"a80e68": body({"for_each": {"of": {"each": every("tapped", {"not": LAND}, {"controlled_by": FIRST})}, "do": [
-        {"pick": {"from": cards("library", {"shares": {"what": "name", "with": "that"}}, FIRST), "up_to": True, "search": True, "more": True}}]}},
-        {"put_onto_battlefield": {"what": "last", "yours": True}}, {"shuffle": FIRST}, targets=[target({"player": "opponent"})])},
+        {"pick": {"from": cards("library", every({"shares": {"what": "name", "with": "that"}}, {"not": {"marked": "found"}}), FIRST), "up_to": True, "search": True}},
+        {"modify": {"what": "last", "gives": [{"mark": "found"}]}}]}},
+        {"put_onto_battlefield": {"what": cards("library", {"marked": "found"}, FIRST), "yours": True}}, {"shuffle": FIRST}, targets=[target({"player": "opponent"})])},
     "Glyph of Doom": {"577f9d": body({"later": {"when": AT_END_OF_COMBAT, "until": "end_of_turn", "do": [
         {"destroy": {"each": every(CREATURE, {"this_turn": {"blocks_one": {"who": {"is": FIRST}}}})}}]}}, targets=[permanent(CREATURE, {"subtype": "Wall"})])},
     "Venomous Breath": {"a4e894": body({"later": {"when": AT_END_OF_COMBAT, "until": "end_of_turn", "do": [{"destroy": blocked_or_blocked_by(FIRST)}]}}, targets=[permanent(CREATURE)])},
@@ -2115,7 +2116,7 @@ CARDS = {
     "Biomantic Mastery": {"56adfb": body({"draw": {"count": {"count": every(CREATURE, {"controlled_by": FIRST})}}}, {"draw": {"count": {"count": every(CREATURE, {"controlled_by": SECOND})}}}, targets=[ANY_PLAYER, target({"player": "any"}, another=True)])},
     "Crown of Empires": {"6e0f52": [activated([{"mana": "{3}"}, "tap"], {"if": {"is": {"all": [have(every(ARTIFACT, {"named": n})) for n in ("Scepter of Empires", "Throne of Empires")]}, "then": [modify(FIRST, "gain_control", until="forever")], "else": [{"tap": FIRST}]}}, targets=[permanent(CREATURE)])]},
     "Evolving Door": {"cde263": [activated([{"mana": "{1}"}, "tap", {"sacrifice": {"what": CREATURE}}], {"pick": {"from": cards("library", every(CREATURE, {"where": {"all": equal({"kinds": {"of": "whom", "what": "color"}}, {"plus": [1, {"kinds": {"of": "paid", "what": "color"}}]})}})), "search": True}},
-        {"exile": "picked"}, {"shuffle": "you"}, {"cast": {"what": "last"}}, **{"sorcery_speed": True})]},
+        {"exile": "picked"}, {"shuffle": "you"}, {"cast": {"what": "last", "free": False}}, **{"sorcery_speed": True})]},
     "Weaver of Lies": {"dd5670": [when({"turned_face_up": "this"}, {"turn_face_down": FIRST}, targets=[permanent(CREATURE, "other", MORPHS, min=0, max=99)])]},
     "Doubling Chant": {"a75f0f": body({"for_each": {"of": {"each": every(CREATURE, YOURS)}, "do": [{"pick": {"from": cards("library", every(CREATURE, {"shares": {"what": "name", "with": "that"}}, {"not": "noted"})), "up_to": True, "search": True}}, {"note_objects": "picked"}]}},
         {"put_onto_battlefield": {"what": cards("library", "noted")}}, {"shuffle": "you"})},

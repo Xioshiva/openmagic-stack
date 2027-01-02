@@ -875,17 +875,21 @@ impl Game {
             then: way.then,
             exile_if_buried: way.exile_if_buried,
             bottom_after: way.bottom_after,
-            gained: [way.gives, gave]
-                .into_iter()
-                .filter(|g| !g.is_empty())
-                .map(|g| (g, Duration::Forever))
-                .collect(),
+            gained: match gave.is_empty() {
+                true => vec![],
+                false => vec![(gave, Duration::Forever)],
+            },
             off_time,
             ..CastInfo::default()
         };
         self.objects.get_mut(&new).unwrap().cast = ctx.cast.clone();
         self.use_up(p, way.once);
         self.dirty = true;
+        // From now on, so that it counts for what the spell costs: "that spell
+        // has undaunted".
+        if !way.gives.is_empty() {
+            self.modify(vec![new], None, way.gives, Duration::Forever, &ctx);
+        }
         let mut c = Casting::new(CastKind::Spell, way.body, None, ctx);
         c.mana = way.mana;
         c.costs = way.costs;
