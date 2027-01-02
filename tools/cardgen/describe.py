@@ -2426,7 +2426,7 @@ SMOOTH = [(re.compile(a), b) for a, b in (
     (r"\bnot object with\b", "without"), (r"\bobject (spells?|cards?)\b", r"\1"), (r"\banything spell\b", "a spell"), (r"\bthe life of you\b", "your life total"),
     (r"\bof you\b", "of yours"),
     (r"\bnot \(not (\([^()]*\))\)", r"\1"), (r"\bobject\b", "permanent"), (r"\bthat that\b", "that"),
-    (r"\b(\S+ [0-9A-Za-z+-]+) or less \1 or more\b", r"\1"))]
+    (r"\b(\S+ [0-9A-Za-z+-]+) or less \1 or more\b", r"\1"), (r" \)", ")"), (r"\+?\(-1 times X\)", "-X"))]
 
 
 def smooth(t):

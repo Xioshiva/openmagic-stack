@@ -1,5 +1,5 @@
-// Every JSON message of a game, as TypeScript types. docs/SESSION.md explains how they are used, and docs/HOST.md
-// has the requests around a game. Written by tools/messages.py from the code. Do not edit it by hand.
+// Every JSON message of a game and of a draft, as TypeScript types. docs/SESSION.md and docs/DRAFT.md explain how they
+// are used, and docs/HOST.md has the requests around them. Written by tools/messages.py from the code. Do not edit it by hand.
 //
 // - A field with `?` is left out when there is nothing to say.
 // - Ids of cards that a player may not know are `null` in events.
@@ -600,6 +600,89 @@ export type Record = {
   summary: Summary | null
 }
 
+export type DraftRequest =
+  /** Changes nothing. */
+  | {
+    type: "look"
+  }
+  /** I take this card. */
+  | {
+    type: "pick"
+    /** That of the update with the pack. */
+    revision: number
+    /** Its place in `pack`, counted from 0. */
+    card: number
+  }
+  /** I play with this main deck. All my other cards are the sideboard. */
+  | {
+    type: "deck"
+    main: [string, number][]
+  }
+  /** What a bot would do here. Changes nothing. */
+  | {
+    type: "ask_bot"
+    bot?: string
+  }
+
+export type DraftResponse =
+  | { type: "draft" } & DraftUpdate
+  /** The answer to `DraftRequest.AskBot`. Both are `null` if there is nothing to do. */
+  | {
+    type: "draft_advice"
+    revision: number
+    /** The place of a card in `pack`. */
+    card: number | null
+    /** A deck, once all cards are taken. */
+    deck: Deck | null
+  }
+  /** Nothing changed. */
+  | { type: "error" } & Refusal
+
+/**
+ * A draft written down, to save it or to look at it later. It holds everybody's cards, so only show it to
+ * players after their games.
+ */
+export type DraftRecord = {
+  /** Layout of this struct. */
+  version: number
+  seats: DraftSeat[]
+  /** For each round, what each seat opened. */
+  packs: Pack[][]
+  /** What the sets say about their cards, for the bots. */
+  ratings?: { [key: string]: number }
+  actions: DraftAction[]
+}
+
+/**
+ * A set, and what is in one of its packs. Plain data: `docs/DRAFT.md` explains how to write one, also for
+ * a list of your own.
+ */
+export type CardSet = {
+  /** Short and unique, such as "fdn". */
+  code: string
+  /** For people. */
+  name: string
+  /** Where the numbers in `pack` come from, if somebody wants to know. */
+  source?: string
+  /**
+   * The names of the cards, in groups. The groups are called after their rarity, or what else their cards
+   * have in common.
+   */
+  sheets: { [key: string]: string[] }
+  /** What is in a pack, one place after the other. */
+  pack: Slot[]
+  /**
+   * Whether each name in the list stands for a single card, as in a cube. Once it was in a pack, no other
+   * pack has it.
+   */
+  single?: boolean
+  /**
+   * How good cards are for the built-in bots, if somebody has measured it. Around 1 is a usual card, and
+   * below -2.5 a deck is better off without it. The bots work out the others by themselves.
+   */
+  ratings?: { [key: string]: number }
+}
+
 /** What may be answered for a player. Nothing, if it is left as it is. */
 export type Prefs = {
   stops: Stops
@@ -887,6 +970,76 @@ export type Summary = {
   sign?: string
 }
 
+/** Everything a client needs to show the draft to one seat. */
+export type DraftUpdate = {
+  seat: PlayerId
+  /** How much this seat has done. Unlike in a game, it stays the same when others do something. */
+  revision: number
+  stage: Stage
+  /** From 1 on. One round is one pack for everybody. */
+  round: number
+  rounds: number
+  /**
+   * The number of the card in this round that this seat takes next, from 1 on. `null` if it has taken its
+   * last one of this round.
+   */
+  pick: number | null
+  /** Who gets the rest of the pack. `null` once all cards are taken. */
+  passes_to: PlayerId | null
+  seats: DraftSeatView[]
+  /** The cards to choose from, or `null` while this seat waits for a pack. */
+  pack: DraftCard[] | null
+  /** What this seat has taken, in that order. */
+  pool: DraftCard[]
+  /** The deck of this seat, once it is finished. */
+  deck: Deck | null
+  /** Cards of which everybody can add as many to their deck as they like: basic lands. */
+  free_cards: string[]
+}
+
+/** A deck list: card names and how many of each. */
+export type Deck = {
+  main: [string, number][]
+  /** Cards that start in the command zone. They are not part of `main`. */
+  commanders?: string[]
+  sideboard?: [string, number][]
+  /**
+   * An Attraction deck: "Name", or "Name (2, 6)" for the version of the card on which these numbers are lit
+   * up.
+   */
+  attractions?: [string, number][]
+  /** Sheets of stickers, by name. */
+  stickers?: string[]
+  /** What its owner noted as they drafted it, for cards that ask for it. Deck lists as text leave it out. */
+  drafted?: DraftNote[]
+}
+
+export type DraftSeat = {
+  name: string
+  /** The bot that drafts here, one of `DRAFTERS`. */
+  bot?: string
+}
+
+/** What one player opens. */
+export type Pack = DraftCard[]
+
+/** Something that a seat did. */
+export type DraftAction =
+  /** The place of the card in the pack. */
+  | { pick: [PlayerId, number] }
+  /** The main deck. Everything else is the sideboard. */
+  | { deck: [PlayerId, [string, number][]] }
+
+/** Some cards of a pack that come from the same place. */
+export type Slot = {
+  cards?: number
+  /**
+   * The groups that each of these cards can come from, and how often: with `{"rare": 6, "mythic": 1}` every
+   * seventh is from the second group.
+   */
+  from: { [key: string]: number }
+}
+
 /** When a player with priority is asked. */
 export type Stops =
   /**
@@ -1155,6 +1308,52 @@ export type PlayerCounts = {
   hand: number
   library: number
   graveyard: number
+}
+
+export type Stage =
+  /** Cards are being taken. */
+  | "picking"
+  /** All cards are taken, and not everybody has a deck. */
+  | "building"
+  /** Everybody has a deck. They can still change it until their game starts. */
+  | "done"
+
+/** What everybody may know about a seat. */
+export type DraftSeatView = {
+  name: string
+  bot: string | null
+  /** How many it has taken. */
+  cards: number
+  /** How many packs are in front of it. */
+  packs: number
+  /** Whether its deck is finished. */
+  ready: boolean
+}
+
+/** A card in a pack or taken out of one. */
+export type DraftCard = {
+  name: string
+  /**
+   * The group of its set that it came from. In sets of real cards that is mostly its rarity: "common",
+   * "uncommon", "rare" or "mythic".
+   */
+  sheet: string
+}
+
+/** What belongs to one drafted card. */
+export type DraftNote = {
+  /** The name of the card that says so. */
+  with: string
+  /** A number that was noted. 1 for a correct guess. */
+  number?: number
+  /** Names, creature types, or colours such as "red". */
+  words?: string[]
+  /** Players that were noted, by their seat. */
+  players?: PlayerId[]
+  /** Cards that were removed from the draft with it. They are not in the game. */
+  removed?: string[]
+  /** Drafted cards that are exiled with it before the game begins. */
+  exiled?: string[]
 }
 
 export type Always = "always"
@@ -1705,23 +1904,6 @@ export type NextGame = {
 
 export type StickerKind = "name" | "ability" | "power_and_toughness" | "art"
 
-/** A deck list: card names and how many of each. */
-export type Deck = {
-  main: [string, number][]
-  /** Cards that start in the command zone. They are not part of `main`. */
-  commanders?: string[]
-  sideboard?: [string, number][]
-  /**
-   * An Attraction deck: "Name", or "Name (2, 6)" for the version of the card on which these numbers are lit
-   * up.
-   */
-  attractions?: [string, number][]
-  /** Sheets of stickers, by name. */
-  stickers?: string[]
-  /** What its owner noted as they drafted it, for cards that ask for it. Deck lists as text leave it out. */
-  drafted?: DraftNote[]
-}
-
 /** One mana with something special about it. Its amount is in the `ManaPool` of the player as well. */
 export type Mana = {
   kind: ManaType
@@ -1944,22 +2126,6 @@ export type CoinsSeen = {
   coins: number
   /** How many came up heads, or are won. */
   good: number
-}
-
-/** What belongs to one drafted card. */
-export type DraftNote = {
-  /** The name of the card that says so. */
-  with: string
-  /** A number that was noted. 1 for a correct guess. */
-  number?: number
-  /** Names, creature types, or colours such as "red". */
-  words?: string[]
-  /** Players that were noted, by their seat. */
-  players?: PlayerId[]
-  /** Cards that were removed from the draft with it. They are not in the game. */
-  removed?: string[]
-  /** Drafted cards that are exiled with it before the game begins. */
-  exiled?: string[]
 }
 
 /** The six types of mana (rule 106.1b). */
