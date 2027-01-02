@@ -341,3 +341,18 @@ fn bots_go_by_the_ratings_of_a_set() {
     set.ratings = [("No Such Card".into(), 1.0)].into();
     assert!(set.check(&db).is_err());
 }
+
+#[test]
+fn poor_cards_are_better_than_a_deck_of_lands() {
+    let db = db();
+    let mut set = set(json!({"any": names(&db)}), json!([{"cards": 15, "from": {"any": 1}}]));
+    set.ratings = names(&db).into_iter().map(|name| (name, -5.0)).collect();
+    let seats = (0..4).map(|n| DraftSeat::bot(&format!("Bot {n}"), "rules")).collect();
+    let draft = Draft::open(db.clone(), seats, &[&set; 5], 3).unwrap();
+    for seat in (0..4).map(PlayerId) {
+        let deck = draft.deck(seat).unwrap();
+        let is_land = |name: &str| db.card(db.find(name).unwrap()).is(rules_core::CardType::Land);
+        let lands: u32 = deck.main.iter().filter(|(name, _)| is_land(name)).map(|(_, n)| n).sum();
+        assert_eq!(lands, 18, "{deck}");
+    }
+}

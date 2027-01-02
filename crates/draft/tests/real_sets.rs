@@ -1,7 +1,7 @@
 //! The sets with real cards that come with the engine.
 
 use rules_cards::MAGIC_SETS;
-use rules_core::{Game, GameConfig, PlayerId};
+use rules_core::{CardType, Game, GameConfig, PlayerId};
 use rules_draft::*;
 use rules_formats::{DeckRules, Format};
 use std::collections::BTreeSet;
@@ -35,7 +35,17 @@ fn bots_draft_every_set_and_build_decks_that_can_be_played() {
                 cards.filter(|(n, _)| is_basic(n) == basic).map(|(_, n)| n).sum()
             };
             assert_eq!(count(true) + count(false), 40, "{code}: {deck}");
-            assert!((14..=18).contains(&count(true)), "{code}: {deck}");
+            assert!((14..=20).contains(&count(true)), "{code}: {deck}");
+            if count(true) > 18 {
+                // Then there was nothing left that its lands could pay for.
+                let card = |n: &str| db.card(db.find(n).unwrap());
+                let colors: BTreeSet<_> = deck.main.iter().flat_map(|(n, _)| card(n).color_identity()).collect();
+                let mut left = deck.sideboard.iter().filter(|(n, _)| !card(n).is(CardType::Land));
+                assert!(
+                    left.all(|(n, _)| !card(n).color_identity().is_subset(&colors)),
+                    "{code}: {deck}"
+                );
+            }
             decks.push(deck.main.clone());
         }
         Game::new(db.clone(), GameConfig::default(), &decks[..2], 1).unwrap();
