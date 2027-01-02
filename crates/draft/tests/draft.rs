@@ -369,6 +369,71 @@ fn bots_go_by_the_ratings_of_a_set() {
     assert!(set.check(&db).is_err());
 }
 
+/// Somebody who asks a bot is a person, and other cards can be good for people than for bots.
+#[test]
+fn advice_goes_by_what_is_good_for_people() {
+    let db = db();
+    let all = names(&db);
+    let is_land = |name: &String| db.card(db.find(name).unwrap()).is(rules_core::CardType::Land);
+    let [bots, people] = [0, 1].map(|n| all.iter().filter(|name| !is_land(name)).nth(n).unwrap().clone());
+    let mut set = set(json!({"any": all[..30]}), json!([{"cards": 30, "from": {"any": 1}}]));
+    set.ratings = [(bots.clone(), 50.0), (people.clone(), 1.0)].into();
+    let seats = || vec![DraftSeat::bot("Bot", "rules"), DraftSeat::person("Ann")];
+    let advice = |draft: &Draft| {
+        let Advice::Pick(card) = draft.ask_bot(PlayerId(1), "rules").unwrap() else {
+            panic!()
+        };
+        draft.view(PlayerId(1)).pack.unwrap()[card].name.clone()
+    };
+    let draft = Draft::open(db.clone(), seats(), &[&set], 3).unwrap();
+    assert_eq!(advice(&draft), bots, "nobody says what is good for people");
+    let old = serde_json::to_value(draft.record()).unwrap();
+    assert!(old.get("people").is_none());
+
+    set.people = [(people.clone(), 50.0), (bots.clone(), 1.0)].into();
+    let draft = Draft::open(db.clone(), seats(), &[&set], 3).unwrap();
+    assert_eq!(draft.view(PlayerId(0)).pool[0].name, bots);
+    assert_eq!(advice(&draft), people);
+    let again = Draft::from_record(db.clone(), draft.record().clone()).unwrap();
+    assert_eq!(advice(&again), people, "a saved draft goes on with them");
+
+    set.people = [("No Such Card".into(), 1.0)].into();
+    assert!(set.check(&db).is_err());
+}
+
+/// What a bot takes out of this pack, with these cards already.
+fn taken(ratings: &[(&str, f32)], pool: &[&str], pack: &[&str]) -> String {
+    let card = |name: &&str| DraftCard {
+        name: name.to_string(),
+        sheet: "any".into(),
+    };
+    let ratings = ratings.iter().map(|(name, r)| (name.to_string(), *r)).collect();
+    let judge = Arc::new(Judge::new(db(), []).knowing(&ratings));
+    let [pool, pack] = [pool, pack].map(|cards| cards.iter().map(card).collect::<Vec<_>>());
+    let pick = drafter("rules", &judge, 1).unwrap().pick(&pool, &pack);
+    pack[pick].name.clone()
+}
+
+#[test]
+fn bots_take_a_basic_land_last() {
+    // Nothing is worse than this card, and everybody has as many lands as they like.
+    let bad = [("Timber Bear", -20.0)];
+    assert_eq!(taken(&bad, &[], &["Forest", "Timber Bear", "Plains"]), "Timber Bear");
+    assert_eq!(
+        taken(&bad, &["Ember Bolt"], &["Timber Bear", "Mountain"]),
+        "Timber Bear"
+    );
+}
+
+/// A card for every deck makes more decks better, but only one of them will be played.
+#[test]
+fn a_good_card_goes_before_one_that_fits_everywhere() {
+    let ratings = [("Timber Bear", 6.0), ("Brass Sentinel", 2.0)];
+    for pool in [&[][..], &["Timber Bear", "Timber Bear"]] {
+        assert_eq!(taken(&ratings, pool, &["Brass Sentinel", "Timber Bear"]), "Timber Bear");
+    }
+}
+
 #[test]
 fn poor_cards_are_better_than_a_deck_of_lands() {
     let db = db();

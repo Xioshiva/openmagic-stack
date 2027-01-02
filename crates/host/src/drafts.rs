@@ -40,8 +40,8 @@ struct DraftSeatIn {
 impl Host {
     pub(crate) fn sets() -> Answer {
         let sets = MAGIC_SETS.iter().map(|(code, _)| {
-            let CardSet { code, name, .. } = set(code)?;
-            Ok(json!({"code": code, "name": name}))
+            let CardSet { code, name, credit, .. } = set(code)?;
+            Ok(json!({"code": code, "name": name, "credit": credit}))
         });
         Ok(json!({"type": "sets", "sets": sets.collect::<Result<Vec<_>, Refused>>()?}))
     }

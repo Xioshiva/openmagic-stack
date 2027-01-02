@@ -69,6 +69,9 @@ pub struct DraftRecord {
     /// What the sets say about their cards, for the bots.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ratings: BTreeMap<String, f32>,
+    /// The same for people, who ask what a bot would do.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub people: BTreeMap<String, f32>,
     pub actions: Vec<DraftAction>,
 }
 
@@ -96,7 +99,8 @@ pub struct Draft {
     /// Counted from 0. As many as there are once all cards are taken.
     round: usize,
     bots: Vec<Option<Box<dyn Drafter>>>,
-    judge: Arc<Judge>,
+    /// Knows what is good for people, for those who ask a bot.
+    adviser: Arc<Judge>,
 }
 
 impl Draft {
@@ -111,6 +115,7 @@ impl Draft {
         }
         let packs = open_packs(rounds, seats.len().min(MAX_SEATS), seed)?;
         let ratings = rounds.iter().flat_map(|s| s.ratings.clone()).collect();
+        let people = rounds.iter().flat_map(|s| s.people.clone()).collect();
         Self::from_record(
             db,
             DraftRecord {
@@ -118,6 +123,7 @@ impl Draft {
                 seats,
                 packs,
                 ratings,
+                people,
                 actions: vec![],
             },
         )
@@ -132,6 +138,7 @@ impl Draft {
                 seats,
                 packs,
                 ratings: BTreeMap::new(),
+                people: BTreeMap::new(),
                 actions: vec![],
             },
         )
@@ -157,7 +164,8 @@ impl Draft {
         }
         let cards = || record.packs.iter().flatten().flatten().map(|c| c.name.as_str());
         can_be_drafted(cards(), &db)?;
-        let judge = Arc::new(Judge::new(db.clone(), cards()).knowing(&record.ratings));
+        let judge = || Judge::new(db.clone(), cards()).knowing(&record.ratings);
+        let (judge, adviser) = (Arc::new(judge()), Arc::new(judge().knowing(&record.people)));
         let bot = |(i, s): (usize, &DraftSeat)| {
             let Some(name) = &s.bot else { return Ok(None) };
             let all = DRAFTERS.join(", ");
@@ -167,7 +175,7 @@ impl Draft {
                 .ok_or_else(|| format!("no bot {name:?} can draft, only {all}"))
         };
         let bots = record.seats.iter().enumerate().map(bot).collect::<Result<_, _>>()?;
-        let (seats, packs, ratings) = (record.seats.clone(), record.packs.clone(), record.ratings);
+        let (seats, packs) = (record.seats.clone(), record.packs.clone());
         let mut draft = Draft {
             db,
             format: DeckRules::limited(),
@@ -175,13 +183,14 @@ impl Draft {
                 version: VERSION,
                 seats,
                 packs,
-                ratings,
+                ratings: record.ratings,
+                people: record.people,
                 actions: vec![],
             },
             places: vec![Place::default(); n],
             round: 0,
             bots,
-            judge,
+            adviser,
         };
         draft.open_round();
         for action in record.actions {
@@ -224,10 +233,11 @@ impl Draft {
     }
 
     /// What a bot would do in this seat now: the place of a card in the pack, or a main deck.
+    /// It is advice for a person, so it goes by what the sets say is good for people.
     pub fn ask_bot(&self, seat: PlayerId, bot: &str) -> Result<Advice, String> {
         self.must_exist(seat).map_err(|r| r.message)?;
         let all = DRAFTERS.join(", ");
-        let mut bot = drafter(bot, &self.judge, self.record.actions.len() as u64)
+        let mut bot = drafter(bot, &self.adviser, self.record.actions.len() as u64)
             .ok_or_else(|| format!("no bot {bot:?} can draft, only {all}"))?;
         let place = &self.places[seat.0 as usize];
         Ok(match place.packs.front() {

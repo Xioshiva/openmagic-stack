@@ -22,7 +22,8 @@ pub enum DraftRequest {
     },
     /// I play with this main deck. All my other cards are the sideboard.
     Deck { main: Vec<(String, u32)> },
-    /// What a bot would do here. Changes nothing.
+    /// What a bot would do here if it were a person: it goes by what is good for people, if the
+    /// sets say so. Changes nothing.
     AskBot {
         #[serde(default = "best")]
         bot: String,

@@ -3,11 +3,12 @@
 
     python3 tools/draft_sets.py             writes all of them again
     python3 tools/draft_sets.py CODE ...    only these
+    python3 tools/draft_sets.py --people CODE     keeps how good each card is for people, from the public data of 17Lands
     python3 tools/draft_sets.py --measure CODE    lets bots play for some minutes, and keeps how good each card was for them
     python3 tools/draft_sets.py --check     fails if a file has something that SETS below doesn't say, without downloading anything
 
-To add a set, add it to SETS with what is in its packs, and run this. The files hold names and rarities of cards, and what
-we measured, nothing else. Names and rarities come from Scryfall, like the rest of our lists (tools/cards.py, which also says where the downloads are kept). What is in a
+To add a set, add it to SETS with what is in its packs, and run this. Then --people, if 17Lands has the set, and --measure, which
+starts from that. The files hold names and rarities of cards, and what we worked out, nothing else. Names and rarities come from Scryfall, like the rest of our lists (tools/cards.py, which also says where the downloads are kept). What is in a
 pack comes from Wizards' own pages, which `source` names.
 """
 import json
@@ -16,6 +17,7 @@ import subprocess
 import sys
 
 import cards
+import draft_people
 
 SETS_DIR = cards.PACK / "sets"
 BASICS = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
@@ -99,28 +101,40 @@ def make(code):
             "sheets": {name: list(c) if name == "basic" else sorted(c) for name, c in sheets.items()}, "pack": about["pack"]}
 
 
-def write(code, measured=None):
+def write(code, **ratings):
+    """Writes the file of a set. What `ratings` doesn't have stays as it was."""
     new = make(code)
     path = SETS_DIR / f"{code}.json"
-    ratings = json.loads(path.read_text(encoding="utf-8")).get("ratings", {}) if path.exists() else {}
+    old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     there = {name for names in new["sheets"].values() for name in names}
-    new["ratings"] = ratings if measured is None else measured
-    new["ratings"] = {name: r for name, r in sorted(new["ratings"].items()) if name in there}
+    for kind in ("ratings", "people"):
+        new[kind] = {name: r for name, r in sorted(ratings.get(kind, old.get(kind, {})).items()) if name in there}
+    new["credit"] = draft_people.CREDIT if new["people"] else ""
     lines = [f'"{name}": {json.dumps(names, ensure_ascii=False)}' for name, names in new["sheets"].items()]
     slots = [json.dumps(slot) for slot in new["pack"]]
     text = ",\n".join([f'"{k}": {json.dumps(new[k], ensure_ascii=False)}' for k in ("code", "name", "source")]
                       + ['"sheets": {\n' + ",\n".join(lines) + "}", '"pack": [\n' + ",\n".join(slots) + "]"]
-                      + [f'"ratings": {json.dumps(new["ratings"], ensure_ascii=False)}'] * bool(new["ratings"]))
+                      + [f'"{k}": {json.dumps(new[k], ensure_ascii=False)}' for k in ("credit", "people", "ratings") if new[k]])
     SETS_DIR.mkdir(exist_ok=True)
     path.write_text("{" + text + "}\n", encoding="utf-8")
     print(f"{code}: {new['name']},", ", ".join(f"{len(names)} {name}" for name, names in new["sheets"].items()))
+
+
+def people(code):
+    """Works out how good the cards are for people. Takes a minute, and before that long downloads."""
+    path = SETS_DIR / f"{code}.json"
+    if not path.exists():
+        write(code)
+    there = [name for names in cards.load(path)["sheets"].values() for name in names]
+    lands = {d["name"] for d in map(json.loads, open(cards.PACK / "cards.jsonl", encoding="utf-8")) if "land" in d["types"]}
+    write(code, people=draft_people.people(code, [name for name in there if name not in lands]))
 
 
 def measure(code, drafts):
     """Lets the bots play until it shows which cards are good for them. Takes minutes."""
     example = ["cargo", "run", "--release", "-q", "-p", "rules-draft", "--example", "measure", "--"]
     done = subprocess.run([*example, str(SETS_DIR / f"{code}.json"), *drafts], check=True, stdout=subprocess.PIPE, cwd=cards.ROOT)
-    write(code, json.loads(done.stdout))
+    write(code, ratings=json.loads(done.stdout))
 
 
 def check():
@@ -130,8 +144,11 @@ def check():
     for code in files.keys() & SETS.keys():
         names = [name for sheet in files[code]["sheets"].values() for name in sheet]
         same = all(files[code][k] == SETS[code][k] for k in ("source", "pack"))
-        if not same or len(names) != len(set(names)) or set(files[code]) - {"ratings"} != {"code", "name", "source", "sheets", "pack"} \
-                or not files[code].get("ratings", {}).keys() <= set(names):
+        rated = files[code].get("ratings", {}).keys() | files[code].get("people", {}).keys()
+        credit = draft_people.CREDIT if "people" in files[code] else None
+        more = {"ratings", "people", "credit"}
+        if not same or len(names) != len(set(names)) or set(files[code]) - more != {"code", "name", "source", "sheets", "pack"} \
+                or not rated <= set(names) or files[code].get("credit") != credit:
             wrong.append(code)
     if wrong:
         sys.exit(f"run python3 tools/draft_sets.py again for {', '.join(sorted(wrong))}")
@@ -142,6 +159,8 @@ if __name__ == "__main__":
         check()
     elif sys.argv[1:2] == ["--measure"]:
         measure(sys.argv[2], sys.argv[3:4])
+    elif sys.argv[1:2] == ["--people"]:
+        people(sys.argv[2])
     else:
         for code in sys.argv[1:] or SETS:
             write(code)

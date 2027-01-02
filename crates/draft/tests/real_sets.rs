@@ -54,6 +54,33 @@ fn bots_draft_every_set_and_build_decks_that_can_be_played() {
     }
 }
 
+/// Who gives us numbers wants to be named, and what the judge works out by itself has to have
+/// something to do with what the games say.
+#[test]
+fn ratings_have_a_source_and_make_sense() {
+    let db = rules_cards::full_db();
+    for (code, text) in MAGIC_SETS {
+        let set: CardSet = serde_json::from_str(text).unwrap();
+        assert_eq!(set.people.is_empty(), set.credit.is_empty(), "{code}");
+        assert!(
+            set.people.is_empty() || set.people.keys().eq(set.ratings.keys()),
+            "{code}"
+        );
+        let judge = Judge::new(db.clone(), set.sheets.values().flatten().map(String::as_str));
+        let (cards, measured): (Vec<_>, Vec<_>) = set.ratings.iter().unzip();
+        let alone: Vec<f32> = cards.iter().map(|name| judge.rating(name)).collect();
+        let same = correlation(&alone, &measured.into_iter().copied().collect::<Vec<_>>());
+        assert!(same > 0.4, "{code}: {same}");
+    }
+}
+
+fn correlation(a: &[f32], b: &[f32]) -> f32 {
+    let middle = |x: &[f32]| x.iter().sum::<f32>() / x.len() as f32;
+    let (ma, mb) = (middle(a), middle(b));
+    let both = |f: &dyn Fn(f32, f32) -> f32| a.iter().zip(b).map(|(a, b)| f(a - ma, b - mb)).sum::<f32>();
+    both(&|a, b| a * b) / (both(&|a, _| a * a) * both(&|_, b| b * b)).sqrt()
+}
+
 #[test]
 fn every_card_can_be_drafted_or_is_refused() {
     let db = rules_cards::full_db();
@@ -68,6 +95,8 @@ fn every_card_can_be_drafted_or_is_refused() {
         }],
         single: true,
         ratings: Default::default(),
+        people: Default::default(),
+        credit: String::new(),
     };
     let refused = |name: &str| set(&[name]).check(&db).err();
     let (mut cards, mut reasons) = (vec![], BTreeSet::new());
