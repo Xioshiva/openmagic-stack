@@ -103,7 +103,7 @@ impl Game {
     fn changes_elsewhere(&self) -> Vec<Change<'_>> {
         let look = self.look();
         let mut out = vec![];
-        for (id, c) in self.acting() {
+        for (id, c) in self.acting().filter(|_| self.acts_on_elsewhere()) {
             let Some(o) = self.objects.get(&id) else { continue };
             for a in &c.abilities {
                 let Ability::Static(s) = &**a else { continue };

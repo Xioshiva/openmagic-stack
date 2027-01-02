@@ -44,7 +44,13 @@ object was when it left is kept as last known information until the next turn.
 
 **Characteristics.** Printed values never change. `chars.rs` computes the current
 ones through the layers (rule 613) whenever something changed. Read them with
-`Game::characteristics`.
+`Game::characteristics`. That is most of the work in a large game, so `layers.rs`
+keeps notes: `Basis` holds everything that characteristics are made from, and `Scene` what
+else effects often ask for, such as life and whose turn it is. Nothing is worked out again
+while those stay the same. What a filter, value or condition looks at is said by the functions
+`filter_reads`, `value_reads`, `condition_reads` and so on; the compiler asks for every new one.
+If it looks at something that neither has, it is `about::OUTSIDE`, and then everything is worked out
+each time. Debug builds always work it out and stop if the notes were wrong.
 
 **One road to priority.** `Game::settle` performs state-based actions and stacks
 triggers until nothing is left (rule 117.5). Every grant of priority uses it.

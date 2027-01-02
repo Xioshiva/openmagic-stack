@@ -210,8 +210,10 @@ impl Game {
             p.drew_from_empty = false;
         }
         // The flag only covers damage since the last check.
-        for o in self.objects.values_mut() {
-            o.deathtouched = false;
+        for id in &self.battlefield {
+            if let Some(o) = self.objects.get_mut(id).filter(|o| o.deathtouched) {
+                o.deathtouched = false;
+            }
         }
 
         let explored = self.finish_dungeons();
