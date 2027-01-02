@@ -10,3 +10,4 @@
   rewrites `docs/CARDS.md`, and a test fails if you forget.
 - The core (`crates/core`) knows nothing about specific cards, bots, files or
   networks. If a card needs something new, add a general building block.
+- What you contribute comes under the [license](LICENSE) of the project, the MPL 2.0.
