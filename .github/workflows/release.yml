@@ -1,14 +1,17 @@
 # Makes the files to download for a new version, and plays with each of them on its own system.
-# A tag such as v0.1.0 also puts them on a draft that only the owners of the repository see, until
-# somebody publishes it by hand. docs/RELEASE.md explains the steps.
+# The owner starts it by hand. It then puts the files on a draft that only the owner sees, until the
+# owner publishes it. That also sets the tag. docs/RELEASE.md explains the steps.
 name: Release
 on:
-  push:
-    tags: ["v*"]
-  # A try without a version: when something about it changes, or by hand.
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Put the files on a draft
+        type: boolean
+        default: true
+  # A try without a draft, when something about it changes.
   pull_request:
     paths: [.github/workflows/release.yml, tools/release.py, Cargo.toml]
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -16,9 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Do the files fit the tag?
-        if: github.ref_type == 'tag'
-        run: python3 tools/release.py check "$GITHUB_REF_NAME"
+      - name: Is a new version prepared?
+        if: inputs.draft
+        run: python3 tools/release.py check
       - run: python3 tools/release.py notes | tee -a "$GITHUB_STEP_SUMMARY"
 
   pack:
@@ -91,7 +94,7 @@ jobs:
       - run: python3 tools/release.py try linux-x64
 
   draft:
-    if: github.ref_type == 'tag'
+    if: inputs.draft && github.ref == 'refs/heads/main'
     needs: [pack, linux]
     runs-on: ubuntu-latest
     permissions:
@@ -106,6 +109,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          tag=$(python3 tools/release.py check)
+          if gh release view "$tag"; then
+            echo "::error::There is a draft or a version $tag already. Delete the draft first, or prepare the next version."
+            exit 1
+          fi
           python3 tools/release.py notes > notes.md
           (cd files && sha256sum * > SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --notes-file notes.md
+          # The tag comes only when the draft is published, on this commit.
+          gh release create "$tag" files/* --draft --target "$GITHUB_SHA" --title "${tag#v}" --notes-file notes.md
