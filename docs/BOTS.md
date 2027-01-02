@@ -27,12 +27,24 @@ hidden cards and never looks at card names, so new cards work without changes he
 - `combat.rs` plays out fights. It assumes that the defender blocks well, and counts
   what the opponent's next attack would cost. With several opponents it attacks the one where it
   gains most, rather somebody with strong creatures, and the next player if all are the same.
+- `tricks.rs` knows what the cards in its hand and its abilities could do in the middle of a fight, and tells `combat.rs`.
 - `rule_based.rs` turns this into choices: which spells are worth most for the
   mana, when to use them, and what to aim at.
 
 Cards are kept for when they count. Damage is for creatures until the opponent has little
 life left. Tricks and regeneration save one of its own creatures that is about to die, decide a
 fight, or win the game. A creature that it has for one turn attacks.
+
+It attacks and blocks with its own tricks in mind, also where that would be bad without them. All that a spell
+does to creatures for the turn is worked out together, in the fights that it changes. A sorcery that makes
+creatures larger, keeps blockers away or borrows a creature is worth as much as it makes the attack of this turn better.
+A trick in its own turn must be worth more than the creature that it couldn't cast after combat then.
+
+A card costs something, so a spell has to do more than a trifle. One that is cast from the graveyard costs only its
+mana. What it discards to pay for something is what it wants least, such as a land too many.
+
+On an ordinary computer a choice takes less than 0.1 milliseconds on average. Before an attack with ten creatures on
+each side and many ways to change it, one choice can take a few tenths of a second.
 
 Ward is a part of the price. Before it aims at something, the bot counts the mana, life or cards that
 ward will cost after the spell or ability itself is paid for. What it can't pay for is no target, and
@@ -45,7 +57,7 @@ A card that is a land on its other side is played as one while there are fewer t
 It always takes the first turn if it may choose, and keeps its deck between the games of a match.
 
 It does not plan ahead beyond the opponent's next attack, guess what the opponent
-holds, or play around tricks. An effect that `value.rs` does not list counts as slightly good.
+holds, or play around tricks of others. An effect that `value.rs` does not list counts as slightly good.
 
 ## Your own bot in Rust
 

@@ -4,9 +4,11 @@
 //! Everything is worked out from the card *definitions*, never from card
 //! names, so new cards need no changes here.
 
-use crate::combat::{outcome, Boost, Fighter, Lanes, Lives, WIN};
+use crate::combat::{outcome, prospects, Boost, Fighter, Lanes, Lives, Prospects, WIN};
 use crate::mana;
 use rules_core::*;
+use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 
 fn counter_worth(kind: &str) -> f32 {
@@ -100,8 +102,8 @@ pub const ABILITY: f32 = 0.8;
 /// What a mana is worth that is used this turn and not only in the next.
 const NOW: f32 = 1.5;
 
-/// What part of its worth damage to an opponent has, from a card that could do
-/// something else later, by the life that it leaves them.
+/// What part of its worth damage has, if a card that could do something else later deals it
+/// or prevents it, by the life that is left.
 fn in_time(left: i32) -> f32 {
     if left > 8 {
         0.5
@@ -186,8 +188,15 @@ pub struct Eval<'a> {
     pub patient: bool,
     /// The mana that is left for ward. Nobody counts what it costs without this.
     pub spare: Option<u32>,
+    /// Where effects write down what they do to creatures this turn, to work out all of it
+    /// together at the end.
+    notes: Option<Notes>,
+    /// Whether it counts how this turn's attack changes, and how good it is without a change.
+    pub attack: Option<Rc<OnceCell<Prospects>>>,
     guards: Arc<[Guard<'a>]>,
 }
+
+type Notes = Rc<RefCell<Vec<(ObjectId, Boost)>>>;
 
 /// Ward, or another ability that counters what aims at a permanent or a player
 /// unless somebody pays.
@@ -263,6 +272,8 @@ impl<'a> Eval<'a> {
             threat: None,
             patient: false,
             spare: None,
+            notes: None,
+            attack: None,
             guards: guards(view),
         }
     }
@@ -719,6 +730,28 @@ impl<'a> Eval<'a> {
                     None => return false,
                 }
             }
+            Cost::Reveal { what, count: n } => {
+                let others = self
+                    .view
+                    .hand
+                    .iter()
+                    .filter(|c| self.source.is_none_or(|s| s.id != c.id));
+                return others.filter(|c| payer.matches(c, what)).count() >= count(n);
+            }
+            Cost::Behold {
+                what,
+                count: n,
+                from: Zone::Hand,
+                ..
+            } => {
+                let others = self
+                    .view
+                    .hand
+                    .iter()
+                    .filter(|c| self.source.is_none_or(|s| s.id != c.id));
+                let mine = self.view.battlefield.iter().filter(|c| c.now.controller == self.you);
+                return others.chain(mine).filter(|c| payer.matches(c, what)).count() >= count(n);
+            }
             // The rest is rare, and mostly possible.
             _ => {}
         }
@@ -857,6 +890,49 @@ impl<'a> Eval<'a> {
         } else {
             1.0 + 0.6 * mana_value(d) as f32
         }
+    }
+
+    /// How much this player wants a card in hand right now.
+    pub fn wanted(&self, o: ObjectId) -> f32 {
+        let Some(c) = self.view.card(o) else { return 0.0 };
+        if c.zone == Zone::Battlefield {
+            return self.permanent(c);
+        }
+        let mine = |c: &&CardView| c.now.is(CardType::Land);
+        let on_table = self
+            .view
+            .battlefield
+            .iter()
+            .filter(|c| c.now.controller == self.you)
+            .filter(mine)
+            .count();
+        let in_hand = self.view.hand.iter().filter(mine).count();
+        let others = in_hand - usize::from(c.zone == Zone::Hand && c.now.is(CardType::Land)).min(in_hand);
+        if c.now.is(CardType::Land) {
+            let some = match on_table + others {
+                0..=2 => 9.0,
+                3 => 5.0,
+                4..=5 => 2.0,
+                _ => 0.5,
+            };
+            return some + 0.3 * mana::land(self, c, &mana::need(self), mana::short(self));
+        }
+        let d = self.db.card(c.card);
+        // Cards that stay out of reach for long are worth less.
+        let late = mana_value(d).saturating_sub((on_table + in_hand).max(2) as u32 + 1);
+        self.card(d) - late as f32
+    }
+
+    /// What it costs to give up so many cards of the hand, the least wanted first.
+    fn least(&self, n: usize) -> f32 {
+        let hand = self
+            .view
+            .hand
+            .iter()
+            .filter(|c| self.source.is_none_or(|s| s.id != c.id));
+        let mut worth: Vec<f32> = hand.map(|c| (0.6 * self.wanted(c.id)).clamp(0.3, CARD)).collect();
+        worth.sort_by(f32::total_cmp);
+        worth.iter().take(n).sum()
     }
 
     fn copy_bonus(&self, d: &CardDef) -> f32 {
@@ -1562,15 +1638,37 @@ impl<'a> Eval<'a> {
 
     // ---- Effects ----
 
-    /// What running these effects now is worth to `you`.
+    /// What running these effects now is worth to `you`. What they do to creatures for this
+    /// turn is worked out together.
     pub fn effects(&self, list: &[Effect]) -> f32 {
+        let notes = Notes::default();
+        let e = Eval {
+            notes: Some(notes.clone()),
+            ..self.clone()
+        };
+        e.run(list) + self.boosted(&notes.take())
+    }
+
+    /// Runs these as a part of the effects around them.
+    fn run(&self, list: &[Effect]) -> f32 {
         match list {
             [] => 0.0,
             [Effect::Pick(how), rest @ ..] => self.pick(how, rest),
             [e] => self.effect(e),
             [e, rest @ ..] => {
                 let after = self.after(e);
-                self.effect(e) + after.as_ref().unwrap_or(self).effects(rest)
+                self.effect(e) + after.as_ref().unwrap_or(self).run(rest)
+            }
+        }
+    }
+
+    /// Writes down what happens to this creature this turn.
+    fn note_boost(&self, c: &CardView, b: Boost) {
+        if let Some(notes) = &self.notes {
+            let mut notes = notes.borrow_mut();
+            match notes.iter_mut().find(|n| n.0 == c.id) {
+                Some(n) => n.1.and(&b),
+                None => notes.push((c.id, b)),
             }
         }
     }
@@ -1647,7 +1745,7 @@ impl<'a> Eval<'a> {
         // Permanents are known to be there or not.
         if how.all && (!open.is_empty() || matches!(how.from, Sel::Each(_) | Sel::Except(..))) {
             let all = open.iter().map(|c| Target::Object(c.id)).collect();
-            return self.picked(all, vec![]).effects(then);
+            return self.picked(all, vec![]).run(then);
         }
         if open.is_empty() {
             // Cards that nobody knows yet.
@@ -1683,6 +1781,17 @@ impl<'a> Eval<'a> {
             .iter()
             .filter(|c| c.zone == Zone::Battlefield)
             .map(|c| {
+                if self.fights(c.id) {
+                    let gone = Some(share);
+                    self.note_boost(
+                        c,
+                        Boost {
+                            gone,
+                            ..Boost::default()
+                        },
+                    );
+                    return 0.0;
+                }
                 let share = if doomed.contains(&c.id) { 0.1 } else { share };
                 -self.sign(c.now.controller) * share * self.permanent(c)
             })
@@ -1761,6 +1870,16 @@ impl<'a> Eval<'a> {
             }
             Effect::Untap(s) => {
                 let cards = self.cards(s);
+                for c in cards.iter().filter(|c| c.tapped) {
+                    let untaps = true;
+                    self.note_boost(
+                        c,
+                        Boost {
+                            untaps,
+                            ..Boost::default()
+                        },
+                    );
+                }
                 cards
                     .iter()
                     .filter(|c| c.tapped)
@@ -1792,8 +1911,13 @@ impl<'a> Eval<'a> {
             }
             Effect::Discard { who, count: n, .. } => {
                 let each = |p: PlayerId| {
+                    let n = self.number_for(n, Target::Player(p)).max(0);
                     let hand = self.view.players[p.0 as usize].hand_size as f32;
-                    -self.sign(p) * (self.number_for(n, Target::Player(p)).max(0) as f32).min(hand) * 1.6
+                    -self.sign(p)
+                        * match p == self.view.viewer {
+                            true => self.least(n as usize),
+                            false => (n as f32).min(hand) * 1.6,
+                        }
                 };
                 self.players(who).into_iter().map(each).sum()
             }
@@ -1865,7 +1989,7 @@ impl<'a> Eval<'a> {
                 let all = self.players(who).into_iter().map(|p| self.sign(p) * n(p));
                 all.sum::<f32>() * each
             }
-            Effect::CreateTogether(all) => self.effects(all),
+            Effect::CreateTogether(all) => self.run(all),
             Effect::GiveControl { what, to, until } => {
                 let share = if *until == Duration::EndOfTurn { 0.2 } else { 1.0 };
                 let who = to.as_ref().map(|s| self.players(s));
@@ -1884,7 +2008,7 @@ impl<'a> Eval<'a> {
             }
             Effect::Later { effects, .. } => 0.7 * self.effects(effects),
             Effect::Does { .. } => 0.0,
-            Effect::Action(a) => self.effects(a.effects()),
+            Effect::Action(a) => self.run(a.effects()),
             Effect::Repeat { times, effects } => count(times) * self.effects(effects),
             Effect::LoseMana(_) | Effect::Again | Effect::Note(_) | Effect::AddUp(_) => 0.0,
             Effect::ForEach {
@@ -1898,7 +2022,7 @@ impl<'a> Eval<'a> {
                 let worth = |t: Target| match t {
                     // What is good for somebody else is bad for you.
                     Target::Player(you) if *as_them && you != self.you => -Eval { you, ..about(t) }.effects(effects),
-                    t => about(t).effects(effects),
+                    t => about(t).run(effects),
                 };
                 each.map(worth).sum()
             }
@@ -1912,6 +2036,22 @@ impl<'a> Eval<'a> {
                         if kind == counters::MINUS_ONE && c.now.tough() - c.damage as i32 <= n {
                             self.lose(&[c], 1.0)
                         } else {
+                            let more = match &**kind {
+                                counters::PLUS_ONE => n,
+                                counters::MINUS_ONE => -n,
+                                _ => 0,
+                            };
+                            if more != 0 && c.now.is_creature() {
+                                let (power, toughness) = (more, more);
+                                self.note_boost(
+                                    c,
+                                    Boost {
+                                        power,
+                                        toughness,
+                                        ..Boost::default()
+                                    },
+                                );
+                            }
                             self.sign(c.now.controller) * each * n as f32
                         }
                     })
@@ -2021,6 +2161,14 @@ impl<'a> Eval<'a> {
             } if *to == Zone::Hand && self.players(who) == [self.you] && !mana::wants_land(self, what) => {
                 0.6 * count(n)
             }
+            // The best card of the library.
+            Effect::Search {
+                who,
+                what,
+                count: n,
+                to: Zone::Hand,
+                ..
+            } if self.players(who) == [self.you] && !mana::is_land(what) => 1.6 * CARD * count(n),
             Effect::Search { who, count: n, .. } => {
                 let each = self.players(who).into_iter().map(|p| self.sign(p));
                 2.5 * count(n) * each.sum::<f32>() + if mana::at_once(self, e) { NOW } else { 0.0 }
@@ -2113,18 +2261,23 @@ impl<'a> Eval<'a> {
                 condition,
                 then,
                 otherwise,
-            } => self.effects(if self.condition(condition) { then } else { otherwise }),
+            } => self.run(if self.condition(condition) { then } else { otherwise }),
             Effect::LoseGame(s) => self.players(s).into_iter().map(|p| -WIN * self.sign(p)).sum(),
             Effect::WinGame => WIN,
             Effect::DrawGame => 0.0,
             Effect::Regenerate(s) => {
-                let b = Boost {
-                    regenerates: true,
-                    ..Boost::default()
-                };
-                let can = |c: &&&CardView| !c.now.restricted(Restriction::CantBeRegenerated);
-                let all = self.cards(s);
-                all.iter().filter(can).map(|c| self.boost(c, &b).unwrap_or(0.0)).sum()
+                let mut all = self.cards(s);
+                all.retain(|c| !c.now.restricted(Restriction::CantBeRegenerated));
+                for c in all {
+                    self.note_boost(
+                        c,
+                        Boost {
+                            regenerates: true,
+                            ..Boost::default()
+                        },
+                    );
+                }
+                0.0
             }
             Effect::Cast { what, free, .. } | Effect::MayPlay { what, free, .. } => match what {
                 Sel::TopCards { count: n, .. } => count(n) * if *free { 1.5 * CARD } else { 0.8 * CARD },
@@ -2156,10 +2309,45 @@ impl<'a> Eval<'a> {
                 };
                 self.players(who).into_iter().map(bad).sum()
             }
-            Effect::PreventDamage { .. }
-            | Effect::PreventDivided(_)
-            | Effect::PreventAllCombatDamage
-            | Effect::ChangeDamage { .. } => 0.3,
+            Effect::PreventAllCombatDamage => {
+                let harmless = |c: &CardView| {
+                    let harmless = true;
+                    self.note_boost(
+                        c,
+                        Boost {
+                            harmless,
+                            ..Boost::default()
+                        },
+                    );
+                };
+                let all = self.view.battlefield.iter().filter(|c| c.now.is_creature());
+                all.for_each(harmless);
+                0.0
+            }
+            Effect::ChangeDamage {
+                how,
+                next: false,
+                amount: None,
+                ..
+            } if self.spares_us(how) => {
+                let theirs = self
+                    .view
+                    .battlefield
+                    .iter()
+                    .filter(|c| c.now.is_creature() && c.now.controller != self.you);
+                for c in theirs {
+                    let harmless = true;
+                    self.note_boost(
+                        c,
+                        Boost {
+                            harmless,
+                            ..Boost::default()
+                        },
+                    );
+                }
+                0.0
+            }
+            Effect::PreventDamage { .. } | Effect::PreventDivided(_) | Effect::ChangeDamage { .. } => 0.3,
             Effect::ExtraTurn(s) => self.players(s).into_iter().map(|p| 6.0 * self.sign(p)).sum(),
             Effect::ExtraTurnWith { who, begins } => {
                 // "At the beginning of that turn's end step, you lose the game."
@@ -2355,6 +2543,7 @@ impl<'a> Eval<'a> {
                 among: None,
             }),
             Cost::DiscardThis => -CARD,
+            Cost::Discard { count: n, .. } if self.you == self.view.viewer => -self.least(count(n) as usize),
             Cost::Discard { count: n, .. } => -1.6 * count(n),
             Cost::DiscardHand => -1.6 * self.view.players[self.you.0 as usize].hand_size as f32,
             Cost::Exile {
@@ -2419,21 +2608,42 @@ impl<'a> Eval<'a> {
             return 0.0;
         }
         if n > 0 && n >= c.now.tough() - c.damage as i32 {
-            self.lose(&[c], 1.0)
-        } else {
-            0.0
+            return self.lose(&[c], 1.0);
         }
+        // It may be enough together with what it fights.
+        if n > 0 && self.fights(c.id) {
+            self.note_boost(
+                c,
+                Boost {
+                    toughness: -n,
+                    ..Boost::default()
+                },
+            );
+        }
+        0.0
+    }
+
+    /// Whether this is in a fight that concerns `you`, and everybody knows who blocks whom.
+    fn fights(&self, id: ObjectId) -> bool {
+        if self.threat.is_some() || self.notes.is_none() {
+            return false;
+        }
+        let lanes = self.lanes(true, &[]).map_or(vec![], |l| l.0);
+        lanes
+            .iter()
+            .any(|(a, with)| a.id == id || with.iter().any(|b| b.id == id))
     }
 
     /// The combat that is going on, once blockers are known. Without the attacks
-    /// that are of no concern to `you`, if `own`.
-    fn lanes(&self, own: bool, boost: Option<(ObjectId, &Boost)>) -> Option<(Lanes, Lives)> {
+    /// that are of no concern to `you`, if `own`. What is gone in `boosts` isn't there.
+    fn lanes(&self, own: bool, boosts: &[(ObjectId, Boost)]) -> Option<(Lanes, Lives)> {
         if !matches!(self.view.step, Step::DeclareBlockers | Step::FirstStrikeDamage) {
             return None;
         }
         let fighter = |o: ObjectId| {
-            let b = boost.filter(|b| b.0 == o).map(|b| b.1);
-            self.view.card(o).map(|c| Fighter::new(self, c, b))
+            let b = boosts.iter().find(|b| b.0 == o).map(|b| &b.1);
+            let c = self.view.card(o).filter(|_| b.is_none_or(|b| b.gone.is_none()));
+            c.map(|c| Fighter::new(self, c, b))
         };
         let attacked = |a: &AttackView| match a.defender {
             Target::Player(p) => Some(p),
@@ -2461,30 +2671,84 @@ impl<'a> Eval<'a> {
 
     /// Creatures that die in the current combat anyway.
     fn doomed(&self) -> Vec<ObjectId> {
-        self.lanes(false, None)
+        self.lanes(false, &[])
             .map_or(vec![], |(l, lives)| outcome(&l, lives).dead)
     }
 
-    /// What a boost for this turn is worth now, if something happens in which it counts.
-    fn boost(&self, c: &CardView, b: &Boost) -> Option<f32> {
+    /// What is worth now that all of this happens to creatures, until the end of this turn.
+    fn boosted(&self, all: &[(ObjectId, Boost)]) -> f32 {
+        let of = |id: &ObjectId| self.view.battlefield.iter().find(|c| c.id == *id);
+        let all_cards = || all.iter().filter_map(|(id, b)| Some((of(id)?, b)));
+        if all.is_empty() {
+            return 0.0;
+        }
         if let Some(t) = &self.threat {
-            return Some(self.rescue(t, c, b));
+            return all_cards().map(|(c, b)| self.rescue(t, c, b)).sum();
         }
         if !matches!(self.view.step, Step::DeclareBlockers | Step::FirstStrikeDamage) {
-            return None;
+            return self.before_combat(all);
         }
         // Nothing, in a fight of two others.
-        let Some((now, lives)) = self.lanes(true, None) else {
-            return Some(0.0);
+        let Some((now, lives)) = self.lanes(true, &[]) else {
+            return 0.0;
         };
-        let (with, _) = self.lanes(true, Some((c.id, b))).unwrap();
+        let Some((with, _)) = self.lanes(true, all) else {
+            return 0.0;
+        };
         let (now, with) = (outcome(&now, lives), outcome(&with, lives));
-        let gain = with.score - now.score;
-        Some(match self.view.active == self.you {
-            true if self.patient && with.dead == now.dead => in_time(with.left) * gain,
-            true => gain,
-            false => -gain,
-        })
+        let mine = self.view.active == self.you;
+        let gone = || all_cards().filter_map(|(c, b)| Some((c, b.gone?)));
+        let lost: f32 = gone()
+            .map(|(c, share)| self.sign(c.now.controller) * share * self.permanent(c))
+            .sum();
+        let gain = if mine { 1.0 } else { -1.0 } * (with.score - now.score);
+        let same = with.dead == now.dead && gone().next().is_none();
+        match same {
+            true if mine && self.patient => in_time(with.left) * gain,
+            // Nobody has to be spared the first few blows.
+            true if !mine => in_time(now.left) * gain,
+            _ => gain - lost,
+        }
+    }
+
+    /// What this changes about the attack of this turn.
+    fn before_combat(&self, all: &[(ObjectId, Boost)]) -> f32 {
+        if !self.can_still_attack() {
+            return 0.0;
+        }
+        let Some(without) = self.attack.as_ref().filter(|_| self.creatures_around() <= 40) else {
+            return all.iter().map(|(id, b)| self.likely(*id, b)).sum();
+        };
+        let mut then = self.view.clone();
+        then.battlefield.retain_mut(|c| match all.iter().find(|b| b.0 == c.id) {
+            Some((_, b)) => {
+                b.show(c, self.you);
+                b.gone.is_none()
+            }
+            None => true,
+        });
+        let mut now = Eval::new(&then, self.db, self.you);
+        now.shielded.clone_from(&self.shielded);
+        now.borrowed.clone_from(&self.borrowed);
+        let joins = all.iter().filter(|b| b.1.joins).map(|b| b.0);
+        now.borrowed.extend(joins);
+        let without = without.get_or_init(|| prospects(self, self, None));
+        prospects(self, &now, Some(without)).gain - without.gain
+    }
+
+    fn creatures_around(&self) -> usize {
+        self.view.battlefield.iter().filter(|c| c.now.is_creature()).count()
+    }
+
+    /// The same by a rule of thumb: a boost is for a likely attacker.
+    fn likely(&self, id: ObjectId, b: &Boost) -> f32 {
+        let c = self.view.battlefield.iter().find(|c| c.id == id);
+        let attacks = |c: &&CardView| !c.tapped && !(c.sick && !c.now.has(&Keyword::Haste));
+        match c.filter(attacks) {
+            Some(c) if c.now.controller == self.you => 0.4 * (b.power as f32 + b.keywords.len() as f32),
+            Some(c) if b.joins => 0.4 * self.permanent(c),
+            _ => 0.0,
+        }
     }
 
     /// Adds the creatures of `you` that these effects give a shield, and those
@@ -2502,6 +2766,15 @@ impl<'a> Eval<'a> {
             };
             to.extend(self.cards(what).iter().map(|c| c.id));
         }
+    }
+
+    /// Whether this prevents all damage that is dealt to `you` and what you control.
+    fn spares_us(&self, how: &DamageChange) -> bool {
+        let to = match &how.to {
+            DamageOn::These(r) => r.players == Some(Sel::You) && r.permanents.is_some(),
+            _ => false,
+        };
+        to && how.from == Filter::Any && how.prevent == Some(Value::ThatMuch)
     }
 
     fn can_still_attack(&self) -> bool {
@@ -2544,37 +2817,30 @@ impl<'a> Eval<'a> {
                 }
                 Modification::CantBeTargetOf(_) => b.hides = true,
                 Modification::GainControl => steal = true,
+                Modification::AddAbility(a) => b.returns |= comes_back(a),
+                Modification::Rule(r) => b.rules.push(*r),
                 _ => {}
             }
         }
-        if steal {
-            let share = match *until {
-                Duration::EndOfTurn if !self.can_still_attack() => 0.0,
-                Duration::EndOfTurn => 0.4,
-                _ => 2.0,
-            };
-            return if side < 0.0 { share * self.permanent(c) } else { 0.0 };
+        if steal && *until != Duration::EndOfTurn {
+            return if side < 0.0 { 2.0 * self.permanent(c) } else { 0.0 };
         }
+        b.joins = steal && side < 0.0;
         if c.now.is_creature() && b.toughness < 0 && c.now.tough() - c.damage as i32 + b.toughness <= 0 {
             return self.lose(&[c], 1.0);
         }
         if *until != Duration::EndOfTurn {
             return side * self.gives(gives);
         }
-        if let Some(gain) = self.boost(c, &b) {
-            return gain;
-        }
-        // Before combat a boost is only worth something to a likely attacker.
-        let attacker = self.view.step == Step::PrecombatMain
-            && self.view.active == c.now.controller
-            && !c.tapped
-            && !(c.sick && !c.now.has(&Keyword::Haste));
-        if attacker && side > 0.0 {
-            0.4 * b.power as f32 + 0.4 * b.keywords.len() as f32
-        } else {
-            0.0
-        }
+        self.note_boost(c, b);
+        0.0
     }
+}
+
+/// Whether this ability returns a creature that dies.
+fn comes_back(a: &Ability) -> bool {
+    let back = |e: &Effect| matches!(e, Effect::PutOntoBattlefield { what, .. } | Effect::ReturnToHand(what) if matches!(what, Sel::This | Sel::That));
+    matches!(a, Ability::Triggered(t) if matches!(t.when, Trigger::Dies(Filter::This)) && t.body.effects.iter().any(back))
 }
 
 pub fn mana_value(d: &CardDef) -> u32 {

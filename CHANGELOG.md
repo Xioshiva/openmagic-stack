@@ -34,6 +34,8 @@ Not in it: joke cards that no format allows, cards that exist only in digital ga
 
 For those who used the engine before the first version, this changed last:
 
+- The bot `rules` is better with combat tricks, spells for the whole team and cards that draw: it attacks and blocks with its
+  tricks in mind. Some of its choices take longer, up to a few tenths of a second on a large board.
 - Questions say more: what a yes or no, a payment, a mode and a pick do ("Rhystic Study: draw a card?"), what kicker and
   other costs on top are, how many cards to discard, and which kinds can still be picked. Options of abilities have their
   whole cost ("{1}, {T}, sacrifice a creature"). Programs that remember an answer by the text of its question ask once more.

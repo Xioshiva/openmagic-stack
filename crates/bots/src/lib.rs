@@ -7,6 +7,7 @@ use std::sync::Arc;
 mod combat;
 mod mana;
 mod rule_based;
+mod tricks;
 mod value;
 mod worth;
 
