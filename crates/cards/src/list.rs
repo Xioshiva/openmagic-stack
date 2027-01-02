@@ -127,7 +127,7 @@ pub fn name_list(db: &CardDb, total: usize) -> String {
     let mut out = String::from("# Real Magic cards that the engine can play\n\n");
     let _ = writeln!(
         out,
-        "{} of {total} cards that are or were allowed in Vintage, and {} tokens.\n",
+        "{} of {total} cards that are, were or will be allowed in Vintage, and {} tokens.\n",
         count(false),
         count(true)
     );

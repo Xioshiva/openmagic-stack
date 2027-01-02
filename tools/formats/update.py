@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Brings the formats of real cards up to date: which cards belong to them, and which are banned or restricted.
 
-    python3 tools/formats/update.py [cards.json]
+    python3 tools/formats/update.py [cards.json [--some]]
 
 Run it after a new set and after each announcement of bans. It writes crates/cards/data/magic/pools.txt and the
 lists `banned` and `restricted` in formats.json beside it, and prints what has changed. Everything else in
 formats.json is written by hand.
 
 The data are Scryfall's card objects, one of each card. Without a file, they are downloaded
-(https://scryfall.com/docs/api/bulk-data). Nothing of them is kept but the names, which the engine has anyway.
+(https://scryfall.com/docs/api/bulk-data). With `--some` the file has only some cards, and the others stay as they are:
+that is enough for a new set, but not for bans and for sets that leave a format. Nothing of them is kept but the names, which the engine has anyway.
 """
 import json
 import pathlib
@@ -74,15 +75,20 @@ def old_pools():
 def main():
     names = dict(known())
     may = legalities(names)
+    some = "--some" in sys.argv
     missing = sorted(set(names) - set(may))
-    if missing:
+    if missing and not some:
         print("Without data, so they count as allowed in the formats with all cards:", "; ".join(missing))
 
+    before = old_pools()
+    was_in = {pool: set(names) for pool, names in before.items()}
+
     def has(name, pool):
+        if some and name not in may:
+            return name in was_in[pool]
         return may.get(name, {}).get(THERE.get(pool, pool), "not_legal") != "not_legal"
 
     pools = {pool: [name for name in names if pool == "every" or has(name, pool)] for pool in LETTERS}
-    before = old_pools()
     for pool in pools:
         if not pools[pool]:
             sys.exit(f"The data have no card for {pool}, so nothing was written.")
@@ -100,8 +106,12 @@ def main():
         there = THERE.get(f["id"], f["id"])
         whole = f.get("pool", "every") == "every"
         for key, words in (("banned", {"banned", "not_legal"} if whole else {"banned"}), ("restricted", {"restricted"})):
-            new = sorted(name for name, never in names.items() if not never and may.get(name, {}).get(there) in words)
-            changed(f"{f['name']}, {key}", f.get(key, []), new)
+            old = f.get(key, [])
+
+            def listed(name):
+                return name in old if some and name not in may else may.get(name, {}).get(there) in words
+            new = sorted(name for name, never in names.items() if not never and listed(name))
+            changed(f"{f['name']}, {key}", old, new)
             if new or key in f:
                 f[key] = new
     file.write_text(json.dumps(formats, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

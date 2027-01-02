@@ -971,6 +971,35 @@ s
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
 
+== Tecton, Malignant Ruin
+A: Memnite; Viscera Seer
+Ag: Shock; Forest; Grizzly Bears; Murder
+Ah: Tecton, Malignant Ruin
+cr Tecton, Malignant Ruin
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock, Forest, Grizzly Bears, Murder
+|   34 of 40 basic lands untapped
+|   Memnite 1/1 [Artifact Creature Construct]
+|   Viscera Seer 1/1 [B Creature Vampire Wizard]
+|   Tecton, Malignant Ruin 5/5 [B Creature Elemental Kraken] menace, deathtouch
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Viscera Seer : Memnite
+r
+x Done
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock, Forest, Grizzly Bears, Murder, Memnite
+|   34 of 40 basic lands untapped
+|   Viscera Seer 1/1 [B Creature Vampire Wizard]
+|   Tecton, Malignant Ruin 5/5 [B Creature Elemental Kraken] menace, deathtouch
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Teferi's Curse
 Ah: Teferi's Curse
 B: Hill Giant

@@ -2346,6 +2346,93 @@ s
 |   40 of 40 basic lands untapped
 |   Runeclaw Bear 2/2 [G Creature Bear], tapped
 
+== Goramou the Coral-Taken: no land, and not taking it
+Ah: Goramou the Coral-Taken; Forest; Shock; Shock; Faithless Looting; Faithless Looting
+cr Goramou the Coral-Taken
+c Faithless Looting
+r
+x Shock | Shock
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Forest, Faithless Looting, 2 Wastes
+|   graveyard: 2 Shock, Faithless Looting
+|   36 of 40 basic lands untapped
+|   Goramou the Coral-Taken 3/4 [R G Creature Shark]
+|   Blood [Artifact Blood], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Faithless Looting
+r
+x Forest | Wastes
+r
+x Done
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 26 cards in library
+|   hand: 3 Wastes
+|   graveyard: 2 Shock, Faithless Looting, Forest, Wastes, Faithless Looting
+|   35 of 40 basic lands untapped
+|   Goramou the Coral-Taken 3/4 [R G Creature Shark]
+|   Blood [Artifact Blood], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 26 cards in library
+|   hand: 3 Wastes
+|   graveyard: 2 Shock, Faithless Looting, Forest, Wastes, Faithless Looting
+|   35 of 40 basic lands untapped
+|   Goramou the Coral-Taken 3/4 [R G Creature Shark]
+|   Blood [Artifact Blood], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Goramou the Coral-Taken: one of two lands
+Ah: Goramou the Coral-Taken; Forest; Mountain; Shock; Faithless Looting
+Al: Island; Island; Island; Island
+cr Goramou the Coral-Taken
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Forest, Mountain, Shock, Faithless Looting
+|   37 of 40 basic lands untapped
+|   Goramou the Coral-Taken 3/4 [R G Creature Shark]
+|   Blood [Artifact Blood], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Faithless Looting
+r
+x Forest | Mountain
+r
+x Forest
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Shock, 2 Island
+|   graveyard: Mountain, Faithless Looting
+|   36 of 40 basic lands untapped
+|   Goramou the Coral-Taken 3/4 [R G Creature Shark]
+|   Blood [Artifact Blood], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Forest
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 32 cards in library
+|   hand: Shock, 2 Island
+|   graveyard: Mountain, Faithless Looting
+|   36 of 41 basic lands untapped
+|   Goramou the Coral-Taken 3/4 [R G Creature Shark]
+|   Blood [Artifact Blood], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Graaz under Imprisoned in the Moon
 A: Graaz, Unstoppable Juggernaut; Grizzly Bears
 Ah: Imprisoned in the Moon
