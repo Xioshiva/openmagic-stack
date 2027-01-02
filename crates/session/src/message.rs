@@ -235,9 +235,13 @@ fn try_answer(table: &mut impl Table, seat: PlayerId, request: Request) -> Resul
         Request::Sideboard { main, sideboard, seen } => {
             let lists = match (main, sideboard) {
                 (None, None) => None,
-                (Some(main), Some(sideboard)) => Some(DeckLists { main, sideboard }),
-                _ => {
-                    let message = "a new deck needs both lists, main and sideboard";
+                // Decks leave out a sideboard without cards, too.
+                (Some(main), sideboard) => Some(DeckLists {
+                    main,
+                    sideboard: sideboard.unwrap_or_default(),
+                }),
+                (None, Some(_)) => {
+                    let message = "a new deck needs its `main` list";
                     return Err(Refusal::new(ErrorCode::BadRequest, message));
                 }
             };

@@ -71,6 +71,8 @@ dependencies = [
  "rules-cards",
  "rules-core",
  "rules-formats",
+ "rules-host",
+ "rules-session",
  "serde",
  "serde_json",
 ]
@@ -84,11 +86,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "rules-examples"
+version = "0.1.0"
+dependencies = [
+ "rules-bots",
+ "rules-cards",
+ "rules-core",
+ "rules-formats",
+ "rules-session",
+ "serde_json",
+]
+
+[[package]]
+name = "rules-ffi"
+version = "0.1.0"
+dependencies = [
+ "rules-host",
+]
+
+[[package]]
 name = "rules-formats"
 version = "0.1.0"
 dependencies = [
  "rules-cards",
  "rules-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rules-host"
+version = "0.1.0"
+dependencies = [
+ "rules-bots",
+ "rules-cards",
+ "rules-core",
+ "rules-formats",
+ "rules-session",
  "serde",
  "serde_json",
 ]

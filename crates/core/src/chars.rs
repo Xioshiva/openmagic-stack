@@ -20,6 +20,7 @@ use std::sync::{Arc, OnceLock};
 pub struct Characteristics {
     pub name: String,
     pub controller: PlayerId,
+    /// Of the printed cost (rule 202.3).
     pub mana_value: u32,
     pub colors: BTreeSet<Color>,
     pub types: BTreeSet<CardType>,
@@ -31,6 +32,7 @@ pub struct Characteristics {
     /// It also has all names of nonlegendary creature cards.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub every_creature_name: bool,
+    /// Only creatures and Vehicles have one.
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     /// Before anything was added to it or switched (rule 208.4b).
@@ -38,11 +40,14 @@ pub struct Characteristics {
     pub base_power: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_toughness: Option<i32>,
+    /// Such as flying. Those with a number or a cost are objects.
     pub keywords: Vec<Keyword>,
+    /// All others, as in the definition of the card.
     pub abilities: Vec<Arc<Ability>>,
     /// Which of the `abilities` something else gave it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) given: Vec<(usize, Giver)>,
+    /// What it can't or must do, such as attack.
     pub restrictions: BTreeSet<Restriction>,
     /// How many creatures it can block beyond the first.
     #[serde(default)]
@@ -67,9 +72,10 @@ pub struct Characteristics {
     /// What it must do in combat, and other limits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combat: Vec<CombatDuty>,
-    /// How much greater its power counts as when it crews, or saddles.
+    /// How much greater its power counts as when it crews.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub crew_power: i32,
+    /// The same when it saddles.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub saddle_power: i32,
     /// How many times as great it counts when it crews, or stations. 0 is once.

@@ -25,18 +25,26 @@ const NAMELESS: &str = "a face-down card";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CardView {
+    /// Changes each time the card goes to another zone (rule 400.7).
     pub id: ObjectId,
+    /// Its definition.
     pub card: CardId,
     pub owner: PlayerId,
     pub zone: Zone,
+    /// As printed, such as "{2}{R}". Lands have none.
     pub mana_cost: Option<String>,
     /// Name, types, power and so on, as they are now.
     pub now: Arc<Characteristics>,
     pub token: bool,
     pub tapped: bool,
+    /// Whether its controller didn't have it all the time since their turn began. Then a
+    /// creature can't attack or pay {T} costs without haste (rule 302.6).
     pub sick: bool,
+    /// Marked on it this turn.
     pub damage: u32,
+    /// How many counters of each kind are on it, such as "+1/+1" or "loyalty".
     pub counters: BTreeMap<String, u32>,
+    /// What this Aura, Equipment or Fortification is attached to.
     pub attached_to: Option<ObjectId>,
     /// The player that this Aura is attached to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,6 +58,7 @@ pub struct CardView {
     /// What is stuck on it (rule 123).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<StickerView>,
+    /// The rules in this project's own words, ready to show.
     pub text: String,
     /// Whether this card is somebody's commander.
     pub commander: bool,
@@ -104,9 +113,11 @@ pub struct CommanderView {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StackView {
     pub id: ObjectId,
+    /// Of the spell, or of what the ability comes from.
     pub name: String,
     pub kind: StackKind,
     pub controller: PlayerId,
+    /// The spell itself, or what the ability comes from.
     pub source: ObjectId,
     /// The card, for spells.
     pub card: Option<CardId>,
@@ -115,7 +126,9 @@ pub struct StackView {
     /// The part of `text` about this ability, if it is one of the card's own.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub own_text: String,
+    /// All of them, in the order of the text.
     pub targets: Vec<Target>,
+    /// The number that was chosen for X, 0 without one.
     pub x: u32,
     /// How it was cast: which way, optional costs and so on.
     pub cast: CastInfo,
@@ -158,6 +171,7 @@ pub struct PlayerSummary {
     /// All counters, such as energy.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, u32>,
+    /// The mana pool: white, blue, black, red, green, colourless.
     pub mana: ManaPool,
     /// The part of `mana` that has something special about it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -165,6 +179,7 @@ pub struct PlayerSummary {
     /// The part of `mana` that is lost if the step or phase ends now.
     #[serde(default)]
     pub mana_leaves: ManaPool,
+    /// What is in the hand is only in `hand` and `looking_at`.
     pub hand_size: usize,
     pub library_size: usize,
     /// How many cards they have outside the game. Everybody may count them.
@@ -176,16 +191,19 @@ pub struct PlayerSummary {
     /// The stickers that they can still put on something.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<StickerView>,
+    /// The last one is on top.
     pub graveyard: Vec<CardView>,
     /// Cards in the command zone.
     pub command: Vec<CardView>,
     /// Their cards that are at stake (rule 407).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ante: Vec<CardView>,
+    /// In formats with commanders, wherever they are.
     pub commanders: Vec<CommanderView>,
     /// The companion that they can still put into their hand (rule 702.139).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion: Option<CardView>,
+    /// In this turn.
     pub lands_played: u32,
     /// How many they can play in one turn.
     pub land_limit: u32,
@@ -198,6 +216,7 @@ pub struct PlayerSummary {
     /// The room of the dungeon that this player is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<Room>,
+    /// Whether they are out of the game.
     pub lost: bool,
 }
 
@@ -220,8 +239,11 @@ fn is_one(n: &usize) -> bool {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AttackView {
     pub attacker: ObjectId,
+    /// The player, planeswalker or battle that it attacks.
     pub defender: Target,
+    /// What blocks it now.
     pub blockers: Vec<ObjectId>,
+    /// Stays true when the blockers are gone.
     pub blocked: bool,
     /// Fewer creatures than this can't block it, as with menace. Left out if one
     /// is enough.
@@ -237,30 +259,39 @@ pub struct AttackView {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlayerView {
+    /// The seat that this is for.
     pub viewer: PlayerId,
     /// 1 for a game within the game (rule 730), 2 for one within that.
     #[serde(default, skip_serializing_if = "no_game")]
     pub within: u32,
+    /// 1 is the first turn of the game.
     pub turn: u32,
+    /// Whose turn it is.
     pub active: PlayerId,
     pub step: Step,
     /// Day or night, once a card cares about it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<DayTime>,
+    /// In the order of the seats, so `players[2]` is seat 2.
     pub players: Vec<PlayerSummary>,
+    /// The viewer's own.
     pub hand: Vec<CardView>,
     /// The viewer's cards outside the game.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sideboard: Vec<CardView>,
+    /// Everybody's permanents. `now.controller` says whose side they are on.
     pub battlefield: Vec<CardView>,
     /// Permanents that are phased out, as they were then. They don't exist for
     /// the game.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phased_out: Vec<CardView>,
+    /// Everybody's. `owner` says whose card it is.
     pub exile: Vec<CardView>,
+    /// The last one is on top and resolves first.
     pub stack: Vec<StackView>,
     /// Set while a player chooses modes, targets or payment.
     pub announcing: Option<Announcement>,
+    /// All attackers, until the combat is over.
     pub combat: Vec<AttackView>,
     /// Cards the viewer may play from unusual places, and whether that is
     /// free. It may still be the wrong moment for it.
@@ -275,13 +306,16 @@ pub struct PlayerView {
     pub waiting_for: Option<PlayerId>,
     /// Only filled in when it is the viewer's decision.
     pub decision: Option<Decision>,
+    /// Set when the game is over.
     pub result: Option<GameResult>,
 }
 
 /// What a [`Choice::Cast`] (way 0) or [`Choice::CastAs`] stands for.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CastOption {
+    /// The card.
     pub object: ObjectId,
+    /// The number in the choice: 0 is the usual way.
     pub way: usize,
     /// The face that is cast, see [`CardId::on_side`].
     pub side: u8,
@@ -299,6 +333,7 @@ pub struct CastOption {
     pub costs: Costs,
     /// Both together as text, such as "{2}{R}, pay 3 life".
     pub price: String,
+    /// All targets, modes and effects.
     pub body: Body,
 }
 
