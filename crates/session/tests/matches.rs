@@ -549,6 +549,7 @@ fn a_match_of_one_game() {
         assert_eq!(Session::from_record(db(), &m.record()).unwrap().record(), s.record());
         m.concede_match(BEN).unwrap();
         assert_eq!(m.result(), Some(GameResult::Won(ANN)));
+        assert_eq!(Session::from_record(db(), &m.record()).unwrap().result(), m.result());
     }
     let mut s = Session::start(db(), &DeckRules::sixty_card(), seats(&[RED, BLUE]), 1).unwrap();
     assert!(s.handle_json(ANN, r#"{"type": "sideboard"}"#).contains("single game"));
@@ -575,7 +576,10 @@ fn a_game_with_three_players() {
     let mut m = start_as(DeckRules::sixty_card(), &[RED, BLUE, RED], 1, 1).unwrap();
     m.concede_match(ANN).unwrap();
     assert!(m.result().is_none());
-    assert!(!m.handle_json(ANN, r#"{"type": "concede_match"}"#).is_empty());
+    // Once is enough. Again it changes nothing, so that the others can go on.
+    let now = m.revision();
+    assert_eq!(ask(&mut m, ANN, json!({"type": "concede_match"}))["type"], "error");
+    assert_eq!(m.revision(), now);
     m.concede_match(BEN).unwrap();
     assert_eq!(m.result(), Some(GameResult::Won(PlayerId(2))));
 }
