@@ -658,6 +658,12 @@ impl<'a> Eval<'a> {
         aimed && e.who(*by, self.you) && self.source.is_none_or(fits)
     }
 
+    /// Whether `you` have what this costs.
+    pub fn affords(&self, costs: &Costs) -> bool {
+        let mut price = Price::default();
+        costs.0.iter().all(|c| self.can_pay(self, c, &mut price))
+    }
+
     /// Whether there is enough for this as well, after what `price` already takes.
     fn can_pay(&self, payer: &Eval, c: &Cost, price: &mut Price) -> bool {
         let count = |n: &Value| payer.number(n).max(0) as usize;
@@ -2005,6 +2011,16 @@ impl<'a> Eval<'a> {
                 v
             }
             Effect::SacrificeObjects(s) | Effect::ControllerSacrifices(s) => self.lose(&self.cards(s), 1.0),
+            // Another land for the hand is little once there are enough.
+            Effect::Search {
+                who,
+                what,
+                count: n,
+                to,
+                ..
+            } if *to == Zone::Hand && self.players(who) == [self.you] && !mana::wants_land(self, what) => {
+                0.6 * count(n)
+            }
             Effect::Search { who, count: n, .. } => {
                 let each = self.players(who).into_iter().map(|p| self.sign(p));
                 2.5 * count(n) * each.sum::<f32>() + if mana::at_once(self, e) { NOW } else { 0.0 }

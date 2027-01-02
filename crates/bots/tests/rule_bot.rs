@@ -66,6 +66,17 @@ const EXTRA: &str = r#"[
     "targets": [{"what": {"permanent": {"type": "creature"}}, "min": 0, "max": 2}], "effects": [{"destroy": {"target": 0}}]}},
   {"name": "Ward Off", "cost": "{W}", "types": ["instant"], "spell": {"effects": [{"pick": {"from": "damage_sources"}},
     {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much"}, "next": true}}]}},
+  {"name": "Dear Doom", "cost": "{R}", "types": ["sorcery"],
+    "additional_costs": [{"one_of": [[{"sacrifice": {"what": {"type": "creature"}}}], "{2}"]}], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}},
+  {"name": "Dear Cannon", "cost": "{R}", "types": ["artifact"], "abilities": [{"activated": {
+    "cost": ["tap", {"one_of": [[{"sacrifice": {"what": {"type": "creature"}}}], "{2}"]}], "do": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}}}]},
+  {"name": "Walk or Fight", "cost": "{G}", "types": ["sorcery"], "spell": {"modes": [
+    {"effects": [{"search": {"what": {"all": [{"type": "land"}, {"supertype": "basic"}]}, "to": "hand"}}]},
+    {"targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "you"}]}}},
+      {"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "opponent"}]}}}],
+      "effects": [{"fight": [{"target": 0}, {"target": 1}]}]}]}},
   {"name": "Cannon", "cost": "{R}", "types": ["artifact"], "abilities": [{"activated": {"cost": ["tap", {"mana": "{1}"}], "do": {
     "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}}}]},
   {"name": "Assassin", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1, "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {
@@ -285,6 +296,43 @@ fn growth_is_kept_for_more_than_damage() {
     };
     assert!(!attack(18).contains("casts"));
     assert!(attack(4).contains("Player 1 wins"));
+}
+
+/// Of costs that are alternatives it pays the one that takes the least from it.
+#[test]
+fn chooses_what_to_pay() {
+    let doom = |mine: &[&str], theirs: &[&str]| turn(side(20, &["Dear Doom"], mine), side(20, &[], theirs));
+    let dies = |log: &str, who: &str| log.contains(&format!("{who} goes to Graveyard"));
+    // With the mana for it, no creature goes.
+    let log = doom(&["Mountain", "Mountain", "Mountain", "Timber Bear"], &["Old Champion"]);
+    assert!(dies(&log, "Old Champion") && !dies(&log, "Timber Bear"), "{log}");
+    // Without, the smallest one goes, but only for something larger.
+    let log = doom(&["Mountain", "Timber Bear", "Bannerman"], &["Old Champion"]);
+    assert!(dies(&log, "Old Champion") && dies(&log, "Bannerman"), "{log}");
+    assert!(!dies(&log, "Timber Bear"), "{log}");
+    let log = doom(&["Mountain", "Timber Bear"], &["Bannerman"]);
+    assert!(!log.contains("casts"), "{log}");
+    // The same for an ability.
+    let log = turn(
+        side(20, &[], &["Mountain", "Mountain", "Dear Cannon", "Timber Bear"]),
+        side(20, &[], &["Old Champion"]),
+    );
+    assert!(dies(&log, "Old Champion") && !dies(&log, "Timber Bear"), "{log}");
+}
+
+/// A land for the hand is worth a card only as long as there are few.
+#[test]
+fn looks_for_lands_only_if_it_needs_them() {
+    let walk = |lands: usize, mine: &[&str]| {
+        let mine = [&vec!["Forest"; lands][..], mine].concat();
+        turn(side(20, &["Walk or Fight"], &mine), side(20, &[], &["Ashen Duke"]))
+    };
+    let log = walk(1, &[]);
+    assert!(log.contains("casts Walk or Fight"), "{log}");
+    let log = walk(5, &[]);
+    assert!(!log.contains("casts"), "{log}");
+    let log = walk(5, &["Stone Giant"]);
+    assert!(log.contains("Walk or Fight targeting Stone Giant, Ashen Duke"), "{log}");
 }
 
 #[test]

@@ -54,6 +54,7 @@ For those who used the engine before the first version, this changed last:
 - Bots count what ward costs before they aim at something. They use lands that search for others, count all the mana of lands
   that give more than one, and think for less time when there are many equal creatures.
 - Bots block with as many creatures as it takes to survive an attack. Before, they gave up if it took more than two.
+- Bots choose what to pay if a card leaves the choice, such as a creature or more mana. Before, they always took the first one.
 - An endless loop is a draw also if it costs the life of somebody who can't lose.
 - In Rust, `Game::hurry` makes playing out a copy faster.
 - `rules-cli replay` tells what happened in a saved game.

@@ -185,6 +185,10 @@ def parse(t, c=None):
     m = re.fullmatch(r"(?:pay )?(\{[^ ,]+\}), (\{[^ ,]+\}), or (\{[^ ,]+\})", t, re.I)
     if m:
         return [{"one_of": [x.upper() for x in m.groups()]}]
+    # "{3}, {T} or {U}, {T}" is two whole costs.
+    m = re.fullmatch(r"(\{[^ ,]+\}), \{T\} or (\{[^ ,]+\}), \{T\}", t, re.I)
+    if m:
+        return [{"one_of": [x.upper() for x in m.groups()]}, "tap"]
     # A comma or "and" between two verbs separates parts.
     for p in re.split(r"(?:, and |, | and )" + VERB, t, flags=re.I):
         m = re.fullmatch(r"(?:pay )?((?:\{(?!E\})[^{}]+\})+) and (" + N + r" life)", p, re.I)
