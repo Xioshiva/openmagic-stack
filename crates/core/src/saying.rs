@@ -4,6 +4,7 @@
 use crate::card::*;
 use crate::cast::Numbered;
 use crate::chars::Look;
+use crate::db::mode_texts;
 use crate::effects::EffectCtx;
 use crate::game::{Game, Task};
 use crate::picking::Selecting;
@@ -31,6 +32,11 @@ fn article(word: &str) -> &'static str {
 }
 
 fn plural(word: &str) -> String {
+    // "artifacts, creatures or lands", but "artifact or creature cards"
+    if let Some((most, last)) = word.rsplit_once(" or ").filter(|w| !w.1.contains(' ')) {
+        let most: Vec<String> = most.split(", ").map(plural).collect();
+        return format!("{} or {}", most.join(", "), plural(last));
+    }
     match word.strip_suffix('y') {
         Some(stem) if !stem.ends_with(['a', 'e', 'o']) => format!("{stem}ies"),
         _ if word.ends_with(['s', 'h']) => word.into(),
@@ -130,8 +136,18 @@ impl Words {
             Filter::Type(CardType::Creature) | Filter::Token => self.types.push(word_of(f)),
             Filter::Type(_) | Filter::Subtype(_) => self.types.insert(0, word_of(f)),
             Filter::AnyOf(all) if all.iter().all(|f| !word_of(f).is_empty()) => {
-                let all: Vec<String> = all.iter().map(word_of).collect();
-                self.types.insert(0, all.join(" or "));
+                let is_noun = |f: &Filter| matches!(f, Filter::Type(_) | Filter::Subtype(_) | Filter::Token);
+                let lasting =
+                    |f: &Filter| matches!(f, Filter::Type(t) if !matches!(t, CardType::Instant | CardType::Sorcery));
+                let words: Vec<String> = all.iter().map(word_of).collect();
+                match all.iter().all(is_noun) {
+                    true if all.len() > 4 && all.iter().all(lasting) => self.types.insert(0, "permanent".into()),
+                    true => self.types.insert(0, one_of(&words)),
+                    false => self.before.push(one_of(&words)),
+                }
+            }
+            Filter::Not(f) if matches!(**f, Filter::Keyword(_) | Filter::HasKeyword(_)) => {
+                self.after += &format!(" without {}", keyword_of(f));
             }
             Filter::Not(f) if !word_of(f).is_empty() => {
                 let word = word_of(f);
@@ -140,14 +156,40 @@ impl Words {
             }
             Filter::Controller(Who::You) => self.yours = true,
             Filter::Controller(Who::Opponent) => self.after += " an opponent controls",
-            Filter::ManaValueAtMost(v) => {
-                if let Value::N(n) = **v {
-                    self.after += &format!(" with mana value {n} or less");
-                }
+            Filter::ManaValueAtMost(v) => self.with_at("mana value", v, "less"),
+            Filter::ManaValueAtLeast(v) => self.with_at("mana value", v, "more"),
+            Filter::PowerAtMost(v) => self.with_at("power", v, "less"),
+            Filter::PowerAtLeast(v) => self.with_at("power", v, "more"),
+            Filter::ToughnessAtMost(v) => self.with_at("toughness", v, "less"),
+            Filter::Keyword(_) | Filter::HasKeyword(_) => self.with(&keyword_of(f)),
+            Filter::HasCounter(kind) => {
+                let counter = format!("{kind} counter");
+                self.with(&format!("{} {counter}", article(&counter)));
             }
+            Filter::HasCounters => self.with("counters"),
             Filter::Named(name) => self.after += &format!(" named {name}"),
             _ => {}
         }
+    }
+
+    /// "with flying and power 3 or more"
+    fn with(&mut self, what: &str) {
+        let join = if self.after.contains(" with ") { "and" } else { "with" };
+        self.after += &format!(" {join} {what}");
+    }
+
+    fn with_at(&mut self, what: &str, v: &Value, or: &str) {
+        if let Value::N(n) = v {
+            self.with(&format!("{what} {n} or {or}"));
+        }
+    }
+}
+
+fn keyword_of(f: &Filter) -> String {
+    match f {
+        Filter::Keyword(k) => k.name().replace('_', " "),
+        Filter::HasKeyword(name) => name.replace('_', " "),
+        _ => String::new(),
     }
 }
 
@@ -381,6 +423,9 @@ impl Game {
             Numbered::Cost(costs) => Some(all_to_pay(costs)),
             Numbered::Mode(m) if !m.text.is_empty() => Some(m.text.clone()),
             Numbered::Mode(m) => {
+                if let Some(text) = self.own_words(&c.ctx, n, c.modes()) {
+                    return Some(text);
+                }
                 let you = c.ctx.controller;
                 let saying = Saying {
                     targets: Some(&m.targets),
@@ -389,6 +434,15 @@ impl Game {
                 saying.all(&m.effects, false).filter(|w| !w.is_empty())
             }
         }
+    }
+
+    /// What the card's own description says about one of its `all` modes.
+    fn own_words(&self, ctx: &EffectCtx, mode: usize, all: usize) -> Option<String> {
+        let text = match ctx.ability {
+            Some(_) => self.text_of(ctx),
+            None => self.db.spell_text(self.look().object(ctx.source)?.face())?.into(),
+        };
+        mode_texts(&text, all)?.get(mode).map(|t| t.to_string())
     }
 
     fn saying<'a>(&'a self, ctx: &'a EffectCtx, (reader, asked): (PlayerId, PlayerId)) -> Saying<'a> {
