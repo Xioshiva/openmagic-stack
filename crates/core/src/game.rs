@@ -33,7 +33,7 @@ use crate::event::*;
 use crate::face_down::FaceDown;
 use crate::held::Held;
 use crate::history::{looks_back, reaches_out, watches_mana, works_outside, Batch, Limited, Past};
-use crate::layers::defines_power;
+use crate::layers::{about, defines_power, Basis, Start};
 use crate::loops::Watch;
 use crate::mana::{AnyMana, Mana, ManaPool};
 use crate::mastery::{Mastery, Reign};
@@ -906,6 +906,12 @@ pub struct Game {
     pub(crate) early: Option<Box<EarlyTaps>>,
     #[serde(skip)]
     pub(crate) cache: Arc<CharMap>,
+    /// What each permanent is before any effect, as far as that is known.
+    #[serde(skip)]
+    pub(crate) starts: Arc<BTreeMap<ObjectId, Start>>,
+    /// What else `cache` was worked out from.
+    #[serde(skip)]
+    pub(crate) basis: Arc<Basis>,
     /// The same for cards in other zones that define their own power.
     #[serde(skip)]
     pub(crate) defined: CharMap,
@@ -1218,6 +1224,17 @@ impl Game {
         Self::with_seats(db, config, &seats, seed)
     }
 
+    /// Finds out again what the cards in `used` make necessary.
+    fn look_through_used(&mut self) {
+        let any = |test: fn(&CardDef) -> bool| self.db.any_side(&self.used, test);
+        (self.defines, self.reaches) = (any(defines_power), any(reaches_out));
+        (self.looks_back, self.watches_mana) = (any(looks_back), any(watches_mana));
+        (self.watches_taps, self.minds_basics) = (any(watches_taps), any(minds_basics));
+        (self.changes_prices, self.asks_where) = (any(changes_prices), any(asks_where));
+        (self.minds_strikes, self.watches_states) = (any(minds_strikes), any(watches_states));
+        (self.rewords, self.outside) = (any(rewords), any(works_outside));
+    }
+
     /// A game without players in which nothing has happened yet.
     pub(crate) fn blank(db: Arc<CardDb>, config: GameConfig, used: Vec<CardId>, seed: u64) -> Game {
         Game {
@@ -1308,6 +1325,8 @@ impl Game {
             snapshot: None,
             early: None,
             cache: Default::default(),
+            starts: Default::default(),
+            basis: Default::default(),
             defined: Default::default(),
             spells_change: false,
             beyond: Default::default(),
@@ -1472,20 +1491,9 @@ impl Game {
         let mut g = Game::new(db, config, &empty, seed)?;
         g.used = g.db.with_tokens(&used)?;
         g.fingerprint = g.db.fingerprint(&g.used);
-        g.defines = g.db.any_side(&g.used, defines_power);
-        g.reaches = g.db.any_side(&g.used, reaches_out);
+        g.look_through_used();
         g.events.clear();
         g.this_turn.clear();
-        g.looks_back = g.db.any_side(&g.used, looks_back);
-        g.watches_mana = g.db.any_side(&g.used, watches_mana);
-        g.watches_taps = g.db.any_side(&g.used, watches_taps);
-        g.minds_basics = g.db.any_side(&g.used, minds_basics);
-        g.changes_prices = g.db.any_side(&g.used, changes_prices);
-        g.asks_where = g.db.any_side(&g.used, asks_where);
-        g.minds_strikes = g.db.any_side(&g.used, minds_strikes);
-        g.watches_states = g.db.any_side(&g.used, watches_states);
-        g.rewords = g.db.any_side(&g.used, rewords);
-        g.outside = g.db.any_side(&g.used, works_outside);
         g.pending = None;
         g.agenda.clear();
         g.turn = 1;
@@ -1711,11 +1719,34 @@ impl Game {
 
     /// A copy in which everything `viewer` cannot see is shuffled among the
     /// places it could be. Search bots can play it out without cheating.
+    ///
+    /// The same seed gives the same guess, wherever the cards really are. It does
+    /// know which cards are in the decks of the others; [`Game::guess_decks`]
+    /// doesn't.
     pub fn guess_hidden(&self, viewer: PlayerId, seed: u64) -> Game {
+        self.guess_decks(viewer, seed, &[])
+    }
+
+    /// The same for a player who doesn't know the decks of the others. `decks` has
+    /// a guess for each player: all cards that they may have begun with. What
+    /// `viewer` has seen of their cards is taken out of it, and the rest fills the
+    /// places that `viewer` can't see; if there are too few, some come twice.
+    /// Without a guess, or with an empty one, the real cards are used.
+    ///
+    /// For many guesses with the same decks, call this once and then
+    /// [`Game::guess_hidden`] of what it returns, which is faster.
+    pub fn guess_decks(&self, viewer: PlayerId, seed: u64, decks: &[Vec<CardId>]) -> Game {
         let mut g = self.clone();
         let mut rng = Rng::new(seed);
+        let new = decks.iter().flatten().filter(|c| !self.used.contains(c)).copied();
+        let new: Vec<CardId> = new.collect::<BTreeSet<_>>().into_iter().collect();
+        if !new.is_empty() {
+            let more = g.db.with_tokens(&new).unwrap_or(new);
+            g.used.extend(more.into_iter().filter(|c| !self.used.contains(c)));
+            g.look_through_used();
+        }
         if let Some(s) = &mut g.subgame {
-            **s = s.guess_hidden(viewer, rng.next_u64());
+            **s = s.guess_decks(viewer, rng.next_u64(), decks);
         }
         let view = self.own_view(viewer);
         let used = view.announcing.map(|a| a.source);
@@ -1747,6 +1778,21 @@ impl Game {
                 .iter()
                 .map(|i| (g.objects[i].card, g.objects[i].commander))
                 .collect();
+            if let Some(deck) = decks.get(p).filter(|d| !d.is_empty() && !eyes.contains(&pl.id)) {
+                let mut left = deck.clone();
+                let open = |o: &&Object| o.owner == pl.id && !o.token && o.zone != Zone::Outside;
+                for o in g.objects.values().filter(open).filter(|o| !ids.contains(&o.id)) {
+                    if let Some(i) = left.iter().position(|c| *c == o.card) {
+                        left.swap_remove(i);
+                    }
+                }
+                rng.shuffle(&mut left);
+                for (card, _) in cards.iter_mut().filter(|c| c.1.is_none()) {
+                    *card = left.pop().unwrap_or_else(|| deck[rng.below(deck.len())]);
+                }
+            }
+            // In a fixed order first: where the cards really are makes no difference.
+            cards.sort_unstable();
             rng.shuffle(&mut cards);
             for (i, (card, commander)) in ids.iter().zip(cards) {
                 let o = g.objects.get_mut(i).unwrap();
@@ -2884,9 +2930,8 @@ impl Game {
         self.note_seen();
         self.dirty = false;
         // A change of control makes a creature summoning sick and removes it from combat.
-        let changed: Vec<ObjectId> = self
-            .cache
-            .iter()
+        let changes = !Arc::ptr_eq(&old, &self.cache);
+        let changed: Vec<ObjectId> = (self.cache.iter().filter(|_| changes))
             .filter(|(id, c)| old.get(id).is_some_and(|o| o.controller != c.controller))
             .map(|(id, _)| *id)
             .collect();
@@ -2896,7 +2941,7 @@ impl Game {
             (o.sick, o.came) = (true, now);
             self.remove_from_combat(*id);
         }
-        if self.combat.is_some() {
+        if self.combat.is_some() && changes {
             let stopped = |is: fn(&Characteristics) -> bool| -> Vec<ObjectId> {
                 let was = |id: &ObjectId| old.get(id).is_some_and(|o| is(o));
                 let all = self.cache.iter().filter(|(id, c)| !is(c) && was(id));
@@ -2925,8 +2970,15 @@ impl Game {
 
     /// What everything is now, and what follows for the players.
     fn work_out(&mut self) {
+        let beyond = self.acting_elsewhere();
+        if self.follows_from_basis() && self.same_basis(&beyond) && self.still_right() {
+            debug_assert!(self.copies_are_noted(), "a copy was not noted");
+            debug_assert_eq!(*self.cache, self.compute_characteristics(), "an effect looks at more");
+            return;
+        }
         self.note_copies();
-        self.beyond = self.acting_elsewhere();
+        self.note_basis(&beyond);
+        self.beyond = beyond;
         self.work_out_all();
         // "Cards in graveyards lose all abilities."
         let left = self.kept(self.beyond.clone());
@@ -2936,12 +2988,22 @@ impl Game {
         }
     }
 
+    /// Whether the rules for players and the cards elsewhere are what they were.
+    fn still_right(&self) -> bool {
+        self.rules == self.rules_for_players() && {
+            let (defined, spells_change) = self.work_out_elsewhere();
+            self.defined == defined && self.spells_change == spells_change
+        }
+    }
+
     /// A permanent may look at a card somewhere else that looks at the permanents, or at a
     /// rule for its player ("your devotion is increased by one"), so this goes on until those
     /// stay what they are.
     fn work_out_all(&mut self) {
         for _ in 0..8 {
-            self.cache = Arc::new(self.compute_characteristics());
+            let (cache, looked) = self.work_out_layers();
+            self.cache = Arc::new(cache);
+            self.note_found(looked);
             let rules = self.rules_for_players();
             let same_rules = rules == self.rules;
             self.rules = rules;
@@ -2949,9 +3011,10 @@ impl Game {
             let same = same_rules && now == self.defined;
             (self.defined, self.spells_change) = (now, spells_change);
             if same {
-                break;
+                return;
             }
         }
+        self.note_found(about::OUTSIDE);
     }
 
     pub(crate) fn controlled_by(&self, p: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
@@ -3109,6 +3172,15 @@ impl Game {
     /// token that leaves the battlefield has none. After them follow the other
     /// cards of merged permanents.
     pub(crate) fn move_objects(&mut self, moves: Vec<Move>) -> Vec<Option<ObjectId>> {
+        if moves.is_empty() {
+            // Somebody asks this way all the time. Only time goes on.
+            let lasts = !self.floating.is_empty() || !self.permissions.is_empty() || !self.shields.is_empty();
+            self.dirty |= lasts || self.watches_states;
+            self.refresh();
+            self.begin_batch();
+            self.bless();
+            return vec![];
+        }
         self.dirty = true;
         self.refresh();
         let before = self.cache.clone();
@@ -3130,7 +3202,11 @@ impl Game {
         let mut cards_in_it: BTreeMap<ObjectId, Zone> = BTreeMap::new();
         let mut also = vec![];
         let mut after = vec![];
-        plan.retain(|m| m.to != Zone::Battlefield || !self.cant_enter(m.id, m.face_down.is_some()));
+        plan.retain(|m| match m.face_down {
+            _ if m.to != Zone::Battlefield => true,
+            Some(how) => !self.cant_enter_face_down(m.id, how, m.looks.as_deref()),
+            None => !self.cant_enter(m.id),
+        });
         for m in &mut plan {
             let exiled = before.contains_key(&m.id).then(|| self.exiled_instead(m.id, m.to));
             if let Some((by, more)) = exiled.flatten() {
@@ -3144,9 +3220,9 @@ impl Game {
             if !matches!(m.to, Zone::Command | Zone::Stack) && self.is_signature_spell(m.id) {
                 m.to = Zone::Command;
             }
-            if m.to == Zone::Battlefield && m.face_down.is_some() {
+            if let Some(how) = m.face_down.filter(|_| m.to == Zone::Battlefield) {
                 let p = m.controller.unwrap_or(self.objects[&m.id].owner);
-                let chars = self.db.base(FaceDown::Manifest.card());
+                let chars = self.face_down_base(how, m.looks.as_deref());
                 if self.objects[&m.id].zone != Zone::Stack && self.is_unwelcome(m.id, p, chars) {
                     *m = Move::new(m.id, Zone::Exile);
                 }

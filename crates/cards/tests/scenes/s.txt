@@ -55,6 +55,80 @@ s
 |   graveyard: Serra Angel
 |   40 of 40 basic lands untapped
 
+== Sage of Hours
+A: Sage of Hours
+Ah: Giant Growth; Battlegrowth; Battlegrowth; Battlegrowth; Opt
+c Giant Growth : Sage of Hours
+r
+c Battlegrowth : Sage of Hours
+r
+c Battlegrowth : Sage of Hours
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Battlegrowth, Opt
+|   graveyard: Giant Growth, 2 Battlegrowth
+|   37 of 40 basic lands untapped
+|   Sage of Hours 9/9 [U Creature Human Wizard], 5 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Sage of Hours
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Battlegrowth, Opt
+|   graveyard: Giant Growth, 2 Battlegrowth
+|   37 of 40 basic lands untapped
+|   Sage of Hours 4/4 [U Creature Human Wizard]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2
+s
+| turn 2, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Battlegrowth, Opt, Wastes
+|   graveyard: Giant Growth, 2 Battlegrowth
+|   40 of 40 basic lands untapped
+|   Sage of Hours 1/1 [U Creature Human Wizard]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Sage of the Beyond
+bare
+A: Sage of the Beyond; Island; Plains; Plains; Wastes; Mountain; Mountain; Mountain; Mountain
+Ah: Shock; Doomskar
+Ag: Think Twice; Deep Analysis
+c Think Twice
+r
+a Doomskar
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Deep Analysis
+|   4 of 7 basic lands untapped
+|   Sage of the Beyond 5/5 [U Creature Giant Spirit] flying, foretell
+|   Wastes [Land]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+| exile: Think Twice, a face-down card
+t 3
+c Doomskar
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Shock, 2 Wastes
+|   graveyard: Deep Analysis, Sage of the Beyond, Doomskar
+|   5 of 7 basic lands untapped
+|   Wastes [Land]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 0 basic lands untapped
+| exile: Think Twice
+
 == Sage of the Skies
 Ah: Shock; Sage of the Skies
 cr Shock : B
@@ -69,6 +143,41 @@ s
 |   Sage of the Skies 2/3 [W Creature Human Monk] flying, lifelink
 | Player 2: 18 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Sages and steals
+A: Hill Giant
+Ah: The Akroan War
+B: Craw Wurm; Disenchant
+Bh: Disenchant
+c The Akroan War
+r
+x Craw Wurm
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm], owned by Player 2
+|   The Akroan War [R Enchantment Saga], 1 lore
+| Player 2: 20 life, 30 cards in library
+|   hand: Disenchant
+|   40 of 40 basic lands untapped
+|   Disenchant [W Instant]
+p
+c Disenchant : The Akroan War
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: The Akroan War
+|   36 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Disenchant
+|   38 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Disenchant [W Instant]
 
 == Saheeli, Filigree Master
 A: Saheeli, Filigree Master; Ornithopter
@@ -148,6 +257,26 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
+
+== Saheeli, the Gifted
+bare
+A: Saheeli, the Gifted; Howling Mine; Darksteel Relic; Island
+Ah: Divination; Opt
+a Saheeli, the Gifted #1
+r
+c Divination
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Opt, 2 Wastes
+|   graveyard: Divination
+|   0 of 1 basic lands untapped
+|   Saheeli, the Gifted [U R Planeswalker Saheeli] can_be_commander, 5 loyalty
+|   Howling Mine [Artifact]
+|   Darksteel Relic [Artifact] indestructible
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
 
 == Sail into the West
 Ah: Sail into the West; Shock
@@ -276,6 +405,51 @@ s
 | Player 2: 40 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Grizzly Bears 2/2 [G Creature Bear]
+
+== Salt Road Ambushers
+A: Salt Road Ambushers
+Ah: Gudul Lurker; Zoetic Cavern; Hooded Hydra
+c Gudul Lurker #1
+r
+a Gudul Lurker
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Zoetic Cavern, Hooded Hydra
+|   36 of 40 basic lands untapped
+|   Salt Road Ambushers 3/3 [G Creature Dog Warrior] megamorph
+|   Gudul Lurker 4/4 [U Creature Salamander] megamorph, 3 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Zoetic Cavern #1
+r
+a Zoetic Cavern
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hooded Hydra
+|   31 of 40 basic lands untapped
+|   Salt Road Ambushers 3/3 [G Creature Dog Warrior] megamorph
+|   Gudul Lurker 4/4 [U Creature Salamander] megamorph, 3 +1/+1
+|   Zoetic Cavern [Land] morph
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Hooded Hydra #1
+r
+a Hooded Hydra
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   23 of 40 basic lands untapped
+|   Salt Road Ambushers 3/3 [G Creature Dog Warrior] megamorph
+|   Gudul Lurker 4/4 [U Creature Salamander] megamorph, 3 +1/+1
+|   Zoetic Cavern [Land] morph
+|   Hooded Hydra 7/7 [G Creature Hydra Snake] morph, 7 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Samurai of the Pale Curtain: artifacts are exiled too
 A: Samurai of the Pale Curtain
@@ -476,6 +650,49 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Sapphire Charm
+A: Hill Giant
+B: Serra Angel
+Ah: Sapphire Charm; Sapphire Charm; Sapphire Charm
+c Sapphire Charm : Mode 1 | A
+r
+c Sapphire Charm : Mode 2 | Hill Giant
+r
+c Sapphire Charm : Mode 3 | Serra Angel
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 3 Sapphire Charm
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant] flying
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2 upkeep
+r
+s
+| turn 2, Upkeep, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: 3 Sapphire Charm
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: 3 Sapphire Charm
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
 == Sarkhan, Dragon Ascendant
 Ah: Sarkhan, Dragon Ascendant; Shivan Dragon
 c Sarkhan, Dragon Ascendant
@@ -535,6 +752,56 @@ s
 |   40 of 40 basic lands untapped
 | exile: Lightning Bolt
 
+== Sasaya, Orochi Ascendant: a lot of mana
+A: Sasaya, Orochi Ascendant
+Ah: Forest; Forest; Forest; Forest; Forest; Forest; Forest; Fireball; Hurricane
+a Sasaya, Orochi Ascendant
+r
+c Hurricane : 63
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: -43 life, 30 cards in library
+|   hand: 7 Forest, Fireball
+|   graveyard: Hurricane
+|   32 of 40 basic lands untapped
+|   Sasaya's Essence [G Enchantment]
+| Player 2: -43 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| over: Draw
+
+== Sasaya, Orochi Ascendant: three Forests
+bare
+A: Sasaya, Orochi Ascendant; Forest; Forest; Forest
+Ah: Forest; Forest; Forest; Forest; Forest; Forest; Forest; Gigantosaurus; Grizzly Bears
+a Sasaya, Orochi Ascendant
+r
+c Gigantosaurus
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: 7 Forest, Grizzly Bears
+|   mana: {G}
+|   1 of 3 basic lands untapped
+|   Sasaya's Essence [G Enchantment]
+|   Gigantosaurus 10/10 [G Creature Dinosaur]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+c Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: 7 Forest
+|   mana: {G}{G}
+|   0 of 3 basic lands untapped
+|   Sasaya's Essence [G Enchantment]
+|   Gigantosaurus 10/10 [G Creature Dinosaur]
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
 == Saskia the Unyielding, an opponent leaves while choosing
 players 4
 Ah: Saskia the Unyielding
@@ -589,6 +856,84 @@ s
 |   graveyard: Shock
 |   40 of 40 basic lands untapped
 
+== Sauron's Ransom
+players 3
+Ah: Sauron's Ransom
+A: Grizzly Bears
+Al: Shock; Craw Wurm; Forest; Opt; Divination
+c Sauron's Ransom
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Sauron's Ransom
+x C
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Sauron's Ransom
+x Craw Wurm | Done
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Sauron's Ransom
+x #0
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Craw Wurm
+|   graveyard: Shock, Forest, Opt, Sauron's Ransom
+|   command: The Ring
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Savage Beating: entwined
+A: Hill Giant
+Ah: Savage Beating
+atk Hill Giant
+c Savage Beating : Yes
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Savage Beating
+|   33 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant] double_strike
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Savage Beating
+|   33 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant] double_strike
+| Player 2: 14 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Savai Thundermane
 A: Savai Thundermane
 B: Grizzly Bears
@@ -607,6 +952,36 @@ s
 |   Savai Thundermane 3/2 [W R Creature Cat Elemental]
 | Player 2: 20 life, 30 cards in library
 |   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+
+== Savor the Moment
+A: Hill Giant
+Ah: Savor the Moment
+atk Hill Giant
+t 1 postcombat
+c Savor the Moment
+r
+t 2
+s
+| turn 2, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Savor the Moment
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+t 4
+s
+| turn 4, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Savor the Moment
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
 |   40 of 40 basic lands untapped
 
 == Savra, Queen of the Golgari
@@ -808,6 +1183,29 @@ s
 |   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
 |   Llanowar Elves 1/1 [G Creature Druid Elf]
 
+== Scorn Effigy
+bare
+A: Wastes; Wastes
+Ah: Scorn Effigy
+a Scorn Effigy
+not c Scorn Effigy
+t 2
+not c Scorn Effigy
+t 3
+c Scorn Effigy
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 0 basic lands untapped
+|   Wastes [Land]
+|   Wastes [Land]
+|   Scorn Effigy 2/3 [Artifact Creature Scarecrow] foretell
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 0 basic lands untapped
+
 == Scourge of Nel Toth
 A: Hill Giant; Grizzly Bears
 Ag: Scourge of Nel Toth
@@ -887,6 +1285,128 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Scroll of Fate
+A: Scroll of Fate
+Ah: Exalted Angel; Shock
+a Scroll of Fate
+r
+x Exalted Angel
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+|   Scroll of Fate [Artifact], tapped
+|   a face-down card 2/2 [Creature]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+a Exalted Angel
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   36 of 40 basic lands untapped
+|   Scroll of Fate [Artifact]
+|   Exalted Angel 4/5 [W Creature Angel] flying, morph
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Scroll of Isildur
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Scroll of Isildur; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Scroll of Isildur, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Scroll of Isildur
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   command: The Ring
+|   37 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Scroll of Isildur [U Enchantment Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   command: The Ring
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, 1 stun, tapped
+|   Grizzly Bears 2/2 [G Creature Bear], 1 stun, tapped
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Scroll of Isildur [U Enchantment Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Scroll of Isildur
+|   command: The Ring
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, tapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
 == Scythe Specter
 players 3
 A: Scythe Specter
@@ -905,6 +1425,101 @@ s
 | Player 3: 20 life, 30 cards in library
 |   graveyard: Forest
 |   40 of 40 basic lands untapped
+
+== The Sea Devils
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: The Sea Devils; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: The Sea Devils, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c The Sea Devils
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   37 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   The Sea Devils [G Enchantment Saga], 1 lore
+|   Alien Salamander 2/2 [G Creature Alien Salamander] landwalk, token
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   The Sea Devils [G Enchantment Saga], 2 lore
+|   Alien Salamander 2/2 [G Creature Alien Salamander] landwalk, token
+|   Alien Salamander 2/2 [G Creature Alien Salamander] landwalk, token
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, The Sea Devils
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Alien Salamander 2/2 [G Creature Alien Salamander] landwalk, token
+|   Alien Salamander 2/2 [G Creature Alien Salamander] landwalk, token
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
 
 == Sea Troll
 A: Sea Troll
@@ -1117,6 +1732,32 @@ s
 |   40 of 40 basic lands untapped
 |   Elvish Mystic 1/1 [G Creature Druid Elf]
 
+== Second Chance
+A: Second Chance
+An: 5
+Ah: Shock
+t 3 upkeep
+r
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 5 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Second Chance
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 4
+s
+| turn 4, PrecombatMain, Player 1
+| Player 1: 5 life, 28 cards in library
+|   hand: Shock, 2 Wastes
+|   graveyard: Second Chance
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Second Sunrise
 Ah: Second Sunrise; Damnation
 A: Grizzly Bears; Sol Ring
@@ -1134,6 +1775,123 @@ s
 |   graveyard: Mind Control
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Secret Arcade and Dusty Parlor
+Ah: Secret Arcade // Dusty Parlor; Grizzly Bears; Shock; Serra Angel
+A: Hill Giant; Mox Ruby
+c Secret Arcade
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Grizzly Bears, Shock, Serra Angel
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Enchantment Giant]
+|   Mox Ruby [Artifact Enchantment]
+|   Secret Arcade [W Enchantment Room]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+x Unlock Dusty Parlor
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Grizzly Bears, Shock, Serra Angel, Wastes
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Enchantment Giant]
+|   Mox Ruby [Artifact Enchantment]
+|   Secret Arcade // Dusty Parlor [W Enchantment Room]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+c Serra Angel
+x Hill Giant
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Grizzly Bears, Shock, Wastes
+|   32 of 40 basic lands untapped
+|   Hill Giant 8/8 [R Creature Enchantment Giant], 5 +1/+1
+|   Mox Ruby [Artifact Enchantment]
+|   Secret Arcade // Dusty Parlor [W Enchantment Room]
+|   Serra Angel 4/4 [W Creature Enchantment Angel] flying, vigilance
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 5
+c Shock : B
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Grizzly Bears, 2 Wastes
+|   39 of 40 basic lands untapped
+|   Hill Giant 8/8 [R Creature Enchantment Giant], 5 +1/+1
+|   Mox Ruby [Artifact Enchantment]
+|   Secret Arcade // Dusty Parlor [W Enchantment Room]
+|   Serra Angel 4/4 [W Creature Enchantment Angel] flying, vigilance
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+| stack: Shock
+
+== Secret Plans and a wounded creature
+A: Secret Plans
+Ah: Gudul Lurker; Lightning Strike
+Bh: Shock
+c Gudul Lurker #1
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Lightning Strike
+|   37 of 40 basic lands untapped
+|   Secret Plans [U G Enchantment]
+|   a face-down card 2/3 [Creature]
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+t 2
+c Shock
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Lightning Strike
+|   37 of 40 basic lands untapped
+|   Secret Plans [U G Enchantment]
+|   a face-down card 2/3 [Creature]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Seedtime
+Ah: Seedtime; Seedtime
+Bh: Opt
+c Seedtime
+p
+c Opt
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Seedtime
+|   graveyard: Seedtime
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Opt
+|   39 of 40 basic lands untapped
+t 2
+s
+| turn 2, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Seedtime, Wastes
+|   graveyard: Seedtime
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Opt
+|   39 of 40 basic lands untapped
 
 == Seek Thrills
 Ah: Beluna Grandsquall
@@ -1391,6 +2149,21 @@ s
 |   graveyard: Craw Wurm
 |   40 of 40 basic lands untapped
 
+== Serpentine Basilisk
+A: Serpentine Basilisk
+B: Craw Wurm
+atk Serpentine Basilisk
+blk Craw Wurm > Serpentine Basilisk
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serpentine Basilisk
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+
 == Seven of Nine
 A: Seven of Nine, Unassimilated
 t 3
@@ -1536,6 +2309,21 @@ s
 | Player 2: 17 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Shady Informant
+Ah: Shady Informant; Murder
+c Shady Informant #1
+r
+a Shady Informant
+c Murder : Shady Informant
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 18 life, 30 cards in library
+|   graveyard: Shady Informant, Murder
+|   30 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Shameless Charlatan
 Ac: Isamaru, Hound of Konda
 A: Shameless Charlatan
@@ -1641,6 +2429,97 @@ s
 | exile: Mountain, Shock
 | stack: ability of Share the Spoils
 
+== The Shattered States Era // Nameless Conqueror
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: The Shattered States Era; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: The Shattered States Era, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c The Shattered States Era
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, haste
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   The Shattered States Era [R Enchantment Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 5/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 3/2 [G Creature Bear]
+|   Goblin Piker 3/1 [R Creature Goblin Warrior]
+|   Ornithopter 1/2 [Artifact Creature Thopter] flying
+|   The Shattered States Era [R Enchantment Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Nameless Conqueror 3/3 [R Creature Enchantment Human Samurai] trample, haste
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
 == Shelinda, Yevon Acolyte
 A: Shelinda, Yevon Acolyte
 Ah: Mogg Fanatic; Hill Giant
@@ -1664,6 +2543,92 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Shell of the Last Kappa
+A: Shell of the Last Kappa
+Bh: Shock; Divination
+t 2
+c Shock : A
+p
+a Shell of the Last Kappa
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Shell of the Last Kappa [Artifact]
+| Player 2: 20 life, 29 cards in library
+|   hand: Divination, Wastes
+|   39 of 40 basic lands untapped
+| stack: Shock
+x #0
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Shell of the Last Kappa [Artifact], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Divination, Wastes
+|   39 of 40 basic lands untapped
+| exile: Shock
+t 3
+a Shell of the Last Kappa
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shell of the Last Kappa
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Divination, Wastes
+|   39 of 40 basic lands untapped
+| exile: Shock
+| stack: ability of Shell of the Last Kappa
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shell of the Last Kappa
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Divination, Wastes
+|   39 of 40 basic lands untapped
+| exile: Shock
+x #0
+x B
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shell of the Last Kappa
+|   37 of 40 basic lands untapped
+| Player 2: 18 life, 29 cards in library
+|   hand: Divination, Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+
+== Shelldock Isle
+Ah: Shelldock Isle
+Al: Shock; Craw Wurm; Forest; Opt; Divination
+c Shelldock Isle
+r
+x Craw Wurm
+t 3
+a Shelldock Isle #1
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Divination
+|   mana: {U}
+|   40 of 40 basic lands untapped
+|   Shelldock Isle [Land] hideaway, tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: a face-down card
 
 == Shelob, Child of Ungoliant
 A: Shelob, Child of Ungoliant
@@ -1737,6 +2702,109 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Sheoldred // The True Scriptures
+A: Sheoldred; Hill Giant
+B: Craw Wurm; Grizzly Bears; Jace Beleren
+Ag: Shivan Dragon
+Bg: Serra Angel; Hill Giant; Opt; Shock; Divination; Murder; Forest; Island
+Bh: Shock; Hill Giant
+t 3
+a Sheoldred
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shivan Dragon
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   The True Scriptures [B Enchantment Saga], 1 lore
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Hill Giant, Wastes
+|   graveyard: Serra Angel, Hill Giant, Opt, Shock, Divination, Murder, Forest, Island, Craw Wurm
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Jace Beleren [U Planeswalker Jace], 3 loyalty
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Shivan Dragon
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   The True Scriptures [B Enchantment Saga], 2 lore
+| Player 2: 20 life, 25 cards in library
+|   hand: Wastes
+|   graveyard: Serra Angel, Hill Giant, Opt, Shock, Divination, Murder, Forest, Island, Craw Wurm, Shock, Hill Giant, 4 Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Jace Beleren [U Planeswalker Jace], 3 loyalty
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Shivan Dragon 5/5 [R Creature Dragon] flying
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, owned by Player 2
+|   Hill Giant 3/3 [R Creature Giant], owned by Player 2
+|   Craw Wurm 6/4 [G Creature Wurm], owned by Player 2
+|   Hill Giant 3/3 [R Creature Giant], owned by Player 2
+|   Sheoldred 4/5 [B Creature Phyrexian Praetor] menace
+| Player 2: 20 life, 24 cards in library
+|   hand: 2 Wastes
+|   graveyard: Opt, Shock, Divination, Murder, Forest, Island, Shock, 4 Wastes, Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Jace Beleren [U Planeswalker Jace], 3 loyalty
+
+== Shepherd of the Cosmos
+Ah: Shepherd of the Cosmos
+Ag: Sol Ring; Hill Giant; Forest; Shock; Grizzly Bears
+c Shepherd of the Cosmos
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Sol Ring, Hill Giant, Forest, Shock, Grizzly Bears
+|   34 of 40 basic lands untapped
+|   Shepherd of the Cosmos 3/3 [W Creature Angel Warrior] flying, foretell
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+x Sol Ring
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Hill Giant, Forest, Shock, Grizzly Bears
+|   34 of 40 basic lands untapped
+|   Shepherd of the Cosmos 3/3 [W Creature Angel Warrior] flying, foretell
+|   Sol Ring [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Sheriff of Safe Passage: plotted
+A: Hill Giant; Grizzly Bears
+Ah: Sheriff of Safe Passage
+x Plot Sheriff of Safe Passage
+t 3
+c Sheriff of Safe Passage
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Sheriff of Safe Passage 3/3 [W Creature Human Knight] plot, 3 +1/+1
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Shield Dancer
 A: Craw Wurm
 B: Shield Dancer
@@ -1754,6 +2822,58 @@ s
 | Player 2: 20 life, 30 cards in library
 |   37 of 40 basic lands untapped
 |   Shield Dancer 1/3 [W Creature Human Rebel]
+
+== Shifting Borders and a splice
+A: Hill Giant
+Ah: Shifting Borders; Lava Spike
+B: Mishra's Factory; Wasteland
+c Lava Spike
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shifting Borders
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Mishra's Factory [Land]
+|   Wasteland [Land]
+
+== Shifting Grift
+A: Hill Giant; Mox Ruby
+B: Serra Angel; Mox Pearl
+Ah: Shifting Grift
+c Shifting Grift : Mode 1 | Mode 2 | Hill Giant | Serra Angel | Mox Ruby | Mox Pearl
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shifting Grift
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, owned by Player 2
+|   Mox Pearl [Artifact], owned by Player 2
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], owned by Player 1
+|   Mox Ruby [Artifact], owned by Player 1
+
+== Shifting Loyalties
+A: Hill Giant; Ornithopter
+B: Serra Angel; Mox Ruby; Forest
+Ah: Shifting Loyalties
+c Shifting Loyalties : Ornithopter | Mox Ruby
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shifting Loyalties
+|   34 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Mox Ruby [Artifact], owned by Player 2
+| Player 2: 20 life, 30 cards in library
+|   41 of 41 basic lands untapped
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying, owned by Player 1
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
 
 == Shifting Shadow
 A: Grizzly Bears
@@ -1978,6 +3098,40 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Shorecrasher Elemental
+A: Shorecrasher Elemental
+Ah: Shock
+a Shorecrasher Elemental #1
+r
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   39 of 40 basic lands untapped
+|   Shorecrasher Elemental 2/4 [U Creature Elemental] megamorph
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Shorecrasher Elemental
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   38 of 40 basic lands untapped
+|   a face-down card 2/2 [Creature]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Shorecrasher Elemental
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   33 of 40 basic lands untapped
+|   Shorecrasher Elemental 4/4 [U Creature Elemental] megamorph, 1 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Show and Tell with a Clone and a Serra Angel
 Ah: Show and Tell; Clone
 Bh: Serra Angel
@@ -1994,6 +3148,118 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Showdown of the Skalds
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Showdown of the Skalds; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Showdown of the Skalds, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Showdown of the Skalds
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   36 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Showdown of the Skalds [W R Enchantment Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+| exile: Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Plains
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Showdown of the Skalds [W R Enchantment Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+| exile: Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Plains, Wastes
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Showdown of the Skalds
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+| exile: Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear
+
+== Showstopping Surprise on a manifested instant
+Ah: Soul Summons; Showstopping Surprise
+Al: Shock; Forest
+B: Grizzly Bears; Hill Giant
+c Soul Summons
+r
+c Showstopping Surprise : Shock
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   graveyard: Soul Summons, Showstopping Surprise
+|   33 of 40 basic lands untapped
+|   a face-down card 2/2 [Creature]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Shredder, Shadow Master: every copy is sacrificed
 players 4
@@ -2035,6 +3301,24 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Shrewd Negotiation
+A: Ornithopter; Mox Ruby
+B: Serra Angel; Grizzly Bears
+Ah: Shrewd Negotiation
+c Shrewd Negotiation : Mox Ruby | Serra Angel
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shrewd Negotiation
+|   35 of 40 basic lands untapped
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, owned by Player 2
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Mox Ruby [Artifact], owned by Player 1
+|   Grizzly Bears 2/2 [G Creature Bear]
+
 == Sidequest: Play Blitzball
 A: Sidequest: Play Blitzball; Craw Wurm; Grizzly Bears
 t 1 combat
@@ -2074,6 +3358,292 @@ s
 | Player 2: 15 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Siege and proliferate
+A: Invasion of Segovia; Karn's Bastion
+Ah: Volt Charge
+c Volt Charge : Invasion of Segovia
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Volt Charge
+|   37 of 40 basic lands untapped
+|   Invasion of Segovia [U Battle Siege] siege, 2 defense
+|   Karn's Bastion [Land]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Siege attacked with trample by a creature blocked by a small one
+A: Invasion of Segovia; Colossal Dreadmaw
+B: Grizzly Bears
+atk Colossal Dreadmaw > Invasion of Segovia
+blk Grizzly Bears > Colossal Dreadmaw
+t 1 postcombat
+f
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Colossal Dreadmaw 6/6 [G Creature Dinosaur] trample, tapped
+|   Caetus, Sea Tyrant of Segovia 3/3 [U Creature Serpent]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+
+== Siege copied by a token
+A: Invasion of Segovia
+Ah: Mirrorworks; Clever Impersonator; Estrid's Invocation; Copy Enchantment
+c Clever Impersonator
+r
+x Invasion of Segovia
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Mirrorworks, Estrid's Invocation, Copy Enchantment
+|   36 of 40 basic lands untapped
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense
+|   Kraken 1/1 [U Creature Kraken] trample, token
+|   Kraken 1/1 [U Creature Kraken] trample, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Siege stolen by another player keeps its protector
+players 3
+A: Grizzly Bears
+Ah: Invasion of Segovia
+Ch: Confiscate; Blaze
+C: Craw Wurm
+c Invasion of Segovia
+r
+x B
+f
+t 3
+c Confiscate : Invasion of Segovia
+f
+s
+| turn 3, PrecombatMain, Player 3
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Kraken 1/1 [U Creature Kraken] trample, token
+|   Kraken 1/1 [U Creature Kraken] trample, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 29 cards in library
+|   hand: Blaze, Wastes
+|   34 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense, owned by Player 1
+|   Confiscate [U Enchantment Aura], on Invasion of Segovia
+atk Craw Wurm > Invasion of Segovia
+t 3 postcombat
+f
+s
+| turn 3, PostcombatMain, Player 3
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Kraken 1/1 [U Creature Kraken] trample, token
+|   Kraken 1/1 [U Creature Kraken] trample, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 29 cards in library
+|   hand: Blaze, Wastes
+|   graveyard: Confiscate
+|   34 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+|   Caetus, Sea Tyrant of Segovia 3/3 [U Creature Serpent], owned by Player 1
+
+== Siege stolen by its protector
+A: Invasion of Segovia; Grizzly Bears
+Bh: Confiscate; Blaze
+t 2
+c Confiscate : Invasion of Segovia
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Blaze, Wastes
+|   34 of 40 basic lands untapped
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense, owned by Player 1
+|   Confiscate [U Enchantment Aura], on Invasion of Segovia
+c Blaze : 4 | Invasion of Segovia
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Blaze, Confiscate
+|   29 of 40 basic lands untapped
+|   Caetus, Sea Tyrant of Segovia 3/3 [U Creature Serpent], owned by Player 1
+
+== Siege stolen by its protector in a game of three
+players 3
+A: Grizzly Bears
+Ah: Invasion of Segovia
+Bh: Confiscate; Blaze
+c Invasion of Segovia
+r
+x B
+f
+t 2
+c Confiscate : Invasion of Segovia
+r
+x A
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Kraken 1/1 [U Creature Kraken] trample, token
+|   Kraken 1/1 [U Creature Kraken] trample, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Blaze, Wastes
+|   34 of 40 basic lands untapped
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense, owned by Player 1
+|   Confiscate [U Enchantment Aura], on Invasion of Segovia
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Siege with counters taken away without damage
+A: Invasion of Segovia; Thrull Parasite; Hex Parasite
+a Hex Parasite : 4 | Invasion of Segovia
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense
+|   Thrull Parasite 1/1 [B Creature Thrull] extort
+|   Hex Parasite 1/1 [Artifact Creature Insect Phyrexian]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Siege, three players, its controller leaves
+players 3
+Bh: Invasion of Segovia
+t 2
+c Invasion of Segovia
+r
+x C
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   37 of 40 basic lands untapped
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense
+|   Kraken 1/1 [U Creature Kraken] trample, token
+|   Kraken 1/1 [U Creature Kraken] trample, token
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+leave B
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Siege, three players, the protector can't attack it, the others can
+players 3
+A: Grizzly Bears; Craw Wurm
+B: Hill Giant
+C: Craw Wurm; Serra Angel
+Ah: Invasion of Segovia
+c Invasion of Segovia
+r
+x B
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense
+|   Kraken 1/1 [U Creature Kraken] trample, token
+|   Kraken 1/1 [U Creature Kraken] trample, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+t 2
+not atk Hill Giant > Invasion of Segovia
+t 3
+atk Craw Wurm > Invasion of Segovia
+blk Hill Giant > Craw Wurm
+t 3 postcombat
+f
+s
+| turn 3, PostcombatMain, Player 3
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense
+|   Kraken 1/1 [U Creature Kraken] trample, token
+|   Kraken 1/1 [U Creature Kraken] trample, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Siege, three players, the protector leaves
+players 3
+Ah: Invasion of Segovia
+c Invasion of Segovia
+r
+x B
+f
+leave B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense
+|   Kraken 1/1 [U Creature Kraken] trample, token
+|   Kraken 1/1 [U Creature Kraken] trample, token
+| Player 2: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Invasion of Segovia [U Battle Siege] siege, 4 defense
+|   Kraken 1/1 [U Creature Kraken] trample, token
+|   Kraken 1/1 [U Creature Kraken] trample, token
+| Player 2: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Sigurd, Jarl of Ravensthorpe
 A: Sigurd, Jarl of Ravensthorpe; Grizzly Bears
 Ah: History of Benalia
@@ -2110,6 +3680,28 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 |   Craw Wurm 6/4 [G Creature Wurm]
+
+== Silumgar Spell-Eater
+Ah: Silumgar Spell-Eater
+Bh: Hill Giant
+c Silumgar Spell-Eater #1
+r
+t 2
+c Hill Giant
+a Silumgar Spell-Eater
+x Hill Giant
+r1
+x No
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   32 of 40 basic lands untapped
+|   Silumgar Spell-Eater 3/4 [U Creature Snake Wizard] megamorph, 1 +1/+1
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Hill Giant
+|   36 of 40 basic lands untapped
 
 == Silver Scrutiny
 Ah: Silver Scrutiny; Silver Scrutiny
@@ -2240,6 +3832,127 @@ s
 |   40 of 40 basic lands untapped
 | over: Won(PlayerId(0))
 
+== Sins of the Father
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Sins of the Father; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Sins of the Father, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Sins of the Father
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Sins of the Father [B R Enchantment Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot, Air Elemental
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Sins of the Father [B R Enchantment Saga], 2 lore
+|   Klingon Warrior 2/1 [R Creature Klingon Warrior] haste, token
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot, Air Elemental
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Sins of the Father
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Klingon Warrior 2/1 [R Creature Klingon Warrior] haste, token
+| Player 2: 18 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot, Air Elemental
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+| exile: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+
+== Siphon Insight
+Ah: Siphon Insight
+Bl: Shock; Craw Wurm; Forest; Opt
+c Siphon Insight : B
+r
+x Craw Wurm
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Siphon Insight
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 33 cards in library
+|   40 of 40 basic lands untapped
+| exile: a face-down card
+c Craw Wurm
+r
+c Siphon Insight : B
+r
+x Forest
+r
+c Forest
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   30 of 41 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], owned by Player 2
+| Player 2: 20 life, 32 cards in library
+|   40 of 40 basic lands untapped
+| exile: Siphon Insight
+
 == Sirocco
 Ah: Sirocco
 Bh: Counterspell; Ancestral Recall; Shock; Air Elemental
@@ -2345,6 +4058,48 @@ s
 |   Skinshifter 4/4 [G Creature Rhino] trample
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Skirk Alarmist during the end step
+A: Skirk Alarmist
+Ah: Gudul Lurker
+c Gudul Lurker #1
+r
+t 3 end
+a Skirk Alarmist
+r
+s
+| turn 3, End, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Skirk Alarmist 1/2 [R Creature Human Wizard] haste
+|   a face-down card 2/2 [Creature]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 4 end
+s
+| turn 4, End, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Skirk Alarmist 1/2 [R Creature Human Wizard] haste, tapped
+|   Gudul Lurker 1/1 [U Creature Salamander] megamorph
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+| stack: ability of Skirk Alarmist
+t 5
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Gudul Lurker
+|   40 of 40 basic lands untapped
+|   Skirk Alarmist 1/2 [R Creature Human Wizard] haste
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 
 == Skophos Maze-Warden
@@ -2520,6 +4275,25 @@ s
 | Player 2: 40 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Slickshot Lockpicker
+Ah: Slickshot Lockpicker
+Ag: Shock; Hill Giant; Fireball
+c Slickshot Lockpicker
+r
+x Shock
+r
+c Shock : B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Hill Giant, Fireball
+|   36 of 40 basic lands untapped
+|   Slickshot Lockpicker 2/3 [U Creature Human Rogue] plot
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Shock
+
 == Slimefoot and Squee
 Ah: Slimefoot and Squee; Murder
 Ag: Craw Wurm
@@ -2621,6 +4395,51 @@ s
 |   graveyard: Lightning Bolt, Craw Wurm
 |   39 of 40 basic lands untapped
 
+== Smirking Spelljacker
+Ah: Smirking Spelljacker
+Bh: Shock; Craw Wurm
+t 2
+c Craw Wurm
+p
+c Smirking Spelljacker
+r1
+x #0
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Smirking Spelljacker 3/3 [U Creature Djinn Rogue Wizard] flash, flying
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   34 of 40 basic lands untapped
+| exile: Craw Wurm
+t 3
+atk Smirking Spelljacker
+r1
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Smirking Spelljacker 3/3 [U Creature Djinn Rogue Wizard] flash, flying, tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   34 of 40 basic lands untapped
+| exile: Craw Wurm
+x #0
+r
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Smirking Spelljacker 3/3 [U Creature Djinn Rogue Wizard] flash, flying, tapped
+|   Craw Wurm 6/4 [G Creature Wurm], owned by Player 2
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   34 of 40 basic lands untapped
+
 == Smoke Spirits' Aid
 Ah: Smoke Spirits' Aid; Wrath of God
 B: Hill Giant; Craw Wurm
@@ -2651,6 +4470,26 @@ s
 | Player 2: 18 life, 30 cards in library
 |   graveyard: Hill Giant, Craw Wurm
 |   40 of 40 basic lands untapped
+
+== Smoke Teller
+A: Smoke Teller
+Bh: Gudul Lurker
+t 2
+c Gudul Lurker #1
+r
+t 3
+a Smoke Teller : a face-down card
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   38 of 40 basic lands untapped
+|   Smoke Teller 2/2 [G Creature Human Shaman]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   37 of 40 basic lands untapped
+|   a face-down card 2/2 [Creature]
 
 == Smoky Lounge and Misty Salon
 A: Rampaging Soulrager
@@ -2700,6 +4539,44 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+
+== Smuggler's Buggy
+Ah: Smuggler's Buggy
+A: Grizzly Bears
+Al: Shock; Craw Wurm; Forest; Opt; Divination
+c Smuggler's Buggy
+r
+x Craw Wurm
+r
+t 3
+a Smuggler's Buggy
+x Grizzly Bears
+r
+atk Smuggler's Buggy
+t 3 postcombat
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Divination, Smuggler's Buggy
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 15 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+x Cast
+r
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Smuggler's Buggy, 2 Wastes
+|   graveyard: Divination
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 15 life, 29 cards in library
+|   hand: Wastes
 |   40 of 40 basic lands untapped
 
 == Snake Umbra or regeneration
@@ -2835,6 +4712,229 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
+
+== Somebody leaves with a face-down creature of another player
+players 3
+Ah: Act of Treason; Gudul Lurker
+Bh: Gudul Lurker
+Cl: Hill Giant; Shock
+A: Thieving Amalgam
+t 2
+c Gudul Lurker #1
+r
+t 3
+s
+| turn 3, PrecombatMain, Player 3
+| Player 1: 20 life, 30 cards in library
+|   hand: Act of Treason, Gudul Lurker
+|   40 of 40 basic lands untapped
+|   Thieving Amalgam 6/7 [B Creature Ape Snake]
+|   a face-down card 2/2 [Creature], owned by Player 2
+|   a face-down card 2/2 [Creature], owned by Player 3
+| Player 2: 20 life, 28 cards in library
+|   hand: Wastes
+|   37 of 40 basic lands untapped
+|   a face-down card 2/2 [Creature]
+| Player 3: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+leave A
+s
+| turn 3, PrecombatMain, Player 3
+| Player 1: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 2: 20 life, 28 cards in library
+|   hand: Wastes
+|   37 of 40 basic lands untapped
+|   a face-down card 2/2 [Creature]
+| Player 3: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+| exile: Wastes, Hill Giant
+
+== Song of Eärendil
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Song of Eärendil; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Song of Eärendil, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Song of Eärendil
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Giant Growth, Runeclaw Bear
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Song of Eärendil [U G Enchantment Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Giant Growth, Runeclaw Bear, Plains
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Song of Eärendil [U G Enchantment Saga], 2 lore
+|   Treasure [Artifact Treasure], token
+|   Bird 2/2 [U Creature Bird] flying, token
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Giant Growth, Runeclaw Bear, Plains, Wastes
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Song of Eärendil
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear] flying, 1 flying
+|   Goblin Piker 2/1 [R Creature Goblin Warrior] flying, 1 flying
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Treasure [Artifact Treasure], token
+|   Bird 2/2 [U Creature Bird] flying, token
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Song of Freyalise
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Song of Freyalise; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Song of Freyalise, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Song of Freyalise
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   38 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Song of Freyalise [G Enchantment Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Song of Freyalise [G Enchantment Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Song of Freyalise
+|   40 of 40 basic lands untapped
+|   Serra Angel 5/5 [W Creature Angel] flying, vigilance, vigilance, trample, indestructible, 1 +1/+1
+|   Grizzly Bears 3/3 [G Creature Bear] vigilance, trample, indestructible, 1 +1/+1
+|   Goblin Piker 3/2 [R Creature Goblin Warrior] vigilance, trample, indestructible, 1 +1/+1
+|   Ornithopter 1/3 [Artifact Creature Thopter] flying, vigilance, trample, indestructible, 1 +1/+1
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
 
 == Song of the Dryads on Humility
 A: Humility; Serra Angel
@@ -3006,6 +5106,46 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 
+== Soul Collector: face-down card dies
+A: Soul Collector
+Bh: Gudul Lurker
+t 2
+c Gudul Lurker #1
+r
+t 3
+t 4
+atk a face-down card
+blk Soul Collector > a face-down card
+t 4 postcombat
+f
+s
+| turn 4, PostcombatMain, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Soul Collector 3/4 [B Creature Vampire] flying, morph
+|   Gudul Lurker 1/1 [U Creature Salamander] megamorph, owned by Player 2
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
+== Soul Conduit
+players 3
+A: Soul Conduit
+Bn: 7
+Cn: 30
+a Soul Conduit : B | C
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   34 of 40 basic lands untapped
+|   Soul Conduit [Artifact], tapped
+| Player 2: 30 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 7 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Soul Partition
 A: Grizzly Bears
 Ah: Soul Partition; Soul Partition
@@ -3175,6 +5315,32 @@ s
 | Player 2: 20 life, 30 cards in library
 |   37 of 40 basic lands untapped
 
+== Soul-Strike Technique
+A: Grizzly Bears
+Ah: Soul-Strike Technique; Murder
+Al: Hill Giant
+c Soul-Strike Technique : Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Murder
+|   38 of 40 basic lands untapped
+|   Grizzly Bears 3/3 [G Creature Bear] vigilance
+|   Soul-Strike Technique [W Enchantment Aura], on Grizzly Bears
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Murder : Grizzly Bears
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears, Murder, Soul-Strike Technique
+|   35 of 40 basic lands untapped
+|   a face-down card 2/2 [Creature]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Soulcatchers' Aerie
 A: Soulcatchers' Aerie; Birds of Paradise; Suntail Hawk; Storm Crow
 B: Storm Crow
@@ -3247,6 +5413,36 @@ s
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 | exile: Shock, Hill Giant, Craw Wurm
+
+== Soultether Golem
+Ah: Soultether Golem; Ornithopter; Grizzly Bears
+c Soultether Golem
+r
+c Ornithopter
+r
+c Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Soultether Golem 3/3 [Artifact Creature Golem] vanishing, 3 time
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Soultether Golem 3/3 [Artifact Creature Golem] vanishing, 2 time
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
 
 == Soundwave, Sonic Spy
 A: Ornithopter
@@ -3434,6 +5630,51 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Spark of Creativity
+Ah: Spark of Creativity; Spark of Creativity
+B: Craw Wurm
+Al: Hill Giant; Shock; Forest
+c Spark of Creativity : Craw Wurm
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Spark of Creativity
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Hill Giant
+| stack: Spark of Creativity
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Spark of Creativity
+|   graveyard: Spark of Creativity
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Hill Giant
+c Hill Giant
+r
+c Spark of Creativity : Craw Wurm
+r
+x Yes
+r
+not c Shock
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   graveyard: 2 Spark of Creativity
+|   34 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| exile: Shock
+
 == Sparring Dummy
 A: Sparring Dummy
 Al: Zuko's Exile; Forest
@@ -3460,6 +5701,48 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
+
+== Spatial Binding
+A: Spatial Binding
+B: Teferi's Honor Guard
+Bh: Shimmering Efreet
+t 2
+a Teferi's Honor Guard
+p
+a Spatial Binding : Teferi's Honor Guard
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Spatial Binding [U B Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Shimmering Efreet, Wastes
+|   38 of 40 basic lands untapped
+|   Teferi's Honor Guard 2/2 [W Creature Human Knight] flanking
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 19 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Spatial Binding [U B Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Shimmering Efreet, Wastes
+|   38 of 40 basic lands untapped
+|   Teferi's Honor Guard 2/2 [W Creature Human Knight] flanking
+t 4
+a Teferi's Honor Guard
+r
+s
+| turn 4, PrecombatMain, Player 2
+| Player 1: 19 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Spatial Binding [U B Enchantment]
+| Player 2: 20 life, 28 cards in library
+|   hand: Shimmering Efreet, 2 Wastes
+|   38 of 40 basic lands untapped
 
 == Spawnbroker
 players 3
@@ -3538,6 +5821,23 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Spectral Deluge
+Ah: Spectral Deluge
+A: Hill Giant
+B: Hill Giant; Craw Wurm; Darksteel Colossus; Serra Angel
+c Spectral Deluge
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Spectral Deluge
+|   34 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   hand: Hill Giant, Craw Wurm, Serra Angel
+|   40 of 40 basic lands untapped
+|   Darksteel Colossus 11/11 [Artifact Creature Golem] trample, indestructible
+
 == Speedway Fanatic gives haste to the Vehicle it crews
 A: Speedway Fanatic
 Ah: Sky Skiff
@@ -3578,6 +5878,35 @@ s
 |   graveyard: Spell Contortion
 |   33 of 40 basic lands untapped
 
+== Spellshift
+Ah: Spellshift
+Bh: Shock
+Bl: Forest; Hill Giant; Opt; Divination
+t 2
+c Shock : A
+p
+c Spellshift : Shock
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 33 cards in library
+|   hand: Forest
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+| stack: Spellshift
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Spellshift
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 31 cards in library
+|   hand: Forest, Wastes
+|   graveyard: Shock, Opt
+|   39 of 40 basic lands untapped
+
 == Spellweaver Helix
 Ah: Spellweaver Helix; Divination
 Ag: Divination; Rampant Growth
@@ -3612,6 +5941,57 @@ s
 |   Hidden Courtyard [Land Cave]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Sphinx of the Second Sun and Fatigue
+A: Sphinx of the Second Sun; Hill Giant
+Ah: Fatigue
+c Fatigue : A
+r
+atk Hill Giant
+t 1 end
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Fatigue
+|   40 of 40 basic lands untapped
+|   Sphinx of the Second Sun 6/6 [U Creature Sphinx] flying
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Spider Climb: controller changes
+Ah: Spider Climb; Donate
+A: Grizzly Bears
+Bh: Confiscate; Control Magic
+t 2
+p
+c Spider Climb : Grizzly Bears
+r
+c Confiscate : Spider Climb
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Donate
+|   39 of 40 basic lands untapped
+|   Grizzly Bears 2/5 [G Creature Bear] reach
+| Player 2: 20 life, 29 cards in library
+|   hand: Control Magic, Wastes
+|   34 of 40 basic lands untapped
+|   Spider Climb [G Enchantment Aura], on Grizzly Bears, owned by Player 1
+|   Confiscate [U Enchantment Aura], on Spider Climb
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Donate, Wastes
+|   graveyard: Spider Climb
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 29 cards in library
+|   hand: Control Magic, Wastes
+|   graveyard: Confiscate
+|   34 of 40 basic lands untapped
 
 == Spider-Man Noir
 A: Spider-Man Noir; Hill Giant
@@ -3762,6 +6142,23 @@ s
 |   command: Speed
 |   40 of 40 basic lands untapped
 |   Endrider Spikespitter 3/4 [R Creature Human Mercenary] reach, start_your_engines
+
+== Spinewoods Paladin and Stagecoach Security
+A: Hill Giant
+Ah: Spinewoods Paladin; Stagecoach Security
+c Spinewoods Paladin
+r
+c Stagecoach Security
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 23 life, 30 cards in library
+|   30 of 40 basic lands untapped
+|   Hill Giant 4/4 [R Creature Giant] vigilance
+|   Spinewoods Paladin 6/5 [G Creature Human Knight] trample, plot, vigilance
+|   Stagecoach Security 5/6 [W Creature Human Soldier] plot, vigilance
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Spirit of Resilience
 A: Spirit of Resilience
@@ -4014,6 +6411,29 @@ s
 |   graveyard: Hill Giant
 |   40 of 40 basic lands untapped
 
+== Squee, Dubious Monarch
+Ag: Squee, Dubious Monarch; Craw Wurm; Hill Giant; Shock; Divination
+c Squee, Dubious Monarch
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Craw Wurm, Hill Giant, Shock, Divination
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+r
+atk Squee, Dubious Monarch
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Squee, Dubious Monarch 2/2 [R Creature Goblin Noble] haste, tapped
+|   Goblin 1/1 [R Creature Goblin], tapped, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Craw Wurm, Hill Giant, Shock, Divination
+
 == Staff Room turns a creature up
 A: Serra Angel
 Ah: Experimental Lab // Staff Room
@@ -4241,6 +6661,37 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Starnheim Unleashed
+Ah: Starnheim Unleashed; Starnheim Unleashed
+c Starnheim Unleashed
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Starnheim Unleashed
+|   graveyard: Starnheim Unleashed
+|   36 of 40 basic lands untapped
+|   Angel Warrior 4/4 [W Creature Angel Warrior] flying, vigilance, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Starnheim Unleashed
+t 3
+c Starnheim Unleashed : 3
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: 2 Starnheim Unleashed
+|   33 of 40 basic lands untapped
+|   Angel Warrior 4/4 [W Creature Angel Warrior] flying, vigilance, token
+|   Angel Warrior 4/4 [W Creature Angel Warrior] flying, vigilance, token
+|   Angel Warrior 4/4 [W Creature Angel Warrior] flying, vigilance, token
+|   Angel Warrior 4/4 [W Creature Angel Warrior] flying, vigilance, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Starting Town
 Ah: Starting Town; Starting Town
 c Starting Town
@@ -4263,6 +6714,78 @@ s
 |   Starting Town [Land Town], tapped
 | Player 2: 20 life, 27 cards in library
 |   hand: 3 Wastes
+|   40 of 40 basic lands untapped
+
+== Stasis
+A: Hill Giant
+Ah: Stasis
+B: Grizzly Bears
+atk Hill Giant
+t 1 postcombat
+c Stasis
+r
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Stasis [U Enchantment]
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Stasis [U Enchantment]
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+
+== Stay Hidden, Stay Silent
+B: Craw Wurm
+Bl: Serra Angel; Shock; Forest
+Ah: Stay Hidden, Stay Silent
+Al: Hill Giant; Shock; Forest
+c Stay Hidden, Stay Silent : Craw Wurm
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   38 of 40 basic lands untapped
+|   Stay Hidden, Stay Silent [U Enchantment Aura], on Craw Wurm
+| Player 2: 20 life, 33 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 33 cards in library
+|   38 of 40 basic lands untapped
+|   Stay Hidden, Stay Silent [U Enchantment Aura], on Craw Wurm
+| Player 2: 20 life, 32 cards in library
+|   hand: Serra Angel
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+t 3
+a Stay Hidden, Stay Silent
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hill Giant
+|   graveyard: Forest, Stay Hidden, Stay Silent
+|   34 of 40 basic lands untapped
+|   a face-down card 2/2 [Creature]
+| Player 2: 20 life, 33 cards in library
+|   hand: Serra Angel
 |   40 of 40 basic lands untapped
 
 == Steadfast Armasaur
@@ -4484,6 +7007,44 @@ s
 |   graveyard: Raging Goblin
 |   40 of 40 basic lands untapped
 
+== Stingerback Terror
+Ah: Stingerback Terror; Shock; Opt
+c Stingerback Terror
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock, Opt
+|   36 of 40 basic lands untapped
+|   Stingerback Terror 5/5 [R Creature Dragon Scorpion] flying, trample, plot
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Shock : B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Opt
+|   graveyard: Shock
+|   35 of 40 basic lands untapped
+|   Stingerback Terror 6/6 [R Creature Dragon Scorpion] flying, trample, plot
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Stoic Farmer
+Ah: Stoic Farmer
+A: Forest; Forest
+c Stoic Farmer
+r
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 42 basic lands untapped
+|   Stoic Farmer 3/3 [W Creature Dwarf Peasant] foretell
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Stolen Uniform
 A: Hill Giant
 B: Bonesplitter; Grizzly Bears
@@ -4622,6 +7183,73 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: Snow-Covered Forest, Forest
+
+== Stranglehold and extra turns
+A: Stranglehold
+Bh: Time Walk; Rampant Growth
+Ah: Time Walk
+t 2
+c Time Walk
+r
+c Rampant Growth
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Time Walk
+|   40 of 40 basic lands untapped
+|   Stranglehold [R Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Time Walk, Rampant Growth
+|   36 of 40 basic lands untapped
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Time Walk, Wastes
+|   40 of 40 basic lands untapped
+|   Stranglehold [R Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Time Walk, Rampant Growth
+|   36 of 40 basic lands untapped
+c Time Walk
+r
+t 4
+s
+| turn 4, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Time Walk
+|   40 of 40 basic lands untapped
+|   Stranglehold [R Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Time Walk, Rampant Growth
+|   36 of 40 basic lands untapped
+
+== Stratus Dancer
+Ah: Stratus Dancer
+Bh: Divination; Hill Giant
+c Stratus Dancer #1
+r
+t 2
+c Hill Giant
+f
+c Divination
+a Stratus Dancer
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Stratus Dancer 3/2 [U Creature Djinn Monk] flying, megamorph, 1 +1/+1
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Divination
+|   33 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Strict Proctor
 A: Strict Proctor
@@ -4782,6 +7410,23 @@ s
 |   Grizzly Bears 2/2 [G Creature Bear], tapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 
+== Struggle for Skemfar
+Ah: Struggle for Skemfar; Struggle for Skemfar
+A: Grizzly Bears
+B: Hill Giant; Craw Wurm
+c Struggle for Skemfar : Grizzly Bears | Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Struggle for Skemfar
+|   graveyard: Struggle for Skemfar, Grizzly Bears
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+
 == Study Hall
 bare
 Ac: Isamaru, Hound of Konda
@@ -4905,6 +7550,131 @@ s
 | Player 2: 18 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Sultai Emissary
+A: Sultai Emissary
+Ah: Shock
+Al: Hill Giant; Shock; Forest
+c Shock : Sultai Emissary
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   graveyard: Shock, Sultai Emissary
+|   39 of 40 basic lands untapped
+|   a face-down card 2/2 [Creature]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Summon: Anima
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Anima; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: Anima, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: Anima
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 19 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   34 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Anima 4/4 [B Creature Enchantment Horror Saga] menace, 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 18 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Anima 4/4 [B Creature Enchantment Horror Saga] menace, 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 17 life, 30 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear, Plains
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Anima 4/4 [B Creature Enchantment Horror Saga] menace, 3 lore
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 17 life, 29 cards in library
+|   hand: Island, Divination, Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear, Plains, Wastes
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Hill Giant, Shock, Summon: Anima
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 17 life, 30 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm, Coral Merfolk
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot, Air Elemental
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
 == Summon: Bahamut
 B: Hill Giant; Craw Wurm
 A: Mind Stone; Serra Angel
@@ -4929,6 +7699,1117 @@ s
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 
+== Summon: Choco/Mog
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Choco/Mog; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: Choco/Mog, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: Choco/Mog
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   37 of 40 basic lands untapped
+|   Serra Angel 5/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 3/2 [G Creature Bear]
+|   Goblin Piker 3/1 [R Creature Goblin Warrior]
+|   Ornithopter 1/2 [Artifact Creature Thopter] flying
+|   Summon: Choco/Mog 3/3 [W Creature Enchantment Bird Moogle Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 5/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 3/2 [G Creature Bear]
+|   Goblin Piker 3/1 [R Creature Goblin Warrior]
+|   Ornithopter 1/2 [Artifact Creature Thopter] flying
+|   Summon: Choco/Mog 3/3 [W Creature Enchantment Bird Moogle Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 5/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 3/2 [G Creature Bear]
+|   Goblin Piker 3/1 [R Creature Goblin Warrior]
+|   Ornithopter 1/2 [Artifact Creature Thopter] flying
+|   Summon: Choco/Mog 3/3 [W Creature Enchantment Bird Moogle Saga], 3 lore
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Choco/Mog
+|   40 of 40 basic lands untapped
+|   Serra Angel 5/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 3/2 [G Creature Bear]
+|   Goblin Piker 3/1 [R Creature Goblin Warrior]
+|   Ornithopter 1/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 30 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm, Coral Merfolk
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Esper Ramuh
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Esper Ramuh; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: Esper Ramuh, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: Esper Ramuh
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   36 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Esper Ramuh 3/3 [R Creature Enchantment Saga Wizard], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Esper Ramuh 4/3 [R Creature Enchantment Saga Wizard], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Esper Ramuh
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Esper Valigarmanda
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Esper Valigarmanda; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: Esper Valigarmanda, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: Esper Valigarmanda
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Forest, Glorious Anthem, Elvish Visionary
+|   36 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Esper Valigarmanda 3/3 [R Creature Enchantment Drake Saga] flying, haste, 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+| exile: Lightning Bolt, Opt
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 17 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Forest, Glorious Anthem, Elvish Visionary, Lightning Bolt
+|   mana: {R}
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Esper Valigarmanda 3/3 [R Creature Enchantment Drake Saga] flying, haste, 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+| exile: Opt
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 17 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Runeclaw Bear
+|   graveyard: Craw Wurm, Forest, Glorious Anthem, Elvish Visionary, Lightning Bolt
+|   mana: {R}{R}
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Esper Valigarmanda 3/3 [R Creature Enchantment Drake Saga] flying, haste, 3 lore
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Darksteel Ingot, Opt
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 17 life, 31 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Runeclaw Bear, Plains
+|   graveyard: Craw Wurm, Forest, Glorious Anthem, Elvish Visionary, Lightning Bolt, Summon: Esper Valigarmanda
+|   mana: {R}{R}{R}{R}
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 30 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm, Coral Merfolk
+|   graveyard: Shivan Dragon, Darksteel Ingot, Opt
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Fat Chocobo
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Fat Chocobo; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: Fat Chocobo, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: Fat Chocobo
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Fat Chocobo 4/4 [G Creature Enchantment Bird Saga], 1 lore
+|   Bird 2/2 [G Creature Bird], token
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, trample
+|   Grizzly Bears 2/2 [G Creature Bear] trample
+|   Goblin Piker 2/1 [R Creature Goblin Warrior] trample
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying, trample
+|   Summon: Fat Chocobo 4/4 [G Creature Enchantment Bird Saga] trample, 2 lore
+|   Bird 2/2 [G Creature Bird] trample, token
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, trample
+|   Grizzly Bears 2/2 [G Creature Bear] trample
+|   Goblin Piker 2/1 [R Creature Goblin Warrior] trample
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying, trample
+|   Summon: Fat Chocobo 4/4 [G Creature Enchantment Bird Saga] trample, 3 lore
+|   Bird 2/2 [G Creature Bird] trample, token
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Fat Chocobo
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, trample
+|   Grizzly Bears 2/2 [G Creature Bear] trample
+|   Goblin Piker 2/1 [R Creature Goblin Warrior] trample
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying, trample
+|   Bird 2/2 [G Creature Bird] trample, token
+| Player 2: 20 life, 30 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm, Coral Merfolk
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Fenrir
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Fenrir; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+c Summon: Fenrir
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   37 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Fenrir 3/2 [G Creature Enchantment Saga Wolf], 1 lore
+|   Wastes [Land], tapped
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Wastes
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Fenrir 3/2 [G Creature Enchantment Saga Wolf], 2 lore
+|   Wastes [Land]
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, 2 Wastes
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Fenrir
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Wastes [Land]
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: G.F. Cerberus
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: G.F. Cerberus; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: G.F. Cerberus, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: G.F. Cerberus
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Mountain
+|   36 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: G.F. Cerberus 3/3 [R Creature Enchantment Dog Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Mountain
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: G.F. Cerberus 3/3 [R Creature Enchantment Dog Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Llanowar Elves, Giant Growth
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Mountain, Summon: G.F. Cerberus
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: G.F. Ifrit
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: G.F. Ifrit; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: G.F. Ifrit, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: G.F. Ifrit
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Hill Giant
+|   37 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: G.F. Ifrit 3/2 [R Creature Enchantment Demon Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Island, Divination, Mountain, Llanowar Elves, Giant Growth
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Hill Giant, Shock
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: G.F. Ifrit 3/2 [R Creature Enchantment Demon Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Island, Divination, Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Hill Giant, Shock
+|   mana: {R}
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: G.F. Ifrit 3/2 [R Creature Enchantment Demon Saga], 3 lore
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Island, Divination, Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear, Plains
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Hill Giant, Shock, Summon: G.F. Ifrit
+|   mana: {R}
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 30 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm, Coral Merfolk
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Good King Mog XII
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Good King Mog XII; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: Good King Mog XII, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: Good King Mog XII
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Good King Mog XII 4/4 [W Creature Enchantment Moogle Saga] flying, lifelink, 1 lore
+|   Moogle 1/2 [W Creature Moogle] lifelink, token
+|   Moogle 1/2 [W Creature Moogle] lifelink, token
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Good King Mog XII 4/4 [W Creature Enchantment Moogle Saga] flying, lifelink, 2 lore
+|   Moogle 1/2 [W Creature Moogle] lifelink, token
+|   Moogle 1/2 [W Creature Moogle] lifelink, token
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Good King Mog XII 4/4 [W Creature Enchantment Moogle Saga] flying, lifelink, 3 lore
+|   Moogle 1/2 [W Creature Moogle] lifelink, token
+|   Moogle 1/2 [W Creature Moogle] lifelink, token
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Good King Mog XII
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Moogle 3/4 [W Creature Moogle] lifelink, 2 +1/+1, token
+|   Moogle 3/4 [W Creature Moogle] lifelink, 2 +1/+1, token
+| Player 2: 20 life, 30 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm, Coral Merfolk
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Ixion
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Ixion; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+c Summon: Ixion
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   37 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Ixion 3/3 [W Creature Enchantment Saga Unicorn] first_strike, 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+| exile: Air Elemental
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 22 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 5/5 [W Creature Angel] flying, vigilance, 1 +1/+1
+|   Grizzly Bears 3/3 [G Creature Bear], 1 +1/+1
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Ixion 3/3 [W Creature Enchantment Saga Unicorn] first_strike, 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+| exile: Air Elemental
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 24 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Ixion
+|   40 of 40 basic lands untapped
+|   Serra Angel 6/6 [W Creature Angel] flying, vigilance, 2 +1/+1
+|   Grizzly Bears 4/4 [G Creature Bear], 2 +1/+1
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+|   Air Elemental 5/5 [U Creature Elemental] flying
+
+== Summon: Knights of Round
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Knights of Round; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+c Summon: Knights of Round
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   32 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Knights of Round 3/3 [W Creature Enchantment Knight Saga] indestructible, 1 lore
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Knights of Round 3/3 [W Creature Enchantment Knight Saga] indestructible, 2 lore
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Knights of Round 3/3 [W Creature Enchantment Knight Saga] indestructible, 3 lore
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Knights of Round 3/3 [W Creature Enchantment Knight Saga] indestructible, 4 lore
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+|   Knight 2/2 [W Creature Knight], token
+| Player 2: 20 life, 30 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm, Coral Merfolk
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 9
+f
+s
+| turn 9, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Knights of Round
+|   40 of 40 basic lands untapped
+|   Serra Angel 6/6 [W Creature Angel] flying, vigilance, indestructible, 1 indestructible
+|   Grizzly Bears 4/4 [G Creature Bear] indestructible, 1 indestructible
+|   Goblin Piker 4/3 [R Creature Goblin Warrior] indestructible, 1 indestructible
+|   Ornithopter 2/4 [Artifact Creature Thopter] flying, indestructible, 1 indestructible
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+|   Knight 4/4 [W Creature Knight] indestructible, 1 indestructible, token
+| Player 2: 20 life, 29 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm, Coral Merfolk, Wastes
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Leviathan
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Leviathan; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+c Summon: Leviathan
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Serra Angel, Grizzly Bears, Goblin Piker, Ornithopter
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   34 of 40 basic lands untapped
+|   Summon: Leviathan 6/6 [U Creature Enchantment Leviathan Saga] ward, 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Air Elemental, Runeclaw Bear
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Shock, Island, Divination, Serra Angel, Grizzly Bears, Goblin Piker, Ornithopter, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Hill Giant
+|   40 of 40 basic lands untapped
+|   Summon: Leviathan 6/6 [U Creature Enchantment Leviathan Saga] ward, 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Air Elemental, Runeclaw Bear, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Island, Divination, Serra Angel, Grizzly Bears, Goblin Piker, Ornithopter, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Hill Giant, Shock, Summon: Leviathan
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Air Elemental, Runeclaw Bear, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
 == Summon: Magus Sisters
 Ah: Summon: Magus Sisters
 B: Hill Giant
@@ -4942,6 +8823,464 @@ s
 | Player 2: 20 life, 30 cards in library
 |   graveyard: Hill Giant
 |   40 of 40 basic lands untapped
+
+== Summon: Primal Garuda
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Primal Garuda; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: Primal Garuda, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: Primal Garuda
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   36 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Primal Garuda 3/3 [W Creature Enchantment Harpy Saga] flying, 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 5/4 [W Creature Angel] flying, vigilance, flying
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Primal Garuda 3/3 [W Creature Enchantment Harpy Saga] flying, 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Primal Garuda
+|   40 of 40 basic lands untapped
+|   Serra Angel 5/4 [W Creature Angel] flying, vigilance, flying
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Primal Odin
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Primal Odin; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+c Summon: Primal Odin
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   34 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Primal Odin 5/3 [B Creature Enchantment Knight Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot, Air Elemental
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Primal Odin 5/3 [B Creature Enchantment Knight Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot, Air Elemental
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 18 life, 31 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Primal Odin
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 18 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot, Air Elemental
+|   40 of 40 basic lands untapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Shiva
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Shiva; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Summon: Shiva, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c Summon: Shiva
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Shiva 4/5 [U Creature Enchantment Elemental Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying, 1 stun, tapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Shiva 4/5 [U Creature Enchantment Elemental Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying, 1 stun, tapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Shiva
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying, tapped
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Titan
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Titan; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+c Summon: Titan
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Mountain, Llanowar Elves, Giant Growth, Runeclaw Bear, Plains
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Titan 7/7 [G Creature Enchantment Giant Saga] reach, trample, 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Wastes
+|   graveyard: Craw Wurm, Lightning Bolt, Glorious Anthem, Elvish Visionary, Llanowar Elves, Giant Growth, Runeclaw Bear
+|   40 of 43 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Titan 7/7 [G Creature Enchantment Giant Saga] reach, trample, 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, 2 Wastes
+|   graveyard: Craw Wurm, Lightning Bolt, Glorious Anthem, Elvish Visionary, Llanowar Elves, Giant Growth, Runeclaw Bear, Summon: Titan
+|   43 of 43 basic lands untapped
+|   Serra Angel 47/47 [W Creature Angel] flying, vigilance, trample
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
+== Summon: Yojimbo
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: Summon: Yojimbo; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+c Summon: Yojimbo
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   36 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Yojimbo 5/5 [W Creature Enchantment Saga Samurai] vigilance, 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Glorious Anthem [W Enchantment]
+| exile: Sol Ring
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Yojimbo 5/5 [W Creature Enchantment Saga Samurai] vigilance, 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Glorious Anthem [W Enchantment]
+| exile: Sol Ring
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Summon: Yojimbo 5/5 [W Creature Enchantment Saga Samurai] vigilance, 3 lore
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Glorious Anthem [W Enchantment]
+| exile: Sol Ring
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves, Giant Growth
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Summon: Yojimbo
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Treasure [Artifact Treasure], token
+| Player 2: 20 life, 30 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm, Coral Merfolk
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Glorious Anthem [W Enchantment]
+| exile: Sol Ring
+
+== Summoner's Egg with a creature
+Ah: Summoner's Egg; Hill Giant; Murder
+c Summoner's Egg
+r
+x Hill Giant
+r
+c Murder : Summoner's Egg
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Summoner's Egg, Murder
+|   33 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Summoner's Egg with an instant
+Ah: Summoner's Egg; Shock; Murder
+c Summoner's Egg
+r
+x Shock
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder
+|   36 of 40 basic lands untapped
+|   Summoner's Egg 0/4 [Artifact Creature Egg]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: a face-down card
+c Murder : Summoner's Egg
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Summoner's Egg, Murder
+|   33 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Shock
 
 == Summoner's Sending
 A: Summoner's Sending
@@ -4974,6 +9313,41 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 | exile: Serra Angel, Hill Giant
+
+== Summons of Saruman
+Ah: Summons of Saruman
+Al: Hill Giant; Shock; Divination; Opt; Day of Judgment
+c Summons of Saruman : 3
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   graveyard: Hill Giant, Shock, Divination
+|   35 of 40 basic lands untapped
+|   Orc Army 3/3 [B Creature Army Orc], 3 +1/+1, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Summons of Saruman
+x Divination
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 32 cards in library
+|   graveyard: Hill Giant, Shock, Summons of Saruman
+|   35 of 40 basic lands untapped
+|   Orc Army 3/3 [B Creature Army Orc], 3 +1/+1, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Divination
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Opt, Day of Judgment
+|   graveyard: Hill Giant, Shock, Summons of Saruman, Divination
+|   35 of 40 basic lands untapped
+|   Orc Army 3/3 [B Creature Army Orc], 3 +1/+1, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Suncleanser on a creature
 Ah: Suncleanser; Murder; Burst of Strength; Battlegrowth
@@ -5124,6 +9498,95 @@ s
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
 
+== The Super Hero Civil War
+A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
+Ah: The Super Hero Civil War; Hill Giant; Shock; Island; Divination
+Ag: Craw Wurm; Lightning Bolt; Forest; Glorious Anthem; Elvish Visionary
+Al: Mountain; Llanowar Elves; Giant Growth; Runeclaw Bear; Plains
+B: Air Elemental; Runeclaw Bear; Sol Ring; Glorious Anthem
+Bh: Murder; Swamp; Raging Goblin
+Bg: Shivan Dragon; Opt; Darksteel Ingot
+Bl: Forest; Raise the Alarm; Coral Merfolk
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: The Super Hero Civil War, Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+c The Super Hero Civil War
+f
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Hill Giant, Shock, Island, Divination
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   35 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   The Super Hero Civil War [W R Enchantment Saga], 1 lore
+| Player 2: 20 life, 33 cards in library
+|   hand: Murder, Swamp, Raging Goblin
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 34 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary
+|   40 of 40 basic lands untapped
+|   Serra Angel 5/5 [W Creature Angel] flying, vigilance, vigilance
+|   Grizzly Bears 3/3 [G Creature Bear] vigilance
+|   Goblin Piker 3/2 [R Creature Goblin Warrior] vigilance
+|   Ornithopter 1/3 [Artifact Creature Thopter] flying, vigilance
+|   The Super Hero Civil War [W R Enchantment Saga], 2 lore
+| Player 2: 20 life, 32 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Hill Giant, Shock, Island, Divination, Mountain, Llanowar Elves
+|   graveyard: Craw Wurm, Lightning Bolt, Forest, Glorious Anthem, Elvish Visionary, Grizzly Bears, The Super Hero Civil War
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Goblin Piker 2/1 [R Creature Goblin Warrior]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 31 cards in library
+|   hand: Murder, Swamp, Raging Goblin, Forest, Raise the Alarm
+|   graveyard: Shivan Dragon, Opt, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Air Elemental 5/5 [U Creature Elemental] flying
+|   Runeclaw Bear 3/3 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Glorious Anthem [W Enchantment]
+
 == Super-Adaptoid
 A: Isamaru, Hound of Konda
 B: Questing Beast
@@ -5141,6 +9604,61 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Questing Beast 4/4 [G Creature Beast] vigilance, deathtouch, haste
+
+== Superior Foes of Spider-Man
+A: Superior Foes of Spider-Man
+Ah: Craw Wurm; Craw Wurm; Serra Angel
+Al: Shock; Forest; Opt; Hill Giant
+c Craw Wurm
+r1
+x Yes
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   hand: Craw Wurm, Serra Angel
+|   34 of 40 basic lands untapped
+|   Superior Foes of Spider-Man 3/3 [R Creature Human Rogue Villain] trample
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Shock
+t 3
+c Craw Wurm
+r1
+x Yes
+r
+not c Shock
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   hand: Serra Angel, Forest
+|   34 of 40 basic lands untapped
+|   Superior Foes of Spider-Man 3/3 [R Creature Human Rogue Villain] trample
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Shock, Opt
+t 5
+c Serra Angel
+r1
+x No
+r
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Forest, Hill Giant
+|   35 of 40 basic lands untapped
+|   Superior Foes of Spider-Man 3/3 [R Creature Human Rogue Villain] trample
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+| exile: Shock, Opt
 
 == Suppressor Skyguard
 players 4
@@ -5189,6 +9707,39 @@ s
 |   40 of 40 basic lands untapped
 | Player 4: 14 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Surge of Brilliance
+Ah: Surge of Brilliance; Surge of Brilliance; Opt
+Ag: Think Twice
+c Opt
+f
+c Think Twice
+r
+c Surge of Brilliance
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: Surge of Brilliance, 3 Wastes
+|   graveyard: Opt, Surge of Brilliance
+|   34 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Think Twice
+a Surge of Brilliance
+t 3
+c Surge of Brilliance
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 25 cards in library
+|   hand: 5 Wastes
+|   graveyard: Opt, 2 Surge of Brilliance
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Think Twice
 
 == Survivor's Med Kit
 A: Survivor's Med Kit; Mind Stone
@@ -5397,6 +9948,61 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
+
+== Synth Eradicator
+A: Synth Eradicator
+Al: Hill Giant; Shock; Forest
+atk Synth Eradicator
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 32 cards in library
+|   40 of 40 basic lands untapped
+|   Synth Eradicator 3/3 [R Artifact Creature Soldier Synth] haste, tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+x No
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 32 cards in library
+|   40 of 40 basic lands untapped
+|   Synth Eradicator 3/3 [R Artifact Creature Soldier Synth] haste, tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+t 1 postcombat
+c Hill Giant
+r
+t 3
+atk Synth Eradicator
+r
+x Yes
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 2 energy, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+|   Synth Eradicator 3/3 [R Artifact Creature Soldier Synth] haste, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Forest
+t 3 postcombat
+not c Forest
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 2 energy, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+|   Synth Eradicator 3/3 [R Artifact Creature Soldier Synth] haste, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 14 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Forest
 
 == Synthetic Destiny
 A: Elvish Mystic; Grizzly Bears

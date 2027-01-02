@@ -1294,14 +1294,15 @@ fn weathered_bodyguards() {
     }
 }
 
-/// A land that is put there face down is no land as it enters, and a creature
-/// card in a library can't even be manifested with Grafdigger's Cage.
+/// A land that is put there face down is no land as it enters. Whatever is
+/// manifested is a creature card before that (rule 701.40a), so nothing in a
+/// library can be with Grafdigger's Cage.
 #[test]
 fn manifesting_what_cant_enter() {
     for (law, top, comes) in [
         ("Worms of the Earth", "Forest", true),
         ("Worms of the Earth", "Hill Giant", true),
-        ("Grafdigger's Cage", "Forest", true),
+        ("Grafdigger's Cage", "Forest", false),
         ("Grafdigger's Cage", "Hill Giant", false),
     ] {
         let s = setup_and((&[law], &["Soul Summons"]), (&[], &[]), &[top]);

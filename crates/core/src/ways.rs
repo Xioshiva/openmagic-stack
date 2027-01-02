@@ -644,7 +644,7 @@ impl Game {
             let more = w.and_then(|w| w.plus.as_ref()).map_or(&[][..], |c| &c.0);
             let more = more.iter().chain(a.plus.iter().flat_map(|c| &c.0));
             let extra: Vec<Cost> = face.additional_costs.iter().chain(more).cloned().collect();
-            let chars = self.spell_chars(p, id, card.on_side(side));
+            let chars = self.spell_chars_with(p, id, card.on_side(side), &a.gives);
             // Flashback is only for what would be an instant or sorcery spell.
             let there = |c: &Condition| self.look_as(p, id, &chars).simple_condition(c, Pov::new(p, id));
             let needs = w.and_then(|w| w.condition.as_ref()).into_iter().chain(&face.cast_if);
@@ -780,6 +780,7 @@ impl Game {
                 false => self.db.card(card).cast_face_down(),
             };
             if let Some((how, name)) = how {
+                let chars = self.spell_chars_with(p, id, how.card(), &a.gives);
                 out.push(CastWay {
                     before: None,
                     side: 0,
@@ -800,8 +801,8 @@ impl Game {
                     face_down: Some(how),
                     any_mana: a.any_mana,
                     then: vec![],
-                    extras: self.added_costs(p, id, &self.spell_chars(p, id, how.card())),
-                    chars: self.spell_chars(p, id, how.card()),
+                    extras: self.added_costs(p, id, &chars),
+                    chars,
                     gives: a.gives.clone(),
                     once: a.once.clone(),
                     fits: a.fits,

@@ -1,6 +1,6 @@
 // Plays a whole game through the bindings: crates/wasm/build.sh nodejs && node crates/wasm/smoke-test.cjs
 const assert = require('node:assert')
-const { GameSession, cards, formats, bots, parseDeck, importDeck, checkDeck, useCards, useFormats, withLeaders, readyDecks, cardNames, card, searchCards, prepareSearch } = require('./pkg/rules_wasm.js')
+const { GameSession, cards, formats, bots, parseDeck, importDeck, checkDeck, useCards, useFormats, withLeaders, readyDecks, cardNames, card, searchCards, prepareSearch, isBuiltIn } = require('./pkg/rules_wasm.js')
 
 const deck = JSON.parse(parseDeck('24 Forest\n4 Timber Bear\n4 Trampling Boar\n4 Grove Mystic\n24 Mountain'))
 assert.deepEqual(JSON.parse(checkDeck('sixty_card', JSON.stringify(deck))), [])
@@ -78,6 +78,8 @@ useCards('{"name":"Heath","types":["land"],"supertypes":["basic"],"subtypes":["F
 new GameSession(JSON.stringify({ format: 'open', seed: 5, seats: [{ name: 'A', deck: JSON.parse(parseDeck('60 Heath')) }, { name: 'B', deck: JSON.parse(parseDeck('60 Heath')) }] }))
 assert.deepEqual(JSON.parse(cardNames()), ['Heath', 'Unfinished'])
 assert.equal(JSON.parse(card('Heath')).types[0], 'land')
+// The numbers that docs/SESSION.md names: a card, its back, and what comes from the rules.
+assert.deepEqual([0, 268435456, 268435391, 268435392].map(isBuiltIn), [false, false, false, true])
 assert.throws(() => card('Unfinished'), /power/)
 assert.throws(() => new GameSession(JSON.stringify({ format: 'open', seed: 5, seats: [{ name: 'A', deck: JSON.parse(parseDeck('60 Unfinished')) }, { name: 'B', deck: JSON.parse(parseDeck('60 Heath')) }] })), /power/)
 assert.equal(JSON.parse(searchCards('{}')).total, 1)

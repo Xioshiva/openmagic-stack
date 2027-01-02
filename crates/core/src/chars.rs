@@ -491,6 +491,16 @@ pub(crate) struct Look<'a> {
     pub dealing: bool,
 }
 
+/// An object that was looked up, to ask several things about it.
+#[derive(Clone, Copy)]
+pub(crate) struct Found<'a> {
+    pub id: ObjectId,
+    pub c: &'a Characteristics,
+    pub o: &'a Object,
+    /// Whether the characteristics are from [`Look::map`], so that they say who controls it.
+    pub here: bool,
+}
+
 impl<'a> Look<'a> {
     pub fn new(g: &'a Game, map: &'a CharMap) -> Self {
         Look {
@@ -588,7 +598,8 @@ impl<'a> Look<'a> {
     }
 
     pub fn matches(&self, id: ObjectId, f: &Filter, pov: Pov) -> bool {
-        let (Some(c), Some(o)) = (self.chars(id), self.object(id)) else {
+        let here = self.map.get(&id).map(|c| &**c);
+        let (Some(c), Some(o)) = (here.or_else(|| self.chars(id)), self.object(id)) else {
             // An ability on the stack is no object of its own, but it has targets.
             return match f {
                 Filter::All(all) => all.iter().all(|f| self.matches(id, f, pov)),
@@ -599,6 +610,14 @@ impl<'a> Look<'a> {
                 _ => false,
             };
         };
+        let here = here.is_some();
+        self.fits(Found { id, c, o, here }, f, pov)
+    }
+
+    /// The same for an object that was looked up already.
+    pub(crate) fn fits(&self, it: Found, f: &Filter, pov: Pov) -> bool {
+        let Found { id, c, o, here } = it;
+        let controller = || if here { Some(c.controller) } else { self.controller(id) };
         match f {
             Filter::Any => true,
             Filter::This => pov.source == Some(id),
@@ -653,11 +672,9 @@ impl<'a> Look<'a> {
                 let mut all = self.g.combat.iter().flat_map(|c| &c.attackers);
                 band.is_some() && all.any(|a| a.band == band && a.id != id && with.contains(&a.id))
             }
-            Filter::Controller(w) => self.controller(id).is_some_and(|p| w.is(p, pov.you)),
+            Filter::Controller(w) => controller().is_some_and(|p| w.is(p, pov.you)),
             Filter::Owner(w) => w.is(o.owner, pov.you),
-            Filter::ControlledBy(s) => self
-                .controller(id)
-                .is_some_and(|p| self.simple_players(s, pov).contains(&p)),
+            Filter::ControlledBy(s) => controller().is_some_and(|p| self.simple_players(s, pov).contains(&p)),
             Filter::AttackingPlayer(s) | Filter::AttackingNear(s) => {
                 let near = matches!(f, Filter::AttackingNear(_));
                 let who = self.simple_players(s, pov);
@@ -740,7 +757,7 @@ impl<'a> Look<'a> {
                 let ctx = pov.ctx.cloned().unwrap_or_else(of_its_own);
                 self.condition(is, &ctx.whose(Target::Object(id)))
             }
-            Filter::OddAsChosen(_) => self.matches(id, &self.settled_filter(f, pov), pov),
+            Filter::OddAsChosen(_) => self.fits(it, &self.settled_filter(f, pov), pov),
             Filter::ManaValueAtLeast(n) => self.mana_value(id) as i32 >= self.simple_value(n, pov),
             Filter::ManaValueAtMost(n) => self.mana_value(id) as i32 <= self.simple_value(n, pov),
             Filter::Named(n) => {
@@ -756,8 +773,8 @@ impl<'a> Look<'a> {
                 back && o.face_down.is_none() && o.below().next().is_none()
             }
             Filter::Marked(word) => c.marks.contains(word),
-            Filter::Chosen(topic) => self.matches(id, &self.chosen_filter(*topic, pov), pov),
-            Filter::ControlledByPlayer(p) => self.controller(id) == Some(*p),
+            Filter::Chosen(topic) => self.fits(it, &self.chosen_filter(*topic, pov), pov),
+            Filter::ControlledByPlayer(p) => controller() == Some(*p),
             Filter::InZone(z) => o.zone == *z,
             Filter::ExiledWithThis => o.zone == Zone::Exile && o.exiled_by.is_some() && o.exiled_by == pov.source,
             Filter::ExiledBy(w) => o.zone == Zone::Exile && o.exiled_for.is_some_and(|p| w.is(p, pov.you)),
@@ -767,7 +784,7 @@ impl<'a> Look<'a> {
             Filter::HasDealtDamage => o.dealt_damage,
             Filter::HasDealtCombatDamage => o.dealt_combat_damage,
             Filter::RingBearer => {
-                let of = self.controller(id).map(|p| self.g.player(p).status.ring_bearer);
+                let of = controller().map(|p| self.g.player(p).status.ring_bearer);
                 of == Some(Some(id))
             }
             Filter::Commander => o.commander.is_some(),
@@ -802,7 +819,7 @@ impl<'a> Look<'a> {
             Filter::HasEnchant(f) => c.enchant.as_ref() == Some(&**f),
             Filter::Drafted { with, by } => self.is_drafted(o, c, *by, pov.you, with),
             Filter::CouldProduce(t) => self.could_produce(id).contains(t),
-            Filter::FirstEachTurn(f) => self.matches(id, f, pov) && self.first_each_turn(id, f),
+            Filter::FirstEachTurn(f) => self.fits(it, f, pov) && self.first_each_turn(id, f),
             Filter::SingleTarget
             | Filter::WithTargets
             | Filter::TargetsOnly(_)
@@ -888,9 +905,9 @@ impl<'a> Look<'a> {
                     .filter_map(|a| a.that)
                     .any(|that| that == id || went && is_now(that))
             }
-            Filter::All(v) => v.iter().all(|f| self.matches(id, f, pov)),
-            Filter::AnyOf(v) => v.iter().any(|f| self.matches(id, f, pov)),
-            Filter::Not(f) => !self.matches(id, f, pov),
+            Filter::All(v) => v.iter().all(|f| self.fits(it, f, pov)),
+            Filter::AnyOf(v) => v.iter().any(|f| self.fits(it, f, pov)),
+            Filter::Not(f) => !self.fits(it, f, pov),
         }
     }
 

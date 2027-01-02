@@ -317,29 +317,40 @@ impl Game {
         self.battlefield.iter().filter_map(one).collect()
     }
 
-    /// Finds out which permanents are copies because of an effect now.
-    pub(crate) fn note_copies(&mut self) {
-        let noted = self.noted_copies();
-        let mut all: Vec<(u64, ObjectId, &Arc<Copied>)> = noted.iter().map(|x| (x.0, x.1, &x.2)).collect();
+    /// Which permanents are copies because of an effect now.
+    fn copies_now(&self) -> BTreeMap<ObjectId, Arc<Copied>> {
+        let mut all = self.noted_copies();
         for f in &self.floating {
             for g in &f.gives {
                 if let Modification::Become(c) = g {
-                    all.extend(f.objects.iter().map(|id| (f.timestamp, *id, c)));
+                    all.extend(f.objects.iter().map(|id| (f.timestamp, *id, c.clone())));
                 }
             }
         }
         all.sort_by_key(|x| x.0);
-        let now: BTreeMap<ObjectId, &Arc<Copied>> = all.into_iter().map(|(_, id, c)| (id, c)).collect();
+        all.into_iter().map(|(_, id, c)| (id, c)).collect()
+    }
+
+    /// Notes at them what they are copies of.
+    pub(crate) fn note_copies(&mut self) {
+        let now = self.copies_now();
         if now.is_empty() && !self.copying {
             return;
         }
         self.copying = !now.is_empty();
         for id in &self.battlefield {
             let o = self.objects.get_mut(id).unwrap();
-            if o.becomes.as_ref() != now.get(id).copied() {
-                o.becomes = now.get(id).copied().cloned();
+            if o.becomes.as_ref() != now.get(id) {
+                o.becomes = now.get(id).cloned();
             }
         }
+    }
+
+    /// Whether that is up to date.
+    pub(crate) fn copies_are_noted(&self) -> bool {
+        let now = self.copies_now();
+        let mut all = self.battlefield.iter().map(|id| &self.objects[id]);
+        all.all(|o| o.becomes.as_ref() == now.get(&o.id))
     }
 }
 

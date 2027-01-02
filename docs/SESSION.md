@@ -68,6 +68,10 @@ An update, for requests that worked:
 - `view.players[].mana` is their unspent mana and `mana_leaves` the part of it that is lost if the step or phase ends
   now. Mana that something keeps, or turns into other mana instead, is not in it.
 - `view.result` is set when the game is over.
+- `card` is the number of the definition: its place in `cardNames()`, plus 268435456 (2^28) for its second
+  face, such as the back. So `card % 268435456` is the card itself. If that is 268435392 or more, it is no card but comes from
+  the rules, such as a face-down card, an emblem or the monarch. No list has those; their name, types and text are in
+  the view. `isBuiltIn(card)` tells in the browser, `CardId::is_built_in` in Rust.
 - Cards, `view.stack` and `view.announcing` have a `text` that says what they do. `known_as` of a face-down
   card says what it really is, for players who may know. For an ability on the stack, `own_text` is only the part about
   that ability, and it is missing if the ability is not one of the card's own or it is not clear which part that is.
@@ -128,7 +132,8 @@ Updates have one more field in matches of several games:
   won, and `results` is how each game ended: `{"won": seat}` or `"draw"`. `result` is set when the match is over.
 - `next` is only there between two games. The view still shows the end of the last one then, and `decision` is `null`.
   `ready` says who has chosen their deck, and `chooser` who will be asked who begins. `deck` is the deck that this
-  seat has now, and `original` the one it came with. Nobody sees what the other player does.
+  seat has now, and `original` the one it came with. Both are written as in a setup, so an empty part is left out.
+  Nobody sees what the other player does.
 - `revision` and `seen` go on counting over the whole match. `events` are only those of the current game.
 
 Between two games every player sends one of these, in any order:
@@ -236,7 +241,7 @@ a text with one card per line for large sets), `cards()`, `cardNames()`, `card(n
 `useFormats(list, pools)` (more formats), `formats()`, `checkDeck(formatId, deckJson)`,
 `withLeaders(formatId, deckJson)`, `readyDecks(text, formatId)`, `importDeck(text)`,
 `searchCards(searchJson)`, `prepareSearch(cards)` (see
-[FORMATS.md](FORMATS.md) for all of them), `termsIn(text)` and `bots()`. Everything is JSON text, and
+[FORMATS.md](FORMATS.md) for all of them), `termsIn(text)`, `isBuiltIn(card)` and `bots()`. Everything is JSON text, and
 problems with a setup are thrown as an `Error`.
 
 `termsIn(text)` explains the words on a card for people who are new to the game: give it the `text` of the

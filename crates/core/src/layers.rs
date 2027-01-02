@@ -3,11 +3,12 @@
 
 use crate::card::*;
 use crate::chars::*;
+use crate::chosen::Chosen;
 use crate::effects::EffectCtx;
-use crate::game::{Game, Object};
+use crate::game::{Game, Object, Player};
 use crate::keywords::plain_keyword;
 use crate::prepared::PREPARED;
-use crate::stickers::with_word;
+use crate::stickers::{with_word, Placed};
 use crate::subtypes::subtype_of;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -111,19 +112,26 @@ pub(crate) fn layer_of(m: &Modification) -> Layer {
 }
 
 /// What effects read and change, to find out which could depend on another.
-mod about {
-    pub const CONTROL: u8 = 1;
-    pub const TYPES: u8 = 2;
-    pub const COLORS: u8 = 4;
-    pub const KEYWORDS: u8 = 8;
-    pub const POWER: u8 = 16;
+pub(crate) mod about {
+    pub const CONTROL: u16 = 1;
+    pub const TYPES: u16 = 2;
+    pub const COLORS: u16 = 4;
+    pub const KEYWORDS: u16 = 8;
+    pub const POWER: u16 = 16;
     /// Whether an ability is still there.
-    pub const ABILITIES: u8 = 32;
+    pub const ABILITIES: u16 = 32;
     /// Which abilities there are, for effects that give the same ones to others.
-    pub const GIVEN: u8 = 64;
+    pub const GIVEN: u16 = 64;
+    /// What [`super::Scene`] has: whose turn it is, life, hands, graveyards, attackers.
+    pub const SCENE: u16 = 128;
+    /// Anything that neither [`super::Basis`] nor [`super::Scene`] notes: what is tapped, cards
+    /// in exile, what happened before. While such an effect is there, everything is worked
+    /// out again each time. A new filter, value, condition or modification gets this
+    /// unless it only looks at characteristics or at what those two have.
+    pub const OUTSIDE: u16 = 256;
 }
 
-fn changes(m: &Modification) -> u8 {
+fn changes(m: &Modification) -> u16 {
     use Modification::*;
     match m {
         LoseAllAbilities | LoseNonManaAbilities => about::KEYWORDS | about::ABILITIES | about::GIVEN,
@@ -144,7 +152,7 @@ fn changes(m: &Modification) -> u8 {
     }
 }
 
-fn filter_reads(f: &Filter) -> u8 {
+fn filter_reads(f: &Filter) -> u16 {
     match f {
         Filter::Type(_) | Filter::Supertype(_) | Filter::Subtype(_) => about::TYPES,
         Filter::Color(_) | Filter::Colorless => about::COLORS,
@@ -154,20 +162,18 @@ fn filter_reads(f: &Filter) -> u8 {
         Filter::Chosen(Topic::Color) => about::COLORS,
         Filter::Chosen(_) => about::TYPES,
         Filter::ControlledBy(s) => about::CONTROL | sel_reads(s),
-        Filter::OwnedBy(s)
-        | Filter::Blocks(s)
+        Filter::OwnedBy(s) | Filter::Is(s) | Filter::AttachedTo(s) => sel_reads(s),
+        Filter::Blocks(s)
         | Filter::BlockedBy(s)
         | Filter::BandedWith(s)
         | Filter::AttackingPlayer(s)
         | Filter::AttackingNear(s)
         | Filter::ProtectedBy(s)
         | Filter::CouldBeTargetOf(s)
-        | Filter::Is(s)
         | Filter::CouldEnchant(s)
         | Filter::EnchantableBy(s)
-        | Filter::Was(s)
-        | Filter::AttachedTo(s) => sel_reads(s),
-        Filter::SummoningSick => about::TYPES | about::KEYWORDS,
+        | Filter::Was(s) => about::OUTSIDE | sel_reads(s),
+        Filter::SummoningSick => about::OUTSIDE | about::TYPES | about::KEYWORDS,
         Filter::PowerAtLeast(v) | Filter::PowerAtMost(v) | Filter::ToughnessAtMost(v) => {
             about::POWER | about::TYPES | value_reads(v)
         }
@@ -182,29 +188,30 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::HasTapAbility
         | Filter::HasManaAbility
         | Filter::HasOtherAbility => about::ABILITIES | about::KEYWORDS | about::TYPES | about::GIVEN,
-        Filter::RepeatsManaSymbol | Filter::ManaCosts(_) => 0,
-        Filter::Under { what, .. } => filter_reads(what),
+        Filter::RepeatsManaSymbol | Filter::ManaCosts(_) => about::OUTSIDE,
+        Filter::Under { what, .. } => about::OUTSIDE | filter_reads(what),
         Filter::Where(c) => condition_reads(c),
         Filter::ManaValueAtLeast(v) | Filter::ManaValueAtMost(v) => value_reads(v),
         Filter::All(v) | Filter::AnyOf(v) => v.iter().fold(0, |r, f| r | filter_reads(f)),
-        Filter::Not(f) | Filter::HasAttached(f) | Filter::AttackingA(f) | Filter::Keeps(f) => filter_reads(f),
+        Filter::Not(f) | Filter::HasAttached(f) => filter_reads(f),
+        Filter::AttackingA(f) | Filter::Keeps(f) => about::OUTSIDE | filter_reads(f),
         // It looks at what was true then, seen by whoever controls the source now.
-        Filter::ThisTurn(_) => about::CONTROL,
+        Filter::ThisTurn(_) => about::OUTSIDE | about::CONTROL,
         Filter::Any
         | Filter::This
         | Filter::Other
         | Filter::Host
-        | Filter::Giver
         | Filter::Token
-        | Filter::Tapped
-        | Filter::Attacking
-        | Filter::Blocking
-        | Filter::Unblocked
-        | Filter::Blocked
         | Filter::Owner(_)
         | Filter::Named(_)
         | Filter::HasCounter(_)
         | Filter::HasCounters
+        | Filter::OnBattlefield => 0,
+        Filter::Giver
+        | Filter::Tapped
+        | Filter::Blocking
+        | Filter::Unblocked
+        | Filter::Blocked
         | Filter::FaceDown
         | Filter::CardType(_)
         | Filter::HasLockedDoor
@@ -219,7 +226,6 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::HasDealtCombatDamage
         | Filter::Marked(_)
         | Filter::Commander
-        | Filter::OnBattlefield
         | Filter::SingleTarget
         | Filter::WithTargets
         | Filter::ActivatedAbility
@@ -231,26 +237,28 @@ fn filter_reads(f: &Filter) -> u8 {
         | Filter::MayBeCast(_)
         | Filter::XInCost
         | Filter::HasAdventure
-        | Filter::Paid(_) => 0,
-        Filter::OutsideIdentity => about::COLORS | about::CONTROL,
-        Filter::FirstEachTurn(_) => about::CONTROL,
+        | Filter::Paid(_) => about::OUTSIDE,
+        Filter::Attacking => about::SCENE,
+        Filter::OutsideIdentity => about::OUTSIDE | about::COLORS | about::CONTROL,
+        Filter::FirstEachTurn(_) => about::OUTSIDE | about::CONTROL,
         Filter::CastAsNumber(_)
         | Filter::BeganUntapped
         | Filter::NewlyControlled
         | Filter::CouldAttack
         | Filter::WasExiledWithThis
-        | Filter::CreatedWithThis => 0,
-        Filter::HasEnchant(_) => about::ABILITIES,
-        Filter::Drafted { .. } => about::TYPES | about::COLORS,
-        Filter::CouldProduce(_) => about::ABILITIES | about::TYPES | about::CONTROL | about::GIVEN,
-        Filter::TargetsOnly(kind) | Filter::Targets(kind) => kind_reads(kind),
+        | Filter::CreatedWithThis => about::OUTSIDE,
+        Filter::HasEnchant(_) => about::OUTSIDE | about::ABILITIES,
+        Filter::Drafted { .. } => about::OUTSIDE | about::TYPES | about::COLORS,
+        Filter::CouldProduce(_) => about::OUTSIDE | about::ABILITIES | about::TYPES | about::CONTROL | about::GIVEN,
+        Filter::TargetsOnly(kind) | Filter::Targets(kind) => about::OUTSIDE | kind_reads(kind),
         Filter::Shares { what, with, .. } => quality_reads(*what) | sel_reads(with),
-        Filter::RingBearer | Filter::AttachedToOwn => about::CONTROL,
-        Filter::Paired | Filter::Noted | Filter::Stickered(_) => 0,
+        Filter::RingBearer => about::OUTSIDE | about::CONTROL,
+        Filter::AttachedToOwn => about::CONTROL,
+        Filter::Paired | Filter::Noted | Filter::Stickered(_) => about::OUTSIDE,
     }
 }
 
-fn kind_reads(k: &TargetKind) -> u8 {
+fn kind_reads(k: &TargetKind) -> u16 {
     match k {
         TargetKind::AnyTarget => about::TYPES,
         TargetKind::Player(_) => 0,
@@ -261,7 +269,7 @@ fn kind_reads(k: &TargetKind) -> u8 {
     }
 }
 
-fn quality_reads(q: Quality) -> u8 {
+fn quality_reads(q: Quality) -> u16 {
     match q {
         Quality::CardType
         | Quality::PermanentType
@@ -273,44 +281,52 @@ fn quality_reads(q: Quality) -> u8 {
         Quality::Color => about::COLORS,
         Quality::Power | Quality::Toughness => about::POWER,
         Quality::Controller => about::CONTROL,
-        Quality::Name
-        | Quality::ManaValue
-        | Quality::ManaCost
-        | Quality::Owner
-        | Quality::Life
-        | Quality::Counter
-        | Quality::DamageDealt => 0,
+        Quality::Name | Quality::ManaValue | Quality::ManaCost | Quality::Owner => 0,
+        Quality::Life | Quality::Counter | Quality::DamageDealt => about::OUTSIDE,
     }
 }
 
-fn sel_reads(s: &Sel) -> u8 {
+fn sel_reads(s: &Sel) -> u16 {
     match s {
         Sel::Each(f) => filter_reads(f),
-        Sel::OnStack(_) => 0,
-        Sel::CardsIn { who, filter, .. } => sel_reads(who) | filter_reads(filter),
-        Sel::TopCards { who, count } | Sel::BottomCards { who, count } => sel_reads(who) | value_reads(count),
-        Sel::TopOfGraveyard { who, count, what, .. } => sel_reads(who) | value_reads(count) | filter_reads(what),
+        Sel::OnStack(_) => about::OUTSIDE,
+        Sel::CardsIn { zone, who, filter } => {
+            let zone = match zone {
+                Zone::Graveyard => about::SCENE,
+                _ => about::OUTSIDE,
+            };
+            zone | sel_reads(who) | filter_reads(filter)
+        }
+        Sel::TopCards { who, count } | Sel::BottomCards { who, count } => {
+            about::OUTSIDE | sel_reads(who) | value_reads(count)
+        }
+        Sel::TopOfGraveyard { who, count, what, .. } => {
+            about::OUTSIDE | sel_reads(who) | value_reads(count) | filter_reads(what)
+        }
         Sel::Among { those, what } => sel_reads(those) | filter_reads(what),
         Sel::ControllerOf(s) => about::CONTROL | sel_reads(s),
-        Sel::OwnerOf(s)
-        | Sel::PartnerOf(s)
+        Sel::OwnerOf(s) | Sel::AttachedTo(s) => sel_reads(s),
+        Sel::PartnerOf(s)
         | Sel::Defending(s)
         | Sel::Now(s)
         | Sel::SplicedOnto(s)
         | Sel::AttackedBy(s)
         | Sel::TargetsOf(s)
-        | Sel::HurtBy(s) => sel_reads(s),
+        | Sel::HurtBy(s)
+        | Sel::Newest(s)
+        | Sel::Became(s) => about::OUTSIDE | sel_reads(s),
         Sel::Except(a, b) => sel_reads(a) | sel_reads(b),
-        Sel::AttachedTo(s) | Sel::Newest(s) | Sel::Became(s) => sel_reads(s),
         Sel::Together(all) => all.iter().fold(0, |r, s| r | sel_reads(s)),
         Sel::PlayersWho(s, c) => sel_reads(s) | condition_reads(c),
         // They all look at who controls the source.
-        Sel::You | Sel::EachOpponent => about::CONTROL,
-        Sel::This
-        | Sel::Target(_)
-        | Sel::That
+        Sel::You => about::CONTROL,
+        Sel::EachOpponent => about::SCENE | about::CONTROL,
+        Sel::EachPlayer => about::SCENE,
+        // Here it is only said of one player after the other: "an opponent has 10 or less life".
+        Sel::ThatPlayer => 0,
+        Sel::This | Sel::That | Sel::Host | Sel::EnchantedPlayer | Sel::These(_) => 0,
+        Sel::Target(_)
         | Sel::Those
-        | Sel::ThatPlayer
         | Sel::ThosePlayers
         | Sel::Last
         | Sel::Damaged
@@ -327,14 +343,11 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::MostVoted
         | Sel::VotedAsYou
         | Sel::VotedDifferently
-        | Sel::Host
         | Sel::Giver
         | Sel::Aimed
         | Sel::ChosenPlayer
-        | Sel::EnchantedPlayer
         | Sel::YourCommanders
         | Sel::Picked
-        | Sel::These(_)
         | Sel::Rest
         | Sel::Dug
         | Sel::Searched
@@ -345,53 +358,63 @@ fn sel_reads(s: &Sel) -> u8 {
         | Sel::ObjectsOf(_)
         | Sel::LastOf(_)
         | Sel::LastNoted
-        | Sel::AllNoted
-        | Sel::EachPlayer => 0,
-        Sel::StartingWith(s) | Sel::LeftOf(s) | Sel::RightOf(s) => sel_reads(s),
+        | Sel::AllNoted => about::OUTSIDE,
+        Sel::StartingWith(s) | Sel::LeftOf(s) | Sel::RightOf(s) => about::OUTSIDE | sel_reads(s),
     }
 }
 
-fn value_reads(v: &Value) -> u8 {
+fn value_reads(v: &Value) -> u16 {
     match v {
+        Value::N(_) | Value::StartingLife => 0,
         Value::Count(f) => filter_reads(f),
-        Value::CountSel(s)
-        | Value::DoneTo(s)
+        Value::CountSel(s) | Value::ManaValueOf(s) | Value::ToxicOf(s) | Value::KeywordOf { of: s, .. } => sel_reads(s),
+        Value::CountersOn { on, .. } => sel_reads(on),
+        Value::PowerOf(s) | Value::ToughnessOf(s) | Value::BasePowerOf(s) | Value::BaseToughnessOf(s) => {
+            about::POWER | sel_reads(s)
+        }
+        Value::Kinds { of, what }
+        | Value::Alike { of, what }
+        | Value::Greatest { of, what }
+        | Value::Least { of, what } => quality_reads(*what) | sel_reads(of),
+        Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),
+        Value::Half { of, .. } | Value::PowerOfTwo(of) => value_reads(of),
+        Value::Share { of, parts, .. } => value_reads(of) | value_reads(parts),
+        Value::Highest { among, value } | Value::Lowest { among, value } => sel_reads(among) | value_reads(value),
+        Value::If {
+            condition,
+            then,
+            otherwise,
+        } => condition_reads(condition) | value_reads(then) | value_reads(otherwise),
+        Value::DoneTo(s)
         | Value::ExcessOn(s)
-        | Value::ManaValueOf(s)
         | Value::ManaSymbols { of: s, .. }
         | Value::GenericOf(s)
         | Value::TimesMutated(s)
         | Value::StationPowerOf(s)
-        | Value::ToxicOf(s)
-        | Value::TypesNotedFor(s)
-        | Value::KeywordOf { of: s, .. }
-        | Value::LifeOf(s)
+        | Value::TypesNotedFor(s) => about::OUTSIDE | sel_reads(s),
+        Value::LifeOf(s)
         | Value::HandSizeOf(s)
-        | Value::PoisonOf(s) => sel_reads(s),
+        | Value::PoisonOf(s)
+        | Value::Tally {
+            who: s,
+            of: Tally::Speed,
+        } => about::SCENE | sel_reads(s),
         Value::Devotion(_)
         | Value::Happened(_)
         | Value::TotalOf(_)
         | Value::MostOf(_)
         | Value::ObjectsOf(_)
-        | Value::PlayersOf(_) => about::CONTROL,
-        Value::Kinds { of, what }
-        | Value::Alike { of, what }
-        | Value::Greatest { of, what }
-        | Value::Least { of, what } => quality_reads(*what) | sel_reads(of),
-        Value::HappenedTo { who, .. } => about::CONTROL | sel_reads(who),
-        Value::PowerOf(s) | Value::ToughnessOf(s) | Value::BasePowerOf(s) | Value::BaseToughnessOf(s) => {
-            about::POWER | sel_reads(s)
-        }
-        Value::CountersOn { on, .. } => sel_reads(on),
-        Value::Stickers(v) => sel_reads(&v.on),
+        | Value::PlayersOf(_) => about::OUTSIDE | about::CONTROL,
+        Value::HappenedTo { who, .. } => about::OUTSIDE | about::CONTROL | sel_reads(who),
+        Value::Stickers(v) => about::OUTSIDE | sel_reads(&v.on),
         Value::AlikeStored(s)
         | Value::RemovedFor(s)
         | Value::LifePaidFor(s)
         | Value::SacrificedFor(s)
         | Value::ModesChosen(s)
         | Value::LifeBefore(s)
-        | Value::VotedNumber(s) => sel_reads(s),
-        Value::WouldBeExcess { amount, on } => value_reads(amount) | sel_reads(on),
+        | Value::VotedNumber(s) => about::OUTSIDE | sel_reads(s),
+        Value::WouldBeExcess { amount, on } => about::OUTSIDE | value_reads(amount) | sel_reads(on),
         Value::VotesFor(s)
         | Value::CommandZoneCasts(s)
         | Value::ManaSpentOn(s)
@@ -400,22 +423,14 @@ fn value_reads(v: &Value) -> u8 {
         | Value::TimesPaidFor { of: s, .. }
         | Value::HandAtTurnStart(s)
         | Value::LifeAtTurnStart(s)
-        | Value::SpentOf { on: Some(s), .. } => sel_reads(s),
-        Value::UnlockedDoors(f) => filter_reads(f),
-        Value::Party(s) => about::TYPES | about::CONTROL | sel_reads(s),
-        Value::Tally { who, .. } => sel_reads(who),
-        Value::Plus(v) | Value::Times(v) => v.iter().fold(0, |r, v| r | value_reads(v)),
-        Value::Half { of, .. } | Value::PowerOfTwo(of) => value_reads(of),
-        Value::Share { of, parts, .. } => value_reads(of) | value_reads(parts),
-        Value::AddedUp(s) | Value::UnspentMana(s) | Value::UnspentManaOf { who: s, .. } => sel_reads(s),
-        Value::Highest { among, value } | Value::Lowest { among, value } => sel_reads(among) | value_reads(value),
-        Value::If {
-            condition,
-            then,
-            otherwise,
-        } => condition_reads(condition) | value_reads(then) | value_reads(otherwise),
-        Value::N(_)
-        | Value::X
+        | Value::SpentOf { on: Some(s), .. } => about::OUTSIDE | sel_reads(s),
+        Value::UnlockedDoors(f) => about::OUTSIDE | filter_reads(f),
+        Value::Party(s) => about::OUTSIDE | about::TYPES | about::CONTROL | sel_reads(s),
+        Value::Tally { who, .. } => about::OUTSIDE | sel_reads(who),
+        Value::AddedUp(s) | Value::UnspentMana(s) | Value::UnspentManaOf { who: s, .. } => {
+            about::OUTSIDE | sel_reads(s)
+        }
+        Value::X
         | Value::ThatMuch
         | Value::TimesPaid(_)
         | Value::ManaSpent
@@ -438,7 +453,6 @@ fn value_reads(v: &Value) -> u8 {
         | Value::PlayerCounters { .. }
         | Value::SnowSpent
         | Value::PaidWithLife
-        | Value::StartingLife
         | Value::IdentityColors
         | Value::PlayersLost
         | Value::DraftNumber(_)
@@ -447,7 +461,7 @@ fn value_reads(v: &Value) -> u8 {
         | Value::CycledThisGame(_)
         | Value::TimesResolved
         | Value::AttackPower
-        | Value::SpentOf { on: None, .. } => 0,
+        | Value::SpentOf { on: None, .. } => about::OUTSIDE,
     }
 }
 
@@ -460,26 +474,27 @@ fn in_other_zones(s: &Sel) -> bool {
     }
 }
 
-fn condition_reads(c: &Condition) -> u8 {
+fn condition_reads(c: &Condition) -> u16 {
     match c {
         Condition::AtLeast(a, b) => value_reads(a) | value_reads(b),
         Condition::Prime(n) => value_reads(n),
         Condition::Matches(s, f) => sel_reads(s) | filter_reads(f),
         Condition::AreAmong(a, b) => sel_reads(a) | sel_reads(b),
-        Condition::SharesProducedColor(s) => about::COLORS | sel_reads(s),
-        Condition::YourTurn | Condition::ExtraTurn | Condition::StartingPlayer | Condition::PoolUsed => about::CONTROL,
-        Condition::FirstUpkeep(s) => sel_reads(s),
-        Condition::TurnOf(s) => sel_reads(s),
-        Condition::CameSinceUpkeep(s) => about::CONTROL | sel_reads(s),
-        Condition::HasTitle { who, .. } => sel_reads(who),
-        Condition::CompletedDungeon(_) => about::CONTROL,
-        Condition::StruckBy { .. } => 0,
-        Condition::WouldDestroy { spell, what } => sel_reads(spell) | filter_reads(what),
-        Condition::AnyPlayer(s, c) => sel_reads(s) | condition_reads(c),
-        Condition::Not(c) | Condition::LastTurn { is: c, .. } => condition_reads(c),
-        Condition::ThisCombat(c) | Condition::ThisStep(c) | Condition::LastCombat { is: c, .. } => condition_reads(c),
+        Condition::Not(c) => condition_reads(c),
         Condition::All(v) | Condition::AnyOf(v) => v.iter().fold(0, |r, c| r | condition_reads(c)),
-        Condition::During(_)
+        Condition::SharesProducedColor(s) => about::OUTSIDE | about::COLORS | sel_reads(s),
+        Condition::YourTurn => about::SCENE | about::CONTROL,
+        Condition::TurnOf(s) => about::SCENE | sel_reads(s),
+        Condition::During(_) => about::SCENE,
+        Condition::ExtraTurn | Condition::StartingPlayer | Condition::PoolUsed => about::OUTSIDE | about::CONTROL,
+        Condition::FirstUpkeep(s) | Condition::HasTitle { who: s, .. } => about::OUTSIDE | sel_reads(s),
+        Condition::CameSinceUpkeep(s) => about::OUTSIDE | about::CONTROL | sel_reads(s),
+        Condition::CompletedDungeon(_) => about::OUTSIDE | about::CONTROL,
+        Condition::WouldDestroy { spell, what } => about::OUTSIDE | sel_reads(spell) | filter_reads(what),
+        Condition::AnyPlayer(s, c) => about::SCENE | sel_reads(s) | condition_reads(c),
+        Condition::LastTurn { is: c, .. } | Condition::LastCombat { is: c, .. } => about::OUTSIDE | condition_reads(c),
+        Condition::ThisCombat(c) | Condition::ThisStep(c) => about::OUTSIDE | condition_reads(c),
+        Condition::StruckBy { .. }
         | Condition::Time(_)
         | Condition::Kicked
         | Condition::Done
@@ -489,7 +504,7 @@ fn condition_reads(c: &Condition) -> u8 {
         | Condition::CastOffTime
         | Condition::Chose(_)
         | Condition::AsCast(_)
-        | Condition::CastFrom(_) => 0,
+        | Condition::CastFrom(_) => about::OUTSIDE,
     }
 }
 
@@ -529,11 +544,317 @@ pub(crate) fn fixed_numbers(m: &Modification) -> [Option<i32>; 2] {
 /// permanent has before it.
 type Key = (ObjectId, usize, usize);
 
+/// What a permanent is before any effect, so that it is not worked out (and copied)
+/// each time again.
+#[derive(Clone, Debug)]
+pub(crate) struct Start {
+    base: Arc<Characteristics>,
+    prepared: bool,
+    now: Arc<Characteristics>,
+    /// The same after the layer for types, if nothing changed it until then.
+    typed: Arc<Characteristics>,
+}
+
+impl Start {
+    fn new(base: &Arc<Characteristics>, o: &Object) -> Self {
+        let mut now = base.clone();
+        if now.controller != o.controller {
+            Arc::make_mut(&mut now).controller = o.controller;
+        }
+        if o.prepared.is_some() {
+            Arc::make_mut(&mut now).marks.insert(PREPARED.into());
+        }
+        let mut typed = now.clone();
+        finish_types(&mut typed);
+        Start {
+            base: base.clone(),
+            prepared: o.prepared.is_some(),
+            now,
+            typed,
+        }
+    }
+
+    /// Whether the permanent still starts like this.
+    fn fits(&self, base: &Arc<Characteristics>, o: &Object) -> bool {
+        Arc::ptr_eq(&self.base, base) && self.now.controller == o.controller && self.prepared == o.prepared.is_some()
+    }
+}
+
+/// What follows from the types of a permanent.
+fn finish_types(c: &mut Arc<Characteristics>) {
+    // Basic land types bring their mana ability (rule 305.6).
+    if c.is(CardType::Land) {
+        for (name, color) in BASIC_LAND_TYPES {
+            if c.subtypes.contains(name) {
+                Arc::make_mut(c).abilities.push(basic_land_ability(color));
+            }
+        }
+    }
+    // What becomes a creature and is not told how large it is, is 0/0.
+    if c.is_creature() && (c.power.is_none() || c.toughness.is_none()) {
+        let c = Arc::make_mut(c);
+        c.power.get_or_insert(0);
+        c.toughness.get_or_insert(0);
+        (c.base_power, c.base_toughness) = (c.power, c.toughness);
+    }
+}
+
+/// What the characteristics were last worked out from. Most of the time something
+/// happens, this stays the same, and then so do they, unless an effect looks at more
+/// than that (see [`about::SCENE`] and [`about::OUTSIDE`]).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Basis {
+    /// The permanents, and then what acts from elsewhere.
+    objects: Vec<Noted>,
+    floating: Vec<Acting>,
+    beyond: CharMap,
+    /// What else effects look at, if they look at anything there.
+    scene: Option<Scene>,
+    /// Whether an effect looks at more than that.
+    outside: bool,
+    /// Whether an ability does something to cards outside the battlefield.
+    elsewhere: bool,
+}
+
+/// What effects can see beside the permanents, as far as it is often asked for.
+#[derive(Clone, Debug, PartialEq)]
+struct Scene {
+    active: PlayerId,
+    step: Step,
+    players: Vec<Seat>,
+    attackers: Vec<ObjectId>,
+}
+
+/// The part of it that is about a player.
+#[derive(Clone, Debug, PartialEq)]
+struct Seat {
+    life: i32,
+    hand: usize,
+    poison: u32,
+    speed: u32,
+    lost: bool,
+    graveyard: Vec<ObjectId>,
+}
+
+impl Scene {
+    fn of(g: &Game) -> Self {
+        let player = |p: &Player| Seat {
+            life: p.life,
+            hand: p.hand.len(),
+            poison: p.poison(),
+            speed: p.status.speed,
+            lost: p.lost,
+            graveyard: p.graveyard.clone(),
+        };
+        let attackers = g.combat.iter().flat_map(|c| &c.attackers);
+        Scene {
+            active: g.active,
+            step: g.step,
+            players: g.players.iter().map(player).collect(),
+            attackers: attackers.map(|a| a.id).collect(),
+        }
+    }
+}
+
+/// What a permanent is before any effect, and what else effects can see about it.
+#[derive(Clone, Debug)]
+struct Noted {
+    id: ObjectId,
+    base: Arc<Characteristics>,
+    controller: PlayerId,
+    prepared: bool,
+    timestamp: u64,
+    attached_to: Option<ObjectId>,
+    on_player: Option<PlayerId>,
+    chosen: Option<Arc<Chosen>>,
+    counters: BTreeMap<String, u32>,
+    counter_times: BTreeMap<String, u64>,
+    stickers: Vec<Placed>,
+}
+
+impl Noted {
+    fn new(base: &Arc<Characteristics>, o: &Object) -> Self {
+        Noted {
+            id: o.id,
+            base: base.clone(),
+            controller: o.controller,
+            prepared: o.prepared.is_some(),
+            timestamp: o.timestamp,
+            attached_to: o.attached_to,
+            on_player: o.on_player,
+            chosen: o.chosen.clone(),
+            counters: o.counters.clone(),
+            counter_times: o.counter_times.clone(),
+            stickers: o.stickers.clone(),
+        }
+    }
+
+    fn fits(&self, base: &Arc<Characteristics>, o: &Object) -> bool {
+        self.id == o.id
+            && Arc::ptr_eq(&self.base, base)
+            && self.controller == o.controller
+            && self.prepared == o.prepared.is_some()
+            && self.timestamp == o.timestamp
+            && self.attached_to == o.attached_to
+            && self.on_player == o.on_player
+            && self.chosen == o.chosen
+            && self.counters == o.counters
+            && self.counter_times == o.counter_times
+            && self.stickers == o.stickers
+    }
+}
+
+/// One of [`Game::floating`]. What it does stays the same from its beginning.
+#[derive(Clone, Debug)]
+struct Acting {
+    /// See [`Game::acts_now`].
+    now: bool,
+    timestamp: u64,
+    source: ObjectId,
+    controller: PlayerId,
+    objects: Vec<ObjectId>,
+}
+
+impl Acting {
+    fn new(f: &FloatingEffect, now: bool) -> Self {
+        Acting {
+            now,
+            timestamp: f.timestamp,
+            source: f.source,
+            controller: f.controller,
+            objects: f.objects.clone(),
+        }
+    }
+
+    fn fits(&self, f: &FloatingEffect, now: bool) -> bool {
+        self.now == now
+            && self.timestamp == f.timestamp
+            && self.source == f.source
+            && self.controller == f.controller
+            && self.objects == f.objects
+    }
+}
+
+/// What a modification reads as it is applied.
+fn modification_reads(m: &Modification) -> u16 {
+    use Modification::*;
+    match m {
+        DefinePt(a, b) | SetPt(a, b) => [a, b].into_iter().flatten().fold(0, |r, v| r | value_reads(v)),
+        AddPt(a, b) => value_reads(a) | value_reads(b),
+        BlockMore(n) => value_reads(n),
+        AddAbilitiesOf { of, .. }
+        | AddKeywordsOf { of, .. }
+        | AddStickerAbilities(of)
+        | FullTextOf(of)
+        | ControlledBy(of)
+        | SetCreatureTypesOf(of) => sel_reads(of),
+        BecomeNoted => about::OUTSIDE,
+        // [`Basis`] has what was chosen for a permanent. What they give is given as it is,
+        // and only asks something later.
+        Chosen(_)
+        | NoManaCost
+        | StartingLoyalty(_)
+        | ThisAbility
+        | Become(_)
+        | GainControl
+        | Controller(_)
+        | SetName(_)
+        | EveryCreatureName
+        | AddWord { .. }
+        | ChangeWord(_)
+        | TextBox(_)
+        | FullText(_)
+        | AddType(_)
+        | RemoveType(_)
+        | SetTypes(_)
+        | AddSubtype(_)
+        | SetCreatureTypes(_)
+        | SetSubtypes(_)
+        | SetLandTypes(_)
+        | EveryCreatureType
+        | AddSupertype(_)
+        | RemoveSupertype(_)
+        | AddColor(_)
+        | SetColors(_)
+        | AddKeyword(_)
+        | RemoveKeyword(_)
+        | LoseNamed(_)
+        | CantHave(_)
+        | AddAbility(_)
+        | LoseThisAbility
+        | LoseAbility(_)
+        | Enchants(_)
+        | LoseNonManaAbilities
+        | LoseAllAbilities
+        | SwitchPt
+        | Rule(_)
+        | MoreLoyalty(_)
+        | ManaCostsLife(_)
+        | MoreUses { .. }
+        | BlockedOnlyBy(_)
+        | BlocksOnly(_)
+        | Combat(_)
+        | CrewPower(_)
+        | AttachedOnlyTo(_)
+        | MaxCounters { .. }
+        | SaddlePower(_)
+        | CrewTimes(_)
+        | StationTimes(_)
+        | CantBeTargetOf(_)
+        | CantBeAttached(_)
+        | EntersWith(_)
+        | Mark(_)
+        | LateMark(_) => 0,
+    }
+}
+
+fn all_reads(gives: &[Modification]) -> u16 {
+    gives.iter().fold(0, |r, m| r | modification_reads(m))
+}
+
+impl Static {
+    /// What it looks at, see [`about`].
+    fn looks_at(&self) -> u16 {
+        let condition = self.condition.as_ref().map_or(0, condition_reads);
+        condition | filter_reads(&self.affects) | all_reads(&self.gives)
+    }
+}
+
+impl FloatingEffect {
+    fn looks_at(&self) -> u16 {
+        // Its source can be anything that once was there.
+        let chosen = |m: &Modification| matches!(m, Modification::Chosen(_));
+        let source = if self.gives.iter().any(chosen) {
+            about::OUTSIDE
+        } else {
+            0
+        };
+        source | self.matching.as_ref().map_or(0, filter_reads) | all_reads(&self.gives)
+    }
+}
+
+/// A set of layers.
+#[derive(Clone, Copy, Default)]
+struct Layers(u16);
+
+impl Layers {
+    fn of(mods: &[Modification]) -> Self {
+        Layers(mods.iter().fold(0, |all, m| all | 1 << layer_of(m) as u16))
+    }
+    fn has(self, layer: Layer) -> bool {
+        self.0 & 1 << layer as u16 != 0
+    }
+    fn only(self, these: &[Layer]) -> Self {
+        Layers(these.iter().fold(0, |all, l| all | self.0 & 1 << *l as u16))
+    }
+}
+
 /// A static ability of something on the battlefield.
 #[derive(Clone)]
 struct Standing {
     key: Key,
     ability: Arc<Ability>,
+    layers: Layers,
     /// The later of the permanent's timestamp and that of the effect that gave
     /// the ability (rule 613.7a).
     time: u64,
@@ -561,6 +882,16 @@ enum Source {
     Counters(ObjectId, String, Vec<Modification>),
     /// A sticker on a permanent, by its timestamp there.
     Sticker(ObjectId, u64, Vec<Modification>),
+}
+
+impl Source {
+    /// What counters and stickers give.
+    fn fixed(&self) -> &[Modification] {
+        match self {
+            Source::Counters(_, _, gives) | Source::Sticker(_, _, gives) => gives,
+            _ => &[],
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -594,13 +925,22 @@ struct Done {
 struct Work<'a> {
     g: &'a Game,
     m: CharMap,
-    statics: Vec<Standing>,
-    /// `statics` has to be collected again.
-    stale: bool,
+    /// The objects in `m`, in the same order.
+    objects: Vec<&'a Object>,
+    /// For each permanent, and then for everything that acts from elsewhere.
+    statics: BTreeMap<(bool, ObjectId), Vec<Standing>>,
+    /// Permanents whose `statics` have to be collected again.
+    stale: BTreeSet<ObjectId>,
+    /// The layers in which each effect in [`Game::floating`] does something.
+    floating: Vec<(usize, Layers)>,
+    /// What counters and stickers do, which stays the same meanwhile.
+    attached: Vec<(Layers, Candidate)>,
     /// When abilities were given by effects.
     given: BTreeMap<Key, u64>,
     /// Effects of static abilities that have begun, with their objects.
     started: Vec<(Standing, Vec<ObjectId>)>,
+    /// What the effects looked at, see [`about`].
+    looked: u16,
 }
 
 /// What a counter does by itself (rules 122.1a, 122.1b, 122.1j).
@@ -664,28 +1004,148 @@ pub(crate) fn defines_power(card: &CardDef) -> bool {
 impl Game {
     /// Works out the characteristics of every permanent.
     pub(crate) fn compute_characteristics(&self) -> CharMap {
-        let mut m = CharMap::new();
-        for &id in &self.battlefield {
-            let o = &self.objects[&id];
-            let mut c = self.db.base_of(o).clone();
-            if c.controller != o.controller {
-                Arc::make_mut(&mut c).controller = o.controller;
-            }
-            if o.prepared.is_some() {
-                Arc::make_mut(&mut c).marks.insert(PREPARED.into());
-            }
-            m.insert(id, c);
-        }
+        self.work_out_layers().0
+    }
+
+    /// The same, and what the effects looked at, see [`about`].
+    pub(crate) fn work_out_layers(&self) -> (CharMap, u16) {
+        let start = |id: &ObjectId| (*id, self.start(*id).now);
+        let m: CharMap = self.battlefield.iter().map(start).collect();
+        let acting = self.floating.iter().enumerate().filter(|(_, f)| self.acts_now(f));
         let mut w = Work {
             g: self,
+            objects: m.keys().map(|id| &self.objects[id]).collect(),
+            stale: m.keys().copied().collect(),
+            statics: BTreeMap::new(),
+            floating: acting.map(|(i, f)| (i, Layers::of(&f.gives))).collect(),
+            attached: self.attached_effects(&m),
             m,
-            statics: vec![],
-            stale: true,
             given: BTreeMap::new(),
             started: vec![],
+            looked: 0,
         };
+        w.looked = (w.floating.iter()).fold(0, |r, (i, _)| r | self.floating[*i].looks_at());
+        for (id, c) in &self.beyond {
+            w.collect(*id, c, true);
+        }
         LAYERS.into_iter().for_each(|l| w.layer(l));
-        w.m
+        (w.m, w.looked)
+    }
+
+    /// What this permanent is before any effect.
+    fn start(&self, id: ObjectId) -> Start {
+        let o = &self.objects[&id];
+        let base = self.db.base_of(o);
+        match self.starts.get(&id) {
+            Some(s) if s.fits(base, o) => s.clone(),
+            _ => Start::new(base, o),
+        }
+    }
+
+    /// Whether the characteristics are still worked out from the same things.
+    pub(crate) fn same_basis(&self, beyond: &CharMap) -> bool {
+        let b = &self.basis;
+        let mut noted = b.objects.iter();
+        let mut acting = b.floating.iter();
+        let same = |o: &Object| noted.next().is_some_and(|n| n.fits(self.db.base_of(o), o));
+        self.objects_of_basis(beyond).all(same)
+            && noted.next().is_none()
+            && (self.floating.iter()).all(|f| acting.next().is_some_and(|a| a.fits(f, self.acts_now(f))))
+            && acting.next().is_none()
+            && b.beyond == *beyond
+    }
+
+    fn objects_of_basis<'a>(&'a self, beyond: &'a CharMap) -> impl Iterator<Item = &'a Object> {
+        let all = self.battlefield.iter().chain(beyond.keys());
+        all.filter_map(|id| self.objects.get(id))
+    }
+
+    /// Whether they can only change if that does.
+    pub(crate) fn follows_from_basis(&self) -> bool {
+        let b = &self.basis;
+        !b.outside && b.scene.as_ref().is_none_or(|s| *s == Scene::of(self))
+    }
+
+    /// Notes what the characteristics are worked out from now.
+    pub(crate) fn note_basis(&mut self, beyond: &CharMap) {
+        if self.same_basis(beyond) {
+            return;
+        }
+        let noted = |o: &Object| Noted::new(self.db.base_of(o), o);
+        self.basis = Arc::new(Basis {
+            objects: self.objects_of_basis(beyond).map(noted).collect(),
+            floating: (self.floating.iter())
+                .map(|f| Acting::new(f, self.acts_now(f)))
+                .collect(),
+            beyond: beyond.clone(),
+            ..Basis::clone(&self.basis)
+        });
+        self.note_starts();
+    }
+
+    /// Notes what was found out while the characteristics were worked out.
+    pub(crate) fn note_found(&mut self, looked: u16) {
+        let outside = looked & about::OUTSIDE != 0;
+        let scene = (looked & about::SCENE != 0 && !outside).then(|| Scene::of(self));
+        let zones = |a: &Arc<Ability>| matches!(&**a, Ability::Static(s) if !s.zones.is_empty());
+        let elsewhere = self.acting().any(|(_, c)| c.abilities.iter().any(zones));
+        let b = &self.basis;
+        if (b.outside, b.elsewhere, &b.scene) != (outside, elsewhere, &scene) {
+            let b = Arc::make_mut(&mut self.basis);
+            (b.outside, b.elsewhere, b.scene) = (outside, elsewhere, scene);
+        }
+    }
+
+    /// Whether a static ability does something to cards outside the battlefield.
+    pub(crate) fn acts_on_elsewhere(&self) -> bool {
+        self.basis.elsewhere
+    }
+
+    /// Remembers how all permanents start.
+    fn note_starts(&mut self) {
+        let new: Vec<(ObjectId, Start)> = (self.battlefield.iter())
+            .filter(|id| {
+                let o = &self.objects[id];
+                !(self.starts.get(id)).is_some_and(|s| s.fits(self.db.base_of(o), o))
+            })
+            .map(|id| (*id, self.start(*id)))
+            .collect();
+        if new.is_empty() && self.starts.len() == self.battlefield.len() {
+            return;
+        }
+        let starts = Arc::make_mut(&mut self.starts);
+        starts.extend(new);
+        if starts.len() > self.battlefield.len() {
+            let there: BTreeSet<ObjectId> = self.battlefield.iter().copied().collect();
+            starts.retain(|id, _| there.contains(id));
+        }
+    }
+
+    /// What the counters and stickers on these permanents do.
+    fn attached_effects(&self, m: &CharMap) -> Vec<(Layers, Candidate)> {
+        let mut out = vec![];
+        for id in m.keys() {
+            let o = &self.objects[id];
+            for (kind, n) in o.counters.iter().filter(|(_, n)| **n > 0) {
+                let Some(gives) = counter_effect(kind, *n) else {
+                    continue;
+                };
+                let gives = vec![gives];
+                let order = (true, counter_time(o, kind));
+                let source = Source::Counters(*id, kind.clone(), gives);
+                out.push((Layers::of(source.fixed()), Candidate { order, source }));
+            }
+        }
+        for id in m.keys() {
+            let o = &self.objects[id];
+            for s in &o.stickers {
+                let order = (true, s.time);
+                let source = Source::Sticker(*id, s.time, self.sticker_effect(o.owner, s));
+                let layers = Layers::of(source.fixed()).only(&[Layer::Text, Layer::Ability, Layer::PtSet]);
+                out.push((layers, Candidate { order, source }));
+            }
+        }
+        out
     }
 }
 
@@ -698,8 +1158,8 @@ impl Work<'_> {
                 break;
             }
             cands.sort_by_key(|c| c.order);
-            let reads: Vec<u8> = cands.iter().map(|c| self.reads(layer, c)).collect();
-            let writes: Vec<u8> = cands.iter().map(|c| self.writes(layer, c)).collect();
+            let reads: Vec<u16> = cands.iter().map(|c| self.reads(layer, c)).collect();
+            let writes: Vec<u16> = cands.iter().map(|c| self.writes(layer, c)).collect();
             let all = writes.iter().fold(0, |a, b| a | b);
             let grants = cands.iter().any(|c| self.gives(c).iter().any(grants_static));
             if !grants && reads.iter().all(|r| r & all == 0) {
@@ -713,116 +1173,91 @@ impl Work<'_> {
             }
         }
         if layer == Layer::Type {
-            self.basic_land_abilities();
-            self.sizes_of_new_creatures();
+            self.finish_types();
         }
     }
 
-    /// What becomes a creature and is not told how large it is, is 0/0.
-    fn sizes_of_new_creatures(&mut self) {
-        let sizeless = |c: &&mut Arc<Characteristics>| c.is_creature() && (c.power.is_none() || c.toughness.is_none());
-        for c in self.m.values_mut().filter(sizeless) {
-            let c = Arc::make_mut(c);
-            c.power.get_or_insert(0);
-            c.toughness.get_or_insert(0);
-            (c.base_power, c.base_toughness) = (c.power, c.toughness);
-        }
-    }
-
-    /// Basic land types bring their mana ability (rule 305.6).
-    fn basic_land_abilities(&mut self) {
-        for c in self.m.values_mut().filter(|c| c.is(CardType::Land)) {
-            for (name, color) in BASIC_LAND_TYPES {
-                if c.subtypes.contains(name) {
-                    Arc::make_mut(c).abilities.push(basic_land_ability(color));
+    fn finish_types(&mut self) {
+        for (id, c) in &mut self.m {
+            match self.g.starts.get(id) {
+                Some(s) if Arc::ptr_eq(&s.now, c) => {
+                    if !Arc::ptr_eq(&s.typed, c) {
+                        *c = s.typed.clone();
+                    }
                 }
+                _ => finish_types(c),
             }
         }
     }
 
-    fn collect(&mut self) {
-        self.stale = false;
-        self.statics.clear();
-        for (&id, c) in self.m.iter().chain(&self.g.beyond) {
-            // A card that is on its way to the battlefield is gone from the graveyard.
-            let Some(o) = self.g.objects.get(&id) else { continue };
-            for (i, a) in c.abilities.iter().enumerate() {
-                let Ability::Static(s) = &**a else { continue };
-                if !s.zones.is_empty() && !s.zones.contains(&Zone::Battlefield) {
-                    continue; // See `elsewhere.rs`.
-                }
-                let (ptr, nth) = index_of(&c.abilities, i);
-                let key = (id, ptr, nth);
-                let given = self.given.get(&key).copied();
-                self.statics.push(Standing {
-                    key,
-                    ability: a.clone(),
-                    time: o.timestamp.max(given.unwrap_or(0)),
-                    defining: given.is_none() && is_defining(s),
-                });
+    /// Finds the static abilities of `id`, which is `c` now.
+    fn collect(&mut self, id: ObjectId, c: &Characteristics, beyond: bool) {
+        self.statics.remove(&(beyond, id));
+        // A card that is on its way to the battlefield is gone from the graveyard.
+        let Some(o) = self.g.objects.get(&id) else { return };
+        let mut all = vec![];
+        for (i, a) in c.abilities.iter().enumerate() {
+            let Ability::Static(s) = &**a else { continue };
+            if !s.zones.is_empty() && !s.zones.contains(&Zone::Battlefield) {
+                continue; // See `elsewhere.rs`.
             }
+            let (ptr, nth) = index_of(&c.abilities, i);
+            let key = (id, ptr, nth);
+            let given = self.given.get(&key).copied();
+            self.looked |= s.looks_at();
+            all.push(Standing {
+                key,
+                ability: a.clone(),
+                layers: Layers::of(&s.gives),
+                time: o.timestamp.max(given.unwrap_or(0)),
+                defining: given.is_none() && is_defining(s),
+            });
+        }
+        if !all.is_empty() {
+            self.statics.insert((beyond, id), all);
         }
     }
 
     fn candidates(&mut self, layer: Layer, done: &Done) -> Vec<Candidate> {
-        if self.stale {
-            self.collect();
+        for id in std::mem::take(&mut self.stale) {
+            if let Some(c) = self.m.get(&id).cloned() {
+                self.collect(id, &c, false);
+            }
         }
-        let here = |mods: &[Modification]| mods.iter().any(|x| layer_of(x) == layer);
         let mut out = vec![];
-        for (i, f) in self.g.floating.iter().enumerate() {
-            if here(&f.gives) && !done.floating.contains(&i) && self.g.acts_now(f) {
+        for (i, layers) in &self.floating {
+            if layers.has(layer) && !done.floating.contains(i) {
                 out.push(Candidate {
-                    order: (true, f.timestamp),
-                    source: Source::Floating(i),
+                    order: (true, self.g.floating[*i].timestamp),
+                    source: Source::Floating(*i),
                 });
             }
         }
         for (i, (s, _)) in self.started.iter().enumerate() {
-            if here(&s.stat().gives) && !done.statics.contains(&s.key) {
+            if s.layers.has(layer) && !done.statics.contains(&s.key) {
                 out.push(Candidate {
                     order: (!s.defining, s.time),
                     source: Source::Continuing(i),
                 });
             }
         }
-        for s in &self.statics {
+        for s in self.statics.values().flatten().filter(|s| s.layers.has(layer)) {
             let begun = |s: &Standing| self.started.iter().any(|(x, _)| x.key == s.key);
-            if here(&s.stat().gives) && !done.statics.contains(&s.key) && !begun(s) && self.holds(&self.m, s) {
+            if !done.statics.contains(&s.key) && !begun(s) && self.holds(&self.m, s) {
                 out.push(Candidate {
                     order: (!s.defining, s.time),
                     source: Source::Static(s.clone()),
                 });
             }
         }
-        if matches!(layer, Layer::Ability | Layer::PtModify) {
-            for id in self.m.keys() {
-                let o = &self.g.objects[id];
-                for (kind, n) in &o.counters {
-                    let Some(gives) = counter_effect(kind, *n).filter(|m| layer_of(m) == layer) else {
-                        continue;
-                    };
-                    if *n > 0 && !done.counters.iter().any(|(i, k)| i == id && k == kind) {
-                        out.push(Candidate {
-                            order: (true, counter_time(o, kind)),
-                            source: Source::Counters(*id, kind.clone(), vec![gives]),
-                        });
-                    }
-                }
-            }
-        }
-        if matches!(layer, Layer::Text | Layer::Ability | Layer::PtSet) {
-            for id in self.m.keys() {
-                let o = &self.g.objects[id];
-                for s in o.stickers.iter().filter(|s| !done.stickers.contains(&(*id, s.time))) {
-                    let gives = self.g.sticker_effect(o.owner, s);
-                    if here(&gives) {
-                        out.push(Candidate {
-                            order: (true, s.time),
-                            source: Source::Sticker(*id, s.time, gives),
-                        });
-                    }
-                }
+        for (_, c) in self.attached.iter().filter(|(layers, _)| layers.has(layer)) {
+            let used = match &c.source {
+                Source::Counters(id, kind, _) => done.counters.iter().any(|(i, k)| i == id && k == kind),
+                Source::Sticker(id, time, _) => done.stickers.contains(&(*id, *time)),
+                _ => false,
+            };
+            if !used {
+                out.push(c.clone());
             }
         }
         out
@@ -862,7 +1297,7 @@ impl Work<'_> {
         }
     }
 
-    fn reads(&self, layer: Layer, c: &Candidate) -> u8 {
+    fn reads(&self, layer: Layer, c: &Candidate) -> u16 {
         let mut out = 0;
         for m in self.gives(c).iter().filter(|m| layer_of(m) == layer) {
             for v in numbers(m).into_iter().flatten() {
@@ -898,14 +1333,14 @@ impl Work<'_> {
         out
     }
 
-    fn writes(&self, layer: Layer, c: &Candidate) -> u8 {
+    fn writes(&self, layer: Layer, c: &Candidate) -> u16 {
         let here = self.gives(c).iter().filter(|m| layer_of(m) == layer);
         here.fold(0, |w, m| w | changes(m))
     }
 
     /// The effect to apply next: the first in order that does not depend on
     /// another one (rule 613.8). Effects in a loop ignore dependency.
-    fn next(&self, layer: Layer, cands: &[Candidate], reads: &[u8], writes: &[u8]) -> usize {
+    fn next(&self, layer: Layer, cands: &[Candidate], reads: &[u16], writes: &[u16]) -> usize {
         let n = cands.len();
         let mut after: Vec<Option<CharMap>> = vec![None; n];
         let mut row = |a: usize| -> Vec<bool> {
@@ -992,7 +1427,13 @@ impl Work<'_> {
         let look = Look::new(self.g, m);
         let matching = |f: &Filter| {
             let pov = self.pov(m, c);
-            m.keys().copied().filter(|id| look.matches(*id, f, pov)).collect()
+            let all = m.iter().zip(&self.objects).map(|((id, c), o)| Found {
+                id: *id,
+                c,
+                o,
+                here: true,
+            });
+            all.filter(|it| look.fits(*it, f, pov)).map(|it| it.id).collect()
         };
         match &c.source {
             Source::Floating(i) => {
@@ -1029,7 +1470,9 @@ impl Work<'_> {
         self.note_grants(&m, &c, &objects);
         self.apply(&mut m, layer, &c, &objects);
         self.m = m;
-        self.stale |= matches!(layer, Layer::Text | Layer::Type | Layer::Ability);
+        if matches!(layer, Layer::Text | Layer::Type | Layer::Ability) {
+            self.stale.extend(&objects);
+        }
         match c.source {
             Source::Floating(i) => {
                 done.floating.insert(i);

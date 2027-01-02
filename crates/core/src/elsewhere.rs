@@ -103,7 +103,7 @@ impl Game {
     fn changes_elsewhere(&self) -> Vec<Change<'_>> {
         let look = self.look();
         let mut out = vec![];
-        for (id, c) in self.acting() {
+        for (id, c) in self.acting().filter(|_| self.acts_on_elsewhere()) {
             let Some(o) = self.objects.get(&id) else { continue };
             for a in &c.abilities {
                 let Ability::Static(s) = &**a else { continue };
@@ -189,14 +189,33 @@ impl Game {
 
     /// What this card would be as a spell of `p`.
     pub(crate) fn spell_chars(&self, p: PlayerId, id: ObjectId, card: CardId) -> Arc<Characteristics> {
+        self.spell_chars_with(p, id, card, &[])
+    }
+
+    /// The same if what lets `p` cast it gives the spell something.
+    pub(crate) fn spell_chars_with(
+        &self,
+        p: PlayerId,
+        id: ObjectId,
+        card: CardId,
+        gives: &[Modification],
+    ) -> Arc<Characteristics> {
         let mut base = self.db.base(card).clone();
-        if !self.spells_change {
+        if !self.spells_change && gives.is_empty() {
             return base;
         }
         Arc::make_mut(&mut base).controller = p;
         let mut out = CharMap::from([(id, base)]);
         let mut changes = self.changes_elsewhere();
         changes.retain(|c| c.to.spells());
+        let this = [id];
+        changes.push(Change {
+            gives: Cow::Borrowed(gives),
+            to: To::These(&this),
+            pov: Pov::new(p, id),
+            giver: Giver::Object(id),
+            time: u64::MAX,
+        });
         self.change_elsewhere(&changes, &mut out, &[id], Seen::AsSpell(p));
         out.remove(&id).unwrap()
     }
