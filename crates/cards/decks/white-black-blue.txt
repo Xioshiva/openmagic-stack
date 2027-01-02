@@ -1,0 +1,14 @@
+// White, black and blue: small creatures, answers and card draw
+10 Plains
+8 Swamp
+6 Island
+4 Dawn Recruit
+4 Banner Captain
+4 Lifebinder Acolyte
+2 Radiant Judgment
+4 Mist Drake
+4 Deny
+3 Deep Study
+4 Night Stalker
+4 Venomous Asp
+3 Grave Chorus

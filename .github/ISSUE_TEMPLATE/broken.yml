@@ -1,0 +1,25 @@
+name: A crash, or something else that doesn't work
+description: The engine stopped, got very slow, doesn't build, or a guide is wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What did you do, and what happened?
+      description: With the whole message, if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: game
+    attributes:
+      label: The saved game, if it happened in a game
+      description: |
+        It holds the names of the players, their decks and all hidden cards: replace the names if they are real ones.
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: Which version, on which system and in which language?
+      placeholder: "0.1.0, Windows 11, Python"
+    validations:
+      required: true

@@ -3,6 +3,9 @@
 Turns card data into definitions for the engine, in the format of
 [docs/CARD_FORMAT.md](../../docs/CARD_FORMAT.md). It needs Python 3.9 or later and nothing else.
 
+**To add a set or correct a card, use [tools/cards.py](../cards.py)**, which downloads what is needed and runs the programs of this folder
+in the right order. [docs/NEW_SET.md](../../docs/NEW_SET.md) explains it. By hand, and for all cards, it goes like this:
+
 ```sh
 python3 convert.py cards.json --out ../../crates/cards/data/magic --failed failed.json
 python3 check.py cards.json ../../crates/cards/data/magic

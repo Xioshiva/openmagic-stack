@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*"]
+members = ["crates/*", "examples"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,13 @@ rules-cards = { path = "crates/cards" }
 rules-bots = { path = "crates/bots" }
 rules-formats = { path = "crates/formats" }
 rules-session = { path = "crates/session" }
+rules-host = { path = "crates/host" }
 
 [profile.dev]
 opt-level = 1
+
+# For browsers, where the size counts: 40% less to download, for a third more time.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+codegen-units = 4

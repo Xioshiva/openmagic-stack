@@ -24,6 +24,11 @@ pub use matches::*;
 pub use message::*;
 pub use record::*;
 
+/// The version of the JSON messages. It goes up when a program that was written for the
+/// old ones could stop working. New fields, requests and kinds of decisions or events
+/// don't change it. `CHANGELOG.md` has them all.
+pub const MESSAGES: u32 = 1;
+
 /// No real deck comes close, with everything beside it. Stops a typo or a hostile client from using up the memory.
 pub const MAX_DECK: u64 = 2_000;
 
@@ -121,6 +126,12 @@ impl Session {
     }
     pub fn result(&self) -> Option<GameResult> {
         self.game.result()
+    }
+
+    /// Everything that happened, as lines of text. It tells hidden things too, so it is
+    /// for the time after the game. [`Session::update`] has what a seat may know.
+    pub fn log(&self) -> impl Iterator<Item = &str> {
+        self.log.iter().filter_map(|e| e.text.as_deref())
     }
 
     /// Picks an option of the current decision.

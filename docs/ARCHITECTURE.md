@@ -9,9 +9,13 @@
 | `crates/session` (`rules-session`) | One game or a match for several seats: JSON messages, sideboarding, records | core, formats |
 | `crates/storage` (`rules-storage`) | Keeps saves, replays and decks: the `Storage` trait, memory, files | serde |
 | `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session |
-| `crates/cli` (`rules-cli`) | Command line program | core, cards, bots, formats |
+| `crates/host` (`rules-host`) | Everything behind one function that takes JSON, see [HOST.md](HOST.md) | core, cards, bots, formats, session |
+| `crates/ffi` (`rules-ffi`) | The host as a C library. The only crate with `unsafe` code | host |
+| `crates/cli` (`rules-cli`) | Command line program | core, cards, bots, formats, session, host |
 
-Outside the engine, `tools/cardgen` writes the real cards. `tools/nightly` plays thousands of random games and reports crashes, freezes and slow games. Interfaces and other players have repositories of their own: a
+[examples](../examples) and [bindings](../bindings) hold short programs in Rust and other languages.
+
+Outside the engine, `tools/cardgen` writes the real cards, and `tools/cards.py` leads through [a new set](NEW_SET.md). `tools/nightly` plays thousands of random games and reports crashes, freezes and slow games. Interfaces and other players have repositories of their own: a
 [browser interface](https://github.com/Xioshiva/openmagic-stack-web), a [3D table](https://github.com/Xioshiva/openmagic-stack-3d-table) in Godot, and an
 [AI agent](https://github.com/Xioshiva/openmagic-stack-agent) that plays in a seat.
 

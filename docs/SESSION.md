@@ -1,5 +1,8 @@
 # Sessions
 
+**Not writing in Rust or JavaScript?** [HOST.md](HOST.md) shows how to send these messages from any language.
+[messages.d.ts](messages.d.ts) lists everything that is in them.
+
 `crates/session` runs one game for several seats, or a [match](#matches) of several games. Use it
 when you build an interface or a server; use `rules-core` directly when you only need the rules.
 
@@ -212,7 +215,8 @@ game or match. It needs the same card data and engine version, and is refused ot
 
 ## In JavaScript
 
-`crates/wasm/build.sh web` writes a package to `crates/wasm/pkg`.
+`crates/wasm/build.sh web` writes a package to `crates/wasm/pkg`. What it needs is explained at its top. The package
+is about 9 MB, of which 2.6 MB go over the network if the server compresses it.
 
 ```js
 import init, { GameSession, parseDeck } from './pkg/rules_wasm.js'
@@ -241,7 +245,7 @@ Also there: `game.record()`, `GameSession.fromRecord(text)`, `game.waitingFor()`
 `useCards(text)` (your own card definitions instead of the starter set: a JSON list, or
 a text with one card per line for large sets), `cards()`, `cardNames()`, `card(name)`,
 `useFormats(list, pools)` (more formats), `formats()`, `checkDeck(formatId, deckJson)`,
-`withLeaders(formatId, deckJson)`, `readyDecks(text, formatId)`, `importDeck(text)`,
+`version()` (see [the changes](../CHANGELOG.md)), `withLeaders(formatId, deckJson)`, `readyDecks(text, formatId)`, `importDeck(text)`,
 `searchCards(searchJson)`, `prepareSearch(cards)` (see
 [FORMATS.md](FORMATS.md) for all of them), `termsIn(text)`, `isBuiltIn(card)` and `bots()`. Everything is JSON text, and
 problems with a setup are thrown as an `Error`.

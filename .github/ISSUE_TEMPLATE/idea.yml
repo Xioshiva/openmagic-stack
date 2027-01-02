@@ -1,0 +1,10 @@
+name: An idea or a question
+description: Something that you would like to build and can't yet, or that the guides don't say.
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: What you want to build says more than how the engine should look.
+    validations:
+      required: true

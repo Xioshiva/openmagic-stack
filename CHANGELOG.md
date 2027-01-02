@@ -1,0 +1,28 @@
+# Changes
+
+There are three numbers to look at:
+
+- **The version of the engine**, such as 0.1.0. Before 1.0, a new second number can break programs in Rust.
+- **The version of the messages**, a single number, for programs that talk JSON. It goes up only when a program that was
+  written for the old messages could stop working. New fields, requests and kinds of decisions, options or events don't change
+  it, so ignore what you don't know. `{"type": "hello"}` ([HOST.md](docs/HOST.md)), `version()` in JavaScript and
+  `rules_session::MESSAGES` in Rust tell it.
+- **Saved games** open in the same version of the engine, and only if the definitions of their cards are the same. Otherwise they
+  are refused and never played differently.
+
+## Not released yet
+
+Messages: version 1.
+
+- All cards that are, were or will soon be allowed in Vintage, 32,627 of them, with the formats, ban lists and ready-made
+  decks that go with them.
+- Games for two to six players, Commander, Brawl, Oathbreaker, and matches with sideboards.
+- The engine from any language: `rules-cli serve`, a C library, and files for Python, C#, C and JavaScript.
+- A list of everything that the messages contain, `docs/messages.d.ts`.
+- The view says with `attacked` whether anything attacked in this combat. The automatic choice asks at every priority in
+  combat.
+- `rules-cli replay` tells what happened in a saved game.
+- One command that leads through adding a new set, `tools/cards.py`.
+- The package for browsers is 2.6 MB to download instead of 4.6 MB. It no longer holds the names of the functions inside.
+- About three times as fast as at the start of 2027.
+- The license is the MPL 2.0 from January 2, 2027 on. It was the GPL-3.0-or-later.

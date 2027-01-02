@@ -23,6 +23,9 @@ SCENE=Hofri cargo test -p rules-cards --features magic --test rules scenes -- --
 
 ## Trying out a card
 
+The quick way is `python3 tools/cards.py play FILE`, which plays the scenes of a file and shows what happens, and
+`keep FILE`, which adds them here. [docs/NEW_SET.md](../../../../docs/NEW_SET.md) explains both. The long way:
+
 Do this with every new or changed card before it goes to main.
 
 1. Write a scene for it into a file of your own, without the lines that begin

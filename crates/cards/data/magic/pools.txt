@@ -103,6 +103,7 @@ spmab Abyssal Gorestalker
 spmab Abyssal Harvester
 - Abyssal Horror
 - Abyssal Hunter
+- Abyssal Lotus
 - Abyssal Nightstalker
 m Abyssal Nocturnus
 m Abyssal Persecutor
@@ -3877,6 +3878,7 @@ spmab Callous Sell-Sword
 m Callow Jushi
 - Calming Licid
 c Calming Verse
+- Calmwater Mentor
 - Caltrops
 pma Camaraderie
 c Camel
@@ -11628,6 +11630,7 @@ spmab Gonti, Night Minister
 spmcab Goobbue Gardener
 spmab Good-Fortune Unicorn
 - Gor Muldrak, Amphinologist
+- Goramou the Coral-Taken
 ma Gorbag of Minas Morgul
 pmc Gore Swine
 m Gore Vassal
@@ -22583,6 +22586,7 @@ m Ring of Kalonia
 - Ring of Renewal
 pm Ring of Three Wishes
 m Ring of Thune
+- Ring of Unity
 m Ring of Valkas
 m Ring of Xathrid
 spmab Ring of the Lucii
@@ -23314,6 +23318,7 @@ m Sakiko, Mother of Summer
 mc Sakura-Tribe Elder
 mc Sakura-Tribe Scout
 mc Sakura-Tribe Springcaller
+- Salinae, the Ocean Mother
 pmca Salivating Gremlins
 spmab Sally Pride, Lioness Leader
 - Sally Sparrow
@@ -24605,6 +24610,7 @@ pmca Shimmer of Possibility
 spmab Shimmercreep
 pmca Shimmerdrift Vale
 - Shimmering Barrier
+- Shimmering Citadel
 - Shimmering Efreet
 mc Shimmering Glasskite
 pmc Shimmering Grotto
@@ -27817,6 +27823,7 @@ m Tears of Rage
 pm Tears of Valakut
 spmab Technodrome
 - Technomancer
+- Tecton, Malignant Ruin
 - Tectonic Break
 m Tectonic Edge
 m Tectonic Fiend

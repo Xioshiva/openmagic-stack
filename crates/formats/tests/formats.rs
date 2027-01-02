@@ -114,11 +114,15 @@ fn commanders_in_text_lists() {
 }
 
 #[test]
-fn bundled_commander_decks_are_legal() {
-    let f = DeckRules::commander();
-    assert!(rules_cards::DECKS.len() >= 2);
+fn bundled_decks_are_legal() {
+    let (sixty_card, commander) = (DeckRules::sixty_card(), DeckRules::commander());
     for (name, list) in rules_cards::DECKS {
-        assert!(problems(&f, list).is_empty(), "{name}: {:?}", problems(&f, list));
+        let f = if name.starts_with("commander-") {
+            &commander
+        } else {
+            &sixty_card
+        };
+        assert!(problems(f, list).is_empty(), "{name}: {:?}", problems(f, list));
     }
 }
 

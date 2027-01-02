@@ -451,7 +451,8 @@ fn plays_commander_with_four_players() {
 #[test]
 fn plays_the_bundled_commander_decks() {
     let db = rules_cards::starter_db();
-    let decks: Vec<rules_formats::Deck> = rules_cards::DECKS.iter().map(|d| d.1.parse().unwrap()).collect();
+    let mut decks: Vec<rules_formats::Deck> = rules_cards::DECKS.iter().map(|d| d.1.parse().unwrap()).collect();
+    decks.retain(|d| !d.commanders.is_empty());
     assert_eq!(decks.len(), 4);
     let commanders: Vec<_> = decks.iter().map(|d| d.commanders.clone()).collect();
     let cards: Vec<_> = decks.into_iter().map(|d| d.main).collect();
