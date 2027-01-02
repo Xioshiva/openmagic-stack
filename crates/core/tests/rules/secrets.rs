@@ -736,10 +736,6 @@ fn a_guessed_deck_replaces_the_real_one() {
         creature("Seen", 2, 2),
         creature("Secret", 3, 3),
         creature("Guessed", 1, 1),
-        card(
-            "Token maker",
-            json!({"types": ["sorcery"], "spell": {"effects": gain(1)}}),
-        ),
     ])
     .field(A, &["Seen"])
     .hand(A, &["Secret", "Secret", "Seen"])
