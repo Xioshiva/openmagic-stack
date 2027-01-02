@@ -4193,7 +4193,11 @@ impl Game {
             }
             Some(Effect::PutOntoBattlefield { what, face_down, .. }) => {
                 let ids = look.live(what, ctx);
-                ids.is_empty() || ids.iter().any(|id| !self.cant_enter(*id, face_down.is_some()))
+                let can = |id: &ObjectId| match face_down {
+                    Some(looks) => self.can_enter_face_down(*id, looks, ctx),
+                    None => !self.cant_enter(*id),
+                };
+                ids.is_empty() || ids.iter().any(can)
             }
             _ => true,
         }
@@ -4552,8 +4556,9 @@ impl Game {
                 }
             }
             PickThen::ManifestDread { cards } => {
-                let rest = cards.into_iter().filter(|c| !picked.contains(c));
                 let new = self.manifest(picked.clone(), p.player, FaceDown::Manifest, false);
+                // Also the one that couldn't be manifested.
+                let rest = cards.into_iter().filter(|c| self.objects.contains_key(c));
                 let gone = self.move_objects(rest.map(|id| Move::new(id, Zone::Graveyard)).collect());
                 self.set_last(new);
                 self.emit(Event::PlayerDid {

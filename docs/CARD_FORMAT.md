@@ -807,7 +807,7 @@ flash". `{"not": {"type": "land"}}` in `what` leaves out lands. The other fields
 | `"once": true` | One card each turn. With `"in_all": true` that is one for all such rules of the same source together |
 | `"flash": true`, `"any_mana": "color"` | |
 | `"exile_after": true` | The spell is exiled instead of going to a graveyard |
-| `"gives": [MODIFICATION]` | What the spell and the permanent get, also a land that is played |
+| `"gives": [MODIFICATION]` | What the spell and the permanent get, also a land that is played. The spell has it before it is paid: "that spell has affinity for artifacts" |
 | `"anyones": true` | Also cards that others own |
 | `"by": "name"` | For `cast_as` |
 | `"way": "sneak"` | Only by this way of the card: "using their sneak abilities" |
@@ -1470,7 +1470,8 @@ money, friends, or secrets", each of them once.
 - **One after the other**: `{"for_each": {"of": SELECTOR, "do": [EFFECTS]}}`. In the effects, `"that"` or `"that_player"` is
   the one whose turn it is. Players do it in turn order. With `"as_them": true` each of these players
   is "you" in the effects: "its controller manifests dread". With `"in_chosen_order": true` the players who control the
-  objects choose which one is next, as for explore and connive.
+  objects choose which one is next, as for explore and connive. What an effect in `do` finds (`"last"`,
+  `"picked"`) is only known there; a mark (see above) keeps it for the effects after the `for_each`.
 - **Digging**: `{"dig_until": {"until": FILTER, "exile": true}}` turns cards over until enough match, or with
   `"by_mana_value": true` until their total mana value is `count`. `"at_most": 5` stops it after so many cards. Then `"last"` is
   what was found, `"dug"` are all the cards and `"rest"` the others. `{"put_on_library": {"what": "dug",
@@ -1493,8 +1494,8 @@ money, friends, or secrets", each of them once.
   is on the battlefield already; with `"who": "you"` you say whom it attacks, and not the active player. The effect `{"become_blocked": SELECTOR}` makes attackers blocked by nothing.
 - **Bands**: `"banding"` and `{"bands_with_other": FILTER}` are keywords. `form_bands` is asked after attackers were chosen if
   some of them can be a band. `{"banded_with": SELECTOR}` is a filter for the others in the same band.
-- **Playing cards**: `{"cast": {"what": SELECTOR, "free": true, "count": 1}}` offers cards right now, and `spell` in it limits
-  what the spell may be. With `"play": true` a land can be played, too, and with `"rest": true` the cards that nobody cast are
+- **Playing cards**: `{"cast": {"what": SELECTOR, "free": true, "count": 1}}` offers cards right now, for free unless it says
+  `"free": false`, and `spell` in it limits what the spell may be. With `"play": true` a land can be played, too, and with `"rest": true` the cards that nobody cast are
   `"rest"` then. `"total_mana_value": 10` limits all of them together, `"bottom_after": true` puts
   the spells on the bottom of their owners' libraries, and `gives` is what the spells and lands get ("each land played this way enters
   tapped"). With `"must": true` ("casts it if able") they can't refuse, except to pay mana for additional costs of what is free. With `"any_mana": "type"` mana of any type can be spent on it;

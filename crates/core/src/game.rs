@@ -3097,7 +3097,11 @@ impl Game {
         let mut cards_in_it: BTreeMap<ObjectId, Zone> = BTreeMap::new();
         let mut also = vec![];
         let mut after = vec![];
-        plan.retain(|m| m.to != Zone::Battlefield || !self.cant_enter(m.id, m.face_down.is_some()));
+        plan.retain(|m| match m.face_down {
+            _ if m.to != Zone::Battlefield => true,
+            Some(how) => !self.cant_enter_face_down(m.id, how, m.looks.as_deref()),
+            None => !self.cant_enter(m.id),
+        });
         for m in &mut plan {
             let exiled = before.contains_key(&m.id).then(|| self.exiled_instead(m.id, m.to));
             if let Some((by, more)) = exiled.flatten() {
@@ -3111,9 +3115,9 @@ impl Game {
             if !matches!(m.to, Zone::Command | Zone::Stack) && self.is_signature_spell(m.id) {
                 m.to = Zone::Command;
             }
-            if m.to == Zone::Battlefield && m.face_down.is_some() {
+            if let Some(how) = m.face_down.filter(|_| m.to == Zone::Battlefield) {
                 let p = m.controller.unwrap_or(self.objects[&m.id].owner);
-                let chars = self.db.base(FaceDown::Manifest.card());
+                let chars = self.face_down_base(how, m.looks.as_deref());
                 if self.objects[&m.id].zone != Zone::Stack && self.is_unwelcome(m.id, p, chars) {
                     *m = Move::new(m.id, Zone::Exile);
                 }

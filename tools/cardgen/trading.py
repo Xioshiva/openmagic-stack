@@ -14,6 +14,9 @@ def r_exchange_two(m, c, p):
     s = objects(m[2], c)
     if s == "last" and c.last != "chosen":
         fail("exchange", m[0])
+    # One target and what has entered: "a permanent that shares a card type with it".
+    if m[2].startswith("those") and c.event == "that" and len(c.targets) == 1 and not c.targets[0].get("max", 1) > 1:
+        return offered(m[1], ["that", s], c)
     return offered(m[1], [s], c)
 
 
