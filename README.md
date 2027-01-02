@@ -66,4 +66,7 @@ network player all answer the same way: with the number of an option.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE), with the [notice](NOTICE.md) about Wizards' content.
+[MPL-2.0](LICENSE), with the [notice](NOTICE.md) about Wizards' content. In short: build
+what you like on the engine, open or closed, and keep your own program yours. If you
+change files of the engine and pass the result on, share those files. Versions up to
+January 2, 2027 were under the GPL-3.0-or-later.
