@@ -128,7 +128,8 @@ Updates have one more field in matches of several games:
   won, and `results` is how each game ended: `{"won": seat}` or `"draw"`. `result` is set when the match is over.
 - `next` is only there between two games. The view still shows the end of the last one then, and `decision` is `null`.
   `ready` says who has chosen their deck, and `chooser` who will be asked who begins. `deck` is the deck that this
-  seat has now, and `original` the one it came with. Nobody sees what the other player does.
+  seat has now, and `original` the one it came with. Both are written as in a setup, so an empty part is left out.
+  Nobody sees what the other player does.
 - `revision` and `seen` go on counting over the whole match. `events` are only those of the current game.
 
 Between two games every player sends one of these, in any order:
