@@ -26,7 +26,13 @@ fn cards(rule: Json) -> Vec<Json> {
             json!({"types": ["artifact", "creature"], "power": 1, "toughness": 1}),
         ),
         card("Gem", json!({"types": ["artifact"], "cost": "{1}"})),
+        halves("Alike", "{1}{R}", "{1}{U}"),
+        halves("Unlike", "{1}{R}", "{2}{U}"),
     ]
+}
+fn halves(name: &str, left: &str, right: &str) -> Json {
+    let half = |side: &str, cost: &str| json!({"name": format!("{name} {side}"), "cost": cost, "types": ["sorcery"], "spell": {"effects": [{"draw": {}}]}});
+    json!({"name": name, "layout": "split", "types": [], "faces": [half("left", left), half("right", right)]})
 }
 /// A game in which A brings these cards, with the Friend outside the game.
 fn begin(rule: Json, deck: &[(&str, u32)], leaders: &[&str], config: GameConfig) -> Table {
@@ -127,7 +133,10 @@ fn the_deck_has_to_fit() {
 
     let simple = json!({"every": {"not": "repeats_mana_symbol"}});
     assert!(offered(simple.clone(), &[("Two", 10), ("Gem", 10)]));
-    assert!(!offered(simple, &[("Two", 10), ("Double", 1)]));
+    assert!(!offered(simple.clone(), &[("Two", 10), ("Double", 1)]));
+    // Rule 709.4b: a split card has the symbols of both halves.
+    assert!(offered(simple.clone(), &[("Two", 10), ("Unlike", 1)]));
+    assert!(!offered(simple, &[("Two", 10), ("Alike", 1)]));
 
     let single = json!({"different_names": {"not": {"type": "land"}}});
     assert!(offered(single.clone(), &[("One", 1), ("Two", 1), ("Stone", 9)]));

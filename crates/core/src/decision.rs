@@ -121,7 +121,8 @@ pub enum DecisionKind {
         /// here, and `rest` is what is left.
         then: Vec<Effect>,
     },
-    /// Which of these permanents of yours does this next, such as explore.
+    /// Which of these permanents of yours does this next, such as explore. Or to
+    /// which of these permanents and players your effect does it next.
     WhichNext {
         source: ObjectId,
         effects: Vec<Effect>,
@@ -209,6 +210,11 @@ pub enum DecisionKind {
     },
     /// Legend rule: pick the one to keep.
     KeepLegend,
+    /// Both cards of a melded permanent were exiled: which one is the last, for what
+    /// `source` says about "the last card exiled with it" (rule 713.8b).
+    LastExiled {
+        source: ObjectId,
+    },
     /// Which card is their companion, or none (rule 103.2b).
     Companion,
     /// Which conspiracy do you put into the command zone? Asked again until the

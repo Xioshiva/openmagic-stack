@@ -202,9 +202,15 @@ impl ManaCost {
         r.pips.sort_by_key(|p| p.to_string());
         r
     }
-    /// Whether the same symbol is there more than once.
-    pub(crate) fn repeats(&self) -> bool {
-        self.x > 1 || self.pips.iter().enumerate().any(|(i, p)| self.pips[..i].contains(p))
+    /// Whether the same symbol is there more than once. A split card has the symbols of
+    /// both halves, so {1}{R} and {1}{U} have {1} twice (rule 709.4b).
+    pub(crate) fn repeats(halves: &[&ManaCost]) -> bool {
+        fn twice<T: PartialEq>(all: Vec<T>) -> bool {
+            all.iter().enumerate().any(|(i, x)| all[..i].contains(x))
+        }
+        halves.iter().map(|c| c.x).sum::<u32>() > 1
+            || twice(halves.iter().flat_map(|c| &c.pips).collect())
+            || twice(halves.iter().map(|c| c.generic).filter(|n| *n > 0).collect())
     }
     /// What is left once so much generic mana was paid.
     pub(crate) fn without_generic(&self, n: u32) -> ManaCost {

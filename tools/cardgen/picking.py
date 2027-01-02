@@ -9,7 +9,7 @@ import phrases
 from conditions import at_least
 from effects import PL
 from phrases import N, begin, counter_kind, fail, known, player, value
-from words import Unsupported, exact_noun
+from words import Unsupported, exact_noun, shuffled_in
 
 TOP = r"(?:the top (?:(" + N + r"|x) )?cards? of|that many cards from the top of) (your|their|its owner's|its controller's|[a-z]+ (?:player|opponent|creature)'s(?: controller's| owner's)?) library"
 HAND = r"(your|their|its owner's|its controller's|an opponent's|each opponent's|[a-z]+ (?:player|opponent|creature)'s(?: controller's| owner's)?) hand"
@@ -168,7 +168,10 @@ def p_shuffle_these(m, c, p):
         else:
             fail("shuffle", m[0])
     c.moved = c.it = c.last = None
-    out = [{"shuffle_into_library": out[0] if len(out) == 1 else {"together": out}}]
+    if len(out) == 1 and "target" in out[0] and m[3].lower() in ("your", "their") and c.targets[out[0]["target"]].get("min", 1) != 1:
+        out = [shuffled_in(out[0], who)]
+    else:
+        out = [{"shuffle_into_library": out[0] if len(out) == 1 else {"together": out}}]
     if m[5]:
         if "each_" in str(who):
             fail("shuffle", m[0])

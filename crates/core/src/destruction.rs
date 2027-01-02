@@ -23,7 +23,7 @@ impl Game {
 
     /// Everything that can happen instead of destroying it. Shield counters
     /// only work against effects.
-    fn ways_out(&self, id: ObjectId, by_effect: bool) -> Vec<Choice> {
+    pub(crate) fn ways_out(&self, id: ObjectId, by_effect: bool) -> Vec<Choice> {
         let mut out = vec![];
         let c = &self.cache[&id];
         let shield = !self.objects[&id].regeneration.is_empty() || c.restricted(Restriction::AlwaysRegenerates);

@@ -244,6 +244,48 @@ fn a_card_with_one_face_as_a_werewolf() {
     assert_eq!(pack(&t), (2, 1));
 }
 
+/// Rules 701.27j and 712.11b: a card with a sorcery on its back that enters at night as a
+/// copy of a werewolf would do so with the back up. As a spell it goes to the graveyard,
+/// and from another zone it stays there. By day it enters.
+#[test]
+fn a_card_with_a_sorcery_on_its_back_as_a_werewolf() {
+    let copy = json!({"enters_as_copy": {"of": {"named": "Villager"}, "always": true}});
+    let back = json!({"name": "Back", "types": ["sorcery"], "colors": ["R"], "spell": {"effects": [gain(1)]}});
+    let two_sides = json!({"abilities": [copy], "layout": "transform", "faces": [back]});
+    let dead = json!({"card_in": {"zone": "graveyard", "filter": {"type": "creature"}}});
+    let cards = vec![
+        werewolf(),
+        with(creature("Mirror", 0, 1), two_sides),
+        with(creature("Glass", 0, 1), json!({ "abilities": [copy] })),
+        dusk(),
+        instant(
+            "Rise",
+            &[dead],
+            json!([{"put_onto_battlefield": {"what": {"target": 0}}}]),
+        ),
+    ];
+    for night in [false, true] {
+        let hand = ["Glass", "Mirror", "Dusk", "Rise"];
+        let mut t = game(cards.clone()).field(A, &["Villager"]).hand(A, &hand).start();
+        t.cast_and_resolve(A, "Glass", &[]);
+        if night {
+            t.cast_and_resolve(A, "Dusk", &[]);
+        }
+        t.cast(A, "Mirror", &[]);
+        t.resolve();
+        t.whatever();
+        assert_eq!(pack(&t), if night { (1, 1) } else { (3, 0) });
+        assert_eq!(t.in_graveyard(A, "Mirror"), night);
+        if night {
+            let grave = &t.game.player(A).graveyard;
+            let it = *grave.iter().find(|id| t.game.name(**id) == "Mirror").unwrap();
+            t.cast_and_resolve(A, "Rise", &[Target::Object(it)]);
+            assert_eq!(pack(&t), (1, 1));
+            assert!(t.in_graveyard(A, "Mirror"));
+        }
+    }
+}
+
 /// Rules 708.2, 702.145c: a face-down card has no daybound. Turned face up at
 /// night it turns over at once.
 #[test]

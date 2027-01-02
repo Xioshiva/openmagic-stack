@@ -152,6 +152,8 @@ impl Game {
         })
     }
 
+    /// Whether it is about to enter. What is chosen or moved meanwhile, as something
+    /// else enters with it, can't be this one (rules 614.13a and b).
     pub(crate) fn is_arriving(&self, id: ObjectId) -> bool {
         self.agenda
             .iter()
@@ -435,6 +437,11 @@ impl Game {
         if !base.abilities.iter().any(|a| asks(a) || takes_a_text(a)) && !self.all_gives().any(given) {
             return base;
         }
+        self.surely_there(a, base)
+    }
+
+    /// The same with everything that other effects make of it.
+    fn surely_there(&mut self, a: &Arrival, base: Arc<Characteristics>) -> Arc<Characteristics> {
         let now = self.objects[&a.object].clone();
         let o = self.objects.get_mut(&a.object).unwrap();
         if now.zone != Zone::Stack && !now.token {
@@ -448,6 +455,24 @@ impl Game {
         self.battlefield.pop();
         self.objects.insert(a.object, now);
         there.unwrap_or(base)
+    }
+
+    /// Whether this would be true for an object on its way if it entered as such a copy
+    /// (rule 707.9f).
+    pub(crate) fn would_be(&mut self, object: ObjectId, copies: Arc<Copied>, f: &Filter, you: PlayerId) -> bool {
+        let Some(mut a) = self.arrival(object).cloned() else {
+            return false;
+        };
+        a.copies = Some(copies);
+        let base = self.entering_base(&a);
+        let there = self.surely_there(&a, base);
+        let it = Found {
+            id: object,
+            c: &there,
+            o: &self.objects[&object],
+            here: false,
+        };
+        self.look().fits(it, f, Pov::new(you, object))
     }
 
     /// The next question about what to copy, and how many abilities that
@@ -583,7 +608,30 @@ impl Game {
         }
     }
 
-    fn arrive(&mut self, e: Entering) {
+    /// Whether it would enter with its back face up because it is a copy of something with
+    /// daybound at night, but has an instant or sorcery there (rules 701.27j, 712.11b).
+    fn has_no_back(&mut self, a: &Arrival) -> bool {
+        let Some(copies) = a.copies.as_ref().filter(|_| self.time == Some(DayTime::Night)) else {
+            return false;
+        };
+        let base = copies.base(&self.db).clone();
+        let o = &self.objects[&a.object];
+        let back = self.db.card(o.card.on_side(a.side).on_side(1));
+        if !base.has(&Keyword::Daybound) || !self.double_faced(o) || back.is_permanent() {
+            return false;
+        }
+        self.surely_there(a, base).has(&Keyword::Daybound)
+    }
+
+    fn arrive(&mut self, mut e: Entering) {
+        for a in &mut e.all {
+            if a.instead.is_none() && self.has_no_back(a) {
+                match self.objects[&a.object].zone {
+                    Zone::Stack => a.instead = Some(Zone::Graveyard),
+                    _ => a.stays = true,
+                }
+            }
+        }
         let (stay, all): (Vec<_>, Vec<_>) =
             (e.all.into_iter()).partition(|a| a.stays || a.instead.is_some() && self.is_new_token(a.object));
         for a in stay {
@@ -886,6 +934,7 @@ impl Game {
                 effects,
                 as_them,
                 in_chosen_order: false,
+                in_your_order: false,
                 ..
             } if effects.first().is_some_and(tokens) => {
                 let about = |t| match t {

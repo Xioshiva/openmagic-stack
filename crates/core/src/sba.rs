@@ -9,6 +9,13 @@ use crate::triggers::Waiting;
 use crate::types::*;
 use std::collections::BTreeMap;
 
+/// What the state of the game does to a creature.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Dying {
+    NoToughness,
+    Destroyed,
+}
+
 impl Game {
     /// Much damage doesn't destroy it, because no source alone dealt enough.
     fn shrugs_off(&self, id: ObjectId) -> bool {
@@ -25,6 +32,20 @@ impl Game {
             }
         }
         by.values().all(|n| *n < c.takes_to_die())
+    }
+
+    /// Whether it dies at the next check, as a creature (rules 704.5f to h).
+    pub(crate) fn is_dying(&self, id: ObjectId) -> Option<Dying> {
+        let (o, c) = (self.objects.get(&id)?, self.cache.get(&id)?);
+        if !c.is_creature() {
+            return None;
+        }
+        if c.tough() <= 0 {
+            return Some(Dying::NoToughness);
+        }
+        let lethal = o.damage as i32 >= c.takes_to_die() && !self.shrugs_off(id);
+        let sturdy = c.has(&Keyword::Indestructible);
+        (!sturdy && (lethal || o.deathtouched)).then_some(Dying::Destroyed)
     }
 
     /// Performs everything that applies right now as one event. `None` means
@@ -81,17 +102,16 @@ impl Game {
         let mut roles: BTreeMap<(PlayerId, ObjectId), Vec<(u64, ObjectId)>> = BTreeMap::new();
         for &id in &self.battlefield {
             let (o, c) = (&self.objects[&id], &self.cache[&id]);
-            let sturdy = c.has(&Keyword::Indestructible);
-            if c.is_creature() {
-                if c.tough() <= 0 {
-                    gone.push(id);
-                    continue;
-                }
-                let lethal = o.damage as i32 >= c.takes_to_die() && !self.shrugs_off(id);
-                if !sturdy && (lethal || o.deathtouched) {
+            match self.is_dying(id) {
+                Some(Dying::Destroyed) => {
                     destroyed.push(id);
                     continue;
                 }
+                Some(Dying::NoToughness) => {
+                    gone.push(id);
+                    continue;
+                }
+                None => {}
             }
             let stays = c.restricted(Restriction::LivesWithoutLoyalty);
             if c.is(CardType::Planeswalker) && !o.counters.contains_key(counters::LOYALTY) && !stays {
@@ -173,6 +193,17 @@ impl Game {
             ids.sort();
             ids.pop();
             gone.extend(ids.into_iter().map(|(_, id)| id));
+        }
+        // Only the newest world stays, and none of two that came together (rule 704.5k).
+        let is_world = |id: &&ObjectId| self.cache[id].supertypes.contains(&Supertype::World);
+        let since = |id: &ObjectId| self.objects[id].since;
+        let worlds: Vec<ObjectId> = self.battlefield.iter().filter(is_world).copied().collect();
+        if worlds.len() > 1 {
+            let newest = worlds.iter().map(since).max();
+            let alone = worlds.iter().filter(|id| Some(since(id)) == newest).count() == 1;
+            let leaves = |id: &ObjectId| (!alone || Some(since(id)) != newest) && !gone.contains(id);
+            let old: Vec<ObjectId> = worlds.iter().copied().filter(leaves).collect();
+            gone.extend(old);
         }
         // Everything happens at once, so which legends stay is asked first.
         let over = self.living().len() <= losers.len() + 1;

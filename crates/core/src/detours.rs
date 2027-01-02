@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// What [`Choice::Word`] says where nothing on the battlefield does it.
-const EXILE: &str = "exile it";
+pub(crate) const EXILE: &str = "exile it";
 const BOTTOM: &str = "put it on the bottom of its owner's library";
 
 /// The game before a task, and the task itself.

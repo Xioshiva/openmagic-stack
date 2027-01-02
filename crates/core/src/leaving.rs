@@ -4,12 +4,15 @@ use crate::card::*;
 use crate::cast::Casting;
 use crate::chars::FloatingEffect;
 use crate::decision::*;
+use crate::detours::EXILE;
 use crate::effects::EffectCtx;
 use crate::event::*;
 use crate::game::*;
 use crate::opening::Opening;
 use crate::players::Ruled;
+use crate::sba::Dying;
 use crate::types::*;
+use std::collections::VecDeque;
 
 /// Whether it leaves the game with its owner. What is at stake stays (rule 800.4n).
 fn goes_with(o: &Object, p: PlayerId) -> bool {
@@ -117,10 +120,40 @@ impl Game {
             that_player: Some(p),
             ..r.ctx()
         };
-        self.agenda.push(Task::Effects {
-            ctx,
-            queue: change.effects.clone().into(),
-        });
+        let queue = change.effects.clone().into();
+        // The creature that saves them has too much damage itself (rule 400.6).
+        let dies = match self.is_dying(r.source) {
+            Some(Dying::Destroyed) => self.ways_out(r.source, false).is_empty(),
+            dies => dies.is_some(),
+        };
+        self.agenda
+            .push(if dies && change.effects.contains(&Effect::Exile(Sel::This)) {
+                Task::SlainAsWell { player: p, ctx, queue }
+            } else {
+                Task::Effects { ctx, queue }
+            });
+    }
+
+    /// It can't be both exiled and put into a graveyard, so its controller says which
+    /// (rule 400.6).
+    pub(crate) fn slain_as_well(
+        &mut self,
+        player: PlayerId,
+        ctx: EffectCtx,
+        mut queue: VecDeque<Effect>,
+        answer: Option<Choice>,
+    ) {
+        const DIES: &str = "put it into its owner's graveyard";
+        let dies = Choice::Word(DIES.into());
+        let Some(answer) = answer else {
+            let kind = DecisionKind::InsteadOfGraveyard { object: ctx.source };
+            let ways = vec![Choice::Word(EXILE.into()), dies];
+            return self.ask(player, kind, ways, Task::SlainAsWell { player, ctx, queue });
+        };
+        if answer == dies {
+            queue.retain(|e| *e != Effect::Exile(Sel::This));
+        }
+        self.agenda.push(Task::Effects { ctx, queue });
     }
 
     pub(crate) fn lose(&mut self, losers: &[(PlayerId, LossReason)]) {
@@ -153,6 +186,15 @@ impl Game {
         self.show_agendas(&[p]);
         let owned = self.objects.values().filter(|o| goes_with(o, p));
         let owned: Vec<ObjectId> = owned.map(|o| o.id).collect();
+        // Spells they gained control of go back.
+        let taken = self
+            .objects
+            .values()
+            .filter(|o| o.zone == Zone::Stack && o.controller == p);
+        let taken = taken.filter_map(|o| Some((o.id, o.put_by.filter(|q| !self.player(*q).lost)?)));
+        for (id, by_default) in taken.collect::<Vec<_>>() {
+            self.take_from_stack(id, by_default);
+        }
         // Spells they cast with cards of others go to exile, also unfinished ones.
         let on_stack = |o: &&Object| o.zone == Zone::Stack && o.owner != p && o.controller == p;
         let mut stray: Vec<ObjectId> = self.objects.values().filter(on_stack).map(|o| o.id).collect();
@@ -329,7 +371,9 @@ impl Game {
             Task::Pick(x) => x.player != p,
             Task::Drawing(x) => x.player != p,
             Task::InsteadOfLosing(x, _) => *x != p,
+            Task::SlainAsWell { player, .. } => *player != p,
             Task::OneByOne(x) => x.ctx.controller != p,
+            Task::InYourOrder(x) => x.ctx.controller != p,
             Task::Choosing(c) => c.player != p && !c.options.is_empty(),
             Task::Rewording(r) => r.player != p,
             Task::Protector { player, .. } => *player != p,

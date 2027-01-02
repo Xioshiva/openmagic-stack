@@ -643,6 +643,8 @@ impl Game {
             }
             if !std::mem::replace(&mut a.blocked, true) {
                 events.push(Event::BecameBlocked { attacker: a.id });
+            } else if by.is_some() {
+                events.push(Event::BlockerAdded { attacker: a.id });
             }
         }
         self.dirty = true;

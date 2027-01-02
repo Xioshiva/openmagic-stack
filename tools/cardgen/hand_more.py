@@ -808,7 +808,7 @@ CARDS = {
         ["loyalty_minus_x"], {"mill": {"who": FIRST, "count": {"times": [3, "x"]}}}, targets=[target({"player": "any"})])]},
     "Ivora, Insatiable Heir": {"7e44f6": [when({"any_of": [{"enters": "this"}, HITS_PLAYER]}, {"create_token": {"token": "Blood"}})]},
     "Gaea's Blessing": {
-        "220b3b": body({"shuffle_into_library": SECOND}, {"shuffle": FIRST}, targets=[
+        "220b3b": body(shuffled_in(SECOND, FIRST), targets=[
             target({"player": "any"}), target({"card_in": {"zone": "graveyard", "filter": {"owned_by": FIRST}}}, min=0, max=3)]),
         "38c218": body({"draw": {}}),
         "80f45e": [when({"moves": {"what": "this", "from": "library", "to": "graveyard"}},
@@ -893,7 +893,7 @@ CARDS = {
         [{"loyalty": -7}], {"cast": {"what": cards("exile", {"not": "face_down"}, who="each_opponent"), "count": 3}})]},
     "Warp World": {"8538e6": body(
         for_each("each_player", {"add_up": {"count_sel": {"each": {"owned_by": "that_player"}}}}),
-        {"shuffle_into_library": {"each": "any"}}, {"reveal": top({"added_up": "whom"}, who="each_player")}, {"pick": {"from": "last", "all": True}},
+        {"shuffle_into_library": cards("battlefield", who="each_player")}, {"reveal": top({"added_up": "whom"}, who="each_player")}, {"pick": {"from": "last", "all": True}},
         {"put_onto_battlefield": {"what": {"among": {"those": "picked", "what": {"any_of": [ARTIFACT, CREATURE, LAND]}}}}},
         {"put_onto_battlefield": {"what": {"among": {"those": "picked", "what": every(ENCHANTMENT, {"in_zone": "library"})}}}},
         {"put_on_library": {"what": {"among": {"those": "picked", "what": {"in_zone": "library"}}}, "bottom": True}})},
@@ -1056,7 +1056,7 @@ CARDS = {
     "Pia's Revolution": {"f4a0a5": [when({"moves": {"what": every(ARTIFACT, {"not": "token"}, {"owner": "you"}), "from": "battlefield", "to": "graveyard"}}, {"may": {
         "who": FIRST, "do": [{"damage": {"amount": 3, "to": FIRST}}], "otherwise": [{"return_to_hand": "that"}]}}, targets=[target({"player": "opponent"})])]},
     "The Mimeoplasm": {"56e49d": [{"as_enters": [if_(
-        {"at_least": [{"count_sel": cards("graveyard", CREATURE, who="each_player")}, 2]},
+        {"at_least": [{"count_sel": cards("graveyard", {"all": [CREATURE, {"not": {"is": "this"}}]}, who="each_player")}, 2]},
         may({"pick": {"from": cards("graveyard", CREATURE, who="each_player"), "count": 2}}, {"exile": "picked"}, {"pick": {"from": "last"}},
             {"become_copy": {"of": "picked"}}, {"enter": {"counters": [["+1/+1", {"power_of": "rest"}]]}}))]}]},
     "Protection Racket": {"56bedc": [when(UPKEEP, for_each(
@@ -1149,7 +1149,7 @@ CARDS = {
         "counters": [["+1/+1", {"mana_value_of": "paid"}]], "if": {"cast_as": "web-slinging"}}}]},
     "Soulfire Eruption": {"c96d36": body(for_each(
         FIRST, {"exile": top()}, {"damage": {"amount": {"mana_value_of": "last"}, "to": {"together": ["that", "that_player"]}}},
-        {"may_play": {"what": "last", "until": "end_of_your_next_turn"}}), targets=[target(
+        {"may_play": {"what": "last", "until": "end_of_your_next_turn"}}, in_your_order=True), targets=[target(
             {"any_of": [{"permanent": {"any_of": [CREATURE, WALKER]}}, {"player": "any"}]}, min=0, max=99)])},
     "Eumidian Wastewaker": {"940660": [when(
         {"attacks": "this"}, {"pick": {"who": {"together": ["you", {"defending": "this"}]}, "from": {"together": [

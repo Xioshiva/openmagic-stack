@@ -182,7 +182,8 @@ impl Game {
         acting.retain(|id, c| {
             let Some(now) = self.defined.get(id) else { return true };
             let has = |a: &Arc<Ability>| {
-                let is = |x: &Arc<Ability>| matches!(&**x, Ability::In { ability, .. } if ability == a);
+                // Emblems and dungeons have theirs as they are.
+                let is = |x: &Arc<Ability>| x == a || matches!(&**x, Ability::In { ability, .. } if ability == a);
                 now.abilities.iter().any(is)
             };
             if !c.abilities.iter().all(has) {

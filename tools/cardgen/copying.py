@@ -149,7 +149,9 @@ def aimed_copy(t, c, p, before):
         fail("copy", t)
     who = m[1].lower()
     if who == "that token" and "create_token" in str(home[:i]):
-        s = "last"
+        # There can be two of them, and the copy has one target (rule 707.10e).
+        home.insert(i, {"pick": {"from": "last", "what": {"could_be_target_of": home[i]["copy_spell"]["what"]}}})
+        i, s = i + 1, "picked"
     elif who.startswith("the chosen") and "pick" in str(home[:i]):
         s = "picked"
     else:

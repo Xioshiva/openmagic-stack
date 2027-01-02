@@ -3389,7 +3389,7 @@ pub struct CopyWhat {
     /// Nobody is asked whether it does, if there is something to copy.
     #[serde(skip_serializing_if = "is_false")]
     pub always: bool,
-    /// More exceptions if the original matches: "and, if it's a creature, ...".
+    /// More exceptions if it matches as a copy: "and, if it's a creature, ...".
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub if_it: Vec<(Filter, Vec<Modification>)>,
     /// "When you do, ...": an ability that triggers as it enters as a copy.
@@ -3645,6 +3645,11 @@ impl Ability {
     /// Whether it says how something enters.
     pub(crate) fn about_entering(&self) -> bool {
         matches!(self, Ability::EntersWith(_))
+    }
+
+    /// "Counters can't be put on this creature".
+    pub(crate) fn is_about_own_counters(&self) -> bool {
+        matches!(self, Ability::ChangeCounters { on: Filter::This, .. })
     }
 }
 
@@ -4087,6 +4092,11 @@ pub enum Trigger {
         what: Filter,
     },
     BecomesBlocked(Filter),
+    /// Becomes blocked by so many creatures, also if an effect adds the last of them (rule 509.3e).
+    BlockedByMany {
+        who: Filter,
+        at_least: u32,
+    },
     /// Turns over to its other face.
     Transforms(Filter),
     TurnedFaceUp(Filter),
@@ -6111,6 +6121,10 @@ pub enum Effect {
         /// active player first (rules 701.44d, 701.50c).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         in_chosen_order: bool,
+        /// You choose which one is next among those of the same player, who is one
+        /// of them too, the active player first (rule 608.2f).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        in_your_order: bool,
         /// For players: each of them is "you" in it, as in "its controller
         /// manifests dread".
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

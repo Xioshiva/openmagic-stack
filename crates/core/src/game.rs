@@ -26,7 +26,7 @@ use crate::dice::{Rerolling, Rolled, Rolling};
 use crate::doors::DoorTask;
 use crate::drafted::DraftNote;
 use crate::drawing::{Drawing, Draws};
-use crate::effects::{EffectCtx, OneByOne, Pick, PickThen, Shield};
+use crate::effects::{EffectCtx, InYourOrder, OneByOne, Pick, PickThen, Shield};
 use crate::entering::apart;
 use crate::entering::{Arrival, Entering, Then};
 use crate::event::*;
@@ -238,6 +238,9 @@ pub struct Object {
     /// When its controller got it.
     #[serde(default)]
     pub(crate) came: u64,
+    /// The moment when it came to its zone, the same for all that came together.
+    #[serde(default)]
+    pub(crate) since: u64,
     pub token: bool,
     /// What it is a copy of since it is there (rule 707.2).
     pub copies: Option<Arc<Copied>>,
@@ -294,6 +297,10 @@ pub struct Object {
     /// See [`Effect::ExileSpell`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) was_spell: Option<Box<(StackItem, CastInfo)>>,
+    /// For a spell that somebody else gained control of: who put it onto the
+    /// stack. What it becomes is theirs by default (rule 110.2b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) put_by: Option<PlayerId>,
     /// What its owner has stuck on it (rule 123).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) stickers: Vec<Placed>,
@@ -362,6 +369,9 @@ pub struct Object {
     /// The source of the effect or cost that exiled it (rule 607.2a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exiled_by: Option<ObjectId>,
+    /// The cards that the ability doing that is printed on, see [`Game::is_linked`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) exiled_through: Vec<CardId>,
     /// Who controlled that source then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exiled_for: Option<PlayerId>,
@@ -534,9 +544,16 @@ pub(crate) enum Task {
     MixMana(Mixing),
     Pick(Pick),
     OneByOne(Box<OneByOne>),
+    InYourOrder(Box<InYourOrder>),
     Drawing(Drawing),
     /// This player would lose the game.
     InsteadOfLosing(PlayerId, LossReason),
+    /// What saves this player exiles something that dies at the same time.
+    SlainAsWell {
+        player: PlayerId,
+        ctx: EffectCtx,
+        queue: VecDeque<Effect>,
+    },
     Choosing(Choosing),
     Rewording(Box<Rewording>),
     Voting(Box<Voting>),
@@ -1109,6 +1126,8 @@ pub(crate) struct Move {
     pub attacks: Vec<Target>,
     /// What exiles it.
     pub by: Option<ObjectId>,
+    /// See [`Object::exiled_through`].
+    pub through: Vec<CardId>,
     /// The card that it is melded with. `copies` is what they become.
     pub melds: Option<ObjectId>,
 }
@@ -1136,6 +1155,7 @@ impl Move {
             until: None,
             attacks: vec![],
             by: None,
+            through: vec![],
             melds: None,
         }
     }
@@ -2101,8 +2121,10 @@ impl Game {
             Task::MixMana(m) => self.mix_mana(m, answer),
             Task::Pick(p) => self.pick(p, answer),
             Task::OneByOne(all) => self.do_next(all),
+            Task::InYourOrder(all) => self.in_your_order(all, answer),
             Task::Drawing(d) => self.go_on_drawing(d, answer),
             Task::InsteadOfLosing(p, reason) => self.instead_of_losing(p, reason, answer),
+            Task::SlainAsWell { player, ctx, queue } => self.slain_as_well(player, ctx, queue, answer),
             Task::Choosing(c) => self.go_on_choosing(c, answer),
             Task::Rewording(r) => self.go_on_rewording(*r, answer),
             Task::Voting(v) => self.go_on_voting(*v, answer),
@@ -3192,6 +3214,7 @@ impl Game {
                 owner,
                 controller: owner,
                 came: timestamp,
+                since: self.batch.start,
                 token: self.db.card(card).token,
                 copies: None,
                 becomes: None,
@@ -3218,6 +3241,7 @@ impl Game {
                 noted: vec![],
                 noted_mana: None,
                 was_spell: None,
+                put_by: None,
                 stickers: vec![],
                 hurt: vec![],
                 dealt_damage: false,
@@ -3239,6 +3263,7 @@ impl Game {
                 cast: CastInfo::default(),
                 commander: None,
                 exiled_by: None,
+                exiled_through: vec![],
                 exiled_for: None,
                 prepared: None,
                 note: String::new(),
@@ -3303,6 +3328,7 @@ impl Game {
         let mut entered: Vec<ObjectId> = vec![];
         let mut marked = vec![];
         let mut given = vec![];
+        let mut stolen = vec![];
         let mut opened = vec![];
         let mut attacking = vec![];
         let mut moved: Vec<Event> = vec![];
@@ -3466,6 +3492,7 @@ impl Game {
                 o.seen_by = m.seen_by.clone();
                 o.seen_with = m.seen_with;
                 o.exiled_by = m.by.filter(|_| m.to == Zone::Exile);
+                o.exiled_through = m.through.clone();
                 o.exiled_for = o.exiled_by.and(whose);
                 let on = matches!(m.to, Zone::Stack | Zone::Battlefield);
                 o.was_exiled_by = old.exiled_by.or(old.was_exiled_by).filter(|_| on);
@@ -3518,6 +3545,7 @@ impl Game {
                         given.push((id, you, (becomes, until)));
                     }
                     entered.push(id);
+                    stolen.extend(old.put_by.filter(|_| old.zone == Zone::Stack).map(|p| (id, p)));
                     opened.extend(self.note_doors(id).map(|d| (id, d)));
                     // What was exiled as it was cast or as it entered (rule 607.2).
                     for e in self.exile.clone() {
@@ -3577,6 +3605,7 @@ impl Game {
                 o.seen_by = m.seen_by.clone();
                 o.seen_with = m.seen_with;
                 o.exiled_by = m.by.filter(|_| to == Zone::Exile);
+                o.exiled_through = m.through.clone();
                 o.exiled_for = o.exiled_by.and(whose);
                 if let Some(c) = commander {
                     self.commanders[c as usize].object = id;
@@ -3611,6 +3640,9 @@ impl Game {
         }
         for (id, controller, (gives, until)) in given {
             self.modify(vec![id], None, gives, until, &EffectCtx::new(id, controller));
+        }
+        for (id, by_default) in stolen {
+            self.objects.get_mut(&id).unwrap().controller = by_default;
         }
         self.refresh();
         for id in &entered {
@@ -3755,7 +3787,7 @@ impl Game {
         // What already changes it counts, for example because it is a Mountain
         // there and nothing else (rule 614.12).
         let mut base = self.db.base_of(o).clone();
-        let says = |a: &Ability| a.about_entering() || crate::entering::takes_a_text(a);
+        let says = |a: &Ability| a.about_entering() || a.is_about_own_counters() || crate::entering::takes_a_text(a);
         if base.abilities.iter().any(|a| says(a)) || self.gives_ways_to_enter() {
             base = self.as_it_arrives(id).remove(&id).unwrap_or(base);
         }
@@ -3767,15 +3799,15 @@ impl Game {
             } else {
                 n
             };
-            self.add_counters(id, kind, n, you);
+            self.enters_with_counters(id, &base, kind, n, you);
         }
         for (kind, n) in more {
-            self.add_counters(id, kind, *n, you);
+            self.enters_with_counters(id, &base, kind, *n, you);
         }
         if base.is_a("Saga") {
             // Rules 715.3a, 715.3b. Only read ahead asks a Saga for a number.
             let first = self.objects[&id].choices().and_then(|c| c.number);
-            self.add_counters(id, counters::LORE, first.unwrap_or(1), you);
+            self.enters_with_counters(id, &base, counters::LORE, first.unwrap_or(1), you);
         }
         let own = base.abilities.iter().filter_map(|a| match &**a {
             Ability::EntersWith(how) => Some((how, None)),
@@ -3832,7 +3864,7 @@ impl Game {
                 self.prepare(id);
             }
             for (k, n) in list {
-                self.add_counters(id, &k, n, you);
+                self.enters_with_counters(id, &base, &k, n, you);
             }
             for gives in lasting {
                 self.dirty = true;
@@ -4032,8 +4064,26 @@ impl Game {
         self.put_counters(id, kind, self.counters_to_add(id, kind, count, by, false), by);
     }
 
+    /// The same as it enters. What its own abilities say about its counters already
+    /// counts (rules 113.6i, 614.12).
+    fn enters_with_counters(&mut self, id: ObjectId, own: &Characteristics, kind: &str, count: u32, by: PlayerId) {
+        self.put_counters(id, kind, self.counters_with(id, kind, count, by, false, Some(own)), by);
+    }
+
     /// How many it gets if it would get so many.
     pub(crate) fn counters_to_add(&self, id: ObjectId, kind: &str, count: u32, by: PlayerId, cost: bool) -> u32 {
+        self.counters_with(id, kind, count, by, cost, None)
+    }
+
+    fn counters_with(
+        &self,
+        id: ObjectId,
+        kind: &str,
+        count: u32,
+        by: PlayerId,
+        cost: bool,
+        own: Option<&Characteristics>,
+    ) -> u32 {
         if self.objects.get(&id).is_some_and(|o| o.zone == Zone::Exile) {
             return count;
         }
@@ -4046,7 +4096,8 @@ impl Game {
         }
         let look = self.look();
         let good = !kind.starts_with('-') && kind != counters::STUN;
-        self.changed_amount(count, good, |a, pov| match a {
+        let own = own.map(|c| (id, c, Ability::is_about_own_counters as fn(&Ability) -> bool));
+        self.changed_amount_with(count, good, own, |a, pov| match a {
             Ability::ChangeCounters { on, kind: only, change }
                 if only.as_ref().is_none_or(|k| k == kind)
                     && change.by.is_none_or(|w| w.is(by, pov.you))
@@ -4092,11 +4143,24 @@ impl Game {
         more: bool,
         change: impl Fn(&Ability, Pov) -> Option<AmountChange>,
     ) -> u32 {
+        self.changed_amount_with(n, more, None, change)
+    }
+
+    /// The same with some abilities of something that isn't there yet.
+    fn changed_amount_with(
+        &self,
+        n: u32,
+        more: bool,
+        own: Option<(ObjectId, &Characteristics, fn(&Ability) -> bool)>,
+        change: impl Fn(&Ability, Pov) -> Option<AmountChange>,
+    ) -> u32 {
         let (mut times, mut plus, mut minus, mut halves) = (1u32, 0i32, 0i32, 0u32);
         let mut becomes: Option<u32> = None;
-        for (id, c) in self.acting() {
+        let acting = self.acting().map(|(id, c)| (id, &**c, None));
+        for (id, c, only) in acting.chain(own.map(|(id, c, only)| (id, c, Some(only)))) {
             let pov = Pov::new(c.controller, id);
-            let changes = c.abilities.iter().filter_map(|a| change(a, pov));
+            let counts = |a: &&Arc<Ability>| only.is_none_or(|only| only(a));
+            let changes = c.abilities.iter().filter(counts).filter_map(|a| change(a, pov));
             let counts = |a: &AmountChange| {
                 let ctx = EffectCtx::new(id, c.controller);
                 a.condition.as_ref().is_none_or(|c| self.look().condition(c, &ctx))
@@ -4332,7 +4396,8 @@ impl Game {
             }
             return;
         }
-        let top: Vec<ObjectId> = library.iter().rev().take(n as usize).copied().collect();
+        let top = library.iter().rev().filter(|id| !self.is_arriving(**id));
+        let top: Vec<ObjectId> = top.take(n as usize).copied().collect();
         let away = |id| Move {
             by,
             ..Move::new(id, Zone::Exile)
