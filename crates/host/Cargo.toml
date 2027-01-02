@@ -11,6 +11,7 @@ repository.workspace = true
 rules-bots.workspace = true
 rules-cards = { workspace = true, features = ["magic"] }
 rules-core.workspace = true
+rules-draft.workspace = true
 rules-formats.workspace = true
 rules-session.workspace = true
 serde.workspace = true

@@ -17,13 +17,29 @@ all with the same number of cards.
 
 `cargo run --release -p rules-draft --example draft` is a whole draft in the terminal.
 
+Programs in other languages start a draft with `start_draft`, see [HOST.md](HOST.md#booster-drafts). For browsers and Node, the
+package in `crates/wasm` has a class of its own ([how to build it](SESSION.md#in-javascript)):
+
+```js
+const set = JSON.parse(text)            // a file of `crates/cards/data/magic/sets`, or a set of your own
+useCards(cards)                         // before, if the set isn't made of the starter cards
+const draft = new DraftSession(JSON.stringify({
+  sets: [set, set, set],                // one for each round
+  seed: Date.now(),
+  seats: [{ name: 'Ann' }, { name: 'Bot', bot: JSON.parse(draftBots())[0] }],
+}))
+let state = JSON.parse(draft.handle(0, '{"type": "look"}'))
+state = JSON.parse(draft.handle(0, JSON.stringify({ type: 'pick', revision: state.revision, card: 0 })))
+```
+
+`draft.record()` saves it and `DraftSession.fromRecord(text)` goes on with it. Once all have a deck, `draft.deck(seat)` is the one
+of a seat, for a `GameSession` with the format `limited`. The package has no sets in it.
+
 ## Messages
 
 Like [a session](SESSION.md), a draft takes a request in JSON from a seat and answers with JSON: `draft.handle_json(seat, request)`.
-It trusts you about the seat, and what it answers only holds what this seat may know.
-
-**These messages are new and can still change.** They are not yet a part of what [CHANGELOG.md](../CHANGELOG.md) promises about
-messages.
+It trusts you about the seat, and what it answers only holds what this seat may know. [messages.d.ts](messages.d.ts) has all of it
+as types.
 
 | Request | What it does |
 |---|---|

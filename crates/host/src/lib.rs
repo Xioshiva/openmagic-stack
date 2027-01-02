@@ -14,7 +14,7 @@
 //! `docs/HOST.md` lists the requests. `rules-cli serve` is this over standard input and
 //! output, `crates/ffi` is this as a C library.
 
-use rules_cards::{MAGIC_DECKS, MAGIC_FORMATS, MAGIC_POOLS};
+use rules_cards::{MAGIC_DECKS, MAGIC_FORMATS, MAGIC_POOLS, MAGIC_SETS};
 use rules_core::*;
 use rules_formats::{CardIndex, CardSearch, Deck, DeckRules, Format};
 use rules_session::{Match, Record, Seat, MESSAGES};
@@ -25,6 +25,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
+mod drafts;
 mod table;
 pub use table::Table;
 
@@ -83,6 +84,25 @@ enum Order {
     CheckDeck {
         format: String,
         deck: DeckIn,
+    },
+    /// The sets that come with the engine, to draft them.
+    Sets {},
+    StartDraft(drafts::StartDraft),
+    /// Goes on with a saved draft.
+    LoadDraft {
+        record: rules_draft::DraftRecord,
+    },
+    /// The draft so far, to save it. It gives away everybody's cards.
+    DraftRecord {
+        draft: u32,
+    },
+    /// The decks of all seats, to start games with them.
+    DraftDecks {
+        draft: u32,
+    },
+    /// Forgets a draft.
+    CloseDraft {
+        draft: u32,
     },
 }
 
@@ -170,6 +190,8 @@ pub struct Host {
     formats: Vec<DeckRules>,
     index: Option<CardIndex>,
     games: BTreeMap<u32, Table>,
+    drafts: BTreeMap<u32, drafts::Drafting>,
+    /// The number of the last game or draft.
     latest: u32,
 }
 
@@ -192,6 +214,7 @@ impl Host {
             formats: rules_formats::formats(MAGIC_FORMATS, MAGIC_POOLS).expect("the formats are valid"),
             index: None,
             games: BTreeMap::new(),
+            drafts: BTreeMap::new(),
             latest: 0,
         }
     }
@@ -205,14 +228,18 @@ impl Host {
             Err(e) => return said(None, &error("bad_request", &e.to_string())),
         };
         let id = fields.remove("id");
-        let game = fields.get("game").and_then(Value::as_u64).map(|n| n as u32);
+        let number = |of: &str| fields.get(of).and_then(Value::as_u64).map(|n| n as u32);
+        let (game, draft) = (number("game"), number("draft"));
         let answer = catch_unwind(AssertUnwindSafe(|| self.answer(fields)));
         said(
             id,
             &answer.unwrap_or_else(|panic| {
-                // The rest of the program goes on, but not this game.
+                // The rest of the program goes on, but not this game or draft.
                 if let Some(table) = game.and_then(|g| self.games.get_mut(&g)) {
                     table.broken = true;
+                }
+                if let Some(drafting) = draft.and_then(|d| self.drafts.get_mut(&d)) {
+                    drafting.broken = true;
                 }
                 let text = panic.downcast_ref::<String>().map(String::as_str);
                 let text = text.or(panic.downcast_ref::<&str>().copied()).unwrap_or("unknown");
@@ -232,9 +259,12 @@ impl Host {
         answer.unwrap_or_else(|e| error(e.code, &e.message))
     }
 
-    /// The rest of the request is for the game.
+    /// The rest of the request is for the game or the draft.
     fn for_seat(&mut self, seat: Value, mut fields: Map<String, Value>) -> Result<String, Refused> {
         let seat: PlayerId = read(seat).map_err(|e| Refused::new("bad_request", format!("seat: {}", e.message)))?;
+        if let Some(draft) = fields.remove("draft") {
+            return self.draft_for_seat(read(draft)?, seat, &Value::Object(fields).to_string());
+        }
         let game = fields
             .remove("game")
             .ok_or_else(|| Refused::new("bad_request", "`game` is missing"))?;
@@ -296,7 +326,7 @@ impl Host {
             }
             Order::Terms { text } => json!({"type": "terms", "terms": terms_in(&text)}),
             Order::Formats {} => json!({"type": "formats", "formats": self.formats}),
-            Order::Bots {} => json!({"type": "bots", "bots": rules_bots::NAMES}),
+            Order::Bots {} => json!({"type": "bots", "bots": rules_bots::NAMES, "draft_bots": rules_draft::DRAFTERS}),
             Order::Decks { format } => {
                 let all = match format {
                     Some(f) => {
@@ -323,17 +353,17 @@ impl Host {
                 let problems = self.format(&format)?.check(&self.deck(&deck)?, &self.db);
                 json!({"type": "checked", "problems": problems})
             }
+            Order::Sets {} => Host::sets()?,
+            Order::StartDraft(new) => self.start_draft(new)?,
+            Order::LoadDraft { record } => self.load_draft(record)?,
+            Order::DraftRecord { draft } => self.draft_record(draft)?,
+            Order::DraftDecks { draft } => self.draft_decks(draft)?,
+            Order::CloseDraft { draft } => self.close_draft(draft)?,
         })
     }
 
     fn start(&self, new: Start) -> Result<Match, Refused> {
-        let seed = match new.seed {
-            Some(Seed::Number(n)) => n,
-            Some(Seed::Text(t)) => t
-                .parse()
-                .map_err(|_| Refused::new("bad_request", format!("the seed {t:?} is not a number")))?,
-            None => RandomState::new().hash_one("seed"),
-        };
+        let seed = seed(new.seed)?;
         let mut seats = vec![];
         for (i, s) in new.seats.into_iter().enumerate() {
             let name = s.name.unwrap_or_else(|| format!("Player {}", i + 1));
@@ -398,6 +428,18 @@ impl Host {
 fn ready_made() -> impl Iterator<Item = (&'static str, &'static str)> {
     let own = rules_cards::DECKS.iter().copied();
     own.chain(rules_formats::ready_decks(MAGIC_DECKS))
+}
+
+/// A random one if there is none.
+fn seed(given: Option<Seed>) -> Result<u64, Refused> {
+    match given {
+        Some(Seed::Number(n)) => Ok(n),
+        Some(Seed::Text(t)) => {
+            let wrong = |_| Refused::new("bad_request", format!("the seed {t:?} is not a number"));
+            t.parse().map_err(wrong)
+        }
+        None => Ok(RandomState::new().hash_one("seed")),
+    }
 }
 
 fn read<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, Refused> {

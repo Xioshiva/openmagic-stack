@@ -166,6 +166,55 @@ fn cards_and_decks() {
     assert_eq!(p.ask(many)["problems"], json!([]), "{problems}");
 }
 
+/// A set of starter cards.
+fn cube() -> Value {
+    let db = rules_cards::starter_db();
+    let cards: Vec<String> = db
+        .names()
+        .filter(|(id, _)| !db.is_token(*id))
+        .map(|(_, n)| n.to_string())
+        .collect();
+    json!({"code": "cube", "name": "A cube", "sheets": {"any": cards}, "pack": [{"cards": 15, "from": {"any": 1}}]})
+}
+
+#[test]
+fn a_draft_and_a_match_with_its_decks() {
+    let mut p = Program::new();
+    let bot = p.ask(json!({"type": "bots"}))["draft_bots"][0].clone();
+    let seats = json!([{"name": "Ann"}, {"bot": bot}]);
+    let new = json!({"type": "start_draft", "sets": [cube(), cube(), cube()], "seed": "7", "seats": seats});
+    let draft = p.ask(new.clone())["draft"].clone();
+    let look = json!({"type": "look", "draft": draft, "seat": 0});
+    let mut state = p.ask(look.clone());
+    assert_eq!(state["seats"][1]["name"], "Player 2");
+    let first = state["pack"].clone();
+    while !state["pack"].is_null() {
+        let card = p.ask(json!({"type": "ask_bot", "draft": draft, "seat": 0}))["card"].clone();
+        let (revision, seat) = (&state["revision"], 0);
+        state = p.ask(json!({"type": "pick", "draft": draft, "seat": seat, "revision": revision, "card": card}));
+    }
+    assert_eq!(state["stage"], "building");
+    let decks = p.ask(json!({"type": "draft_decks", "draft": draft}))["decks"].clone();
+    assert!(decks[0].is_null() && decks[1].is_object(), "{decks}");
+    let main = p.ask(json!({"type": "ask_bot", "draft": draft, "seat": 0}))["deck"]["main"].clone();
+    p.ask(json!({"type": "deck", "draft": draft, "seat": 0, "main": main}));
+
+    // It goes on after it was saved, and the same seed has the same packs.
+    let record = p.ask(json!({"type": "draft_record", "draft": draft}))["record"].clone();
+    let again = p.ask(json!({"type": "load_draft", "record": record}))["draft"].clone();
+    assert_ne!(again, draft);
+    assert_eq!(p.ask(json!({"type": "draft_record", "draft": again}))["record"], record);
+    let other = p.ask(new)["draft"].clone();
+    assert_eq!(p.ask(json!({"type": "look", "draft": other, "seat": 0}))["pack"], first);
+    p.ask(json!({"type": "close_draft", "draft": draft}));
+    assert_eq!(p.refused(look), "unknown_draft");
+
+    let decks = p.ask(json!({"type": "draft_decks", "draft": again}))["decks"].clone();
+    let seats = json!([{"deck": decks[0], "bot": "rules"}, {"deck": decks[1], "bot": "rules"}]);
+    let game = json!({"type": "start", "format": "limited", "best_of": 3, "seed": 1, "seats": seats});
+    assert_eq!(p.ask(game)["waiting_for"], Value::Null, "the bots play all of it");
+}
+
 /// A request that the guide shows has to be one that the host understands.
 #[test]
 fn the_guide_is_right() {
@@ -177,7 +226,7 @@ fn the_guide_is_right() {
         .split("## All requests")
         .nth(1)
         .unwrap()
-        .split("## Errors")
+        .split("\n## ")
         .next()
         .unwrap();
     let rows = table.lines().filter_map(|l| l.strip_prefix("| `{")?.split_once("}` |"));
@@ -201,6 +250,29 @@ fn the_guide_is_right() {
         asked += 1;
     }
     assert!(asked > 12, "{asked}");
+
+    // The same for drafts.
+    let rows = guide.split("## Booster drafts").nth(1).unwrap();
+    let rows = rows.split("\n## ").next().unwrap().lines();
+    let mut asked = 0;
+    for (request, answer) in rows.filter_map(|l| l.strip_prefix("| `{")?.split_once("}` |")) {
+        let start = json!({"type": "start_draft", "sets": [cube()], "seats": [{}, {"bot": "random"}]});
+        let started = p.ask(start)["draft"].clone();
+        let draft = started.to_string();
+        let record = p.ask(json!({"type": "draft_record", "draft": started}))["record"].to_string();
+        let request = format!("{{{request}}}")
+            .replace("\"draft\": 1", &format!("\"draft\": {draft}"))
+            .replace("{...}", &record)
+            .replace("\"fdn\"", &cube().to_string());
+        let got = p.ask(serde_json::from_str(&request).expect(&request));
+        let kind = got["type"].as_str().unwrap();
+        assert!(
+            answer.contains(&format!("`{kind}`")) || answer.contains("The same"),
+            "{request} got {kind}"
+        );
+        asked += 1;
+    }
+    assert!(asked > 5, "{asked}");
 }
 
 #[test]
@@ -234,6 +306,23 @@ fn refusals() {
             "bad_setup",
         ),
         (json!({"type": "ask_bot", "game": game, "bot": "hal"}), "bad_setup"),
+        (json!({"type": "look", "seat": 0, "draft": 99}), "unknown_draft"),
+        (
+            json!({"type": "start_draft", "sets": ["abc"], "seats": [{}, {}]}),
+            "unknown_set",
+        ),
+        (
+            json!({"type": "start_draft", "sets": [{"code": "own"}], "seats": [{}, {}]}),
+            "bad_request",
+        ),
+        (
+            json!({"type": "start_draft", "sets": [cube()], "seats": [{}]}),
+            "bad_setup",
+        ),
+        (
+            json!({"type": "start_draft", "sets": [cube()], "seats": [{}, {"bot": "hal"}]}),
+            "bad_setup",
+        ),
     ];
     for (request, code) in cases {
         assert_eq!(p.refused(request.clone()), code, "{request}");
