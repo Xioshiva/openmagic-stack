@@ -171,6 +171,30 @@ fn triggers_with_a_choice_are_left_out() {
     }
 }
 
+/// Rule 508.4: a token that comes attacking counts, but nobody knows its number before.
+#[test]
+fn tokens_that_come_later_have_no_number() {
+    let call = trigger(
+        json!({"attacks": "this"}),
+        json!([{"create_token": {"token": "Imp", "attacking": true}}]),
+    );
+    let mut t = game(vec![
+        with(creature("Caller", 2, 2), json!({"abilities": [call]})),
+        token(creature("Imp", 1, 1)),
+        creature("Giant", 5, 5),
+    ])
+    .field(A, &["Caller"])
+    .field(B, &["Giant"])
+    .start();
+    t.go_to_attackers();
+    let f = t
+        .game
+        .foresee_fight(A, &plan(&t, &[("Caller", Target::Player(B))]))
+        .unwrap();
+    assert_eq!((player(&f, B), f.unsure), ((3, 17, false), false));
+    assert_eq!(f.at_risk, [t.on_field("Caller")]);
+}
+
 /// Rule 603.3b: the fight can be asked for while somebody puts their triggers in order.
 #[test]
 fn while_triggers_are_put_in_order() {
