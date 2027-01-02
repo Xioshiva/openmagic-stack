@@ -76,13 +76,9 @@ CARDS = {
                      "do": [{"damage": {"amount": {"counters_on": {"on": "this", "kind": "quest"}}, "to": {"controller_of": FIRST}}}],
                      "otherwise": [{"damage": {"amount": {"counters_on": {"on": "this", "kind": "quest"}}, "to": FIRST}}]}},
             targets=[permanent(CREATURE, min=0)])}]}})]},
-    # The name of the way marks the spell, and only one of these rules is needed for all of them.
     "Chiss-Goria, Forge Tyrant": {"702721": [when(
         {"attacks": "this"}, {"exile": top(5)},
-        {"may_play": {"what": "last", "count": 1, "spell": ARTIFACT, "by": "forged", "until": "end_of_turn"}},
-        {"if": {"is": {"not": did({"does": {"who": "you", "word": "lights the forge"}})}, "then": [
-            {"rules_for": {"rules": [{"spells_gain": {"what": {"cast_as": "forged"}, "gives": [{"add_keyword": {"affinity": ARTIFACT}}]}}]}},
-            {"does": {"who": "you", "word": "lights the forge"}}]}})]},
+        {"may_play": {"what": "last", "count": 1, "spell": ARTIFACT, "until": "end_of_turn", "gives": [{"add_keyword": {"affinity": ARTIFACT}}]}})]},
     "Open into Wonder": {"e64cce": body(
         modify(FIRST, {"rule": "cant_be_blocked"}, {"add_ability": when(
             {"deals_damage": {"source": "this", "to": "player", "combat_only": True}}, {"draw": {}})}),

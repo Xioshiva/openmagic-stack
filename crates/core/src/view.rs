@@ -656,6 +656,10 @@ impl Game {
             let name = asked.map_or_else(|| self.name(*o), |p| self.known_name(p, *o));
             format!("{name} #{}", o.0)
         };
+        let played = |o: &ObjectId| match asked.and_then(|p| self.known_card(p, *o)) {
+            Some(name) => format!("{name} #{}", o.0),
+            None => with_id(o),
+        };
         let ability_text = |o: ObjectId, i: usize| {
             let what = self
                 .look()
@@ -671,11 +675,11 @@ impl Game {
             Choice::Keep => "Keep this hand".into(),
             Choice::Mulligan => "Mulligan".into(),
             Choice::Pass => "Pass".into(),
-            Choice::PlayLand(o) => format!("Play {}", with_id(o)),
+            Choice::PlayLand(o) => format!("Play {}", played(o)),
             Choice::PlayLandAs { object, name, .. } => format!("Play {name} #{}", object.0),
             Choice::Cast(o) => match self.other_face_to_cast(*o) {
                 Some(name) => format!("Cast {name} #{}", o.0),
-                None => format!("Cast {}", with_id(o)),
+                None => format!("Cast {}", played(o)),
             },
             Choice::CastAs { object, name, by, .. } if by.is_empty() => format!("Cast {name} #{}", object.0),
             Choice::CastAs { object, name, by, .. } => format!("Cast {name} #{} ({by})", object.0),

@@ -283,7 +283,7 @@ impl Game {
             let open: Vec<ObjectId> = all
                 .iter()
                 .copied()
-                .filter(|id| look.matches(*id, &how.what, ctx.pov()) && !(enters && self.cant_enter(*id, false)))
+                .filter(|id| look.matches(*id, &how.what, ctx.pov()) && !(enters && self.cant_enter(*id)))
                 .collect();
             // Everybody sees what is not hidden, so that is always found.
             let hidden = |id: &ObjectId| matches!(self.objects[id].zone, Zone::Library | Zone::Hand);

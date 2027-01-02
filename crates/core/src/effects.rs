@@ -2563,34 +2563,16 @@ impl Game {
                 }
             }
             Effect::TurnFaceUp(s) => {
-                for id in self.on_battlefield(&s, &ctx) {
-                    let x = if id == ctx.source { ctx.x } else { 0 };
-                    let was = self.objects[&id].face_down.is_some();
-                    self.turn_face_up(id, x);
-                    if was && self.objects[&id].face_down.is_none() {
-                        self.emit(Event::PlayerDid {
-                            player: ctx.controller,
-                            word: "turns a permanent face up".into(),
-                            object: Some(id),
-                            amount: 0,
-                        });
-                    }
-                }
-                for id in self.live(&s, &ctx) {
-                    match self.objects.get_mut(&id) {
-                        Some(o) if o.zone == Zone::Exile => {
-                            o.face_down = None;
-                            self.dirty = true;
-                        }
-                        Some(o) if o.zone == Zone::Command => self.turn_face_up(id, 0),
-                        _ => {}
-                    }
-                }
+                let mut all = self.live(&s, &ctx);
+                all.retain(|id| matches!(self.objects[id].zone, Zone::Exile | Zone::Command));
+                all.extend(self.on_battlefield(&s, &ctx));
+                let turn = |g: &mut Game| all.iter().for_each(|id| g.turn_up_by_effect(*id, &ctx));
+                self.changing(&all, |o| o.face_down.is_some(), turn);
             }
             Effect::TurnFaceDown(s) => {
-                for id in self.on_battlefield(&s, &ctx) {
-                    self.turn_face_down(id);
-                }
+                let all = self.on_battlefield(&s, &ctx);
+                let turn = |g: &mut Game| all.iter().for_each(|id| g.turn_face_down(*id));
+                self.changing(&all, |o| o.face_down.is_some(), turn);
             }
             Effect::ShufflePile(s) => {
                 let cards = self.live(&s, &ctx);
@@ -4211,7 +4193,11 @@ impl Game {
             }
             Some(Effect::PutOntoBattlefield { what, face_down, .. }) => {
                 let ids = look.live(what, ctx);
-                ids.is_empty() || ids.iter().any(|id| !self.cant_enter(*id, face_down.is_some()))
+                let can = |id: &ObjectId| match face_down {
+                    Some(looks) => self.can_enter_face_down(*id, looks, ctx),
+                    None => !self.cant_enter(*id),
+                };
+                ids.is_empty() || ids.iter().any(can)
             }
             _ => true,
         }
@@ -4570,8 +4556,9 @@ impl Game {
                 }
             }
             PickThen::ManifestDread { cards } => {
-                let rest = cards.into_iter().filter(|c| !picked.contains(c));
                 let new = self.manifest(picked.clone(), p.player, FaceDown::Manifest, false);
+                // Also the one that couldn't be manifested.
+                let rest = cards.into_iter().filter(|c| self.objects.contains_key(c));
                 let gone = self.move_objects(rest.map(|id| Move::new(id, Zone::Graveyard)).collect());
                 self.set_last(new);
                 self.emit(Event::PlayerDid {

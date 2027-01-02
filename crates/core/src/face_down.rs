@@ -202,6 +202,26 @@ impl Game {
         c.is_some_and(|c| c.restricted(Restriction::CantBeTurnedFaceUp))
     }
 
+    /// An effect turns this up: a permanent, a card in exile or a conspiracy.
+    pub(crate) fn turn_up_by_effect(&mut self, id: ObjectId, ctx: &EffectCtx) {
+        let o = &self.objects[&id];
+        let (zone, was) = (o.zone, o.face_down.is_some());
+        if zone == Zone::Exile {
+            self.objects.get_mut(&id).unwrap().face_down = None;
+            self.dirty = true;
+            return;
+        }
+        self.turn_face_up(id, if id == ctx.source { ctx.x } else { 0 });
+        if zone == Zone::Battlefield && was && self.objects[&id].face_down.is_none() {
+            self.emit(Event::PlayerDid {
+                player: ctx.controller,
+                word: "turns a permanent face up".into(),
+                object: Some(id),
+                amount: 0,
+            });
+        }
+    }
+
     /// `x` is the X of its morph cost.
     pub(crate) fn turn_face_up(&mut self, id: ObjectId, x: u32) {
         let Some(o) = self.objects.get(&id).filter(|o| o.face_down.is_some()) else {
@@ -307,7 +327,16 @@ impl Game {
             face_down: Some(how),
             ..Move::new(id, Zone::Battlefield)
         };
-        let new = self.move_objects(cards.into_iter().map(put).collect());
+        // From a library they come one at a time (rules 701.40e, 701.58e).
+        let (from_library, others): (Vec<ObjectId>, Vec<ObjectId>) =
+            cards.iter().partition(|id| self.objects[id].zone == Zone::Library);
+        let mut new = vec![];
+        for id in from_library {
+            new.extend(self.move_objects(vec![put(id)]));
+        }
+        if !others.is_empty() {
+            new.extend(self.move_objects(others.into_iter().map(put).collect()));
+        }
         new.into_iter().flatten().map(Target::Object).collect()
     }
 
@@ -325,6 +354,18 @@ impl Game {
         self.dirty = true;
     }
 
+    /// "It's a Forest land": what it is instead of a 2/2 creature.
+    fn looks_face_down(&self, looks: Vec<Modification>, ctx: &EffectCtx) -> Option<Arc<Copied>> {
+        let looks = self.settled(looks, ctx);
+        (!looks.is_empty()).then(|| Arc::new(Copied::new(FaceDown::Morph.card(), looks)))
+    }
+
+    /// Whether this could enter face down like that.
+    pub(crate) fn can_enter_face_down(&self, id: ObjectId, looks: &[Modification], ctx: &EffectCtx) -> bool {
+        let looks = self.looks_face_down(looks.to_vec(), ctx);
+        !self.cant_enter_face_down(id, FaceDown::Morph, looks.as_deref())
+    }
+
     /// "Put it onto the battlefield face down." Any card can be, and one with morph
     /// can be turned up again (rule 708.3).
     pub(crate) fn put_face_down(
@@ -335,12 +376,10 @@ impl Game {
         looks: Vec<Modification>,
         ctx: &EffectCtx,
     ) {
-        let how = FaceDown::Morph;
-        let looks = self.settled(looks, ctx);
-        let looks = (!looks.is_empty()).then(|| Arc::new(Copied::new(how.card(), looks)));
+        let looks = self.looks_face_down(looks, ctx);
         let put = |id| Move {
             controller: who,
-            face_down: Some(how),
+            face_down: Some(FaceDown::Morph),
             looks: looks.clone(),
             tapped,
             ..Move::new(id, Zone::Battlefield)

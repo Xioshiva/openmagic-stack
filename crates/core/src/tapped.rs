@@ -45,6 +45,23 @@ impl Yield {
     }
 }
 
+/// Everything that taking one of these this many times can come to.
+fn mixtures(options: &[ManaPool], times: u32) -> Vec<ManaPool> {
+    let mut all = vec![ManaPool::default()];
+    for _ in 0..times {
+        let mut next: Vec<ManaPool> = vec![];
+        for (old, more) in all.iter().flat_map(|a| options.iter().map(move |o| (a, o))) {
+            let mut new = *old;
+            new.add(more);
+            if next.len() < MOST && !next.contains(&new) {
+                next.push(new);
+            }
+        }
+        all = next;
+    }
+    all
+}
+
 /// Whether something in it is about tapping for mana.
 pub(crate) fn watches_taps(card: &CardDef) -> bool {
     let text = format!("{card:?}");
@@ -181,7 +198,7 @@ impl Game {
             mana,
             of,
             times,
-            mixed: false,
+            mixed,
             rule,
         }, ..] = look.branch(&t.body.effects, &w.ctx)
         {
@@ -193,7 +210,10 @@ impl Game {
             if gets[..] == [w.ctx.that_player.unwrap_or(w.ctx.controller)] {
                 let times = look.value(times, &w.ctx).max(0) as u32;
                 found = look.mana_options(mana, of.as_ref(), &w.ctx);
-                found.iter_mut().for_each(|m| *m = m.times(times));
+                match mixed {
+                    true => found = mixtures(&found, times),
+                    false => found.iter_mut().for_each(|m| *m = m.times(times)),
+                }
             }
         }
         match found.is_empty() {

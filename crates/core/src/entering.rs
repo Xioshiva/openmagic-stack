@@ -9,6 +9,7 @@ use crate::copies::Copied;
 use crate::decision::*;
 use crate::effects::{EffectCtx, Pick, PickThen};
 use crate::event::Event;
+use crate::face_down::FaceDown;
 use crate::game::*;
 use crate::layers::granted;
 use crate::types::*;
@@ -227,7 +228,7 @@ impl Game {
     /// Asks what has to be asked, and then puts them onto the battlefield.
     pub(crate) fn enter(&mut self, mut e: Entering) {
         e.all
-            .retain(|a| self.objects.contains_key(&a.object) && !self.cant_enter(a.object, false));
+            .retain(|a| self.objects.contains_key(&a.object) && !self.cant_enter(a.object));
         for i in 0..e.all.len() {
             if e.all[i].asked == Asked::Nothing && self.exiled_unless_cast(&e.all[i]) {
                 (e.all[i].instead, e.all[i].asked) = (Some(Zone::Exile), Asked::Everything);
@@ -372,27 +373,42 @@ impl Game {
     }
 
     /// "Creature cards in graveyards and libraries can't enter the battlefield."
-    /// But what "lands" can't do is not about one that enters face down.
-    pub(crate) fn cant_enter(&self, id: ObjectId, face_down: bool) -> bool {
-        let (o, look) = (&self.objects[&id], self.look());
-        self.any_rule(o.owner, |r| match &r.rule {
-            PlayerRule::CantEnter { what, from } => {
-                from.as_ref().map_or(!face_down, |f| f.contains(&o.zone)) && look.matches(id, what, r.pov())
-            }
+    pub(crate) fn cant_enter(&self, id: ObjectId) -> bool {
+        let o = &self.objects[&id];
+        self.barred(id, &self.look(), |from| from.is_none_or(|f| f.contains(&o.zone)))
+    }
+
+    /// The same for one that enters face down. A card that is manifested or
+    /// cloaked is a 2/2 creature card before it enters (rules 701.40a, 701.58a).
+    /// "Lands can't enter" is about what it will be on the battlefield.
+    pub(crate) fn cant_enter_face_down(&self, id: ObjectId, how: FaceDown, looks: Option<&Copied>) -> bool {
+        let o = &self.objects[&id];
+        let there = |f: Option<&Vec<Zone>>| f.is_some_and(|f| f.contains(&o.zone));
+        let down = self.look_as(o.owner, id, self.face_down_base(how, looks));
+        let by_card = match how {
+            FaceDown::Manifest | FaceDown::Cloak => self.barred(id, &down, there),
+            _ => self.barred(id, &self.look(), there),
+        };
+        by_card || self.barred(id, &down, |from| from.is_none())
+    }
+
+    fn barred(&self, id: ObjectId, look: &Look, there: impl Fn(Option<&Vec<Zone>>) -> bool) -> bool {
+        self.any_rule(self.objects[&id].owner, |r| match &r.rule {
+            PlayerRule::CantEnter { what, from } => there(from.as_ref()) && look.matches(id, what, r.pov()),
             _ => false,
         })
+    }
+
+    /// What a card is that enters face down.
+    pub(crate) fn face_down_base<'a>(&'a self, how: FaceDown, looks: Option<&'a Copied>) -> &'a Characteristics {
+        looks.map_or(self.db.base(how.card()), |l| l.base(&self.db))
     }
 
     /// The same for what it will be as a copy.
     fn cant_enter_like_that(&self, a: &Arrival) -> bool {
         let (o, chars) = (&self.objects[&a.object], self.entering_base(a));
         let look = self.look_as(a.controller, a.object, &chars);
-        self.any_rule(o.owner, |r| match &r.rule {
-            PlayerRule::CantEnter { what, from } => {
-                from.as_ref().is_none_or(|f| f.contains(&o.zone)) && look.matches(a.object, what, r.pov())
-            }
-            _ => false,
-        })
+        self.barred(a.object, &look, |from| from.is_none_or(|f| f.contains(&o.zone)))
     }
 
     /// The copiable values it will have.
