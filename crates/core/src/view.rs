@@ -875,10 +875,19 @@ impl Game {
                     t => format!("Trigger of {}{about}: {t}", with_id(source)),
                 }
             }
-            Choice::Replacement { source, index } => match self.said_of_change(*source, *index) {
-                t if t.is_empty() => format!("Apply {} first", with_id(source)),
-                t => format!("Apply {} first: {t}", with_id(source)),
-            },
+            Choice::Replacement { source, index } => {
+                // The other ones still come after it, or only this one happens.
+                let in_order = |d: &Decision| matches!(d.kind, DecisionKind::OrderReplacements { .. });
+                let first = if self.pending.as_ref().is_some_and(in_order) {
+                    " first"
+                } else {
+                    ""
+                };
+                match self.said_of_change(*source, *index) {
+                    t if t.is_empty() => format!("Apply {}{first}", with_id(source)),
+                    t => format!("Apply {}{first}: {t}", with_id(source)),
+                }
+            }
             Choice::Yes => "Yes".into(),
             Choice::No => "No".into(),
             Choice::Done => "Done".into(),
