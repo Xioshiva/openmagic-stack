@@ -160,7 +160,8 @@ impl Game {
         let over = |e: &Event| matches!(e, Event::GameOver { .. });
         self.events.extend(events.into_iter().filter(|e| !over(e)));
         self.pending = g.pending.clone();
-        self.next_id = self.next_id.max(g.next_id);
+        // Also when something there was taken back.
+        self.next_id = g.next_id;
         if g.result.is_some() {
             self.end_subgame();
         }

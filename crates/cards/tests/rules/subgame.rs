@@ -71,13 +71,14 @@ fn playing_it() {
     }
     let c = t.options().iter().find(|c| casts(c)).unwrap().clone();
     assert!(t.game.describe(&c).starts_with("Cast"));
-    let before = (t.game.history().len(), t.options().to_vec());
+    let save = |g: &Game| serde_json::to_string(g).unwrap();
+    let before = save(&t.game);
     t.submit(c.clone());
     assert!(t.game.can_take_back());
     t.game.take_back().unwrap();
-    assert_eq!(before, (t.game.history().len(), t.options().to_vec()));
+    assert!(before == save(&t.game), "all of the main game is as before, too");
     // A saved game is the same, also in there.
-    let saved = serde_json::to_string(&t.game).unwrap();
+    let saved = save(&t.game);
     let mut loaded: Game = serde_json::from_str(&saved).unwrap();
     loaded.attach_db(db).unwrap();
     assert_eq!(loaded.view(A), t.game.view(A));
