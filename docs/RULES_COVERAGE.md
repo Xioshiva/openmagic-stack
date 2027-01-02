@@ -98,8 +98,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Cards from outside the game (108.5, 400.11): a sideboard for each player, and companions (103.2b, 702.139)
 - Matches of several games with sideboarding (100.4, 100.6a), where the loser of a game chooses who begins (103.1).
   They are in `crates/session`, see [SESSION.md](SESSION.md#matches)
-- Conspiracies (103.2e, 315, 905.4) with hidden and double agenda (702.106). The draft itself (905.1) is not part of the engine,
-  but decks can say what players noted and removed in it (905.2)
+- Conspiracies (103.2e, 315, 905.4) with hidden and double agenda (702.106). Decks can say what players noted and
+  removed in the draft (905.2), but our drafts don't ask for it, see below
 - Attractions and their deck (701.51, 701.52, 702.159, 718)
 - Stickers (123) with the sheets of a player, tickets, and names, art, abilities and power and toughness that stay on a card
   from one public zone to the next
@@ -185,3 +185,4 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 ## Not there yet
 
 - Teams and limited range of influence (801, 805 to 811)
+- Cards that do something in the draft itself (905.2). A [draft](DRAFT.md) treats them as any other card

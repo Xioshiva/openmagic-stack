@@ -24,9 +24,12 @@ The first version. It is early: with this many cards, some are still wrong, and 
 - A list of everything that the messages contain, `docs/messages.d.ts`.
 - The program and the library ready-made for Windows, macOS and Linux, and a package for browsers and Node, on the
   [releases](https://github.com/Xioshiva/openmagic-stack/releases).
+- Booster draft in Rust (`crates/draft`): packs, picks and decks for up to eight seats, with bots that draft, for Foundations,
+  Bloomburrow and Magic 2010, and a tool for more sets. Programs in other languages can't ask for it yet.
+  [How it works](docs/DRAFT.md).
 - Two computer players to play against or to measure your own: one with sensible rules of thumb, and one that picks at random.
 
-Not in it: joke cards that no format allows, cards that exist only in digital games, teams, drafts and tournaments.
+Not in it: joke cards that no format allows, cards that exist only in digital games, teams and tournaments.
 [Rules coverage](docs/RULES_COVERAGE.md) has the rules that are missing or simplified.
 
 For those who used the engine before the first version, this changed last:

@@ -29,3 +29,5 @@ jobs:
         run: |
           python3 tools/messages.py --check
           python3 tools/messages.py --play target/release/rules-cli
+      - name: The sets to draft say what the tool that writes them says
+        run: python3 tools/draft_sets.py --check

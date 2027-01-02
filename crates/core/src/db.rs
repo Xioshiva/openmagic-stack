@@ -415,6 +415,10 @@ impl CardDb {
             _ => Some(self.text(id)),
         }
     }
+    /// What is said about a spell, unless it is two halves at once.
+    pub(crate) fn spell_text(&self, id: CardId) -> Option<&str> {
+        self.side_text(id)
+    }
     /// The same card, once for each half if it is both at once.
     fn halves(&self, id: CardId) -> Vec<CardId> {
         match id.side() == 0 && self.card(id).layout.is_joined() {
@@ -614,6 +618,24 @@ pub(crate) fn sentences(text: &str) -> Vec<&str> {
     }
     out.push(&text[from..]);
     out
+}
+
+/// The words for each of so many modes: "choose 1: destroy target land; or draw 1".
+pub(crate) fn mode_texts(text: &str, modes: usize) -> Option<Vec<&str>> {
+    let all = text.match_indices("hoose").filter_map(|(i, word)| {
+        let rest = &text[i + word.len()..];
+        let rest = rest.strip_prefix('s').unwrap_or(rest).strip_prefix(' ')?;
+        let (how_many, rest) = rest.split_once(": ")?;
+        // "Choose 1 of these, then if that happened: " is something else.
+        let other = [", then", ". ", "; "].iter().any(|w| how_many.contains(w));
+        if other || !how_many.starts_with(|c: char| c.is_numeric() || c == 'X') {
+            return None;
+        }
+        let said = sentences(rest)[0];
+        let parts: Vec<&str> = said.strip_suffix('.').unwrap_or(said).split("; or ").collect();
+        Some(parts).filter(|p| p.len() == modes)
+    });
+    { all }.next()
 }
 
 /// What one of these keywords means, if the ability comes from it.

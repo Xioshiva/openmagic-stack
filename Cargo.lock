@@ -86,6 +86,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rules-draft"
+version = "0.1.0"
+dependencies = [
+ "rules-bots",
+ "rules-cards",
+ "rules-core",
+ "rules-formats",
+ "rules-session",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rules-examples"
 version = "0.1.0"
 dependencies = [

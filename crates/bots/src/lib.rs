@@ -8,8 +8,10 @@ mod combat;
 mod mana;
 mod rule_based;
 mod value;
+mod worth;
 
 pub use rule_based::RuleBot;
+pub use worth::Worth;
 
 /// A player of any kind: a bot, a person at a keyboard, or a remote client.
 pub trait Agent {

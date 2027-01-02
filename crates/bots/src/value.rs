@@ -94,6 +94,9 @@ pub fn life_value(life: i32) -> f32 {
 
 pub const CARD: f32 = 2.2;
 
+/// An ability of a creature that isn't a keyword.
+pub const ABILITY: f32 = 0.8;
+
 /// What a mana is worth that is used this turn and not only in the next.
 const NOW: f32 = 1.5;
 
@@ -109,7 +112,7 @@ fn in_time(left: i32) -> f32 {
 
 fn creature(power: i32, toughness: i32, keywords: &[Keyword], abilities: usize) -> f32 {
     let p = power.max(0) as f32;
-    let mut v = 0.5 + p + 0.5 * toughness.max(0) as f32 + 0.8 * abilities as f32;
+    let mut v = 0.5 + p + 0.5 * toughness.max(0) as f32 + ABILITY * abilities as f32;
     for k in keywords {
         v += match k {
             Keyword::Flying => 0.3 + 0.5 * p,
