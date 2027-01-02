@@ -26,6 +26,11 @@ pub const NAMES: &[&str] = &["rules", "random"];
 /// A built-in bot. `db` holds the cards of the game it will play, and `seed`
 /// is for bots that use chance.
 pub fn by_name(name: &str, db: &Arc<CardDb>, seed: u64) -> Option<Box<dyn Agent>> {
+    built_in(name, db, seed).map(|bot| bot as Box<dyn Agent>)
+}
+
+/// The same for programs with several threads.
+pub fn built_in(name: &str, db: &Arc<CardDb>, seed: u64) -> Option<Box<dyn Agent + Send>> {
     match name {
         "rules" => Some(Box::new(RuleBot::new(db.clone()))),
         "random" => Some(Box::new(RandomBot::new(seed))),

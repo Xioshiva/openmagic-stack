@@ -595,7 +595,8 @@ fn scenes_lead_where_they_should() {
     let db = rules_cards::full_db();
     let only = std::env::var("SCENE").ok();
     let write = std::env::var("SCENES_WRITE").is_ok();
-    let tell = only.is_some() || std::env::var_os("SCENES").is_some();
+    let new = std::env::var_os("SCENES").is_some();
+    let tell = only.is_some() || new;
     let check = |path: &PathBuf| {
         let text = std::fs::read_to_string(path).unwrap();
         let mut played = String::new();
@@ -624,7 +625,7 @@ fn scenes_lead_where_they_should() {
                     if tell {
                         println!("{told}");
                     }
-                    if now != body {
+                    if now != body && !new {
                         let differs = now.lines().zip(body.lines()).find(|(a, b)| a != b);
                         let (a, b) = differs.unwrap_or(("more or fewer lines", ""));
                         wrong.push(format!("{name}:\n    now    {a}\n    before {b}"));
@@ -648,7 +649,6 @@ fn scenes_lead_where_they_should() {
         all.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
     let report = format!("{} scenes differ:\n{}", wrong.len(), wrong.join("\n"));
-    let new = std::env::var_os("SCENES").is_some();
     assert!(wrong.is_empty() || write || new, "{report}");
     println!("{report}");
 }

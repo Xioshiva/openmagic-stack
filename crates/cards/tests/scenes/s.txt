@@ -406,6 +406,56 @@ s
 |   40 of 40 basic lands untapped
 |   Grizzly Bears 2/2 [G Creature Bear]
 
+== Salinae, the Ocean Mother
+A: Thassa, God of the Sea
+Ah: Salinae, the Ocean Mother; Memnite; Shock; Sol Ring; Murder
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Salinae, the Ocean Mother, Memnite, Shock, Sol Ring, Murder
+|   40 of 40 basic lands untapped
+|   Thassa, God of the Sea 5/5 [U Enchantment] indestructible
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Salinae, the Ocean Mother
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Memnite, Shock, Sol Ring, Murder
+|   33 of 40 basic lands untapped
+|   Thassa, God of the Sea 5/5 [U Enchantment] indestructible
+|   Salinae, the Ocean Mother 5/7 [U Creature God Whale] trample
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Memnite
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock, Sol Ring, Murder
+|   33 of 40 basic lands untapped
+|   Thassa, God of the Sea 5/5 [U Enchantment] indestructible
+|   Salinae, the Ocean Mother 5/7 [U Creature God Whale] trample
+|   Memnite 1/1 [Artifact Creature Construct Fish], token
+|   Memnite 1/1 [Artifact Creature Construct]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+cr Sol Ring
+cr Shock : B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder
+|   graveyard: Shock
+|   31 of 40 basic lands untapped
+|   Thassa, God of the Sea 5/5 [U Enchantment] indestructible
+|   Salinae, the Ocean Mother 5/7 [U Creature God Whale] trample
+|   Memnite 1/1 [Artifact Creature Construct Fish], token
+|   Memnite 1/1 [Artifact Creature Construct]
+|   Sol Ring 1/1 [Artifact Creature Fish], token
+|   Sol Ring [Artifact]
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Salt Road Ambushers
 A: Salt Road Ambushers
 Ah: Gudul Lurker; Zoetic Cavern; Hooded Hydra
@@ -2950,6 +3000,44 @@ s
 |   Hill Giant 3/3 [R Creature Giant Vampire], 1 finality
 |   Serra Angel 4/4 [W Creature Angel Vampire] flying, vigilance, 1 finality
 | Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Shimmering Citadel
+Ah: Shimmering Citadel; Shimmering Citadel
+c Shimmering Citadel
+not a Shimmering Citadel
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Shimmering Citadel, Wastes
+|   40 of 40 basic lands untapped
+|   Shimmering Citadel [Land]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+ar Shimmering Citadel
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 21 life, 27 cards in library
+|   hand: Shimmering Citadel, 3 Wastes
+|   35 of 40 basic lands untapped
+|   Shimmering Citadel [Land], 1 depletion, tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 5
+not a Shimmering Citadel #2
+a Shimmering Citadel #1
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 21 life, 26 cards in library
+|   hand: Shimmering Citadel, 4 Wastes
+|   mana: {U}
+|   40 of 40 basic lands untapped
+|   Shimmering Citadel [Land], 1 depletion, tapped
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 
 == Shining Shoal by exiling a white card

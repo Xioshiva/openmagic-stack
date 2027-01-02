@@ -122,4 +122,5 @@ def main():
             print("   ", name, "|", words(cards[name])[:230], "|", p)
 
 
-main()
+if __name__ == "__main__":
+    main()

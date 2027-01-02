@@ -1,42 +1,60 @@
 # OpenMagic Stack
 
-An open source rules engine for Magic-style card games, written in Rust.
+**The rules of Magic as a library.** Give it two decks, and it plays the game by the rules: turns, priority, the stack,
+mana, combat, triggers, layers and everything else. Whenever a player has to decide something, it lists every legal
+option, and you answer with the number of one.
 
-The engine handles the rules: turns, priority, the stack, mana, combat,
-triggers, layers. Everything else is yours to replace: graphics, sound, computer
-players, networking, card data, deck formats and storage.
+Build on it what you like: a client, a bot, a server, a deck tester, a puzzle solver, a training ground for AI.
+Graphics, sound, computer players, networking and storage are yours to choose or to leave out.
 
-> Unofficial fan project, not affiliated with Wizards of the Coast. See [NOTICE.md](NOTICE.md).
+- **Every card.** All 32,627 cards that are, were or will soon be allowed in Vintage ([list](docs/MAGIC_CARDS.md)),
+  and a [small set of our own](docs/CARDS.md) without real names.
+- **Every usual way to play.** Two to six players, Commander, Standard, Modern, Pauper, Limited and
+  [more formats](docs/FORMATS.md) with their ban lists, and matches with sideboards.
+- **Any language.** A Rust library, a C library, WebAssembly, or a program that talks JSON, with ready-made files for
+  [Python, C#, C and JavaScript](docs/HOST.md).
+- **Made for bots.** A bot sees only what a player may see. The same seed and the same choices always give the same game.
+  A game can be copied at any moment to look ahead, and computer players to measure yours against are included.
+- **Open source** under the [MPL 2.0](#license): your own program stays yours, open or closed.
 
-**Status:** early. Bots can play full games with two to six players, also Commander, and matches with
-sideboarding, with a small set of original cards. [docs/RULES_COVERAGE.md](docs/RULES_COVERAGE.md) says what works and what does not.
+> Unofficial fan project, not affiliated with Wizards of the Coast. It contains no card text, art or logos of theirs.
+> See [NOTICE.md](NOTICE.md).
 
-## Try it
+**Status:** early, before the first release. Thousands of tests and random games run against it, but with this many cards some will
+still be wrong. [Please tell us](https://github.com/Xioshiva/openmagic-stack/issues/new/choose). [Rules coverage](docs/RULES_COVERAGE.md) says what works and what is
+missing.
+
+## Start in a minute
+
+With [Rust](https://rustup.rs) installed:
 
 ```sh
+git clone https://github.com/Xioshiva/openmagic-stack
+cd openmagic-stack
 cargo run --release -p rules-cli -- play       # play against a bot in the terminal
 cargo run --release -p rules-cli               # watch two bots play one game
-cargo run --release -p rules-cli -- selfplay   # let bots play many games, with a report
-cargo test
+cargo run --release --example puzzle           # find the win this turn in a given situation
 ```
 
-## Built on it
-
-These have repositories of their own. Each names the commit of the engine that it works with.
-
-- [openmagic-stack-web](https://github.com/Xioshiva/openmagic-stack-web): play in the browser, with cards you can click
-- [openmagic-stack-3d-table](https://github.com/Xioshiva/openmagic-stack-3d-table): play on a 3D table with characters around it, made with Godot
-- [openmagic-stack-agent](https://github.com/Xioshiva/openmagic-stack-agent): play against Claude or another AI agent
+The first build takes two or three minutes.
 
 ## Use it in your project
 
+**In Rust**, add the parts that you need:
+
+```toml
+[dependencies]
+rules-core = { git = "https://github.com/Xioshiva/openmagic-stack" }    # the rules
+rules-cards = { git = "https://github.com/Xioshiva/openmagic-stack", features = ["magic"] }    # the cards
+rules-bots = { git = "https://github.com/Xioshiva/openmagic-stack" }    # computer players, if you want some
+```
+
 ```rust
-let db = rules_cards::starter_db();
-let deck = vec![("Forest".to_string(), 24), ("Timber Bear".to_string(), 36)];
-let mut game = Game::new(db, GameConfig::default(), &[deck.clone(), deck], 42)?;
+let deck = vec![("Forest".to_string(), 24), ("Llanowar Elves".to_string(), 36)];
+let mut game = Game::new(rules_cards::full_db(), GameConfig::default(), &[deck.clone(), deck], 42)?;
 
 while let Some(decision) = game.decision().cloned() {
-    let view = game.view(decision.player);          // only what that player may see
+    let view = game.view(decision.player);          // what this player may see
     for (i, option) in decision.options.iter().enumerate() {
         println!("{i}: {}", game.describe(option));
     }
@@ -44,25 +62,40 @@ while let Some(decision) = game.decision().cloned() {
 }
 ```
 
-That loop is the whole interface. The engine stops whenever a player has to
-choose, and lists **every legal option**. A person, a bot, a language model or a
-network player all answer the same way: with the number of an option.
+That loop is the whole interface. A person, a bot, a language model or somebody far away all answer the same way. The
+core has no files, threads, network or clock. The [examples](examples) are short programs to start from.
 
-- The same seed and the same choices always give the same game.
-- The core has no I/O, threads or clock, and compiles to WebAssembly.
-- Views, decisions and events serialise to JSON.
+**In any other language**, run `rules-cli serve` beside your program. It reads a request in JSON per line and answers with a line:
+
+```json
+{"type": "start", "seats": [{"deck": "red-green"}, {"deck": "white-black-blue", "bot": "rules"}]}
+{"type": "look", "game": 1, "seat": 0}
+```
+
+[From any language](docs/HOST.md) has the rest, and a C library for when it has to be fast.
+
+**With an AI agent**, point it at [AGENTS.md](AGENTS.md).
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md): how the parts fit and how to replace them
-- [Sessions](docs/SESSION.md): JSON messages, saves and JavaScript, for interfaces and servers
-- [Deck formats](docs/FORMATS.md)
-- [Card format](docs/CARD_FORMAT.md): how to write cards as JSON
-- [Card list](docs/CARDS.md): every card of the starter set
-- [Real Magic cards](docs/MAGIC_CARDS.md): the ones that the engine can play, and [how they are made](tools/cardgen/README.md)
-- [Bots](docs/BOTS.md): how the bots work and how to plug in your own
-- [Rules coverage](docs/RULES_COVERAGE.md)
-- [Contributing](CONTRIBUTING.md)
+| To | Read |
+|---|---|
+| Use the engine from any language | [From any language](docs/HOST.md) |
+| Build an interface or a server | [Sessions](docs/SESSION.md): messages, saves, replays, matches, and JavaScript in the browser |
+| Look up what a message contains | [messages.d.ts](docs/messages.d.ts), all of them as types |
+| Write a bot | [Bots](docs/BOTS.md) |
+| Check decks or find cards | [Deck formats](docs/FORMATS.md) |
+| Add the cards of a new set | [A new set](docs/NEW_SET.md), [how a card is written](docs/CARD_FORMAT.md) |
+| Change the engine | [Architecture](docs/ARCHITECTURE.md), [Contributing](CONTRIBUTING.md) |
+| See what changed | [Changes](CHANGELOG.md) |
+
+## Built on it
+
+- [openmagic-stack-web](https://github.com/Xioshiva/openmagic-stack-web): play in the browser, with cards you can click
+- [openmagic-stack-3d-table](https://github.com/Xioshiva/openmagic-stack-3d-table): play on a 3D table with characters around it, made with Godot
+- [openmagic-stack-agent](https://github.com/Xioshiva/openmagic-stack-agent): play against Claude or another AI agent
+
+Did you build something? Add it here with a pull request.
 
 ## License
 

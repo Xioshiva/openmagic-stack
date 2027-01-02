@@ -7,7 +7,10 @@ mod seat;
 
 use rules_core::*;
 use rules_formats::{Deck, DeckRules, Format};
+use rules_session::{Match, Record};
 use seat::{bot, run, Seat};
+use std::io::{BufRead, Write};
+use std::sync::Arc;
 use std::time::Instant;
 
 const HELP: &str = "\
@@ -16,6 +19,8 @@ rules-cli play               play against a bot
 rules-cli selfplay [GAMES]   let two bots play many games and report
 rules-cli GAMES              short report: rules and random bots, for testing
 rules-cli formats            list the formats and the decks for each
+rules-cli replay FILE [N]    what happened in a saved game, or in its first N choices, and who decides now
+rules-cli serve              run games for another program: a line with JSON in, one out (docs/HOST.md)
 
 Options
   --a BOT, --b BOT    the bots; --b is your opponent in `play`
@@ -38,49 +43,10 @@ BOT    rules, random, or cmd:PROGRAM for your own bot in any language (docs/BOTS
 
 /// The decks that come with the program.
 pub fn decks() -> Vec<(&'static str, Deck)> {
-    let deck = |cards: &[(&str, u32)]| Deck {
-        main: cards.iter().map(|(n, c)| (n.to_string(), *c)).collect(),
-        ..Deck::default()
-    };
-    let mut all = vec![
-        (
-            "red-green",
-            deck(&[
-                ("Mountain", 16),
-                ("Forest", 8),
-                ("Ember Bolt", 4),
-                ("Rushing Raider", 4),
-                ("Forge Duelist", 4),
-                ("Wildfire Burst", 4),
-                ("Grove Mystic", 4),
-                ("Timber Bear", 4),
-                ("Trampling Boar", 4),
-                ("Sudden Growth", 4),
-                ("Iron Blade", 4),
-            ]),
-        ),
-        (
-            "white-black-blue",
-            deck(&[
-                ("Plains", 10),
-                ("Swamp", 8),
-                ("Island", 6),
-                ("Dawn Recruit", 4),
-                ("Banner Captain", 4),
-                ("Lifebinder Acolyte", 4),
-                ("Radiant Judgment", 2),
-                ("Mist Drake", 4),
-                ("Deny", 4),
-                ("Deep Study", 3),
-                ("Night Stalker", 4),
-                ("Venomous Asp", 4),
-                ("Grave Chorus", 3),
-            ]),
-        ),
-    ];
     let bundled = rules_cards::DECKS.iter();
-    all.extend(bundled.map(|(name, list)| (*name, list.parse().expect("bundled decks are valid"))));
-    all
+    bundled
+        .map(|(name, list)| (*name, list.parse().expect("bundled decks are valid")))
+        .collect()
 }
 
 struct Options {
@@ -304,6 +270,74 @@ fn main() {
     }
 }
 
+/// Answers every line with one line, until there are no more.
+fn serve(requests: impl BufRead, mut answers: impl Write) -> Result<(), String> {
+    let mut host = rules_host::Host::new();
+    for request in requests.lines() {
+        let request = request.map_err(|e| e.to_string())?;
+        if !request.trim().is_empty() {
+            let sent = writeln!(answers, "{}", host.handle(&request)).and_then(|()| answers.flush());
+            sent.map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// Plays a saved game again and shows its log and where it stands.
+fn replay(file: &str, choices: Option<&String>) -> Result<(), String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+    let mut record: Record = serde_json::from_str(&text).map_err(|e| format!("{file} is no saved game: {e}"))?;
+    if let Some(n) = choices {
+        record.actions.truncate(n.parse().map_err(|_| "N needs a number")?);
+        record.summary = None;
+    }
+    let all = formats();
+    let find = |id: &str| {
+        all.iter()
+            .find(|f| f.id() == id)
+            .map(|f| Arc::new(f.clone()) as Arc<dyn Format>)
+    };
+    let played = Match::from_record(rules_cards::full_db(), &record, find)?;
+    let game = played.session().game();
+    played.session().log().for_each(|line| println!("{line}"));
+    println!(
+        "\nAfter {} choices, turn {}, {:?}",
+        played.revision(),
+        game.turn(),
+        game.step()
+    );
+    for (p, seat) in game.players().iter().zip(played.seats()) {
+        println!(
+            "{} ({}): {} life, {} cards in hand",
+            p.id,
+            seat.name,
+            p.life,
+            p.hand.len()
+        );
+    }
+    for id in game.battlefield() {
+        let view = game.view(PlayerId(0));
+        let Some(c) = view.card(*id) else { continue };
+        let size = c
+            .now
+            .power
+            .zip(c.now.toughness)
+            .map_or(String::new(), |(p, t)| format!(" {p}/{t}"));
+        let tapped = if c.tapped { ", tapped" } else { "" };
+        println!("  {}: {} #{}{size}{tapped}", c.now.controller, c.now.name, id.0);
+    }
+    if let Some(d) = game.decision() {
+        println!("{}: {}", d.player, game.question(d));
+        for (i, option) in d.options.iter().enumerate() {
+            println!("  {i}: {}", game.describe(option));
+        }
+    }
+    if let Some(result) = played.result() {
+        println!("{result:?}");
+    }
+    Ok(())
+}
+
 fn start() -> Result<(), String> {
     let o = options()?;
     let word = o.words.first().map(String::as_str);
@@ -330,6 +364,8 @@ fn start() -> Result<(), String> {
             }
             Ok(())
         }
+        Some("replay") => replay(o.words.get(1).ok_or("which file?")?, o.words.get(2)),
+        Some("serve") => serve(std::io::stdin().lock(), std::io::stdout().lock()),
         Some("selfplay") => {
             let games = o.words.get(1).map_or(Ok(400), |n| n.parse());
             selfplay(&o, games.map_err(|_| "GAMES needs a number")?)

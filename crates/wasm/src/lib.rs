@@ -212,6 +212,13 @@ pub fn cards() -> Outcome<String> {
     Ok(write(&db.iter().map(|(_, c)| c.clone()).collect::<Vec<_>>()))
 }
 
+/// Which version this is: `{"engine", "messages"}`. The second one goes up when a page that
+/// was written for older JSON messages could stop working.
+#[wasm_bindgen]
+pub fn version() -> String {
+    write(&serde_json::json!({"engine": env!("CARGO_PKG_VERSION"), "messages": rules_session::MESSAGES}))
+}
+
 /// The names of all cards and tokens, in the same order as [`cards`].
 #[wasm_bindgen(js_name = cardNames)]
 pub fn card_names() -> String {

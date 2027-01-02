@@ -1,0 +1,50 @@
+name: A rule or card is wrong
+description: The engine played something differently from the rules of the game.
+title: "Wrong: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. One mistake per form, please. Write in your own words, without copying the text of a card or the rules.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what should have happened?
+      placeholder: |
+        I blocked a creature with trample with a 2/2. All damage went to the blocker.
+        The attacker should have been able to deal the rest to me.
+    validations:
+      required: true
+  - type: input
+    id: cards
+    attributes:
+      label: Which cards were involved?
+      description: Their English names, also of those that change the rules for others on the battlefield.
+  - type: input
+    id: rule
+    attributes:
+      label: Which rule says so?
+      description: The number in the Comprehensive Rules or a link to a ruling, if you know it.
+      placeholder: "702.19b"
+  - type: textarea
+    id: game
+    attributes:
+      label: The saved game
+      description: |
+        With it, anybody can play the game again. Paste it here, or add it as a file to the first field if it is long.
+        It holds the names of the players, their decks and all hidden cards: replace the names if they are real ones.
+        If you don't have one, say who had which cards where, and what each player did.
+      render: json
+  - type: input
+    id: moment
+    attributes:
+      label: When in the game?
+      placeholder: "Turn 7, combat"
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      description: The engine's version or commit, and what you played it with, such as the browser game.
+    validations:
+      required: true

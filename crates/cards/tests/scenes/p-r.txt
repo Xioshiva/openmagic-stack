@@ -6632,6 +6632,33 @@ s
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
 
+== Ring of Unity
+A: Memnite
+B: Sol Ring
+Ah: Ring of Unity
+cr Ring of Unity
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   33 of 40 basic lands untapped
+|   Memnite 1/1 [Artifact Creature Construct]
+|   Ring of Unity [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+a Ring of Unity
+a Memnite
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   mana: {C}{C}{C}{C}
+|   33 of 40 basic lands untapped
+|   Memnite 1/1 [Artifact Creature Construct], tapped
+|   Ring of Unity [Artifact], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+
 == Ripples of Potential
 A: Grizzly Bears; Hill Giant; Craw Wurm
 B: Serra Angel

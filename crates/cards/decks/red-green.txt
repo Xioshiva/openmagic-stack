@@ -1,0 +1,12 @@
+// Red and green: fast creatures and burn
+16 Mountain
+8 Forest
+4 Ember Bolt
+4 Rushing Raider
+4 Forge Duelist
+4 Wildfire Burst
+4 Grove Mystic
+4 Timber Bear
+4 Trampling Boar
+4 Sudden Growth
+4 Iron Blade

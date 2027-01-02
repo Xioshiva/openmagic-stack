@@ -266,8 +266,11 @@ fn sideboarding() {
     refused(&small, "the main deck has 59 cards");
     refused(&RED.replace("2 Deny", "2 Deny\n4000000000 Mountain"), "more than");
     assert!(m.is_sideboarding(ANN));
-    let half = ask(&mut m, ANN, json!({"type": "sideboard", "main": [["Forest", 60]]}));
+    let half = ask(&mut m, ANN, json!({"type": "sideboard", "sideboard": [["Forest", 15]]}));
     assert_eq!(half["code"], "bad_request");
+    // An empty sideboard can be left out.
+    let short = ask(&mut m, ANN, json!({"type": "sideboard", "main": [["Forest", 60]]}));
+    assert_eq!(short["code"], "illegal");
 
     // Entries without cards don't matter.
     m.sideboard(ANN, lists(&RED.replace("2 Deny", "2 Deny\n0 Mist Drake")))
