@@ -225,6 +225,52 @@ fn guessing_keeps_what_the_viewer_knows() {
     assert_ne!(names(&g), names(&guess));
 }
 
+/// A hurried copy asks less, and otherwise goes on just like the game itself when
+/// nobody does anything at the moments that are left out.
+#[test]
+fn a_hurried_copy_goes_on_the_same_way() {
+    fn idle(g: &Game, p: PlayerId) -> bool {
+        g.active_player() != p || !g.step().is_main()
+    }
+    let (mut saved, mut ended) = (0, 0);
+    for seed in 0..10 {
+        let mut slow = new_game(2, seed);
+        play(&mut slow, 2, seed, 150);
+        let mut quick = slow.clone();
+        quick.hurry(idle);
+        // What is asked already stays as it is.
+        slow.choose(0).unwrap();
+        quick.choose(0).unwrap();
+        let (mut rng, mut same) = (Rng::new(seed), Rng::new(seed));
+        for _ in 0..2000 {
+            let Some(d) = slow.decision() else { break };
+            let wanted = |c: &Choice| {
+                let priority = d.kind == DecisionKind::Priority;
+                !priority || !matches!(c, Choice::TapForMana { .. }) && (*c == Choice::Pass || !idle(&slow, d.player))
+            };
+            let left: Vec<usize> = (0..d.options.len()).filter(|i| wanted(&d.options[*i])).collect();
+            let asked = &quick.decision().unwrap().options;
+            assert_eq!(
+                left.iter().map(|i| &d.options[*i]).collect::<Vec<_>>(),
+                asked.iter().collect::<Vec<_>>()
+            );
+            saved += d.options.len() - left.len();
+            slow.choose(left[rng.below(left.len())]).unwrap();
+            quick.choose(same.below(left.len())).unwrap();
+        }
+        for p in [PlayerId(0), PlayerId(1)] {
+            let seen = |g: &Game| PlayerView {
+                decision: None,
+                ..g.view(p)
+            };
+            assert!(seen(&slow) == seen(&quick), "seed {seed}");
+        }
+        assert_eq!(slow.result(), quick.result());
+        ended += slow.result().is_some() as u32;
+    }
+    assert!(saved > 1000 && ended > 2, "{saved}, {ended}");
+}
+
 #[test]
 fn four_players_can_finish_a_game() {
     let mut finished = 0;
