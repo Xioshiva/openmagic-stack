@@ -223,6 +223,7 @@ impl Game {
             DecisionKind::Assist { spell } => format!("Who may help to pay for {}?", name(spell)),
             DecisionKind::SaveIt { object } => format!("What happens instead of destroying {}?", name(object)),
             DecisionKind::KeepLegend => "Which one do you keep?".into(),
+            DecisionKind::LastExiled { source } => format!("Which card is the last one that {} exiled?", name(source)),
             DecisionKind::AttachTo { aura } => format!("What does {} attach to?", name(aura)),
             DecisionKind::MergeOnTop { spell, with } => {
                 format!(

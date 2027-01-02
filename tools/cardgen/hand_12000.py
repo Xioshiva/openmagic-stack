@@ -621,7 +621,7 @@ CARDS |= {
     "Mu Yanling, Sky Dancer": {"d18bd5": [activated([{"loyalty": -8}], {"emblem": {
         "abilities": [{"static": {"affects": every({"subtype": "Island"}, YOURS), "gives": [{"add_ability": activated("tap", {"draw": {}})}]}}],
         "text": "Islands you control can be tapped to draw a card."}})]},
-    "See Beyond": {"b89c1e": body({"draw": {"count": 2}}, {"pick": {"from": cards("hand")}}, {"shuffle_into_library": "picked"})},
+    "See Beyond": {"b89c1e": body({"draw": {"count": 2}}, {"pick": {"from": cards("hand")}}, shuffled_in("picked", zone="hand"))},
     "Kinzu of the Bleak Coven": {"b0d7ff": [when(
         {"dies": every(CREATURE, "other", YOURS, {"not": "token"})}, {"pay": {"cost": [{"pay_life": 2}], "then": [{"exile": "that"}, if_(
             "done", {"create_copy": {"of": "that", "except": [{"set_pt": [1, 1]}, {"add_keyword": {"toxic": 1}}]}})]}})]},

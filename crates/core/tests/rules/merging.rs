@@ -436,6 +436,43 @@ fn two_cards_become_one() {
     assert_eq!(life(&t, B), 21);
 }
 
+/// Rule 713.8b: whoever exiles it says which of the two cards came last.
+#[test]
+fn the_last_one_of_two() {
+    let last = json!({"newest": {"cards_in": {"zone": "exile", "who": "each_player", "filter": "exiled_with_this"}}});
+    let like = json!({"static": {"affects": "this", "gives": [{"set_pt": [{"power_of": last}, {"toughness_of": last}]}],
+        "if": {"at_least": [{"count_sel": last}, 1]}}});
+    let eats = json!({"activated": {"cost": [{"mana": "{0}"}], "do": {
+        "effects": [{"exile": {"target": 0}}], "targets": [{"what": {"permanent": {"type": "creature"}}}]}}});
+    for name in ["Left", "Right"] {
+        let eater = with(creature("Eater", 4, 4), json!({"abilities": [like, eats]}));
+        let plain = with(creature("Plain", 4, 4), json!({"abilities": [eats]}));
+        let cards = meld_cards().into_iter().chain([eater, plain]).collect();
+        let setup = table(cards).field(A, &["Left", "Right"]).field(B, &["Eater", "Plain"]);
+        let mut t = start(setup);
+        t.activate(A, "Right", &[]);
+        t.resolve_all();
+        let whole = t.target("Whole");
+        t.activate(B, "Eater", &[whole]);
+        t.resolve();
+        assert_eq!((t.asked().as_str(), t.asked_player()), ("last_exiled", B));
+        let is = |c: &&Choice| matches!(c, Choice::Object(id) if t.game.name(*id) == name);
+        let it = t.options().iter().find(is).cloned().unwrap();
+        t.submit(it);
+        assert_eq!(t.pt("Eater"), if name == "Left" { (1, 1) } else { (2, 2) });
+    }
+    // Nobody is asked if it is the same either way.
+    let plain = with(creature("Plain", 4, 4), json!({"abilities": [eats]}));
+    let setup = table(meld_cards().into_iter().chain([plain]).collect());
+    let mut t = start(setup.field(A, &["Left", "Right"]).field(B, &["Plain"]));
+    t.activate(A, "Right", &[]);
+    t.resolve_all();
+    let whole = t.target("Whole");
+    t.activate(B, "Plain", &[whole]);
+    t.resolve();
+    assert!(t.has_priority() && t.in_exile("Left") && t.in_exile("Right"));
+}
+
 /// Rules 701.42b and 701.42c: a copy of a card is not one of the pair.
 #[test]
 fn what_can_not_be_melded() {

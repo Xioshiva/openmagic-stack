@@ -5,7 +5,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 ## Works
 
 - Setup, London mulligan (103), turn structure with every step (500 to 514), repeated cleanup steps (514.3a), extra turns
-- Priority and the stack (117, 405), state-based actions 704.5a to d, f to j, m, n, p to r, t
+- Priority and the stack (117, 405), all state-based actions of 704.5, the world rule among them
 - Casting and activating with modes, X, targets, additional, optional and alternative costs of any kind (601, 602, 118),
   taking back an unfinished action (734.1)
 - Paying while something resolves (118.12, 608.2f)
@@ -158,6 +158,8 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - When a player picks a mana ability that costs mana while paying for something, the engine picks the mana for it,
   so that the rest can still be paid
 - Other replacement effects exist only as the ones above, those about how something enters, and exile instead of dying
+- A mana ability that would make no mana right now, such as one for the colours of what you control, is not offered (106.5)
+- Tokens are called "Saproling" and not "Saproling Token" (111.4)
 - "Choose a card name" offers the names of the cards that this copy of the engine knows
 - A permanent that something says enters untapped enters untapped, without asking for the order (616.1)
 - A spell with buyback goes back to the hand, also if something else would exile it as it resolves, such as rebound (616.1)

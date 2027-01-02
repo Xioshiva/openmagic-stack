@@ -53,7 +53,9 @@ impl Event {
             Event::TappedForMana { source, .. } => vec![*source],
             Event::TokenCreated { token, .. } => vec![*token],
             Event::Blocked { blocker, attacker, .. } => vec![*blocker, *attacker],
-            Event::BecameBlocked { attacker } | Event::NotBlocked { attacker, .. } => vec![*attacker],
+            Event::BecameBlocked { attacker }
+            | Event::BlockerAdded { attacker }
+            | Event::NotBlocked { attacker, .. } => vec![*attacker],
             Event::Attached { object, to } => vec![*object, *to],
             Event::CountersAdded { object, .. }
             | Event::CountersRemoved { object, .. }
@@ -126,7 +128,7 @@ type Key = (ObjectId, usize, Option<Target>);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Batch {
     /// The clock when it began.
-    start: u64,
+    pub start: u64,
     /// Abilities that triggered already, where they are in `waiting`, and how
     /// often they triggered.
     pub seen: Vec<(Key, usize, usize)>,

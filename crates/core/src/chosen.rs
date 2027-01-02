@@ -353,6 +353,7 @@ impl Game {
             match t {
                 Task::Effects { ctx, .. } if ctx.item == item => ctx.sums.push((p, n)),
                 Task::OneByOne(all) if all.ctx.item == item => all.ctx.sums.push((p, n)),
+                Task::InYourOrder(all) if all.ctx.item == item => all.ctx.sums.push((p, n)),
                 _ => {}
             }
         }

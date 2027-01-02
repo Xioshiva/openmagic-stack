@@ -1117,7 +1117,7 @@ impl Game {
                 self.helped.extend(&objects);
                 objects.into_iter().for_each(|id| self.tap(id));
             }
-            Help::Delve => self.exile_by(source, objects),
+            Help::Delve => self.exile_by(source, vec![], objects),
         }
     }
 

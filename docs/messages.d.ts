@@ -568,6 +568,11 @@ export type Event =
     type: "became_blocked"
     attacker: ObjectId
   }
+  /** It was blocked already, and an effect added one more creature that blocks it. */
+  | {
+    type: "blocker_added"
+    attacker: ObjectId
+  }
   | {
     type: "not_blocked"
     attacker: ObjectId
@@ -1643,7 +1648,10 @@ export type DecisionKind =
     /** What happens next. In it, `last` and `picked` are what is chosen here, and `rest` is what is left. */
     then: CardPart[]
   } }
-  /** Which of these permanents of yours does this next, such as explore. */
+  /**
+   * Which of these permanents of yours does this next, such as explore. Or to which of these permanents and
+   * players your effect does it next.
+   */
   | { which_next: {
     source: ObjectId
     effects: CardPart[]
@@ -1738,6 +1746,13 @@ export type DecisionKind =
   } }
   /** Legend rule: pick the one to keep. */
   | "keep_legend"
+  /**
+   * Both cards of a melded permanent were exiled: which one is the last, for what `source` says about "the
+   * last card exiled with it" (rule 713.8b).
+   */
+  | { last_exiled: {
+    source: ObjectId
+  } }
   /** Which card is their companion, or none (rule 103.2b). */
   | "companion"
   /** Which conspiracy do you put into the command zone? Asked again until the answer is `Choice.Done`. */

@@ -579,6 +579,19 @@ impl Game {
         out
     }
 
+    /// A legendary instant or sorcery needs a legendary creature or planeswalker
+    /// (rule 205.4e).
+    fn has_its_legend(&self, p: PlayerId, spell: &Characteristics) -> bool {
+        let legendary = |c: &Characteristics| c.supertypes.contains(&Supertype::Legendary);
+        let leads = |c: &Characteristics| c.is(CardType::Creature) || c.is(CardType::Planeswalker);
+        let needs = legendary(spell) && (spell.is(CardType::Instant) || spell.is(CardType::Sorcery));
+        let here = || {
+            self.controlled_by(p)
+                .any(|id| legendary(&self.cache[&id]) && leads(&self.cache[&id]))
+        };
+        !needs || here()
+    }
+
     /// Cards `p` might be able to play from anywhere but the hand.
     pub(crate) fn cards_elsewhere(&self, p: PlayerId) -> Vec<ObjectId> {
         let pl = self.player(p);
@@ -648,7 +661,7 @@ impl Game {
             // Flashback is only for what would be an instant or sorcery spell.
             let there = |c: &Condition| self.look_as(p, id, &chars).simple_condition(c, Pov::new(p, id));
             let needs = w.and_then(|w| w.condition.as_ref()).into_iter().chain(&face.cast_if);
-            if !needs.into_iter().all(there) {
+            if !needs.into_iter().all(there) || !self.has_its_legend(p, &chars) {
                 return;
             }
             // Without {X} in what is paid, X is 0 (rule 107.3b).

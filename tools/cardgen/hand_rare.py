@@ -883,7 +883,7 @@ CARDS = {
         {"damage": {"amount": 2, "to": FIRST}}]}}, targets=[permanent(CREATURE, {"any_of": ["attacking", "blocking"]}, {"controlled_by": island("each_player")})],
         **{"if": BEFORE_THE_END})]},
     "Pompous Gadabout": {"d06e5d": [static("this", {"blocked_only_by": {"not": {"named": ""}}})]},
-    "Research": {"4f8fac": body({"pick": {"from": cards("outside"), "count": 4, "up_to": True}}, {"shuffle_into_library": "picked"})},
+    "Research": {"4f8fac": body({"pick": {"from": cards("outside"), "count": 4, "up_to": True}}, shuffled_in("picked"))},
     "Development": {"e8c088": body({"repeat": {"times": 3, "do": [{"may": {"who": "each_opponent", "do": [{"draw": {}}]}}, {"if": {"is": {"not": SOMEBODY}, "then": [
         {"create_token": {"token": "3/1 red Elemental creature token"}}]}}]}})},
     "Rhystic Shield": {"8743fb": body(modify({"each": every(CREATURE, YOURS)}, {"add_pt": [0, 1]}), *any_player(
@@ -922,7 +922,7 @@ CARDS = {
     "Azra Bladeseeker": {"97de7a": [when({"enters": "this"}, {"may": {"do": [{"discard": {}}]}}, {"if": {"is": "done", "then": [{"draw": {}}]}})]},
     "Descendant of Masumaro": {"ae7207": [when(UPKEEP, {"put_counters": {"on": "this", "kind": "+1/+1", "count": {"hand_size_of": "you"}}},
                                          {"remove_counters": {"from": "this", "kind": "+1/+1", "count": {"hand_size_of": FIRST}}}, targets=[target({"player": "opponent"})])]},
-    "Perish the Thought": {"00c46b": body({"reveal": cards("hand", who=FIRST)}, {"pick": {"from": "last"}}, {"shuffle_into_library": "picked"}, targets=[target({"player": "opponent"})])},
+    "Perish the Thought": {"00c46b": body({"reveal": cards("hand", who=FIRST)}, {"pick": {"from": "last"}}, shuffled_in("picked", FIRST, "hand"), targets=[target({"player": "opponent"})])},
     "Temper": {"a8c2a7": body({"change_damage": {"how": {"to": {"permanents": {"is": FIRST}}, "prevent": "that_much", "then": [
         {"put_counters": {"on": FIRST, "kind": "+1/+1", "count": "that_much"}}]}, "amount": "x"}}, targets=[permanent(CREATURE)])},
     "Preferred Selection": {"7f2034": [when(UPKEEP, {"look_at": top(2)}, {"pay": {"cost": ["sacrifice_this", {"mana": "{2}{G}{G}"}], "then": [
@@ -2071,7 +2071,7 @@ CARDS = {
         {"put_onto_battlefield": {"what": "picked", "attached_to": "host"}}, {"return_to_hand": "this"}]}}, **{"called": "aura swap"})]},
     "Lullmage's Domination": {"edbac1": [{"change_cost": {"spells": "this", "targets": every(CREATURE, {"controlled_by": players({"at_least": [{"count_sel": cards("graveyard", "any", "whom")}, 8]}, "each_player")}), "by": -3}}]},
     "Bringer of the Red Dawn": {"9b5a2d": [when(UPKEEP, {"may": {"do": HASTY_STEAL}}, targets=[permanent(CREATURE)])]},
-    "Kaboom!": {"21c330": body({"for_each": {"of": FIRST, "do": [{"dig_until": {"until": NONLAND}}, {"damage": {"amount": {"mana_value_of": "last"}, "to": {"together": ["that", "that_player"]}}}, {"put_on_library": {"what": "dug", "bottom": True, "ordered": True}}]}},
+    "Kaboom!": {"21c330": body({"for_each": {"of": FIRST, "in_your_order": True, "do": [{"dig_until": {"until": NONLAND}}, {"damage": {"amount": {"mana_value_of": "last"}, "to": {"together": ["that", "that_player"]}}}, {"put_on_library": {"what": "dug", "bottom": True, "ordered": True}}]}},
         targets=[target({"any_of": [{"player": "any"}, {"permanent": {"type": "planeswalker"}}]}, min=0, max=99)])},
     "Knight of the Holy Nimbus": {"33f25e": [static("this", {"rule": "always_regenerates"})], "3936d0": [activated([{"mana": "{2}"}], modify("this", NO_REGENERATION), **{"by": "each_opponent"})]},
     "Guild Feud": {"11bad2": [when(UPKEEP, {"pick": {"who": {"together": [FIRST, "you"]}, "from": {"top_cards": {"who": "that_player", "count": 3}}, "what": CREATURE, "up_to": True, "reveal": True}}, {"put_onto_battlefield": {"what": "picked"}}, {"put_into_graveyard": "rest"},

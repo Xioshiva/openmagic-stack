@@ -18,7 +18,9 @@ OTHERS = {"not": "your_turn"}
 
 
 def begun(step):
-    any_of = [{"step_begins": {"step": s, "whose": "any"}} for s in ([step] if step != "first_strike_damage" else [step, "combat_damage"])]
+    # Without attackers a combat goes from their step to its end (rule 506.8e).
+    steps = {"first_strike_damage": [step, "combat_damage", "end_combat"], "declare_blockers": [step, "end_combat"]}.get(step, [step])
+    any_of = [{"step_begins": {"step": s, "whose": "any"}} for s in steps]
     all_of = [at_least(happened(s), 1) for s in any_of]
     return all_of[0] if len(all_of) == 1 else {"any_of": all_of}
 

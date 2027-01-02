@@ -551,6 +551,10 @@ impl Game {
                     o.is_some() && self.can_sacrifice(ctx.controller, source) && !self.bill_forbids(bill, Some(source))
                 }
                 Cost::ExileThis | Cost::ReturnThis | Cost::ThisToBottom => o.is_some(),
+                // Nobody can pay that without a commander (rule 903.4f).
+                Cost::PayLife(Value::IdentityColors) if !self.commanders.iter().any(|c| c.owner == ctx.controller) => {
+                    false
+                }
                 Cost::PayLife(_) => {
                     r.life == 0 || self.life_to_pay(ctx.controller) >= r.life && !self.bill_forbids(bill, None)
                 }
@@ -819,9 +823,11 @@ impl Game {
         o.is_some_and(|o| o.zone == Zone::Battlefield && o.tapped) && !self.sick(id) && !self.stuck(id)
     }
 
-    pub(crate) fn exile_by(&mut self, source: ObjectId, all: Vec<ObjectId>) {
+    /// For [`Game::is_linked`], `through` is what [`Game::printed_on`] says.
+    pub(crate) fn exile_by(&mut self, source: ObjectId, through: Vec<CardId>, all: Vec<ObjectId>) {
         let exile = |id| Move {
             by: Some(source),
+            through: through.clone(),
             ..Move::new(id, Zone::Exile)
         };
         for id in &all {
@@ -945,7 +951,7 @@ impl Game {
                         }
                     }
                     if *exile {
-                        self.exile_by(source, picked);
+                        self.exile_by(source, self.printed_on(ctx), picked);
                     }
                 }
                 Cost::Put { to, bottom, .. } => {
@@ -971,7 +977,7 @@ impl Game {
                     if matches!(ctx.ability.as_deref(), Some(Ability::Activated(a)) if a.called == "craft") {
                         self.did_all(picked.clone(), "is exiled for crafting", source);
                     }
-                    self.exile_by(source, picked);
+                    self.exile_by(source, self.printed_on(ctx), picked);
                 }
                 Cost::Return { .. } => {
                     self.move_objects(picked.into_iter().map(|id| Move::new(id, Zone::Hand)).collect());
@@ -994,8 +1000,10 @@ impl Game {
                     }
                     let top: Vec<ObjectId> = self.player(p).library.iter().rev().take(count).copied().collect();
                     paid.extend(&top);
+                    let through = self.printed_on(ctx);
                     let away = |id| Move {
                         by: Some(source),
+                        through: through.clone(),
                         ..Move::new(id, to)
                     };
                     let new = self.move_objects(top.into_iter().map(away).collect());
