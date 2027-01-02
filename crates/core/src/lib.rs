@@ -14,6 +14,7 @@
 //! ```
 
 mod actions;
+mod ahead;
 mod ante;
 mod attractions;
 mod battles;
@@ -47,6 +48,7 @@ mod elsewhere;
 mod entering;
 mod event;
 mod face_down;
+mod foreseen;
 mod foresight;
 mod game;
 mod glossary;
@@ -95,6 +97,7 @@ mod ways;
 mod wording;
 
 pub use actions::{action_table, ActionInfo, NamedAction};
+pub use ahead::AutoPayment;
 pub use attractions::name_and_lights;
 pub use card::*;
 pub use cast::CastInfo;
@@ -113,7 +116,8 @@ pub use drafted::{DraftNote, DraftedBy};
 pub use effects::{EffectCtx, Shield};
 pub use event::*;
 pub use face_down::FaceDown;
-pub use game::{Game, GameConfig, Object, Part, Player, SeatCards, SeatSetup, StackItem, StackKind};
+pub use foreseen::{Foreseen, ForeseenPlayer};
+pub use game::{Game, GameConfig, Idle, Object, Part, Player, SeatCards, SeatSetup, StackItem, StackKind, Unplayed};
 pub use glossary::{glossary, terms_in, Term};
 pub use keywords::{keyword_table, KeywordInfo, NamedKeyword, Takes};
 pub use mana::*;

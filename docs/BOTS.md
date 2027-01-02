@@ -33,6 +33,10 @@ Cards are kept for when they count. Damage is for creatures until the opponent h
 life left. Tricks and regeneration save one of its own creatures that is about to die, decide a
 fight, or win the game. A creature that it has for one turn attacks.
 
+Ward is a part of the price. Before it aims at something, the bot counts the mana, life or cards that
+ward will cost after the spell or ability itself is paid for. What it can't pay for is no target, and
+what costs more than it gains isn't either.
+
 It always takes the first turn if it may choose, and keeps its deck between the games of a match.
 
 It does not plan ahead beyond the opponent's next attack, guess what the opponent
@@ -57,6 +61,8 @@ impl Agent for FirstOption {
 play out without cheating. That copy still has the real cards of the other decks.
 `Game::guess_decks` takes a guess of those as well, for a bot that only knows
 what it has seen.
+`Game::hurry` makes playing out a copy faster: you say at which moments nobody would
+do anything, and the copy doesn't look for legal choices there.
 
 ## Your own bot in any language
 

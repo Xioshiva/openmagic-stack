@@ -6,6 +6,7 @@
 
 use crate::combat::{outcome, Boost, Fighter, Lanes, Lives, WIN};
 use rules_core::*;
+use std::sync::Arc;
 
 fn counter_worth(kind: &str) -> f32 {
     match kind {
@@ -176,6 +177,41 @@ pub struct Eval<'a> {
     pub threat: Option<Threat>,
     /// This costs a card that could do more than hurt a player a little.
     pub patient: bool,
+    /// The mana that is left for ward. Nobody counts what it costs without this.
+    pub spare: Option<u32>,
+    guards: Arc<[Guard<'a>]>,
+}
+
+/// Ward, or another ability that counters what aims at a permanent or a player
+/// unless somebody pays.
+struct Guard<'a> {
+    card: &'a CardView,
+    ability: &'a Triggered,
+    price: &'a Costs,
+}
+
+/// What paying for ward takes, all together.
+#[derive(Clone, Default)]
+struct Price {
+    mana: u32,
+    cards: usize,
+    life: i32,
+}
+
+fn guards<'a>(view: &'a PlayerView) -> Arc<[Guard<'a>]> {
+    let of = |card: &'a CardView| {
+        card.now.abilities.iter().filter_map(move |a| {
+            let Ability::Triggered(ability) = &**a else { return None };
+            match (&ability.when, &ability.body.effects[..]) {
+                (Trigger::BecomesTarget { .. }, [Effect::CounterUnlessPays { what: Sel::That, cost }]) => {
+                    let price = cost;
+                    Some(Guard { card, ability, price })
+                }
+                _ => None,
+            }
+        })
+    };
+    view.battlefield.iter().flat_map(of).collect()
 }
 
 /// What something on the stack does to permanents when it resolves.
@@ -219,6 +255,8 @@ impl<'a> Eval<'a> {
             borrowed: vec![],
             threat: None,
             patient: false,
+            spare: None,
+            guards: guards(view),
         }
     }
     pub fn with_source(&self, source: Option<&'a CardView>) -> Self {
@@ -553,6 +591,125 @@ impl<'a> Eval<'a> {
             Keyword::HexproofFrom(f) => e.matches(from, f),
             _ => false,
         })
+    }
+
+    // ---- Ward ----
+
+    /// The same once this much mana is spent.
+    pub fn spend(&self, mana: u32) -> Self {
+        let spare = self.spare.map(|s| s.saturating_sub(mana));
+        Eval { spare, ..self.clone() }
+    }
+
+    /// What these effects are worth after paying for what protects their targets
+    /// (rule 702.21). They do nothing if that is more than `you` can pay.
+    pub fn guarded(&self, list: &[Effect]) -> f32 {
+        self.toll(&self.targets).map_or(0.0, |t| self.effects(list) + t.0)
+    }
+
+    /// What it costs to aim at these, as a value and as mana. `None` if `you`
+    /// can't pay all of it.
+    pub fn toll(&self, targets: &[Vec<Target>]) -> Option<(f32, u32)> {
+        let Some(spare) = self.spare.filter(|_| !self.guards.is_empty()) else {
+            return Some((0.0, 0));
+        };
+        let (mut worth, mut price) = (0.0, Price::default());
+        for g in self.guards.iter() {
+            let payer = self.with_source(Some(g.card));
+            for (i, t) in targets.iter().flatten().enumerate() {
+                let again = targets.iter().flatten().take(i).any(|u| u == t);
+                if !again && self.stops(g, *t) {
+                    worth += payer.costs(g.price);
+                    if !g.price.0.iter().all(|c| self.can_pay(&payer, c, &mut price)) {
+                        return None;
+                    }
+                }
+            }
+        }
+        (price.mana <= spare).then_some((worth, price.mana))
+    }
+
+    /// Whether the ability triggers as `you` aim at this with `source`.
+    fn stops(&self, g: &Guard, t: Target) -> bool {
+        let Trigger::BecomesTarget {
+            what, by, of, player, ..
+        } = &g.ability.when
+        else {
+            return false;
+        };
+        let mut e = self.with_source(Some(g.card));
+        e.you = g.card.now.controller;
+        // Some only look at spells. Most abilities come from the battlefield.
+        let fits = |s: &CardView| *of == Filter::Any || s.zone != Zone::Battlefield && e.matches(s, of);
+        let aimed = match t {
+            Target::Object(o) => {
+                let card = self.view.battlefield.iter().find(|c| c.id == o);
+                card.is_some_and(|c| e.matches(c, what))
+            }
+            Target::Player(p) => player.is_some_and(|w| e.who(w, p)),
+        };
+        aimed && e.who(*by, self.you) && self.source.is_none_or(fits)
+    }
+
+    /// Whether there is enough for this as well, after what `price` already takes.
+    fn can_pay(&self, payer: &Eval, c: &Cost, price: &mut Price) -> bool {
+        let count = |n: &Value| payer.number(n).max(0) as usize;
+        match c {
+            Cost::Mana(m) | Cost::Waterbend(m) => {
+                let helps = |c: &&CardView| {
+                    let able = c.now.is_creature() || c.now.is(CardType::Artifact);
+                    able && c.now.controller == self.you && !c.tapped
+                };
+                let help = match c {
+                    Cost::Waterbend(_) => self.view.battlefield.iter().filter(helps).count() as u32,
+                    _ => 0,
+                };
+                price.mana += m.mana_value().saturating_sub(help);
+            }
+            Cost::Generic(n) => price.mana += count(n) as u32,
+            Cost::PayLife(n) => {
+                price.life += payer.number(n);
+                return price.life <= self.view.players[self.you.0 as usize].life;
+            }
+            Cost::Discard { what, count: n, .. } => {
+                // The spell itself has left the hand by then.
+                let rest = self
+                    .view
+                    .hand
+                    .iter()
+                    .filter(|c| self.source.is_none_or(|s| s.id != c.id));
+                let fits = rest.filter(|c| payer.matches(c, what)).count();
+                price.cards += count(n);
+                return price.cards <= fits;
+            }
+            Cost::Sacrifice { what, count: n, .. } => {
+                let mine = self.view.battlefield.iter().filter(|c| c.now.controller == self.you);
+                return mine.filter(|c| payer.matches(c, what)).count() >= count(n);
+            }
+            Cost::Exile {
+                from: Zone::Graveyard,
+                mana_value: Some(n),
+                ..
+            } => {
+                let cards = &self.view.players[self.you.0 as usize].graveyard;
+                let all: u32 = cards.iter().map(|c| mana_value(self.db.card(c.card))).sum();
+                return all as usize >= count(n);
+            }
+            Cost::OneOf(all) => {
+                let ways = all.iter().filter_map(|way| {
+                    let mut p = price.clone();
+                    let able = way.0.iter().all(|c| self.can_pay(payer, c, &mut p));
+                    (able && self.spare.is_none_or(|s| p.mana <= s)).then_some(p)
+                });
+                match ways.min_by_key(|p| p.mana) {
+                    Some(p) => *price = p,
+                    None => return false,
+                }
+            }
+            // The rest is rare, and mostly possible.
+            _ => {}
+        }
+        true
     }
 
     /// Targets that look legal. The engine has the last word.

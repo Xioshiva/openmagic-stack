@@ -48,7 +48,26 @@ const EXTRA: &str = r#"[
     "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}},
   {"name": "Veil", "cost": "{G}", "types": ["instant"], "spell": {
     "targets": [{"what": {"permanent": {"type": "creature"}}}],
-    "effects": [{"modify": {"what": {"target": 0}, "gives": [{"add_keyword": "hexproof"}]}}]}}
+    "effects": [{"modify": {"what": {"target": 0}, "gives": [{"add_keyword": "hexproof"}]}}]}},
+  {"name": "Guarded Giant", "cost": "{R}", "types": ["creature"], "power": 5, "toughness": 4, "keywords": [{"ward": "{2}"}]},
+  {"name": "Guarded Mouse", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1, "keywords": [{"ward": "{4}"}]},
+  {"name": "Greedy Giant", "cost": "{R}", "types": ["creature"], "power": 5, "toughness": 4, "keywords": [{"ward": [{"discard": {}}]}]},
+  {"name": "Bloody Giant", "cost": "{R}", "types": ["creature"], "power": 5, "toughness": 4, "keywords": [{"ward": [{"pay_life": 3}]}]},
+  {"name": "Warden", "cost": "{R}", "types": ["enchantment"], "abilities": [{"triggered": {
+    "when": {"becomes_target": {"what": {"controller": "you"}, "by": "opponent", "player": "you"}},
+    "do": {"effects": [{"counter_unless_pays": {"what": "that", "cost": "{1}"}}]}}}]},
+  {"name": "Small Tax", "cost": "{U}", "types": ["instant"], "spell": {
+    "targets": [{"what": {"spell": "any"}}], "effects": [{"counter_unless_pays": {"what": {"target": 0}, "cost": [{"pay_life": 2}]}}]}},
+  {"name": "Large Tax", "cost": "{U}", "types": ["instant"], "spell": {
+    "targets": [{"what": {"spell": "any"}}], "effects": [{"counter_unless_pays": {"what": {"target": 0}, "cost": [{"pay_life": 15}]}}]}},
+  {"name": "Doom", "cost": "{R}", "types": ["sorcery"], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}},
+  {"name": "Double Doom", "cost": "{R}", "types": ["sorcery"], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}, "min": 0, "max": 2}], "effects": [{"destroy": {"target": 0}}]}},
+  {"name": "Cannon", "cost": "{R}", "types": ["artifact"], "abilities": [{"activated": {"cost": ["tap", {"mana": "{1}"}], "do": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}}}]},
+  {"name": "Assassin", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1, "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {
+    "targets": [{"what": {"permanent": {"all": [{"type": "creature"}, {"controller": "opponent"}]}}}], "effects": [{"destroy": {"target": 0}}]}}}]}
 ]"#;
 
 fn db() -> Arc<CardDb> {
@@ -298,6 +317,92 @@ fn attacks_with_what_it_borrowed() {
         assert!(log.contains("casts Coup by Firelight"), "{log}");
         assert!(log.contains("attacks Player 2"), "{log}");
     }
+}
+
+/// Ward counts as a part of the price (rule 702.21).
+#[test]
+fn counts_what_ward_costs() {
+    let play = |hand: &[&str], mine: &[&str], theirs: &[&str]| turn(side(20, hand, mine), side(20, &[], theirs));
+    let lands = |n: usize| vec!["Mountain"; n];
+    let giant = ["Guarded Giant"];
+    for card in ["Doom", "Double Doom", "Shackles"] {
+        for n in [1, 2] {
+            let log = play(&[card], &lands(n), &giant);
+            assert!(!log.contains("casts"), "{log}");
+        }
+        let log = play(&[card], &lands(3), &giant);
+        assert!(log.contains(&format!("casts {card} targeting Guarded Giant")), "{log}");
+        assert!(!log.contains("countered"), "{log}");
+    }
+    // Something else is worth the card, or can be aimed at as well.
+    let log = play(&["Doom"], &lands(2), &["Guarded Giant", "Stone Giant"]);
+    assert!(log.contains("Doom targeting Stone Giant"), "{log}");
+    let both = ["Guarded Giant", "Guarded Giant", "Stone Giant"];
+    let log = play(&["Double Doom"], &lands(3), &both);
+    assert!(log.contains("casts Double Doom targeting"), "{log}");
+    assert_eq!(log.matches("goes to Graveyard").count(), 2, "{log}");
+    let log = play(&["Double Doom"], &lands(5), &both[..2]);
+    assert_eq!(log.matches("Guarded Giant goes to Graveyard").count(), 2, "{log}");
+    // Not for so little.
+    let log = play(&["Doom"], &lands(5), &["Guarded Mouse"]);
+    assert!(!log.contains("casts"), "{log}");
+}
+
+#[test]
+fn pays_for_ward_with_more_than_mana() {
+    let play = |life, hand: &[&str], theirs: &[&str]| turn(side(life, hand, &["Mountain"]), side(20, &[], theirs));
+    let log = play(20, &["Doom"], &["Greedy Giant"]);
+    assert!(!log.contains("casts"), "{log}");
+    let log = play(20, &["Doom", "Old Champion"], &["Greedy Giant"]);
+    assert!(log.contains("Greedy Giant goes to Graveyard"), "{log}");
+    let log = play(20, &["Doom"], &["Bloody Giant"]);
+    assert!(log.contains("Bloody Giant goes to Graveyard"), "{log}");
+    for life in [2, 3] {
+        let log = play(life, &["Doom"], &["Bloody Giant"]);
+        assert!(!log.contains("casts"), "{log}");
+    }
+}
+
+/// Only if the spell is worth it.
+#[test]
+fn pays_to_save_a_spell() {
+    let boar = |tax: &str| {
+        turn(
+            side(20, &["Trampling Boar"], &["Forest"; 4]),
+            side(20, &[tax], &["Island"]),
+        )
+    };
+    let log = boar("Small Tax");
+    assert!(log.contains("casts Small Tax"), "{log}");
+    assert!(!log.contains("is countered"), "{log}");
+    assert!(boar("Large Tax").contains("Trampling Boar is countered"));
+}
+
+/// Abilities, triggers, and cards that guard others.
+#[test]
+fn counts_ward_for_everything_that_aims() {
+    let play = |hand: &[&str], mine: &[&str], theirs: &[&str]| turn(side(20, hand, mine), side(20, &[], theirs));
+    let cannon = |n: usize| [vec!["Cannon"], vec!["Mountain"; n]].concat();
+    let log = play(&[], &cannon(2), &["Guarded Giant"]);
+    assert!(!log.contains("uses Cannon"), "{log}");
+    let log = play(&[], &cannon(3), &["Guarded Giant"]);
+    assert!(log.contains("Guarded Giant goes to Graveyard"), "{log}");
+    let log = play(&["Assassin"], &["Mountain"], &["Guarded Giant", "Timber Bear"]);
+    assert!(log.contains("Timber Bear goes to Graveyard"), "{log}");
+    let log = play(&["Assassin"], &["Mountain"; 3], &["Guarded Giant", "Timber Bear"]);
+    assert!(log.contains("Guarded Giant goes to Graveyard"), "{log}");
+    let log = play(&["Doom"], &["Mountain"], &["Warden", "Stone Giant"]);
+    assert!(!log.contains("casts"), "{log}");
+    let log = play(&["Doom"], &["Mountain"; 2], &["Warden", "Stone Giant"]);
+    assert!(log.contains("Stone Giant goes to Graveyard"), "{log}");
+    let bolt = |n: usize| {
+        turn(
+            side(20, &["Ember Bolt"], &vec!["Mountain"; n]),
+            side(2, &[], &["Warden"]),
+        )
+    };
+    assert!(!bolt(1).contains("casts"));
+    assert!(bolt(2).contains("Player 1 wins"));
 }
 
 #[test]

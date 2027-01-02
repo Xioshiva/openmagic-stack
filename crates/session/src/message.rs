@@ -44,8 +44,33 @@ pub enum Request {
         #[serde(default)]
         seen: usize,
     },
+    /// Once the game is over: turn up the next card of my library. See
+    /// [`Session::next_card`].
+    NextCard {
+        #[serde(default)]
+        seen: usize,
+    },
+    /// Once the game is over: everybody may see my hand. See [`Session::show_hand`].
+    ShowHand {
+        #[serde(default)]
+        seen: usize,
+    },
     /// Which option these [`Prefs`] stand for now. Changes nothing.
     Automatic { prefs: Prefs },
+    /// What the engine would use to pay the mana, see [`Game::payment_ahead`]. Changes nothing.
+    Payment {
+        revision: usize,
+        /// Without it, for what is being announced.
+        #[serde(default)]
+        option: Option<usize>,
+    },
+    /// How the fight ends if nobody does anything else, as it stands or with these
+    /// attackers or blocks. Changes nothing.
+    ForeseeFight {
+        revision: usize,
+        #[serde(default)]
+        plan: Vec<Fight>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -57,6 +82,17 @@ pub enum Response {
     Automatic {
         revision: usize,
         option: Option<usize>,
+    },
+    /// The answer to [`Request::Payment`]: `null` if there is nothing to pay for.
+    Payment {
+        revision: usize,
+        payment: Option<AutoPayment>,
+    },
+    /// The answer to [`Request::ForeseeFight`].
+    FightForeseen {
+        revision: usize,
+        #[serde(flatten)]
+        seen: Foreseen,
     },
     /// Nothing changed.
     Error(Refusal),
@@ -81,6 +117,10 @@ pub struct Update {
     /// Only there in a [`Match`] of several games.
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
     pub of_match: Option<MatchView>,
+    /// By seat, once the game is over: the cards that were never played, as far as this
+    /// seat may know them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<AfterView>,
 }
 
 /// Where a [`Match`] stands.
@@ -191,7 +231,11 @@ pub(crate) trait Table {
     /// Who has to decide something in the game.
     fn waiting_for(&self) -> Option<PlayerId>;
     fn act(&mut self, seat: PlayerId, action: Action) -> Result<(), Refusal>;
+    fn next_card(&mut self, seat: PlayerId) -> Result<(), Refusal>;
+    fn show_hand(&mut self, seat: PlayerId) -> Result<(), Refusal>;
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize>;
+    fn payment(&self, seat: PlayerId, option: Option<usize>) -> Option<AutoPayment>;
+    fn foresee_fight(&self, seat: PlayerId, plan: &[Fight]) -> Result<Foreseen, Refusal>;
     fn update(&self, seat: PlayerId, seen: usize) -> Update;
     fn summary(&self) -> Summary;
 }
@@ -220,6 +264,27 @@ fn try_answer(table: &mut impl Table, seat: PlayerId, request: Request) -> Resul
                 revision: table.revision(),
                 option: table.automatic(seat, &prefs),
             });
+        }
+        // These two are no actions of the game.
+        Request::NextCard { seen } => {
+            table.next_card(seat)?;
+            return Ok(Response::Update(Box::new(table.update(seat, seen))));
+        }
+        Request::ShowHand { seen } => {
+            table.show_hand(seat)?;
+            return Ok(Response::Update(Box::new(table.update(seat, seen))));
+        }
+        Request::Payment { revision, option } => {
+            must_be_current(table, revision)?;
+            return Ok(Response::Payment {
+                revision,
+                payment: table.payment(seat, option),
+            });
+        }
+        Request::ForeseeFight { revision, plan } => {
+            must_be_current(table, revision)?;
+            let seen = table.foresee_fight(seat, &plan)?;
+            return Ok(Response::FightForeseen { revision, seen });
         }
         Request::Choose { revision, option, seen } => {
             must_be_current(table, revision)?;
@@ -281,8 +346,20 @@ impl Table for Session {
             }
         }
     }
+    fn next_card(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        self.next_card(seat)
+    }
+    fn show_hand(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        self.show_hand(seat)
+    }
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize> {
         self.automatic(seat, prefs)
+    }
+    fn payment(&self, seat: PlayerId, option: Option<usize>) -> Option<AutoPayment> {
+        self.payment(seat, option)
+    }
+    fn foresee_fight(&self, seat: PlayerId, plan: &[Fight]) -> Result<Foreseen, Refusal> {
+        self.foresee_fight(seat, plan)
     }
     fn update(&self, seat: PlayerId, seen: usize) -> Update {
         self.update(seat, seen)
@@ -339,6 +416,7 @@ impl Session {
             decision,
             can_take_back: self.can_take_back(seat),
             of_match: None,
+            after: self.after(seat),
         }
     }
 }

@@ -51,6 +51,8 @@ enum Stage {
     Mana,
     Rest,
     Finish,
+    /// What was chosen to pay with is gone: this is taken back.
+    Lost,
 }
 
 /// Another player pays a part of the mana.
@@ -332,8 +334,9 @@ impl Casting {
         self.ctx.controller
     }
     /// Somebody else left who was choosing a target for it or helped to pay. Both
-    /// are asked again from the start (rule 800.4g).
-    pub fn without(&mut self, p: PlayerId) {
+    /// are asked again from the start (rule 800.4g). What was chosen to pay with
+    /// and has left with them is chosen again, if that isn't over yet.
+    pub fn without(&mut self, p: PlayerId, gone: &[ObjectId]) {
         if self.chooser == Some((self.slots, p)) {
             self.chooser = None;
             let all = self.parts.iter_mut().flat_map(|part| &mut part.targets);
@@ -344,6 +347,25 @@ impl Casting {
         if let Some(a) = self.assistant.take_if(|a| a.player == p) {
             self.mana = self.mana.plus(&a.cost.unwrap_or_default());
         }
+        if let Some(i) = self.chosen_among(gone) {
+            if self.stage == Stage::CostChoices {
+                self.ready = self.ready.min(i);
+                self.chosen
+                    .iter_mut()
+                    .for_each(|all| all.retain(|id| !gone.contains(id)));
+            } else if self.stage != Stage::Finish {
+                self.stage = Stage::Lost;
+            }
+        }
+    }
+    /// The first cost that one of these was chosen for.
+    pub fn chosen_among(&self, these: &[ObjectId]) -> Option<usize> {
+        let one = |all: &Vec<ObjectId>| all.iter().any(|id| these.contains(id));
+        self.chosen.iter().position(one)
+    }
+    /// A payment that is not made after all.
+    pub fn unpaid(self) -> Option<(PlayerId, Paying)> {
+        Some((self.ctx.controller, self.paying?))
     }
     pub fn new(kind: CastKind, body: Body, condition: Option<Condition>, ctx: EffectCtx) -> Self {
         Casting {
@@ -1438,11 +1460,7 @@ impl Game {
                 }
                 Stage::Mana => {
                     if !c.mana.is_free() {
-                        let r = Reserved {
-                            saves: 0,
-                            less: ManaCost::default(),
-                            ..self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen)
-                        };
+                        let r = self.kept_for_costs(&c);
                         let mut again = Box::new(c.clone());
                         let again = |mana| {
                             again.mana = mana;
@@ -1498,7 +1516,27 @@ impl Game {
                     }
                     return;
                 }
+                Stage::Lost => return self.give_up(c),
             }
+        }
+    }
+
+    /// What can't be used for the mana, because other costs need it.
+    fn kept_for_costs(&self, c: &Casting) -> Reserved {
+        Reserved {
+            saves: 0,
+            less: ManaCost::default(),
+            ..self.reserved(self.look(), &c.ctx, &c.costs, &c.chosen)
+        }
+    }
+
+    /// What is paid for if the question is how to pay the mana of a spell, an ability or an effect.
+    pub(crate) fn mana_asked(&self) -> Option<(Purpose, &EffectCtx, &ManaCost, Reserved)> {
+        match self.agenda.last() {
+            Some(Task::Cast(c)) if c.stage == Stage::Mana => {
+                Some((c.purpose(), &c.ctx, &c.mana, self.kept_for_costs(c)))
+            }
+            _ => None,
         }
     }
 

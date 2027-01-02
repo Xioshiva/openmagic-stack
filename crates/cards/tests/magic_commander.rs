@@ -379,6 +379,43 @@ fn choose(d: &Decision, rng: &mut Rng) -> usize {
     i
 }
 
+/// What was tapped and gave mana has to be what was said before. `paid_for` is where the ability
+/// comes from, which can give mana itself once it is paid for.
+fn paid_with(events: &[Event], said: &AutoPayment, paid_for: Option<ObjectId>) {
+    let end = |e: &Event| {
+        matches!(
+            e,
+            Event::SpellCast { .. } | Event::AbilityActivated { .. } | Event::Resolved { .. }
+        )
+    };
+    let all = &events[..events.iter().position(end).unwrap_or(events.len())];
+    let tapped = |id: ObjectId| {
+        all.iter()
+            .any(|e| matches!(e, Event::Tapped { object, .. } if *object == id))
+    };
+    for e in all {
+        match e {
+            Event::ManaAdded { source, .. } if tapped(*source) && paid_for != Some(*source) => {
+                assert!(
+                    said.objects.contains(source),
+                    "{source:?} gave mana, and {said:?} was said"
+                );
+            }
+            _ => {}
+        }
+    }
+    let gone = |id: ObjectId| all.iter().any(|e| matches!(e, Event::Moved { old, .. } if *old == id));
+    let gave = |id: ObjectId| {
+        all.iter()
+            .any(|e| matches!(e, Event::ManaAdded { source, .. } if *source == id))
+    };
+    let unused = said
+        .objects
+        .iter()
+        .find(|id| !tapped(**id) && !gone(**id) && !gave(**id));
+    assert!(unused.is_none(), "{unused:?} was not used, and {said:?} was said");
+}
+
 /// Plays one game and does `more` now and then. `log` tells what was chosen, in
 /// case something panics.
 fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) {
@@ -396,6 +433,7 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
     let shared = shared.filter(|id| !g.object(**id).unwrap().token).count();
     let cards = g.players().iter().map(zones).sum::<usize>() + shared;
     let mut announced: Option<Game> = None;
+    let mut ability_of = None;
     for _ in 0..2500 {
         // Copies of copies can get out of hand.
         if g.battlefield().len() > 120 || g.stack().len() > 40 {
@@ -429,7 +467,17 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
         if announces || taps {
             announced = Some(g.clone());
         }
+        if announces {
+            ability_of = match d.options[i] {
+                Choice::Activate { object, .. } => Some(object),
+                _ => None,
+            };
+        }
+        let ahead = (announces || d.options[i] == Choice::AutoPay).then(|| g.payment_ahead(announces.then_some(i)));
         let events = g.choose(i).unwrap();
+        if let Some(Some(said)) = ahead.filter(|_| d.options[i] == Choice::AutoPay) {
+            paid_with(&events, &said, ability_of);
+        }
         events.iter().for_each(|e| drop(g.describe_event(e)));
         // It could not be paid for, so taking back means what was before it.
         if events.iter().any(|e| matches!(e, Event::ActionTakenBack { .. })) {

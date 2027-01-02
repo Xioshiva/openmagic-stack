@@ -15,11 +15,17 @@ use rules_formats::{Deck, DeckRules, Format};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod after;
 mod auto;
+mod foresee;
 mod matches;
 mod message;
+mod payment;
 mod record;
+use after::After;
+pub use after::AfterView;
 pub use auto::*;
+pub use foresee::*;
 pub use matches::*;
 pub use message::*;
 pub use record::*;
@@ -52,6 +58,8 @@ pub struct Session {
     /// The turn and step in which each seat last tapped something for mana
     /// without anything to pay, for [`Session::automatic`].
     tapped: Vec<Option<(u32, Step)>>,
+    /// What each seat shows once the game is over.
+    after: Vec<After>,
 }
 
 #[derive(Clone, Debug)]
@@ -100,6 +108,7 @@ impl Session {
         let mut s = Session {
             game,
             tapped: vec![None; setup.seats.len()],
+            after: vec![After::default(); setup.seats.len()],
             setup,
             actions: vec![],
             log: vec![],

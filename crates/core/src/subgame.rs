@@ -81,6 +81,7 @@ impl Game {
                 attractions: pl.attractions.clone(),
                 sheets: pl.sheets.clone(),
                 drafted: pl.drafted.clone(),
+                left_with: pl.left_with.clone(),
                 ..Player::new(pl.id, g.config.starting_life)
             });
         }

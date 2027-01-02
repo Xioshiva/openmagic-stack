@@ -28,8 +28,10 @@ anything, so after an action, call `update` for the other seats and send it to t
 | `{"type": "look", "seen": 0}` | Send me the game |
 | `{"type": "choose", "revision": 12, "option": 3, "seen": 40}` | I pick this option |
 | `{"type": "take_back", "revision": 12}` | Undo the spell or ability I am announcing, or my latest early tap for mana |
+| `{"type": "foresee_fight", "revision": 12, "plan": []}` | How would this fight end? Changes nothing, see [below](#how-a-fight-would-end) |
 | `{"type": "concede"}` | I give up, at any time. With more than two players the others go on |
 | `{"type": "sideboard"}`, `{"type": "concede_match"}` | Only in [matches](#matches) |
+| `{"type": "next_card"}`, `{"type": "show_hand"}` | Only [after the game](#after-the-game) |
 
 `revision` is the one from the update you are answering. `seen` is the number of
 events you already have, and 0 if left out.
@@ -94,6 +96,25 @@ An update, for requests that worked:
   configuration).
 - `view.may_play` lists cards that may be played from exile and other unusual places, and whether that is free.
 
+## After the game
+
+Once `view.result` is set, players can see what would have come next. `next_card` turns up the next card of the
+seat's own library, as if it drew it, as often as there are cards. Only that seat sees them, until it sends
+`show_hand`: from then on everybody sees its hand and all cards that it turns up. Before the end both are `illegal`.
+They change neither the game nor its record, and somebody who left the game early can use them too. Updates then have
+one more field, with an entry for each seat:
+
+```json
+"after": [
+  {"hand": [12, 40], "next": [7], "left": 51, "shown": false},
+  {"left": 49, "shown": false}
+]
+```
+
+`hand` and `next` are numbers of cards like `card`. They are missing for seats that have not shown them. `left` is how
+many cards are still in the library after those, and `shown` whether everybody sees them. A bot can be asked at once:
+send `show_hand` for its seat.
+
 ## Matches
 
 A `Match` runs games between two players until one of them has won most of them, with sideboarding between
@@ -152,6 +173,7 @@ Main deck and sideboard together have to be the same cards as in `original`, apa
 everybody can have as many as they like (basic lands in Limited). The format checks the deck again: the main deck can
 get larger, but not too small. What is wrong comes back as the error `illegal`, with a message for the player.
 It can be sent again until the other player is ready. Then the next game begins at once.
+Until then `next_card` and `show_hand` still work for the last one.
 
 `{"type": "concede_match"}` gives up the whole match at any time, and `concede` only the game.
 
@@ -190,6 +212,26 @@ answered under their hands.
 A `skip` ends when the player does something themselves or arrives. In Rust, `Prefs::chose` takes care of that.
 In a game within the game, all this is about that game's turns and steps, which are those in the view.
 
+## What will be tapped
+
+Before a player casts something, an interface can show what automatic payment would use for it:
+
+```json
+{"type": "payment", "revision": 12, "option": 3}
+```
+
+The answer is `{"type": "payment", "revision": 12, "payment": {"objects": [41, 42], "cost": "{1}{R}", "life": 0}}`. Nothing changes.
+`objects` are the lands and other permanents that are tapped, sacrificed or used in another way, and cards that are exiled for
+delve, in this order. It is empty if nothing has to be used, because the spell is free or there is enough mana already.
+
+- `option` is an option to cast, activate or turn something face up, or to pay for an effect. Without it, the
+  answer is about the spell or ability that is being announced, also while the question is how to pay for it.
+- `payment` is `null` if there is nothing to pay for, or if luck or another player has a say in it.
+- What the player has not been asked yet is taken as cheap as possible: X as small as it can be, no kicker, the first target. So ask
+  again after each of their answers. With the last one it is exactly what `auto_pay` uses.
+
+In Rust it is `Session::payment`, or `Game::payment_ahead` without a session.
+
 An error, when nothing changed: `{"type": "error", "code": "stale", "message": "..."}`
 
 | Code | Meaning |
@@ -200,6 +242,36 @@ An error, when nothing changed: `{"type": "error", "code": "stale", "message": "
 | `stale` | The game went on. Look again |
 | `illegal` | Not possible now |
 | `game_over` | The game is over |
+
+## How a fight would end
+
+`{"type": "foresee_fight", "revision": 12}` asks how the fight ends, as it stands, if everybody passes from now on. Whoever
+is asked for attackers or blockers can add what they have in mind, without having chosen anything yet:
+
+```json
+{"type": "foresee_fight", "revision": 12, "plan": [{"creature": 31, "against": {"player": 1}}]}
+```
+
+`against` is a player or a permanent for an attacker, and the attacker, as `{"object": 31}`, for a blocker. The answer is:
+
+```json
+{"type": "fight_foreseen", "revision": 12, "gone": [44], "may_go": [], "at_risk": [31],
+ "players": [{"player": 1, "damage": 3, "life": 17, "poison": 0, "lost": false}], "unsure": false}
+```
+
+- `gone`: permanents that leave the battlefield by the time combat damage was dealt, mostly creatures that die.
+- `may_go`: creatures of which only some die, as their opponent divides the damage.
+- `at_risk`: attackers that one creature of the other side could block and kill. Only before blocks are declared, when the
+  rest of the answer is for a fight without blocks.
+- `players`: everybody who is different after it: the combat damage they are dealt, and then their life and poison counters.
+  `lost` means that they lose the game.
+- `unsure`: a trigger would ask somebody something, or depends on luck or on a card that this seat can't see. Then no
+  triggered ability is in the answer, nor what was on the stack.
+
+The engine plays the fight on a copy, so first strike, trample, lifelink, prevention and triggers are in it. Everything
+that the seat can't see is guessed anew on that copy, so the answer tells nothing about hidden cards: no tricks in hands, and
+not what a face-down creature is. The error `illegal` says that there is no fight, or that the plan is not allowed, for example
+because something else has to attack. In Rust: `Session::foresee_fight` and `Game::foresee_fight`.
 
 ## Saves and replays
 

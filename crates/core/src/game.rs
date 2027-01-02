@@ -119,6 +119,14 @@ impl GameConfig {
     }
 }
 
+/// The cards that a player has in hand and library, the one that they would draw
+/// next first. Only for after the game.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unplayed {
+    pub hand: Vec<CardId>,
+    pub library: Vec<CardId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Player {
     pub id: PlayerId,
@@ -210,6 +218,9 @@ pub struct Player {
     /// What doesn't untap in their next untap step, and because of what.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) keeps_tapped: Vec<KeepsTapped>,
+    /// What they still had as they left a game that went on without them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) left_with: Option<Unplayed>,
     /// The monarch, dungeons, the Ring and so on.
     #[serde(default, skip_serializing_if = "is_ordinary")]
     pub status: Status,
@@ -901,6 +912,9 @@ pub struct Game {
     #[serde(skip)]
     pub(crate) batch: Batch,
     pub(crate) snapshot: Option<Box<Game>>,
+    /// In such a snapshot: what was tried then, if somebody has left since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) tried: Option<Choice>,
     /// What was tapped for mana with priority just now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) early: Option<Box<EarlyTaps>>,
@@ -935,10 +949,19 @@ pub struct Game {
     pub(crate) copying: bool,
     #[serde(skip, default = "yes")]
     pub(crate) dirty: bool,
+    /// See [`Game::hurry`].
+    #[serde(skip)]
+    hurry: Option<Idle>,
+    /// Nothing triggers in this copy, see [`Game::foresee_fight`].
+    #[serde(skip)]
+    pub(crate) quiet: bool,
 }
 fn yes() -> bool {
     true
 }
+
+/// Says whether this player does nothing with priority now.
+pub type Idle = fn(&Game, PlayerId) -> bool;
 
 /// What a player brings to a game, by card name.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1024,6 +1047,7 @@ impl Player {
             has_cast: vec![],
             has_cycled: vec![],
             resolved: vec![],
+            left_with: None,
             status: Status::default(),
         }
     }
@@ -1323,6 +1347,7 @@ impl Game {
             last_turns: vec![],
             batch: Default::default(),
             snapshot: None,
+            tried: None,
             early: None,
             cache: Default::default(),
             starts: Default::default(),
@@ -1333,6 +1358,8 @@ impl Game {
             rules: vec![],
             copying: false,
             dirty: true,
+            hurry: None,
+            quiet: false,
             config,
             subgame: None,
         }
@@ -1648,6 +1675,7 @@ impl Game {
         }
         if let Some(snap) = self.snapshot.take() {
             *self = *snap;
+            self.tried = None;
         } else {
             let early = self.early.take().ok_or("there is nothing to take back")?;
             let EarlyTaps { before, mut at } = *early;
@@ -1672,8 +1700,12 @@ impl Game {
         let tried = history[before.history.len()] as usize;
         *self = *before;
         self.history = history;
+        let other = self.tried.take();
         if let Some(d) = &mut self.pending {
-            d.options.remove(tried);
+            let same = |c: &Choice| d.options.iter().position(|o| o == c);
+            if let Some(tried) = other.as_ref().map_or(Some(tried), same) {
+                d.options.remove(tried);
+            }
         }
         self.events.push(Event::ActionTakenBack { player });
     }
@@ -1688,6 +1720,15 @@ impl Game {
     /// [`Game::new`] this is a complete replay. Conceding is not part of it.
     pub fn history(&self) -> &[u32] {
         &self.history
+    }
+
+    /// For copies of a game that a bot plays out in its head: saves the time to
+    /// find out what is legal when nobody would do anything. From the next priority
+    /// on, passing is the only option where `idle` says so, and elsewhere mana can only
+    /// be made while paying for something, as with [`Choice::AutoPay`]. Copies of the
+    /// copy hurry as well; a saved game doesn't.
+    pub fn hurry(&mut self, idle: Idle) {
+        self.hurry = Some(idle);
     }
 
     /// Reconnects a loaded game to its card data.
@@ -1765,6 +1806,7 @@ impl Game {
         }));
         let eyes = self.eyes(viewer);
         for p in 0..g.players.len() {
+            g.players[p].left_with = None;
             let pl = &g.players[p];
             let mut ids = pl.library.clone();
             if !eyes.contains(&pl.id) {
@@ -1819,6 +1861,16 @@ impl Game {
     }
     pub fn players(&self) -> &[Player] {
         &self.players
+    }
+    /// What the player has in hand and library, or had as they left the game.
+    /// Hidden from the others, and from the player as well.
+    pub fn unplayed(&self, p: PlayerId) -> Unplayed {
+        let p = self.player(p);
+        let cards = |ids: &mut dyn Iterator<Item = &ObjectId>| ids.map(|id| self.objects[id].card.front()).collect();
+        p.left_with.clone().unwrap_or_else(|| Unplayed {
+            hand: cards(&mut p.hand.iter()),
+            library: cards(&mut p.library.iter().rev()),
+        })
     }
     pub fn player(&self, p: PlayerId) -> &Player {
         &self.players[p.0 as usize]
@@ -2648,6 +2700,9 @@ impl Game {
         };
         self.resolving = None;
         self.check_states();
+        if self.quiet {
+            self.waiting.clear();
+        }
         if self.waiting.is_empty() {
             return acted;
         }
@@ -2700,7 +2755,10 @@ impl Game {
                 self.finish(GameResult::Draw);
                 return;
             }
-            let options = self.priority_options(self.priority);
+            let options = match self.hurry {
+                Some(idle) if idle(self, self.priority) => vec![Choice::Pass],
+                _ => self.priority_options(self.priority),
+            };
             self.ask(self.priority, DecisionKind::Priority, options, Task::Priority);
             return;
         };
@@ -2770,7 +2828,9 @@ impl Game {
             }
         }
         out.extend(self.special_choices(p));
-        out.extend(self.mana_choices(p));
+        if self.hurry.is_none() {
+            out.extend(self.mana_choices(p));
+        }
         out
     }
 

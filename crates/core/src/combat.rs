@@ -949,7 +949,7 @@ impl Game {
             .collect()
     }
 
-    fn strikes_first(&self, id: ObjectId) -> bool {
+    pub(crate) fn strikes_first(&self, id: ObjectId) -> bool {
         let c = &self.cache[&id];
         c.has(&Keyword::FirstStrike) || c.has(&Keyword::DoubleStrike)
     }
@@ -985,7 +985,7 @@ impl Game {
             for &b in a.blockers.iter().filter(|b| dealing.contains(b)) {
                 match task.blockers.iter_mut().find(|x| x.0 == b) {
                     Some(x) => x.1.push(a.id),
-                    None => task.blockers.push((b, vec![a.id], self.power(b))),
+                    None => task.blockers.push((b, vec![a.id], self.combat_power(b))),
                 }
             }
         }
@@ -995,7 +995,7 @@ impl Game {
         self.agenda.push(Task::Damage(task));
     }
 
-    fn power(&self, id: ObjectId) -> u32 {
+    pub(crate) fn combat_power(&self, id: ObjectId) -> u32 {
         self.cache[&id].combat_damage().max(0) as u32
     }
 
@@ -1011,7 +1011,7 @@ impl Game {
 
     /// Lethal damage for a blocker, counting what is already marked and
     /// assigned (rule 702.19b).
-    fn lethal(&self, attacker: ObjectId, blocker: ObjectId, assigned: &[DamageSpec]) -> u32 {
+    pub(crate) fn lethal(&self, attacker: ObjectId, blocker: ObjectId, assigned: &[DamageSpec]) -> u32 {
         let c = &self.cache[&blocker];
         let already: u32 = self.objects[&blocker].damage
             + assigned
@@ -1053,12 +1053,12 @@ impl Game {
                 let mut s = t.split.take().unwrap_or_else(|| Split {
                     over: None,
                     blockers: self.controlled_by(a.defending).collect(),
-                    remaining: self.power(id),
+                    remaining: self.combat_power(id),
                     asked: false,
                 });
                 s.blockers.retain(|b| self.cache[b].is_creature());
                 let player = Target::Player(a.defending);
-                let whole = s.remaining == self.power(id);
+                let whole = s.remaining == self.combat_power(id);
                 let next = s.blockers.first().copied().map(Target::Object);
                 // All of it to the player, or as usual among the blockers.
                 let to = next.or((a.blocked && whole).then_some(player));
@@ -1104,7 +1104,7 @@ impl Game {
             }
             if !a.blocked || (a.blockers.is_empty() && trample) || self.hits_as_unblocked(id) {
                 if let Some(d) = defender {
-                    t.assigned.push(self.hit(id, d, self.power(id)));
+                    t.assigned.push(self.hit(id, d, self.combat_power(id)));
                 }
                 t.attackers.remove(0);
                 continue;
@@ -1112,7 +1112,7 @@ impl Game {
             let mut s = t.split.take().unwrap_or(Split {
                 over: None,
                 blockers: a.blockers.clone(),
-                remaining: self.power(id),
+                remaining: self.combat_power(id),
                 asked: false,
             });
             let through = self.cache[&id].restricted(Restriction::AsThoughUnblocked);

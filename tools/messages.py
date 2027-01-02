@@ -181,7 +181,7 @@ class Writer:
                 continue
             if f["flat"]:
                 doc, _, _, body = self.code.types[f["type"]]
-                lines += self.object(self.code.fields(body), deep=deep)[1:-1]
+                lines += self.object(self.code.fields(body), deep="")[1:-1]
                 continue
             t, missing = self.type(f["type"]), f["missing"] or f["default"] and self.asked
             t = t.removesuffix(" | null") if missing else t

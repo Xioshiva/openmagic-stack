@@ -1,6 +1,7 @@
 //! Losing and leaving a game that may go on without the player (rules 104, 800.4).
 
 use crate::card::*;
+use crate::cast::Casting;
 use crate::chars::FloatingEffect;
 use crate::decision::*;
 use crate::effects::EffectCtx;
@@ -9,6 +10,11 @@ use crate::game::*;
 use crate::opening::Opening;
 use crate::players::Ruled;
 use crate::types::*;
+
+/// Whether it leaves the game with its owner. What is at stake stays (rule 800.4n).
+fn goes_with(o: &Object, p: PlayerId) -> bool {
+    o.owner == p && o.zone != Zone::Ante
+}
 
 impl Game {
     /// The player leaves the game (rule 104.3a). Works at any time, also while
@@ -28,6 +34,14 @@ impl Game {
         let snapshot = self.snapshot.take();
         if let Some(mut s) = snapshot {
             s.early = None;
+            // Other things are possible then, and this is not the same number any more.
+            let tried = self.history.get(s.history.len()).map(|i| *i as usize);
+            let tried = s
+                .pending
+                .as_ref()
+                .zip(tried)
+                .and_then(|(d, i)| d.options.get(i).cloned());
+            let tried = s.tried.take().or(tried);
             s.remove_player(player);
             // The snapshot was made when the acting player had priority.
             let acting = self.priority;
@@ -36,6 +50,7 @@ impl Game {
                 self.events.insert(0, Event::ActionTakenBack { player });
                 return Ok(self.take_events());
             }
+            s.tried = tried;
             self.snapshot = Some(s);
         }
         self.remove_player(player);
@@ -131,13 +146,13 @@ impl Game {
 
     /// Rule 800.4a: everything the player owns leaves with them.
     fn clear_away(&mut self, p: PlayerId) {
+        let unplayed = self.unplayed(p);
         self.drop_tasks(p);
         self.dirty = true;
         self.refresh();
         self.show_agendas(&[p]);
-        // What is at stake stays (rule 800.4n).
-        let goes = |o: &&Object| o.owner == p && o.zone != Zone::Ante;
-        let owned: Vec<ObjectId> = self.objects.values().filter(goes).map(|o| o.id).collect();
+        let owned = self.objects.values().filter(|o| goes_with(o, p));
+        let owned: Vec<ObjectId> = owned.map(|o| o.id).collect();
         // Spells they cast with cards of others go to exile, also unfinished ones.
         let on_stack = |o: &&Object| o.zone == Zone::Stack && o.owner != p && o.controller == p;
         let mut stray: Vec<ObjectId> = self.objects.values().filter(on_stack).map(|o| o.id).collect();
@@ -167,6 +182,7 @@ impl Game {
             self.exile.retain(|i| *i != id);
         }
         let pl = &mut self.players[p.0 as usize];
+        pl.left_with = Some(unplayed);
         pl.library.clear();
         pl.hand.clear();
         pl.graveyard.clear();
@@ -186,7 +202,7 @@ impl Game {
     /// this player asked of others, nobody chooses any more.
     fn let_others_choose(&mut self, p: PlayerId) {
         let look = self.look();
-        let gone = |o: &&Object| o.owner == p && o.zone != Zone::Ante || look.controller(o.id) == Some(p);
+        let gone = |o: &&Object| goes_with(o, p) || look.controller(o.id) == Some(p);
         let gone: Vec<ObjectId> = self.objects.values().filter(gone).map(|o| o.id).collect();
         // What is chosen is for the effects that come after it.
         let mut now = None;
@@ -291,14 +307,19 @@ impl Game {
                 *t = rest;
             }
         }
+        let gone = self.objects.values().filter(|o| goes_with(o, p));
+        let gone: Vec<ObjectId> = gone.map(|o| o.id).collect();
         self.agenda.retain_mut(|t| match t {
             Task::Cast(c) => {
-                c.without(p);
+                c.without(p, &gone);
                 c.controller() != p
             }
             Task::Payments(all) => {
                 all.pay.retain(|c| c.controller() != p);
                 all.dont.retain(|(q, _)| *q != p);
+                let lack = |c: &mut Casting| c.chosen_among(&gone).is_some();
+                let lack: Vec<Casting> = all.pay.extract_if(.., lack).collect();
+                all.dont.extend(lack.into_iter().filter_map(Casting::unpaid));
                 true
             }
             Task::May { player, ctx, .. } => *player != p && ctx.controller != p,

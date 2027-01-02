@@ -6,6 +6,7 @@
 
 mod actions;
 mod actions_more;
+mod ahead;
 mod aiming;
 mod arrivals;
 mod as_copies;
@@ -61,6 +62,7 @@ mod face_down;
 mod faces;
 mod fittings;
 mod fittings_more;
+mod foreseen;
 mod gifts;
 mod gifts_more;
 mod given;
