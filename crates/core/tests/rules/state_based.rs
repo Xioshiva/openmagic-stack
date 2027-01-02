@@ -75,25 +75,31 @@ fn growing_for_ever_is_a_draw() {
     }
 }
 
-/// What gets on, however slowly, is no endless loop.
+/// What gets on, however slowly, is no endless loop. It is one if the player who has
+/// less and less life can't lose.
 #[test]
 fn passing_for_long_is_not() {
     let drain = json!({"name": "Drain", "types": ["enchantment"], "cost": "{0}", "abilities": [
         {"triggered": {"when": {"gains_life": "you"}, "do": {"effects": [
             {"lose_life": {"who": "each_opponent", "amount": 1}}, {"gain_life": {"amount": 1}}]}}}]});
     let sip = instant("Sip", &[], json!([{"gain_life": {"amount": 1}}]));
-    let mut t = game(vec![drain, sip])
-        .field(A, &["Drain"])
-        .hand(A, &["Sip"])
-        .life(B, 900)
-        .start();
-    t.cast(A, "Sip", &[]);
-    while t.game.decision().is_some() {
-        let d = t.game.decision().unwrap();
-        let pass = d.options.iter().position(|c| *c == Choice::Pass).unwrap();
-        t.game.choose(pass).unwrap();
+    let angel = json!({"name": "Angel", "types": ["enchantment"], "cost": "{0}",
+        "abilities": [{"rules_for": {"rules": ["cant_lose"]}}]});
+    for (theirs, end) in [(&[][..], GameResult::Won(A)), (&["Angel"], GameResult::Draw)] {
+        let mut t = game(vec![drain.clone(), sip.clone(), angel.clone()])
+            .field(A, &["Drain"])
+            .field(B, theirs)
+            .hand(A, &["Sip"])
+            .life(B, 900)
+            .start();
+        t.cast(A, "Sip", &[]);
+        for _ in 0..50_000 {
+            let Some(d) = t.game.decision() else { break };
+            let pass = d.options.iter().position(|c| *c == Choice::Pass).unwrap();
+            t.game.choose(pass).unwrap();
+        }
+        assert_eq!(t.game.result(), Some(end));
     }
-    assert_eq!(t.game.result(), Some(GameResult::Won(A)));
 }
 
 /// S2, rule 704.4: what happens in the middle of a resolution is not checked.

@@ -27,6 +27,8 @@ Messages: version 1.
   fight would end, and after the game `next_card` and `show_hand` show cards that were never played (`after` in updates).
 - Bots count what ward costs before they aim at something. They use lands that search for others, count all the mana of lands
   that give more than one, and think for less time when there are many equal creatures.
+- Bots block with as many creatures as it takes to survive an attack. Before, they gave up if it took more than two.
+- An endless loop is a draw also if it costs the life of somebody who can't lose.
 - In Rust, `Game::hurry` makes playing out a copy faster.
 - `rules-cli replay` tells what happened in a saved game.
 - One command that leads through adding a new set, `tools/cards.py`.

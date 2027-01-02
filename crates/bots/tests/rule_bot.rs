@@ -367,6 +367,22 @@ fn counts_what_ward_costs() {
     assert!(!log.contains("casts"), "{log}");
 }
 
+/// With many creatures no single block saves the bot, but enough of them do.
+#[test]
+fn holds_against_an_army() {
+    for (n, m, lives) in [
+        (12, 12, true),
+        (20, 11, true),
+        (20, 10, false),
+        (60, 60, true),
+        (60, 51, true),
+    ] {
+        let (many, mine) = (vec!["White Cub"; n], vec!["White Cub"; m]);
+        let log = first_turn([side(20, &[], &many), side(20, &[], &mine)], [Box::new(AllOut), bot()]);
+        assert_eq!(log.contains("wins"), !lives, "{n} attack {m}");
+    }
+}
+
 /// A land that is given up for another one is worth it, above all for a card in hand.
 #[test]
 fn exchanges_lands() {
