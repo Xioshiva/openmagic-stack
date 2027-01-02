@@ -7,6 +7,7 @@
 | `crates/bots` (`rules-bots`) | The `Agent` trait and computer players, see [BOTS.md](BOTS.md) | core |
 | `crates/formats` (`rules-formats`) | Decks, deck lists and the `Format` trait | core |
 | `crates/session` (`rules-session`) | One game or a match for several seats: JSON messages, sideboarding, records | core, formats |
+| `crates/draft` (`rules-draft`) | Booster drafts up to the finished decks, and bots that draft, see [DRAFT.md](DRAFT.md) | core, bots, formats, session |
 | `crates/storage` (`rules-storage`) | Keeps saves, replays and decks: the `Storage` trait, memory, files | serde |
 | `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session |
 | `crates/host` (`rules-host`) | Everything behind one function that takes JSON, see [HOST.md](HOST.md) | core, cards, bots, formats, session |
@@ -26,6 +27,7 @@ Outside the engine, `tools/cardgen` writes the real cards, and `tools/cards.py` 
 | Graphics, sound | Draw `PlayerView`; animate and play sounds from the `Event` list |
 | Players (people, bots, language models, remote) | Answer `Decision`s, for example through the `Agent` trait or [a program](BOTS.md) |
 | Networking | Carry the JSON messages of [a session](SESSION.md) |
+| Draft sets, drafting bots | Write a [`CardSet`](DRAFT.md) as data, implement `Drafter` |
 | Deck formats | Write [`DeckRules`](FORMATS.md) as data, as those for real cards, or implement `Format` |
 | Card data | Implement `CardSource`, or fill a `CardDb` yourself |
 | Storage | Implement `Storage`; `crates/storage/tests` shows what it has to do |

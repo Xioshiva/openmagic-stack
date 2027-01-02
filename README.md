@@ -87,6 +87,7 @@ core has no files, threads, network or clock. The [examples](examples) are short
 | Use the engine from any language | [From any language](docs/HOST.md) |
 | Build an interface or a server | [Sessions](docs/SESSION.md): messages, saves, replays, matches, and JavaScript in the browser |
 | Look up what a message contains | [messages.d.ts](docs/messages.d.ts), all of them as types |
+| Draft against bots | [Draft](docs/DRAFT.md) |
 | Write a bot | [Bots](docs/BOTS.md) |
 | Check decks or find cards | [Deck formats](docs/FORMATS.md) |
 | Add the cards of a new set | [A new set](docs/NEW_SET.md), [how a card is written](docs/CARD_FORMAT.md) |
