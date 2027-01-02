@@ -350,6 +350,13 @@ pub enum Layout {
     Melded,
 }
 
+impl Layout {
+    /// Two halves that can be there at once. The card itself has what both have.
+    pub(crate) fn is_joined(&self) -> bool {
+        matches!(self, Layout::Split | Layout::Fuse | Layout::Aftermath | Layout::Room)
+    }
+}
+
 /// One half of a Room (rule 709.5j).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -6362,10 +6369,7 @@ impl CardDef {
     /// Checks mistakes that the JSON shape alone does not catch.
     pub fn validate(&self) -> Result<(), String> {
         let bad = |m: &str| Err(format!("{}: {m}", self.key()));
-        let halves = matches!(
-            self.layout,
-            Layout::Split | Layout::Fuse | Layout::Aftermath | Layout::Room
-        );
+        let halves = self.layout.is_joined();
         let faces = match self.layout {
             Layout::Normal | Layout::Melded => 0,
             _ if halves => 2,

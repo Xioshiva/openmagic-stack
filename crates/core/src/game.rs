@@ -439,6 +439,9 @@ pub struct StackItem {
     pub(crate) condition: Option<Condition>,
     /// A chapter ability of a Saga.
     pub(crate) chapter: bool,
+    /// The modes that were chosen, in the order of its card.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<usize>,
     pub parts: Vec<Part>,
     /// The same before an effect changed the text of the spell.
     #[serde(default, skip_serializing_if = "Option::is_none")]

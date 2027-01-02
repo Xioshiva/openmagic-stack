@@ -6,6 +6,7 @@ use crate::builtin;
 use crate::card::*;
 use crate::chars::*;
 use crate::copies::Copied;
+use crate::db::sentences;
 use crate::effects::EffectCtx;
 use crate::game::*;
 use crate::types::*;
@@ -19,6 +20,19 @@ fn from_command(a: Arc<Ability>) -> Arc<Ability> {
             ..(**own).clone()
         }))),
         _ => a,
+    }
+}
+
+impl Object {
+    /// What an emblem says about one of its abilities.
+    pub(crate) fn noted_text(&self, ability: &Ability) -> Option<String> {
+        let has = |m: &Modification| matches!(m, Modification::AddAbility(a) if **a == *ability);
+        let all = &self.shown()?.except;
+        let (at, words) = (all.iter().position(has)?, sentences(&self.note));
+        match words.len() == all.len() {
+            true => Some(words[at].into()),
+            false => (all.len() == 1).then(|| self.note.clone()),
+        }
     }
 }
 

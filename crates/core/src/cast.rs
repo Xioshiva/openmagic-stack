@@ -738,10 +738,7 @@ impl Game {
             name: self.name(c.ctx.source),
             card: self.objects.get(&c.ctx.source).filter(|_| spell).map(|o| o.face()),
             text: self.text(c.ctx.source),
-            own_text: match &c.ctx.ability {
-                Some(a) => self.own_text(c.ctx.source, a),
-                None => String::new(),
-            },
+            own_text: self.text_of(&c.ctx),
             triggered: c.kind == CastKind::Trigger,
             body: c.body.clone(),
             modes: c.modes.clone(),
@@ -2235,6 +2232,8 @@ impl Game {
             kind,
             condition: c.condition,
             chapter: c.chapter,
+            // A fused spell has both halves, but no modes.
+            modes: if c.ctx.cast.modes == 0 { vec![] } else { c.modes },
             parts: c.parts,
             printed: c.printed,
             ctx: c.ctx,
