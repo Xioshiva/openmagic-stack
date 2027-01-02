@@ -234,7 +234,21 @@ fn records_that_do_not_fit_are_refused() {
         change(&mut r);
         Session::from_record(db.clone(), &r).unwrap_err()
     };
-    assert!(fails(|r| r.cards += 1).contains("other definitions"));
+    // Cards that have changed since are no problem while the game is the same.
+    let mut changed = good.clone();
+    changed.cards += 1;
+    assert!(Session::from_record(db.clone(), &changed).is_ok());
+    changed.summary.as_mut().unwrap().sign = None;
+    assert!(Session::from_record(db.clone(), &changed).is_ok());
+    for now in [
+        fails(|r| (r.cards, r.summary) = (1, None)),
+        fails(|r| (r.cards, r.actions[10]) = (1, Action::Choose(5000))),
+        fails(|r| (r.cards, r.summary.as_mut().unwrap().turn) = (1, 99)),
+        fails(|r| (r.cards, r.summary.as_mut().unwrap().sign) = (1, Some("0".into()))),
+    ] {
+        assert!(now.contains("other definitions"), "{now}");
+    }
+    assert!(fails(|r| r.summary.as_mut().unwrap().sign = Some("0".into())).contains("different game"));
     assert!(fails(|r| r.engine = "0.0.1".into()).contains("engine 0.0.1"));
     assert!(fails(|r| r.version = 9).contains("layout"));
     assert!(fails(|r| r.actions[10] = Action::Choose(5000)).starts_with("action 11"));

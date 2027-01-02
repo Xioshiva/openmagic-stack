@@ -39,7 +39,7 @@ impl Look<'_> {
             .g
             .battlefield
             .iter()
-            .filter(|id| self.controller(**id) == Some(you));
+            .filter(|id| self.controller(**id) == Some(you) && self.g.arriving != Some(**id));
         let symbols = |id: &ObjectId| {
             let card = self.g.db.card(self.g.objects[id].face());
             let pips = card.cost.iter().flat_map(|c| &c.pips);

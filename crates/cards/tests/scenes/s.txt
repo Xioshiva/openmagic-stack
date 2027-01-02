@@ -5403,6 +5403,23 @@ s
 | Player 2: 20 life, 30 cards in library
 |   37 of 40 basic lands untapped
 
+== Soul-Scar Mage and Solemnity
+A: Solemnity; Soul-Scar Mage
+B: Hill Giant
+Ah: Shock
+c Shock : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Solemnity [W Enchantment]
+|   Soul-Scar Mage 2/3 [R Creature Human Wizard] prowess
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
 == Soul-Strike Technique
 A: Grizzly Bears
 Ah: Soul-Strike Technique; Murder
@@ -6396,6 +6413,22 @@ s
 |   graveyard: Spore Cloud
 |   40 of 40 basic lands untapped
 |   Grizzly Bears 2/2 [G Creature Bear], tapped
+
+== Spreading Seas on Urborg
+B: Urborg, Tomb of Yawgmoth; Gaea's Cradle
+Ah: Spreading Seas
+c Spreading Seas : Urborg
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   38 of 40 basic lands untapped
+|   Spreading Seas [U Enchantment Aura], on Urborg, Tomb of Yawgmoth
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Urborg, Tomb of Yawgmoth [Land Island]
+|   Gaea's Cradle [Land]
 
 == Springheart Nantuko
 A: Hill Giant
@@ -10109,6 +10142,19 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: Elvish Mystic, Grizzly Bears
+
+== Szadek mills the player who is hit
+A: Szadek, Lord of Secrets
+atk Szadek, Lord of Secrets
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Szadek, Lord of Secrets 10/10 [U B Creature Vampire] flying, 5 +1/+1, tapped
+| Player 2: 20 life, 25 cards in library
+|   graveyard: 5 Wastes
+|   40 of 40 basic lands untapped
 
 == Szat's Will
 players 3

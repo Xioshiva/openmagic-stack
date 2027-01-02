@@ -141,7 +141,9 @@ impl Game {
                     0
                 }
                 // Whatever is chosen, it is gone from the fight.
-                DecisionKind::CommandZone { .. } | DecisionKind::SaveIt { .. } => 0,
+                DecisionKind::CommandZone { .. }
+                | DecisionKind::SaveIt { .. }
+                | DecisionKind::InsteadOfGraveyard { .. } => 0,
                 DecisionKind::OrderTriggers if dealt => break,
                 DecisionKind::OrderTriggers => 0,
                 // Something triggered after the last blow.

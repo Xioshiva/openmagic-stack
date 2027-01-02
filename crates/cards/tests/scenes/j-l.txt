@@ -145,6 +145,30 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Jared Carthalion and damage that can't be prevented
+B: Leyline of Punishment
+Ah: Jared Carthalion, True Heir; Shock; Throne of the High City
+c Jared Carthalion, True Heir
+r
+t 3
+c Throne of the High City
+a Throne of the High City
+r
+c Shock : Jared Carthalion
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Throne of the High City, Shock
+|   command: The Monarch
+|   35 of 40 basic lands untapped
+|   Jared Carthalion, True Heir 5/5 [W R G Creature Human Warrior], 2 +1/+1
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Leyline of Punishment [R Enchantment]
+
 == Jarl of the Forsaken
 Ah: Jarl of the Forsaken; Shock; Shock
 B: Hill Giant; Craw Wurm; Jace Beleren
@@ -1021,6 +1045,27 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Kalitas and Rest in Peace
+A: Kalitas, Traitor of Ghet; Rest in Peace
+B: Grizzly Bears; Hill Giant
+Ah: Murder; Murder
+c Murder : Grizzly Bears
+r
+x Rest in Peace
+c Murder : Hill Giant
+r
+x Kalitas
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   34 of 40 basic lands untapped
+|   Kalitas, Traitor of Ghet 3/4 [B Creature Vampire Warrior] lifelink
+|   Rest in Peace [W Enchantment]
+|   Zombie 2/2 [B Creature Zombie], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Grizzly Bears, Murder, Hill Giant, Murder
 
 == The Kami War
 B: Hill Giant; Craw Wurm
@@ -2216,6 +2261,25 @@ s
 |   Kraken Hatchling 0/4 [U Creature Kraken]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Kenrith's Transformation on Archetype of Courage
+A: Archetype of Courage; Fencing Ace
+B: White Knight
+Bh: Kenrith's Transformation
+t 2
+c Kenrith's Transformation : Archetype of Courage
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Archetype of Courage 3/3 [G Creature Elk]
+|   Fencing Ace 1/1 [W Creature Human Soldier] double_strike
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   38 of 40 basic lands untapped
+|   White Knight 2/2 [W Creature Human Knight] first_strike, protection
+|   Kenrith's Transformation [G Enchantment Aura], on Archetype of Courage
 
 == The Kenriths' Royal Funeral
 Ag: Emrakul, the Promised End; Isamaru, Hound of Konda; Grizzly Bears
@@ -3661,6 +3725,24 @@ s
 |   The Lady of Otaria 5/5 [R G Creature Avatar]
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
+
+== Lakeside Shack and Breeding Pool at the same time
+An: 15
+Ah: Warp World; Splendid Reclamation
+Ag: Breeding Pool; Lakeside Shack
+c Splendid Reclamation
+r
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 13 life, 30 cards in library
+|   hand: Warp World
+|   graveyard: Splendid Reclamation
+|   36 of 40 basic lands untapped
+|   Breeding Pool [Land Forest Island], tapped
+|   Lakeside Shack [Land], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Lambholt Pacifist
 A: Lambholt Pacifist; Grizzly Bears
@@ -5662,6 +5744,20 @@ s
 | Player 2: 18 life, 31 cards in library
 |   graveyard: Shock
 |   40 of 40 basic lands untapped
+
+== Locket of Yesterdays does not count the spell itself
+A: Locket of Yesterdays; Island
+Ag: Think Twice; Think Twice
+bare
+not c Think Twice
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Think Twice
+|   1 of 1 basic lands untapped
+|   Locket of Yesterdays [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
 
 == Loki, God of Mischief
 A: Loki, God of Mischief; Prodigal Sorcerer; Icy Manipulator

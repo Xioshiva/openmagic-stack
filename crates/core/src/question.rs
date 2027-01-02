@@ -177,6 +177,9 @@ impl Game {
                 let card = name(object);
                 format!("{card} goes to the graveyard. Put it on top of its owner's library instead?")
             }
+            DecisionKind::InsteadOfGraveyard { object } => {
+                format!("What happens instead of putting {} into a graveyard?", name(object))
+            }
             DecisionKind::CommandZone { object, to } => {
                 let card = name(object);
                 format!("{card} goes to {to:?}. Put it into the command zone instead?")

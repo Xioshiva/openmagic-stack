@@ -229,14 +229,6 @@ impl Game {
     pub(crate) fn enter(&mut self, mut e: Entering) {
         e.all
             .retain(|a| self.objects.contains_key(&a.object) && !self.cant_enter(a.object));
-        for i in 0..e.all.len() {
-            if e.all[i].asked == Asked::Nothing && self.exiled_unless_cast(&e.all[i]) {
-                (e.all[i].instead, e.all[i].asked) = (Some(Zone::Exile), Asked::Everything);
-            }
-            if e.all[i].asked == Asked::Nothing && self.shuffled_instead(&e.all[i]) {
-                (e.all[i].instead, e.all[i].asked) = (Some(Zone::Library), Asked::Everything);
-            }
-        }
         while let Some(i) = e.all.iter().position(|a| a.asked != Asked::Everything) {
             // Under whose control it enters comes first, also for what has
             // become a copy just now (rules 616.1b, 616.1c).
@@ -266,6 +258,15 @@ impl Game {
                         Zone::Stack => a.instead = Some(Zone::Graveyard),
                         _ => a.stays = true,
                     }
+                    vec![]
+                }
+                // What makes it a copy came before (rule 616.1c).
+                Asked::WhatToCopy if self.exiled_unless_cast(a) => {
+                    (e.all[i].instead, e.all[i].asked) = (Some(Zone::Exile), Asked::Everything);
+                    vec![]
+                }
+                Asked::WhatToCopy if self.shuffled_instead(a) => {
+                    (e.all[i].instead, e.all[i].asked) = (Some(Zone::Library), Asked::Everything);
                     vec![]
                 }
                 Asked::WhatToCopy => {
@@ -443,7 +444,7 @@ impl Game {
         o.controller = a.controller;
         o.copies = a.copies.clone().or(o.copies.take());
         self.battlefield.push(a.object);
-        let there = self.compute_characteristics().remove(&a.object);
+        let there = self.as_it_arrives(a.object).remove(&a.object);
         self.battlefield.pop();
         self.objects.insert(a.object, now);
         there.unwrap_or(base)
@@ -976,8 +977,9 @@ impl Game {
     }
 
     /// Replacement effects for the tokens that are created together. Each one
-    /// has its chance once, in the order that gives the most tokens: more of
-    /// them first, then other ones instead, and twice as many at the end.
+    /// has its chance once. Whose tokens they are comes first (rule 616.1b), the
+    /// rest in the order that gives the most tokens: more of them, then other
+    /// ones instead, and twice as many at the end.
     fn changed_tokens(&mut self, mut orders: Vec<TokenOrder>) -> Vec<TokenOrder> {
         orders.retain(|o| o.n > 0);
         let mut open: Vec<(ObjectId, PlayerId, TokenChange)> = vec![];
@@ -990,7 +992,7 @@ impl Game {
                 }
             }
         }
-        open.sort_by_key(|(_, _, t)| (t.times > 1, !t.into.is_empty(), t.may_be.is_some()));
+        open.sort_by_key(|(_, _, t)| (!t.yours, t.times > 1, !t.into.is_empty(), t.may_be.is_some()));
         while !orders.is_empty() {
             // For each of them, the tokens that it is about.
             let looks: Vec<ObjectId> = orders.iter().map(|o| self.new_token(o)).collect();

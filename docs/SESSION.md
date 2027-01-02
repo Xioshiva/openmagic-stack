@@ -286,7 +286,8 @@ For a match it is `Match::record` and `Match::from_record`, at any time, also be
 single games too. It asks for the format with the id in the record, because sideboarding needs its rules.
 
 A record holds the seed and all decks, so do not show it to players during a
-game or match. It needs the same card data and engine version, and is refused otherwise.
+game or match. It needs the same engine version. If one of its cards has changed since, the game is played again all the same and
+compared with the `summary`. It is refused if anything there is different, or if there is no `summary` to compare with.
 
 ## In JavaScript
 

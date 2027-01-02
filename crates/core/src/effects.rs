@@ -811,7 +811,10 @@ impl Look<'_> {
             Value::N(n) => *n,
             Value::X => ctx.x as i32,
             Value::ThatMuch => ctx.amount,
-            Value::Count(f) => self.map.keys().filter(|id| self.matches(**id, f, ctx.pov())).count() as i32,
+            Value::Count(f) => {
+                let counts = |id: &&ObjectId| self.g.arriving != Some(**id) && self.matches(**id, f, ctx.pov());
+                self.map.keys().filter(counts).count() as i32
+            }
             Value::CountSel(Sel::PlayersWho(who, is)) => {
                 let mut all = self.players_ever(who, is, ctx);
                 all.retain(|p| self.condition(is, &ctx.whose(Target::Player(*p))));
@@ -3582,15 +3585,18 @@ impl Game {
         new
     }
 
-    /// How many cards they mill instead of `n`.
+    /// How many cards they mill instead of `n`, in the order that leads to the
+    /// fewest (rule 616.1).
     pub(crate) fn to_mill(&self, p: PlayerId, n: u32) -> u32 {
-        let change = |n: u32, r: &crate::players::Ruled| match r.rule {
-            PlayerRule::ChangeMill { times, plus } => n.saturating_mul(times).saturating_add(plus),
-            _ => n,
-        };
-        match n {
+        let changes = self.look().rules_of(p).filter_map(|r| match r.rule {
+            PlayerRule::ChangeMill { times, plus } => Some((times, plus)),
+            _ => None,
+        });
+        let add = |(t, p): (u32, u32), (times, plus): (u32, u32)| (t.saturating_mul(times), p.saturating_add(plus));
+        let (times, plus) = changes.fold((1, 0), add);
+        match n.saturating_mul(times) {
             0 => 0,
-            n => self.look().rules_of(p).fold(n, change),
+            n => n.saturating_add(plus),
         }
     }
 

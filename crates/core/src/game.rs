@@ -21,7 +21,7 @@ use crate::damage::minds_strikes;
 use crate::damage::DamageEvent;
 use crate::db::CardDb;
 use crate::decision::*;
-use crate::detours::asks_where;
+use crate::detours::{asks_where, goes_its_own_way, Ways};
 use crate::dice::{Rerolling, Rolled, Rolling};
 use crate::doors::DoorTask;
 use crate::drafted::DraftNote;
@@ -574,6 +574,8 @@ pub(crate) enum Task {
     },
     /// Who decides where which permanent goes, see [`crate::detours`].
     Detour(Vec<(PlayerId, ObjectId)>),
+    /// Who decides which effect applies to what would be put into a graveyard.
+    WhichWay(Vec<Ways>),
     /// Does this again with the same answer, now that this is decided.
     Again(Box<(Task, Option<Choice>)>),
     MayCast(Box<Offer>),
@@ -787,6 +789,15 @@ pub struct Game {
     /// Whose controllers have to decide that first.
     #[serde(skip)]
     pub(crate) undecided: Vec<(PlayerId, ObjectId)>,
+    /// Which effect applies to what would be put into a graveyard.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) detours_chosen: Vec<(ObjectId, Choice)>,
+    /// Who has to choose that first.
+    #[serde(skip)]
+    pub(crate) torn: Vec<Ways>,
+    /// What is about to enter, see [`Game::as_it_arrives`].
+    #[serde(skip)]
+    pub(crate) arriving: Option<ObjectId>,
     pub(crate) waiting: Vec<Waiting>,
     pub(crate) delayed: Vec<Delayed>,
     pub(crate) combat: Option<Combat>,
@@ -882,6 +893,9 @@ pub struct Game {
     /// Whether somebody could have to say where a permanent goes, see [`crate::detours`].
     #[serde(default)]
     pub(crate) asks_where: bool,
+    /// Whether a card has such an ability that works in every zone.
+    #[serde(default)]
+    pub(crate) goes_its_own_way: bool,
     /// Whether something asks which creatures have dealt combat damage.
     #[serde(default)]
     pub(crate) minds_strikes: bool,
@@ -1198,13 +1212,33 @@ pub(crate) struct KeepsTapped {
     pub everyones: bool,
 }
 
-/// Where something goes instead of a graveyard, and what sends it there.
-struct Detour {
-    to: Zone,
-    by: Option<ObjectId>,
-    counters: BTreeMap<String, u32>,
-    at: Option<LibraryEnd>,
-    then: Option<Task>,
+/// What effects do to a number: life, counters and the like.
+#[derive(Clone, Copy)]
+enum AmountStep {
+    Times(u32),
+    Plus(i32),
+    Half(u32),
+    Becomes(u32),
+}
+
+/// What is left of `n` after all of these, in the order that leads to the most
+/// or the least. Nothing changes what has become nothing.
+fn in_best_order(n: u32, steps: &[AmountStep], more: bool) -> u32 {
+    if n == 0 {
+        return 0;
+    }
+    let each = (0..steps.len()).map(|i| {
+        let mut rest = steps.to_vec();
+        let n = match rest.remove(i) {
+            AmountStep::Times(times) => n.saturating_mul(times),
+            AmountStep::Plus(plus) => n.saturating_add_signed(plus),
+            AmountStep::Half(halves) => n >> halves.min(31),
+            AmountStep::Becomes(becomes) => becomes,
+        };
+        in_best_order(n, &rest, more)
+    });
+    let best = if more { each.max() } else { each.min() };
+    best.unwrap_or(n)
 }
 
 pub(crate) enum Settled {
@@ -1260,6 +1294,7 @@ impl Game {
         (self.changes_prices, self.asks_where) = (any(changes_prices), any(asks_where));
         (self.minds_strikes, self.watches_states) = (any(minds_strikes), any(watches_states));
         (self.rewords, self.outside) = (any(rewords), any(works_outside));
+        self.goes_its_own_way = any(goes_its_own_way);
     }
 
     /// A game without players in which nothing has happened yet.
@@ -1274,6 +1309,7 @@ impl Game {
             minds_basics: db.any_side(&used, minds_basics),
             changes_prices: db.any_side(&used, changes_prices),
             asks_where: db.any_side(&used, asks_where),
+            goes_its_own_way: db.any_side(&used, goes_its_own_way),
             minds_strikes: db.any_side(&used, minds_strikes),
             after_restart: None,
             watches_states: db.any_side(&used, watches_states),
@@ -1310,6 +1346,9 @@ impl Game {
             diverted: vec![],
             detours: vec![],
             undecided: vec![],
+            detours_chosen: vec![],
+            torn: vec![],
+            arriving: None,
             waiting: vec![],
             delayed: vec![],
             combat: None,
@@ -1948,6 +1987,7 @@ impl Game {
                 task => (task, answer.take()),
             };
             self.undecided.clear();
+            self.torn.clear();
             let before = self.before(&task, &with);
             self.run(task, with);
             self.dirty |= !quiet;
@@ -2075,6 +2115,7 @@ impl Game {
             Task::EnchantPlayer { aura, options } => self.enchant_player(aura, options, answer),
             Task::Shuffle(p) => self.shuffle(p),
             Task::Detour(open) => self.ask_where(open, answer),
+            Task::WhichWay(open) => self.ask_which_way(open, answer),
             Task::Again(_) => unreachable!("it is unpacked before"),
             Task::CommandZone { object, to, instead } => self.command_zone(object, to, instead, answer),
             Task::MayCast(o) => self.may_cast(o, answer),
@@ -3264,17 +3305,14 @@ impl Game {
         // Where the cards in a token go if that is somewhere else (rule 731.3e).
         let mut cards_in_it: BTreeMap<ObjectId, Zone> = BTreeMap::new();
         let mut also = vec![];
-        let mut after = vec![];
         plan.retain(|m| match m.face_down {
             _ if m.to != Zone::Battlefield => true,
             Some(how) => !self.cant_enter_face_down(m.id, how, m.looks.as_deref()),
             None => !self.cant_enter(m.id),
         });
         for m in &mut plan {
-            let exiled = before.contains_key(&m.id).then(|| self.exiled_instead(m.id, m.to));
-            if let Some((by, more)) = exiled.flatten() {
-                (m.to, m.by) = (Zone::Exile, m.by.or(by));
-                also.extend(more);
+            if self.cant_go_anywhere_else(m.id, m.to) {
+                m.to = Zone::Exile;
             }
             let gone = m.to != Zone::Battlefield && self.objects.get(&m.id).is_some_and(|o| o.cast.exile_after);
             if gone && self.objects[&m.id].zone == Zone::Stack {
@@ -3296,7 +3334,7 @@ impl Game {
                 (m.to, m.by) = (instead.to, m.by.or(instead.by));
                 m.counters.extend(instead.counters);
                 m.bottom |= instead.at == Some(LibraryEnd::Bottom);
-                after.extend(instead.then.map(|t| (m.id, t)));
+                also.extend(instead.then);
                 let to = self.where_its_cards_go(m.id);
                 cards_in_it.extend(to.filter(|to| *to != m.to).map(|to| (m.id, to)));
                 let shuffled = m.to == Zone::Library && instead.at.is_none();
@@ -3611,12 +3649,6 @@ impl Game {
         // Whoever looks for what became of it finds all cards (rule 731.3c).
         out.extend(others.into_iter().map(Some));
         self.agenda.extend(also.into_iter().rev());
-        for (old, mut then) in after {
-            if let Task::Effects { ctx, .. } = &mut then {
-                ctx.that = self.lki.get(&old).and_then(|l| l.became);
-            }
-            self.agenda.push(then);
-        }
         out
     }
 
@@ -3663,12 +3695,22 @@ impl Game {
         self.dirty = true;
     }
 
+    /// What everything is for the effects that change how this enters. It is no
+    /// permanent yet, and isn't counted: a God only looks at the devotion to the
+    /// other ones (rule 614.12, rulings).
+    pub(crate) fn as_it_arrives(&mut self, id: ObjectId) -> CharMap {
+        self.arriving = Some(id);
+        let all = self.compute_characteristics();
+        self.arriving = None;
+        all
+    }
+
     fn enters_alone_with(&mut self, id: ObjectId, more: &[(String, u32)], with: Option<&(Vec<EntersWith>, ObjectId)>) {
         let o = &self.objects[&id];
         let bound = self.db.base_of(o).has(&Keyword::Daybound);
         if bound && self.time == Some(DayTime::Night) && o.zone == Zone::Battlefield {
             // Rules 702.145b, 614.12: unless it has no abilities there.
-            let there = self.compute_characteristics().remove(&id);
+            let there = self.as_it_arrives(id).remove(&id);
             if there.is_some_and(|c| c.has(&Keyword::Daybound)) {
                 self.turn_over(id);
             }
@@ -3697,7 +3739,7 @@ impl Game {
         let mut base = self.db.base_of(o).clone();
         let says = |a: &Ability| a.about_entering() || crate::entering::takes_a_text(a);
         if base.abilities.iter().any(|a| says(a)) || self.gives_ways_to_enter() {
-            base = self.compute_characteristics().remove(&id).unwrap_or(base);
+            base = self.as_it_arrives(id).remove(&id).unwrap_or(base);
         }
         // Rule 702.150a.
         let fewer = 2 * self.objects[&id].cast.paid_with_life * u32::from(base.has_named("compleated"));
@@ -3738,10 +3780,8 @@ impl Game {
                 condition,
             } = how;
             // What it will be there counts as well: "if it's a creature".
-            let there = condition
-                .as_ref()
-                .filter(|c| about_this(c))
-                .map(|_| self.compute_characteristics());
+            let about = condition.as_ref().is_some_and(about_this);
+            let there = about.then(|| self.as_it_arrives(id));
             let look = match &there {
                 Some(map) => Look { map, ..self.look() },
                 None => self.look(),
@@ -3825,123 +3865,6 @@ impl Game {
             _ => None,
         });
         floating.chain(standing.flatten())
-    }
-
-    /// Whether a permanent that would go to this zone is exiled instead, by
-    /// what, and what else that does.
-    fn exiled_instead(&self, id: ObjectId, to: Zone) -> Option<(Option<ObjectId>, Option<Task>)> {
-        let rule = |r| self.cache[&id].restricted(r);
-        let gone = to == Zone::Graveyard;
-        if to != Zone::Battlefield && rule(Restriction::ExiledInsteadOfLeaving)
-            || gone && (self.has_counter(id, counters::FINALITY) || rule(Restriction::ExiledInsteadOfDying))
-        {
-            return Some((None, None));
-        }
-        // Any permanent can die (rule 700.4).
-        if !gone {
-            return None;
-        }
-        let look = self.look();
-        let all = self.acting().filter_map(|(src, c)| {
-            c.abilities.iter().find_map(|a| {
-                let fits = |f| look.matches(id, f, Pov::new(c.controller, src));
-                match &**a {
-                    Ability::ExileInsteadOfDying(f) if fits(f) => Some((Some(src), None)),
-                    Ability::InsteadOfDying { what, effects } if fits(what) => {
-                        let ctx = EffectCtx {
-                            that: Some(id),
-                            did: true,
-                            follow: true,
-                            ability: Some(a.clone()),
-                            ..EffectCtx::new(src, c.controller)
-                        };
-                        let queue = effects.clone().into();
-                        Some((Some(src), Some(Task::Effects { ctx, queue })))
-                    }
-                    _ => None,
-                }
-            })
-        });
-        // Its own ability comes first (rule 616.1).
-        all.min_by_key(|(by, _)| *by != Some(id))
-    }
-
-    /// Where something goes that would be put into a graveyard from anywhere.
-    fn instead_of_graveyard(&self, id: ObjectId) -> Detour {
-        let to = |to: Zone| Detour {
-            to,
-            by: None,
-            counters: Default::default(),
-            at: None,
-            then: None,
-        };
-        let Some(o) = self.objects.get(&id) else {
-            return to(Zone::Graveyard);
-        };
-        if o.zone == Zone::Stack && o.cast.exile_if_buried {
-            return Detour {
-                by: o.cast.exiler,
-                ..to(Zone::Exile)
-            };
-        }
-        if o.zone == Zone::Stack && o.cast.bottom_after {
-            return Detour {
-                at: Some(LibraryEnd::Bottom),
-                ..to(Zone::Library)
-            };
-        }
-        let look = self.look();
-        let plain = to;
-        let to = |a: &Arc<Ability>, own: bool, pov: Pov| match &**a {
-            Ability::InsteadOfGraveyard {
-                what,
-                to,
-                counters,
-                discarded: false,
-                dying,
-                at,
-                may,
-                then,
-                ..
-            } if own == (*what == Filter::This)
-                && (!may || self.goes_elsewhere(id))
-                && (!dying || o.zone == Zone::Battlefield && look.chars(id).is_some_and(|c| c.is_creature()))
-                && look.matches(id, what, pov) =>
-            {
-                Some(Detour {
-                    to: *to,
-                    by: pov.source.filter(|_| !own),
-                    counters: counters.clone(),
-                    at: *at,
-                    then: (!then.is_empty()).then(|| Task::Effects {
-                        ctx: EffectCtx {
-                            that: Some(id),
-                            did: true,
-                            follow: true,
-                            ability: Some(a.clone()),
-                            ..EffectCtx::new(pov.source.unwrap_or(id), pov.you)
-                        },
-                        queue: then.clone().into(),
-                    }),
-                })
-            }
-            _ => None,
-        };
-        // Its own ability works in every zone (rule 113.6).
-        let own = look
-            .chars(id)
-            .and_then(|c| c.abilities.iter().find_map(|a| to(a, true, Pov::new(o.owner, id))));
-        let others = || {
-            let all = self.acting();
-            all.flat_map(|(src, c)| c.abilities.iter().map(move |a| (a, Pov::new(c.controller, src))))
-                .find_map(|(a, pov)| to(a, false, pov))
-        };
-        let ruled = || {
-            let exiled =
-                |r: &Ruled| matches!(&r.rule, PlayerRule::ExiledInsteadOfGraveyard(f) if look.matches(id, f, r.pov()));
-            look.rules_of(o.owner).any(exiled).then(|| plain(Zone::Exile))
-        };
-        own.or_else(others).or_else(ruled).unwrap_or(plain(Zone::Graveyard))
     }
 
     /// Where the cards in a merged token go that is put into a graveyard, for
@@ -4104,7 +4027,8 @@ impl Game {
             return 0;
         }
         let look = self.look();
-        self.changed_amount(count, kind != counters::MINUS_ONE, |a, pov| match a {
+        let good = !kind.starts_with('-') && kind != counters::STUN;
+        self.changed_amount(count, good, |a, pov| match a {
             Ability::ChangeCounters { on, kind: only, change }
                 if only.as_ref().is_none_or(|k| k == kind)
                     && change.by.is_none_or(|w| w.is(by, pov.you))
@@ -4150,7 +4074,7 @@ impl Game {
         more: bool,
         change: impl Fn(&Ability, Pov) -> Option<AmountChange>,
     ) -> u32 {
-        let (mut times, mut plus, mut halves) = (1u32, 0i32, 0u32);
+        let (mut times, mut plus, mut minus, mut halves) = (1u32, 0i32, 0i32, 0u32);
         let mut becomes: Option<u32> = None;
         for (id, c) in self.acting() {
             let pov = Pov::new(c.controller, id);
@@ -4161,20 +4085,21 @@ impl Game {
             };
             for a in changes.filter(counts) {
                 times = times.saturating_mul(a.times);
-                plus = plus.saturating_add(a.plus);
+                plus = plus.saturating_add(a.plus.max(0));
+                minus = minus.saturating_add(a.plus.min(0));
                 halves += u32::from(a.half);
                 becomes = a.becomes.map(|n| becomes.map_or(n, |b| b.min(n))).or(becomes);
             }
         }
-        let n = match (n, more == (plus > 0)) {
-            (0, _) => 0,
-            (_, true) => n.saturating_add_signed(plus).saturating_mul(times),
-            (_, false) => n.saturating_mul(times).saturating_add_signed(plus),
-        };
-        match becomes {
-            Some(becomes) if n > 0 => becomes,
-            _ => (n >> halves.min(31)).min(MOST as u32),
-        }
+        let all = [
+            (times != 1).then_some(AmountStep::Times(times)),
+            (plus != 0).then_some(AmountStep::Plus(plus)),
+            (minus != 0).then_some(AmountStep::Plus(minus)),
+            (halves != 0).then_some(AmountStep::Half(halves)),
+            becomes.map(AmountStep::Becomes),
+        ];
+        let steps: Vec<AmountStep> = all.into_iter().flatten().collect();
+        in_best_order(n, &steps, more).min(MOST as u32)
     }
 
     pub(crate) fn put_counters(&mut self, id: ObjectId, kind: &str, count: u32, by: PlayerId) {
@@ -4309,11 +4234,12 @@ impl Game {
 
     /// Gives back how much it was in the end.
     pub(crate) fn gain_life(&mut self, p: PlayerId, n: u32) -> u32 {
-        let n = self.life_to_gain(p, n.min(MOST as u32));
+        let before = n.min(MOST as u32);
+        let n = self.life_to_gain(p, before);
         if n == 0 || self.player(p).lost || self.has_rule(p, &PlayerRule::CantGainLife) {
             return 0;
         }
-        if let Some(task) = self.instead_of_life(p, n) {
+        if let Some(task) = self.instead_of_life(p, before, n) {
             self.agenda.push(task);
             return 0;
         }
@@ -4328,34 +4254,44 @@ impl Game {
         *life = (*life + by).clamp(-MOST, MOST);
     }
 
-    /// What happens instead when a player would gain life. The first effect that
-    /// says so replaces it, and there is nothing left for the others.
-    fn instead_of_life(&self, p: PlayerId, n: u32) -> Option<Task> {
-        self.acting().find_map(|(id, c)| {
-            let ctx = EffectCtx {
-                amount: n as i32,
-                that_player: Some(p),
-                ..EffectCtx::new(id, c.controller)
-            };
-            c.abilities.iter().find_map(|a| match &**a {
-                Ability::ChangeLifeGain {
+    /// What happens instead when a player would gain life, in the order that
+    /// suits them (rule 616.1): something good, and with all of it. What is bad
+    /// for them comes before anything that would make it `more`.
+    fn instead_of_life(&self, p: PlayerId, n: u32, more: u32) -> Option<Task> {
+        let mut out: Option<(bool, Task)> = None;
+        for (id, c) in self.acting() {
+            for a in &c.abilities {
+                let Ability::ChangeLifeGain {
                     who,
                     change,
                     by_own,
                     instead,
-                } if !instead.is_empty()
-                    && (!by_own || self.cause().is_some_and(|by| by.controller == p))
-                    && who.is(p, c.controller)
-                    && change.condition.as_ref().is_none_or(|c| self.look().condition(c, &ctx)) =>
+                } = &**a
+                else {
+                    continue;
+                };
+                let bad = instead.iter().any(|e| matches!(e, Effect::LoseLife { .. }));
+                let ctx = EffectCtx {
+                    amount: if bad { n.min(more) } else { more } as i32,
+                    that_player: Some(p),
+                    ..EffectCtx::new(id, c.controller)
+                };
+                if instead.is_empty()
+                    || *by_own && !self.cause().is_some_and(|by| by.controller == p)
+                    || !who.is(p, c.controller)
+                    || change
+                        .condition
+                        .as_ref()
+                        .is_some_and(|c| !self.look().condition(c, &ctx))
+                    || out.as_ref().is_some_and(|(worse, _)| bad || !worse)
                 {
-                    Some(Task::Effects {
-                        ctx: ctx.clone(),
-                        queue: instead.clone().into(),
-                    })
+                    continue;
                 }
-                _ => None,
-            })
-        })
+                let queue = instead.clone().into();
+                out = Some((bad, Task::Effects { ctx, queue }));
+            }
+        }
+        out.map(|(_, task)| task)
     }
 
     /// How much life a player loses who would lose this much.

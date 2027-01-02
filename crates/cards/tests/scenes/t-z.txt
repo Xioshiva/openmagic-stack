@@ -1382,6 +1382,24 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Temple Altisaur twice
+A: Temple Altisaur; Temple Altisaur; Raptor Companion
+Bh: Flame Slash; Lightning Bolt
+t 2
+c Lightning Bolt : Raptor Companion
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Raptor Companion
+|   40 of 40 basic lands untapped
+|   Temple Altisaur 3/4 [W Creature Dinosaur]
+|   Temple Altisaur 3/4 [W Creature Dinosaur]
+| Player 2: 20 life, 29 cards in library
+|   hand: Flame Slash, Wastes
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+
 == The Temporal Anchor
 A: The Temporal Anchor
 t 3 upkeep
@@ -4158,6 +4176,25 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Torbran and Benevolent Unicorn
+A: Torbran, Thane of Red Fell; Mogg Fanatic
+B: Benevolent Unicorn
+Ah: Gut Shot
+c Gut Shot : B
+r
+x Benevolent Unicorn
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Gut Shot
+|   39 of 40 basic lands untapped
+|   Torbran, Thane of Red Fell 2/4 [R Creature Dwarf Noble]
+|   Mogg Fanatic 1/1 [R Creature Goblin]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Benevolent Unicorn 1/2 [W Creature Unicorn]
+
 == Torbran, Thane of Red Fell
 A: Torbran, Thane of Red Fell
 B: Hill Giant
@@ -4493,6 +4530,33 @@ s
 |   Town Greeter 1/1 [G Creature Citizen Human]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Toxicrene and Ashaya
+A: Toxicrene; Ashaya, Soul of the Wild; Llanowar Elves; Glorious Anthem
+bare
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+|   Toxicrene 3/5 [G Creature Land Forest Tyranid]
+|   Ashaya, Soul of the Wild 1/1 [G Creature Land Elemental Forest]
+|   Llanowar Elves 2/2 [G Creature Land Druid Elf Forest]
+|   Glorious Anthem [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+not a Llanowar Elves #0
+a Llanowar Elves #1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   mana: {U}
+|   0 of 0 basic lands untapped
+|   Toxicrene 3/5 [G Creature Land Forest Tyranid]
+|   Ashaya, Soul of the Wild 1/1 [G Creature Land Elemental Forest]
+|   Llanowar Elves 2/2 [G Creature Land Druid Elf Forest], tapped
+|   Glorious Anthem [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
 
 == The Toymaker's Trap
 A: The Toymaker's Trap
@@ -6284,6 +6348,19 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Delver of Secrets 1/1 [U Creature Human Wizard]
+
+== Undead Alchemist mills the player who is hit
+A: Undead Alchemist
+atk Undead Alchemist
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Undead Alchemist 4/2 [U Creature Zombie], tapped
+| Player 2: 20 life, 26 cards in library
+|   graveyard: 4 Wastes
+|   40 of 40 basic lands untapped
 
 == Under the Skin
 Ah: Under the Skin
@@ -9932,6 +10009,22 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 
+== Water Crystal and Bruvac
+A: The Water Crystal; Bruvac the Grandiloquent
+Ah: Tome Scour
+c Tome Scour : B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Tome Scour
+|   39 of 40 basic lands untapped
+|   The Water Crystal [U Artifact]
+|   Bruvac the Grandiloquent 1/4 [U Creature Advisor Human]
+| Player 2: 20 life, 16 cards in library
+|   graveyard: 14 Wastes
+|   40 of 40 basic lands untapped
+
 == Waterspout Elemental
 A: Hill Giant
 B: Grizzly Bears; Clone
@@ -10651,6 +10744,23 @@ s
 |   hand: Pacifism
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Wheel of Sun and Moon and Rest in Peace
+A: Rest in Peace
+Ah: Wheel of Sun and Moon; Shock
+c Wheel of Sun and Moon : A
+r
+c Shock : B
+r
+x Wheel
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 31 cards in library
+|   37 of 40 basic lands untapped
+|   Rest in Peace [W Enchantment]
+|   Wheel of Sun and Moon [W G Enchantment Aura], on Player 1
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Whims of the Fates
 players 3

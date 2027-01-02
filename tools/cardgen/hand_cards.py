@@ -1598,7 +1598,7 @@ CARDS = {
     "Doubling Cube": {"30ce70": [activated([{"mana": "{3}"}, "tap"], *(
         {"add_mana": {"mana": ["{%s}" % k], "times": {"unspent_mana_of": {"kinds": [k]}}}} for k in "WUBRGC"))]},
     "Judgment of Alexander": {"c936e1": body({"change_damage": {"how": {"from": {"all": [{"controller": "opponent"}]}, "to": "you", "prevent": "that_much", "then": [
-        {"if": {"is": {"matches": ["that", CREATURE]}, "then": [{"when_you_do": body({"damage": {
+        {"if": {"is": {"all": [{"at_least": ["that_much", 1]}, {"matches": ["that", CREATURE]}]}, "then": [{"when_you_do": body({"damage": {
             "amount": {"power_of": "whom"}, "to": "that", "from": {"each": every(CREATURE, "commander", YOURS)}, "each": True}})}]}}]}}})},
     "Dead Man's Chest": {"d48ba5": [when(
         {"dies": "host"}, {"exile": top({"power_of": "that"}, who={"owner_of": "that"})},

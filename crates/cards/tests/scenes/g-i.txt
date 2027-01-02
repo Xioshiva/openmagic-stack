@@ -723,6 +723,30 @@ s
 |   Dog 1/1 [W Creature Dog], token
 |   Dog 1/1 [W Creature Dog], token
 
+== Gather Specimens and Containment Priest
+Ah: Gather Specimens
+A: Containment Priest
+Bh: Call the Cavalry; Resurrection
+Bg: Hill Giant
+t 2
+p
+c Gather Specimens
+r
+c Resurrection : Hill Giant
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Gather Specimens
+|   command: Effect
+|   34 of 40 basic lands untapped
+|   Containment Priest 2/2 [W Creature Cleric Human] flash
+| Player 2: 20 life, 29 cards in library
+|   hand: Call the Cavalry, Wastes
+|   graveyard: Resurrection
+|   36 of 40 basic lands untapped
+| exile: Hill Giant
+
 == Gather Specimens and a reanimated creature
 A: Grizzly Bears
 Ah: Gather Specimens
@@ -945,6 +969,23 @@ s
 |   39 of 40 basic lands untapped
 |   Ghostly Keybearer 3/3 [U Creature Spirit] flying, tapped
 |   Bottomless Pool // Locker Room [U Enchantment Room]
+| Player 2: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Ghosts of the Innocent and Furnace of Rath
+A: Ghosts of the Innocent; Furnace of Rath
+Ah: Lightning Bolt
+c Lightning Bolt : B
+r
+x Furnace of Rath
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+|   Ghosts of the Innocent 4/5 [W Creature Spirit]
+|   Furnace of Rath [R Enchantment]
 | Player 2: 17 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
@@ -1334,6 +1375,27 @@ s
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
 
+== Gisa and Leyline of the Void
+A: Gisa, Glorious Resurrector; Leyline of the Void
+B: Grizzly Bears
+Ah: Murder
+c Murder : Grizzly Bears
+r
+x Leyline
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Murder
+|   40 of 40 basic lands untapped
+|   Gisa, Glorious Resurrector 4/4 [B Creature Human Wizard]
+|   Leyline of the Void [B Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Grizzly Bears
+
 == Glacial Crasher
 bare
 A: Glacial Crasher
@@ -1588,6 +1650,27 @@ s
 |   graveyard: Glyph of Life
 |   39 of 40 basic lands untapped
 |   Wall of Stone 0/8 [R Creature Wall] defender
+
+== Gnat Miser, then Cursed Rack
+Ah: Cursed Rack; Gnat Miser
+Bh: Hill Giant; Hill Giant; Hill Giant; Hill Giant; Hill Giant; Hill Giant; Hill Giant
+c Gnat Miser
+r
+c Cursed Rack
+r
+t 2 end
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Gnat Miser 1/1 [B Creature Rat Shaman]
+|   Cursed Rack [Artifact]
+| Player 2: 20 life, 29 cards in library
+|   hand: 3 Hill Giant, Wastes
+|   graveyard: 4 Hill Giant
+|   40 of 40 basic lands untapped
 
 == Gnostro, Voice of the Crags
 A: Gnostro, Voice of the Crags
@@ -4332,6 +4415,24 @@ s
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
 
+== Hardened Scales and Vorinclex of the opponent
+A: Hardened Scales; Grizzly Bears
+B: Vorinclex, Monstrous Raider
+Ah: Battlegrowth; Common Bond
+c Common Bond : Grizzly Bears | Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Battlegrowth
+|   graveyard: Common Bond
+|   37 of 40 basic lands untapped
+|   Hardened Scales [G Enchantment]
+|   Grizzly Bears 4/4 [G Creature Bear], 2 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Vorinclex, Monstrous Raider 6/6 [G Creature Phyrexian Praetor] trample, haste
+
 == Harm's Way against a Bolt
 A: Grizzly Bears
 Ah: Harm's Way
@@ -4957,6 +5058,23 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Heliod does not count itself as it enters
+A: White Knight; White Knight
+B: Imposing Sovereign
+Ah: Heliod, God of the Sun
+c Heliod, God of the Sun
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   White Knight 2/2 [W Creature Human Knight] first_strike, protection, vigilance
+|   White Knight 2/2 [W Creature Human Knight] first_strike, protection, vigilance
+|   Heliod, God of the Sun 5/6 [W Creature Enchantment God] indestructible
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Imposing Sovereign 2/1 [W Creature Human Noble]
+
 == Heliod's Punishment
 B: Serra Angel
 Ah: Heliod's Punishment
@@ -4996,6 +5114,37 @@ s
 |   hand: 4 Wastes
 |   40 of 40 basic lands untapped
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance, tapped
+
+== Heliod's Punishment twice on one creature
+B: Mother of Runes
+Ah: Heliod's Punishment; Heliod's Punishment
+c Heliod's Punishment : Mother of Runes
+r
+c Heliod's Punishment : Mother of Runes
+r
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Heliod's Punishment [W Enchantment Aura], 4 task, on Mother of Runes
+|   Heliod's Punishment [W Enchantment Aura], 4 task, on Mother of Runes
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Mother of Runes 1/1 [W Creature Cleric Human]
+a Mother of Runes #0
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Heliod's Punishment [W Enchantment Aura], 4 task, on Mother of Runes
+|   Heliod's Punishment [W Enchantment Aura], 3 task, on Mother of Runes
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Mother of Runes 1/1 [W Creature Cleric Human], tapped
 
 == Hellkite Charger
 bare
