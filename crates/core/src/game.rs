@@ -453,6 +453,10 @@ impl StackItem {
     pub fn is_spell(&self) -> bool {
         self.kind == StackKind::Spell
     }
+    /// What this is an ability of, if it is one.
+    pub(crate) fn ability_of(&self) -> Option<ObjectId> {
+        (!self.is_spell()).then_some(self.source)
+    }
     pub fn targets(&self) -> impl Iterator<Item = Target> + '_ {
         self.parts.iter().flat_map(|p| p.targets.iter().flatten().copied())
     }

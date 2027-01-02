@@ -40,6 +40,23 @@ pub(crate) struct Delayed {
 }
 
 impl Waiting {
+    /// Whether two triggers of the same ability could do something else, as they
+    /// are about other things: "whenever a creature enters, you gain 1 life"
+    /// does the same for every creature.
+    fn differs(&self, other: &Waiting) -> bool {
+        let Ability::Triggered(t) = &*self.ability else {
+            return true;
+        };
+        let (a, b) = (&self.ctx, &other.ctx);
+        let words = serde_json::to_string(&(&t.body, &t.condition)).unwrap_or_default();
+        let says = |w: &[&str]| w.iter().any(|w| words.contains(w));
+        (&self.ability, self.item, &a.targets) != (&other.ability, other.item, &b.targets)
+            || (a.that, a.aimed, a.amount) != (b.that, b.aimed, b.amount)
+                && says(&["that", "those", "aimed", "\"roll", "_roll"])
+            || a.last != b.last && says(&["last"])
+            || a.picked != b.picked && says(&["picked"])
+    }
+
     pub fn new(controller: PlayerId, ability: Arc<Ability>, ctx: EffectCtx) -> Self {
         let item = None;
         Waiting {
@@ -453,7 +470,7 @@ impl Look<'_> {
                     ..a
                 })
             }
-            (Trigger::Countered(f), Event::Countered { item }) if self.is_like(self.on_stack(*item)?, f, pov) => {
+            (Trigger::Countered(f), Event::Countered { item, .. }) if self.is_like(self.on_stack(*item)?, f, pov) => {
                 about(Some(*item), self.controller(*item), 0)
             }
             (Trigger::Destroyed(f), Event::Destroyed { object: o }) => {
@@ -1373,16 +1390,7 @@ impl Game {
                     .collect();
                 let first = &self.waiting[mine[0]];
                 // The order of identical triggers makes no difference.
-                let same = mine.iter().all(|&i| {
-                    let w = &self.waiting[i];
-                    w.ability == first.ability
-                        && w.ctx.that == first.ctx.that
-                        && w.ctx.aimed == first.ctx.aimed
-                        && w.ctx.amount == first.ctx.amount
-                        && w.ctx.targets == first.ctx.targets
-                        && w.ctx.last == first.ctx.last
-                        && w.ctx.picked == first.ctx.picked
-                });
+                let same = mine.iter().all(|&i| !first.differs(&self.waiting[i]));
                 if !same {
                     let options = mine
                         .iter()

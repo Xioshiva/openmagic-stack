@@ -49,7 +49,7 @@ impl Event {
             | Event::Destroyed { object }
             | Event::TurnedFaceUp { object, .. }
             | Event::Unlocked { object, .. } => vec![*object],
-            Event::Countered { item } => vec![*item],
+            Event::Countered { item, .. } => vec![*item],
             Event::TappedForMana { source, .. } => vec![*source],
             Event::TokenCreated { token, .. } => vec![*token],
             Event::Blocked { blocker, attacker, .. } => vec![*blocker, *attacker],

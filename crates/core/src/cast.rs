@@ -2360,7 +2360,8 @@ impl Game {
         }
         if stopped {
             self.off_stack(id);
-            self.events.push(Event::DidNotResolve { item: id });
+            let source = item.ability_of();
+            self.events.push(Event::DidNotResolve { item: id, source });
             if item.is_spell() {
                 self.leave_stack(id);
             }

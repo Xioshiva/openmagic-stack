@@ -3548,8 +3548,20 @@ impl Game {
         if !open.is_empty() {
             new.push(effect(vec![], group, open));
         }
-        if !fixed.is_empty() && !objects.is_empty() {
-            new.push(effect(objects, None, fixed));
+        // What it can't have at this moment it won't have later either (rule 113.11).
+        let barred = |id: &ObjectId, g: &Modification| {
+            let cant = |k: &Keyword| self.cache.get(id).is_some_and(|c| c.cant_have.contains(k.name()));
+            matches!(g, Modification::AddKeyword(k) if cant(k))
+        };
+        let (some, all): (Vec<_>, Vec<_>) = (objects.into_iter()).partition(|id| fixed.iter().any(|g| barred(id, g)));
+        for id in some {
+            let rest: Vec<_> = fixed.iter().filter(|g| !barred(&id, g)).cloned().collect();
+            if !rest.is_empty() {
+                new.push(effect(vec![id], None, rest));
+            }
+        }
+        if !fixed.is_empty() && !all.is_empty() {
+            new.push(effect(all, None, fixed));
         }
         self.dirty |= !new.is_empty();
         // "Becomes a 3/3 creature" again and again: only the last one matters.
@@ -3701,17 +3713,18 @@ impl Game {
                 }
             }
         }
-        let hit: Vec<bool> = dug.iter().map(|id| found.contains(id)).collect();
+        let mut hit: Vec<bool> = dug.iter().map(|id| found.contains(id)).collect();
         if exile {
-            let new = self.move_objects(
-                dug.into_iter()
-                    .map(|id| Move {
-                        by: Some(ctx.source),
-                        ..Move::new(id, Zone::Exile)
-                    })
-                    .collect(),
-            );
-            dug = new.into_iter().flatten().collect();
+            // One card after the other, as each could be the last one.
+            let mut exiled = vec![];
+            for (id, hit) in dug.into_iter().zip(hit) {
+                let m = Move {
+                    by: Some(ctx.source),
+                    ..Move::new(id, Zone::Exile)
+                };
+                exiled.extend(self.move_objects(vec![m]).into_iter().flatten().map(|new| (new, hit)));
+            }
+            (dug, hit) = exiled.into_iter().unzip();
         } else {
             dug.iter().for_each(|id| self.reveal(self.objects[id].owner, *id));
         }
@@ -4140,7 +4153,8 @@ impl Game {
             });
             return new;
         }
-        self.emit(Event::Countered { item: id });
+        let source = item.ability_of();
+        self.emit(Event::Countered { item: id, source });
         let item = self.off_stack(id).unwrap();
         if !item.is_spell() {
             // "If a permanent's ability is countered this way, destroy it."

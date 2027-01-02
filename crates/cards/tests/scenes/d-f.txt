@@ -2377,6 +2377,7 @@ s
 |   40 of 40 basic lands untapped
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+| stack: 2 ability of Dollmaker's Shop
 r
 s
 | turn 1, DeclareAttackers, Player 1
@@ -2386,6 +2387,8 @@ s
 |   Hill Giant 3/3 [R Creature Giant], tapped
 |   Craw Wurm 6/4 [G Creature Wurm], tapped
 |   Dollmaker's Shop [W Enchantment Room]
+|   Toy 1/1 [W Artifact Creature Toy], token
+|   Toy 1/1 [W Artifact Creature Toy], token
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | Player 3: 20 life, 30 cards in library
@@ -11728,8 +11731,6 @@ s
 t 4
 c Day of Judgment
 r1
-x Trigger
-x Trigger
 r
 s
 | turn 4, PrecombatMain, Player 1

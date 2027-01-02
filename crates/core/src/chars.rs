@@ -584,6 +584,12 @@ impl<'a> Look<'a> {
         self.g.past.iter().find(|i| i.id == id).map(|i| i.controller)
     }
 
+    /// Whether this is what the object turned into as it left the battlefield.
+    fn has_become(&self, was: Option<ObjectId>, id: ObjectId) -> bool {
+        let gone = was.and_then(|w| self.g.lki.get(&w));
+        gone.is_some_and(|l| l.object.zone == Zone::Battlefield && l.became == Some(id))
+    }
+
     /// The attacks of this combat that an object can be part of. For what has
     /// left the battlefield it is how it was then (rule 603.10a).
     fn fights(&self, id: ObjectId) -> impl Iterator<Item = &'a crate::combat::Attacker> {
@@ -627,7 +633,9 @@ impl<'a> Look<'a> {
         match f {
             Filter::Any => true,
             Filter::This => pov.source == Some(id),
-            Filter::Other => pov.source != Some(id),
+            // "When this dies, return another card": the card that this became
+            // in the graveyard is no other one.
+            Filter::Other => pov.source != Some(id) && (here || !self.has_become(pov.source, id)),
             Filter::Host => pov.source.and_then(|s| self.object(s)).and_then(|s| s.attached_to) == Some(id),
             Filter::Giver => pov.ctx.and_then(|c| c.giver) == Some(id),
             Filter::Type(t) => c.types.contains(t),

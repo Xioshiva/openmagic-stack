@@ -131,6 +131,50 @@ fn cascade_twice() {
     assert_eq!((cast, t.life(A)), (2, 23));
 }
 
+/// Rule 702.85a: "until you exile a nonland card" means one card after the other,
+/// so what looks at one or more cards that leave the library sees each of them.
+#[test]
+fn cascade_exiles_one_card_at_a_time() {
+    let gone = json!({"moves": {"what": {"owner": "you"}, "from": ["library"], "to": "exile"}});
+    let gain = json!({"effects": [{"gain_life": {"amount": 10}}]});
+    let watcher = with(
+        creature("Watcher", 2, 2),
+        json!({"abilities": [{"triggered": {"when": gone, "one_or_more": true, "do": gain}}]}),
+    );
+    let big = with(song("Big", "{3}"), json!({"keywords": ["cascade"]}));
+    let three = instant(
+        "Three",
+        &[],
+        json!([{"exile": {"top_cards": {"who": "you", "count": 3}}}]),
+    );
+    let plain = card("Plain", json!({"types": ["land"]}));
+    let mut t = game(vec![
+        watcher,
+        big,
+        three,
+        plain,
+        song("Small", "{1}"),
+        mana_rock("Rock", "{C}{C}{C}"),
+    ])
+    .field(A, &["Rock", "Watcher"])
+    .on_top(A, &["Plain", "Plain", "Small", "Plain", "Plain", "Plain"])
+    .hand(A, &["Big", "Three"])
+    .start();
+    let all = |t: &mut Table| {
+        while !t.game.stack().is_empty() {
+            t.until(|t| t.asked() == "may_cast" || t.game.stack().is_empty());
+            t.whatever();
+        }
+    };
+    t.cast(A, "Big", &[]);
+    all(&mut t);
+    // Two lands and Small, and the two songs.
+    assert_eq!(t.life(A), 20 + 3 * 10 + 2);
+    t.cast(A, "Three", &[]);
+    all(&mut t);
+    assert_eq!(t.life(A), 62);
+}
+
 /// Rule 702.40a: a spell that got storm counts the spells before it.
 #[test]
 fn storm_as_a_gift() {

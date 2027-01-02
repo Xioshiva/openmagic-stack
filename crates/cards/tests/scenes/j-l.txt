@@ -1805,7 +1805,6 @@ x No
 x Yes
 x No
 x Yes
-x Trigger
 r
 s
 | turn 3, PrecombatMain, Player 1
@@ -5283,7 +5282,7 @@ s
 | Player 1: 20 life, 30 cards in library
 |   graveyard: Hill Giant, Grizzly Bears, Craw Wurm, Serra Angel, Ornithopter, Day of Judgment
 |   36 of 40 basic lands untapped
-|   Lightning Coils [Artifact]
+|   Lightning Coils [Artifact], 5 charge
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 t 3

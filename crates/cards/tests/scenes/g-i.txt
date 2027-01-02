@@ -4260,7 +4260,6 @@ c Contagion Engine
 r1
 x B
 r1
-x Trigger
 r
 s
 | turn 1, PrecombatMain, Player 1
@@ -7064,6 +7063,7 @@ s
 |   40 of 40 basic lands untapped
 |   Grizzly Bears 2/2 [G Creature Bear], tapped
 |   Hill Giant 3/3 [R Creature Giant], tapped
+| stack: ability of Hylda of the Icy Crown
 f
 s
 | turn 1, PrecombatMain, Player 1

@@ -640,6 +640,11 @@ fn abilities_it_cannot_have() {
         ),
         wings,
         instant(
+            "Lift",
+            &[a_creature()],
+            json!([{"modify": {"what": {"target": 0}, "gives": [{"add_keyword": "flying"}, {"add_pt": [2, 0]}]}}]),
+        ),
+        instant(
             "End",
             &[json!({"permanent": "any"})],
             json!([{"destroy": {"target": 0}}]),
@@ -647,7 +652,7 @@ fn abilities_it_cannot_have() {
     ])
     .field(A, &["No flying", "Less ward"])
     .field(B, &["Bird", "Warden"])
-    .hand(A, &["Wings", "Guard", "End"])
+    .hand(A, &["Wings", "Guard", "Lift", "End"])
     .start();
     let has = |t: &Table, name: &str, what: &str| t.now(name).has_named(what);
     assert!(!has(&t, "Bird", "flying") && has(&t, "Bird", "vigilance"));
@@ -655,11 +660,15 @@ fn abilities_it_cannot_have() {
     t.cast_and_resolve(A, "Wings", &[t.target("Bird")]);
     assert!(!has(&t, "Bird", "flying"));
     assert_eq!(t.pt("Bird"), (2, 2));
+    t.cast_and_resolve(A, "Lift", &[t.target("Warden")]);
+    assert!(!has(&t, "Warden", "flying") && t.pt("Warden") == (3, 1));
     // Losing an ability is only true for what it had before (rule 613.7).
     t.cast_and_resolve(A, "Guard", &[t.target("Warden")]);
     assert!(has(&t, "Warden", "ward"));
     t.cast_and_resolve(A, "End", &[t.target("No flying")]);
     assert!(has(&t, "Bird", "flying"));
+    // What a spell would have given it doesn't come back either.
+    assert!(!has(&t, "Warden", "flying") && t.pt("Warden") == (3, 1));
 }
 
 /// Rule 701.10: each creature gets as much power as it has, and less if that is less than 0.

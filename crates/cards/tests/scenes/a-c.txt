@@ -7628,8 +7628,8 @@ blk Wall of Stone > Hill Giant; Wall of Wood > Grizzly Bears
 r
 s
 | turn 1, DeclareBlockers, Player 1
-| Player 1: 20 life, 29 cards in library
-|   hand: Wastes
+| Player 1: 20 life, 27 cards in library
+|   hand: 3 Wastes
 |   graveyard: Benefactor's Draught
 |   38 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
@@ -15528,7 +15528,6 @@ c Explosive Vegetation
 r
 x Forest
 x Forest
-x Trigger
 r
 x No
 f
