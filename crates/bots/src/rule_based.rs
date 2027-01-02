@@ -58,6 +58,8 @@ struct Plan {
     x: u32,
     /// Optional costs to pay, and how often.
     paid: Vec<(String, u32)>,
+    /// Which one to pay of costs that are alternatives.
+    pays: Option<usize>,
     /// Mana for optional costs and modes.
     extra: u32,
     /// Mana for the ward of its targets. `value` already counts this.
@@ -201,7 +203,7 @@ impl RuleBot {
         }
         let mana = mana::available(&e);
         let candidates = |e: &Eval| -> Vec<Candidate> {
-            let all = (0..options.len()).filter_map(|i| self.candidate(e, i, &options[i], mana));
+            let all = (0..options.len()).flat_map(|i| self.candidates(e, i, &options[i], mana));
             all.collect()
         };
         let mut all = candidates(&e);
@@ -264,9 +266,43 @@ impl RuleBot {
     }
 
     fn candidate(&self, e: &Eval, option: usize, choice: &Choice, mana: u32) -> Option<Candidate> {
+        let all = self.candidates(e, option, choice, mana).into_iter();
+        all.max_by(|a, b| a.plan.value.total_cmp(&b.plan.value))
+    }
+
+    /// The ways to go about a choice: one for each of the costs that are alternatives, such as
+    /// to sacrifice a creature or to pay more mana.
+    fn candidates(&self, e: &Eval, option: usize, choice: &Choice, mana: u32) -> Vec<Candidate> {
+        let one = |pays| self.candidate_for(e, option, choice, mana, pays);
+        let ways = match choice {
+            Choice::Cast(object) => cast_costs(e, *object, 0),
+            Choice::CastAs { object, way, .. } => cast_costs(e, *object, *way),
+            Choice::Activate { object, ability } => {
+                let card = e.view.card(*object);
+                card.and_then(|c| match &**c.now.abilities.get(*ability)? {
+                    Ability::Activated(a) => Some(&a.cost[..]),
+                    _ => None,
+                })
+            }
+            _ => None,
+        };
+        match ways.and_then(alternatives) {
+            Some(n) => (0..n).filter_map(|i| one(Some(i))).collect(),
+            None => one(None).into_iter().collect(),
+        }
+    }
+
+    fn candidate_for(
+        &self,
+        e: &Eval,
+        option: usize,
+        choice: &Choice,
+        mana: u32,
+        pays: Option<usize>,
+    ) -> Option<Candidate> {
         match choice {
-            Choice::Cast(object) => self.cast_candidate(e, option, *object, 0, mana),
-            Choice::CastAs { object, way, .. } => self.cast_candidate(e, option, *object, *way, mana),
+            Choice::Cast(object) => self.cast_candidate(e, option, *object, 0, mana, pays),
+            Choice::CastAs { object, way, .. } => self.cast_candidate(e, option, *object, *way, mana, pays),
             Choice::Activate { object, ability } => {
                 let card = e.view.card(*object)?;
                 let a = card.now.abilities.get(*ability)?;
@@ -275,14 +311,16 @@ impl RuleBot {
                     return None;
                 }
                 let e = e.with_source(Some(card));
+                let (more, costs) = paying(&e, &a.cost, a.mana_cost().with_x(0).mana_value(), mana, pays)?;
                 let cost = a.mana_cost();
-                let mut plan = self.plan(&e, &a.body, &cost, &[], mana);
-                plan.value += e.extra_costs(&a.cost) - 0.2;
+                let mut plan = self.plan(&e.spend(more), &a.body, &cost, &[], mana.saturating_sub(more));
+                plan.pays = pays;
+                plan.value += e.extra_costs(&costs) - 0.2;
                 let slow = a.sorcery_speed || a.is_loyalty();
                 let land = a.body.effects.iter().any(|x| mana::at_once(&e, x));
                 Some(Candidate {
                     option,
-                    mana: cost.with_x(plan.x).mana_value() + plan.extra + plan.ward,
+                    mana: cost.with_x(plan.x).mana_value() + plan.extra + plan.ward + more,
                     when: spell_timing(&a.body, !slow && !land),
                     plan,
                     object: *object,
@@ -325,7 +363,15 @@ impl RuleBot {
         }
     }
 
-    fn cast_candidate(&self, e: &Eval, option: usize, object: ObjectId, way: usize, mana: u32) -> Option<Candidate> {
+    fn cast_candidate(
+        &self,
+        e: &Eval,
+        option: usize,
+        object: ObjectId,
+        way: usize,
+        mana: u32,
+        pays: Option<usize>,
+    ) -> Option<Candidate> {
         let card = e.view.card(object)?;
         let ways = &e.view.casting;
         let w = ways.iter().find(|w| w.object == object && w.way == way)?;
@@ -336,6 +382,8 @@ impl RuleBot {
         e.cast.way = w.by.clone();
         e.cast.from = Some(card.zone);
         let cost = w.mana.with_x(0).mana_value();
+        let (more, costs) = paying(&e, &w.costs.0, cost, mana, pays)?;
+        let (e, mana) = (e.spend(more), mana.saturating_sub(more));
         let mut plan = match (&def.enchant, def.spell.is_some() || !w.body.effects.is_empty()) {
             (_, true) => self.plan(&e, &w.body, &w.mana, &def.optional_costs, mana),
             (Some(what), _) => aura_plan(&e.spend(cost), &def, what),
@@ -377,7 +425,8 @@ impl RuleBot {
                 }
             }
         };
-        plan.value += e.extra_costs(&w.costs.0);
+        plan.pays = pays;
+        plan.value += e.extra_costs(&costs);
         let instant = def.is(CardType::Instant) || def.keywords.contains(&Keyword::Flash);
         let when = match &def.spell {
             Some(_) => spell_timing(&w.body, instant),
@@ -385,7 +434,7 @@ impl RuleBot {
             None if def.enchant.is_some() => When::Early,
             None => When::AfterCombat,
         };
-        let total = w.mana.with_x(plan.x).mana_value() + plan.extra;
+        let total = w.mana.with_x(plan.x).mana_value() + plan.extra + more;
         if def.spell.is_some() && plan.value < WIN / 2.0 {
             // A card is worth something, so do not waste it on a trifle.
             let price = price(total);
@@ -797,6 +846,10 @@ impl Agent for RuleBot {
                     .or(find(options, &Choice::Done))
                     .unwrap_or(0)
             }
+            DecisionKind::ChooseCost { .. } => {
+                let planned = self.doing.as_ref().and_then(|p| p.pays);
+                planned.and_then(|i| find(options, &Choice::Mode(i))).unwrap_or(0)
+            }
             // As little as possible.
             DecisionKind::PayExtra { .. } if matches!(options[0], Choice::Number(_)) => 0,
             DecisionKind::PayExtra { name, .. } => {
@@ -1204,6 +1257,38 @@ fn new_target(e: &Eval, item: ObjectId, old: Target, options: &[Choice]) -> usiz
         e.set_targets(&part.specs, targets);
         sign * e.guarded(&part.effects)
     })
+}
+
+/// What it costs to cast this, besides the mana of the spell itself.
+fn cast_costs<'a>(e: &'a Eval, object: ObjectId, way: usize) -> Option<&'a [Cost]> {
+    let w = e.view.casting.iter().find(|w| w.object == object && w.way == way)?;
+    Some(&w.costs.0)
+}
+
+/// How many costs there are to choose from, if one of several has to be paid.
+fn alternatives(costs: &[Cost]) -> Option<usize> {
+    costs.iter().find_map(|c| match c {
+        Cost::OneOf(all) => Some(all.len()),
+        _ => None,
+    })
+}
+
+/// The costs if this one of the alternatives is paid, and how much mana it adds to the rest.
+/// `None` if that can't be paid.
+fn paying(e: &Eval, costs: &[Cost], rest: u32, mana: u32, pays: Option<usize>) -> Option<(u32, Vec<Cost>)> {
+    let mut all = costs.to_vec();
+    let at = all.iter().position(|c| matches!(c, Cost::OneOf(_)));
+    let (Some(at), Some(pays)) = (at, pays) else {
+        return Some((0, all));
+    };
+    let Cost::OneOf(ways) = all.remove(at) else { return None };
+    let way = ways.get(pays)?;
+    let more = way.mana().with_x(0).mana_value();
+    if more > 0 && rest + more > mana || !e.affords(way) {
+        return None;
+    }
+    all.extend(way.rest().cloned());
+    Some((more, all))
 }
 
 /// What a spell for this much mana has to bring.
