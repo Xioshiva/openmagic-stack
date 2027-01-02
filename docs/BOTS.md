@@ -8,11 +8,14 @@
 ```sh
 cargo run --release -p rules-cli -- play                      # you against the rules bot
 cargo run --release -p rules-cli -- selfplay 400 --b random   # rules against random
+cargo run --release -p rules-cli -- selfplay 400 --deck commander-life --against my-list.txt
+cargo run --release -p rules-cli -- selfplay 400 --format modern
 ```
 
 `selfplay` plays every deck pairing with each side going first, on all processor
 cores. It reports win rates with their 95% range, how games were lost, and their
-length. `--json` prints it for other programs. The same `--seed` gives the same games.
+length. `--deck` is the deck of the first bot and `--against` that of the second.
+With `--format`, a bot without a deck plays all ready-made decks of the format. `--json` prints it for other programs. The same `--seed` gives the same games.
 
 ## How the rules bot thinks
 
@@ -25,6 +28,10 @@ hidden cards and never looks at card names, so new cards work without changes he
   gains most, rather somebody with strong creatures, and the next player if all are the same.
 - `rule_based.rs` turns this into choices: which spells are worth most for the
   mana, when to use them, and what to aim at.
+
+Cards are kept for when they count. Damage is for creatures until the opponent has little
+life left. Tricks and regeneration save one of its own creatures that is about to die, decide a
+fight, or win the game. A creature that it has for one turn attacks.
 
 It does not plan ahead beyond the opponent's next attack, guess what the opponent
 holds, or play around tricks. An effect that `value.rs` does not list counts as slightly good.

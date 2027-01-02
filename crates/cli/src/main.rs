@@ -23,6 +23,7 @@ Options
   --against NAME      deck of the second player, and of all others
   --format ID         check the decks for a format and use its numbers, such as its
                       starting life. Without --deck, its own decks play
+                      (in `selfplay` every deck that isn't named against every other)
   --players NUMBER    two to six players for `play` and watching
   --seed NUMBER       same seed, same game
   --json              print the selfplay report as JSON
@@ -157,7 +158,7 @@ fn find_deck(name: &str, db: &CardDb) -> Result<Deck, String> {
     })?;
     let found = rules_formats::import(&text, db);
     for note in &found.notes {
-        println!("{name}: {note}");
+        eprintln!("{name}: {note}");
     }
     Ok(found.deck)
 }
@@ -179,19 +180,76 @@ fn check(format: &DeckRules, decks: &[(String, Deck)], players: usize, db: &Card
     Err(wrong.join("\n"))
 }
 
+fn find_format(o: &Options) -> Result<Option<DeckRules>, String> {
+    let Some(id) = &o.format else { return Ok(None) };
+    let found = formats().into_iter().find(|f| f.id() == id);
+    let found = found.ok_or_else(|| format!("no format {id:?}, see `rules-cli formats`"));
+    found.map(Some)
+}
+
+/// The numbers of the format, or else those that fit the decks.
+fn config<'a>(format: &Option<DeckRules>, mut decks: impl Iterator<Item = &'a Deck>) -> GameConfig {
+    match format {
+        Some(f) => f.config(),
+        None if decks.any(|d| !d.commanders.is_empty()) => GameConfig::commander(),
+        None => GameConfig::default(),
+    }
+}
+
+fn seat(d: &Deck) -> SeatCards {
+    let d = d.clone();
+    SeatCards {
+        deck: d.main,
+        commanders: d.commanders,
+        sideboard: d.sideboard,
+        attractions: d.attractions,
+        stickers: d.stickers,
+        drafted: d.drafted,
+    }
+}
+
+/// Lets two bots play many games with the decks of the options.
+fn many_games(o: &Options, games: u64) -> Result<report::Report, String> {
+    let first_seed = o.seed.unwrap_or(0);
+    if o.players != 2 {
+        return Err("selfplay is for two players".into());
+    }
+    if o.deck.is_none() && o.against.is_none() && o.format.is_none() {
+        let all = report::Match::with_all_decks();
+        return report::selfplay(&rules_cards::starter_db(), &all, &o.a, &o.b, games, first_seed);
+    }
+    let db = rules_cards::full_db();
+    let format = find_format(o)?;
+    let own = match &format {
+        Some(f) => decks_for(f, &db),
+        None => vec!["red-green", "white-black-blue"],
+    };
+    let named = |name: &Option<String>| -> Result<Vec<(String, Deck)>, String> {
+        let names = match name {
+            Some(n) => vec![n.as_str()],
+            None => own.clone(),
+        };
+        let all = names.into_iter().map(|n| Ok((n.to_string(), find_deck(n, &db)?)));
+        all.collect()
+    };
+    let decks = [named(&o.deck)?, named(&o.against)?];
+    if decks.iter().any(Vec::is_empty) {
+        return Err("this format has no decks, choose some with --deck and --against".into());
+    }
+    if let Some(f) = &format {
+        decks.iter().try_for_each(|d| check(f, d, 2, &db))?;
+    }
+    let config = config(&format, decks.iter().flatten().map(|d| &d.1));
+    report::selfplay(&db, &report::Match { decks, config }, &o.a, &o.b, games, first_seed)
+}
+
 fn one_game(o: &Options, person: bool) -> Result<(), String> {
     let db = rules_cards::full_db();
     let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let fresh = clock.map_or(0, |t| t.subsec_nanos() as u64);
     let seed = o.seed.unwrap_or(fresh);
     println!("Seed {seed}");
-    let format = match &o.format {
-        Some(id) => {
-            let found = formats().into_iter().find(|f| f.id() == id);
-            Some(found.ok_or_else(|| format!("no format {id:?}, see `rules-cli formats`"))?)
-        }
-        None => None,
-    };
+    let format = find_format(o)?;
     let own = match &format {
         Some(f) => decks_for(f, &db),
         None => vec!["red-green", "white-black-blue"],
@@ -212,20 +270,8 @@ fn one_game(o: &Options, person: bool) -> Result<(), String> {
     let [(_, first), (_, others)] = chosen;
     let mut decks = vec![first];
     decks.resize(o.players, others);
-    let config = match &format {
-        Some(f) => f.config(),
-        None if decks.iter().any(|d| !d.commanders.is_empty()) => GameConfig::commander(),
-        None => GameConfig::default(),
-    };
-    let seat = |d: Deck| SeatCards {
-        deck: d.main,
-        commanders: d.commanders,
-        sideboard: d.sideboard,
-        attractions: d.attractions,
-        stickers: d.stickers,
-        drafted: d.drafted,
-    };
-    let seats: Vec<_> = decks.into_iter().map(seat).collect();
+    let config = config(&format, decks.iter());
+    let seats: Vec<_> = decks.iter().map(seat).collect();
     let mut game = Game::with_seats(db.clone(), config, &seats, seed)?;
     let first = if person {
         Seat::Person(Default::default())
@@ -261,9 +307,9 @@ fn main() {
 fn start() -> Result<(), String> {
     let o = options()?;
     let word = o.words.first().map(String::as_str);
-    let selfplay = |a: &str, b: &str, games: u64| {
+    let selfplay = |o: &Options, games: u64| {
         let t = Instant::now();
-        let r = report::selfplay(&rules_cards::starter_db(), a, b, games, o.seed.unwrap_or(0))?;
+        let r = many_games(o, games)?;
         if o.json {
             println!("{}", serde_json::to_string_pretty(&r).unwrap());
         } else {
@@ -286,12 +332,17 @@ fn start() -> Result<(), String> {
         }
         Some("selfplay") => {
             let games = o.words.get(1).map_or(Ok(400), |n| n.parse());
-            selfplay(&o.a, &o.b, games.map_err(|_| "GAMES needs a number")?)
+            selfplay(&o, games.map_err(|_| "GAMES needs a number")?)
         }
         Some(n) if n.parse::<u64>().is_ok() => {
             let games = n.parse().unwrap();
-            selfplay("rules", "random", games)?;
-            selfplay("random", "random", games)
+            let mut o = o;
+            o.b = "random".into();
+            for a in ["rules", "random"] {
+                o.a = a.into();
+                selfplay(&o, games)?;
+            }
+            Ok(())
         }
         _ => {
             print!("{HELP}");

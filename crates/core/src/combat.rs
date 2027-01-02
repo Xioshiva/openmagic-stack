@@ -674,7 +674,12 @@ impl Game {
         let Some(Choice::Attack { defender, .. }) = answer else {
             let mut defenders = self.defenders();
             defenders.retain(|t| what.contains(t));
-            if defenders.len() > 1 {
+            let now = self.combat.iter().flat_map(|c| &c.attackers).find(|a| a.id == id);
+            let now = now.map(|a| a.defender);
+            if let ([only], true) = (&defenders[..], now.is_some_and(|d| !defenders.contains(&d))) {
+                // The player it came in against is gone.
+                self.attack_instead(id, *only);
+            } else if defenders.len() > 1 {
                 let attack = |&defender: &Target| Choice::Attack { attacker: id, defender };
                 let options = defenders.iter().map(attack).collect();
                 let kind = DecisionKind::AttackWhat { attacker: id };

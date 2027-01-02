@@ -87,6 +87,7 @@ on the battlefield and a library of 30 Wastes, and begins with these:
 | `atk Hill Giant; Craw Wurm > B` | Attack with these, if need be this player or permanent. |
 | `blk Grizzly Bears > Hill Giant` | Block. |
 | `not c Shock`, `not a …`, `not atk …`, `not blk …` | This can't be done now. |
+| `leave B` | This player gives up and leaves the game. |
 | `s` | Here the state of the game is written down, also mana that is left over. |
 
 An answer is `Yes`, `No`, `Done`, a number, the letter of a player, the name of

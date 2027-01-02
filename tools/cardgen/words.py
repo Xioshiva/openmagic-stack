@@ -15,6 +15,11 @@ NUM = {w: i for i, w in enumerate(
 NUM.update({"a": 1, "an": 1, "twenty-five": 25, "thirty": 30, "forty": 40, "fifty": 50})
 COLORS = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
 TYPES = {"artifact", "battle", "creature", "enchantment", "instant", "kindred", "land", "planeswalker", "sorcery"}
+# Players in the order of the turns. These can go the other way round, so the next
+# one is not always who sits to the left.
+FROM_YOU = {"starting_with": "you"}
+FROM_NEXT = {"except": [FROM_YOU, "you"]}
+NEXT_THEN_YOU = {"together": [FROM_NEXT, "you"]}
 # Types of cards that are never cast or played.
 OTHER_TYPES = {"conspiracy"}
 SUPER = {"basic", "legendary", "snow", "world"}

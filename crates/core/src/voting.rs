@@ -33,13 +33,14 @@ pub(crate) struct Voting {
 }
 
 impl Voting {
-    /// Votes that were made stay.
-    pub fn leaves(&mut self, p: PlayerId) {
+    /// Votes that were made stay. Whether the others still vote.
+    pub fn leaves(&mut self, p: PlayerId) -> bool {
         if self.waiting.first() == Some(&p) {
             self.left = None;
             self.offered = false;
         }
         self.waiting.retain(|q| *q != p);
+        self.ctx.controller != p
     }
 }
 
@@ -53,16 +54,12 @@ impl Game {
         (secret, optional): (bool, bool),
         ctx: EffectCtx,
     ) {
-        let mut waiting: Vec<PlayerId> = self.players.iter().filter(|p| !p.lost).map(|p| p.id).collect();
-        let first = waiting.iter().position(|p| *p >= ctx.controller).unwrap_or(0);
-        waiting.rotate_left(first);
-        if let Some(only) = &only {
-            waiting.retain(|p| only.contains(p));
-        }
+        let no_vote = only.is_some();
+        let waiting = only.unwrap_or_else(|| self.seats_from(ctx.controller));
         let voting = Voting {
             ctx,
             what,
-            no_vote: only.is_some(),
+            no_vote,
             secret,
             optional,
             waiting,
@@ -126,6 +123,7 @@ impl Game {
                 player,
                 votes: if v.secret { vec![] } else { v.votes.clone() },
                 then,
+                no_vote: v.no_vote,
             };
             let mut options = options;
             options.extend(can_stop.then_some(Choice::Done));

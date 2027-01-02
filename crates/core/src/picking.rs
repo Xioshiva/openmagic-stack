@@ -25,7 +25,7 @@ pub(crate) struct Selecting {
     /// They are searching their own library, and maybe other places with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub searching: bool,
-    ctx: EffectCtx,
+    pub ctx: EffectCtx,
     /// Everything it is chosen from, and what can still be chosen.
     all: Vec<ObjectId>,
     open: Vec<ObjectId>,
@@ -50,10 +50,34 @@ pub(crate) struct Selecting {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Piles {
     pub player: PlayerId,
-    source: ObjectId,
+    pub source: ObjectId,
     piles: [Vec<ObjectId>; 2],
     #[serde(default)]
     face_down: FaceDownPiles,
+}
+
+impl Selecting {
+    /// Starts again without what goes when this player leaves. Whether there is
+    /// still anything to choose from.
+    pub fn without(&mut self, p: PlayerId, gone: &[ObjectId]) -> bool {
+        self.searching = false;
+        self.search.retain(|q| *q != p);
+        self.all.retain(|id| !gone.contains(id));
+        if self.max > 0 {
+            self.open.append(&mut self.picked);
+        }
+        self.open.retain(|id| !gone.contains(id));
+        !(self.all.is_empty() && self.search.is_empty())
+    }
+}
+
+impl Piles {
+    pub fn without(&mut self, gone: &[ObjectId]) -> bool {
+        self.piles
+            .iter_mut()
+            .for_each(|pile| pile.retain(|id| !gone.contains(id)));
+        self.piles.iter().any(|pile| !pile.is_empty())
+    }
 }
 
 pub(crate) const PILES: [&str; 2] = ["the first pile", "the second pile"];
@@ -233,8 +257,12 @@ impl Game {
                     ..
                 })
             );
+        let each = ctx.each || who.len() > 1 && how.chosen_by.is_none();
         for p in who.into_iter().rev() {
-            let ctx = ctx.about(&how.who, p);
+            let ctx = EffectCtx {
+                each,
+                ..ctx.about(&how.who, p)
+            };
             let look = self.look();
             let mut all = look.live(&how.from, &ctx);
             // Whoever controls the player can't see those cards (rule 724.4).

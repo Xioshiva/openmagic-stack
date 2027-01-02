@@ -18,13 +18,34 @@ pub struct RuleBot {
     /// The whole attack goes at one player.
     attacks: Option<(u32, Option<PlayerId>, Vec<ObjectId>)>,
     blocks: Option<(u32, Vec<(ObjectId, ObjectId)>)>,
-    /// Abilities used this turn, so that free ones do not go on forever.
-    used: (u32, Vec<(ObjectId, usize)>),
+    this_turn: ThisTurn,
     /// What it agreed to this turn and how often, by card, so that a loop ends.
     agreed: (u32, Vec<(CardId, Vec<Effect>, u32)>),
 }
 
-/// How often in a turn it agrees to the same offer.
+/// What it did in a turn that the view doesn't show.
+#[derive(Default)]
+struct ThisTurn {
+    turn: u32,
+    /// Abilities it used and the cards that they are on, so that free ones do not
+    /// go on forever, also if each time a new copy of the card has the ability.
+    used: Vec<(ObjectId, CardId, usize)>,
+    /// Creatures that got a shield, which regenerates them.
+    shielded: Vec<ObjectId>,
+    /// Creatures that it took from somebody until the end of the turn.
+    borrowed: Vec<ObjectId>,
+}
+
+impl ThisTurn {
+    fn enough(&self, c: &CardView, ability: usize) -> bool {
+        let same = |u: &&(ObjectId, CardId, usize)| u.1 == c.card && u.2 == ability;
+        let same = self.used.iter().filter(same);
+        same.clone().filter(|u| u.0 == c.id).count() >= 5 || same.count() >= ENOUGH as usize
+    }
+}
+
+/// How often in a turn it agrees to the same offer, or uses abilities of cards
+/// with the same name.
 const ENOUGH: u32 = 50;
 
 /// Choices for a spell or ability that is about to be announced.
@@ -39,6 +60,9 @@ struct Plan {
     extra: u32,
     /// Per target entry, counted across all chosen modes.
     targets: Vec<Vec<Target>>,
+    /// For [`ThisTurn`].
+    shielded: Vec<ObjectId>,
+    borrowed: Vec<ObjectId>,
 }
 
 /// When something is best used.
@@ -74,7 +98,7 @@ impl RuleBot {
             doing: None,
             attacks: None,
             blocks: None,
-            used: (0, vec![]),
+            this_turn: ThisTurn::default(),
             agreed: (0, vec![]),
         }
     }
@@ -120,28 +144,40 @@ impl RuleBot {
         })
     }
 
+    fn eval<'a>(&mut self, view: &'a PlayerView, db: &'a CardDb) -> Eval<'a> {
+        if self.this_turn.turn != view.turn {
+            self.this_turn = ThisTurn {
+                turn: view.turn,
+                ..ThisTurn::default()
+            };
+        }
+        let mut e = Eval::new(view, db, view.viewer);
+        e.shielded.clone_from(&self.this_turn.shielded);
+        e.borrowed.clone_from(&self.this_turn.borrowed);
+        e
+    }
+
     // ---- Priority ----
 
     fn priority(&mut self, view: &PlayerView, options: &[Choice]) -> usize {
         self.doing = None;
         let pass = find(options, &Choice::Pass).unwrap_or(0);
         let db = self.db.clone();
-        let e = Eval::new(view, &db, view.viewer);
-        if self.used.0 != view.turn {
-            self.used = (view.turn, vec![]);
-        }
+        let mut e = self.eval(view, &db);
         if view.stack.is_empty() {
             if let Some(land) = self.best_land(&e, options) {
                 return land;
             }
         }
         let mana = available_mana(view);
-        let mut all: Vec<Candidate> = (0..options.len())
-            .filter_map(|i| self.candidate(&e, i, &options[i], mana))
-            .collect();
+        let candidates = |e: &Eval| -> Vec<Candidate> {
+            let all = (0..options.len()).filter_map(|i| self.candidate(e, i, &options[i], mana));
+            all.collect()
+        };
+        let mut all = candidates(&e);
         // Winning now beats every plan.
         if let Some(i) = all.iter().position(|c| c.plan.value > WIN / 2.0) {
-            return self.go(all.swap_remove(i), options);
+            return self.go(view, all.swap_remove(i), options);
         }
         let mine = view.active == view.viewer;
         if let Some(top) = view.stack.last() {
@@ -149,6 +185,10 @@ impl RuleBot {
                 return pass;
             }
             all.retain(|c| c.when == When::Answer && c.plan.value > 0.0);
+            // Or a trick saves a creature from it.
+            e.threat = Some(e.threat(top));
+            let saves = candidates(&e).into_iter();
+            all.extend(saves.filter(|c| c.when == When::Combat && c.plan.value > 0.0));
         } else if mine && view.step.is_main() {
             let main1 = view.step == Step::PrecombatMain;
             let can_attack = e.creatures(e.you).any(|c| !c.tapped && !c.sick);
@@ -177,15 +217,18 @@ impl RuleBot {
         }
         let best = all.into_iter().max_by(|a, b| a.plan.value.total_cmp(&b.plan.value));
         match best {
-            Some(c) => self.go(c, options),
+            Some(c) => self.go(view, c, options),
             None => pass,
         }
     }
 
-    fn go(&mut self, c: Candidate, options: &[Choice]) -> usize {
+    fn go(&mut self, view: &PlayerView, c: Candidate, options: &[Choice]) -> usize {
         if let Choice::Activate { object, ability } = options[c.option] {
-            self.used.1.push((object, ability));
+            let card = view.card(object).map(|c| (object, c.card, ability));
+            self.this_turn.used.extend(card);
         }
+        self.this_turn.shielded.extend(&c.plan.shielded);
+        self.this_turn.borrowed.extend(&c.plan.borrowed);
         self.doing = Some(c.plan);
         c.option
     }
@@ -198,7 +241,7 @@ impl RuleBot {
                 let card = e.view.card(*object)?;
                 let a = card.now.abilities.get(*ability)?;
                 let Ability::Activated(a) = &**a else { return None };
-                if a.is_mana_ability() || self.used.1.iter().filter(|u| **u == (*object, *ability)).count() >= 5 {
+                if a.is_mana_ability() || self.this_turn.enough(card, *ability) {
                     return None;
                 }
                 let e = e.with_source(Some(card));
@@ -258,6 +301,7 @@ impl RuleBot {
         let face = w.face_down.map_or(card.card.on_side(w.side), |f| f.card());
         let def = e.db.card(face).clone();
         let mut e = e.with_source(Some(card));
+        e.patient = could_hit_creatures(&w.body);
         e.cast.way = w.by.clone();
         e.cast.from = Some(card.zone);
         let cost = w.mana.with_x(0).mana_value();
@@ -366,6 +410,9 @@ impl RuleBot {
                 }
             }
         }
+        let mut e = e.clone();
+        e.set_targets(&body.targets, best.targets.clone());
+        e.note(&body.effects, &mut best.shielded, &mut best.borrowed);
         best
     }
 
@@ -477,17 +524,25 @@ impl RuleBot {
                 slot -= specs.len();
             }
         }
-        best(options, |c| match (c, part) {
+        let aimed = |t: Target, specs: &[TargetSpec]| {
+            let mut e = e.clone();
+            let mut targets = vec![vec![]; specs.len()];
+            targets[slot].push(t);
+            e.set_targets(specs, targets);
+            e
+        };
+        let at = best(options, |c| match (c, part) {
             (Choice::Target(t), Some((specs, effects))) => {
-                let mut e = e.clone();
-                let mut targets = vec![vec![]; specs.len()];
-                targets[slot].push(*t);
-                e.set_targets(specs, targets);
                 let late = t.player().map_or(0.0, |p| e.late(p));
-                e.effects(effects) * if theirs { -1.0 } else { 1.0 } - late
+                aimed(*t, specs).effects(effects) * if theirs { -1.0 } else { 1.0 } - late
             }
             _ => 0.05,
-        })
+        });
+        if let (Choice::Target(t), Some((specs, effects)), false) = (&options[at], part, theirs) {
+            let now = &mut self.this_turn;
+            aimed(*t, specs).note(effects, &mut now.shielded, &mut now.borrowed);
+        }
+        at
     }
 
     fn divide(&self, e: &Eval, target: Target, remaining: u32, options: &[Choice]) -> usize {
@@ -660,7 +715,7 @@ impl RuleBot {
 impl Agent for RuleBot {
     fn choose(&mut self, view: &PlayerView, d: &Decision) -> usize {
         let db = self.db.clone();
-        let e = Eval::new(view, &db, view.viewer);
+        let e = self.eval(view, &db);
         let options = &d.options;
         if let Some(p) = d.acts_for {
             return self.misplay(&e, p, options);
@@ -879,6 +934,7 @@ impl Agent for RuleBot {
                 player,
                 votes,
                 then,
+                ..
             } => {
                 let (card, you) = (view.card(*source), e.you);
                 let whose = card.map_or(e.you, |c| c.now.controller);
@@ -1166,6 +1222,12 @@ fn aura_plan(e: &Eval, def: &CardDef, what: &Filter) -> Plan {
     }
 }
 
+/// Whether it has targets that are not only players.
+fn could_hit_creatures(b: &Body) -> bool {
+    let mut all = b.targets.iter().chain(b.modes.iter().flat_map(|m| &m.targets));
+    all.any(|s| !matches!(s.what, TargetKind::Player(_) | TargetKind::PlayerWho(_)))
+}
+
 /// Finds out from the effects when a spell or ability should be used.
 fn spell_timing(b: &Body, instant: bool) -> When {
     let all = || b.effects.iter().chain(b.modes.iter().flat_map(|m| &m.effects));
@@ -1197,7 +1259,7 @@ fn spell_timing(b: &Body, instant: bool) -> When {
             Effect::Modify {
                 until: Duration::EndOfTurn,
                 ..
-            }
+            } | Effect::Regenerate(_)
         );
         short
             || matches!(

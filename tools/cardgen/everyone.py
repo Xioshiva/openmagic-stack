@@ -71,7 +71,7 @@ def in_turn(t, c, p, before):
         c.they = "that_player"
         do = fx.sentence("that player " + m[1], c, p, [])
     c.they, c.group, c.it, c.moved, c.last = None, True, None, None, None
-    return [{"for_each": {"of": "each_player", "do": do}}]
+    return [{"for_each": {"of": {"starting_with": "you"}, "do": do}}]
 
 
 # ---- "A third of their life" ----

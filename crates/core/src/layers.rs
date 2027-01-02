@@ -451,6 +451,15 @@ fn value_reads(v: &Value) -> u8 {
     }
 }
 
+/// Whether it only chooses cards that are not on the battlefield.
+fn in_other_zones(s: &Sel) -> bool {
+    match s {
+        Sel::CardsIn { zone, .. } => *zone != Zone::Battlefield,
+        Sel::TopCards { .. } | Sel::BottomCards { .. } | Sel::TopOfGraveyard { .. } => true,
+        _ => false,
+    }
+}
+
 fn condition_reads(c: &Condition) -> u8 {
     match c {
         Condition::AtLeast(a, b) => value_reads(a) | value_reads(b),
@@ -863,6 +872,8 @@ impl Work<'_> {
                 out |= about::TYPES;
             }
             match m {
+                // Nothing here gives abilities to cards in other zones.
+                Modification::AddAbilitiesOf { of, .. } if in_other_zones(of) => out |= sel_reads(of),
                 Modification::AddAbilitiesOf { of, .. } => out |= about::GIVEN | sel_reads(of),
                 Modification::AddKeywordsOf { of, .. } => out |= about::KEYWORDS | sel_reads(of),
                 Modification::AddStickerAbilities(of)

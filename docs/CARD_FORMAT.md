@@ -1278,7 +1278,7 @@ More for "each player ...":
 - `{"piles": [SELECTOR, SELECTOR]}` makes them `"last"` and `"rest"`, for `choose_pile`
 - `{"note": "one"}` makes `{"chose": "one"}` true until the next note: "repeat this process until no one does"
 - In a cost, `{"do": [{"note": "modified"}]}` tells the spell which of two ways it was paid, and the question shows the word
-- `{"starting_with": SELECTOR}` is everybody in turn order from this player on, and `{"left_of": SELECTOR}` and
+- `{"starting_with": SELECTOR}` is everybody in turn order from this player on, also in a `for_each`, and `{"left_of": SELECTOR}` and
   `{"right_of": SELECTOR}` are the next and the last player in turn order
 - `{"set_life": {"who": "each_player", "to": VALUE}}` can be another number for each `"whom"`
 - `{"they_scry": {"who": SELECTOR, "count": 1}}`, with `"surveil": true` for that

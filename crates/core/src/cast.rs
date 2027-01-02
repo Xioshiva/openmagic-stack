@@ -331,6 +331,20 @@ impl Casting {
     pub fn controller(&self) -> PlayerId {
         self.ctx.controller
     }
+    /// Somebody else left who was choosing a target for it or helped to pay. Both
+    /// are asked again from the start (rule 800.4g).
+    pub fn without(&mut self, p: PlayerId) {
+        if self.chooser == Some((self.slots, p)) {
+            self.chooser = None;
+            let all = self.parts.iter_mut().flat_map(|part| &mut part.targets);
+            if let Some(now) = all.into_iter().nth(self.slots) {
+                now.clear();
+            }
+        }
+        if let Some(a) = self.assistant.take_if(|a| a.player == p) {
+            self.mana = self.mana.plus(&a.cost.unwrap_or_default());
+        }
+    }
     pub fn new(kind: CastKind, body: Body, condition: Option<Condition>, ctx: EffectCtx) -> Self {
         Casting {
             kind,
@@ -556,33 +570,59 @@ impl Look<'_> {
             let all = s.divide.as_ref().map(|d| self.value(d, ctx));
             all.is_none_or(|all| self.value(&s.min, ctx) <= all)
         };
-        specs.iter().all(enough) && TargetSet::new(*self, ctx, &specs).possible()
+        if !specs.iter().all(enough) {
+            return false;
+        }
+        match &specs[..] {
+            // One is enough, whichever it is. That is quicker with many permanents.
+            [s] if number(&s.min) == 1 && s.chosen_by.is_none() && s.at_first.is_none() && s.limit.is_none() => {
+                self.has_target(&s.what, ctx)
+            }
+            specs => TargetSet::new(*self, ctx, specs).possible(),
+        }
     }
 
-    pub fn legal_targets(&self, kind: &TargetKind, ctx: &EffectCtx) -> Vec<Target> {
+    fn has_target(&self, kind: &TargetKind, ctx: &EffectCtx) -> bool {
+        match kind {
+            TargetKind::AnyOf(kinds) => kinds.iter().any(|k| self.has_target(k, ctx)),
+            _ => self
+                .what_it_could_target(kind)
+                .any(|t| self.is_legal_target(kind, t, ctx)),
+        }
+    }
+
+    /// Everything of the right sort. One of several sorts isn't handled here.
+    fn what_it_could_target<'b>(&self, kind: &'b TargetKind) -> Box<dyn Iterator<Item = Target> + 'b>
+    where
+        Self: 'b,
+    {
         let g = self.g;
         let permanents = || g.battlefield.iter().map(|o| Target::Object(*o));
         let players = || g.apnap().into_iter().map(Target::Player);
-        let mut all: Vec<Target> = match kind {
-            TargetKind::AnyTarget => players().chain(permanents()).collect(),
-            TargetKind::Permanent(_) => permanents().collect(),
-            TargetKind::Player(_) | TargetKind::PlayerWho(_) => players().collect(),
-            TargetKind::Spell(_) | TargetKind::Ability(_) => g.stack.iter().map(|i| Target::Object(i.id)).collect(),
+        match kind {
+            TargetKind::AnyTarget => Box::new(players().chain(permanents())),
+            TargetKind::Permanent(_) => Box::new(permanents()),
+            TargetKind::Player(_) | TargetKind::PlayerWho(_) => Box::new(players()),
+            TargetKind::Spell(_) | TargetKind::Ability(_) => Box::new(g.stack.iter().map(|i| Target::Object(i.id))),
             TargetKind::CardIn { zone, .. } => {
-                let there = g.objects.values().filter(|o| o.zone == *zone);
-                there.map(|o| Target::Object(o.id)).collect()
+                let there = g.objects.values().filter(move |o| o.zone == *zone);
+                Box::new(there.map(|o| Target::Object(o.id)))
             }
-            TargetKind::AnyOf(kinds) => {
-                let mut all = vec![];
-                for t in kinds.iter().flat_map(|k| self.legal_targets(k, ctx)) {
-                    if !all.contains(&t) {
-                        all.push(t);
-                    }
-                }
-                return all;
-            }
+            TargetKind::AnyOf(_) => Box::new(std::iter::empty()),
+        }
+    }
+
+    pub fn legal_targets(&self, kind: &TargetKind, ctx: &EffectCtx) -> Vec<Target> {
+        let TargetKind::AnyOf(kinds) = kind else {
+            let all = self.what_it_could_target(kind);
+            return all.filter(|t| self.is_legal_target(kind, *t, ctx)).collect();
         };
-        all.retain(|t| self.is_legal_target(kind, *t, ctx));
+        let mut all = vec![];
+        for t in kinds.iter().flat_map(|k| self.legal_targets(k, ctx)) {
+            if !all.contains(&t) {
+                all.push(t);
+            }
+        }
         all
     }
 
@@ -1851,6 +1891,11 @@ impl Game {
                     ..c.ctx.clone()
                 };
                 let mut all = look.players(by, &so_far);
+                if all.is_empty() && self.players.iter().any(|p| p.lost) {
+                    // It was up to somebody who left.
+                    all = self.seats_from(you);
+                    all.retain(|p| *p != you);
+                }
                 if all.len() > 1 {
                     all.retain(|p| {
                         let ctx = chosen_by(&c.ctx, *p);

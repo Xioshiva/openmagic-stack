@@ -21,6 +21,8 @@ struct NewGame {
     /// A number, or a text for numbers JavaScript cannot hold.
     #[serde(with = "text_number")]
     seed: u64,
+    /// The place in `seats` of who takes the first turn. Random without it.
+    first_player: Option<PlayerId>,
     seats: Vec<Seat>,
 }
 fn sixty_card() -> String {
@@ -74,11 +76,12 @@ fn format(id: &str) -> Outcome<DeckRules> {
 
 #[wasm_bindgen]
 impl GameSession {
-    /// Starts a game from `{"format", "seed", "seats": [{"name", "deck", "bot"}]}`.
+    /// Starts a game from `{"format", "seed", "first_player", "seats": [{"name", "deck", "bot"}]}`.
     #[wasm_bindgen(constructor)]
     pub fn new(setup: &str) -> Outcome<GameSession> {
         let new: NewGame = read(setup)?;
-        let session = Session::start(db(), &format(&new.format)?, new.seats, new.seed).map_err(fail)?;
+        let session =
+            Session::start_with(db(), &format(&new.format)?, new.seats, new.seed, new.first_player).map_err(fail)?;
         Self::with_bots(session)
     }
 

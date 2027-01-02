@@ -47,6 +47,24 @@ fn play_out(s: &mut Session, seed: u64) {
 }
 
 #[test]
+fn who_goes_first_can_be_chosen() {
+    let begin = |seed, first| {
+        let seats = vec![seat("Ann", RED), seat("Ben", BLUE)];
+        Session::start_with(rules_cards::starter_db(), &DeckRules::sixty_card(), seats, seed, first)
+    };
+    for p in [P0, P1] {
+        for seed in 0..5 {
+            let s = begin(seed, Some(p)).unwrap();
+            assert_eq!(s.game().active_player(), p);
+            // A saved game remembers it.
+            let again = Session::from_record(rules_cards::starter_db(), &s.record()).unwrap();
+            assert_eq!(again.game().active_player(), p);
+        }
+    }
+    assert!(begin(1, Some(PlayerId(2))).is_err());
+}
+
+#[test]
 fn a_whole_game_over_json() {
     let mut s = start(1);
     let mut seen = [0, 0];
