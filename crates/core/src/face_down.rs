@@ -297,7 +297,16 @@ impl Game {
         }
     }
 
-    pub(crate) fn turn_face_down(&mut self, id: ObjectId) {
+    /// Turns these permanents face down. Each is a 2/2 creature then, or what
+    /// the effect says (rule 708.2).
+    pub(crate) fn turn_these_down(&mut self, what: &Sel, looks: Vec<Modification>, ctx: &EffectCtx) {
+        let all = self.on_battlefield(what, ctx);
+        let looks = self.looks_face_down(looks, ctx);
+        let turn = |g: &mut Game| all.iter().for_each(|id| g.turn_face_down(*id, looks.clone()));
+        self.changing(&all, |o| o.face_down.is_some(), turn);
+    }
+
+    fn turn_face_down(&mut self, id: ObjectId, looks: Option<Arc<Copied>>) {
         let o = &self.objects[&id];
         if o.face_down.is_some() || self.stays_face_up(o) {
             return;
@@ -306,8 +315,9 @@ impl Game {
         let o = self.objects.get_mut(&id).unwrap();
         o.face_down = Some(FaceDown::Morph);
         for c in &mut o.made_of {
-            c.face_down = Some(FaceDown::Morph);
+            (c.face_down, c.looks) = (Some(FaceDown::Morph), looks.clone());
         }
+        o.looks = looks;
         self.dirty = true;
         self.refresh();
         self.emit(Event::TurnedFaceDown { object: id });

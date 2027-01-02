@@ -1209,6 +1209,8 @@ class Say:
             return who + f"{'cloak' if v.get('cloak') else 'manifest'} {s(v['what'])}{' tapped' if v.get('tapped') else ''}"
         if k in ("turn_face_up", "turn_face_down"):
             return f"turn {s(v)} {say(k[5:])}"
+        if k == "turn_face_down_as":
+            return f"turn {s(v['what'])} face down; then it {self.mods(v['looks'])}"
         if k == "exile_face_down":
             return f"exile {s(v['what'])} face down" + (f", {s(v['seen_by'])} may look at it" if "seen_by" in v else "")
         if k in ("prepare", "unprepare"):

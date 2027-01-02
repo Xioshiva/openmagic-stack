@@ -830,7 +830,10 @@ impl Game {
             Choice::Target(Target::Player(p)) => format!("Target {p}"),
             Choice::Target(Target::Object(o)) => format!("Target {}", with_id(o)),
             Choice::Object(o) => with_id(o),
-            Choice::Mode(m) => format!("Mode {}", m + 1),
+            Choice::Mode(m) => match self.say_numbered(*m) {
+                Some(does) => format!("Mode {}: {does}", m + 1),
+                None => format!("Mode {}", m + 1),
+            },
             Choice::Number(n) => n.to_string(),
             Choice::Color(c) => c.name().into(),
             Choice::Word(w) => w.clone(),
@@ -875,10 +878,19 @@ impl Game {
                     t => format!("Trigger of {}{about}: {t}", with_id(source)),
                 }
             }
-            Choice::Replacement { source, index } => match self.said_of_change(*source, *index) {
-                t if t.is_empty() => format!("Apply {} first", with_id(source)),
-                t => format!("Apply {} first: {t}", with_id(source)),
-            },
+            Choice::Replacement { source, index } => {
+                // The other ones still come after it, or only this one happens.
+                let in_order = |d: &Decision| matches!(d.kind, DecisionKind::OrderReplacements { .. });
+                let first = if self.pending.as_ref().is_some_and(in_order) {
+                    " first"
+                } else {
+                    ""
+                };
+                match self.said_of_change(*source, *index) {
+                    t if t.is_empty() => format!("Apply {}{first}", with_id(source)),
+                    t => format!("Apply {}{first}: {t}", with_id(source)),
+                }
+            }
             Choice::Yes => "Yes".into(),
             Choice::No => "No".into(),
             Choice::Done => "Done".into(),
@@ -893,6 +905,10 @@ impl Game {
                 " targeting {}",
                 t.iter().map(|t| self.target_name(*t)).collect::<Vec<_>>().join(", ")
             ),
+        };
+        let what = |item: ObjectId, source: Option<ObjectId>| match source {
+            Some(source) => format!("ability of {}", self.name(source)),
+            None => self.name(item),
         };
         Some(match e {
             Event::GameStarted { first } => format!("{first} goes first"),
@@ -952,8 +968,8 @@ impl Game {
                 format!("{} triggers{}", self.name(*source), list(targets))
             }
             Event::StackCopied { player, item, .. } => format!("{player} copies {}", self.name(*item)),
-            Event::DidNotResolve { item } => format!("{} does nothing", self.name(*item)),
-            Event::Countered { item } => format!("{} is countered", self.name(*item)),
+            Event::DidNotResolve { item, source } => format!("{} does nothing", what(*item, *source)),
+            Event::Countered { item, source } => format!("{} is countered", what(*item, *source)),
             Event::Damage { source, to, amount, .. } => {
                 format!("{} deals {amount} to {}", self.name(*source), self.target_name(*to))
             }
@@ -969,8 +985,9 @@ impl Game {
                 let to = to.map(|o| format!(" {}", self.name(o)));
                 format!("{} {word}{}", self.name(*object), to.unwrap_or_default())
             }
-            // Every mana that is spent on a spell tells this.
-            Event::PlayerDid { word, .. } if word.starts_with("expends ") => return None,
+            // Every mana that is spent on a spell tells this, and every choice
+            // of a mode.
+            Event::PlayerDid { word, .. } if word.starts_with("expends ") || word == "faces a dilemma" => return None,
             Event::PlayerDid {
                 player,
                 word,

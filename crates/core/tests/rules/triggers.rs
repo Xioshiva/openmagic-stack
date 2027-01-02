@@ -223,3 +223,59 @@ fn more_of_everything() {
     assert_eq!(t.pt("Bear"), (4, 4));
     assert_eq!((t.life(A), t.life(B)), (26, 23));
 }
+
+/// Rule 603.3b: the order is only asked for when it can make a difference. What
+/// does the same for each creature that enters can go on the stack in any order.
+#[test]
+fn the_order_of_triggers_that_do_the_same() {
+    let watcher = |name: &str, does: Json| {
+        let enters = json!({"enters": {"type": "creature"}});
+        card(
+            name,
+            json!({"types": ["enchantment"], "abilities": [trigger(enters, does)]}),
+        )
+    };
+    let song = watcher("Song", json!([{"gain_life": {"amount": 1}}]));
+    let sting = watcher("Sting", json!([{"damage": {"to": "that", "amount": 1}}]));
+    let call = instant("Call", &[], json!([{"create_token": {"token": "Bear", "count": 3}}]));
+    for (name, questions, life) in [("Song", 0, 23), ("Sting", 2, 20)] {
+        let mut t = game(vec![song.clone(), sting.clone(), call.clone(), creature("Bear", 2, 2)])
+            .field(A, &[name])
+            .hand(A, &["Call"])
+            .start();
+        t.cast(A, "Call", &[]);
+        let mut asked = 0;
+        loop {
+            t.until(|t| t.asked() == "order_triggers" || t.game.stack().is_empty());
+            if t.asked() != "order_triggers" {
+                break;
+            }
+            asked += 1;
+            t.submit(t.options()[0].clone());
+        }
+        assert_eq!((asked, t.life(A)), (questions, life), "{name}");
+    }
+}
+
+/// Rule 400.7: a card in the graveyard is a new object, but for the ability that
+/// triggered as it died it is not "another card". Two that die together can
+/// return each other.
+#[test]
+fn another_card_is_not_what_it_has_become() {
+    let another = json!({"card_in": {"zone": "graveyard", "filter": {"all": [{"type": "creature"}, "other"]}}});
+    let returns = json!({"effects": [{"return_to_hand": {"target": 0}}], "targets": [{"what": another}]});
+    let dies = json!({"triggered": {"when": {"dies": "this"}, "do": returns}});
+    let ant = with(creature("Ant", 1, 1), json!({"abilities": [dies]}));
+    let doom = instant("Doom", &[], json!([{"destroy": {"each": {"type": "creature"}}}]));
+    for (ants, back) in [(1, 0), (2, 2)] {
+        let mut t = game(vec![ant.clone(), doom.clone()])
+            .field(A, &["Ant", "Ant"][..ants])
+            .hand(A, &["Doom"])
+            .start();
+        t.cast(A, "Doom", &[]);
+        t.resolve();
+        t.whatever();
+        t.resolve_all();
+        assert_eq!(t.game.player(A).hand.len(), back, "{ants} died");
+    }
+}

@@ -80,6 +80,7 @@ Some files mix two or more rules on purpose:
   such rules for one card
 - `kept_more.rs`: cards exiled face down with what they lose, commanders, thieves, tokens and players who leave
 - `asking_more.rs`: the questions of `asking.rs` with extra turns, copies, doubled tokens and several players
+- `question_words.rs`: what the questions say in plain English, such as what a yes does
 - `picking_more.rs`: looking at and picking cards, with searching, drawing, Auras, faces and players who leave
 - `rooms.rs`: Rooms with doors that are unlocked and locked, in every zone, and copies of them
 - `phasing.rs`: permanents that phase out and in, with what is attached to them, and players who leave

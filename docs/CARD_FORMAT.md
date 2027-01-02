@@ -1027,6 +1027,7 @@ that nobody knows which is which. A player who picks a card that they may not lo
 `{"card_type": "creature"}` is about the card itself, whatever it looks like: "if it's a creature card". Players do
 `"manifests dread"` (to the card that went to the graveyard) and `"turns a permanent face up"`, see `does`.
 
+`{"turn_face_down_as": {"what": SELECTOR, "looks": [MODIFICATIONS]}}` says what it is then: "it's a 2/2 Horror creature".
 `{"put_onto_battlefield": {"what": SELECTOR, "face_down": [MODIFICATIONS]}}` puts any card there as a 2/2 creature, or as
 what the modifications make of that: `[{"add_type": "artifact"}, {"set_creature_types": ["Cyberman"]}]`.
 `"masked": true` in `cast` has a creature card cast as a 2/2 creature that is turned face up just before it is tapped, or

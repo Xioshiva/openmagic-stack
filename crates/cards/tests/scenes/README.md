@@ -87,7 +87,7 @@ on the battlefield and a library of 30 Wastes, and begins with these:
 | `f` | The same as `r`, with the first answer to every question. |
 | `p` | Pass priority. |
 | `t 3`, `t 3 end` | Go on to the main phase, or another step, of turn 3: `upkeep`, `draw`, `combat`, `attackers`, `blockers`, `postcombat`, `end`. Nobody attacks on the way. |
-| `atk Hill Giant; Craw Wurm > B` | Attack with these, if need be this player or permanent. |
+| `atk Hill Giant; Craw Wurm > B \| Shivan Dragon > C` | Attack with these, if need be these players or permanents. |
 | `blk Grizzly Bears > Hill Giant` | Block. |
 | `not c Shock`, `not a …`, `not atk …`, `not blk …` | This can't be done now. |
 | `leave B` | This player gives up and leaves the game. |

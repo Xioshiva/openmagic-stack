@@ -188,7 +188,7 @@ fn two_of_the_same() {
     t.yes();
     assert_eq!(t.asked(), "priority");
     t.cast(B, "Free", &[]);
-    assert_eq!(t.asked(), "order_triggers");
+    assert_eq!(t.game.stack().len(), 3);
     t.resolve_all();
     assert_eq!(t.life(B), 23);
     // Only the first spell of the game.

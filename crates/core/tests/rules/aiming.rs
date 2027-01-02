@@ -183,6 +183,43 @@ fn into_the_graveyard_from_anywhere() {
     }
 }
 
+/// Rules 603.6c, 603.10a: what triggers on cards put into a graveyard "from
+/// anywhere" has to be there afterwards. "Dies" looks back instead.
+#[test]
+fn leaving_with_what_goes_to_the_graveyard() {
+    let gains = |when: Json| {
+        json!({"abilities": [{"triggered": {"when": when, "one_or_more": true,
+            "do": {"effects": [{"gain_life": {"amount": 1}}]}}}]})
+    };
+    let creature_card = json!({"all": [{"type": "creature"}, {"not": "token"}]});
+    let anywhere = with(
+        creature("Scholar", 1, 1),
+        gains(json!({"moves": {"what": creature_card, "to": "graveyard"}})),
+    );
+    let dying = with(creature("Mourner", 1, 1), gains(json!({"dies": {"type": "creature"}})));
+    let kill = |f: Json| json!([{"destroy": {"each": f}}]);
+    let cards = vec![
+        anywhere,
+        dying,
+        creature("Bear", 2, 2),
+        instant("Wrath", &[], kill(json!({"type": "creature"}))),
+        instant("Weed", &[], kill(json!({"power_at_least": 2}))),
+    ];
+    for (watcher, spell, gained) in [
+        ("Scholar", "Weed", 1),
+        ("Scholar", "Wrath", 0),
+        ("Mourner", "Weed", 1),
+        ("Mourner", "Wrath", 1),
+    ] {
+        let mut t = game(cards.clone())
+            .field(A, &[watcher, "Bear"])
+            .hand(A, &[spell])
+            .start();
+        t.cast_and_resolve(A, spell, &[]);
+        assert_eq!(t.life(A), 20 + gained, "{watcher}, {spell}");
+    }
+}
+
 /// "If a card would be put into your graveyard from anywhere this turn, exile
 /// that card instead", but not the tokens and nothing of other players.
 #[test]

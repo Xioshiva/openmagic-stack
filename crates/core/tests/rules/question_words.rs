@@ -1,0 +1,378 @@
+//! Questions in plain English: what a yes, a no, a mode or a pick would do.
+//! It is about the words, so there is hardly a rule here.
+
+use crate::table::*;
+use rules_core::{Choice, Step};
+use serde_json::{json, Value as Json};
+
+fn question(t: &Table) -> String {
+    t.game.question(t.game.decision().unwrap())
+}
+
+fn sorcery(name: &str, more: Json) -> Json {
+    with(card(name, json!({"types": ["sorcery"]})), more)
+}
+
+/// Casts a spell with these effects and returns what is asked as it resolves.
+fn asks(effects: Json) -> String {
+    let mut t = game(vec![instant("Spell", &[], effects), creature("Bear", 2, 2)])
+        .field(A, &["Bear"])
+        .hand(A, &["Spell", "Bear"])
+        .hand(B, &["Bear"])
+        .start();
+    t.cast(A, "Spell", &[]);
+    t.resolve();
+    question(&t)
+}
+
+fn may(effects: Json, otherwise: Json) -> String {
+    asks(json!([{"may": {"do": effects, "otherwise": otherwise}}]))
+}
+
+#[test]
+fn what_a_yes_does() {
+    assert_eq!(may(json!([{"draw": {}}]), json!([])), "Spell: draw a card?");
+    assert_eq!(
+        may(json!([{"draw": {"count": 2}}]), json!([{"lose_life": {"amount": 1}}])),
+        "Spell: draw 2 cards? If not, lose 1 life."
+    );
+    assert_eq!(
+        may(json!([{"discard": {}}, {"draw": {"who": "each_opponent"}}]), json!([])),
+        "Spell: discard a card, then have Player 2 draw a card?"
+    );
+    let one = |effect: Json| may(json!([effect]), json!([]));
+    assert_eq!(
+        one(json!({"choose": {"what": {"word": ["left", "right"]}}})),
+        "Spell: choose left or right?"
+    );
+    assert_eq!(
+        one(json!({"they_scry": {"who": "each_opponent", "count": 2}})),
+        "Spell: have Player 2 scry 2?"
+    );
+    assert_eq!(
+        one(json!({"dig_until": {"until": {"type": "creature"}}})),
+        "Spell: reveal cards from the library until there is a creature card?"
+    );
+    // What nobody has words for yet.
+    let odd = json!([{"set_time": "night"}]);
+    assert_eq!(may(odd.clone(), json!([])), "Use the effect of Spell?");
+    assert_eq!(
+        may(json!([{"draw": {}}, odd[0]]), json!([])),
+        "Spell: draw a card, and more?"
+    );
+}
+
+/// Rules 118.12 and 118.12b: the cost, what it is for, and what happens
+/// otherwise, from the point of view of whoever is asked.
+#[test]
+fn what_a_payment_does() {
+    let pay = |pay: Json| asks(json!([{"pay": pay}]));
+    assert_eq!(
+        pay(json!({"cost": [{"pay_life": 2}], "then": [{"draw": {}}]})),
+        "Spell: pay 2 life to draw a card?"
+    );
+    let discard = json!([{"discard": {}}]);
+    assert_eq!(
+        pay(json!({"who": "each_opponent", "cost": discard,
+            "else": [{"lose_life": {"who": "that_player", "amount": 4}}]})),
+        "Spell: discard a card? If not, lose 4 life."
+    );
+    assert_eq!(
+        pay(json!({"who": "each_opponent", "cost": discard, "else": [{"draw": {"who": "you"}}]})),
+        "Spell: discard a card? If not, have Player 1 draw a card."
+    );
+    assert_eq!(
+        pay(json!({"cost": [{"discard": {}}], "then": [{"set_time": "night"}]})),
+        "Pay for Spell: discard a card?"
+    );
+}
+
+/// Rule 702.24a: cumulative upkeep can ask for something to happen, each time
+/// once more.
+#[test]
+fn what_is_done_to_pay() {
+    let vortex = json!({"types": ["enchantment"], "keywords": [{"cumulative_upkeep": [{"do": [{"draw": {}}]}]}]});
+    let mut t = game(vec![card("Vortex", vortex)]).field(A, &["Vortex"]).start();
+    let mut asked = vec![];
+    for turn in [3, 5] {
+        t.go_to_turn(turn, Step::Upkeep);
+        t.resolve();
+        asked.push(question(&t));
+        t.yes();
+    }
+    assert_eq!(
+        asked,
+        [
+            "Vortex: draw a card? If not, sacrifice Vortex.",
+            "Vortex: draw a card, 2 times? If not, sacrifice Vortex."
+        ]
+    );
+}
+
+/// Rule 107.3: how often a cost can be paid.
+#[test]
+fn how_often_it_can_be_paid() {
+    let pay = |cost: Json| {
+        let pay = json!([{"pay": {"cost": cost, "then": [{"gain_life": {"amount": "x"}}]}}]);
+        let spell = instant("Spell", &[], pay);
+        let mut t = game(vec![spell, mana_rock("Rock", "{C}")])
+            .field(A, &["Rock", "Rock", "Rock", "Rock"])
+            .hand(A, &["Spell"])
+            .start();
+        t.cast(A, "Spell", &[]);
+        t.resolve();
+        question(&t)
+    };
+    let twice = json!([{"mana_x_times": "{1}"}, "nonzero_x", {"x_at_most": 2}]);
+    assert_eq!(pay(twice), "Spell: pay {1} up to 2 times to gain life?");
+    let often = json!([{"mana_x_times": "{1}"}, "nonzero_x"]);
+    assert_eq!(pay(often), "Spell: pay {1} any number of times to gain life?");
+}
+
+/// The options are described too.
+fn options(t: &Table) -> Vec<String> {
+    t.options().iter().map(|c| t.game.describe(c)).collect()
+}
+
+/// Rules 601.2b and 700.2: what each mode does, and which costs there are to
+/// choose from.
+#[test]
+fn what_a_mode_does() {
+    let yours = json!({"all": [{"type": "creature"}, {"controller": "opponent"}]});
+    let charm = json!({"spell": {"modes": [
+        {"effects": [{"draw": {}}, {"lose_life": {"amount": 1}}]},
+        {"targets": [{"what": {"permanent": yours}}], "effects": [{"destroy": {"target": 0}}]},
+        {"targets": [{"what": {"player": "any"}}], "effects": [{"mill": {"who": {"target": 0}, "count": 5}}]},
+        {"effects": [{"set_time": "night"}]},
+        {"text": "End it all.", "effects": [{"set_time": "night"}]}
+    ]}});
+    let price = json!({"additional_costs": [{"one_of": [
+        {"discard": {}}, [{"pay_life": 3}], {"sacrifice": {"what": {"type": "creature"}, "count": 2}}
+    ]}]});
+    let bear = creature("Bear", 2, 2);
+    let mut t = game(vec![sorcery("Charm", charm), bear])
+        .field(A, &["Bear", "Bear"])
+        .field(B, &["Bear"])
+        .hand(A, &["Charm", "Bear"])
+        .start();
+    t.cast(A, "Charm", &[]);
+    assert_eq!(question(&t), "Choose a mode for Charm.");
+    assert_eq!(
+        options(&t),
+        [
+            "Mode 1: draw a card, then lose 1 life",
+            "Mode 2: destroy a creature an opponent controls",
+            "Mode 3: have a player mill 5 cards",
+            "Mode 4",
+            "Mode 5: End it all.",
+        ]
+    );
+    let priced = with(sorcery("Priced", json!({"spell": {"effects": []}})), price);
+    let mut t = game(vec![priced, creature("Bear", 2, 2)])
+        .field(A, &["Bear", "Bear"])
+        .hand(A, &["Priced", "Bear"])
+        .start();
+    t.cast(A, "Priced", &[]);
+    assert_eq!(
+        options(&t),
+        [
+            "Mode 1: discard a card",
+            "Mode 2: pay 3 life",
+            "Mode 3: sacrifice 2 creatures"
+        ]
+    );
+}
+
+/// What happens with a card that somebody picks.
+#[test]
+fn what_a_pick_does() {
+    let library = json!({"top_cards": {"count": 3}});
+    let pick = |then: Json| {
+        let mut all = vec![json!({"pick": {"from": library, "count": 2}})];
+        all.extend(then.as_array().unwrap().iter().cloned());
+        asks(json!(all))
+    };
+    assert_eq!(
+        pick(json!([{"return_to_hand": "last"}, {"put_into_graveyard": "rest"}])),
+        "Choose for Spell, up to 2 more: put it into your hand, then put the rest into the graveyard."
+    );
+    assert_eq!(pick(json!([{"set_time": "night"}])), "Choose for Spell, up to 2 more.");
+}
+
+/// Rule 101.4: everybody chooses one of each kind, and a limit is in the words.
+#[test]
+fn which_ones_can_be_picked() {
+    let picks = |limit: Json, then: Json, more: &[&str]| {
+        let from = json!({"each": {"controller": "you"}});
+        let pick = json!({"pick": {"who": "you", "from": from, "any_number": true, "limit": limit}});
+        let spell = sorcery("Spell", json!({"spell": {"effects": [pick, then]}}));
+        let golem = card(
+            "Golem",
+            json!({"types": ["artifact", "creature"], "power": 1, "toughness": 1}),
+        );
+        let rock = card("Rock", json!({"types": ["artifact"]}));
+        let mut t = game(vec![spell, golem, rock, creature("Bear", 2, 2)])
+            .field(A, &["Golem", "Rock", "Bear"])
+            .hand(A, &["Spell"])
+            .start();
+        t.cast(A, "Spell", &[]);
+        t.resolve();
+        let mut all = vec![question(&t)];
+        for name in more {
+            let id = t.on_field(name);
+            t.submit(Choice::Object(id));
+            all.push(question(&t));
+        }
+        all
+    };
+    let kinds = json!({"each_of": [{"type": "artifact"}, {"type": "creature"}, {"type": "enchantment"}]});
+    let rest = json!({"controller_sacrifices": {"except": [{"each": {"controller": "you"}}, "picked"]}});
+    assert_eq!(
+        picks(kinds, rest, &["Rock"]),
+        [
+            "Choose an artifact or a creature for Spell, up to 2 more: sacrifice the rest.",
+            "Choose a creature for Spell: sacrifice the rest."
+        ]
+    );
+    let total = json!({"total": {"of": "power", "at_most": 2}});
+    let asked = picks(total, json!({"exile": "last"}), &[]);
+    assert_eq!(
+        asked[0],
+        "Choose for Spell, up to 3 more, with total power 2 or less: exile it."
+    );
+    let names = json!({"different": "name"});
+    let asked = picks(names, json!({"phase_out": {"what": "last"}}), &[]);
+    assert_eq!(
+        asked[0],
+        "Choose for Spell, up to 3 more, with different names: have it phase out."
+    );
+}
+
+/// Rules 701.9b and 701.21a: how many, and what, as they are chosen one by one.
+#[test]
+fn what_is_lost() {
+    let lose = |effect: Json| {
+        let land = card("Cave", json!({"types": ["land"]}));
+        let mut t = game(vec![
+            instant("Spell", &[], json!([effect])),
+            creature("Bear", 2, 2),
+            land,
+        ])
+        .field(A, &["Bear", "Bear", "Bear", "Cave"])
+        .hand(A, &["Spell", "Bear", "Bear", "Bear"])
+        .start();
+        t.cast(A, "Spell", &[]);
+        t.resolve();
+        let first = question(&t);
+        let one = t.options()[0].clone();
+        t.submit(one);
+        [first, question(&t)]
+    };
+    assert_eq!(
+        lose(json!({"discard": {"count": 2}})),
+        ["Discard 2 cards.", "Discard another card."]
+    );
+    assert_eq!(
+        lose(json!({"sacrifice": {"what": {"type": "creature"}, "count": 2}})),
+        ["Sacrifice 2 creatures.", "Sacrifice another creature."]
+    );
+    assert_eq!(
+        lose(json!({"sacrifice": {"what": "any", "any_number": true}})),
+        [
+            "Sacrifice any number of permanents.",
+            "Sacrifice any number of permanents."
+        ]
+    );
+}
+
+/// Rule 601.2b: what can be paid on top of the mana cost.
+#[test]
+fn what_else_can_be_paid() {
+    let extra = |name: &str, cost: Json| {
+        let more = json!({"optional_costs": [{"name": name, "cost": cost}]});
+        let dragon = with(creature("Dragon", 4, 4), json!({"subtypes": ["Dragon"]}));
+        let spell = with(instant("Spell", &[], json!([{"draw": {}}])), more);
+        let mut t = game(vec![spell, dragon, mana_rock("Rock", "{C}")])
+            .field(A, &["Dragon", "Rock", "Rock"])
+            .hand(A, &["Spell", "Dragon"])
+            .start();
+        t.give_priority(A);
+        let id = t.in_hand(A, "Spell");
+        t.submit(Choice::Cast(id));
+        question(&t)
+    };
+    let dragon = json!({"subtype": "Dragon"});
+    assert_eq!(extra("kicker", json!("{2}")), "Pay {2} for kicker?");
+    assert_eq!(extra("kicker {2}", json!("{2}")), "Pay {2} for kicker?");
+    let sacrifice = json!([{"sacrifice": {"what": {"type": "creature"}}}]);
+    assert_eq!(extra("casualty", sacrifice), "Sacrifice a creature for casualty?");
+    assert_eq!(
+        extra("additional", json!([{"reveal": {"what": dragon}}])),
+        "Reveal a Dragon card?"
+    );
+    assert_eq!(
+        extra("additional", json!([{"behold": {"what": dragon}}])),
+        "Behold a Dragon?"
+    );
+    assert_eq!(
+        extra("gift", json!(["promise_opponent"])),
+        "Promise a gift to an opponent?"
+    );
+}
+
+/// Rule 601.2h: what is asked for while objects are chosen for a cost.
+#[test]
+fn what_it_is_chosen_for() {
+    let cost = json!([{"exile": {"what": {"type": "creature"}, "count": 2}}]);
+    let spell = with(
+        instant("Spell", &[], json!([{"draw": {}}])),
+        json!({"additional_costs": cost}),
+    );
+    let mut s = game(vec![spell, creature("Bear", 2, 2)]).hand(A, &["Spell"]);
+    s.seat(A).graveyard = vec!["Bear".into(); 3];
+    let mut t = s.start();
+    t.give_priority(A);
+    let id = t.in_hand(A, "Spell");
+    t.submit(Choice::Cast(id));
+    let cost = "exile 2 creature cards from your graveyard";
+    assert_eq!(question(&t), format!("Choose what to use: {cost}."));
+    let first = t.game.decision().unwrap().options[0].clone();
+    t.submit(first);
+    assert_eq!(question(&t), format!("Choose what to use, 1 so far: {cost}."));
+}
+
+/// An effect that names a price for casting says so, as nothing on the card does.
+#[test]
+fn what_casting_it_costs() {
+    let cast = |cost: Json| {
+        let hand = json!({"cards_in": {"zone": "hand", "who": "you"}});
+        let spell = instant("Spell", &[], json!([{"cast": {"what": hand, "cost": cost}}]));
+        let bear = with(creature("Bear", 2, 2), json!({"cost": "{1}{G}"}));
+        let mut t = game(vec![spell, bear])
+            .field(A, &["Bear"])
+            .hand(A, &["Spell", "Bear"])
+            .start();
+        t.cast(A, "Spell", &[]);
+        t.resolve();
+        question(&t)
+    };
+    assert_eq!(
+        cast(json!({"pay_life": {"mana_value_of": "this"}})),
+        "Cast Bear? To do that, pay 2 life."
+    );
+    assert_eq!(
+        cast(json!([{"sacrifice": {"what": {"type": "creature"}}}])),
+        "Cast Bear? To do that, sacrifice a creature."
+    );
+}
+
+/// Rule 400.2: the question doesn't name a card that its reader can't see.
+#[test]
+fn what_nobody_has_seen() {
+    let hand = json!({"cards_in": {"zone": "hand", "who": "each_opponent"}});
+    let asked = may(json!([{"exile": hand}]), json!([]));
+    assert_eq!(asked, "Spell: exile a card?");
+    let own = json!({"cards_in": {"zone": "hand", "who": "you"}});
+    let asked = may(json!([{"exile": own}]), json!([]));
+    assert_eq!(asked, "Spell: exile Bear?");
+}

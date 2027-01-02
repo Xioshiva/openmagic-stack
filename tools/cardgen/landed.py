@@ -94,8 +94,9 @@ def enters_as(t, c, p, before):
     e = before[-1].get(LAND) if isinstance(before[-1], dict) else None
     if not e or not isinstance(e["what"], dict) or "target" not in e["what"] or c.targets[e["what"]["target"]].get("max", 1) != 1:
         fail("enters", t)
-    more = {**e, "tapped": True} if m[2].lower() == "tapped" else {**e, "counters": e.get("counters", []) + [[counter_kind(m[4], t), number(m[3] or "one")]]}
-    before[-1] = {"if": {"is": {"matches": [e["what"], exact_noun(m[1].lower(), "graveyard", c=c)]}, "then": [{LAND: more}], "else": [{LAND: e}]}}
+    # What it is on the battlefield counts, not what the card in the graveyard was.
+    how = {"tapped": True} if m[2].lower() == "tapped" else {"counters": [[counter_kind(m[4], t), number(m[3] or "one")]]}
+    e.setdefault("gives", []).append({"enters_with": {**how, "if": {"matches": ["this", exact_noun(m[1].lower(), c=c)]}}})
     c.it, c.moved = "last", None
     return []
 

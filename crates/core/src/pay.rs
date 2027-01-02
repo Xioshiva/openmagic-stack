@@ -120,7 +120,9 @@ impl Game {
             let cost = source.and_then(|o| self.db.card(o.face()).cost.as_ref());
             ctx.ability.is_none() && cost.is_some_and(|c| c.x > 0)
         };
-        !ctx.is_trigger() && (ctx.cast.costs_x || printed())
+        // An ability can have it in any part of its cost.
+        let announced = |a: &Ability| matches!(a, Ability::Activated(a) if a.mana_cost().x > 0 || uses_x(&a.cost));
+        ctx.cast.costs_x && !ctx.is_trigger() || ctx.ability.as_deref().map_or_else(printed, announced)
     }
 
     pub(crate) fn payment_kind(&self, pay: Costs, p: &Paying) -> DecisionKind {

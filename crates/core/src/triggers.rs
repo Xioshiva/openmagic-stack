@@ -40,6 +40,28 @@ pub(crate) struct Delayed {
 }
 
 impl Waiting {
+    /// "When you do": an effect has set it up (rule 603.12).
+    pub(crate) fn is_about_a_deed(&self) -> bool {
+        matches!(&*self.ability, Ability::Triggered(t) if t.when == Trigger::WhenYouDo)
+    }
+
+    /// Whether two triggers of the same ability could do something else, as they
+    /// are about other things: "whenever a creature enters, you gain 1 life"
+    /// does the same for every creature.
+    fn differs(&self, other: &Waiting) -> bool {
+        let Ability::Triggered(t) = &*self.ability else {
+            return true;
+        };
+        let (a, b) = (&self.ctx, &other.ctx);
+        let words = serde_json::to_string(&(&t.body, &t.condition)).unwrap_or_default();
+        let says = |w: &[&str]| w.iter().any(|w| words.contains(w));
+        (&self.ability, self.item, &a.targets) != (&other.ability, other.item, &b.targets)
+            || (a.that, a.aimed, a.amount) != (b.that, b.aimed, b.amount)
+                && says(&["that", "those", "aimed", "\"roll", "_roll"])
+            || a.last != b.last && says(&["last"])
+            || a.picked != b.picked && says(&["picked"])
+    }
+
     pub fn new(controller: PlayerId, ability: Arc<Ability>, ctx: EffectCtx) -> Self {
         let item = None;
         Waiting {
@@ -129,6 +151,18 @@ impl About {
             true => self.that.into_iter().collect(),
             false => self.those.clone(),
         }
+    }
+}
+
+/// "Put into a graveyard from anywhere" is never about leaving the
+/// battlefield, whatever happens to leave it (rule 603.6c).
+fn from_anywhere(t: &Trigger) -> bool {
+    match t {
+        Trigger::Moves { from, to, .. } => {
+            from.0.is_empty() && !to.0.is_empty() && to.0.iter().all(|z| matches!(z, Zone::Graveyard | Zone::Exile))
+        }
+        Trigger::AnyOf(all) => all.iter().all(from_anywhere),
+        _ => false,
     }
 }
 
@@ -453,7 +487,7 @@ impl Look<'_> {
                     ..a
                 })
             }
-            (Trigger::Countered(f), Event::Countered { item }) if self.is_like(self.on_stack(*item)?, f, pov) => {
+            (Trigger::Countered(f), Event::Countered { item, .. }) if self.is_like(self.on_stack(*item)?, f, pov) => {
                 about(Some(*item), self.controller(*item), 0)
             }
             (Trigger::Destroyed(f), Event::Destroyed { object: o }) => {
@@ -1091,6 +1125,11 @@ impl Game {
                 {
                     continue;
                 }
+                // Nor does what left the battlefield together with them see it.
+                let gone = || !self.objects.contains_key(&id);
+                if looking_back && zone == Zone::Battlefield && from_anywhere(&t.when) && gone() {
+                    continue;
+                }
                 let pov = Pov::new(you, id);
                 let Some(about) = look.triggers(&t.when, ev, pov, looking_back) else {
                     continue;
@@ -1373,16 +1412,7 @@ impl Game {
                     .collect();
                 let first = &self.waiting[mine[0]];
                 // The order of identical triggers makes no difference.
-                let same = mine.iter().all(|&i| {
-                    let w = &self.waiting[i];
-                    w.ability == first.ability
-                        && w.ctx.that == first.ctx.that
-                        && w.ctx.aimed == first.ctx.aimed
-                        && w.ctx.amount == first.ctx.amount
-                        && w.ctx.targets == first.ctx.targets
-                        && w.ctx.last == first.ctx.last
-                        && w.ctx.picked == first.ctx.picked
-                });
+                let same = mine.iter().all(|&i| !first.differs(&self.waiting[i]));
                 if !same {
                     let options = mine
                         .iter()

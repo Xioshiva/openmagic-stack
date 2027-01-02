@@ -66,6 +66,12 @@ fn the_controller_chooses_what_exiles_it() {
         t.resolve();
         assert_eq!((t.asked().as_str(), t.player_to_act()), ("instead_of_graveyard", B));
         assert!(t.lives("Bear"));
+        // Only one of them happens, so nothing is "first".
+        let says: Vec<String> = t.options().iter().map(|c| t.game.describe(c)).collect();
+        assert!(
+            says.iter().all(|s| s.starts_with("Apply ") && !s.contains(" first")),
+            "{says:?}"
+        );
         apply(&mut t, chosen);
         assert_eq!((t.in_exile("Bear"), t.life(A)), (true, life), "{chosen}");
         assert!(t.in_exile("Shove"));

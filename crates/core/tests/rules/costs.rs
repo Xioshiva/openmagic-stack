@@ -258,6 +258,54 @@ fn x_in_other_costs() {
     assert_eq!(t.all_on_field("Bear").len(), 1);
 }
 
+/// Rule 107.3a: the X that was announced for an ability is also what somebody else
+/// has to pay as it resolves, whatever part of the cost it was in.
+#[test]
+fn x_of_an_ability_for_somebody_else() {
+    let tax = json!([{"counter_unless_pays": {"what": {"target": 0}, "cost": "{X}"}}]);
+    let cost = json!([{"sacrifice": {"what": {"type": "creature"}, "count": "x"}}]);
+    let altar = card(
+        "Altar",
+        json!({"types": ["artifact"], "abilities": [
+            {"activated": {"cost": cost, "do": {"effects": tax, "targets": [{"what": {"spell": "any"}}]}}},
+        ]}),
+    );
+    let bolt = instant(
+        "Bolt",
+        &[json!("any_target")],
+        json!([{"damage": {"amount": 3, "to": {"target": 0}}}]),
+    );
+    for (rocks, saved) in [(2, true), (1, false)] {
+        let cards = vec![
+            altar.clone(),
+            creature("Bear", 2, 2),
+            bolt.clone(),
+            mana_rock("Rock", "{C}"),
+        ];
+        let mut t = game(cards)
+            .field(A, &["Altar", "Bear", "Bear", "Bear"])
+            .field(B, &vec!["Rock"; rocks])
+            .hand(B, &["Bolt"])
+            .start();
+        t.cast(B, "Bolt", &[Target::Player(A)]);
+        t.give_priority(A);
+        t.activate(A, "Altar", &[]);
+        t.submit(Choice::Number(2));
+        while t.asked() != "priority" {
+            t.submit(t.options()[0].clone());
+        }
+        t.resolve();
+        if saved {
+            let question = t.game.question(t.game.decision().unwrap());
+            assert_eq!(question, "Pay {2} so Bolt is not countered?");
+            t.yes();
+            t.submit(Choice::AutoPay);
+        }
+        t.resolve_all();
+        assert_eq!(t.life(A), if saved { 17 } else { 20 });
+    }
+}
+
 /// Rule 602.5a: tapping other creatures as a cost ignores summoning sickness,
 /// the untap symbol does not.
 #[test]

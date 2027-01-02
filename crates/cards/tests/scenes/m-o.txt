@@ -1,3 +1,28 @@
+== Machine God's Effigy: copies Dryad Arbor
+A: Dryad Arbor
+Ah: Machine God's Effigy
+c Machine God's Effigy
+r
+x Dryad
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Dryad Arbor 1/1 [G Creature Land Dryad Forest]
+|   Dryad Arbor 1/1 [G Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Dryad Arbor
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   mana: {G}
+|   36 of 40 basic lands untapped
+|   Dryad Arbor 1/1 [G Creature Land Dryad Forest], tapped
+|   Dryad Arbor 1/1 [G Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Madame Null, Power Broker
 A: Madame Null, Power Broker
 Ah: Hill Giant; Phyrexian Dreadnought
@@ -383,6 +408,24 @@ s
 |   40 of 40 basic lands untapped
 |   Leyline of Punishment [R Enchantment]
 
+== Magmakin Artillerist: discarded several at once
+A: Magmakin Artillerist
+Ah: Faithless Looting; Shock; Opt; Hill Giant
+c Faithless Looting
+r1
+x Shock
+x Opt
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Hill Giant, 2 Wastes
+|   graveyard: Shock, Opt, Faithless Looting
+|   39 of 40 basic lands untapped
+|   Magmakin Artillerist 1/4 [R Creature Elemental Pirate] cycling
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Magmatic Hellkite
 B: Gaea's Cradle
 Bl: Shock; Wastes
@@ -445,6 +488,35 @@ s
 |   Magosi, the Waterveil [Land], 2 eon, tapped
 | Player 2: 20 life, 26 cards in library
 |   hand: 4 Wastes
+|   40 of 40 basic lands untapped
+
+== Magus Lucea Kane: copies an X ability
+A: Magus Lucea Kane; Hangarback Walker; Walking Ballista
+Ah: Blaze; Walking Ballista
+a Magus Lucea Kane
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Blaze, Walking Ballista
+|   graveyard: Hangarback Walker, Walking Ballista
+|   mana: {C}{C}
+|   40 of 40 basic lands untapped
+|   Magus Lucea Kane 1/1 [U R G Creature Human Tyranid Wizard], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Walking Ballista : 2
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Blaze
+|   graveyard: Hangarback Walker, Walking Ballista
+|   38 of 40 basic lands untapped
+|   Magus Lucea Kane 1/1 [U R G Creature Human Tyranid Wizard], tapped
+|   Walking Ballista 2/2 [Artifact Creature Construct], 2 +1/+1, token
+|   Walking Ballista 2/2 [Artifact Creature Construct], 2 +1/+1
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Magus of the Jar
@@ -730,6 +802,56 @@ s
 | Player 4: 18 life, 31 cards in library
 |   hand: Forest
 |   40 of 40 basic lands untapped
+
+== Malignus: protection from red
+players 3
+Bn: 30
+A: Malignus
+B: White Knight; Kor Firewalker
+t 1 attackers
+atk Malignus > B
+blk Kor Firewalker > Malignus
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Malignus 15/15 [R Creature Elemental Spirit], tapped
+| Player 2: 30 life, 30 cards in library
+|   graveyard: Kor Firewalker
+|   40 of 40 basic lands untapped
+|   White Knight 2/2 [W Creature Human Knight] first_strike, protection
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Mana Drain: countered nothing
+Ah: Mana Drain
+Bh: Savage Summoning; Abrupt Decay
+A: Grizzly Bears
+c Abrupt Decay : Grizzly
+c Mana Drain : Abrupt Decay
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mana Drain, Grizzly Bears
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Savage Summoning
+|   graveyard: Abrupt Decay
+|   38 of 40 basic lands untapped
+t 1 postcombat
+r
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Mana Drain, Grizzly Bears
+|   mana: {C}{C}
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Savage Summoning
+|   graveyard: Abrupt Decay
+|   38 of 40 basic lands untapped
 
 == Mana Maze and colourless spells
 A: Mana Maze
@@ -1217,6 +1339,38 @@ s
 |   40 of 40 basic lands untapped
 | exile: Market Gnome
 
+== Martyr of Frost, X is how many cards were revealed
+A: Martyr of Frost
+Ah: Opt; Ponder; Brainstorm
+Bh: Shock
+t 2
+c Shock : A
+p
+a Martyr of Frost : 2 | Shock | Opt | Ponder
+r
+x Yes
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Opt, Ponder, Brainstorm
+|   graveyard: Martyr of Frost
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   37 of 40 basic lands untapped
+| stack: Shock
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 18 life, 30 cards in library
+|   hand: Opt, Ponder, Brainstorm
+|   graveyard: Martyr of Frost
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   37 of 40 basic lands untapped
+
 == Martyrdom
 A: Hill Giant; Grizzly Bears
 Ah: Martyrdom; Shock
@@ -1242,6 +1396,27 @@ atk Hill Giant
 t 2
 atk Craw Wurm
 t 2 blockers
+
+== Masako the Humorless: tapped blockers
+A: Masako the Humorless; Hill Giant; Serra Angel
+B: Craw Wurm
+t 1 attackers
+atk Hill Giant
+t 2 attackers
+atk Craw Wurm > A
+blk Hill Giant > Craw Wurm
+t 2 postcombat
+s
+| turn 2, PostcombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+|   Masako the Humorless 2/1 [W Creature Advisor Human] flash
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 17 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
 
 == Mask of the Mimic finds the double
 A: Elvish Mystic; Hill Giant
@@ -1297,6 +1472,57 @@ s
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
 | stack: Masked Bandits
+
+== Mass Polymorph: fewer creatures in the library
+A: Hill Giant; Grizzly Bears; Soul Warden; Ornithopter
+Al: Serra Angel; Shock; Essence Warden; Craw Wurm
+Ah: Mass Polymorph
+c Mass Polymorph
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 22 life, 31 cards in library
+|   graveyard: Mass Polymorph
+|   34 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Essence Warden 1/1 [G Creature Elf Shaman]
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Hill Giant, Grizzly Bears, Soul Warden, Ornithopter
+
+== Mass of Mysteries: three players, copies of an Elemental
+players 3
+A: Mass of Mysteries; Mulldrifter; Soul Warden
+t 1 combat
+r
+t 1 attackers
+atk Mulldrifter > B
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Mass of Mysteries 5/5 [W U B R G Creature Elemental] first_strike, vigilance, trample
+|   Mulldrifter 2/2 [U Creature Elemental] flying, evoke, myriad, tapped
+|   Soul Warden 1/1 [W Creature Cleric Human]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 1 end
+s
+| turn 1, End, Player 1
+| Player 1: 21 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Mass of Mysteries 5/5 [W U B R G Creature Elemental] first_strike, vigilance, trample
+|   Mulldrifter 2/2 [U Creature Elemental] flying, evoke, myriad, tapped
+|   Soul Warden 1/1 [W Creature Cleric Human]
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Master of Predicaments
 A: Master of Predicaments
@@ -2152,6 +2378,104 @@ s
 |   graveyard: Shock
 |   39 of 40 basic lands untapped
 
+== Melira, Sylvok Outcast: infect gained later
+B: Melira, Sylvok Outcast; Hill Giant
+A: Glistener Elf; Craw Wurm
+Ah: Tainted Strike; Glistening Oil
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Tainted Strike, Glistening Oil
+|   40 of 40 basic lands untapped
+|   Glistener Elf 1/1 [G Creature Elf Phyrexian Warrior]
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Melira, Sylvok Outcast 2/2 [G Creature Human Scout]
+|   Hill Giant 3/3 [R Creature Giant]
+c Glistening Oil : Craw Wurm
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Tainted Strike
+|   38 of 40 basic lands untapped
+|   Glistener Elf 1/1 [G Creature Elf Phyrexian Warrior]
+|   Craw Wurm 6/4 [G Creature Wurm] infect
+|   Glistening Oil [B Enchantment Aura], on Craw Wurm
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Melira, Sylvok Outcast 2/2 [G Creature Human Scout]
+|   Hill Giant 3/3 [R Creature Giant]
+t 1 attackers
+atk Craw Wurm; Glistener Elf
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Tainted Strike
+|   38 of 40 basic lands untapped
+|   Glistener Elf 1/1 [G Creature Elf Phyrexian Warrior], tapped
+|   Craw Wurm 6/4 [G Creature Wurm] infect, tapped
+|   Glistening Oil [B Enchantment Aura], on Craw Wurm
+| Player 2: 19 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Melira, Sylvok Outcast 2/2 [G Creature Human Scout]
+|   Hill Giant 3/3 [R Creature Giant]
+
+== Memnarch: it lasts without Memnarch
+A: Memnarch
+B: Hill Giant; Forest
+Ah: Murder
+a Memnarch : Hill Giant
+r
+a Memnarch #1 : Hill Giant
+r
+c Murder : Memnarch
+r
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Memnarch, Murder
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Artifact Creature Giant], owned by Player 2
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   41 of 41 basic lands untapped
+
+== Memory Deluge: copied, and with flashback
+A: Strionic Resonator
+Ah: Memory Deluge; Twincast
+Al: Forest; Shock; Opt; Hill Giant; Divination; Grizzly Bears; Craw Wurm; Serra Angel
+c Memory Deluge
+c Twincast : Memory Deluge
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 38 cards in library
+|   graveyard: Twincast
+|   34 of 40 basic lands untapped
+|   Strionic Resonator [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Memory Deluge
+t 3
+c Memory Deluge
+r1
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Forest, Shock, Divination
+|   graveyard: Twincast
+|   33 of 40 basic lands untapped
+|   Strionic Resonator [Artifact]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| stack: Memory Deluge
+
 == The Mending of Dominaria
 A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
 Ah: The Mending of Dominaria; Hill Giant; Shock; Island; Divination
@@ -2241,6 +2565,81 @@ s
 |   Runeclaw Bear 3/3 [G Creature Bear]
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
+
+== Merchant Raiders: control changes
+A: Merchant Raiders
+B: Serra Angel; Hill Giant
+Bh: Act of Treason
+Ah: Kitesail Corsair
+c Kitesail Corsair
+r1
+x Serra Angel
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Merchant Raiders 2/4 [U Creature Human Pirate]
+|   Kitesail Corsair 2/1 [U Creature Human Pirate]
+| Player 2: 20 life, 30 cards in library
+|   hand: Act of Treason
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Merchant Raiders 2/4 [U Creature Human Pirate]
+|   Kitesail Corsair 2/1 [U Creature Human Pirate]
+| Player 2: 20 life, 29 cards in library
+|   hand: Act of Treason, Wastes
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+c Act of Treason : Merchant Raiders
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Kitesail Corsair 2/1 [U Creature Human Pirate]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Act of Treason
+|   37 of 40 basic lands untapped
+|   Merchant Raiders 2/4 [U Creature Human Pirate] haste, owned by Player 1
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Merchant Raiders 2/4 [U Creature Human Pirate]
+|   Kitesail Corsair 2/1 [U Creature Human Pirate]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Act of Treason
+|   37 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+t 4
+s
+| turn 4, PrecombatMain, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Merchant Raiders 2/4 [U Creature Human Pirate]
+|   Kitesail Corsair 2/1 [U Creature Human Pirate]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Act of Treason
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Merciful Mandate
 A: Hill Giant
@@ -2338,6 +2737,28 @@ s
 |   36 of 40 basic lands untapped
 |   Meteor Storm [R G Enchantment]
 | Player 2: 16 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Miara, Thorn of the Glade: three Elves at once
+A: Miara, Thorn of the Glade; Llanowar Elves; Elvish Mystic; Hill Giant
+Ah: Infest
+Al: Forest; Shock; Opt
+c Infest
+r1
+x Yes
+r1
+x Yes
+r1
+x No
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 18 life, 31 cards in library
+|   hand: Forest, Shock
+|   graveyard: Infest, Miara, Thorn of the Glade, Llanowar Elves, Elvish Mystic
+|   35 of 40 basic lands untapped
+|   Hill Giant 1/1 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Michiko's Reign of Truth // Portrait of Michiko
@@ -3084,6 +3505,23 @@ s
 |   1 of 1 basic lands untapped
 |   Ornithopter 0/2 [Artifact Creature Thopter] flying
 
+== Minimus Containment: on a creature with things
+A: Minimus Containment
+B: Hill Giant; Bonesplitter
+Ah: Minimus Containment
+c Minimus Containment : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Minimus Containment
+|   37 of 40 basic lands untapped
+|   Minimus Containment [W Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Artifact Treasure]
+|   Bonesplitter [Artifact Equipment] equip
+
 == Minion of Leshrac
 A: Minion of Leshrac; Hill Giant
 t 3 upkeep
@@ -3111,6 +3549,23 @@ s
 |   Minion of Leshrac 5/5 [B Creature Demon Minion] protection
 | Player 2: 20 life, 28 cards in library
 |   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
+== Minsc, Beloved Ranger: becomes a Giant
+A: Hill Giant
+Ah: Minsc, Beloved Ranger
+c Minsc, Beloved Ranger
+r
+a Minsc, Beloved Ranger : 5 | Boo
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   32 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Minsc, Beloved Ranger 3/3 [W R G Creature Human Ranger]
+|   Boo 5/5 [R Creature Giant Hamster] trample, haste, token
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Minthara, Merciless Soul
@@ -3142,6 +3597,23 @@ s
 |   hand: Wastes
 |   39 of 40 basic lands untapped
 | stack: Lightning Bolt
+
+== Mirage Mirror: becomes an Aura
+A: Mirage Mirror; Grizzly Bears
+Ah: Rancor
+c Rancor : Grizzly
+r
+a Mirage Mirror : Rancor
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Mirage Mirror
+|   37 of 40 basic lands untapped
+|   Grizzly Bears 4/2 [G Creature Bear] trample
+|   Rancor [G Enchantment Aura], on Grizzly Bears
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == The Mirari Conjecture
 A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
@@ -3659,6 +4131,30 @@ s
 |   Hill Giant 3/3 [R Creature Giant]
 |   Jace Beleren [U Planeswalker Jace], 3 loyalty
 
+== Mishra's Foundry: just turned into a creature
+bare
+A: Mishra's Foundry; Forest; Mountain; Plains; Hill Giant
+t 1 attackers
+atk Hill Giant
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   3 of 3 basic lands untapped
+|   Mishra's Foundry [Land]
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+a Mishra's Foundry
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   1 of 3 basic lands untapped
+|   Mishra's Foundry 2/2 [Artifact Creature Land Assembly-Worker]
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
 == Mishra's War Machine
 A: Mishra's War Machine
 Ah: Shock
@@ -4024,6 +4520,35 @@ s
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
 
+== Mite Overseer: loses first strike in between
+A: Mite Overseer
+B: Craw Wurm
+a Mite Overseer
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Mite Overseer 4/2 [W Creature Phyrexian Soldier] first_strike
+|   Phyrexian Mite 2/1 [Artifact Creature Mite Phyrexian] toxic, first_strike, token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+t 3 attackers
+atk Phyrexian Mite
+t 3 postcombat
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Mite Overseer 4/2 [W Creature Phyrexian Soldier] first_strike
+|   Phyrexian Mite 2/1 [Artifact Creature Mite Phyrexian] toxic, first_strike, tapped, token
+| Player 2: 18 life, 1 poison, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+
 == Mizzium Transreliquat and The Clone Saga
 Ah: The Clone Saga
 A: Hill Giant; Hill Giant
@@ -4124,6 +4649,32 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: Think Twice
+
+== Mob Verdict: secret votes
+players 3
+B: Hill Giant
+C: Serra Angel
+A: Craw Wurm
+Ah: Mob Verdict
+c Mob Verdict
+r1
+x B
+x C
+x A
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Mob Verdict
+|   36 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
 
 == Model of Unity
 players 3
@@ -4297,6 +4848,33 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 
+== Mogg Assassin: both choose
+A: Mogg Assassin; Serra Angel
+B: Hill Giant; Craw Wurm
+a Mogg Assassin : Hill Giant | Serra Angel
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Mogg Assassin 2/1 [R Creature Assassin Goblin], tapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+| stack: ability of Mogg Assassin
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   40 of 40 basic lands untapped
+|   Mogg Assassin 2/1 [R Creature Assassin Goblin], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+
 == Mogg Toady attacks one of two opponents
 players 3
 A: Mogg Toady; Grizzly Bears
@@ -4382,6 +4960,23 @@ s
 |   a face-down card 5/5 [Creature], 3 +1/+1
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Moldgraf Monstrosity: two die together
+A: Moldgraf Monstrosity; Moldgraf Monstrosity
+Ag: Hill Giant; Serra Angel; Shock
+Ah: Wrath of God
+c Wrath of God
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock, Wrath of God
+|   36 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: 2 Moldgraf Monstrosity
 
 == Molten Exhale
 Ah: Molten Exhale; Shivan Dragon
@@ -4669,6 +5264,20 @@ s
 | Player 3: 20 life, 30 cards in library
 |   3 of 3 basic lands untapped
 
+== Monstrous Rage: protection from enchantments
+A: Azorius First-Wing
+Ah: Monstrous Rage
+c Monstrous Rage : Azorius First-Wing
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Monstrous Rage
+|   39 of 40 basic lands untapped
+|   Azorius First-Wing 4/2 [W U Creature Griffin] flying, protection
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Monument to Perfection
 A: Monument to Perfection; Snow-Covered Forest; Snow-Covered Plains; Snow-Covered Island; Wastes
 a Monument to Perfection #1
@@ -4955,6 +5564,50 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Deepglow Skate 3/3 [U Creature Fish]
+
+== Moritte of the Frost: an artifact
+A: Sol Ring
+Ah: Moritte of the Frost
+c Moritte of the Frost
+r1
+x Sol Ring
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Sol Ring [Artifact]
+|   Sol Ring [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Mossbridge Troll: always regenerates
+A: Mossbridge Troll; Craw Wurm; Shivan Dragon
+Ah: Murder; Murder; Wrath of God
+c Murder : Mossbridge Troll
+r
+c Murder : Mossbridge Troll
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Wrath of God
+|   graveyard: 2 Murder
+|   34 of 40 basic lands untapped
+|   Mossbridge Troll 5/5 [G Creature Troll], tapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Shivan Dragon 5/5 [R Creature Dragon] flying
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Wrath of God
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Murder, Mossbridge Troll, Craw Wurm, Shivan Dragon, Wrath of God
+|   30 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Mosswood Dreadknight
 Ah: Mosswood Dreadknight; Murder; Murder
@@ -5502,6 +6155,30 @@ Ah: Llanowar Elves
 not c Llanowar Elves
 not a Mutavault
 
+== Myr Retriever: dies with another
+A: Myr Retriever; Ornithopter; Myr Retriever
+Ah: Damnation
+c Damnation
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Myr Retriever, Ornithopter, Myr Retriever, Damnation
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+x Myr Retriever
+x Myr Retriever
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: 2 Myr Retriever
+|   graveyard: Ornithopter, Damnation
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Myr Superion
 bare
 Ah: Myr Superion
@@ -5532,6 +6209,37 @@ s
 |   Sol Ring [Artifact]
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
+
+== Myr Welder: Lux Cannon
+A: Myr Welder
+Ag: Lux Cannon; Staff of Domination; Walking Ballista
+Ah: Twiddle; Twiddle
+a Myr Welder : Lux Cannon
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: 2 Twiddle
+|   graveyard: Staff of Domination, Walking Ballista
+|   40 of 40 basic lands untapped
+|   Myr Welder 1/4 [Artifact Creature Myr], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Lux Cannon
+t 3
+a Myr Welder #1
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: 2 Twiddle, Wastes
+|   graveyard: Staff of Domination, Walking Ballista
+|   40 of 40 basic lands untapped
+|   Myr Welder 1/4 [Artifact Creature Myr], 1 charge, tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Lux Cannon
 
 == The Myriad Pools
 Ag: Forest; Forest; Forest; Forest; Forest; Forest; Forest; Forest
@@ -5823,6 +6531,28 @@ s
 |   0 of 0 basic lands untapped
 |   Sol Ring [Artifact]
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Mythos of Snapdax: with black and red
+A: Hill Giant; Craw Wurm; Sol Ring; Dryad Arbor
+B: Solemn Simulacrum; Serra Angel; Glorious Anthem; Jace, Mirror Mage
+Ah: Mythos of Snapdax
+c Mythos of Snapdax
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Sol Ring [Artifact]
+|   Dryad Arbor 1/1 [G Creature Land Dryad Forest]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Solemn Simulacrum 3/3 [Artifact Creature Golem]
+|   Serra Angel 5/5 [W Creature Angel] flying, vigilance
+|   Glorious Anthem [W Enchantment]
+|   Jace, Mirror Mage [U Planeswalker Jace], 4 loyalty
+| stack: Mythos of Snapdax
 
 == Nacatl War-Pride
 A: Nacatl War-Pride; Overrun
@@ -6137,6 +6867,26 @@ s
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
 
+== Nalfeshnee: copies only from exile
+A: Nalfeshnee
+Al: Hill Giant; Shock
+Ah: Light Up the Stage
+c Light Up the Stage
+r
+c Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Light Up the Stage
+|   33 of 40 basic lands untapped
+|   Nalfeshnee 4/6 [R Creature Beast Demon] flying
+|   Hill Giant 3/3 [R Creature Giant] haste, token
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Shock
+
 == Nameless One
 A: Nameless One; Prodigal Pyromancer
 B: Echo Tracer
@@ -6369,6 +7119,20 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Necrodominance: destroyed by my own spell
+A: Necrodominance
+Ah: Disenchant
+c Disenchant : Necrodominance
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Disenchant
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Necrodominance
+
 == Necropotence and madness
 A: Necropotence
 Ah: Fiery Temper; Shock; Faithless Looting
@@ -6419,6 +7183,32 @@ s
 |   37 of 40 basic lands untapped
 |   Mind Rot [B Sorcery]
 | exile: Shock, Obstinate Baloth
+
+== Necrotic Hex: who chooses first
+players 3
+A: Hill Giant; Grizzly Bears; Soul Warden
+B: Craw Wurm
+C: Serra Angel; Blood Artist
+Ah: Necrotic Hex
+c Necrotic Hex
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Hill Giant, Grizzly Bears, Soul Warden, Necrotic Hex
+|   33 of 40 basic lands untapped
+|   Zombie 2/2 [B Creature Zombie], tapped, token
+|   Zombie 2/2 [B Creature Zombie], tapped, token
+|   Zombie 2/2 [B Creature Zombie], tapped, token
+|   Zombie 2/2 [B Creature Zombie], tapped, token
+|   Zombie 2/2 [B Creature Zombie], tapped, token
+|   Zombie 2/2 [B Creature Zombie], tapped, token
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   graveyard: Serra Angel, Blood Artist
+|   40 of 40 basic lands untapped
 
 == Needlebite Trap
 bare
@@ -6506,6 +7296,55 @@ s
 |   Neko-Te [Artifact Equipment] equip, on Hill Giant
 |   Hill Giant 3/3 [R Creature Giant], tapped
 | Player 2: 16 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Nelly Borca, Impulsive Accuser: others fight
+players 3
+A: Nelly Borca, Impulsive Accuser
+B: Grizzly Bears; Hill Giant
+atk Nelly Borca, Impulsive Accuser > C
+r
+x Grizzly
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Nelly Borca, Impulsive Accuser 2/4 [W R Creature Detective Human] vigilance
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear] menace
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2 combat
+atk Grizzly Bears > C
+r
+s
+| turn 2, DeclareAttackers, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Nelly Borca, Impulsive Accuser 2/4 [W R Creature Detective Human] vigilance
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear] menace, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2 postcombat
+s
+| turn 2, PostcombatMain, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Nelly Borca, Impulsive Accuser 2/4 [W R Creature Detective Human] vigilance
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear] menace, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 16 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Nemata and Rest in Peace, several creatures at once
@@ -6648,6 +7487,34 @@ s
 |   graveyard: Grizzly Bears
 |   40 of 40 basic lands untapped
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Nettling Nuisance: two Faeries hit
+A: Nettling Nuisance; Faerie Seer; Hill Giant
+t 1 attackers
+atk Nettling Nuisance; Faerie Seer; Hill Giant
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Nettling Nuisance 3/1 [B Creature Faerie Rogue] flying, tapped
+|   Faerie Seer 1/1 [U Creature Faerie Wizard] flying, tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 13 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Pirate 4/2 [R Creature Pirate], token
+t 2 attackers
+s
+| turn 2, DeclareAttackers, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Nettling Nuisance 3/1 [B Creature Faerie Rogue] flying, tapped
+|   Faerie Seer 1/1 [U Creature Faerie Wizard] flying, tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 13 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Pirate 4/2 [R Creature Pirate], token
 
 == Nev, the Practical Dean
 A: Nev, the Practical Dean
@@ -7147,6 +8014,22 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Nim Deathmantle: protection from black
+A: Nim Deathmantle; White Knight
+Ah: Shock
+c Shock : White Knight
+r
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   35 of 40 basic lands untapped
+|   Nim Deathmantle [Artifact Equipment] equip, on White Knight
+|   White Knight 4/4 [B Creature Zombie] first_strike, protection, intimidate
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Ninja Teen
 A: Ninja Teen; Hill Giant; Grizzly Bears
 Ag: Craw Wurm; Serra Angel
@@ -7187,6 +8070,39 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Ninja of the Deep Hours: first strike step
+A: White Knight; Grizzly Bears
+Ah: Ninja of the Deep Hours
+atk White Knight; Grizzly Bears > B
+p
+p
+p
+p
+a Ninja of the Deep Hours : Grizzly
+p
+p
+s
+| turn 1, FirstStrikeDamage, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Grizzly Bears
+|   38 of 40 basic lands untapped
+|   White Knight 2/2 [W Creature Human Knight] first_strike, protection, tapped
+|   Ninja of the Deep Hours 2/2 [U Creature Human Ninja] ninjutsu, tapped
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+p
+p
+s
+| turn 1, CombatDamage, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Grizzly Bears
+|   38 of 40 basic lands untapped
+|   White Knight 2/2 [W Creature Human Knight] first_strike, protection, tapped
+|   Ninja of the Deep Hours 2/2 [U Creature Human Ninja] ninjutsu, tapped
+| Player 2: 16 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: ability of Ninja of the Deep Hours
+
 == The Ninth Doctor
 A: The Ninth Doctor; Phyrexian Arena
 atk The Ninth Doctor
@@ -7200,6 +8116,28 @@ s
 |   Phyrexian Arena [B Enchantment]
 | Player 2: 18 life, 29 cards in library
 |   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Nissa, Steward of Elements: X on the stack
+Ah: Nissa, Steward of Elements
+Al: Forest; Grizzly Bears; Shock
+c Nissa, Steward of Elements : 3
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   35 of 40 basic lands untapped
+|   Nissa, Steward of Elements [U G Planeswalker Nissa], 3 loyalty
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a Nissa, Steward of Elements #1
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   35 of 40 basic lands untapped
+|   Nissa, Steward of Elements [U G Planeswalker Nissa], 3 loyalty
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Nissa, Worldwaker finds her lands
@@ -7540,6 +8478,21 @@ s
 |   37 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 
+== Novablast Wurm: two of them attack
+A: Novablast Wurm; Novablast Wurm
+B: Hill Giant
+t 1 attackers
+atk Novablast Wurm; Novablast Wurm
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 Novablast Wurm
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+
 == Nuka-Nuke Launcher
 A: Nuka-Nuke Launcher; Hill Giant
 Bh: Shock; Shock
@@ -7673,6 +8626,47 @@ s
 |   Hill Giant 3/3 [R Creature Giant], tapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 
+== O-Naginata: too weak, then shrunk
+A: O-Naginata; Grizzly Bears; Hill Giant
+Ah: Scar; Giant Growth; Grasp of Darkness; Dead Weight
+a O-Naginata : Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Scar, Giant Growth, Grasp of Darkness, Dead Weight
+|   38 of 40 basic lands untapped
+|   O-Naginata [Artifact Equipment] equip
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+a O-Naginata : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Scar, Giant Growth, Grasp of Darkness, Dead Weight
+|   36 of 40 basic lands untapped
+|   O-Naginata [Artifact Equipment] equip, on Hill Giant
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Hill Giant 6/3 [R Creature Giant] trample
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Dead Weight : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Scar, Giant Growth, Grasp of Darkness
+|   35 of 40 basic lands untapped
+|   O-Naginata [Artifact Equipment] equip, on Hill Giant
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Hill Giant 4/1 [R Creature Giant] trample
+|   Dead Weight [B Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Oath of Eorl
 A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
 Ah: Oath of Eorl; Hill Giant; Shock; Island; Divination
@@ -7773,6 +8767,23 @@ s
 |   Runeclaw Bear 3/3 [G Creature Bear]
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
+
+== Oath of Lieges: they search
+bare
+A: Oath of Lieges; Forest; Forest; Forest
+B: Mountain
+Bl: Forest; Swamp; Shock
+t 2 upkeep
+r1
+x Yes
+x Forest
+s
+| turn 2, Upkeep, Player 2
+| Player 1: 20 life, 30 cards in library
+|   3 of 3 basic lands untapped
+|   Oath of Lieges [W Enchantment]
+| Player 2: 20 life, 32 cards in library
+|   2 of 2 basic lands untapped
 
 == Oath of the Grey Host
 A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
@@ -7941,6 +8952,24 @@ s
 | Player 2: 20 life, 30 cards in library
 |   hand: Forest
 |   40 of 40 basic lands untapped
+
+== Obeka, Splitter of Seconds: upkeeps after combat
+A: Obeka, Splitter of Seconds; Phyrexian Arena; Hill Giant
+B: Hill Giant
+t 1 attackers
+atk Obeka, Splitter of Seconds
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 18 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Obeka, Splitter of Seconds 2/5 [U B R Creature Ogre Warlock] menace, tapped
+|   Phyrexian Arena [B Enchantment]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 18 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Oblivion Ring, its controller leaves
 players 3
@@ -8117,6 +9146,38 @@ s
 |   40 of 40 basic lands untapped
 |   Obstinate Familiar 1/1 [R Creature Lizard]
 | Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Ocelot Pride: cast after the life gain
+A: Healer's Hawk; Hill Giant; Craw Wurm
+Ah: Ocelot Pride; Raise the Alarm
+t 3
+atk Healer's Hawk
+t 3 postcombat
+c Raise the Alarm
+r
+c Ocelot Pride
+r
+t 3 end
+r
+s
+| turn 3, End, Player 1
+| Player 1: 21 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Raise the Alarm
+|   37 of 40 basic lands untapped
+|   Healer's Hawk 1/1 [W Creature Bird] flying, lifelink, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Ocelot Pride 1/1 [W Creature Cat] first_strike, lifelink, ascend
+|   Cat 1/1 [W Creature Cat], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+|   Cat 1/1 [W Creature Cat], token
+| Player 2: 19 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
@@ -10274,6 +11335,22 @@ s
 |   Human Warrior 3/1 [W R Creature Human Warrior] trample, haste, token
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
+|   40 of 40 basic lands untapped
+
+== Outpost Siege: a manifested one
+A: Outpost Siege
+Ah: Cloudform; Murder; Outpost Siege; Murder
+c Outpost Siege
+r
+x Dragons
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Cloudform, 2 Murder
+|   36 of 40 basic lands untapped
+|   Outpost Siege [R Enchantment]
+|   Outpost Siege [R Enchantment]
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Outrageous Robbery
