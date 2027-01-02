@@ -1,6 +1,7 @@
 //! A small model of combat: what happens if these attackers meet these
 //! blockers, how a defender would block, and which attack pays off.
 
+use crate::tricks::{Fight, Tricks, SHARE};
 use crate::value::{life_value, Eval};
 use rules_core::*;
 use std::cell::RefCell;
@@ -30,22 +31,67 @@ pub struct Fighter {
     pub value: f32,
 }
 
-/// A temporary change to one creature, to try out a combat trick.
+/// What happens to one creature this turn, to try out a combat trick.
 #[derive(Clone, Debug, Default)]
 pub struct Boost {
     pub power: i32,
+    /// Damage counts as less of it.
     pub toughness: i32,
     pub keywords: Vec<Keyword>,
     pub regenerates: bool,
     /// Opponents can't target it any more.
     pub hides: bool,
+    /// It comes back if it dies.
+    pub returns: bool,
+    /// Its combat damage is prevented.
+    pub harmless: bool,
+    /// It leaves before there is damage, and that costs this part of its value.
+    pub gone: Option<f32>,
+    /// What it can't do.
+    pub rules: Vec<Restriction>,
+    pub taps: bool,
+    pub untaps: bool,
+    /// It changes sides.
+    pub joins: bool,
+}
+
+impl Boost {
+    /// Both together.
+    pub fn and(&mut self, other: &Boost) {
+        self.power += other.power;
+        self.toughness += other.toughness;
+        self.keywords.extend(other.keywords.iter().cloned());
+        self.regenerates |= other.regenerates;
+        self.hides |= other.hides;
+        self.returns |= other.returns;
+        self.harmless |= other.harmless;
+        self.gone = self.gone.or(other.gone);
+        self.rules.extend(&other.rules);
+        self.taps |= other.taps;
+        self.untaps |= other.untaps;
+        self.joins |= other.joins;
+    }
+
+    /// Shows all this on the creature, for `you` who do it.
+    pub fn show(&self, c: &mut CardView, you: PlayerId) {
+        let n = Arc::make_mut(&mut c.now);
+        n.power = n.power.map(|p| p + self.power);
+        n.toughness = n.toughness.map(|t| t + self.toughness);
+        n.keywords.extend(self.keywords.iter().cloned());
+        n.restrictions.extend(&self.rules);
+        if self.joins {
+            n.controller = you;
+            c.sick = true;
+        }
+        c.tapped = (c.tapped || self.taps) && !self.untaps;
+    }
 }
 
 impl Fighter {
     pub fn new(e: &Eval, c: &CardView, boost: Option<&Boost>) -> Self {
         let has = |k: Keyword| c.now.has(&k) || boost.is_some_and(|b| b.keywords.contains(&k));
         let more = |f: fn(&Boost) -> i32| boost.map_or(0, f);
-        let damage = if c.now.restricted(Restriction::NoCombatDamage) {
+        let damage = if c.now.restricted(Restriction::NoCombatDamage) || boost.is_some_and(|b| b.harmless) {
             0
         } else if c.now.restricted(Restriction::DamageByToughness) {
             c.now.tough() + more(|b| b.toughness)
@@ -70,6 +116,7 @@ impl Fighter {
             // What goes back at the end of the turn may die, and somebody else loses it.
             value: match e.borrowed.contains(&c.id) && c.now.controller == e.you {
                 true => -0.5 * e.permanent(c),
+                false if boost.is_some_and(|b| b.returns) => 0.0,
                 false => e.permanent(c),
             },
         }
@@ -429,15 +476,18 @@ pub fn takes_best(e: &Eval, by: ObjectId, damage: u32) -> Option<ObjectId> {
 /// out and is needed again for the next idea.
 struct Field<'a> {
     e: &'a Eval<'a>,
+    /// The same as it is for this turn's attack only, with what a spell would change.
+    now: &'a Eval<'a>,
     /// For each opponent, the creatures that could attack in their next turn.
     raiders: HashMap<PlayerId, Vec<Fighter>>,
     can: RefCell<HashMap<(ObjectId, ObjectId), bool>>,
+    can_now: RefCell<HashMap<(ObjectId, ObjectId), bool>>,
     /// What the attack of somebody costs against these blockers.
     backs: RefCell<HashMap<(PlayerId, Vec<ObjectId>), f32>>,
 }
 
 impl<'a> Field<'a> {
-    fn new(e: &'a Eval<'a>) -> Self {
+    fn new(e: &'a Eval<'a>, now: &'a Eval<'a>) -> Self {
         let raids = |c: &&CardView| !c.now.has(&Keyword::Defender) && !c.now.restricted(Restriction::CantAttack);
         let of = |p: PlayerId| {
             let theirs = e.creatures(p).filter(raids);
@@ -445,8 +495,10 @@ impl<'a> Field<'a> {
         };
         Field {
             e,
+            now,
             raiders: e.opponents().map(|p| (p.id, of(p.id))).collect(),
             can: RefCell::default(),
+            can_now: RefCell::default(),
             backs: RefCell::default(),
         }
     }
@@ -454,6 +506,11 @@ impl<'a> Field<'a> {
     fn can(&self, b: &Fighter, a: &Fighter) -> bool {
         let mut known = self.can.borrow_mut();
         *(known.entry((b.id, a.id))).or_insert_with(|| can_block(self.e, b.id, a.id))
+    }
+
+    fn can_now(&self, b: &Fighter, a: &Fighter) -> bool {
+        let mut known = self.can_now.borrow_mut();
+        *(known.entry((b.id, a.id))).or_insert_with(|| can_block(self.now, b.id, a.id))
     }
 
     fn life(&self, p: PlayerId) -> i32 {
@@ -487,28 +544,44 @@ impl<'a> Field<'a> {
     }
 }
 
+/// Who fights whom, if `at` says for each of the blockers which attacker it takes.
+fn fights(attackers: &[Fighter], blockers: &[Fighter], at: &[Option<usize>]) -> Vec<Fight> {
+    let with = |a: usize| {
+        let all = blockers.iter().zip(at).filter(|(_, x)| **x == Some(a));
+        all.map(|(b, _)| b.id).collect()
+    };
+    attackers.iter().enumerate().map(|(i, a)| (a.id, with(i))).collect()
+}
+
 /// An attack on one player.
 struct Attack<'a> {
     field: &'a Field<'a>,
     foe: PlayerId,
     lives: Lives,
     mine: Vec<&'a CardView>,
-    /// The same creatures.
+    /// The same creatures, and as they can block later if they are still here then.
     fighters: Vec<Fighter>,
+    later: Vec<Option<Fighter>>,
     /// Places in `mine` of those that may attack.
     able: Vec<usize>,
     blockers: Vec<Fighter>,
     /// The one of the other opponents with the most power.
     other: Option<PlayerId>,
+    tricks: Option<&'a Tricks<'a>>,
 }
 
 impl<'a> Attack<'a> {
-    fn new(field: &'a Field<'a>, able: &[ObjectId], foe: PlayerId) -> Self {
-        let e = field.e;
+    fn new(field: &'a Field<'a>, able: &[ObjectId], foe: PlayerId, tricks: Option<&'a Tricks<'a>>) -> Self {
+        let e = field.now;
         let force = |p: &PlayerId| field.raiders[p].iter().map(|f| f.power).sum::<i32>();
         let others = e.opponents().map(|p| p.id).filter(|p| *p != foe);
         let mine: Vec<&CardView> = e.creatures(e.you).collect();
         let fighter = |c: &CardView| Fighter::new(e, c, None);
+        let stays = |c: &&&CardView| c.now.controller == e.you && !e.borrowed.contains(&c.id);
+        let later = |c: &&CardView| {
+            let old = field.e.view.battlefield.iter().find(|x| x.id == c.id);
+            old.as_ref().filter(stays).map(|c| Fighter::new(field.e, c, None))
+        };
         Attack {
             field,
             foe,
@@ -517,30 +590,34 @@ impl<'a> Attack<'a> {
                 defender: field.life(foe),
             },
             fighters: mine.iter().map(|c| fighter(c)).collect(),
+            later: mine.iter().map(later).collect(),
             able: (0..mine.len()).filter(|i| able.contains(&mine[*i].id)).collect(),
             blockers: e.creatures(foe).filter(|c| !c.tapped).map(fighter).collect(),
             other: others.max_by_key(force),
             mine,
+            tricks,
         }
     }
 
     /// How good it is if these attack, by their places in `mine`.
     fn score(&self, set: &[bool]) -> f32 {
-        let chosen = |of: &dyn Fn(usize) -> bool| -> Vec<Fighter> {
-            let places = (0..self.mine.len()).filter(|i| of(*i));
-            places.map(|i| self.fighters[i].clone()).collect()
-        };
-        let attackers = chosen(&|i| set[i]);
-        let can = |b: &Fighter, a: &Fighter| self.field.can(b, a);
-        let (_, now, dead) = best_blocks(&attackers, &self.blockers, &can, self.lives);
+        let places = (0..self.mine.len()).filter(|i| set[*i]);
+        let attackers: Vec<Fighter> = places.map(|i| self.fighters[i].clone()).collect();
+        let can = |b: &Fighter, a: &Fighter| self.field.can_now(b, a);
+        let (at, now, dead) = best_blocks(&attackers, &self.blockers, &can, self.lives);
         if now > WIN / 2.0 {
             return now;
         }
-        let home = chosen(&|i| {
-            let c = self.mine[i];
-            let back = !set[i] || c.now.has(&Keyword::Vigilance);
-            back && !dead.contains(&c.id) && !c.tapped && !self.field.e.borrowed.contains(&c.id)
+        let more = self.tricks.map_or(0.0, |t| {
+            // They may block in another way, so even a win is no more than this.
+            SHARE * t.add(self.foe, fights(&attackers, &self.blockers, &at)).min(30.0)
         });
+        let home = (0..self.mine.len()).filter(|i| {
+            let c = self.mine[*i];
+            let back = !set[*i] || c.now.has(&Keyword::Vigilance);
+            back && !dead.contains(&c.id) && !c.tapped
+        });
+        let home: Vec<Fighter> = home.filter_map(|i| self.later[i].clone()).collect();
         // Somebody else can use it, too, if too few stay at home.
         let other = self.other.map_or(0.0, |p| {
             let key = (p, home.iter().map(|f| f.id).collect());
@@ -549,55 +626,72 @@ impl<'a> Attack<'a> {
         });
         let back = self.field.swing_back(self.foe, &dead, &home).max(other);
         // Attacking a little too often beats waiting forever.
-        now - 0.6 * back + 0.1 * attackers.len() as f32
+        now + more - 0.6 * back + 0.1 * attackers.len() as f32
     }
 
     /// About how much better an attack is than none: each creature alone, or all
     /// of them together.
     fn gain(&self) -> f32 {
-        let set = |which: &[usize]| (0..self.mine.len()).map(|i| which.contains(&i)).collect::<Vec<_>>();
-        let nobody = self.score(&set(&[]));
-        let gain = |which: &[usize]| (self.score(&set(which)) - nobody).max(0.0);
+        let score = |which: &[usize]| self.score(&self.set(|i| which.contains(&i)));
+        let nobody = score(&[]);
+        let gain = |which: &[usize]| (score(which) - nobody).max(0.0);
         let alone: f32 = self.able.iter().take(16).map(|i| gain(&[*i])).sum();
         alone.max(gain(&self.able))
     }
 
-    /// Decides who attacks.
-    fn plan(&self) -> Vec<ObjectId> {
-        let mut best: (f32, Vec<bool>) = (f32::MIN, vec![]);
-        // Climb from "nobody" and from "everybody", changing one creature at a time.
-        for start in [false, true] {
-            let mut set = vec![false; self.mine.len()];
-            for &i in &self.able {
-                set[i] = start;
-            }
-            let mut s = self.score(&set);
-            for _ in 0..self.able.len().min(8) {
-                let mut step: Option<(f32, usize)> = None;
-                let first = |i: usize, set: &[bool]| {
-                    let before = self.able.iter().take_while(|j| **j < i);
-                    let mut before = before.filter(|j| set[**j] == set[i]);
-                    before.all(|j| self.fighters[*j].like != self.fighters[i].like)
-                };
-                let each: Vec<usize> = self.able.iter().copied().filter(|i| first(*i, &set)).take(16).collect();
-                for i in each {
-                    set[i] = !set[i];
-                    let t = self.score(&set);
-                    set[i] = !set[i];
-                    if t > s + 0.01 && step.is_none_or(|b| t > b.0) {
-                        step = Some((t, i));
-                    }
-                }
-                let Some((t, i)) = step else { break };
+    /// The attack of these, out of those that may.
+    fn set(&self, of: impl Fn(usize) -> bool) -> Vec<bool> {
+        let mut set = vec![false; self.mine.len()];
+        self.able.iter().for_each(|i| set[*i] = of(*i));
+        set
+    }
+
+    /// Changes one creature at a time as long as that helps.
+    fn climb(&self, mut set: Vec<bool>, mut s: f32) -> (f32, Vec<bool>) {
+        for _ in 0..self.able.len().min(8) {
+            let mut step: Option<(f32, usize)> = None;
+            let first = |i: usize, set: &[bool]| {
+                let before = self.able.iter().take_while(|j| **j < i);
+                let mut before = before.filter(|j| set[**j] == set[i]);
+                before.all(|j| self.fighters[*j].like != self.fighters[i].like)
+            };
+            let each: Vec<usize> = self.able.iter().copied().filter(|i| first(*i, &set)).take(16).collect();
+            for i in each {
                 set[i] = !set[i];
-                s = t;
+                let t = self.score(&set);
+                set[i] = !set[i];
+                if t > s + 0.01 && step.is_none_or(|b| t > b.0) {
+                    step = Some((t, i));
+                }
             }
-            if s > best.0 {
-                best = (s, set);
-            }
+            let Some((t, i)) = step else { break };
+            set[i] = !set[i];
+            s = t;
         }
-        let chosen = (0..self.mine.len()).filter(|i| best.1[*i]);
-        chosen.map(|i| self.mine[i].id).collect()
+        (s, set)
+    }
+
+    /// Decides who attacks. Returns how good that is, too.
+    fn plan(&self) -> (f32, Vec<ObjectId>) {
+        let climb = |all: bool| {
+            let set = self.set(|_| all);
+            let s = self.score(&set);
+            self.climb(set, s)
+        };
+        let (nobody, everybody) = (climb(false), climb(true));
+        let (s, set) = if everybody.0 > nobody.0 { everybody } else { nobody };
+        let chosen = (0..self.mine.len()).filter(|i| set[*i]);
+        (s, chosen.map(|i| self.mine[i].id).collect())
+    }
+
+    /// How good the best attack is, looked for with less effort: from a good one before
+    /// something changed.
+    fn again(&self, before: &[ObjectId]) -> f32 {
+        let like_before = self.set(|i| before.contains(&self.mine[i].id));
+        let starts = [like_before, self.set(|_| false), self.set(|_| true)];
+        let scored = starts.into_iter().map(|set| (self.score(&set), set));
+        let best = scored.reduce(|a, b| if b.0 > a.0 { b } else { a });
+        best.map_or(0.0, |(s, set)| self.climb(set, s).0)
     }
 }
 
@@ -607,8 +701,14 @@ impl<'a> Attack<'a> {
 /// counts for more against somebody whose creatures are a large part of all. That
 /// one is the greater danger, and whoever is weakest is not hit by everybody. If
 /// all are the same, it is the next player.
-pub fn plan_attack(e: &Eval, able: &[ObjectId]) -> Option<(PlayerId, Vec<ObjectId>)> {
-    let field = Field::new(e);
+pub fn plan_attack(e: &Eval, able: &[ObjectId], tricks: Option<&Tricks>) -> Option<(PlayerId, Vec<ObjectId>)> {
+    let field = Field::new(e, e);
+    let foe = pick_foe(&field, able)?;
+    Some((foe, Attack::new(&field, able, foe, tricks).plan().1))
+}
+
+fn pick_foe(field: &Field, able: &[ObjectId]) -> Option<PlayerId> {
+    let e = field.now;
     let foes: Vec<PlayerId> = e.opponents().map(|p| p.id).collect();
     let mut foe = *foes.first()?;
     if foes.len() > 1 {
@@ -616,17 +716,49 @@ pub fn plan_attack(e: &Eval, able: &[ObjectId]) -> Option<(PlayerId, Vec<ObjectI
         let all = foes.iter().map(|p| board(*p)).sum::<f32>().max(1.0);
         let mut most = f32::MIN;
         for p in foes {
-            let worth = Attack::new(&field, able, p).gain() * (1.0 + board(p) / all);
+            let worth = Attack::new(field, able, p, None).gain() * (1.0 + board(p) / all);
             if worth > most {
                 (most, foe) = (worth, p);
             }
         }
     }
-    Some((foe, Attack::new(&field, able, foe).plan()))
+    Some(foe)
+}
+
+/// How good this turn's attack looks: how much better the best one is than none, and who
+/// attacks then.
+#[derive(Clone, Debug, Default)]
+pub struct Prospects {
+    pub gain: f32,
+    who: Vec<ObjectId>,
+}
+
+/// Looks for the best attack if everything is as in `now` for this turn. `before` is what was
+/// found without this change.
+pub fn prospects(e: &Eval, now: &Eval, before: Option<&Prospects>) -> Prospects {
+    let field = Field::new(e, now);
+    let able = now.creatures(now.you).filter(|c| {
+        let ready = !c.sick || c.now.has(&Keyword::Haste) || c.now.restricted(Restriction::AttacksWithHaste);
+        let may = !c.now.has(&Keyword::Defender) || c.now.restricted(Restriction::IgnoresDefender);
+        ready && may && !c.tapped && !c.now.restricted(Restriction::CantAttack)
+    });
+    let able: Vec<ObjectId> = able.map(|c| c.id).collect();
+    let Some(foe) = pick_foe(&field, &able).filter(|_| !able.is_empty()) else {
+        return Prospects::default();
+    };
+    let attack = Attack::new(&field, &able, foe, None);
+    let (s, who) = match before {
+        Some(b) => (attack.again(&b.who), vec![]),
+        None => attack.plan(),
+    };
+    Prospects {
+        gain: s - attack.score(&attack.set(|_| false)),
+        who,
+    }
 }
 
 /// Decides who blocks what, as `(blocker, attacker)` pairs.
-pub fn plan_blocks(e: &Eval) -> Vec<(ObjectId, ObjectId)> {
+pub fn plan_blocks(e: &Eval, tricks: Option<&Tricks>) -> Vec<(ObjectId, ObjectId)> {
     let life = |p: PlayerId| e.view.players[p.0 as usize].life;
     let on_me = e.view.combat.iter().filter(|a| match a.defender {
         Target::Player(p) => p == e.you,
@@ -646,7 +778,42 @@ pub fn plan_blocks(e: &Eval) -> Vec<(ObjectId, ObjectId)> {
         attacker: life(e.view.active),
         defender: life(e.you),
     };
-    let (at, _, _) = best_blocks(&attackers, &blockers, &can, lives);
+    let (mut at, _, _) = best_blocks(&attackers, &blockers, &can, lives);
+    if let Some(tricks) = tricks {
+        // For the attacker, if the best trick follows.
+        let score = |at: &[Option<usize>]| {
+            let with = |a: usize| (0..blockers.len()).filter(move |b| at[*b] == Some(a));
+            if (0..attackers.len()).any(|a| attackers[a].menace && with(a).count() == 1) {
+                return f32::MAX;
+            }
+            let lanes = attackers
+                .iter()
+                .enumerate()
+                .map(|(a, f)| (f.clone(), with(a).map(|b| blockers[b].clone()).collect()));
+            let now = outcome(&lanes.collect(), lives).score;
+            now - SHARE * tricks.add(e.view.active, fights(&attackers, &blockers, at))
+        };
+        let mut top = score(&at);
+        for _ in 0..blockers.len().min(6) {
+            let mut step = None;
+            for b in 0..blockers.len().min(12) {
+                let old = at[b];
+                let goals = (0..attackers.len())
+                    .filter(|a| can(&blockers[b], &attackers[*a]))
+                    .map(Some);
+                for goal in goals.chain([None]).filter(|g| *g != old) {
+                    at[b] = goal;
+                    let s = score(&at);
+                    if s < top - 0.05 {
+                        (top, step) = (s, Some((b, goal)));
+                    }
+                }
+                at[b] = old;
+            }
+            let Some((b, goal)) = step else { break };
+            at[b] = goal;
+        }
+    }
     at.iter()
         .enumerate()
         .filter_map(|(b, a)| Some((blockers[b].id, attackers[(*a)?].id)))

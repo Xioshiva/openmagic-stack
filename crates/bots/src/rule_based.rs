@@ -3,7 +3,8 @@
 
 use crate::combat::{self, WIN};
 use crate::mana;
-use crate::value::{mana_value, Eval, ABILITY, CARD};
+use crate::tricks::Tricks;
+use crate::value::{Eval, ABILITY, CARD};
 use crate::worth::arrival;
 use crate::Agent;
 use rules_core::*;
@@ -52,16 +53,16 @@ const ENOUGH: u32 = 50;
 
 /// Choices for a spell or ability that is about to be announced.
 #[derive(Clone, Debug, Default)]
-struct Plan {
-    value: f32,
+pub(crate) struct Plan {
+    pub value: f32,
     modes: Vec<usize>,
-    x: u32,
+    pub x: u32,
     /// Optional costs to pay, and how often.
     paid: Vec<(String, u32)>,
     /// Which one to pay of costs that are alternatives.
     pays: Option<usize>,
     /// Mana for optional costs and modes.
-    extra: u32,
+    pub extra: u32,
     /// Mana for the ward of its targets. `value` already counts this.
     ward: u32,
     /// Per target entry, counted across all chosen modes.
@@ -73,7 +74,7 @@ struct Plan {
 
 /// When something is best used.
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum When {
+pub(crate) enum When {
     /// In the first main phase.
     Early,
     /// After combat, or at once if nobody can attack.
@@ -143,11 +144,16 @@ impl RuleBot {
         best(options, |c| match c {
             Choice::Object(o) | Choice::Target(Target::Object(o)) => {
                 let theirs = e.view.card(*o).is_none_or(|c| c.now.controller == them);
-                self.wanted(e, *o) * if theirs { 1.0 } else { -1.0 }
+                e.wanted(*o) * if theirs { 1.0 } else { -1.0 }
             }
             Choice::Player(p) | Choice::Target(Target::Player(p)) if *p == them => 1.0,
             _ => 0.0,
         })
+    }
+
+    /// Whether it used this ability often enough this turn.
+    pub(crate) fn enough(&self, c: &CardView, ability: usize) -> bool {
+        self.this_turn.enough(c, ability)
     }
 
     pub(crate) fn db(&self) -> &Arc<CardDb> {
@@ -186,6 +192,7 @@ impl RuleBot {
         e.shielded.clone_from(&self.this_turn.shielded);
         e.borrowed.clone_from(&self.this_turn.borrowed);
         e.spare = Some(mana::available(&e));
+        e.attack = Some(Default::default());
         e
     }
 
@@ -240,7 +247,7 @@ impl RuleBot {
             all.retain(|c| {
                 c.plan.value > 0.0
                     && match c.when {
-                        When::Combat => blocked,
+                        When::Combat => blocked || !mine && view.step == Step::End,
                         When::Removal => !mine && matches!(view.step, Step::DeclareAttackers | Step::End),
                         When::LastMoment => !mine && view.step == Step::End,
                         _ => false,
@@ -310,7 +317,10 @@ impl RuleBot {
                 if a.is_mana_ability() || self.this_turn.enough(card, *ability) {
                     return None;
                 }
-                let e = e.with_source(Some(card));
+                let mut e = e.with_source(Some(card));
+                if spell_timing(&a.body, !a.sorcery_speed) != When::Early {
+                    e.attack = None;
+                }
                 let (more, costs) = paying(&e, &a.cost, a.mana_cost().with_x(0).mana_value(), mana, pays)?;
                 let cost = a.mana_cost();
                 let mut plan = self.plan(&e.spend(more), &a.body, &cost, &[], mana.saturating_sub(more));
@@ -379,6 +389,10 @@ impl RuleBot {
         let def = e.db.card(face).clone();
         let mut e = e.with_source(Some(card));
         e.patient = could_hit_creatures(&w.body);
+        let instant = def.is(CardType::Instant) || def.keywords.contains(&Keyword::Flash);
+        if spell_timing(&w.body, instant) != When::Early {
+            e.attack = None;
+        }
         e.cast.way = w.by.clone();
         e.cast.from = Some(card.zone);
         let cost = w.mana.with_x(0).mana_value();
@@ -427,7 +441,6 @@ impl RuleBot {
         };
         plan.pays = pays;
         plan.value += e.extra_costs(&costs);
-        let instant = def.is(CardType::Instant) || def.keywords.contains(&Keyword::Flash);
         let when = match &def.spell {
             Some(_) => spell_timing(&w.body, instant),
             None if def.keywords.contains(&Keyword::Haste) || improves_team(&def) => When::Early,
@@ -437,9 +450,12 @@ impl RuleBot {
         let total = w.mana.with_x(plan.x).mana_value() + plan.extra + more;
         if def.spell.is_some() && plan.value < WIN / 2.0 {
             // A card is worth something, so do not waste it on a trifle.
-            let price = price(total);
+            let price = price(total) - if card.zone == Zone::Hand { 0.0 } else { 1.0 };
             let crowded = e.view.hand.len() >= 7;
             plan.value -= if crowded { 0.5 * price } else { price };
+            if matches!(when, When::Combat | When::Removal) && !e.view.step.is_main() {
+                plan.value -= delays(&e, mana, total);
+            }
         }
         if when == When::Answer && e.view.stack.is_empty() {
             plan.value = 2.5; // Worth keeping mana for.
@@ -455,7 +471,7 @@ impl RuleBot {
 
     /// The best modes, X, optional costs and targets for a body, and what they
     /// are worth.
-    fn plan(&self, e: &Eval, body: &Body, cost: &ManaCost, optional: &[OptionalCost], mana: u32) -> Plan {
+    pub(crate) fn plan(&self, e: &Eval, body: &Body, cost: &ManaCost, optional: &[OptionalCost], mana: u32) -> Plan {
         let base = cost.with_x(0).mana_value();
         let left = mana.saturating_sub(base);
         let mut sets = vec![affordable(e, optional, left)];
@@ -649,7 +665,8 @@ impl RuleBot {
                 })
                 .collect();
             able.dedup();
-            let (foe, set) = combat::plan_attack(e, &able).unzip();
+            let tricks = Tricks::new(self, e);
+            let (foe, set) = combat::plan_attack(e, &able, tricks.as_ref()).unzip();
             self.attacks = Some((view.turn, foe, set.unwrap_or_default()));
         }
         let (_, foe, plan) = self.attacks.as_mut().unwrap();
@@ -703,7 +720,8 @@ impl RuleBot {
             a.blockers.iter().any(mine)
         });
         if !started || self.blocks.as_ref().is_none_or(|b| b.0 != e.view.turn) {
-            self.blocks = Some((e.view.turn, combat::plan_blocks(e)));
+            let plan = combat::plan_blocks(e, Tricks::new(self, e).as_ref());
+            self.blocks = Some((e.view.turn, plan));
         }
         let plan = &mut self.blocks.as_mut().unwrap().1;
         // An attacker with menace has to get its second blocker right away.
@@ -764,41 +782,10 @@ impl RuleBot {
         };
         let good = then.iter().find_map(good).unwrap_or(0.5);
         if c.owner == e.you {
-            good * self.wanted(e, o)
+            good * e.wanted(o)
         } else {
             -good * e.card(e.db.card(c.card))
         }
-    }
-
-    /// How much this player wants a card in hand right now.
-    fn wanted(&self, e: &Eval, o: ObjectId) -> f32 {
-        let Some(c) = e.view.card(o) else { return 0.0 };
-        if c.zone == Zone::Battlefield {
-            return e.permanent(c);
-        }
-        let mine = |c: &&CardView| c.now.is(CardType::Land);
-        let on_table = e
-            .view
-            .battlefield
-            .iter()
-            .filter(|c| c.now.controller == e.you)
-            .filter(mine)
-            .count();
-        let in_hand = e.view.hand.iter().filter(mine).count();
-        let others = in_hand - usize::from(c.zone == Zone::Hand && c.now.is(CardType::Land)).min(in_hand);
-        if c.now.is(CardType::Land) {
-            let some = match on_table + others {
-                0..=2 => 9.0,
-                3 => 5.0,
-                4..=5 => 2.0,
-                _ => 0.5,
-            };
-            return some + 0.3 * mana::land(e, c, &mana::need(e), mana::short(e));
-        }
-        let d = e.db.card(c.card);
-        // Cards that stay out of reach for long are worth less.
-        let late = mana_value(d).saturating_sub((on_table + in_hand).max(2) as u32 + 1);
-        e.card(d) - late as f32
     }
 }
 
@@ -825,7 +812,7 @@ impl Agent for RuleBot {
         if let Some(p) = d.acts_for {
             return self.misplay(&e, p, options);
         }
-        let wanted = |o: &ObjectId| self.wanted(&e, *o);
+        let wanted = |o: &ObjectId| e.wanted(*o);
         let first = |c: Choice| find(options, &c).unwrap_or(0);
         match &d.kind {
             DecisionKind::Mulligan { taken } => {
@@ -1127,7 +1114,8 @@ impl Agent for RuleBot {
             DecisionKind::PutIntoPile { .. } => first(Choice::Number(0)),
             DecisionKind::UseManaAbility { .. } => 0,
             DecisionKind::MayCast { free, .. } => {
-                let mana = if *free { 0 } else { mana::available(&e) };
+                // Without the mana cost, others may still take mana.
+                let mana = mana::available(&e);
                 let plans = (0..options.len()).filter_map(|i| self.candidate(&e, i, &options[i], mana));
                 let plan = plans.max_by(|a, b| a.plan.value.total_cmp(&b.plan.value));
                 match plan {
@@ -1294,8 +1282,14 @@ fn paying(e: &Eval, costs: &[Cost], rest: u32, mana: u32, pays: Option<usize>) -
 }
 
 /// What a spell for this much mana has to bring.
-fn price(mana: u32) -> f32 {
+pub(crate) fn price(mana: u32) -> f32 {
     1.2 + 0.4 * mana as f32
+}
+
+/// What it costs to use so much of this mana before the main phase after combat: the
+/// permanents that can't be cast then.
+pub(crate) fn delays(e: &Eval, mana: u32, used: u32) -> f32 {
+    0.7 * (mana::later(e, mana) - mana::later(e, mana.saturating_sub(used)))
 }
 
 /// Whether the spell that resolves copies itself with this.
@@ -1404,14 +1398,52 @@ fn aura_plan(e: &Eval, def: &CardDef, what: &Filter) -> Plan {
 }
 
 /// Whether it has targets that are not only players.
-fn could_hit_creatures(b: &Body) -> bool {
+pub(crate) fn could_hit_creatures(b: &Body) -> bool {
     let mut all = b.targets.iter().chain(b.modes.iter().flat_map(|m| &m.targets));
     all.any(|s| !matches!(s.what, TargetKind::Player(_) | TargetKind::PlayerWho(_)))
 }
 
+/// This effect, and those that it runs at once if something is so.
+fn inside<'a>(e: &'a Effect, out: &mut Vec<&'a Effect>) {
+    out.push(e);
+    let parts: [&[Effect]; 2] = match e {
+        Effect::If { then, otherwise, .. } => [then, otherwise],
+        Effect::May { effects, otherwise, .. } => [effects, otherwise],
+        Effect::ForEach { effects, .. } | Effect::Repeat { effects, .. } => [effects, &[]],
+        _ => return,
+    };
+    parts.into_iter().flatten().for_each(|e| inside(e, out));
+}
+
+/// Whether all that this does to creatures is that they can't be blocked well.
+fn only_evades(all: &[&Effect]) -> bool {
+    let evades = |m: &Modification| match m {
+        Modification::AddKeyword(Keyword::Flying | Keyword::Menace) => true,
+        Modification::AddKeyword(Keyword::Named(k)) => {
+            matches!(
+                &*k.name,
+                "fear" | "intimidate" | "shadow" | "horsemanship" | "skulk" | "landwalk"
+            )
+        }
+        Modification::Rule(Restriction::CantBeBlocked | Restriction::CantBlock) => true,
+        _ => false,
+    };
+    let mut gives = all.iter().filter_map(|x| match x {
+        Effect::Modify { gives, .. } => Some(gives),
+        _ => None,
+    });
+    gives.clone().next().is_some() && gives.all(|g| g.iter().all(evades))
+}
+
 /// Finds out from the effects when a spell or ability should be used.
-fn spell_timing(b: &Body, instant: bool) -> When {
-    let all = || b.effects.iter().chain(b.modes.iter().flat_map(|m| &m.effects));
+pub(crate) fn spell_timing(b: &Body, instant: bool) -> When {
+    let mut list = vec![];
+    b.effects.iter().for_each(|e| inside(e, &mut list));
+    b.modes
+        .iter()
+        .flat_map(|m| &m.effects)
+        .for_each(|e| inside(e, &mut list));
+    let all = || list.iter().copied();
     if all().any(|x| {
         matches!(
             x,
@@ -1453,16 +1485,21 @@ fn spell_timing(b: &Body, instant: bool) -> When {
             )
     };
     let animates = |x: &Effect| matches!(x, Effect::Modify { gives, .. } if gives.contains(&Modification::AddType(CardType::Creature)));
-    if all().any(animates) {
+    if all().any(animates) || instant && only_evades(&list) {
         return When::Early;
     }
+    // Growing helps from this turn's attack on, or in the middle of a fight.
     if all().any(|x| {
         matches!(
             x,
             Effect::PutCounters { .. } | Effect::CountersDivided { .. } | Effect::DistributeCounters { .. }
         )
     }) {
-        return When::Early; // Growing helps from this turn's attack on.
+        let fights = |x: &Effect| matches!(x, Effect::PutCounters { kind, .. } if kind == counters::PLUS_ONE);
+        return match instant && all().any(fights) {
+            true => When::Combat,
+            false => When::Early,
+        };
     }
     match (all().any(trick), instant) {
         (true, true) => When::Combat,

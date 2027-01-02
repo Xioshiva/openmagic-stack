@@ -98,6 +98,30 @@ const EXTRA: &str = r#"[
   {"name": "Seven Golem", "cost": "{7}", "types": ["artifact", "creature"], "power": 7, "toughness": 7},
   {"name": "Built Together", "cost": "{6}{W}", "types": ["artifact", "creature"], "power": 6, "toughness": 6, "keywords": ["improvise"]},
   {"name": "Trinket", "cost": "{1}", "types": ["artifact"]},
+  {"name": "Roused Herd", "cost": "{G}", "types": ["sorcery"], "spell": {"effects": [{"modify": {
+    "what": {"each": {"all": [{"type": "creature"}, {"controller": "you"}]}}, "gives": [{"add_pt": [3, 3]}, {"add_keyword": "trample"}]}}]}},
+  {"name": "Blinding Smoke", "cost": "{R}", "types": ["sorcery"], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}, "max": 2}],
+    "effects": [{"modify": {"what": {"target": 0}, "gives": [{"rule": "cant_block"}]}}]}},
+  {"name": "Morning Mist", "cost": "{G}", "types": ["instant"], "spell": {"effects": ["prevent_all_combat_damage"]}},
+  {"name": "Quick Growth", "cost": "{G}", "types": ["instant"], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"put_counters": {"on": {"target": 0}, "kind": "+1/+1"}}]}},
+  {"name": "Hide or Harden", "cost": "{G}", "kicker": "{2}", "types": ["instant"], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"if": {"is": "kicked",
+      "then": [{"modify": {"what": {"target": 0}, "gives": [{"add_pt": [4, 4]}]}}],
+      "else": [{"modify": {"what": {"target": 0}, "gives": [{"add_keyword": "indestructible"}]}}]}}]}},
+  {"name": "Old Notes", "cost": "{1}", "types": ["sorcery"], "keywords": [{"flashback": "{3}"}], "spell": {"effects": [{"draw": {}}]}},
+  {"name": "Long Search", "cost": "{4}", "types": ["sorcery"], "spell": {"effects": [{"search": {"what": "any", "to": "hand"}}]}},
+  {"name": "Gift Bringer", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1,
+    "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {"effects": [
+      {"cast": {"what": {"cards_in": {"zone": "hand", "who": "you"}}, "count": 1}}]}}}]},
+  {"name": "Far Doom", "cost": "{6}{R}", "types": ["sorcery"],
+    "additional_costs": [{"one_of": [[{"sacrifice": {"what": {"type": "creature"}}}], "{2}"]}], "spell": {
+    "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}},
+  {"name": "Shy Giant", "cost": "{R}", "types": ["creature"], "power": 5, "toughness": 4,
+    "additional_costs": [{"one_of": [[{"reveal": {"what": {"subtype": "Goblin"}}}], "{3}"]}]},
+  {"name": "Proud Giant", "cost": "{R}", "types": ["creature"], "power": 5, "toughness": 4,
+    "additional_costs": [{"one_of": [[{"behold": {"what": {"subtype": "Goblin"}}}], "{3}"]}]},
   {"name": "Scholar", "cost": "{3}{U}{U}{U}", "types": ["creature"], "power": 3, "toughness": 3, "layout": "modal",
     "faces": [{"name": "Scholar's Shore", "types": ["land"], "abilities": [{"activated": {"cost": ["tap"], "do": {"effects": [{"add_mana": {"mana": ["{U}"]}}]}}}]}]}
 ]"#;
@@ -151,6 +175,15 @@ impl Agent for AllOut {
     fn choose(&mut self, _: &PlayerView, d: &Decision) -> usize {
         let attack = d.options.iter().position(|c| matches!(c, Choice::Attack { .. }));
         attack.unwrap_or(0)
+    }
+}
+
+/// Blocks whatever it can and does nothing else.
+struct Blocker;
+impl Agent for Blocker {
+    fn choose(&mut self, _: &PlayerView, d: &Decision) -> usize {
+        let block = d.options.iter().position(|c| matches!(c, Choice::Block { .. }));
+        block.unwrap_or(0)
     }
 }
 
@@ -272,6 +305,123 @@ fn saves_tricks_for_combat() {
         side(20, &[], &["Timber Bear"]),
     );
     assert!(!quiet.contains("casts"), "{quiet}");
+}
+
+/// It attacks and blocks where that is only good with the trick in its hand.
+#[test]
+fn fights_with_a_trick_in_mind() {
+    for (trick, lands, with) in [
+        ("Sudden Growth", 1, true),
+        ("Sudden Growth", 0, false),
+        // Only the kicked one would be enough to win the fight.
+        ("Hide or Harden", 3, true),
+    ] {
+        let mine = [&vec!["Forest"; lands][..], &["Timber Bear"]].concat();
+        let log = first_turn(
+            [side(20, &[trick], &mine), side(6, &[], &["Old Champion"])],
+            [bot(), Box::new(Blocker)],
+        );
+        assert_eq!(log.contains("Timber Bear attacks"), with, "{log}");
+        assert_eq!(log.contains("Old Champion goes to Graveyard"), with, "{log}");
+        assert!(!log.contains("Timber Bear goes to Graveyard"), "{log}");
+        let log = first_turn(
+            [side(20, &[], &["Old Champion"]), side(20, &[trick], &mine)],
+            [Box::new(AllOut), bot()],
+        );
+        assert_eq!(log.contains("Timber Bear blocks"), with, "{log}");
+        assert_eq!(log.contains("Old Champion goes to Graveyard"), with, "{log}");
+    }
+}
+
+/// A counter is for the middle of a fight, if it can come then.
+#[test]
+fn grows_in_the_middle_of_a_fight() {
+    let log = first_turn(
+        [
+            side(20, &["Quick Growth"], &["Forest", "Timber Bear"]),
+            side(4, &[], &["White Bear"]),
+        ],
+        [bot(), Box::new(Blocker)],
+    );
+    let (block, trick) = (log.find("White Bear blocks"), log.find("casts Quick Growth"));
+    assert!(block.is_some() && trick > block, "{log}");
+    assert!(log.contains("White Bear goes to Graveyard"), "{log}");
+    assert!(!log.contains("Timber Bear goes to Graveyard"), "{log}");
+}
+
+/// What changes all creatures counts for the whole attack.
+#[test]
+fn opens_an_attack_with_a_sorcery() {
+    let bears = ["Forest", "Mountain", "Timber Bear", "Timber Bear", "Timber Bear"];
+    let wall = ["Old Champion", "Old Champion"];
+    for spell in ["Roused Herd", "Blinding Smoke"] {
+        let log = turn(side(20, &[spell], &bears), side(6, &[], &wall));
+        assert!(log.contains("Player 1 wins"), "{log}");
+        // Nobody is there to attack.
+        let log = turn(side(20, &[spell], &bears[..2]), side(6, &[], &wall));
+        assert!(!log.contains("casts"), "{log}");
+    }
+}
+
+/// No damage at all is good for the one who would lose more.
+#[test]
+fn prevents_a_lost_fight() {
+    let attacked = |life| {
+        first_turn(
+            [
+                side(20, &[], &["Old Champion"]),
+                side(life, &["Morning Mist"], &["Forest"]),
+            ],
+            [Box::new(AllOut), bot()],
+        )
+    };
+    let log = attacked(4);
+    assert!(log.contains("casts Morning Mist") && !log.contains("wins"), "{log}");
+    assert!(!attacked(20).contains("casts"));
+}
+
+/// The first time it costs a card, the second time only mana.
+#[test]
+fn draws_from_the_graveyard_too() {
+    let log = turn(side(20, &["Old Notes"], &["Island"; 4]), side(20, &[], &[]));
+    assert_eq!(log.matches("casts Old Notes").count(), 2, "{log}");
+}
+
+/// The best card of the library is more than any card.
+#[test]
+fn looks_for_a_card() {
+    let log = turn(side(20, &["Long Search"], &["Island"; 4]), side(20, &[], &[]));
+    assert!(log.contains("casts Long Search"), "{log}");
+}
+
+/// Only the mana cost is free, so its mana is still there for the others.
+#[test]
+fn pays_mana_for_a_free_spell_rather_than_a_creature() {
+    let doom = |lands: usize| {
+        let hand = ["Gift Bringer", "Far Doom"];
+        let theirs = ["Old Champion"];
+        turn(side(20, &hand, &vec!["Mountain"; lands]), side(20, &[], &theirs))
+    };
+    let dies = |log: &str, who: &str| log.contains(&format!("{who} goes to Graveyard"));
+    let log = doom(3);
+    assert!(dies(&log, "Old Champion") && !dies(&log, "Gift Bringer"), "{log}");
+    let log = doom(2);
+    assert!(dies(&log, "Old Champion") && dies(&log, "Gift Bringer"), "{log}");
+}
+
+/// What isn't there can't be shown instead of paying mana.
+#[test]
+fn shows_only_cards_that_it_has() {
+    let lands = ["Mountain", "Swamp", "Swamp", "Plains"];
+    for giant in ["Shy Giant", "Proud Giant"] {
+        // All the mana for one, or two others.
+        let hand = [giant, "Night Stalker", "White Cub", "Rushing Raider"];
+        let log = turn(side(20, &hand[..3], &lands), side(20, &[], &[]));
+        assert!(log.contains("Night Stalker") && log.contains("White Cub"), "{log}");
+        assert!(!log.contains(giant), "{log}");
+        let log = turn(side(20, &hand, &lands), side(20, &[], &[]));
+        assert!(log.contains(giant) && log.contains("Night Stalker"), "{log}");
+    }
 }
 
 /// Damage is for creatures as long as the opponent is far from dead.

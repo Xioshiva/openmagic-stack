@@ -72,7 +72,7 @@ pub fn available(e: &Eval) -> u32 {
 }
 
 /// Whether a search for this finds a land.
-fn is_land(f: &Filter) -> bool {
+pub fn is_land(f: &Filter) -> bool {
     match f {
         Filter::Type(CardType::Land) | Filter::Supertype(Supertype::Basic) => true,
         Filter::Subtype(t) => BASIC_LAND_TYPES.iter().any(|(b, _)| b == t),
@@ -199,4 +199,27 @@ pub fn short(e: &Eval) -> bool {
         cards.filter(|d| !d.is(CardType::Land)).map(|d| mana_value(d))
     };
     costs().sum::<u32>() > mana && costs().any(|n| n <= mana + 1)
+}
+
+/// What the cards in hand that wait for the main phase after combat are worth, with this much
+/// mana: the best of them together.
+pub fn later(e: &Eval, mana: u32) -> f32 {
+    if e.view.active != e.you || e.view.step >= Step::PostcombatMain {
+        return 0.0;
+    }
+    // For each amount of mana the most that it can do.
+    let mut best = vec![0.0f32; mana as usize + 1];
+    for c in &e.view.hand {
+        let d = e.db.card(c.card);
+        let waits = d.is_permanent() && !d.is(CardType::Land) && !d.keywords.contains(&Keyword::Flash);
+        let cost = mana_value(d) as usize;
+        if !waits || cost > mana as usize || e.source.is_some_and(|s| s.id == c.id) {
+            continue;
+        }
+        let worth = e.card(d);
+        for m in (cost..best.len()).rev() {
+            best[m] = best[m].max(best[m - cost] + worth);
+        }
+    }
+    best[mana as usize]
 }
