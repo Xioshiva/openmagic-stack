@@ -732,22 +732,34 @@ fn two_ways_that_are_the_same() {
 /// the real one, apart from what everybody has seen.
 #[test]
 fn a_guessed_deck_replaces_the_real_one() {
-    let mut t = game(vec![
+    let mut s = game(vec![
         creature("Seen", 2, 2),
         creature("Secret", 3, 3),
         creature("Guessed", 1, 1),
     ])
     .field(A, &["Seen"])
     .hand(A, &["Secret", "Secret", "Seen"])
-    .hand(B, &["Secret"])
-    .start();
+    .hand(B, &["Secret"]);
+    for p in [A, B] {
+        s.seat(p).sideboard = vec!["Secret".into(); 3];
+    }
+    let mut t = s.start();
     t.game.take_events();
     let db = t.game.db().clone();
     let id = |name: &str| db.find(name).unwrap();
+    let card_of = |g: &Game, o: ObjectId| g.object(o).unwrap().card;
     let hidden = |g: &Game, p: PlayerId| -> Vec<CardId> {
         let pl = g.player(p);
         let all = pl.hand.iter().chain(&pl.library);
-        all.map(|o| g.object(*o).unwrap().card).collect()
+        all.map(|o| card_of(g, *o)).collect()
+    };
+    // Only the owner knows what is in a sideboard.
+    let side = |g: &Game, p: PlayerId| {
+        g.player(p)
+            .outside
+            .iter()
+            .filter(|o| card_of(g, **o) == id("Secret"))
+            .count()
     };
     let places = hidden(&t.game, A).len();
     // One of the two "Seen" is on the battlefield, so one is left.
@@ -758,6 +770,8 @@ fn a_guessed_deck_replaces_the_real_one() {
         assert_eq!(g.view(B), t.game.view(B), "what B sees stays");
         assert_eq!(hidden(&g, B).len(), hidden(&t.game, B).len());
         assert!(hidden(&g, B).contains(&id("Secret")), "their own cards stay");
+        assert_eq!((side(&g, A), side(&g, B)), (0, 3));
+        assert_eq!(g.player(A).outside.len(), 3);
         let mine = hidden(&g, A);
         assert_eq!(mine.iter().filter(|c| **c == id("Seen")).count(), 1);
         assert_eq!(mine.iter().filter(|c| **c == id("Guessed")).count(), places - 1);
