@@ -28,6 +28,14 @@
 1 Chalice of the Void
 1 Umezawa's Jitte
 
+Sideboard
+4 Leyline of the Void
+3 Dismember
+2 Grafdigger's Cage
+2 Crucible of Worlds
+2 Pithing Needle
+2 Ensnaring Bridge
+
 == Blue and red: spells and moxes
 4 Volcanic Island
 2 Steam Vents
@@ -56,6 +64,15 @@
 1 Treasure Cruise
 1 Dig Through Time
 
+Sideboard
+3 Surgical Extraction
+3 Meltdown
+2 Pyroblast
+2 Abrade
+2 Hurkyl's Recall
+2 Submerge
+1 Red Elemental Blast
+
 == White and blue: fliers and control
 11 Plains
 11 Island
@@ -77,6 +94,14 @@
 1 Control Magic
 1 Jace Beleren
 
+Sideboard
+3 Disenchant
+3 Negate
+3 Kor Firewalker
+2 Rest in Peace
+2 Oblivion Ring
+2 Wrath of God
+
 == Blue and red: spells
 9 Island
 9 Mountain
@@ -95,6 +120,14 @@
 2 Flametongue Kavu
 2 Air Elemental
 
+Sideboard
+3 Smash to Smithereens
+3 Pyroblast
+3 Flame Slash
+2 Hydroblast
+2 Negate
+2 Relic of Progenitus
+
 == Red: goblins with Goblin Lackey
 18 Mountain
 4 Wasteland
@@ -109,6 +142,14 @@
 2 Goblin Chieftain
 2 Siege-Gang Commander
 3 Lightning Bolt
+
+Sideboard
+3 Pyrokinesis
+3 Pyroblast
+3 Surgical Extraction
+2 Goblin Sharpshooter
+2 Goblin Trashmaster
+2 Smash to Smithereens
 
 == White: small creatures and big swords
 17 Plains
@@ -128,6 +169,15 @@
 1 Sword of Fire and Ice
 1 Batterskull
 
+Sideboard
+3 Rest in Peace
+2 Containment Priest
+2 Ethersworn Canonist
+2 Kor Firewalker
+2 Council's Judgment
+2 Disenchant
+2 Path to Exile
+
 == Red: goblins
 22 Mountain
 4 Raging Goblin
@@ -142,6 +192,13 @@
 2 Act of Treason
 2 Shivan Dragon
 2 Arc Lightning
+
+Sideboard
+4 Searing Blood
+3 Smash to Smithereens
+3 Exquisite Firecraft
+3 Goblin Ruinblaster
+2 Relic of Progenitus
 
 == Green: elves and big creatures
 22 Forest
@@ -159,6 +216,14 @@
 2 Prey Upon
 2 Overrun
 1 Garruk Wildspeaker
+
+Sideboard
+3 Naturalize
+3 Plummet
+3 Scavenging Ooze
+2 Reclamation Sage
+2 Obstinate Baloth
+2 Heroic Intervention
 
 == Black: creatures and removal
 23 Swamp
@@ -178,6 +243,13 @@
 1 Zombify
 1 Mind Rot
 
+Sideboard
+4 Duress
+3 Infest
+3 Nihil Spellbomb
+3 Pithing Needle
+2 Damnation
+
 == Blue: merfolk
 18 Island
 4 Mutavault
@@ -192,6 +264,14 @@
 4 Mana Leak
 4 Vapor Snag
 
+Sideboard
+4 Force of Negation
+3 Tormod's Crypt
+2 Tidebinder Mage
+2 Subtlety
+2 Dismember
+2 Hurkyl's Recall
+
 == Red: lightning and lava
 20 Mountain
 4 Goblin Guide
@@ -204,6 +284,13 @@
 4 Skewer the Critics
 4 Skullcrack
 4 Light Up the Stage
+
+Sideboard
+4 Searing Blood
+3 Smash to Smithereens
+3 Roiling Vortex
+3 Soul-Guide Lantern
+2 Exquisite Firecraft
 
 == Red: burn and quick creatures
 18 Mountain
@@ -218,6 +305,14 @@
 4 Lightning Strike
 4 Skewer the Critics
 4 Light Up the Stage
+
+Sideboard
+3 Searing Blood
+3 Smash to Smithereens
+3 Roiling Vortex
+2 Exquisite Firecraft
+2 Goblin Chainwhirler
+2 Soul-Guide Lantern
 
 == White: humans
 20 Plains
@@ -234,6 +329,14 @@
 3 Adeline, Resplendent Cathar
 4 Portable Hole
 
+Sideboard
+3 Rest in Peace
+3 Gods Willing
+3 Reidane, God of the Worthy
+2 Containment Priest
+2 Deafening Silence
+2 Settle the Wreckage
+
 == Red: goblins with haste
 22 Mountain
 4 Reckless Lackey
@@ -246,6 +349,13 @@
 2 Krenko, Baron of Tin Street
 4 Burst Lightning
 4 Lightning Strike
+
+Sideboard
+3 Abrade
+3 Torch the Tower
+3 Magebane Lizard
+3 Sunspine Lynx
+3 Soul-Guide Lantern
 
 == Green: elves that make mana
 22 Forest
@@ -262,6 +372,13 @@
 2 Craterhoof Behemoth
 2 Overrun
 
+Sideboard
+3 Broken Wings
+3 Scrapshooter
+3 Snakeskin Veil
+3 Scavenging Ooze
+3 Soul-Guide Lantern
+
 == White: angels and life
 23 Plains
 4 Hinterland Sanctifier
@@ -276,6 +393,13 @@
 3 Sheltered by Ghosts
 2 Authority of the Consuls
 2 Day of Judgment
+
+Sideboard
+3 Disenchant
+3 Rest in Peace
+3 Split Up
+3 High Noon
+3 Dawn's Truce
 
 == Black: vampires and demons
 24 Swamp
@@ -293,6 +417,13 @@
 2 Murder
 2 Phyrexian Arena
 
+Sideboard
+4 Duress
+3 Feed the Swarm
+3 Preacher of the Schism
+3 Soul-Guide Lantern
+2 Strategic Betrayal
+
 == White: soldiers and birds
 22 Plains
 4 Thraben Inspector
@@ -305,6 +436,13 @@
 4 Journey to Nowhere
 3 Rally the Peasants
 3 Guardians' Pledge
+
+Sideboard
+3 Disenchant
+3 Lone Missionary
+3 Celestial Flare
+3 Gods Willing
+3 Relic of Progenitus
 
 == Red: goblins and bolts
 21 Mountain
@@ -319,6 +457,13 @@
 3 Rally at the Hornburg
 4 Fireblast
 
+Sideboard
+4 Pyroblast
+3 Smash to Smithereens
+3 Electrickery
+3 Relic of Progenitus
+2 Flaring Pain
+
 == Green: a crowd of elves
 20 Forest
 4 Llanowar Elves
@@ -332,6 +477,14 @@
 3 Wellwisher
 3 Lead the Stampede
 4 Winding Way
+
+Sideboard
+3 Weather the Storm
+3 Masked Vandal
+3 Relic of Progenitus
+2 Spidersilk Armor
+2 Viridian Longbow
+2 Natural State
 
 == Red: goblins with Krenko
 Commander

@@ -60,9 +60,13 @@ fn ready_made_decks() {
     assert_eq!(names.len(), decks.len());
     let formats = all();
     for (name, list) in &decks {
-        let deck = list.parse().unwrap();
+        let deck: Deck = list.parse().unwrap();
         let mut real = formats.iter().filter(|f| f.max_copies.is_some());
         assert!(real.any(|f| f.check(&deck, &db()).is_empty()), "{name} fits no format");
+        // Those without a commander are ready for matches of several games.
+        let side: u32 = deck.sideboard.iter().map(|(_, n)| n).sum();
+        let wanted = if deck.commanders.is_empty() { 15 } else { 0 };
+        assert_eq!(side, wanted, "sideboard of {name}");
     }
     for f in &formats {
         let found = f.ready_decks(rules_cards::MAGIC_DECKS, &db());
