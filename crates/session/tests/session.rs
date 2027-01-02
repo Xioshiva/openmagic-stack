@@ -335,7 +335,7 @@ fn settings_answer_for_a_player() {
     assert!(of(P0).len() > 2 * of(P1).len() && !of(P1).is_empty());
     for (_, step, mine) in asked.iter().filter(|(p, ..)| *p == P1) {
         // Draw steps and the like only when somebody did something there.
-        assert!(!*mine || *step != Step::EndCombat, "{step:?}");
+        assert!(!*mine || *step != Step::End, "{step:?}");
     }
     // Everything is asked with full control.
     let s = start(3);
@@ -380,6 +380,60 @@ fn a_turn_that_waits_for_its_player() {
     });
     assert_eq!(s.automatic(P0, &keeps), None);
     assert!(s.automatic(P0, &Prefs { skip, ..keeps }).is_some());
+}
+
+/// The steps of one turn of Ann in which each player is asked on an empty
+/// stack, who can use an instant at any time. They cast nothing.
+fn asked_in_a_fight(prefs: &Prefs, attacks: bool) -> [Vec<Step>; 2] {
+    let side = |creature: &str| SeatSetup {
+        hand: vec!["Ember Bolt".into()],
+        battlefield: vec!["Mountain".into(), creature.into()],
+        library: vec!["Mountain".into(); 5],
+        ..SeatSetup::default()
+    };
+    let seats = [side("Forge Duelist"), side("Timber Bear")];
+    let mut g = Game::from_position(rules_cards::starter_db(), GameConfig::default(), &seats, 1).unwrap();
+    let mut asked = [vec![], vec![]];
+    while g.turn() == 1 && g.step() != Step::Cleanup {
+        let d = g.decision().unwrap().clone();
+        let option = automatic(&g, d.player, prefs, false).unwrap_or_else(|| {
+            let wanted = match d.kind {
+                DecisionKind::Priority => {
+                    assert!(d.options.iter().any(|c| matches!(c, Choice::Cast(_))));
+                    asked[d.player.0 as usize].push(g.step());
+                    |c: &Choice| *c == Choice::Pass
+                }
+                DecisionKind::DeclareAttackers if attacks => |c: &Choice| matches!(c, Choice::Attack { .. }),
+                _ => |c: &Choice| *c == Choice::Done,
+            };
+            d.options.iter().position(wanted).unwrap_or(0)
+        });
+        g.choose(option).unwrap();
+    }
+    asked
+}
+
+/// Every chance to act in a fight is a stop, also right after attackers were
+/// declared, for whoever attacks and for the others.
+#[test]
+fn every_priority_in_combat_is_a_stop() {
+    use Step::*;
+    let useful = prefs(json!({"stops": "useful", "auto_pay": true}));
+    let fight = [
+        BeginCombat,
+        DeclareAttackers,
+        DeclareBlockers,
+        FirstStrikeDamage,
+        CombatDamage,
+        EndCombat,
+    ];
+    let [ann, ben] = asked_in_a_fight(&useful, true);
+    assert_eq!(ann, [&[PrecombatMain], &fight[..], &[PostcombatMain]].concat());
+    assert_eq!(ben, [&fight[..], &[End]].concat());
+    // Without an attack, nothing comes after the beginning of combat.
+    let [ann, ben] = asked_in_a_fight(&useful, false);
+    assert_eq!(ann, [PrecombatMain, BeginCombat, PostcombatMain]);
+    assert_eq!(ben, [BeginCombat, End]);
 }
 
 #[test]
@@ -432,11 +486,8 @@ fn settings_in_a_game_within_the_game() {
         if view.within > 0 && d.kind == DecisionKind::Priority && view.stack.is_empty() {
             let mine = view.active == p;
             let main = matches!(view.step, Step::PrecombatMain | Step::PostcombatMain);
-            assert!(
-                mine == main || view.step == Step::DeclareBlockers,
-                "{p} is asked in {:?}",
-                view.step
-            );
+            let fight = view.step == Step::BeginCombat || view.attacked;
+            assert!(mine == main || fight, "{p} is asked in {:?}", view.step);
             main_phases[p.0 as usize] += usize::from(main);
             // On the way to the end of this turn nobody asks.
             useful.skip = Some(Skip {

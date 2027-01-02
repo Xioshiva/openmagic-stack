@@ -85,6 +85,8 @@ An update, for requests that worked:
   many each player has, if any.
 - `view.players[].command` holds the cards in the command zone, `commanders` how often each commander
   was cast and what combat damage it dealt to each player. `companion` is the card that they can still put into their hand.
+- `view.attacked` is `true` from the moment that something attacks to the end of that combat, also when all attackers in
+  `view.combat` are gone, and missing otherwise.
 - `view.within` is missing except during a game within the game (Shahrazad): it says how deep that is, and the view, the
   question and the options are about that game then. `concede` only gives up that one. The events `subgame_began` and
   `subgame_ended` are its start and end.
@@ -176,7 +178,7 @@ answered under their hands.
 
 | In `prefs` | Meaning | If left out |
 |---|---|---|
-| `stops` | When they are asked with priority. `always`. `possible`: whenever they can do something other than tap for mana. `useful`: then too, but only in their main phases and after blocks, in the turns of others when they attack, after blocks and at the end, and when a spell or ability of somebody else is on top of the stack. Both also ask when mana would be lost at the end of the step that they could still use, or have just tapped for | `always` |
+| `stops` | When they are asked with priority. `always`. `possible`: whenever they can do something other than tap for mana. `useful`: then too, but only in their own main phases, at the end of the turns of others, when a spell or ability of somebody else is on top of the stack, and in combat, whoever's turn it is: from its beginning on, before and after attackers and blockers are declared and after damage, in every step to its end. If nobody attacks, only the beginning of combat counts. Both also ask when mana would be lost at the end of the step that they could still use, or have just tapped for | `always` |
 | `stop_at` | `{"mine": ["upkeep"], "theirs": ["end"]}`: steps where they are always asked on an empty stack, in their own turns and in those of others | none |
 | `end_turn` | Their own turn only goes past its second main phase when they say so, even if nothing is left to do. A `skip` goes past it | `false` |
 | `full_control` | Ask everything, except how to pay mana if `auto_pay` is on | `false` |
