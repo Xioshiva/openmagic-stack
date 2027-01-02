@@ -25,7 +25,8 @@ Messages: version 1.
   combat.
 - New requests that change nothing in the game: `payment` tells what automatic payment would tap, `foresee_fight` how a
   fight would end, and after the game `next_card` and `show_hand` show cards that were never played (`after` in updates).
-- Bots count what ward costs before they aim at something.
+- Bots count what ward costs before they aim at something. They use lands that search for others, count all the mana of lands
+  that give more than one, and think for less time when there are many equal creatures.
 - In Rust, `Game::hurry` makes playing out a copy faster.
 - `rules-cli replay` tells what happened in a saved game.
 - One command that leads through adding a new set, `tools/cards.py`.

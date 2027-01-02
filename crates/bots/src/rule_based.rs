@@ -2,6 +2,7 @@
 //! [`PlayerView`] and the public card definitions, and nothing else.
 
 use crate::combat::{self, WIN};
+use crate::mana;
 use crate::value::{mana_value, Eval, CARD};
 use crate::Agent;
 use rules_core::*;
@@ -156,7 +157,7 @@ impl RuleBot {
         let mut e = Eval::new(view, db, view.viewer);
         e.shielded.clone_from(&self.this_turn.shielded);
         e.borrowed.clone_from(&self.this_turn.borrowed);
-        e.spare = Some(available_mana(view));
+        e.spare = Some(mana::available(&e));
         e
     }
 
@@ -172,7 +173,7 @@ impl RuleBot {
                 return land;
             }
         }
-        let mana = available_mana(view);
+        let mana = mana::available(&e);
         let candidates = |e: &Eval| -> Vec<Candidate> {
             let all = (0..options.len()).filter_map(|i| self.candidate(e, i, &options[i], mana));
             all.collect()
@@ -252,10 +253,11 @@ impl RuleBot {
                 let mut plan = self.plan(&e, &a.body, &cost, &[], mana);
                 plan.value += e.extra_costs(&a.cost) - 0.2;
                 let slow = a.sorcery_speed || a.is_loyalty();
+                let land = a.body.effects.iter().any(|x| mana::at_once(&e, x));
                 Some(Candidate {
                     option,
                     mana: cost.with_x(plan.x).mana_value() + plan.extra + plan.ward,
-                    when: spell_timing(&a.body, !slow),
+                    when: spell_timing(&a.body, !slow && !land),
                     plan,
                     object: *object,
                 })
@@ -479,30 +481,20 @@ impl RuleBot {
 
     fn best_land(&self, e: &Eval, options: &[Choice]) -> Option<usize> {
         let view = e.view;
-        let mut have = [0u32; 6];
-        for c in view.battlefield.iter().filter(|c| c.now.controller == view.viewer) {
-            for (n, more) in have.iter_mut().zip(produces(&c.now.abilities).0) {
-                *n += more;
-            }
-        }
-        let mut need = [0f32; 6];
-        for c in &view.hand {
-            if let Some(cost) = &e.db.card(c.card).cost {
-                for (i, n) in cost.as_mana().0.iter().enumerate().take(5) {
-                    need[i] += *n as f32 / (1.0 + have[i] as f32 * have[i] as f32);
-                }
-            }
-        }
-        let score = |o: &ObjectId| {
-            let land = view.card(*o)?;
-            let gives = produces(&land.now.abilities).0;
-            Some((0..6).filter(|i| gives[*i] > 0).map(|i| 0.1 + need[i]).sum::<f32>())
-        };
+        let (need, short) = (mana::need(e), mana::short(e));
+        let worth = |o: &ObjectId| view.card(*o).map_or(0.0, |c| mana::land(e, c, &need, short));
+        let lands = view
+            .battlefield
+            .iter()
+            .filter(|c| c.now.controller == e.you && c.now.is(CardType::Land));
+        let few = lands.count() < 3;
         options
             .iter()
             .enumerate()
             .filter_map(|(i, c)| match c {
-                Choice::PlayLand(o) => Some((i, score(o).unwrap_or(0.0))),
+                Choice::PlayLand(o) => Some((i, worth(o))),
+                // The other side can do more, later.
+                Choice::PlayLandAs { .. } if few => Some((i, -5.0)),
                 _ => None,
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))
@@ -717,12 +709,13 @@ impl RuleBot {
         let in_hand = e.view.hand.iter().filter(mine).count();
         let others = in_hand - usize::from(c.zone == Zone::Hand && c.now.is(CardType::Land)).min(in_hand);
         if c.now.is(CardType::Land) {
-            return match on_table + others {
+            let some = match on_table + others {
                 0..=2 => 9.0,
                 3 => 5.0,
                 4..=5 => 2.0,
                 _ => 0.5,
             };
+            return some + 0.3 * mana::land(e, c, &mana::need(e), mana::short(e));
         }
         let d = e.db.card(c.card);
         // Cards that stay out of reach for long are worth less.
@@ -1013,7 +1006,7 @@ impl Agent for RuleBot {
             DecisionKind::PutIntoPile { .. } => first(Choice::Number(0)),
             DecisionKind::UseManaAbility { .. } => 0,
             DecisionKind::MayCast { free, .. } => {
-                let mana = if *free { 0 } else { available_mana(view) };
+                let mana = if *free { 0 } else { mana::available(&e) };
                 let plans = (0..options.len()).filter_map(|i| self.candidate(&e, i, &options[i], mana));
                 let plan = plans.max_by(|a, b| a.plan.value.total_cmp(&b.plan.value));
                 match plan {
@@ -1340,7 +1333,8 @@ fn best_set(mut all: Vec<Candidate>, mana: u32) -> Vec<Candidate> {
                 .any(|(j, o)| set >> j & 1 == 1 && o.object == c.object);
             cost += c.mana;
             value += c.plan.value;
-            if cost > mana || twice {
+            // One alone can be paid, or it would not be offered.
+            if cost > mana && set.count_ones() > 1 || twice {
                 continue 'sets;
             }
         }
@@ -1354,28 +1348,4 @@ fn best_set(mut all: Vec<Candidate>, mana: u32) -> Vec<Candidate> {
         top.1 >> (i - 1) & 1 == 1
     });
     all
-}
-
-/// What the tap abilities among these can add; every alternative counts.
-fn produces(abilities: &[Arc<Ability>]) -> ManaPool {
-    let mut out = ManaPool::default();
-    for a in abilities {
-        if let Ability::Activated(a) = &**a {
-            for x in a.body.effects.iter().filter(|_| a.is_mana_ability()) {
-                if let Effect::AddMana { mana, .. } = x {
-                    mana.iter().for_each(|m| out.add(&m.as_mana()));
-                }
-            }
-        }
-    }
-    out
-}
-
-/// Mana the viewer could spend now, counting one per source.
-fn available_mana(view: &PlayerView) -> u32 {
-    let ready = view.battlefield.iter().filter(|c| {
-        let sick = c.sick && c.now.is_creature() && !c.now.has(&Keyword::Haste);
-        c.now.controller == view.viewer && !c.tapped && !sick && produces(&c.now.abilities).total() > 0
-    });
-    ready.count() as u32 + view.me().mana.total()
 }
