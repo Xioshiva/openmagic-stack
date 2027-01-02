@@ -363,7 +363,9 @@ fn ravager_wurm() {
     t.resolve();
     while !t.lives("Ravager Wurm") || !t.has_priority() {
         let all = offered(&t);
-        let land = all.iter().position(|s| s == "Mode 2" || s.contains("Factory"));
+        let land = all
+            .iter()
+            .position(|s| s.starts_with("Mode 2") || s.contains("Factory"));
         t.submit(t.options()[land.unwrap_or(0)].clone());
     }
     t.resolve_all();

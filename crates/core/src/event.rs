@@ -198,9 +198,15 @@ pub enum Event {
     /// All targets became illegal, or an intervening "if" stopped being true.
     DidNotResolve {
         item: ObjectId,
+        /// What an ability is of. The entry of the stack is gone by now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<ObjectId>,
     },
     Countered {
         item: ObjectId,
+        /// What an ability is of. The entry of the stack is gone by now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<ObjectId>,
     },
     ManaAdded {
         player: PlayerId,

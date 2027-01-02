@@ -423,7 +423,6 @@ fn booby_trap() {
         answer(&mut t, &[wurm]);
         t.cast(A, "Vision Skeins", &[]);
         t.resolve();
-        t.submit(t.options()[0].clone());
         assert_eq!((t.game.stack().len(), t.hand_size(B)), (2, 2));
         let trap = t.target("Booby Trap");
         if gone {

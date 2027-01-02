@@ -258,6 +258,39 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Saheeli, Sublime Artificer: an Equipment becomes a creature
+A: Saheeli, Sublime Artificer; Swiftfoot Boots; Grizzly Bears; Darksteel Ingot; Colossus Hammer
+a Swiftfoot Boots : Grizzly
+r
+a Saheeli, Sublime Artificer
+x Swiftfoot
+x Grizzly
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   39 of 40 basic lands untapped
+|   Saheeli, Sublime Artificer [U R Planeswalker Saheeli], 3 loyalty
+|   Grizzly Bears 2/2 [G Artifact Creature Bear]
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Darksteel Ingot [Artifact] indestructible
+|   Colossus Hammer [Artifact Equipment] equip
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   39 of 40 basic lands untapped
+|   Saheeli, Sublime Artificer [U R Planeswalker Saheeli], 3 loyalty
+|   Swiftfoot Boots [Artifact Equipment] equip
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Darksteel Ingot [Artifact] indestructible
+|   Colossus Hammer [Artifact Equipment] equip
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Saheeli, the Gifted
 bare
 A: Saheeli, the Gifted; Howling Mine; Darksteel Relic; Island
@@ -802,6 +835,31 @@ s
 |   40 of 40 basic lands untapped
 | exile: Lightning Bolt
 
+== Sasaya, Orochi Ascendant // Sasaya's Essence: seven lands in hand
+bare
+A: Sasaya, Orochi Ascendant; Forest; Forest; Forest; Forest
+Ah: Forest; Forest; Forest; Forest; Forest; Forest; Forest
+a Sasaya, Orochi Ascendant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: 7 Forest
+|   4 of 4 basic lands untapped
+|   Sasaya's Essence [G Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+x Tap Forest
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: 7 Forest
+|   mana: {G}{G}{G}{G}
+|   3 of 4 basic lands untapped
+|   Sasaya's Essence [G Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   0 of 0 basic lands untapped
+
 == Sasaya, Orochi Ascendant: a lot of mana
 A: Sasaya, Orochi Ascendant
 Ah: Forest; Forest; Forest; Forest; Forest; Forest; Forest; Fireball; Hurricane
@@ -869,6 +927,33 @@ s
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | Player 4: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Saskia the Unyielding: returns and chooses anew
+players 3
+A: Hill Giant
+Ah: Saskia the Unyielding; Cloudshift
+c Saskia the Unyielding
+r1
+x Player 2
+r
+c Cloudshift : Saskia the Unyielding
+r1
+x Player 3
+r
+t 1 attackers
+atk Hill Giant > B
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Cloudshift
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Saskia the Unyielding 3/4 [W B R G Creature Human Soldier] vigilance, haste
+| Player 2: 17 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 17 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Satsuki, the Living Lore moves each Saga on
@@ -1086,6 +1171,26 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 |   Grizzly Bears 2/2 [G Creature Bear]
+
+== Scalelord Reckoner: targeted by an ability
+A: Scalelord Reckoner; Shivan Dragon
+B: Prodigal Sorcerer; Hill Giant; Sol Ring
+t 2
+a Prodigal Sorcerer : Shivan Dragon
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Scalelord Reckoner 4/4 [W Creature Dragon] flying
+|   Shivan Dragon 5/5 [R Creature Dragon] flying
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard], tapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Sol Ring [Artifact]
+| stack: ability of Prodigal Sorcerer
 
 == Scalpelexis
 A: Scalpelexis
@@ -1319,6 +1424,27 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Scrap Mastery: tokens and Rest in Peace
+A: Sol Ring; Mox Opal; Hill Giant
+B: Ornithopter; Darksteel Ingot
+Ag: Steel Hellkite; Shock
+Bg: Fellwar Stone; Solemn Simulacrum
+Ah: Scrap Mastery
+c Scrap Mastery
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock, Sol Ring, Mox Opal, Scrap Mastery
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Steel Hellkite 5/5 [Artifact Creature Dragon] flying
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Ornithopter, Darksteel Ingot
+|   40 of 40 basic lands untapped
+|   Fellwar Stone [Artifact]
+|   Solemn Simulacrum 2/2 [Artifact Creature Golem]
+
 == Scrap Trawler when everything dies
 A: Scrap Trawler; Mind Stone; Ashnod's Altar; Sol Ring
 Ag: Ornithopter; Mind Stone; Hedron Archive
@@ -1334,6 +1460,35 @@ s
 |   36 of 40 basic lands untapped
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Screams from Within: comes back to another
+A: Hill Giant
+B: Soul Warden; Serra Angel
+Ah: Screams from Within
+c Screams from Within : Soul Warden
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Screams from Within
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Soul Warden
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+x Serra Angel
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Screams from Within [B Enchantment Aura], on Serra Angel
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Soul Warden
+|   40 of 40 basic lands untapped
+|   Serra Angel 3/3 [W Creature Angel] flying, vigilance
 
 == Scroll of Fate
 A: Scroll of Fate
@@ -1474,6 +1629,37 @@ s
 |   40 of 40 basic lands untapped
 | Player 3: 20 life, 30 cards in library
 |   graveyard: Forest
+|   40 of 40 basic lands untapped
+
+== Scytheclaw: two Germs
+A: Doubling Season
+Ah: Scytheclaw
+Bn: 15
+c Scytheclaw
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Doubling Season [G Enchantment]
+|   Scytheclaw [Artifact Equipment] equip, on Phyrexian Germ
+|   Phyrexian Germ 1/1 [B Creature Germ Phyrexian], token
+| Player 2: 15 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3 attackers
+atk Phyrexian Germ
+t 3 postcombat
+r
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Doubling Season [G Enchantment]
+|   Scytheclaw [Artifact Equipment] equip, on Phyrexian Germ
+|   Phyrexian Germ 1/1 [B Creature Germ Phyrexian], tapped, token
+| Player 2: 7 life, 29 cards in library
+|   hand: Wastes
 |   40 of 40 basic lands untapped
 
 == The Sea Devils
@@ -1782,6 +1968,37 @@ s
 |   40 of 40 basic lands untapped
 |   Elvish Mystic 1/1 [G Creature Druid Elf]
 
+== Seasoned Dungeoneer: leader leaves
+players 3
+Bh: Seasoned Dungeoneer
+t 2
+c Seasoned Dungeoneer
+f
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   command: The Initiative, Undercity
+|   36 of 40 basic lands untapped
+|   Seasoned Dungeoneer 3/4 [W Creature Human Warrior]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+leave B
+f
+s
+| turn 3, PrecombatMain, Player 3
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 3: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   command: The Initiative, Undercity
+|   40 of 40 basic lands untapped
+
 == Second Chance
 A: Second Chance
 An: 5
@@ -1957,6 +2174,20 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: Beluna Grandsquall
+
+== Sefris of the Hidden Ways: leaves with others
+A: Sefris of the Hidden Ways; Hill Giant; Serra Angel
+Ah: Wrath of God; Murder
+c Wrath of God
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder
+|   graveyard: Sefris of the Hidden Ways, Hill Giant, Serra Angel, Wrath of God
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Seize the Day before combat
 A: Grizzly Bears; Hill Giant
@@ -2432,6 +2663,25 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 
+== Sharae of Numbing Depths: tap an already tapped
+A: Sharae of Numbing Depths; Hill Giant
+B: Serra Angel; Craw Wurm
+Ah: Icy Manipulator; Sharae of Numbing Depths
+c Sharae of Numbing Depths
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Icy Manipulator
+|   36 of 40 basic lands untapped
+|   Sharae of Numbing Depths 2/3 [W U Creature Merfolk Wizard]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Sharae of Numbing Depths 2/3 [W U Creature Merfolk Wizard]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Craw Wurm 6/4 [G Creature Wurm]
+
 == Share the Spoils
 players 3
 Al: Grizzly Bears; Shock
@@ -2810,6 +3060,24 @@ s
 |   graveyard: Opt, Shock, Divination, Murder, Forest, Island, Shock, 4 Wastes, Grizzly Bears
 |   40 of 40 basic lands untapped
 |   Jace Beleren [U Planeswalker Jace], 3 loyalty
+
+== Sheoldred, the Apocalypse: both draw
+A: Sheoldred, the Apocalypse
+Ah: Howling Mine; Vision Skeins; Prosperity
+B: Orcish Bowmasters
+c Vision Skeins
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Howling Mine, Prosperity, 2 Wastes
+|   graveyard: Vision Skeins
+|   38 of 40 basic lands untapped
+|   Sheoldred, the Apocalypse 4/5 [B Creature Phyrexian Praetor] deathtouch
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Orcish Bowmasters 1/1 [B Creature Archer Orc] flash
 
 == Shepherd of the Cosmos
 Ah: Shepherd of the Cosmos
@@ -3236,6 +3504,31 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Show and Tell: both with replacement
+players 3
+Ah: Show and Tell; Kismet
+Bh: Hill Giant; Shock
+Ch: Mirari's Wake; Shock
+c Show and Tell
+r
+x Kismet
+x Hill Giant
+x Mirari's Wake
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Show and Tell
+|   37 of 40 basic lands untapped
+|   Kismet [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 3: 20 life, 30 cards in library
+|   hand: Shock
+|   40 of 40 basic lands untapped
+|   Mirari's Wake [W G Enchantment]
 
 == Showdown of the Skalds
 A: Serra Angel; Grizzly Bears; Goblin Piker; Ornithopter
@@ -4363,6 +4656,101 @@ s
 | Player 2: 40 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Skyfisher Spider: sacrifice and destroy
+A: Hill Giant
+Ag: Grizzly Bears; Craw Wurm
+B: Serra Angel
+Ah: Skyfisher Spider; Murder
+c Skyfisher Spider
+r1
+x Yes
+r1
+x Serra Angel
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder
+|   graveyard: Grizzly Bears, Craw Wurm, Hill Giant
+|   36 of 40 basic lands untapped
+|   Skyfisher Spider 3/3 [B G Creature Spider] reach
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   40 of 40 basic lands untapped
+c Murder : Skyfisher Spider
+r1
+x Yes
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 24 life, 30 cards in library
+|   graveyard: Grizzly Bears, Craw Wurm, Hill Giant, Murder
+|   33 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Serra Angel
+|   40 of 40 basic lands untapped
+| exile: Skyfisher Spider
+
+== Skyserpent Seeker: exhaust again after a flicker
+A: Skyserpent Seeker
+Ah: Ephemerate
+Al: Forest; Shock; Island; Opt; Mountain; Plains; Swamp
+a Skyserpent Seeker
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 35 cards in library
+|   hand: Ephemerate
+|   36 of 42 basic lands untapped
+|   Skyserpent Seeker 2/2 [U G Creature Snake] flying, deathtouch, 1 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+not a Skyserpent Seeker
+c Ephemerate : Skyserpent Seeker
+r
+a Skyserpent Seeker
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   31 of 44 basic lands untapped
+|   Skyserpent Seeker 2/2 [U G Creature Snake] flying, deathtouch, 1 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Ephemerate
+
+== Slicer, Hired Muscle: comes back
+A: Slicer, Hired Muscle
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Slicer, Hired Muscle 3/4 [R Artifact Creature Robot] more_than_meets_the_eye, double_strike, haste, owned by Player 1
+t 2 combat
+r
+s
+| turn 2, BeginCombat, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Slicer, Hired Muscle 3/4 [R Artifact Creature Robot] more_than_meets_the_eye, double_strike, haste, owned by Player 1
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 14 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Slicer, Hired Muscle 3/4 [R Artifact Creature Robot] more_than_meets_the_eye, double_strike, haste
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Slickshot Lockpicker
 Ah: Slickshot Lockpicker
 Ag: Shock; Hill Giant; Fireball
@@ -4432,6 +4820,39 @@ s
 |   graveyard: Vampire Nighthawk
 |   0 of 0 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Slip Out the Back: control ends while away
+B: Grizzly Bears
+Ah: Act of Treason; Slip Out the Back
+c Act of Treason : Grizzly
+r
+c Slip Out the Back : Grizzly
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Act of Treason, Slip Out the Back
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2 upkeep
+s
+| turn 2, Upkeep, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Act of Treason, Slip Out the Back
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3 upkeep
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Act of Treason, Slip Out the Back
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 3/3 [G Creature Bear], 1 +1/+1
 
 == Slumbering Trudge: X is more than three
 Ah: Slumbering Trudge; Slumbering Trudge
@@ -5446,6 +5867,21 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Soulbright Flamekin: third time
+A: Soulbright Flamekin; Hill Giant
+a Soulbright Flamekin : Hill Giant
+a Soulbright Flamekin : Hill Giant
+a Soulbright Flamekin : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   34 of 40 basic lands untapped
+|   Soulbright Flamekin 2/1 [R Creature Elemental Shaman]
+|   Hill Giant 3/3 [R Creature Giant] trample
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Soulcatchers' Aerie
 A: Soulcatchers' Aerie; Birds of Paradise; Suntail Hawk; Storm Crow
 B: Storm Crow
@@ -5904,6 +6340,27 @@ s
 |   Grizzly Bears 2/2 [G Creature Bear] double_strike, 1 double_strike, tapped
 |   Craw Wurm 6/4 [G Creature Wurm] double_strike, 1 double_strike, tapped
 
+== Spectra Ward: colorless and coloured spells
+A: Hill Giant
+Ah: Rancor; Spectra Ward; Giant Growth; Warping Wail; Fireblast
+Bh: Shock; All Is Dust
+c Rancor : Hill Giant
+r
+c Spectra Ward : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Giant Growth, Warping Wail, Fireblast
+|   34 of 40 basic lands untapped
+|   Hill Giant 7/5 [R Creature Giant] trample, protection
+|   Rancor [G Enchantment Aura], on Hill Giant
+|   Spectra Ward [W Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock, All Is Dust
+|   40 of 40 basic lands untapped
+not c Giant Growth : Hill Giant
+
 == Spectral Adversary paid twice
 A: Grizzly Bears
 B: Serra Angel; Hill Giant
@@ -6012,6 +6469,27 @@ s
 |   graveyard: Shock, Opt
 |   39 of 40 basic lands untapped
 
+== Spelltwine: one target is gone
+Ag: Divination; Shock
+Bg: Lightning Bolt
+Ah: Spelltwine
+Bh: Cremate
+c Spelltwine : Divination | Lightning Bolt
+p
+c Cremate : Lightning Bolt
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   34 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Cremate
+|   39 of 40 basic lands untapped
+| exile: Lightning Bolt, 2 Divination
+| stack: Spelltwine
+
 == Spellweaver Helix
 Ah: Spellweaver Helix; Divination
 Ag: Divination; Rampant Growth
@@ -6044,6 +6522,30 @@ s
 |   37 of 40 basic lands untapped
 |   Spelunking [G Enchantment]
 |   Hidden Courtyard [Land Cave]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Sphinx of Lost Truths: kicked or not
+Ah: Sphinx of Lost Truths; Sphinx of Lost Truths; Shock
+c Sphinx of Lost Truths : Yes
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: Sphinx of Lost Truths, Shock, 3 Wastes
+|   33 of 40 basic lands untapped
+|   Sphinx of Lost Truths 3/5 [U Creature Sphinx] flying
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Sphinx of Lost Truths : No
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 24 cards in library
+|   hand: Shock, 6 Wastes
+|   28 of 40 basic lands untapped
+|   Sphinx of Lost Truths 3/5 [U Creature Sphinx] flying
+|   Sphinx of Lost Truths 3/5 [U Creature Sphinx] flying
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
@@ -6265,6 +6767,31 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Spiny Starfish: each time
+A: Spiny Starfish
+Ah: Murder; Murder; Shock
+a Spiny Starfish
+a Spiny Starfish
+a Spiny Starfish
+r
+c Murder : Spiny Starfish
+r
+c Murder : Spiny Starfish
+r
+t 1 end
+r
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: 2 Murder
+|   31 of 40 basic lands untapped
+|   Spiny Starfish 0/1 [U Creature Starfish], tapped
+|   Starfish 0/1 [U Creature Starfish], token
+|   Starfish 0/1 [U Creature Starfish], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Spirit of Resilience
 A: Spirit of Resilience
 B: Tormod's Crypt
@@ -6283,6 +6810,23 @@ s
 |   graveyard: Tormod's Crypt
 |   40 of 40 basic lands untapped
 | exile: Craw Wurm, Shock, Sol Ring
+
+== Spirit of Resistance: one of several colors
+A: Spirit of Resistance; Niv-Mizzet Reborn
+Bh: Lava Axe
+t 2
+c Lava Axe : A
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Spirit of Resistance [W Enchantment]
+|   Niv-Mizzet Reborn 6/6 [W U B R G Creature Avatar Dragon] flying
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lava Axe
+|   35 of 40 basic lands untapped
 
 == Splinter Twin
 A: Serra Angel
@@ -6379,6 +6923,21 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Spoils of Evil: artifact creatures count once
+Ah: Spoils of Evil
+Bg: Solemn Simulacrum; Sol Ring; Hill Giant; Shock
+c Spoils of Evil : B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 23 life, 30 cards in library
+|   graveyard: Spoils of Evil
+|   mana: {C}{C}{C}
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Solemn Simulacrum, Sol Ring, Hill Giant, Shock
+|   40 of 40 basic lands untapped
+
 == Spore Cloud
 A: Hill Giant; Craw Wurm
 B: Grizzly Bears
@@ -6413,6 +6972,55 @@ s
 |   graveyard: Spore Cloud
 |   40 of 40 basic lands untapped
 |   Grizzly Bears 2/2 [G Creature Bear], tapped
+
+== Spore Cloud: after the blocks
+A: Hill Giant; Serra Angel
+B: Craw Wurm; Gray Ogre
+Ah: Spore Cloud
+t 1 attackers
+atk Hill Giant
+blk Craw Wurm > Hill Giant
+c Spore Cloud
+r
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Spore Cloud
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+|   Gray Ogre 2/2 [R Creature Ogre]
+t 2
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Spore Cloud
+|   37 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+|   Gray Ogre 2/2 [R Creature Ogre]
+t 4
+s
+| turn 4, PrecombatMain, Player 2
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Spore Cloud
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+|   Gray Ogre 2/2 [R Creature Ogre]
 
 == Spreading Seas on Urborg
 B: Urborg, Tomb of Yawgmoth; Gaea's Cradle
@@ -6480,6 +7088,69 @@ s
 |   Insect 1/1 [G Creature Insect], token
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Springjack Shepherd: hybrid mana counts once
+A: Hill Giant; Serra Angel; Kitchen Finks
+Ah: Springjack Shepherd
+c Springjack Shepherd
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Kitchen Finks 3/2 [W G Creature Ouphe] persist
+|   Springjack Shepherd 1/2 [W Creature Kithkin Wizard]
+|   Goat 0/1 [W Creature Goat], token
+|   Goat 0/1 [W Creature Goat], token
+|   Goat 0/1 [W Creature Goat], token
+|   Goat 0/1 [W Creature Goat], token
+|   Goat 0/1 [W Creature Goat], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Spry and Mighty: the difference
+A: Hill Giant; Craw Wurm; Soul Warden
+Ah: Spry and Mighty
+c Spry and Mighty
+r1
+x Hill Giant
+x Craw Wurm
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   graveyard: Spry and Mighty
+|   35 of 40 basic lands untapped
+|   Hill Giant 6/6 [R Creature Giant] trample
+|   Craw Wurm 9/7 [G Creature Wurm] trample
+|   Soul Warden 1/1 [W Creature Cleric Human]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Spurnmage Advocate: the cards are gone
+A: Spurnmage Advocate; Hill Giant; Tormod's Crypt
+B: Craw Wurm
+Bg: Shock; Opt
+t 2 attackers
+atk Craw Wurm > A
+a Spurnmage Advocate : Shock | Opt | Craw Wurm
+a Tormod's Crypt : B
+r
+s
+| turn 2, DeclareAttackers, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Tormod's Crypt
+|   40 of 40 basic lands untapped
+|   Spurnmage Advocate 1/1 [W Creature Human Nomad], tapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Craw Wurm
+|   40 of 40 basic lands untapped
+| exile: Shock, Opt
 
 == Spy Kit has all the names: Bile Blight
 A: Hill Giant; Spy Kit; Grizzly Bears
@@ -6813,6 +7484,24 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Starscream, Power Hungry: converts when hit
+B: Starscream, Power Hungry; Hill Giant
+A: Hill Giant; Grizzly Bears
+t 1 attackers
+atk Hill Giant; Grizzly Bears
+t 1 postcombat
+r
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+| Player 2: 15 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Starscream, Seeker Leader 2/3 [B Artifact Vehicle] living_metal, flying, menace, haste
+|   Hill Giant 3/3 [R Creature Giant]
+
 == Starting Town
 Ah: Starting Town; Starting Town
 c Starting Town
@@ -6869,6 +7558,58 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 |   Grizzly Bears 2/2 [G Creature Bear]
+
+== Static Prison: runs out
+Ah: Static Prison
+B: Hill Giant
+c Static Prison
+r1
+x Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 2 energy, 30 cards in library
+|   39 of 40 basic lands untapped
+|   Static Prison [W Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+t 3
+f
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 1 energy, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Static Prison [W Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+t 5
+f
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Static Prison [W Enchantment]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+| exile: Hill Giant
+t 7
+f
+s
+| turn 7, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   graveyard: Static Prison
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Stay Hidden, Stay Silent
 B: Craw Wurm
@@ -7017,6 +7758,29 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Stenn, Paranoid Partisan: leaves during the end step
+A: Stenn, Paranoid Partisan
+t 1 end
+a Stenn, Paranoid Partisan
+r
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Stenn, Paranoid Partisan
+t 2 end
+r
+s
+| turn 2, End, Player 2
+| Player 1: 20 life, 30 cards in library
+|   37 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| exile: Stenn, Paranoid Partisan
+
 == Stensia Uprising
 bare
 A: Stensia Uprising; Mountain; Mountain; Mountain; Mountain; Mountain; Mountain; Mountain; Mountain; Mountain; Mountain; Mountain
@@ -7109,6 +7873,29 @@ s
 |   40 of 40 basic lands untapped
 |   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
 |   Goblin Piker 2/1 [R Creature Goblin Warrior]
+
+== Sting, Bilbo's Sword: hone counters
+A: Hill Giant; Hardened Scales
+B: Serra Angel; Soul Warden; Craw Wurm
+Ah: Sting, Bilbo's Sword; Disenchant
+c Sting, Bilbo's Sword
+r1
+x B
+x Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Disenchant
+|   38 of 40 basic lands untapped
+|   Hill Giant 6/3 [R Creature Giant]
+|   Hardened Scales [G Enchantment]
+|   Sting, Bilbo's Sword [Artifact Equipment] flash, equip, 3 hone, on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Soul Warden 1/1 [W Creature Cleric Human]
+|   Craw Wurm 6/4 [G Creature Wurm]
 
 == Sting, the Glinting Dagger
 A: Sting, the Glinting Dagger; Grizzly Bears
@@ -7222,6 +8009,25 @@ s
 |   40 of 40 basic lands untapped
 |   Loxodon Warhammer [Artifact Equipment] equip
 |   Craw Wurm 6/4 [G Creature Wurm]
+
+== Stomp: protection and fog
+A: Hill Giant
+B: White Knight; Paladin en-Vec
+Ah: Bonecrusher Giant // Stomp
+Bh: Gods Willing; Holy Day
+c Stomp : White Knight
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   38 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   hand: Gods Willing, Holy Day
+|   graveyard: White Knight
+|   40 of 40 basic lands untapped
+|   Paladin en-Vec 2/2 [W Creature Human Knight] first_strike, protection, protection
+| exile: Bonecrusher Giant
 
 == Stomping Slabs
 Ah: Stomping Slabs; Stomping Slabs
@@ -7547,6 +8353,27 @@ s
 |   graveyard: Hill Giant
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
+
+== Stubborn Denial: ferocious
+A: Hill Giant
+Ah: Stubborn Denial; Giant Growth
+Bh: Divination
+t 2
+c Divination
+p
+c Stubborn Denial : Divination
+c Giant Growth : Hill Giant
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Giant Growth, Stubborn Denial
+|   38 of 40 basic lands untapped
+|   Hill Giant 6/6 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Divination
+|   37 of 40 basic lands untapped
 
 == Study Hall
 bare
@@ -9403,6 +10230,34 @@ s
 |   40 of 40 basic lands untapped
 | exile: Shock
 
+== Summoner's Pact: countered and resolved
+Ah: Summoner's Pact; Summoner's Pact
+Bh: Counterspell
+c Summoner's Pact
+p
+c Counterspell : Summoner's Pact
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Summoner's Pact
+|   graveyard: Summoner's Pact
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Counterspell
+|   38 of 40 basic lands untapped
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Summoner's Pact, Wastes
+|   graveyard: Summoner's Pact
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Counterspell
+|   40 of 40 basic lands untapped
+
 == Summoner's Sending
 A: Summoner's Sending
 Ag: Serra Angel; Hill Giant
@@ -9862,6 +10717,34 @@ s
 |   40 of 40 basic lands untapped
 | exile: Think Twice
 
+== Surreal Memoir: rebounds
+Ag: Shock; Hill Giant; Opt
+Ah: Surreal Memoir
+c Surreal Memoir
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Hill Giant, Opt
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| exile: Surreal Memoir
+t 3 upkeep
+r1
+x Cast
+r
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock, Opt
+|   graveyard: Hill Giant, Surreal Memoir
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Survivor's Med Kit
 A: Survivor's Med Kit; Mind Stone
 a Survivor's Med Kit : Mode 2
@@ -10069,6 +10952,65 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
+
+== Sygg, River Cutthroat: loser gone
+players 3
+A: Sygg, River Cutthroat
+Ah: Lightning Bolt
+c Lightning Bolt : C
+r
+leave C
+t 1 end
+r
+x Yes
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+|   Sygg, River Cutthroat 1/3 [U B Creature Merfolk Rogue]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| Player 3: 17 life, 0 cards in library
+|   0 of 0 basic lands untapped
+
+== Symmetry Matrix: enters with a counter or a bonus
+A: Symmetry Matrix; Hardened Scales; Glorious Anthem; Hill Giant
+Ah: Hangarback Walker; Giant Spider; Serra Angel; Ornithopter
+c Giant Spider
+r
+c Ornithopter
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hangarback Walker, Serra Angel
+|   36 of 40 basic lands untapped
+|   Symmetry Matrix [Artifact]
+|   Hardened Scales [G Enchantment]
+|   Glorious Anthem [W Enchantment]
+|   Hill Giant 4/4 [R Creature Giant]
+|   Giant Spider 3/5 [G Creature Spider] reach
+|   Ornithopter 1/3 [Artifact Creature Thopter] flying
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Hangarback Walker : 1
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Serra Angel
+|   34 of 40 basic lands untapped
+|   Symmetry Matrix [Artifact]
+|   Hardened Scales [G Enchantment]
+|   Glorious Anthem [W Enchantment]
+|   Hill Giant 4/4 [R Creature Giant]
+|   Giant Spider 3/5 [G Creature Spider] reach
+|   Ornithopter 1/3 [Artifact Creature Thopter] flying
+|   Hangarback Walker 3/3 [Artifact Creature Construct], 2 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Synth Eradicator
 A: Synth Eradicator

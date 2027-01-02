@@ -453,6 +453,10 @@ impl StackItem {
     pub fn is_spell(&self) -> bool {
         self.kind == StackKind::Spell
     }
+    /// What this is an ability of, if it is one.
+    pub(crate) fn ability_of(&self) -> Option<ObjectId> {
+        (!self.is_spell()).then_some(self.source)
+    }
     pub fn targets(&self) -> impl Iterator<Item = Target> + '_ {
         self.parts.iter().flat_map(|p| p.targets.iter().flatten().copied())
     }
@@ -3515,6 +3519,10 @@ impl Game {
                     // "The permanent it becomes", said before it entered.
                     let waiting = self.delayed.iter_mut().map(|d| &mut d.waiting.ctx);
                     waiting.filter(|c| c.source == m.id).for_each(|c| c.source = id);
+                    // "When you do", about what it did as it entered (rule 603.12).
+                    let done = self.waiting.iter_mut().filter(|w| w.is_about_a_deed());
+                    let done = done.map(|w| &mut w.ctx).filter(|c| c.source == m.id);
+                    done.for_each(|c| c.source = id);
                     let lasting = self.floating.iter_mut().filter(|f| f.source == m.id);
                     lasting.for_each(|f| f.source = id);
                 } else if m.to == Zone::Stack {

@@ -750,8 +750,7 @@ CARDS = {
                until={"until": {"casts_spell": {"who": "any", "what": "was_exiled_with_this"}}}),
         {"may_play": {"what": "this", "only_cast": True, "until": "forever"}}, targets=[permanent(LAND)], **{"from": "hand"})]},
     "Cyber Conversion": {"34b530": body(
-        {"turn_face_down": FIRST}, if_("done", modify(
-            FIRST, {"add_type": "artifact"}, {"set_creature_types": ["Cyberman"]}, until={"while_it": "face_down"})),
+        {"turn_face_down_as": {"what": FIRST, "looks": [{"add_type": "artifact"}, {"set_creature_types": ["Cyberman"]}]}},
         targets=[permanent(CREATURE)])},
     "Shelob, Child of Ungoliant": {"c64852": [when(
         {"dies": every(CREATURE, "other", {"this_turn": {"deals_damage": {"source": every({"subtype": "Spider"}, YOURS), "to": "creature"}}})},
@@ -1065,7 +1064,7 @@ CARDS = {
             "who": "that_player", "cost": [{"pay_life": {"mana_value_of": "picked"}}], "then": [{"exile": "picked"}],
             "else": [{"return_to_hand": "picked"}]}}))]},
     "Illithid Harvester": {"01c03c": [when(
-        {"enters": "this"}, {"turn_face_down": FIRST}, modify(FIRST, {"set_creature_types": ["Horror"]}, until={"while_it": "face_down"}),
+        {"enters": "this"}, {"turn_face_down_as": {"what": FIRST, "looks": [{"set_creature_types": ["Horror"]}]}},
         targets=[permanent(CREATURE, "tapped", {"not": "token"}, min=0, max=99)])]},
     "Starving Revenant": {"cd013f": [when({"enters": "this"}, {"surveil": 2}, {"pick": {"from": "rest", "all": True}},
                                           for_each("picked", {"draw": {}}, {"lose_life": {"amount": 3}}))]},
@@ -1534,8 +1533,9 @@ CARDS = {
     "Silver Scrutiny": {"0cb743": [{"card": {"ways": [{"name": "flash", "flash": True, "cost": [{"its_mana": {}}, {"x_at_most": 3}]}]}}]},
     "Elrond of the White Council": {"418e9f": [when(
         {"enters": "this"}, {"vote": {"for": {"words": ["fellowship", "aid"]}, "secret": True}},
-        for_each({"voters": "fellowship"}, {"pick": {"from": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "who": "that_player"}},
-                 modify("picked", "gain_control", {"combat": {"cant_attack": {"player": {"owner_of": "this"}}}}, until="forever")),
+        # Whoever votes twice may choose the same creature for both, so once is enough.
+        {"pick": {"from": {"each": every(CREATURE, {"controlled_by": "that_player"})}, "who": {"voters": "fellowship"}}},
+        modify("picked", "gain_control", {"combat": {"cant_attack": {"player": {"owner_of": "this"}}}}, until="forever"),
         {"repeat": {"times": {"votes": "aid"}, "do": [counters({"each": every(CREATURE, YOURS)})]}})]},
     "From Under the Floorboards": {"f7dd51": body(
         {"create_token": {"token": "Zombie 2/2 B", "tapped": True, "count": FLOOR}}, {"gain_life": {"amount": FLOOR}})},

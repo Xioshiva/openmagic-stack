@@ -308,13 +308,15 @@ impl Scene {
         self.ask();
     }
 
-    fn attack(&mut self, who: &str) {
-        let (who, whom) = who.split_once(" > ").unwrap_or((who, ""));
+    fn attack(&mut self, all: &str) {
         self.until(self.game.turn(), "attackers");
-        for name in who.split(';').map(str::trim).filter(|n| !n.is_empty()) {
-            match self.attacks(name, whom) {
-                Some(c) => self.submit(&c),
-                None => self.stop(&format!("{name} can't attack {whom}")),
+        for who in all.split(" | ") {
+            let (who, whom) = who.split_once(" > ").unwrap_or((who, ""));
+            for name in who.split(';').map(str::trim).filter(|n| !n.is_empty()) {
+                match self.attacks(name, whom) {
+                    Some(c) => self.submit(&c),
+                    None => self.stop(&format!("{name} can't attack {whom}")),
+                }
             }
         }
         self.done_declaring();

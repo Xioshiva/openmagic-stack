@@ -385,6 +385,61 @@ fn copies_and_face_down_creatures() {
     assert!(specials(&t).is_empty(), "a Bear has no morph cost");
 }
 
+/// Rules 708.2, 707.2b: what an effect says about a creature that it turns
+/// face down is true for its copies as well, and ends when it is turned up.
+#[test]
+fn copies_of_what_an_effect_turned_face_down() {
+    let horror = json!([{"turn_face_down_as": {"what": {"target": 0}, "looks": [{"set_creature_types": ["Horror"]}]}}]);
+    let twin = instant("Twin", &[a_creature()], json!([{"create_copy": {"of": {"target": 0}}}]));
+    let up = instant("Up", &[a_creature()], json!([{"turn_face_up": {"target": 0}}]));
+    let mut t = game(vec![
+        creature("Bear", 3, 3),
+        instant("Plant", &[a_creature()], horror),
+        twin,
+        up,
+    ])
+    .field(A, &["Bear"])
+    .hand(A, &["Plant", "Twin", "Up"])
+    .start();
+    let bear = t.on_field("Bear");
+    t.cast_and_resolve(A, "Plant", &[Target::Object(bear)]);
+    t.cast_and_resolve(A, "Twin", &[Target::Object(bear)]);
+    let copy = *t.game.battlefield().last().unwrap();
+    for id in [bear, copy] {
+        let c = t.game.characteristics(id).unwrap();
+        assert_eq!((c.pow(), c.tough(), &*c.name), (2, 2, ""));
+        assert!(c.subtypes.contains("Horror"));
+    }
+    t.cast_and_resolve(A, "Up", &[Target::Object(bear)]);
+    let c = t.game.characteristics(bear).unwrap();
+    assert_eq!((c.pow(), &*c.name), (3, "Bear"));
+    assert!(!c.subtypes.contains("Horror"));
+}
+
+/// Rules 707.10c, 708.2: a face-down spell that comes back as a copy of itself
+/// is face up, and still a 2/2 without a name.
+#[test]
+fn a_copy_of_the_face_down_spell_it_was() {
+    let delay = json!([{"exile_spell": {"what": {"target": 0}}}, {"resume_spell": "last"}]);
+    let mut t = game(vec![
+        moth(),
+        rock(),
+        instant("Delay", &[json!({"spell": "any"})], delay),
+    ])
+    .field(A, &rocks(4))
+    .hand(A, &["Moth", "Delay"])
+    .start();
+    t.cast_by(A, "Moth", "morph");
+    let spell = t.game.stack()[0].id;
+    t.cast(A, "Delay", &[Target::Object(spell)]);
+    t.resolve_all();
+    let id = *t.game.battlefield().last().unwrap();
+    let c = t.game.characteristics(id).unwrap();
+    assert_eq!((c.pow(), c.tough(), &*c.name), (2, 2, ""));
+    assert!(t.game.object(id).unwrap().face_down.is_none());
+    assert!(specials(&t).is_empty());
+}
+
 /// Rule 702.143: a foretold card is exiled face down for {2}. On a later turn
 /// it can be cast for its foretell cost.
 #[test]

@@ -340,10 +340,14 @@ export type Event =
   | {
     type: "did_not_resolve"
     item: ObjectId
+    /** What an ability is of. The entry of the stack is gone by now. */
+    source?: ObjectId
   }
   | {
     type: "countered"
     item: ObjectId
+    /** What an ability is of. The entry of the stack is gone by now. */
+    source?: ObjectId
   }
   | {
     type: "mana_added"
