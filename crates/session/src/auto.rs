@@ -33,8 +33,9 @@ pub struct Prefs {
 #[serde(rename_all = "snake_case")]
 pub enum Stops {
     /// When something can be done, and at the moments when that is usual: in
-    /// the main phases and after blocks, in the turns of others when they
-    /// attack, after blocks and at the end, and when they do something.
+    /// their own main phases, at the end of the turns of others, whenever
+    /// somebody else does something, and in every turn from the beginning of
+    /// combat to its end. If nobody attacks, only the beginning counts.
     Useful,
     /// Whenever they can do anything other than tap for mana.
     Possible,
@@ -229,11 +230,19 @@ pub fn automatic(game: &Game, seat: PlayerId, prefs: &Prefs, tapped: bool) -> Op
     if top.is_some() {
         return pass.filter(|_| !theirs);
     }
-    let useful = match own {
-        true => [Step::PrecombatMain, Step::DeclareBlockers, Step::PostcombatMain],
-        false => [Step::DeclareAttackers, Step::DeclareBlockers, Step::End],
+    let useful = match game.step() {
+        Step::PrecombatMain | Step::PostcombatMain => own,
+        Step::End => !own,
+        // The last moment to keep a creature from attacking.
+        Step::BeginCombat => true,
+        Step::DeclareAttackers
+        | Step::DeclareBlockers
+        | Step::FirstStrikeDamage
+        | Step::CombatDamage
+        | Step::EndCombat => game.combat().is_some_and(|c| c.attacked),
+        Step::Untap | Step::Upkeep | Step::Draw | Step::Cleanup => false,
     };
-    pass.filter(|_| !useful.contains(&game.step()))
+    pass.filter(|_| !useful)
 }
 
 impl Session {

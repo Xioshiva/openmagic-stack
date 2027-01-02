@@ -262,6 +262,9 @@ pub struct PlayerView {
     /// Set while a player chooses modes, targets or payment.
     pub announcing: Option<Announcement>,
     pub combat: Vec<AttackView>,
+    /// Whether anything attacked in this combat, even if it is gone now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attacked: bool,
     /// Cards the viewer may play from unusual places, and whether that is
     /// free. It may still be the wrong moment for it.
     pub may_play: Vec<(ObjectId, bool)>,
@@ -559,6 +562,7 @@ impl Game {
                     band: a.band,
                 })
                 .collect(),
+            attacked: self.combat.as_ref().is_some_and(|c| c.attacked),
             may_play: {
                 let mine = self.permissions.iter().filter(|x| x.player == viewer);
                 let there = mine.filter(|x| self.objects.contains_key(&x.object) && self.permitted(x));
