@@ -183,6 +183,91 @@ fn what_a_mode_does() {
     );
 }
 
+/// The card's description of a mode is more exact, if it has one.
+#[test]
+fn a_mode_in_the_words_of_the_card() {
+    let big = json!({"all": [{"type": "creature"}, {"power_at_least": 3}]});
+    let modes = json!([
+        {"targets": [{"what": {"permanent": big}}], "effects": [{"exile": {"target": 0}}]},
+        {"effects": [{"set_time": "night"}]},
+    ]);
+    let says = |text: &str| {
+        let text = text.to_string();
+        let charm = json!({"spell": {"modes": modes}, "text": text});
+        let mut t = game(vec![sorcery("Charm", charm), creature("Giant", 3, 3)])
+            .field(B, &["Giant"])
+            .hand(A, &["Charm"])
+            .start();
+        t.cast(A, "Charm", &[]);
+        options(&t)
+    };
+    let exact = [
+        "Mode 1: exile target creature with power 3 or more",
+        "Mode 2: it is night, and nobody sleeps",
+    ];
+    let both = "exile target creature with power 3 or more; or it is night, and nobody sleeps";
+    assert_eq!(says(&format!("Choose 1: {both}.")), exact);
+    assert_eq!(says(&format!("Flash. Choose 1 to 2: {both}. Draw 1.")), exact);
+    // Nothing is made up if the words don't fit.
+    for other in [
+        "",
+        "Choose 1: it is night.",
+        "Choose 1 of these, then if that happened: a; or b.",
+    ] {
+        assert_eq!(
+            says(other),
+            ["Mode 1: exile a creature with power 3 or more", "Mode 2"],
+            "{other}"
+        );
+    }
+}
+
+/// What a filter says is in the words, and several things are in the plural.
+#[test]
+fn what_is_paid_with() {
+    let tap = |what: Json| {
+        let cost = json!([{"tap_others": {"what": what, "count": 2}}]);
+        let drum = json!({"types": ["artifact"], "abilities": [
+            {"activated": {"cost": cost, "do": {"effects": [{"draw": {}}]}}}
+        ]});
+        let bird = with(
+            creature("Bird", 3, 1),
+            json!({"colors": ["W"], "keywords": ["flying"], "subtypes": ["Bird"]}),
+        );
+        let mut t = game(vec![card("Drum", drum), bird])
+            .field(A, &["Drum", "Bird", "Bird", "Bird"])
+            .start();
+        t.activate(A, "Drum", &[]);
+        question(&t)
+    };
+    let (creature, artifact) = (json!({"type": "creature"}), json!({"type": "artifact"}));
+    for (what, says) in [
+        (json!({"any_of": [artifact, creature]}), "artifacts or creatures"),
+        (
+            json!({"any_of": [artifact, creature, {"type": "land"}]}),
+            "artifacts, creatures or lands",
+        ),
+        (
+            json!({"any_of": [{"color": "W"}, {"color": "U"}]}),
+            "white or blue permanents",
+        ),
+        (
+            json!({"any_of": [{"subtype": "Bird"}, {"subtype": "Elf"}]}),
+            "Birds or Elves",
+        ),
+        (
+            json!({"all": [creature, {"keyword": "flying"}, {"power_at_least": 2}]}),
+            "creatures with flying and power 2 or more",
+        ),
+        (
+            json!({"all": [creature, {"not": {"keyword": "reach"}}]}),
+            "creatures without reach",
+        ),
+    ] {
+        assert_eq!(tap(what), format!("Choose what to use: tap 2 {says}."));
+    }
+}
+
 /// What happens with a card that somebody picks.
 #[test]
 fn what_a_pick_does() {

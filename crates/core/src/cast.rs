@@ -424,6 +424,11 @@ impl Casting {
         self.extras.first().map(|e| &e.cost)
     }
 
+    /// How many modes there are to choose from.
+    pub fn modes(&self) -> usize {
+        self.body.modes.len()
+    }
+
     /// What is chosen by a number now.
     pub fn numbered(&self, n: usize) -> Option<Numbered<'_>> {
         match self.stage {
