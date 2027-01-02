@@ -82,6 +82,17 @@ fn is_land(f: &Filter) -> bool {
     }
 }
 
+/// Whether a search for this is worth a card: for anything but a land it is, and for a land as
+/// long as there are few, or not enough for the cards in hand.
+pub fn wants_land(e: &Eval, what: &Filter) -> bool {
+    let land = |c: &CardId| e.db.card(*c).is(CardType::Land);
+    let mine = e.view.battlefield.iter().filter(|c| c.now.controller == e.you);
+    let hand = || e.view.hand.iter().map(|c| c.card);
+    let have = mine.filter(|c| c.now.is(CardType::Land)).count() + hand().filter(land).count();
+    let most = hand().filter(|c| !land(c)).map(|c| mana_value(e.db.card(c))).max();
+    !is_land(what) || have < 4 || have < most.unwrap_or(0) as usize
+}
+
 /// Which basic land types something like "a Forest or Plains card" names.
 fn types(f: &Filter, out: &mut [bool; 5]) {
     match f {
