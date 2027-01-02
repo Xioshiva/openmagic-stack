@@ -32,8 +32,10 @@ Not in it: joke cards that no format allows, cards that exist only in digital ga
 For those who used the engine before the first version, this changed last:
 
 - Questions say more: what a yes or no, a payment, a mode and a pick do ("Rhystic Study: draw a card?"), what kicker and
-  other costs on top are, how many cards to discard, and which kinds can still be picked. Programs that remember an answer
-  by the text of its question ask once more.
+  other costs on top are, how many cards to discard, and which kinds can still be picked. Options of abilities have their
+  whole cost ("{1}, {T}, sacrifice a creature"). Programs that remember an answer by the text of its question ask once more.
+- Whoever chooses a source of damage, as for Circle of Protection: Red, can choose an emblem, too, and what an ability on
+  the stack is from, even if it is gone. Such an option is an `object` that the view doesn't have.
 - The order of triggers is only asked if it can make a difference, not for several that do exactly the same.
 - The events `countered` and `did_not_resolve` have `source`, the permanent or card whose ability it was.
 - `own_text` tells what an ability does also if something else gave it to the card, for the halves of Rooms, for emblems and for

@@ -345,7 +345,7 @@ fn lethal_throwdown() {
         t.cast_and_resolve(A, "Holy Strength", &[giant]);
         let card = t.in_hand(A, "Lethal Throwdown");
         t.submit(Choice::Cast(card));
-        let costs = vec!["sacrifice 1, modified".into(), "sacrifice 1".into()];
+        let costs = vec!["sacrifice a creature, modified".into(), "sacrifice a creature".into()];
         assert_eq!(*t.kind(), DecisionKind::ChooseCost { costs });
         t.submit(Choice::Mode(way));
         t.submit(Choice::Target(angel));

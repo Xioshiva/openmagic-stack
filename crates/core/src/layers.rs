@@ -289,7 +289,7 @@ fn quality_reads(q: Quality) -> u16 {
 fn sel_reads(s: &Sel) -> u16 {
     match s {
         Sel::Each(f) => filter_reads(f),
-        Sel::OnStack(_) => about::OUTSIDE,
+        Sel::OnStack(_) | Sel::DamageSources => about::OUTSIDE,
         Sel::CardsIn { zone, who, filter } => {
             let zone = match zone {
                 Zone::Graveyard => about::SCENE,

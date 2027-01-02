@@ -53,6 +53,37 @@ fn what_a_yes_does() {
         one(json!({"dig_until": {"until": {"type": "creature"}}})),
         "Spell: reveal cards from the library until there is a creature card?"
     );
+    assert_eq!(
+        one(json!({"lose_counters": {"kind": "rad"}})),
+        "Spell: lose all rad counters?"
+    );
+    assert_eq!(
+        one(json!({"later": {"when": {"step_begins": {"step": "upkeep"}}, "do": [{"draw": {}}]}})),
+        "Spell: draw a card later?"
+    );
+    assert_eq!(
+        one(json!({"modify": {"what": {"each": {"not": "tapped"}}, "gives": [{"add_supertype": "snow"}]}})),
+        "Spell: make each untapped permanent snow?"
+    );
+    assert_eq!(
+        one(json!({"destroy": {"each": {"any_of": [{"color": "U"}, {"color": "B"}]}}})),
+        "Spell: destroy each blue or black permanent?"
+    );
+    let kinds = ["artifact", "battle", "creature", "enchantment", "land", "planeswalker"];
+    let lasting: Vec<Json> = kinds.iter().map(|k| json!({"type": k})).collect();
+    let two = json!({"pick": {"from": {"top_cards": {"count": 4}}, "what": {"any_of": lasting}, "count": 2}});
+    assert_eq!(
+        may(json!([two, {"return_to_hand": "last"}]), json!([])),
+        "Spell: choose 2 permanent cards, then put them into your hand?"
+    );
+    assert_eq!(
+        may(
+            json!([{"skip_step": {"who": "you", "step": "draw"}}, {"gain_life": {"amount": 2}}]),
+            json!([])
+        ),
+        "Spell: skip the next draw step, then gain 2 life?"
+    );
+    assert_eq!(one(json!({"skip_turn": "you"})), "Spell: skip the next turn?");
     // What nobody has words for yet.
     let odd = json!([{"set_time": "night"}]);
     assert_eq!(may(odd.clone(), json!([])), "Use the effect of Spell?");
@@ -105,6 +136,51 @@ fn what_is_done_to_pay() {
         [
             "Vortex: draw a card? If not, sacrifice Vortex.",
             "Vortex: draw a card, 2 times? If not, sacrifice Vortex."
+        ]
+    );
+}
+
+/// Rule 702.24a: the same life for each counter adds up.
+#[test]
+fn life_for_each_counter() {
+    let chasm = json!({"types": ["enchantment"], "keywords": [{"cumulative_upkeep": [{"pay_life": 2}]}]});
+    let mut t = game(vec![card("Chasm", chasm)]).field(A, &["Chasm"]).start();
+    t.go_to_turn(3, Step::Upkeep);
+    t.resolve();
+    t.yes();
+    t.go_to_turn(5, Step::Upkeep);
+    t.resolve();
+    assert_eq!(question(&t), "Chasm: pay 4 life? If not, sacrifice Chasm.");
+}
+
+/// Rule 602.2b: an option says what the cost asks for.
+#[test]
+fn what_an_ability_costs() {
+    let costs = json!([
+        [{"mana": "{1}"}, "tap", {"exile": {"what": {"type": "creature"}, "from": "graveyard"}}],
+        [{"sacrifice": {"what": {"all": [{"type": "creature"}, {"power_at_least": 2}]}}}],
+        [{"discard": {"count": "x"}}],
+        [{"remove_counters": {"kind": "charge", "count": 2}}],
+        [{"put": {"from": "hand", "to": "library"}}],
+    ]);
+    let of = |c: &Json| json!({"activated": {"cost": c, "do": {"effects": [{"gain_life": {"amount": 1}}]}}});
+    let all: Vec<Json> = costs.as_array().unwrap().iter().map(of).collect();
+    let rock = card("Rock", json!({"types": ["artifact"], "abilities": all}));
+    let mut setup = game(vec![rock, creature("Bear", 2, 2), mana_rock("Stone", "{C}")])
+        .field(A, &["Rock", "Bear", "Stone"])
+        .hand(A, &["Bear"]);
+    setup.seat(A).graveyard = vec!["Bear".into()];
+    let t = setup.start();
+    let all = options(&t);
+    let uses: Vec<&String> = all.iter().filter(|o| o.starts_with("Use Rock")).collect();
+    let costs: Vec<&str> = uses.iter().map(|o| o.split_once(" (").unwrap().1).collect();
+    assert_eq!(
+        costs,
+        [
+            "{1}, {T}, exile a creature card from your graveyard)",
+            "sacrifice a creature with power 2 or more)",
+            "discard X cards)",
+            "put a card from your hand on top of the library)",
         ]
     );
 }
@@ -194,9 +270,12 @@ fn what_a_pick_does() {
     };
     assert_eq!(
         pick(json!([{"return_to_hand": "last"}, {"put_into_graveyard": "rest"}])),
-        "Choose for Spell, up to 2 more: put it into your hand, then put the rest into the graveyard."
+        "Choose a card for Spell, up to 2 more: put it into your hand, then put the rest into the graveyard."
     );
-    assert_eq!(pick(json!([{"set_time": "night"}])), "Choose for Spell, up to 2 more.");
+    assert_eq!(
+        pick(json!([{"set_time": "night"}])),
+        "Choose a card for Spell, up to 2 more."
+    );
 }
 
 /// Rule 101.4: everybody chooses one of each kind, and a limit is in the words.
@@ -238,13 +317,13 @@ fn which_ones_can_be_picked() {
     let asked = picks(total, json!({"exile": "last"}), &[]);
     assert_eq!(
         asked[0],
-        "Choose for Spell, up to 3 more, with total power 2 or less: exile it."
+        "Choose a permanent for Spell, up to 3 more, with total power 2 or less: exile it."
     );
     let names = json!({"different": "name"});
     let asked = picks(names, json!({"phase_out": {"what": "last"}}), &[]);
     assert_eq!(
         asked[0],
-        "Choose for Spell, up to 3 more, with different names: have it phase out."
+        "Choose a permanent for Spell, up to 3 more, with different names: have it phase out."
     );
 }
 

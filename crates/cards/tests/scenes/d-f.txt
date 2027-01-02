@@ -117,6 +117,24 @@ s
 | Player 2: 20 life, 30 cards in library
 |   1 of 1 basic lands untapped
 
+== Damping Field: artifact creatures
+A: Damping Field; Ornithopter; Sol Ring; Myr Retriever
+t 1
+a Sol Ring
+atk Ornithopter; Myr Retriever
+t 3 upkeep
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Damping Field [W Enchantment]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Sol Ring [Artifact], tapped
+|   Myr Retriever 1/1 [Artifact Creature Myr], tapped
+| Player 2: 19 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Dance of Many: the enchantment goes
 B: Serra Angel; Hill Giant
 Ah: Dance of Many; Disenchant
@@ -436,6 +454,28 @@ s
 |   hand: 3 Wastes
 |   40 of 40 basic lands untapped
 | exile: Ragavan, Nimble Pilferer, Hill Giant, Grizzly Bears, Isamaru, Hound of Konda
+
+== Dazzling Beauty: trample
+A: Craw Wurm; Charging Rhino
+Bh: Dazzling Beauty; Dazzling Beauty
+atk Craw Wurm; Charging Rhino
+t 1 blockers
+p
+c Dazzling Beauty : Craw Wurm
+r
+p
+c Dazzling Beauty : Charging Rhino
+r
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm], tapped
+|   Charging Rhino 4/4 [G Creature Rhino], tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: 2 Dazzling Beauty
+|   34 of 40 basic lands untapped
 
 == Dead Ringers
 B: Hill Giant; Goblin Piker; Craw Wurm
@@ -1276,6 +1316,25 @@ s
 | Player 2: 17 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Deflecting Palm: a spell and its controller
+Ah: Lava Axe
+Bh: Deflecting Palm
+A: Hill Giant
+c Lava Axe : B
+c Deflecting Palm
+r1
+x Lava Axe
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 15 life, 30 cards in library
+|   graveyard: Lava Axe
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Deflecting Palm
+|   38 of 40 basic lands untapped
+
 == Deflecting Swat: divided damage
 Bh: Forked Lightning
 A: Grizzly Bears; Hill Giant
@@ -1810,6 +1869,25 @@ s
 |   35 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 
+== Desperate Gambit: a source of its player
+Ah: Desperate Gambit; Shock
+A: Grizzly Bears
+B: Hill Giant
+c Shock : B
+c Desperate Gambit
+r1
+x Shock
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Desperate Gambit, Shock
+|   38 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
 == Detective's Phoenix
 Ag: Detective's Phoenix; Craw Wurm; Hill Giant; Shock; Divination
 A: Grizzly Bears
@@ -2270,6 +2348,34 @@ s
 | Player 2: 19 life, 30 cards in library
 |   40 of 40 basic lands untapped
 | exile: Hill Giant
+
+== Disharmony: untapped attacker
+A: Serra Angel; Hill Giant
+Bh: Disharmony
+t 1 attackers
+atk Serra Angel; Hill Giant
+p
+c Disharmony : Serra Angel
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Disharmony
+|   37 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, owned by Player 1
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 17 life, 30 cards in library
+|   graveyard: Disharmony
+|   37 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance, owned by Player 1
 
 == Dismantle
 A: Sol Ring
@@ -4517,6 +4623,23 @@ s
 | Player 2: 20 life, 30 cards in library
 |   0 of 0 basic lands untapped
 
+== Dune Diviner: one Desert for both
+bare
+A: Dune Diviner; Desert; Desert
+t 3
+a Dune Diviner
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 0 basic lands untapped
+|   Dune Diviner 2/3 [G Creature Cleric Snake]
+|   Desert [Land Desert]
+|   Desert [Land Desert]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 0 basic lands untapped
+
 == Dungeon Delver
 whole
 Ac: Hama Pashar, Ruin Seeker
@@ -5170,6 +5293,41 @@ s
 |   Sol Ring [Artifact]
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Elder Land Wurm: gets defender again
+A: Elder Land Wurm; Hill Giant
+B: Hill Giant; Grizzly Bears
+Ah: Wakestone Gargoyle; Colossus of Akros; Animate Wall; Shield Wall; Walking Wall
+t 2 attackers
+atk Hill Giant
+blk Elder Land Wurm > Hill Giant
+r
+s
+| turn 2, DeclareBlockers, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Wakestone Gargoyle, Colossus of Akros, Animate Wall, Shield Wall, Walking Wall
+|   40 of 40 basic lands untapped
+|   Elder Land Wurm 5/5 [W Creature Dragon Wurm] trample
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+t 3 attackers
+atk Elder Land Wurm
+s
+| turn 3, DeclareAttackers, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wakestone Gargoyle, Colossus of Akros, Animate Wall, Shield Wall, Walking Wall, Wastes
+|   40 of 40 basic lands untapped
+|   Elder Land Wurm 5/5 [W Creature Dragon Wurm] trample, tapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
 
 == The Elderspell counts planeswalkers that were destroyed
 A: Jace Beleren; Liliana of the Veil
@@ -9471,6 +9629,47 @@ s
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
 
+== The Fallen: a player and a planeswalker, and after a flicker
+players 3
+A: The Fallen
+B: Jace Beleren
+Ah: Cloudshift
+atk The Fallen > C
+t 4 upkeep
+r
+s
+| turn 4, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Cloudshift
+|   40 of 40 basic lands untapped
+|   The Fallen 2/3 [B Creature Zombie]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Jace Beleren [U Planeswalker Jace], 3 loyalty
+| Player 3: 17 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 4
+c Cloudshift : The Fallen
+r
+t 7 upkeep
+r
+s
+| turn 7, Upkeep, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Cloudshift
+|   40 of 40 basic lands untapped
+|   The Fallen 2/3 [B Creature Zombie]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Jace Beleren [U Planeswalker Jace], 3 loyalty
+| Player 3: 17 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
 == Falter, a creature that comes later
 players 3
 A: Hill Giant
@@ -9685,6 +9884,71 @@ s
 | Player 2: 20 life, 28 cards in library
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
+
+== Fasting: skip the draw step or not
+A: Fasting
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 22 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Fasting [W Enchantment], 1 hunger
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 5 upkeep
+r
+p
+p
+x No
+s
+| turn 5, Draw, Player 1
+| Player 1: 22 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Fasting [W Enchantment], 2 hunger
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+| stack: ability of Fasting
+
+== Fatal Lore: an opponent chooses
+A: Grizzly Bears
+B: Hill Giant; Craw Wurm; Serra Angel
+Ah: Fatal Lore; Fatal Lore
+c Fatal Lore
+x Mode 2
+x Hill Giant
+x Craw Wurm
+r
+x 2
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Fatal Lore
+|   graveyard: Fatal Lore
+|   36 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Hill Giant, Craw Wurm
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+c Fatal Lore
+x Mode 1
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 27 cards in library
+|   hand: 3 Wastes
+|   graveyard: 2 Fatal Lore
+|   32 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   graveyard: Hill Giant, Craw Wurm
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
 
 == Fatal Mutation
 Ah: Fatal Mutation; Gudul Lurker; Gudul Lurker; Fatal Mutation

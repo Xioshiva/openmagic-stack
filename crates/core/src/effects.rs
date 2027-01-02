@@ -587,6 +587,7 @@ impl Look<'_> {
                 let all = all.map(Target::Object);
                 all.filter(|t| self.is_kind(kind, *t, ctx.pov())).collect()
             }
+            Sel::DamageSources => self.damage_sources().into_iter().map(Target::Object).collect(),
             Sel::TopCards { who, count } => {
                 // Not the same number for each of several players.
                 let of = |p| match ctx.whom {

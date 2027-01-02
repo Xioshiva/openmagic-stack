@@ -101,13 +101,13 @@ def source(t, c):
             fail("choice", t)
         spells = "source of" in t
         what = m["what"] + ("source" if spells else "") + (m["more"] or "")
-        there = {"together": [{"each": "any"}, {"cards_in": {"zone": "stack", "who": "each_player"}}]}
-        e = {"from": there if spells else {"each": "any"}}
+        e = {"from": "damage_sources" if spells else {"each": "any"}}
         f = kind_of_source(what, c)
         if f != "any":
             e["what"] = f
         c.picks.append({"pick": e})
-        return {"is": "picked"}
+        # It still has to be one of that kind as it deals the damage (rule 609.7b).
+        return all_of([{"is": "picked"}, f]) if f != "any" else {"is": "picked"}
     return any_of(split(t, lambda x: one_source(x, c)))
 
 

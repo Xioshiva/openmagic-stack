@@ -142,6 +142,10 @@ def noun(f, one=False):
         k, v = only(f)
         if f == {"is": {"partner_of": "this"}}:
             post.append("paired with it")
+        elif k == "all" and v[:1] == [{"is": "picked"}]:
+            add(v[0])
+            kind = re.sub(r"\b(permanent|object)\b", "source", noun({"all": v[1:]}))
+            post.append(f"(if it is still a{'n' if kind[0] in 'aeiou' else ''} {kind})")
         elif k == "all":
             exact = [x["mana_value_at_most"] for x in v if isinstance(x, dict) and "mana_value_at_most" in x]
             exact = [n for n in exact if {"mana_value_at_least": n} in v]
@@ -486,6 +490,10 @@ class Say:
             what, source = noun(v["from"]["each"]) + " ", ""
         elif isinstance(v["from"], dict) and ("each" in v["from"] or "except" in v["from"]):
             source = "from " + self.sel(v["from"])
+        elif v["from"] == "damage_sources":
+            what, source = re.sub(r"\b(permanent|object)\b ?", "", what).lstrip(), "source of damage"
+            if re.match(r"\(|(with|you|that) ", what):
+                what, source = "", f"{source} {what.rstrip()}"
         else:
             what = re.sub(r"\b(permanent|object) ", "card ", what)
             what += "card " if what and "card " not in what else ""
@@ -2206,7 +2214,8 @@ def change_of_damage(v, start="if"):
     kind = {True: "combat ", False: "noncombat ", None: ""}[v.get("combat")]
     size = "" if "at_least" not in v else f"{NOW.val(v['at_least'])} or more "
     size += "" if "at_most" not in v else f"{NOW.val(v['at_most'])} or less "
-    t = f"{start} {noun(v.get('from', 'any'))} would deal {size}{kind}damage to {to}"
+    source = noun(v.get("from", "any")).replace("the chosen permanent", "the chosen source")
+    t = f"{start} {source} would deal {size}{kind}damage to {to}"
     t += " because of a spell or ability that targets it" if v.get("aimed") else ""
     t += " if the source is somebody else's" if v.get("across") else ""
     out = []

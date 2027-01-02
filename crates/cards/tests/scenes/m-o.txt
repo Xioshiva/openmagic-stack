@@ -519,6 +519,32 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Magus of the Arena: already tapped
+A: Magus of the Arena; Hill Giant; Twiddle
+B: Grizzly Bears; Craw Wurm
+Ah: Twiddle
+t 3
+c Twiddle : Hill Giant
+r1
+x Yes
+x Yes
+a Magus of the Arena : Hill Giant | Grizzly
+r
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Twiddle
+|   36 of 40 basic lands untapped
+|   Magus of the Arena 5/5 [R Creature Human Wizard], tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Twiddle [U Instant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+
 == Magus of the Jar
 A: Magus of the Jar
 Ah: Hill Giant; Shock
@@ -7454,6 +7480,23 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 
+== Nether Spirit: alone
+Ag: Nether Spirit; Shock
+Bh: Cremate
+t 3 upkeep
+r1
+x Yes
+r
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   40 of 40 basic lands untapped
+|   Nether Spirit 2/2 [B Creature Spirit]
+| Player 2: 20 life, 29 cards in library
+|   hand: Cremate, Wastes
+|   40 of 40 basic lands untapped
+
 == Nettlevine Blight moves on
 A: Craw Wurm; Hill Giant
 Ah: Nettlevine Blight
@@ -8117,6 +8160,21 @@ s
 | Player 2: 18 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
+
+== Nissa's Encouragement: some of them in the graveyard
+Ah: Nissa's Encouragement
+Ag: Brambleweft Behemoth; Forest
+Al: Nissa, Genesis Mage; Forest; Opt
+c Nissa's Encouragement
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 33 cards in library
+|   graveyard: Brambleweft Behemoth, Forest
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| stack: Nissa's Encouragement
 
 == Nissa, Steward of Elements: X on the stack
 Ah: Nissa, Steward of Elements

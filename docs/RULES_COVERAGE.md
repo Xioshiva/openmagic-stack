@@ -45,6 +45,7 @@ Rule numbers refer to the Comprehensive Rules of November 6, 2026.
 - Dividing damage among targets (601.2d), several objects that deal damage at once, and triggers on
   damage that is prevented (615.13)
 - Replacement effects that change damage, and prevention shields, in the order the affected player chooses (614, 615, 616.1).
+  A source of damage that a player chooses can be gone already, and has to be of the same kind when it deals the damage (609.7).
   The controller of a permanent, or the owner of a card, chooses which of several effects puts it somewhere other than a
   graveyard. Nobody is asked if the order makes no difference
 - More tokens, counters or life than an effect says (614)

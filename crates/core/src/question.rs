@@ -250,7 +250,12 @@ impl Game {
             }
             DecisionKind::CommandZone { object, to } => {
                 let card = name(object);
-                format!("{card} goes to {to:?}. Put it into the command zone instead?")
+                let place = match to {
+                    Zone::Graveyard => "the graveyard".into(),
+                    Zone::Library => "the library".into(),
+                    to => format!("{to:?}").to_lowercase(),
+                };
+                format!("{card} goes to {place}. Put it into the command zone instead?")
             }
             DecisionKind::FormBands => "Which creatures attack together as a band?".into(),
             DecisionKind::AttackWhat { attacker } => format!("What does {} attack?", name(attacker)),

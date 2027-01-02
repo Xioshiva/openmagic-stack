@@ -1347,6 +1347,10 @@ pub enum Sel {
     /// Every spell or ability on the stack like this, without targeting it,
     /// except for the one that says so.
     OnStack(Box<TargetKind>),
+    /// All that can be chosen as a source of damage: permanents, spells, what
+    /// the abilities that wait are from and about, also if it is gone, and
+    /// what is face up in the command zone (rule 609.7a).
+    DamageSources,
     You,
     /// The commanders that you own, wherever they are.
     YourCommanders,

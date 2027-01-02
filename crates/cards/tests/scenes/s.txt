@@ -1280,6 +1280,25 @@ s
 |   graveyard: Hill Giant, Shock
 |   40 of 40 basic lands untapped
 
+== Scavenging Ghoul: enters after the deaths
+B: Grizzly Bears; Llanowar Elves
+Ah: Pyroclasm; Scavenging Ghoul
+c Pyroclasm
+r
+c Scavenging Ghoul
+r
+t 1 end
+r
+s
+| turn 1, End, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Pyroclasm
+|   34 of 40 basic lands untapped
+|   Scavenging Ghoul 2/2 [B Creature Zombie], 2 corpse
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears, Llanowar Elves
+|   40 of 40 basic lands untapped
+
 == Scheming Fence
 Ah: Scheming Fence
 B: Goblin Sharpshooter
@@ -3141,6 +3160,27 @@ s
 |   37 of 40 basic lands untapped
 |   Shield Dancer 1/3 [W Creature Human Rebel]
 
+== Shield Dancer: twice
+A: Shield Dancer; Wall of Stone
+B: Hill Giant
+t 2 attackers
+atk Hill Giant
+blk Shield Dancer > Hill Giant
+a Shield Dancer : Hill Giant
+a Shield Dancer : Hill Giant
+r
+t 2 postcombat
+s
+| turn 2, PostcombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   34 of 40 basic lands untapped
+|   Shield Dancer 1/3 [W Creature Human Rebel]
+|   Wall of Stone 0/8 [R Creature Wall] defender
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Hill Giant
+|   40 of 40 basic lands untapped
+
 == Shifting Borders and a splice
 A: Hill Giant
 Ah: Shifting Borders; Lava Spike
@@ -3304,6 +3344,30 @@ s
 |   mana: {U}
 |   40 of 40 basic lands untapped
 |   Shimmering Citadel [Land], 1 depletion, tapped
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
+== Shimmering Efreet: two phase in
+A: Shimmering Efreet; Shimmering Efreet; Hill Giant
+t 3 upkeep
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 5 upkeep
+r
+s
+| turn 5, Upkeep, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Shimmering Efreet 2/2 [U Creature Efreet] flying, phasing
+|   Shimmering Efreet 2/2 [U Creature Efreet] flying, phasing
 | Player 2: 20 life, 28 cards in library
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
@@ -4719,6 +4783,28 @@ s
 |   40 of 40 basic lands untapped
 | exile: Ephemerate
 
+== Slayer's Cleaver: an Eldrazi has to block
+A: Hill Giant; Grizzly Bears; Slayer's Cleaver; Slayer's Cleaver
+B: Eldrazi Devastator; Craw Wurm
+a Slayer's Cleaver #0 : Hill Giant
+r
+a Slayer's Cleaver #1 : Grizzly Bears
+r
+atk Hill Giant; Grizzly Bears
+blk Eldrazi Devastator > Grizzly Bears
+s
+| turn 1, DeclareBlockers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   32 of 40 basic lands untapped
+|   Hill Giant 6/4 [R Creature Giant], tapped
+|   Grizzly Bears 5/3 [G Creature Bear], tapped
+|   Slayer's Cleaver [Artifact Equipment] equip, on Hill Giant
+|   Slayer's Cleaver [Artifact Equipment] equip, on Grizzly Bears
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Eldrazi Devastator 8/9 [Creature Eldrazi] trample
+|   Craw Wurm 6/4 [G Creature Wurm]
+
 == Slicer, Hired Muscle: comes back
 A: Slicer, Hired Muscle
 t 2
@@ -5615,6 +5701,22 @@ s
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
 
+== Soul Burn: black mana and toughness
+bare
+A: Swamp; Swamp; Swamp; Swamp; Mountain; Mountain; Mountain
+B: Hill Giant
+Ah: Soul Burn
+c Soul Burn : 4 | Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 23 life, 30 cards in library
+|   graveyard: Soul Burn
+|   0 of 7 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Hill Giant
+|   0 of 0 basic lands untapped
+
 == Soul Collector: face-down card dies
 A: Soul Collector
 Bh: Gudul Lurker
@@ -5654,6 +5756,50 @@ s
 |   40 of 40 basic lands untapped
 | Player 3: 7 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Soul Echo: runs out of counters
+A: Soul Echo
+An: 2
+Ah: Soul Echo
+Bh: Lightning Bolt; Lightning Bolt
+c Soul Echo : 2
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 2 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Soul Echo [W Enchantment]
+|   Soul Echo [W Enchantment], 2 echo
+| Player 2: 20 life, 30 cards in library
+|   hand: 2 Lightning Bolt
+|   40 of 40 basic lands untapped
+t 3 upkeep
+r1
+x Yes
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 2 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Soul Echo [W Enchantment]
+|   Soul Echo [W Enchantment], 2 echo
+| Player 2: 20 life, 29 cards in library
+|   hand: 2 Lightning Bolt, Wastes
+|   40 of 40 basic lands untapped
+| stack: ability of Soul Echo
+t 4
+c Lightning Bolt : A
+r
+s
+| turn 4, PrecombatMain, Player 2
+| Player 1: 2 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Soul Echo
+|   40 of 40 basic lands untapped
+|   Soul Echo [W Enchantment]
+| Player 2: 20 life, 28 cards in library
+|   hand: Lightning Bolt, 2 Wastes
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
 
 == Soul Partition
 A: Grizzly Bears
@@ -7165,6 +7311,40 @@ s
 |   Hill Giant 1/1 [R Creature Giant]
 |   Spy Kit [Artifact Equipment] equip, on Hill Giant
 | Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Spy Kit: cards with a name
+A: Spy Kit; Hill Giant; Relentless Rats; Brothers Yamazaki
+Ah: Echoing Truth; Bile Blight
+B: Grizzly Bears
+a Spy Kit : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Echoing Truth, Bile Blight
+|   38 of 40 basic lands untapped
+|   Spy Kit [Artifact Equipment] equip, on Hill Giant
+|   Hill Giant 4/4 [R Creature Giant]
+|   Relentless Rats 3/3 [B Creature Rat] any_number_in_deck
+|   Brothers Yamazaki 2/1 [R Creature Human Samurai] bushido
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+c Bile Blight : Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Echoing Truth
+|   graveyard: Bile Blight
+|   36 of 40 basic lands untapped
+|   Spy Kit [Artifact Equipment] equip, on Hill Giant
+|   Hill Giant 1/1 [R Creature Giant]
+|   Relentless Rats 3/3 [B Creature Rat] any_number_in_deck
+|   Brothers Yamazaki 2/1 [R Creature Human Samurai] bushido
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Grizzly Bears
 |   40 of 40 basic lands untapped
 
 == Squandered Resources
@@ -10843,6 +11023,47 @@ s
 |   hand: Wastes
 |   40 of 40 basic lands untapped
 | exile: Hill Giant, Shock
+
+== Sustaining Spirit: damage, loss of life and below zero
+A: Sustaining Spirit
+An: 3
+Bh: Lightning Bolt; Sign in Blood; Shock; Shock; Lightning Bolt
+t 2
+c Lightning Bolt : A
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 1 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Sustaining Spirit 0/3 [W Creature Angel Spirit] cumulative_upkeep
+| Player 2: 20 life, 29 cards in library
+|   hand: Sign in Blood, 2 Shock, Lightning Bolt, Wastes
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+c Shock : A
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 1 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Sustaining Spirit 0/3 [W Creature Angel Spirit] cumulative_upkeep
+| Player 2: 20 life, 29 cards in library
+|   hand: Sign in Blood, Shock, Lightning Bolt, Wastes
+|   graveyard: Lightning Bolt, Shock
+|   38 of 40 basic lands untapped
+c Sign in Blood : A
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: -1 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+|   Sustaining Spirit 0/3 [W Creature Angel Spirit] cumulative_upkeep
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Lightning Bolt, Wastes
+|   graveyard: Lightning Bolt, Shock, Sign in Blood
+|   36 of 40 basic lands untapped
+| over: Won(PlayerId(1))
 
 == Switcheroo after Control Magic
 players 4

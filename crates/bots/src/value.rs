@@ -1154,6 +1154,7 @@ impl<'a> Eval<'a> {
             | Sel::TopOfGraveyard { .. }
             | Sel::BottomCards { .. }
             | Sel::OnStack(_) => vec![],
+            Sel::DamageSources => self.select(&Sel::Each(Filter::Any)),
             Sel::These(all) => all.clone(),
             Sel::Searched | Sel::Agreed => vec![],
             Sel::Promised => vec![],

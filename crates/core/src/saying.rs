@@ -8,6 +8,18 @@ use crate::effects::EffectCtx;
 use crate::game::{Game, Task};
 use crate::picking::Selecting;
 use crate::types::*;
+use crate::wording::OUTLAWS;
+
+/// X in a cost, before it is chosen.
+const X: i32 = i32::MIN;
+
+fn number(n: i32) -> String {
+    if n == X {
+        "X".into()
+    } else {
+        n.to_string()
+    }
+}
 
 /// "a creature", "another artifact", "3 basic land cards". What a filter says
 /// beyond types, colours and the like is left out.
@@ -18,14 +30,14 @@ fn some_of(f: &Filter, count: Option<i32>, thing: &str) -> String {
     match count {
         Some(1) if w.other => format!("another {all}{after}"),
         Some(1) => format!("{} {all}{after}", article(&all)),
-        Some(n) => format!("{n} {other}{}{after}", plural(&all)),
+        Some(n) => format!("{} {other}{}{after}", number(n), plural(&all)),
         None => format!("some {other}{}{after}", plural(&all)),
     }
 }
 
 fn article(word: &str) -> &'static str {
     match word.chars().next() {
-        Some(c) if "aeiouAEIOU".contains(c) => "an",
+        Some(c) if "aeiouAEIOU8".contains(c) => "an",
         _ => "a",
     }
 }
@@ -43,7 +55,7 @@ fn plural(word: &str) -> String {
 fn times(n: Option<i32>, thing: &str) -> String {
     match n {
         Some(1) => format!("{} {thing}", article(thing)),
-        Some(n) => format!("{n} {}", plural(thing)),
+        Some(n) => format!("{} {}", number(n), plural(thing)),
         None => plural(thing),
     }
 }
@@ -54,6 +66,37 @@ fn list(all: &[String]) -> String {
         [] => String::new(),
         [one] => one.clone(),
         [most @ .., last] => format!("{} and {last}", most.join(", ")),
+    }
+}
+
+/// "draw step", and "combat phase" for its first step.
+fn a_step(s: Step) -> &'static str {
+    match s {
+        Step::Untap => "untap step",
+        Step::Upkeep => "upkeep step",
+        Step::Draw => "draw step",
+        Step::PrecombatMain | Step::PostcombatMain => "main phase",
+        Step::BeginCombat => "combat phase",
+        Step::DeclareAttackers | Step::DeclareBlockers | Step::FirstStrikeDamage => "combat step",
+        Step::CombatDamage | Step::EndCombat => "combat step",
+        Step::End => "end step",
+        Step::Cleanup => "cleanup step",
+    }
+}
+
+/// "put them into your hand" instead of "put it into your hand".
+fn of_several(words: &str) -> String {
+    let words = words.replace("its owner's hand", "their owners' hands");
+    let them = |w| if w == "it" { "them" } else { w };
+    words.split(' ').map(them).collect::<Vec<_>>().join(" ")
+}
+
+/// What was picked just before, maybe only if it still is of some kind.
+fn is_picked(f: &Filter) -> bool {
+    match f {
+        Filter::Is(s) => **s == Sel::Picked,
+        Filter::All(all) => all.first().is_some_and(is_picked),
+        _ => false,
     }
 }
 
@@ -130,8 +173,15 @@ impl Words {
             Filter::Type(CardType::Creature) | Filter::Token => self.types.push(word_of(f)),
             Filter::Type(_) | Filter::Subtype(_) => self.types.insert(0, word_of(f)),
             Filter::AnyOf(all) if all.iter().all(|f| !word_of(f).is_empty()) => {
-                let all: Vec<String> = all.iter().map(word_of).collect();
-                self.types.insert(0, all.join(" or "));
+                let words: Vec<String> = all.iter().map(word_of).collect();
+                match &all[..] {
+                    [Filter::Color(_), ..] => self.before.push(one_of(&words)),
+                    _ if PERMANENT.iter().all(|t| all.contains(&Filter::Type(*t))) => {
+                        self.types.push("permanent".into())
+                    }
+                    _ if OUTLAWS.iter().all(|t| words.iter().any(|w| w == t)) => self.types.push("outlaw".into()),
+                    _ => self.types.insert(0, one_of(&words)),
+                }
             }
             Filter::Not(f) if !word_of(f).is_empty() => {
                 let word = word_of(f);
@@ -140,16 +190,37 @@ impl Words {
             }
             Filter::Controller(Who::You) => self.yours = true,
             Filter::Controller(Who::Opponent) => self.after += " an opponent controls",
-            Filter::ManaValueAtMost(v) => {
-                if let Value::N(n) = **v {
-                    self.after += &format!(" with mana value {n} or less");
-                }
-            }
+            Filter::Not(f) if **f == Filter::Tapped => self.before.push("untapped".into()),
+            Filter::ManaValueAtMost(v) => self.limit("mana value", v, "less"),
+            Filter::ManaValueAtLeast(v) => self.limit("mana value", v, "more"),
+            Filter::PowerAtMost(v) => self.limit("power", v, "less"),
+            Filter::PowerAtLeast(v) => self.limit("power", v, "more"),
+            Filter::ToughnessAtMost(v) => self.limit("toughness", v, "less"),
+            Filter::HasKeyword(k) => self.after += &format!(" with {}", k.replace('_', " ")),
+            Filter::HasCounter(k) => self.after += &format!(" with {} {k} counter on it", article(k)),
+            Filter::HasCounters => self.after += " with a counter on it",
             Filter::Named(name) => self.after += &format!(" named {name}"),
             _ => {}
         }
     }
 }
+
+impl Words {
+    fn limit(&mut self, of: &str, v: &Value, or: &str) {
+        if let Value::N(n) = v {
+            self.after += &format!(" with {of} {n} or {or}");
+        }
+    }
+}
+
+const PERMANENT: [CardType; 6] = [
+    CardType::Artifact,
+    CardType::Battle,
+    CardType::Creature,
+    CardType::Enchantment,
+    CardType::Land,
+    CardType::Planeswalker,
+];
 
 fn word_of(f: &Filter) -> String {
     match f {
@@ -166,6 +237,7 @@ fn word_of(f: &Filter) -> String {
 pub(crate) fn to_pay(c: &Cost) -> String {
     let n = |v: &Value| match v {
         Value::N(n) => Some(*n),
+        Value::X => Some(X),
         _ => None,
     };
     let place = |z: &Zone| match z {
@@ -217,7 +289,7 @@ pub(crate) fn to_pay(c: &Cost) -> String {
             or_from: None,
             ..
         } => {
-            let least = n(v).map_or("X".into(), |n| n.to_string());
+            let least = n(v).map_or("X".into(), number);
             let what = some_of(what, None, "card").replacen("some", "any number of", 1);
             format!(
                 "exile {what} with total mana value {least} or more from {}",
@@ -270,21 +342,27 @@ pub(crate) fn to_pay(c: &Cost) -> String {
         } => format!("tap {}", some_of(what, n(count), "permanent")),
         Cost::Unattach { what, count } => format!("unattach {}", some_of(what, n(count), "permanent")),
         Cost::Put {
-            what, count, from, to, ..
+            what,
+            count,
+            from,
+            to,
+            bottom,
+            ..
         } => {
-            let to = if *to == Zone::Graveyard {
-                "the graveyard".into()
-            } else {
-                place(to)
+            let to = match to {
+                Zone::Graveyard => "into the graveyard".into(),
+                Zone::Library if *bottom => "on the bottom of the library".into(),
+                Zone::Library => "on top of the library".into(),
+                to => format!("into {}", place(to)),
             };
-            format!("put {} from {} into {to}", some_of(what, n(count), "card"), place(from))
+            format!("put {} from {} {to}", some_of(what, n(count), "card"), place(from))
         }
         Cost::UntapOthers { what, count } => format!("untap {}", some_of(what, n(count), "permanent")),
         Cost::OneOf(all) => {
             let one = |c: &Costs| all_to_pay(c);
             all.iter().map(one).collect::<Vec<_>>().join(" or ")
         }
-        c => c.to_string(),
+        c => c.plain(),
     }
 }
 
@@ -314,8 +392,17 @@ pub(crate) fn all_to_pay(costs: &Costs) -> String {
         Some(n) => w.replace("any number of times", &format!("up to {n} times")),
         None => w,
     };
-    let words = costs.0.iter().filter(shown).map(to_pay).map(limited);
-    let words: Vec<String> = words.filter(|w| !w.is_empty()).collect();
+    // Cumulative upkeep asks for the same life again and again.
+    let life = |c: &Cost| match c {
+        Cost::PayLife(Value::N(n)) => Some(*n),
+        _ => None,
+    };
+    let all: i32 = costs.0.iter().filter_map(life).sum();
+    let words = costs.0.iter().filter(shown).filter(|c| life(c).is_none()).map(to_pay);
+    let mut words: Vec<String> = words.map(limited).filter(|w| !w.is_empty()).collect();
+    if all > 0 {
+        words.push(to_pay(&Cost::PayLife(Value::N(all))));
+    }
     list(&words)
 }
 
@@ -350,8 +437,13 @@ impl Game {
     /// What can still be picked, as far as more is said about it than how many:
     /// "an artifact or a creature" and "with different names".
     pub(crate) fn say_picks(&self, s: &Selecting) -> (Option<String>, Option<String>) {
-        let on_field = s.open.first().is_some_and(|o| self.battlefield.contains(o));
-        let thing = if on_field { "permanent" } else { "card" };
+        let zone = s.open.first().and_then(|id| self.objects.get(id)).map(|o| o.zone);
+        let thing = match zone {
+            Some(Zone::Battlefield) => "permanent",
+            Some(Zone::Stack) => "spell",
+            _ => "card",
+        };
+        let kind = some_of(s.kind.as_ref().unwrap_or(&Filter::Any), Some(1), thing);
         match s.limit.clone() {
             Some(PickLimit::EachOf(_)) => {
                 let kinds = self.kinds_left(s);
@@ -361,14 +453,15 @@ impl Game {
             }
             Some(PickLimit::Total { of, at_most }) => {
                 let most = self.look().value(&at_most, &s.ctx);
-                (None, Some(format!("with total {} {most} or less", a_quality(of))))
+                (Some(kind), Some(format!("with total {} {most} or less", a_quality(of))))
             }
-            Some(PickLimit::Different(of)) => (None, Some(format!("with different {}", plural(&a_quality(of))))),
+            Some(PickLimit::Different(of)) => (Some(kind), Some(format!("with different {}", plural(&a_quality(of))))),
             Some(PickLimit::Same(of)) => {
                 let of = a_quality(of);
-                (None, Some(format!("that share {} {of}", article(&of))))
+                (Some(kind), Some(format!("that share {} {of}", article(&of))))
             }
-            None => (None, None),
+            None if s.gone => (Some("a source of damage".into()), None),
+            None => (Some(kind), None),
         }
     }
 
@@ -424,13 +517,19 @@ impl Game {
 impl Saying<'_> {
     fn all(&self, effects: &[Effect], mut done: bool) -> Option<String> {
         let mut words: Vec<String> = vec![];
+        // Whether what was picked is more than one.
+        let mut several = false;
         for e in effects {
             match self.one(e, done) {
                 Said::Words(w) if w.is_empty() => {}
+                Said::Words(w) if several => words.push(of_several(&w)),
                 Said::Words(w) => words.push(w),
                 Said::Nothing => continue,
                 Said::Unknown if words.is_empty() => return None,
                 Said::Unknown => return Some(format!("{}, and more", words.join(", then "))),
+            }
+            if let Effect::Pick(p) = e {
+                several = self.number(&p.count, done).is_some_and(|n| n > 1);
             }
             done = true;
         }
@@ -468,6 +567,18 @@ impl Saying<'_> {
                     if w.yours { " you control" } else { "" },
                 );
                 return Some(format!("each {other}{}{}{yours}", w.noun("permanent"), w.after));
+            }
+            Sel::CardsIn {
+                zone: Zone::Exile,
+                who,
+                filter,
+            } if **who == Sel::EachPlayer => {
+                let w = Words::of(filter);
+                return Some(format!("each {}{} in exile", w.noun("card"), w.after));
+            }
+            Sel::Together(all) => {
+                let all: Option<Vec<String>> = all.iter().map(|s| self.things(s, done)).collect();
+                return all.map(|all| list(&all));
             }
             _ if done => return None,
             _ => {}
@@ -611,7 +722,7 @@ impl Saying<'_> {
             Effect::Manifest { what, cloak, .. } => self.on(if *cloak { "cloak" } else { "manifest" }, what, done, ""),
             // What is picked just before this is the first pile.
             Effect::ChoosePile { .. } if done => Said::Words("make them one pile and the rest the other".into()),
-            Effect::ChangeDamage { how, .. } if done && how.from == Filter::Is(Sel::Picked.into()) => {
+            Effect::ChangeDamage { how, .. } if done && is_picked(&how.from) => {
                 Said::Words(match (&how.prevent, &how.onto) {
                     (Some(_), _) => "prevent damage from it".into(),
                     (_, Some(_)) => "redirect damage from it".into(),
@@ -716,6 +827,10 @@ impl Saying<'_> {
                         "choose {}",
                         some_of(f, self.number(&p.count, done), "permanent")
                     )),
+                    Sel::DamageSources => Said::Words(format!(
+                        "choose {}",
+                        some_of(&p.what, self.number(&p.count, done), "source of damage")
+                    )),
                     _ if p.search => Said::Words(format!("search for {what}")),
                     _ => Said::Words(format!("choose {what}")),
                 }
@@ -726,6 +841,15 @@ impl Saying<'_> {
             },
             Effect::PutIntoGraveyard(s) => self.on("put", s, done, " into the graveyard"),
             Effect::Enter { tapped: true, .. } => Said::Words("have it enter tapped".into()),
+            Effect::Enter {
+                instead: Some(Zone::Graveyard),
+                ..
+            } => self.on("put", &Sel::This, done, " into the graveyard instead"),
+            Effect::Enter {
+                attached_to: Some(to), ..
+            } => say(self
+                .things(to, done)
+                .map(|to| format!("have it enter attached to {to}"))),
             Effect::PutOntoBattlefield {
                 what,
                 face_down,
@@ -815,6 +939,33 @@ impl Saying<'_> {
                 let both = self.things(to, done).zip(self.things(what, done));
                 say(both.map(|(to, what)| format!("give {to} control of {what}")))
             }
+            Effect::Pair { what, with } => {
+                let both = self.things(what, done).zip(self.things(with, done));
+                say(both.map(|(a, b)| format!("pair {a} with {b}")))
+            }
+            Effect::FlipCard { at, .. } => {
+                let what = self.game.name_for(self.reader, self.ctx.source);
+                say(self.things(at, done).map(|at| format!("flip {what} towards {at}")))
+            }
+            Effect::LoseGame(who) => say(self.deed(who, "lose", " the game".into())),
+            Effect::WinGame => Said::Words("win the game".into()),
+            Effect::SkipTurn(who) => say(self.deed(who, "skip", " the next turn".into())),
+            Effect::SkipStep { who, step, .. } => say(self.deed(who, "skip", format!(" the next {}", a_step(*step)))),
+            Effect::LoseCounters { who, kind, count: n } => {
+                let kind = kind.as_ref().map_or(String::new(), |k| format!("{k} "));
+                let what = match n {
+                    Some(n) => count(n, &format!("{kind}counter")),
+                    None => format!(" all {kind}counters"),
+                };
+                say(self.deed(who, "lose", what))
+            }
+            // It says what, and when stands on the card.
+            Effect::Later {
+                effects,
+                targets,
+                every: false,
+                ..
+            } if targets.is_empty() => say(self.all(effects, done).filter(|w| !w.is_empty()).map(|w| w + " later")),
             Effect::Proliferate => Said::Words("proliferate".into()),
             Effect::Again => Said::Words("do it again".into()),
             Effect::FlipCoins { who, coins } => say(self.deed(who, "flip", count(&coins.count, "coin"))),
@@ -855,6 +1006,36 @@ impl Saying<'_> {
         }
     }
 
+    /// "4/4 red Dragon creature with flying", for changes of what something is.
+    fn kind_it_gets(&self, gives: &[Modification], done: bool) -> Option<String> {
+        let lower = |x: String| x.to_lowercase();
+        let (mut size, mut colors, mut kinds, mut types, mut with) = (None, vec![], vec![], vec![], vec![]);
+        for m in gives {
+            match m {
+                Modification::SetPt(Some(p), Some(t)) => {
+                    size = Some(format!("{}/{}", self.number(p, done)?, self.number(t, done)?))
+                }
+                Modification::AddColor(c) => colors.push(c.name().into()),
+                Modification::SetColors(all) => colors.extend(all.iter().map(|c| c.name().to_string())),
+                Modification::AddSubtype(t) => kinds.push(t.clone()),
+                Modification::SetCreatureTypes(all) => kinds.extend(all.iter().cloned()),
+                Modification::AddType(t) => types.push(lower(format!("{t:?}"))),
+                Modification::SetTypes(all) => types.extend(all.iter().map(|t| lower(format!("{t:?}")))),
+                Modification::AddKeyword(k) => with.push(serde_json::to_value(k).ok()?.as_str()?.replace('_', " ")),
+                _ => return None,
+            }
+        }
+        if kinds.is_empty() && types.is_empty() {
+            return None;
+        }
+        types.reverse();
+        let mut words: Vec<String> = size.into_iter().chain(colors).chain(kinds).chain(types).collect();
+        if !with.is_empty() {
+            words.push(format!("with {}", list(&with)));
+        }
+        Some(words.join(" "))
+    }
+
     /// "give Hill Giant +2/+2 and flying", for changes that have short words.
     fn change(&self, what: &Sel, gives: &[Modification], done: bool) -> Option<String> {
         match gives {
@@ -864,6 +1045,17 @@ impl Saying<'_> {
                 return Some(format!("make {} {the}{word}", self.things(what, done)?));
             }
             _ => {}
+        }
+        if let [Modification::AddSupertype(t)] = gives {
+            let word = format!("{t:?}").to_lowercase();
+            return Some(format!("make {} {word}", self.things(what, done)?));
+        }
+        if let [Modification::RemoveSupertype(t)] = gives {
+            let word = format!("{t:?}").to_lowercase();
+            return Some(format!("make {} no longer {word}", self.things(what, done)?));
+        }
+        if let Some(kind) = self.kind_it_gets(gives, done) {
+            return Some(format!("make {} {} {kind}", self.things(what, done)?, article(&kind)));
         }
         let mut more = false;
         let given = gives.iter().filter_map(|m| match m {

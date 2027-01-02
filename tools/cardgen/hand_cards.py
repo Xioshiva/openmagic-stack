@@ -1717,7 +1717,7 @@ CARDS = {
               for a, b, more in ((1, 14, {}), (15, None, {"count": 2, "up_to": True}))),
             plus={"toughness_of": {"among": {"those": "moved", "what": YOURS}}}))},
     "Desperate Gambit": {"9a7b27": body(
-        {"pick": {"from": {"together": [MINE, cards("stack")]}, "what": YOURS}},
+        {"pick": {"from": "damage_sources", "what": YOURS}},
         {"flip_coins": {
             "win": [{"change_damage": {"how": {"from": {"is": "picked"}, "times": 2}, "next": True}}],
             "lose": [{"change_damage": {"how": {"from": {"is": "picked"}, "prevent": "that_much"}, "next": True}}]}})},

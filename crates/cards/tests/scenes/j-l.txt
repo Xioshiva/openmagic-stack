@@ -1030,6 +1030,26 @@ s
 |   Air Elemental 4/4 [U Creature Elemental] flying
 |   Grizzly Bears 2/2 [G Creature Bear]
 
+== Juxtapose: the same artifact creature twice
+A: Ornithopter; Grizzly Bears; Sol Ring
+B: Solemn Simulacrum; Hill Giant; Darksteel Ingot
+Ah: Juxtapose
+c Juxtapose : B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Sol Ring [Artifact]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Solemn Simulacrum 2/2 [Artifact Creature Golem]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Darksteel Ingot [Artifact] indestructible
+| stack: Juxtapose
+
 == Kaalia of the Vast: player gone
 players 3
 A: Kaalia of the Vast
@@ -2678,6 +2698,30 @@ s
 | Player 2: 20 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
+
+== Kianne, Dean of Substance // Imbraham, Dean of Theory: counts after another left
+A: Kianne, Dean of Substance // Imbraham, Dean of Theory
+Al: Grizzly Bears; Hill Giant; Llanowar Elves; Shock
+Ah: Murder
+t 3
+a Kianne, Dean of Substance #0
+r
+t 5
+a Kianne, Dean of Substance #0
+r
+a Kianne, Dean of Substance
+r
+s
+| turn 5, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Murder, Grizzly Bears, Llanowar Elves
+|   35 of 40 basic lands untapped
+|   Kianne, Dean of Substance 2/2 [G Creature Druid Elf], tapped
+|   Fractal 2/2 [U G Creature Fractal], 2 +1/+1, token
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+| exile: Hill Giant, Shock
 
 == Kid Loki
 A: Kid Loki; Hill Giant; Grizzly Bears
@@ -6279,6 +6323,26 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Lithomancer's Focus: a source that comes later
+A: Hill Giant
+B: Forest
+Ah: Lithomancer's Focus
+Bh: Ghostfire; Shock
+c Lithomancer's Focus : Hill Giant
+r
+c Ghostfire : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Lithomancer's Focus
+|   39 of 40 basic lands untapped
+|   Hill Giant 5/5 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Ghostfire
+|   38 of 41 basic lands untapped
+
 == Littjara Mirrorlake
 A: Littjara Mirrorlake; Hill Giant
 t 3
@@ -7213,6 +7277,20 @@ s
 | Player 1: 20 life, 30 cards in library
 |   graveyard: Grizzly Bears, Murder, Lurebound Scarecrow
 |   34 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Lurking Evil: no life left
+A: Lurking Evil; Platinum Angel
+An: -3
+a Lurking Evil
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: -3 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Lurking Evil 4/4 [B Creature Horror Phyrexian] flying
+|   Platinum Angel 4/4 [Artifact Creature Angel] flying
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 

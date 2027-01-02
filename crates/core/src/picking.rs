@@ -38,6 +38,12 @@ pub(crate) struct Selecting {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     apart: bool,
     reveal: bool,
+    /// What the effect lets them choose, for the words of the question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Filter>,
+    /// It is a source of damage, which can be gone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
     /// The libraries that are searched.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     search: Vec<PlayerId>,
@@ -264,10 +270,15 @@ impl Game {
                 ..ctx.about(&how.who, p)
             };
             let look = self.look();
-            let mut all = look.live(&how.from, &ctx);
+            // What is gone can still be a source of damage.
+            let gone = how.from == Sel::DamageSources;
+            let mut all = match gone {
+                true => look.objects(&how.from, &ctx),
+                false => look.live(&how.from, &ctx),
+            };
             // Whoever controls the player can't see those cards (rule 724.4).
             if self.master_of(p) != p {
-                all.retain(|id| self.objects[id].zone != Zone::Outside);
+                all.retain(|id| self.objects.get(id).is_none_or(|o| o.zone != Zone::Outside));
             }
             let mut search = vec![];
             if how.search {
@@ -286,7 +297,8 @@ impl Game {
                 .filter(|id| look.matches(*id, &how.what, ctx.pov()) && !(enters && self.cant_enter(*id)))
                 .collect();
             // Everybody sees what is not hidden, so that is always found.
-            let hidden = |id: &ObjectId| matches!(self.objects[id].zone, Zone::Library | Zone::Hand);
+            let zone = |id: &ObjectId| self.objects.get(id).map(|o| o.zone);
+            let hidden = |id: &ObjectId| matches!(zone(id), Some(Zone::Library | Zone::Hand));
             let (open, picked): (Vec<_>, Vec<_>) =
                 open.into_iter().partition(|id| !(how.all && how.search) || hidden(id));
             let (secret, open): (Vec<_>, Vec<_>) = open.into_iter().partition(|id| self.secret(p, *id));
@@ -316,6 +328,12 @@ impl Game {
                 most: how.most,
                 apart: how.apart,
                 reveal: how.reveal,
+                kind: match (&how.what, &how.from) {
+                    (Filter::Any, Sel::Each(f) | Sel::CardsIn { filter: f, .. }) => Some(f.clone()),
+                    (Filter::Any, _) => None,
+                    (f, _) => Some(f.clone()),
+                },
+                gone,
                 ask: how.library_optional && !search.is_empty(),
                 search,
             };
@@ -414,8 +432,10 @@ impl Game {
             }
         }
         // What was cast meanwhile is gone.
-        s.all.retain(|id| self.objects.contains_key(id));
-        s.open.retain(|id| self.objects.contains_key(id));
+        if !s.gone {
+            s.all.retain(|id| self.objects.contains_key(id));
+            s.open.retain(|id| self.objects.contains_key(id));
+        }
         let first = answer.is_none();
         if first && s.apart {
             let taken = self.picked_so_far();
