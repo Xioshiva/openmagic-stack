@@ -1,0 +1,111 @@
+# Makes the files to download for a new version, and plays with each of them on its own system.
+# A tag such as v0.1.0 also puts them on a draft that only the owners of the repository see, until
+# somebody publishes it by hand. docs/RELEASE.md explains the steps.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  # A try without a version: when something about it changes, or by hand.
+  pull_request:
+    paths: [.github/workflows/release.yml, tools/release.py, Cargo.toml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Do the files fit the tag?
+        if: github.ref_type == 'tag'
+        run: python3 tools/release.py check "$GITHUB_REF_NAME"
+      - run: python3 tools/release.py notes | tee -a "$GITHUB_STEP_SUMMARY"
+
+  pack:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Built with an old system, so that they also run on those of 2018 and later.
+          - { system: linux-x64, runner: ubuntu-latest, container: "quay.io/pypa/manylinux_2_28_x86_64" }
+          - { system: linux-arm64, runner: ubuntu-24.04-arm, container: "quay.io/pypa/manylinux_2_28_aarch64" }
+          - { system: macos-arm64, runner: macos-latest }
+          - { system: macos-x64, runner: macos-26-intel }
+          - { system: windows-x64, runner: windows-latest }
+          - { system: browser, runner: ubuntu-latest }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: A newer Python than the old system has
+        if: matrix.container
+        run: echo /opt/python/cp313-cp313/bin >> "$GITHUB_PATH"
+      - name: Rust
+        run: |
+          if ! command -v rustup; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Build the program and the C library
+        if: matrix.system != 'browser'
+        run: cargo build --release --locked -p rules-cli -p rules-ffi
+      - name: Get wasm-bindgen
+        if: matrix.system == 'browser'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          version=$(cargo tree -p rules-wasm --depth 1 --prefix none | sed -n 's/^wasm-bindgen v//p')
+          name=wasm-bindgen-$version-x86_64-unknown-linux-musl
+          curl -sSfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Pack
+        run: $(command -v python3 || command -v python) tools/release.py pack ${{ matrix.system }}
+      - name: Play with what is in the package
+        run: $(command -v python3 || command -v python) tools/release.py try ${{ matrix.system }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.system }}
+          path: |
+            target/packages/*.tar.gz
+            target/packages/*.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  # The Linux files were played with where they were built. This is another, newer system.
+  linux:
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-x64
+          path: target/packages
+      - run: python3 tools/release.py try linux-x64
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [pack, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Put everything on a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/release.py notes > notes.md
+          (cd files && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --notes-file notes.md

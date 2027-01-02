@@ -11,6 +11,9 @@ speak the same messages: you send a request as JSON and get one answer as JSON.
 
 ## Try it
 
+From the first version on, the [releases](https://github.com/Xioshiva/openmagic-stack/releases) have the program and the library
+ready-made for Windows, macOS and Linux. To build the program yourself:
+
 ```sh
 cargo build --release -p rules-cli
 target/release/rules-cli serve
