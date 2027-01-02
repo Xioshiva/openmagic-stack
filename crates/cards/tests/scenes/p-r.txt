@@ -9902,6 +9902,39 @@ s
 |   Craw Wurm 6/4 [G Creature Wurm]
 | stack: Dismember
 
+== Rule 110.2b, a stolen Aura spell
+players 3
+Ah: Mind Control
+C: Grizzly Bears
+Bh: Commandeer
+c Mind Control : Grizzly Bears
+p
+c Commandeer : Mind Control
+x
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Commandeer
+|   33 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], owned by Player 3
+|   Mind Control [U Enchantment Aura], on Grizzly Bears, owned by Player 1
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+leave B
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], owned by Player 3
+|   Mind Control [U Enchantment Aura], on Grizzly Bears
+| Player 2: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Rule 110.2b, a stolen spell goes back
 players 3
 Ah: Hill Giant; Shock
@@ -9950,6 +9983,26 @@ s
 |   0 of 0 basic lands untapped
 | Player 3: 18 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Rule 110.2b, a stolen spell under Homeward Path
+Ah: Hill Giant
+Bh: Aethersnatch
+A: Homeward Path
+c Hill Giant
+p
+c Aethersnatch : Hill Giant
+r
+a Homeward Path
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Homeward Path [Land], tapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Aethersnatch
+|   34 of 40 basic lands untapped
 
 == Rule 110.2b, the Commandeered walker
 players 3
@@ -11006,6 +11059,30 @@ s
 |   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 
+== Rule 506.8e, nobody attacks and no damage to wait for
+A: Grizzly Bears; Angus Mackenzie
+Ah: Berserk; Berserk
+t 1 combat
+p
+p
+x Done
+c Berserk : Grizzly Bears
+r
+p
+p
+s
+| turn 1, EndCombat, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Berserk
+|   graveyard: Berserk
+|   39 of 40 basic lands untapped
+|   Grizzly Bears 4/2 [G Creature Bear] trample
+|   Angus Mackenzie 2/2 [W U G Creature Cleric Human]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+not c Berserk
+not a Angus Mackenzie
+
 == Rule 508.1c, one alone stays at home
 A: Jackal Familiar; Hill Giant
 t 1 attackers
@@ -11154,6 +11231,35 @@ s
 |   graveyard: Flash Foliage
 |   37 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+|   Saproling 1/1 [G Creature Saproling], token
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Rule 509.3e, two Saprolings at once
+players 3
+A: Seifer, Balamb Rival; Craw Wurm
+B: Doubling Season; Hill Giant
+Bh: Flash Foliage
+t 1
+atk Craw Wurm > B
+x Hill Giant
+blk
+p
+c Flash Foliage : Craw Wurm
+r
+s
+| turn 1, DeclareBlockers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Seifer, Balamb Rival 4/3 [B R Creature Human Mercenary] first_strike
+|   Craw Wurm 6/4 [G Creature Wurm] deathtouch, tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Flash Foliage
+|   37 of 40 basic lands untapped
+|   Doubling Season [G Enchantment]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Saproling 1/1 [G Creature Saproling], token
 |   Saproling 1/1 [G Creature Saproling], token
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
@@ -14897,6 +15003,36 @@ s
 |   The Abyss [B Enchantment]
 | Player 2: 20 life, 30 cards in library
 |   graveyard: Nether Void
+|   40 of 40 basic lands untapped
+
+== Rule 704.5k, the world of a player who is gone
+players 3
+B: The Abyss
+Ah: Nether Void
+Ch: Concordant Crossroads
+c Nether Void
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   36 of 40 basic lands untapped
+|   Nether Void [B Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   graveyard: The Abyss
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   hand: Concordant Crossroads
+|   40 of 40 basic lands untapped
+leave A
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 0 cards in library
+|   0 of 0 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: The Abyss
+|   40 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   hand: Concordant Crossroads
 |   40 of 40 basic lands untapped
 
 == Rule 704.5k, two worlds at the same time

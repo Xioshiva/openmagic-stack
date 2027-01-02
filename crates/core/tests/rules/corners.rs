@@ -176,7 +176,7 @@ fn suspected_only_once() {
     let bear = t.target("Bear");
     for (name, menace) in [("Suspect", 1), ("Blank", 0), ("Suspect", 0)] {
         t.cast_and_resolve(A, name, &[bear]);
-        assert_eq!(t.now("Bear").keywords.iter().count(), menace, "{name}");
+        assert_eq!(t.now("Bear").keywords.len(), menace, "{name}");
     }
 }
 

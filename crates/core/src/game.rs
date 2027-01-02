@@ -4096,8 +4096,7 @@ impl Game {
         }
         let look = self.look();
         let good = !kind.starts_with('-') && kind != counters::STUN;
-        let own = own.map(|c| (id, c, Ability::is_about_own_counters as fn(&Ability) -> bool));
-        self.changed_amount_with(count, good, own, |a, pov| match a {
+        self.changed_amount_with(count, good, own.map(|c| (id, c)), |a, pov| match a {
             Ability::ChangeCounters { on, kind: only, change }
                 if only.as_ref().is_none_or(|k| k == kind)
                     && change.by.is_none_or(|w| w.is(by, pov.you))
@@ -4146,20 +4145,20 @@ impl Game {
         self.changed_amount_with(n, more, None, change)
     }
 
-    /// The same with some abilities of something that isn't there yet.
+    /// The same with what something that isn't there yet says about its own counters.
     fn changed_amount_with(
         &self,
         n: u32,
         more: bool,
-        own: Option<(ObjectId, &Characteristics, fn(&Ability) -> bool)>,
+        own: Option<(ObjectId, &Characteristics)>,
         change: impl Fn(&Ability, Pov) -> Option<AmountChange>,
     ) -> u32 {
         let (mut times, mut plus, mut minus, mut halves) = (1u32, 0i32, 0i32, 0u32);
         let mut becomes: Option<u32> = None;
-        let acting = self.acting().map(|(id, c)| (id, &**c, None));
-        for (id, c, only) in acting.chain(own.map(|(id, c, only)| (id, c, Some(only)))) {
+        let acting = self.acting().map(|(id, c)| (id, &**c, false));
+        for (id, c, arriving) in acting.chain(own.map(|(id, c)| (id, c, true))) {
             let pov = Pov::new(c.controller, id);
-            let counts = |a: &&Arc<Ability>| only.is_none_or(|only| only(a));
+            let counts = |a: &&Arc<Ability>| !arriving || a.is_about_own_counters();
             let changes = c.abilities.iter().filter(counts).filter_map(|a| change(a, pov));
             let counts = |a: &AmountChange| {
                 let ctx = EffectCtx::new(id, c.controller);
