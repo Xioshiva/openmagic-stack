@@ -355,6 +355,13 @@ impl Game {
             (Keyword::Ascend, 10, Title::CitysBlessing),
             (Keyword::Storied, 3, Title::EnduringStory),
         ];
+        if !self
+            .cache
+            .values()
+            .any(|c| ways.iter().any(|(keyword, ..)| c.has(keyword)))
+        {
+            return;
+        }
         for (i, (keyword, number, title)) in (0..self.players.len()).flat_map(|i| ways.iter().map(move |w| (i, w))) {
             let p = PlayerId(i as u8);
             if self.player(p).lost || self.player(p).has_title(*title) {

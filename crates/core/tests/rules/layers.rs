@@ -717,3 +717,49 @@ fn power_in_the_graveyard() {
     t.resolve_all();
     assert_eq!(t.pt("Grub"), (2, 5));
 }
+
+/// Rule 611.3a: what a static ability does is worked out again all the time, also when
+/// no permanent has changed and only something else that it looks at.
+#[test]
+fn conditions_about_anything_else_count_at_once() {
+    let at_least = |what: Json, n: i32| json!({"at_least": [what, n]});
+    let mine = json!({"cards_in": {"zone": "graveyard", "who": "you", "filter": "any"}});
+    let spells = json!({"happened": {"casts_spell": {"who": "you"}}});
+    let tapped = json!({"count": {"all": ["tapped", {"type": "land"}]}});
+    let others = json!({"count": {"all": ["attacking", "other"]}});
+    let cast: fn(&mut Table) = |t| t.cast_and_resolve(A, "Refresh", &[]);
+    let attack: fn(&mut Table) = |t| {
+        t.go_to_attackers();
+        t.attack(&["Other"]);
+    };
+    let tap: fn(&mut Table) = |t| {
+        let taps = |c: &&Choice| matches!(c, Choice::TapForMana { .. });
+        let tap = t.options().iter().find(taps).unwrap().clone();
+        t.submit(tap);
+    };
+    let next_turn: fn(&mut Table) = |t| t.go_to_turn(2, Step::Upkeep);
+    let cases = [
+        (json!({"not": "your_turn"}), next_turn),
+        (json!({"during": ["upkeep"]}), next_turn),
+        (at_least(json!({"life_of": "you"}), 23), cast),
+        (at_least(json!({"count_sel": mine}), 1), cast),
+        (json!({"not": at_least(json!({"hand_size_of": "you"}), 1)}), cast),
+        (at_least(spells, 1), cast),
+        (at_least(tapped, 1), tap),
+        (at_least(others, 1), attack),
+    ];
+    for (condition, change) in cases {
+        let said = condition.to_string();
+        let larger = json!({"static": {"affects": "this", "if": condition, "gives": [{"add_pt": [1, 1]}]}});
+        let subject = with(creature("Subject", 1, 1), json!({"abilities": [larger]}));
+        let gain = instant("Refresh", &[], json!([{"gain_life": {"amount": 3}}]));
+        let wood = json!({"name": "Wood", "types": ["land"], "subtypes": ["Forest"]});
+        let mut t = game(vec![subject, creature("Other", 1, 1), gain, wood])
+            .field(A, &["Subject", "Other", "Wood"])
+            .hand(A, &["Refresh"])
+            .start();
+        assert_eq!(t.pt("Subject"), (1, 1), "{said}");
+        change(&mut t);
+        assert_eq!(t.pt("Subject"), (2, 2), "{said}");
+    }
+}

@@ -33,7 +33,7 @@ use crate::event::*;
 use crate::face_down::FaceDown;
 use crate::held::Held;
 use crate::history::{looks_back, reaches_out, watches_mana, works_outside, Batch, Limited, Past};
-use crate::layers::defines_power;
+use crate::layers::{about, defines_power, Basis, Start};
 use crate::loops::Watch;
 use crate::mana::{AnyMana, Mana, ManaPool};
 use crate::mastery::{Mastery, Reign};
@@ -906,6 +906,12 @@ pub struct Game {
     pub(crate) early: Option<Box<EarlyTaps>>,
     #[serde(skip)]
     pub(crate) cache: Arc<CharMap>,
+    /// What each permanent is before any effect, as far as that is known.
+    #[serde(skip)]
+    pub(crate) starts: Arc<BTreeMap<ObjectId, Start>>,
+    /// What else `cache` was worked out from.
+    #[serde(skip)]
+    pub(crate) basis: Arc<Basis>,
     /// The same for cards in other zones that define their own power.
     #[serde(skip)]
     pub(crate) defined: CharMap,
@@ -1308,6 +1314,8 @@ impl Game {
             snapshot: None,
             early: None,
             cache: Default::default(),
+            starts: Default::default(),
+            basis: Default::default(),
             defined: Default::default(),
             spells_change: false,
             beyond: Default::default(),
@@ -2884,9 +2892,8 @@ impl Game {
         self.note_seen();
         self.dirty = false;
         // A change of control makes a creature summoning sick and removes it from combat.
-        let changed: Vec<ObjectId> = self
-            .cache
-            .iter()
+        let changes = !Arc::ptr_eq(&old, &self.cache);
+        let changed: Vec<ObjectId> = (self.cache.iter().filter(|_| changes))
             .filter(|(id, c)| old.get(id).is_some_and(|o| o.controller != c.controller))
             .map(|(id, _)| *id)
             .collect();
@@ -2896,7 +2903,7 @@ impl Game {
             (o.sick, o.came) = (true, now);
             self.remove_from_combat(*id);
         }
-        if self.combat.is_some() {
+        if self.combat.is_some() && changes {
             let stopped = |is: fn(&Characteristics) -> bool| -> Vec<ObjectId> {
                 let was = |id: &ObjectId| old.get(id).is_some_and(|o| is(o));
                 let all = self.cache.iter().filter(|(id, c)| !is(c) && was(id));
@@ -2925,8 +2932,15 @@ impl Game {
 
     /// What everything is now, and what follows for the players.
     fn work_out(&mut self) {
+        let beyond = self.acting_elsewhere();
+        if self.follows_from_basis() && self.same_basis(&beyond) && self.still_right() {
+            debug_assert!(self.copies_are_noted(), "a copy was not noted");
+            debug_assert_eq!(*self.cache, self.compute_characteristics(), "an effect looks at more");
+            return;
+        }
         self.note_copies();
-        self.beyond = self.acting_elsewhere();
+        self.note_basis(&beyond);
+        self.beyond = beyond;
         self.work_out_all();
         // "Cards in graveyards lose all abilities."
         let left = self.kept(self.beyond.clone());
@@ -2936,12 +2950,22 @@ impl Game {
         }
     }
 
+    /// Whether the rules for players and the cards elsewhere are what they were.
+    fn still_right(&self) -> bool {
+        self.rules == self.rules_for_players() && {
+            let (defined, spells_change) = self.work_out_elsewhere();
+            self.defined == defined && self.spells_change == spells_change
+        }
+    }
+
     /// A permanent may look at a card somewhere else that looks at the permanents, or at a
     /// rule for its player ("your devotion is increased by one"), so this goes on until those
     /// stay what they are.
     fn work_out_all(&mut self) {
         for _ in 0..8 {
-            self.cache = Arc::new(self.compute_characteristics());
+            let (cache, looked) = self.work_out_layers();
+            self.cache = Arc::new(cache);
+            self.note_found(looked);
             let rules = self.rules_for_players();
             let same_rules = rules == self.rules;
             self.rules = rules;
@@ -2949,9 +2973,10 @@ impl Game {
             let same = same_rules && now == self.defined;
             (self.defined, self.spells_change) = (now, spells_change);
             if same {
-                break;
+                return;
             }
         }
+        self.note_found(about::OUTSIDE);
     }
 
     pub(crate) fn controlled_by(&self, p: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
@@ -3109,6 +3134,15 @@ impl Game {
     /// token that leaves the battlefield has none. After them follow the other
     /// cards of merged permanents.
     pub(crate) fn move_objects(&mut self, moves: Vec<Move>) -> Vec<Option<ObjectId>> {
+        if moves.is_empty() {
+            // Somebody asks this way all the time. Only time goes on.
+            let lasts = !self.floating.is_empty() || !self.permissions.is_empty() || !self.shields.is_empty();
+            self.dirty |= lasts || self.watches_states;
+            self.refresh();
+            self.begin_batch();
+            self.bless();
+            return vec![];
+        }
         self.dirty = true;
         self.refresh();
         let before = self.cache.clone();
