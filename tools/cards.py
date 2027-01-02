@@ -183,6 +183,7 @@ def put(cards):
     from describe import describe
     backs, cards = [c for c in cards if convert.melded(c)], [c for c in cards if not convert.melded(c)]
     done, failed, tokens = convert.convert(cards, backs)
+    done = {d["name"]: d for d in done.values()}  # the pack has a card with an Adventure under the name of its front
     for d in (*done.values(), *tokens.values()):
         d["text"] = describe(d)
     there = pack()
