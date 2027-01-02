@@ -67,17 +67,18 @@ pub(crate) fn asks_where(card: &CardDef) -> bool {
 
 /// Whether it has such an ability itself, which works in every zone (rule 113.6).
 pub(crate) fn goes_its_own_way(card: &CardDef) -> bool {
-    let own = |a: &Arc<Ability>| {
-        matches!(
-            &**a,
-            Ability::InsteadOfGraveyard {
-                what: Filter::This,
-                discarded: false,
-                ..
-            }
-        )
-    };
-    card.abilities.iter().any(own)
+    card.abilities.iter().any(|a| is_about_itself(a))
+}
+
+fn is_about_itself(a: &Ability) -> bool {
+    matches!(
+        a,
+        Ability::InsteadOfGraveyard {
+            what: Filter::This,
+            discarded: false,
+            ..
+        }
+    )
 }
 
 impl Game {
@@ -284,9 +285,11 @@ impl Game {
             let way = self.way_of(a, id, pov);
             out.extend(way.map(|way| (Choice::Replacement { source, index }, way)));
         };
-        // Its own abilities work in every zone (rule 113.6).
+        // What it says about itself works in every zone (rule 113.6), and the rest only on
+        // the battlefield.
         let own = look.chars(id).map_or(&[][..], |c| &c.abilities);
-        for (i, a) in own.iter().enumerate() {
+        let works = |a: &Ability| o.zone == Zone::Battlefield || is_about_itself(a);
+        for (i, a) in own.iter().enumerate().filter(|(_, a)| works(a)) {
             add(a, i, Pov::new(look.controller(id).unwrap_or(o.owner), id));
         }
         for (src, c) in self.acting().filter(|(src, _)| *src != id) {

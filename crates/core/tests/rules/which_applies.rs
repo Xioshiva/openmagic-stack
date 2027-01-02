@@ -72,6 +72,26 @@ fn the_controller_chooses_what_exiles_it() {
     }
 }
 
+/// Rule 113.6: what an enchantment does with everything else doesn't work in a hand,
+/// in a library or on the stack, so it goes to the graveyard itself from there.
+#[test]
+fn it_works_only_on_the_battlefield() {
+    let cards = vec![
+        void("Void"),
+        does("Empty", json!([{"discard": {"who": "each_opponent"}}])),
+        does("Grind", json!([{"mill": {"who": "each_opponent", "count": 1}}])),
+    ];
+    let mut t = game(cards)
+        .hand(A, &["Empty", "Grind"])
+        .hand(B, &["Void"])
+        .on_top(B, &["Void"])
+        .start();
+    t.cast_and_resolve(A, "Empty", &[]);
+    t.cast_and_resolve(A, "Grind", &[]);
+    assert_eq!(t.game.players()[1].graveyard.len(), 2);
+    assert!(!t.in_exile("Void"));
+}
+
 /// Rule 616.1: each of several creatures that die at the same time has its own
 /// answer, and damage is no different from destroying them.
 #[test]
