@@ -17,7 +17,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILE = ROOT / "docs/messages.d.ts"
-BEGIN = ["Request", "Response", "EventLine", "Event", "Record"]
+BEGIN = ["Request", "Response", "EventLine", "Event", "Record", "DraftRequest", "DraftResponse", "DraftRecord", "CardSet"]
 # What only has a part of a card's definition in it.
 CARD = ("Ability", "Body", "Cost", "Costs", "CostItem", "Duration", "Effect", "EntersWith", "Filter", "Giver", "Keyword", "ManaRule",
         "Modification", "NamedAction", "Part", "PlayerRule", "Restriction", "Topic", "DamageSpec", "Room", "Sel", "Condition",
@@ -27,7 +27,7 @@ OWN = {"ManaCost": 'string', "ManaPool": "[w: number, u: number, b: number, r: n
        "Zones": "Zone | Zone[]"}
 ABOUT = {"ManaCost": 'Such as "{2}{R}{R}".', "ManaPool": "How much there is of each type, colourless last."}
 PLAIN = {"bool": "boolean", "String": "string", "str": "string", "char": "string",
-         **dict.fromkeys(("u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64"), "number")}
+         **dict.fromkeys(("u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "f32"), "number")}
 
 
 # ---- Reading the code ----
@@ -94,7 +94,7 @@ class Code:
 
     def __init__(self):
         self.types = {}
-        for crate in ("core", "formats", "session"):
+        for crate in ("core", "formats", "session", "draft"):
             for path in sorted((ROOT / "crates" / crate / "src").glob("*.rs")):
                 self.read(without_comments(path.read_text(encoding="utf-8").split("\n#[cfg(test)]")[0]))
 
@@ -214,7 +214,7 @@ class Writer:
         done = []
         while self.todo:
             name = self.todo.pop(0)
-            self.asked = name in ("Request", "Prefs", "Skip", "StopAt", "Habit", "Always", "AutoPay", "Stops")
+            self.asked = name in ("Request", "Prefs", "Skip", "StopAt", "Habit", "Always", "AutoPay", "Stops", "DraftRequest", "CardSet", "Slot")
             if name in OWN:
                 done.append(comment(ABOUT.get(name, ""), "") + [f"export type {name} = {OWN[name]}"])
                 continue
@@ -254,8 +254,8 @@ def comment(doc, deep):
     return [f"{deep}/**", *(f"{deep} * {x}" for x in lines), f"{deep} */"]
 
 
-HEAD = '''// Every JSON message of a game, as TypeScript types. docs/SESSION.md explains how they are used, and docs/HOST.md
-// has the requests around a game. Written by tools/messages.py from the code. Do not edit it by hand.
+HEAD = '''// Every JSON message of a game and of a draft, as TypeScript types. docs/SESSION.md and docs/DRAFT.md explain how they
+// are used, and docs/HOST.md has the requests around them. Written by tools/messages.py from the code. Do not edit it by hand.
 //
 // - A field with `?` is left out when there is nothing to say.
 // - Ids of cards that a player may not know are `null` in events.
@@ -275,7 +275,7 @@ def text():
 # ---- Comparing with real messages ----
 
 def play(program, games=5):
-    """Random games and matches. The TypeScript compiler says whether their messages fit the types (npm install typescript)."""
+    """Random games, matches and drafts. The TypeScript compiler says whether their messages fit the types (npm install typescript)."""
     engine = subprocess.Popen([program, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
     def ask(**request):
@@ -286,7 +286,7 @@ def play(program, games=5):
         return answer
     random.seed(1)
     decks = [d["name"] for d in ask(type="decks")["decks"]]
-    seen, lines = set(), [f'import type {{ Response, Record }} from "{FILE.with_suffix("").with_suffix("")}"']
+    seen, lines = set(), [f'import type {{ Response, Record, DraftResponse, DraftRecord }} from "{FILE.with_suffix("").with_suffix("")}"']
 
     def shape(x):
         """What is in it, so that the same is not checked again and again."""
@@ -324,6 +324,17 @@ def play(program, games=5):
             state = ask(type="choose", game=game, seat=seat, option=option, revision=state["revision"], seen=state["seen"])
             check(state, "Response")
         check(ask(type="record", game=game)["record"], "Record")
+    for code in [s["code"] for s in ask(type="sets")["sets"]]:
+        draft = ask(type="start_draft", sets=[code] * 2, seed=1, seats=[{"name": "Ann"}, {"bot": "rules"}])["draft"]
+        state = ask(type="look", draft=draft, seat=0)
+        while state["stage"] == "picking":
+            check(state, "DraftResponse")
+            check(ask(type="ask_bot", draft=draft, seat=0), "DraftResponse")
+            state = ask(type="pick", draft=draft, seat=0, revision=state["revision"], card=random.randrange(len(state["pack"])))
+        advice = ask(type="ask_bot", draft=draft, seat=0)
+        for message in (state, advice, ask(type="deck", draft=draft, seat=0, main=advice["deck"]["main"])):
+            check(message, "DraftResponse")
+        check(ask(type="draft_record", draft=draft)["record"], "DraftRecord")
     engine.stdin.close()
     with tempfile.TemporaryDirectory() as folder:
         file = pathlib.Path(folder) / "messages.ts"

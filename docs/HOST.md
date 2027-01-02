@@ -74,7 +74,7 @@ sends anything by itself: after a `choose`, `look` for everybody else who is sho
 | `{"type": "decks", "format": "pauper"}` | `decks` that come with the engine, each with `name` and `list`. All of them without `format` |
 | `{"type": "read_deck", "deck": "4 Ember Bolt"}` | `deck`: a list in one of the usual ways to write them, read into a `deck`, with its `notes` and `unknown` cards |
 | `{"type": "check_deck", "format": "modern", "deck": ...}` | `checked` with the `problems`, none if it is legal |
-| `{"type": "bots"}` | `bots`: their names, the best one first |
+| `{"type": "bots"}` | `bots`: their names, the best one first, and as `draft_bots` those that can draft |
 
 A request can have an `id` of any kind. The answer then has the same one.
 
@@ -91,6 +91,22 @@ A request can have an `id` of any kind. The answer then has the same one.
 In `seats`, each has a `deck` and may have a `name` and a `bot`. A deck is the name of one that comes with the engine, a
 list as a text, or an object: `{"main": [["Forest", 24]], "sideboard": [], "commanders": []}`.
 
+## Booster drafts
+
+A draft works like a game. Requests with a `draft` and a `seat` are for that player: `look`, `pick`, `deck` and `ask_bot`, see
+[DRAFT.md](DRAFT.md#messages). These are for the whole draft:
+
+| Request | Answer |
+|---|---|
+| `{"type": "sets"}` | `sets` that come with the engine, each with `code` and `name` |
+| `{"type": "start_draft", "sets": ["fdn", "fdn", "fdn"], "seats": [{"name": "Ann"}, {"bot": "rules"}]}` | `draft_started` with the number of the `draft`. There is one set for each round, as a code or as [a set of your own](DRAFT.md#sets), and two to eight seats. It also takes a `seed` |
+| `{"type": "load_draft", "record": {...}}` | The same, with a saved draft |
+| `{"type": "draft_record", "draft": 1}` | `draft_record` with the draft so far as a `record`, to save it. It gives away everybody's cards |
+| `{"type": "draft_decks", "draft": 1}` | `draft_decks` with the `decks` of all seats, `null` for those that have none yet |
+| `{"type": "close_draft", "draft": 1}` | `draft_closed`. The draft is forgotten |
+
+To play, `start` games with the format `limited` and two or more of these decks, as they are.
+
 ## Errors
 
 `{"type": "error", "code": "unknown_card", "message": "..."}`, and nothing has changed. The `message` is in English and
@@ -99,9 +115,9 @@ for people, the `code` is for programs. Besides those of [SESSION.md](SESSION.md
 | Code | Meaning |
 |---|---|
 | `bad_request` | Not a valid message. The `message` says what is missing or unknown |
-| `unknown_game`, `unknown_card`, `unknown_format` | There is no such thing |
-| `bad_setup` | The game can't begin like this, for example because of a deck |
-| `crash` | A mistake in the engine. This game is over, but its `record` still works: please [report it](../CONTRIBUTING.md). The other games go on |
+| `unknown_game`, `unknown_card`, `unknown_format`, `unknown_draft`, `unknown_set` | There is no such thing |
+| `bad_setup` | The game or draft can't begin like this, for example because of a deck |
+| `crash` | A mistake in the engine. This game or draft is over, but its `record` still works: please [report it](../CONTRIBUTING.md). The other games go on |
 
 ## How fast is it
 

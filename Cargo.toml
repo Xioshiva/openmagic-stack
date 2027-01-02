@@ -15,6 +15,7 @@ serde_json = "1"
 rules-core = { path = "crates/core" }
 rules-cards = { path = "crates/cards" }
 rules-bots = { path = "crates/bots" }
+rules-draft = { path = "crates/draft" }
 rules-formats = { path = "crates/formats" }
 rules-session = { path = "crates/session" }
 rules-host = { path = "crates/host" }

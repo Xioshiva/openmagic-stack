@@ -292,7 +292,7 @@ compared with the `summary`. It is refused if anything there is different, or if
 ## In JavaScript
 
 `crates/wasm/build.sh web` writes a package to `crates/wasm/pkg`. What it needs is explained at its top. The package
-is about 9 MB, of which 2.6 MB go over the network if the server compresses it.
+is about 9.7 MB, of which 2.7 MB go over the network if the server compresses it.
 
 ```js
 import init, { GameSession, parseDeck } from './pkg/rules_wasm.js'
@@ -323,7 +323,7 @@ a text with one card per line for large sets), `cards()`, `cardNames()`, `card(n
 `useFormats(list, pools)` (more formats), `formats()`, `checkDeck(formatId, deckJson)`,
 `version()` (see [the changes](../CHANGELOG.md)), `withLeaders(formatId, deckJson)`, `readyDecks(text, formatId)`, `importDeck(text)`,
 `searchCards(searchJson)`, `prepareSearch(cards)` (see
-[FORMATS.md](FORMATS.md) for all of them), `termsIn(text)`, `isBuiltIn(card)` and `bots()`. Everything is JSON text, and
+[FORMATS.md](FORMATS.md) for all of them), `DraftSession` and `draftBots()` (see [DRAFT.md](DRAFT.md)), `termsIn(text)`, `isBuiltIn(card)` and `bots()`. Everything is JSON text, and
 problems with a setup are thrown as an `Error`.
 
 `termsIn(text)` explains the words on a card for people who are new to the game: give it the `text` of the

@@ -9,8 +9,8 @@
 | `crates/session` (`rules-session`) | One game or a match for several seats: JSON messages, sideboarding, records | core, formats |
 | `crates/draft` (`rules-draft`) | Booster drafts up to the finished decks, and bots that draft, see [DRAFT.md](DRAFT.md) | core, bots, formats, session |
 | `crates/storage` (`rules-storage`) | Keeps saves, replays and decks: the `Storage` trait, memory, files | serde |
-| `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session |
-| `crates/host` (`rules-host`) | Everything behind one function that takes JSON, see [HOST.md](HOST.md) | core, cards, bots, formats, session |
+| `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session, draft |
+| `crates/host` (`rules-host`) | Everything behind one function that takes JSON, see [HOST.md](HOST.md) | core, cards, bots, formats, session, draft |
 | `crates/ffi` (`rules-ffi`) | The host as a C library. The only crate with `unsafe` code | host |
 | `crates/cli` (`rules-cli`) | Command line program | core, cards, bots, formats, session, host |
 
