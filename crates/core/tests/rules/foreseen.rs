@@ -171,6 +171,63 @@ fn triggers_with_a_choice_are_left_out() {
     }
 }
 
+/// Rule 508.4: a token that comes attacking counts, but nobody knows its number before.
+#[test]
+fn tokens_that_come_later_have_no_number() {
+    let call = trigger(
+        json!({"attacks": "this"}),
+        json!([{"create_token": {"token": "Imp", "attacking": true}}]),
+    );
+    let mut t = game(vec![
+        with(creature("Caller", 2, 2), json!({"abilities": [call]})),
+        with(creature("Imp", 1, 1), json!({"token": true})),
+        creature("Giant", 5, 5),
+    ])
+    .field(A, &["Caller"])
+    .field(B, &["Giant"])
+    .start();
+    t.go_to_attackers();
+    let f = t
+        .game
+        .foresee_fight(A, &plan(&t, &[("Caller", Target::Player(B))]))
+        .unwrap();
+    assert_eq!((player(&f, B), f.unsure), ((3, 17, false), false));
+    assert_eq!(f.at_risk, [t.on_field("Caller")]);
+}
+
+/// Rule 603.3b: the fight can be asked for while somebody puts their triggers in order.
+#[test]
+fn while_triggers_are_put_in_order() {
+    let attacks = json!({"attacks": "this"});
+    let grow = json!({"modify": {"what": "this", "gives": [{"add_pt": [3, 0]}]}});
+    let simple = trigger(attacks.clone(), json!([grow.clone()]));
+    let asks = trigger(attacks.clone(), json!([{"may": {"do": [grow]}}]));
+    let gain = trigger(attacks, json!([{"gain_life": {"amount": 1}}]));
+    // With a choice in it, the fight is told without triggers.
+    for (first, damage, life, unsure) in [(simple, 5, 15, false), (asks, 2, 18, true)] {
+        let abilities = json!({"abilities": [first, gain, gain]});
+        let mut t = game(vec![with(creature("Leader", 2, 2), abilities)])
+            .field(A, &["Leader"])
+            .start();
+        t.go_to_attackers();
+        t.submit(Choice::Attack {
+            attacker: t.on_field("Leader"),
+            defender: Target::Player(B),
+        });
+        let mut asked = 0;
+        while t.game.decision().unwrap().kind == DecisionKind::OrderTriggers {
+            for viewer in [A, B] {
+                let f = t.game.foresee_fight(viewer, &[]).unwrap();
+                assert_eq!((player(&f, B), f.unsure), ((damage, life, false), unsure));
+                assert_eq!(f.players.len(), if unsure { 1 } else { 2 });
+            }
+            t.game.choose(0).unwrap();
+            asked += 1;
+        }
+        assert!(asked > 0);
+    }
+}
+
 /// A card that makes everybody else lose 3 life as it dies.
 fn bomb() -> Json {
     let dies = trigger(

@@ -73,7 +73,11 @@ impl Game {
             let mut quiet = copy;
             quiet.quiet = true;
             quiet.waiting.clear();
-            if quiet.pending.as_ref()?.kind == DecisionKind::Priority {
+            // Nothing resolves while triggers are put in order either, see `place_trigger`.
+            if matches!(
+                quiet.pending.as_ref()?.kind,
+                DecisionKind::Priority | DecisionKind::OrderTriggers
+            ) {
                 quiet.stack.clear();
             }
             let seen = quiet.fight_to_the_end(viewer, plan)?;
@@ -165,16 +169,18 @@ impl Game {
         events: &[Event],
     ) -> Foreseen {
         let gone = |id: &ObjectId| !self.battlefield.contains(id);
+        // A token that comes during the fight has no number yet that anybody knows.
+        let known = |id: &ObjectId| battlefield.contains(id);
         out.gone = battlefield.iter().copied().filter(gone).collect();
         for d in divided.iter().filter(|d| !d.mortal.iter().all(gone)) {
-            let open = d.among.iter().filter(|id| d.mortal.contains(id));
+            let open = d.among.iter().filter(|id| d.mortal.contains(id) && known(id));
             for id in open.filter(|id| !out.may_go.contains(id)).collect::<Vec<_>>() {
                 out.may_go.push(*id);
             }
         }
         out.gone.retain(|id| !out.may_go.contains(id));
         out.at_risk
-            .retain(|id| !out.gone.contains(id) && !out.may_go.contains(id));
+            .retain(|id| known(id) && !out.gone.contains(id) && !out.may_go.contains(id));
         for (now, old) in self.players.iter().zip(players) {
             let hits = events.iter().map(|e| match e {
                 Event::Damage {

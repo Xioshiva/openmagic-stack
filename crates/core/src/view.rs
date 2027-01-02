@@ -5,8 +5,10 @@ use crate::card::*;
 use crate::cast::CastInfo;
 use crate::chars::Characteristics;
 use crate::chosen::Chosen;
+use crate::db::{gift, keyword_text};
 use crate::decision::*;
 use crate::dice::RollTo;
+use crate::effects::EffectCtx;
 use crate::event::*;
 use crate::face_down::FaceDown;
 use crate::game::*;
@@ -123,7 +125,8 @@ pub struct StackView {
     pub card: Option<CardId>,
     /// What the card says that it is or comes from.
     pub text: String,
-    /// The part of `text` about this ability, if it is one of the card's own.
+    /// The part of `text` about this ability. If something else gave it, this is
+    /// what that says. Empty if it is not clear.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub own_text: String,
     /// All of them, in the order of the text.
@@ -132,6 +135,10 @@ pub struct StackView {
     pub x: u32,
     /// How it was cast: which way, optional costs and so on.
     pub cast: CastInfo,
+    /// The modes that were chosen, counted from 0 as its card lists them. They
+    /// are left out if it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<usize>,
     /// What it will do: effects and targets of every chosen mode.
     pub parts: Vec<Part>,
 }
@@ -147,7 +154,8 @@ pub struct Announcement {
     pub card: Option<CardId>,
     /// What the card says that it is or comes from.
     pub text: String,
-    /// The part of `text` about this ability, if it is one of the card's own.
+    /// The part of `text` about this ability. If something else gave it, this is
+    /// what that says. Empty if it is not clear.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub own_text: String,
     pub triggered: bool,
@@ -568,13 +576,11 @@ impl Game {
                     source: i.source,
                     card: self.objects.get(&i.id).filter(|_| i.is_spell()).map(|o| o.face()),
                     text: self.text(i.source),
-                    own_text: match &i.ctx.ability {
-                        Some(a) => self.own_text(i.source, a),
-                        None => String::new(),
-                    },
+                    own_text: self.text_of(&i.ctx),
                     targets: i.targets().collect(),
                     x: i.ctx.x,
                     cast: i.ctx.cast.clone(),
+                    modes: i.modes.clone(),
                     parts: i.parts.clone(),
                 })
                 .collect(),
@@ -641,13 +647,52 @@ impl Game {
         })
     }
 
-    /// What the card says about this ability of its own, or nothing if it is
-    /// not clear which part that is.
+    /// What a card says about this ability of the object, or nothing if it is
+    /// not clear which part that is. If something else gave it the ability,
+    /// these are the words of whatever gave it.
     pub(crate) fn own_text(&self, id: ObjectId, ability: &Ability) -> String {
         let look = self.look();
-        let own = look.object(id).filter(|o| o.note.is_empty());
-        own.and_then(|o| self.db.own_text(o.face(), ability))
-            .unwrap_or_default()
+        let own = look.object(id).and_then(|o| match o.note.is_empty() {
+            true => self.db.own_text(o.face(), ability),
+            false => o.noted_text(ability),
+        });
+        let given = || {
+            let c = look.chars(id)?;
+            let of_keyword = || keyword_text(&c.keywords, ability);
+            let mut same = (0..c.abilities.len()).filter(|i| *c.abilities[*i] == *ability);
+            let giver = same.find_map(|i| c.given_by(i, &self.floating));
+            giver.and_then(|g| self.given_text(g, ability)).or_else(of_keyword)
+        };
+        own.or_else(given).unwrap_or_default()
+    }
+
+    /// The same for a spell or ability as it is cast, activated or put on the
+    /// stack. Its source may not have the ability any more.
+    pub(crate) fn text_of(&self, ctx: &EffectCtx) -> String {
+        let Some(a) = &ctx.ability else { return String::new() };
+        match self.own_text(ctx.source, a) {
+            t if t.is_empty() => ctx.giver.and_then(|g| self.given_text(g, a)).unwrap_or_default(),
+            t => t,
+        }
+    }
+
+    /// What something says about an ability that it gives to others. Nobody is
+    /// told what a face-down card says.
+    fn given_text(&self, giver: ObjectId, ability: &Ability) -> Option<String> {
+        let o = self.look().object(giver).filter(|o| o.face_down.is_none())?;
+        match o.note.is_empty() {
+            true => self.db.given_text(o.face(), ability),
+            false => {
+                let own = o.shown()?.except.iter().filter_map(|m| match m {
+                    Modification::AddAbility(a) => serde_json::to_value(a).ok(),
+                    _ => None,
+                });
+                let own: Vec<_> = own.collect();
+                // The words of an emblem are free: "Your creatures can tap to ...".
+                let whole = || (own.len() == 1).then(|| o.note.clone());
+                gift(&o.note, &own.clone().into(), ability).or_else(whole)
+            }
+        }
     }
 
     /// What one of several effects that change the same event does.

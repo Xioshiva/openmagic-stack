@@ -1351,6 +1351,10 @@ impl Game {
     /// Puts one waiting trigger on the stack, in APNAP order (rule 603.3b).
     /// The caller has already put the task that comes next on the agenda.
     pub(crate) fn place_trigger(&mut self, chosen: Option<usize>) {
+        // Somebody was asked for the order of triggers that this copy has none of.
+        if self.quiet {
+            return;
+        }
         self.waiting.retain(|w| !self.players[w.controller.0 as usize].lost);
         let index = match chosen {
             Some(i) => i,

@@ -416,6 +416,22 @@ fn paid_with(events: &[Event], said: &AutoPayment, paid_for: Option<ObjectId>) {
     assert!(unused.is_none(), "{unused:?} was not used, and {said:?} was said");
 }
 
+/// Anybody can ask at any moment how the fight ends, and then it ends.
+fn fight_ahead(g: &Game, d: &Decision, option: usize) {
+    for p in g.players() {
+        if let Some(f) = g.foresee_fight(p.id, &[]) {
+            let here = |id: &ObjectId| g.battlefield().contains(id);
+            assert!(f.gone.iter().chain(&f.may_go).chain(&f.at_risk).all(here), "{f:?}");
+        }
+    }
+    let plan = match d.options[option] {
+        Choice::Attack { attacker, defender } => (attacker, defender),
+        Choice::Block { blocker, attacker } => (blocker, Target::Object(attacker)),
+        _ => return,
+    };
+    g.foresee_fight(d.player, &[plan]);
+}
+
 /// Plays one game and does `more` now and then. `log` tells what was chosen, in
 /// case something panics.
 fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) {
@@ -458,6 +474,9 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
             l.attach_db(pool.db.clone()).unwrap();
             l
         });
+        if g.combat().is_some() && rng.below(3) == 0 {
+            fight_ahead(&g, &d, i);
+        }
         let announces = matches!(
             d.options[i],
             Choice::Cast(_) | Choice::CastAs { .. } | Choice::Activate { .. } | Choice::Special { .. }

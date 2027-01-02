@@ -1,10 +1,11 @@
 //! The card database: definitions plus scripts for unusual cards.
 
 use crate::card::*;
-use crate::chars::Characteristics;
+use crate::chars::{keyword_abilities, Characteristics};
 use crate::effects::EffectCtx;
 use crate::game::{Game, Object};
-use crate::keywords::{keyword_table, NamedKeyword};
+use crate::glossary::glossary;
+use crate::keywords::NamedKeyword;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -400,28 +401,49 @@ impl CardDb {
         let own = parts.find_map(|s| s.strip_prefix(&*card.name)?.strip_prefix(": "));
         own.unwrap_or(&card.text)
     }
-    /// The part of the text that is about one ability of this side. Each of them
-    /// has its own sentence, and they come last.
-    pub(crate) fn own_text(&self, id: CardId, ability: &Ability) -> Option<String> {
+    /// What this side says, without its name and without the other sides. Cards
+    /// that are two halves at once have nothing of their own.
+    fn side_text(&self, id: CardId) -> Option<&str> {
         let card = self.card(id);
-        for k in &card.keywords {
-            if let Keyword::Named(k) = k {
-                if k.abilities().iter().any(|a| **a == *ability) {
-                    let of_table = keyword_table().find(|x| x.name == k.name)?;
-                    return Some(format!("{} ({})", k.name.replace('_', " "), of_table.text));
-                }
-            }
-        }
-        let at = card.abilities.iter().position(|a| **a == *ability)?;
-        let text = match (id.side(), &card.layout) {
-            (0, Layout::Split | Layout::Fuse | Layout::Aftermath | Layout::Room) => return None,
+        match (id.side(), &card.layout) {
+            (0, l) if l.is_joined() => None,
             (0, _) => {
                 let first = self.text(id).split(" // ").next()?;
                 let named = first.strip_prefix(&*card.name).and_then(|t| t.strip_prefix(": "));
-                named.unwrap_or(first)
+                Some(named.unwrap_or(first))
             }
-            _ => self.text(id),
-        };
+            _ => Some(self.text(id)),
+        }
+    }
+    /// The same card, once for each half if it is both at once.
+    fn halves(&self, id: CardId) -> Vec<CardId> {
+        match id.side() == 0 && self.card(id).layout.is_joined() {
+            true => vec![id.on_side(1), id.on_side(2)],
+            false => vec![id],
+        }
+    }
+    /// The part of the text that is about one ability that this side gives to
+    /// something else: what it says in quotes.
+    pub(crate) fn given_text(&self, id: CardId, ability: &Ability) -> Option<String> {
+        self.halves(id).into_iter().find_map(|id| {
+            let mut card = serde_json::to_value(&**self.card(id)).ok()?;
+            card.as_object_mut()?.remove("faces");
+            gift(self.side_text(id)?, &card, ability)
+        })
+    }
+    /// The part of the text that is about one ability of this side. Each of them
+    /// has its own sentence, and they come last.
+    pub(crate) fn own_text(&self, id: CardId, ability: &Ability) -> Option<String> {
+        let halves = self.halves(id);
+        if halves.len() > 1 {
+            return halves.into_iter().find_map(|half| self.own_text(half, ability));
+        }
+        let card = self.card(id);
+        if let Some(text) = keyword_text(&card.keywords, ability) {
+            return Some(text);
+        }
+        let at = card.abilities.iter().position(|a| **a == *ability)?;
+        let text = self.side_text(id)?;
         let all = sentences(text);
         // What a basic land type stands for is after them.
         let is_basic = |t: &String| BASIC_LAND_TYPES.iter().any(|b| b.0 == *t);
@@ -434,6 +456,7 @@ impl CardDb {
             card.enchant_card.is_some(),
             card.enchant_player.is_some(),
             card.companion.is_some(),
+            card.only_for_ante,
             card.beginning.is_some(),
             !card.lights.is_empty(),
             card.cast_if.is_some(),
@@ -578,7 +601,7 @@ impl CardDb {
 }
 
 /// The sentences of a text. Those of a quoted ability belong together.
-fn sentences(text: &str) -> Vec<&str> {
+pub(crate) fn sentences(text: &str) -> Vec<&str> {
     let (mut out, mut from, mut quoted) = (vec![], 0, false);
     for (i, c) in text.char_indices() {
         quoted ^= c == '"';
@@ -591,6 +614,58 @@ fn sentences(text: &str) -> Vec<&str> {
     }
     out.push(&text[from..]);
     out
+}
+
+/// What one of these keywords means, if the ability comes from it.
+pub(crate) fn keyword_text(keywords: &[Keyword], ability: &Ability) -> Option<String> {
+    let has = |k: &&Keyword| keyword_abilities(k).iter().any(|a| **a == *ability);
+    let name = keywords.iter().find(has)?.name().replace('_', " ");
+    let term = glossary().iter().find(|t| t.name == name)?;
+    Some(format!("{name} ({})", term.text))
+}
+
+/// The words in this text for an ability that `from` gives to something else.
+/// They are in quotes after "has", in the order of the definition.
+pub(crate) fn gift(text: &str, from: &serde_json::Value, ability: &Ability) -> Option<String> {
+    fn find<'a>(v: &'a serde_json::Value, out: &mut Vec<&'a serde_json::Value>) {
+        use serde_json::Value::*;
+        match v {
+            Object(all) => all.iter().for_each(|(k, v)| {
+                out.extend((k == "add_ability").then_some(v));
+                find(v, out);
+            }),
+            Array(all) => all.iter().for_each(|v| find(v, out)),
+            _ => {}
+        }
+    }
+    let (mut gifts, mut words, mut open) = (vec![], vec![], vec![]);
+    find(from, &mut gifts);
+    for (i, _) in text.match_indices('"') {
+        let before = text[..i].chars().next_back().unwrap_or(' ');
+        if " ([".contains(before) && !text[i + 1..].starts_with(' ') {
+            open.push((words.len(), i));
+            words.push((text[..i].ends_with("has "), ""));
+        } else if let Some((at, from)) = open.pop() {
+            words[at].1 = &text[from + 1..i];
+        }
+    }
+    words.retain(|(given, _)| *given);
+    if gifts.len() != words.len() {
+        return None;
+    }
+    let wanted = serde_json::to_value(ability).ok()?;
+    // What was chosen or counted as it was given is settled in its effects.
+    let same_start = |a: &serde_json::Value| {
+        let start = |v: &serde_json::Value| {
+            let (kind, v) = v.as_object()?.iter().next()?;
+            Some((kind.clone(), v.get("when").or(v.get("cost"))?.clone()))
+        };
+        start(a).is_some() && start(a) == start(&wanted)
+    };
+    let alike: Vec<usize> = (0..gifts.len()).filter(|i| same_start(gifts[*i])).collect();
+    let only = alike.first().filter(|_| alike.len() == 1).copied();
+    let at = gifts.iter().position(|g| **g == wanted).or(only)?;
+    Some(words[at].1.into())
 }
 
 /// Whether a card with this definition could match, going by its types.

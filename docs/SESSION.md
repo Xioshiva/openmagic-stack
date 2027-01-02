@@ -78,8 +78,11 @@ An update, for requests that worked:
   the rules, such as a face-down card, an emblem or the monarch. No list has those; their name, types and text are in
   the view. `isBuiltIn(card)` tells in the browser, `CardId::is_built_in` in Rust.
 - Cards, `view.stack` and `view.announcing` have a `text` that says what they do. `known_as` of a face-down
-  card says what it really is, for players who may know. For an ability on the stack, `own_text` is only the part about
-  that ability, and it is missing if the ability is not one of the card's own or it is not clear which part that is.
+  card says what it really is, for players who may know. For an ability, `own_text` is only the part about that ability. If
+  something else gave it to the card, such as an Aura, a spell or an emblem, it is what that says about it, and for a keyword
+  it is what the keyword means. It is missing if it is not clear which part that is, or if what gave it is face down.
+- `modes` are the chosen modes, counted from 0 as the card lists them: of a spell or ability on the stack, where they are left
+  out if it has none, and of the one that is being announced.
 - When several triggers wait (`order_triggers`), the text of each option holds the same part, and what the trigger is
   about: "Trigger of Dawn Herald #12 about River Otter #31: Gain 1 life whenever another creature enters." `may` and
   `may_pay` have `"triggered": true` if a triggered ability asks.
