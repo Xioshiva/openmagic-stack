@@ -1817,7 +1817,8 @@ impl Game {
     /// The same for a player who doesn't know the decks of the others. `decks` has
     /// a guess for each player: all cards that they may have begun with. What
     /// `viewer` has seen of their cards is taken out of it, and the rest fills the
-    /// places that `viewer` can't see; if there are too few, some come twice.
+    /// places that `viewer` can't see; if there are too few, some come twice. Their
+    /// sideboards become any of these cards.
     /// Without a guess, or with an empty one, the real cards are used.
     ///
     /// For many guesses with the same decks, call this once and then
@@ -1877,6 +1878,11 @@ impl Game {
                 rng.shuffle(&mut left);
                 for (card, _) in cards.iter_mut().filter(|c| c.1.is_none()) {
                     *card = left.pop().unwrap_or_else(|| deck[rng.below(deck.len())]);
+                }
+                // Nobody has seen their sideboard either, apart from a companion.
+                let shown = |id: &ObjectId| seen.contains(id) || pl.companion == Some(*id);
+                for id in pl.outside.iter().filter(|id| !shown(id)) {
+                    g.objects.get_mut(id).unwrap().card = deck[rng.below(deck.len())];
                 }
             }
             // In a fixed order first: where the cards really are makes no difference.
