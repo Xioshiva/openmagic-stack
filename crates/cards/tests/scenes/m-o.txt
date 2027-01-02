@@ -1339,6 +1339,38 @@ s
 |   40 of 40 basic lands untapped
 | exile: Market Gnome
 
+== Martyr of Frost, X is how many cards were revealed
+A: Martyr of Frost
+Ah: Opt; Ponder; Brainstorm
+Bh: Shock
+t 2
+c Shock : A
+p
+a Martyr of Frost : 2 | Shock | Opt | Ponder
+r
+x Yes
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Opt, Ponder, Brainstorm
+|   graveyard: Martyr of Frost
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   37 of 40 basic lands untapped
+| stack: Shock
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 18 life, 30 cards in library
+|   hand: Opt, Ponder, Brainstorm
+|   graveyard: Martyr of Frost
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   37 of 40 basic lands untapped
+
 == Martyrdom
 A: Hill Giant; Grizzly Bears
 Ah: Martyrdom; Shock

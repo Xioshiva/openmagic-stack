@@ -312,6 +312,26 @@ fn check_guesses(g: &Game, seed: u64) {
     }
 }
 
+/// What is asked, and what the options are called, tells nothing that the player can't see:
+/// it is the same wherever the hidden cards are.
+fn check_question(g: &Game, d: &Decision, seed: u64) {
+    let says = |g: &Game| -> Vec<String> {
+        let options = d.options.iter().map(|c| g.describe(c));
+        options.chain([g.question(d)]).collect()
+    };
+    let said = says(g);
+    if std::env::var_os("MAGIC_QUESTIONS").is_some() {
+        println!(
+            "Q {:?} | {} | {}",
+            d.kind,
+            said[said.len() - 1],
+            said[..said.len() - 1].join(" / ")
+        );
+    }
+    let guess = says(&g.guess_hidden(d.player, seed));
+    assert_eq!(said, guess, "the same question with other hidden cards, {:?}", d.kind);
+}
+
 /// Somebody gives up now, and the others play on for a while (rule 800.4).
 fn check_leaving(g: &Game, seed: u64) {
     let Some(d) = g.decision() else { return };
@@ -460,6 +480,9 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
             more(&g, seed);
         }
         let Some(d) = g.decision().cloned() else { break };
+        if !matches!(d.kind, DecisionKind::Priority | DecisionKind::PayMana { .. }) {
+            check_question(&g, &d, seed);
+        }
         let i = choose(&d, &mut rng);
         let at = format!("turn {}, {:?}", g.turn(), g.step());
         let what = format!("{at}, {}: {} [{:?}]", d.player, g.describe(&d.options[i]), d.kind);

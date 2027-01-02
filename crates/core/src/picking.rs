@@ -452,7 +452,7 @@ impl Game {
                 options.push(Choice::Done);
             }
             let kinds = match &s.limit {
-                Some(PickLimit::EachOf(all)) => self.kinds_left(&s).len().min(all.len() - s.picked.len()),
+                Some(PickLimit::EachOf(all)) => self.kinds_left(&s).len().min(all.len().saturating_sub(s.picked.len())),
                 _ => open.len(),
             };
             let kind = DecisionKind::Pick {
