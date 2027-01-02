@@ -8,8 +8,8 @@ players, networking, card data, deck formats and storage.
 
 > Unofficial fan project, not affiliated with Wizards of the Coast. See [NOTICE.md](NOTICE.md).
 
-**Status:** early. Bots can play full games with two to six players, also Commander, with a
-small set of original cards. [docs/RULES_COVERAGE.md](docs/RULES_COVERAGE.md) says what works and what does not.
+**Status:** early. Bots can play full games with two to six players, also Commander, and matches with
+sideboarding, with a small set of original cards. [docs/RULES_COVERAGE.md](docs/RULES_COVERAGE.md) says what works and what does not.
 
 ## Try it
 

@@ -6,7 +6,7 @@
 | `crates/cards` (`rules-cards`) | Card data: the `CardSource` trait, a JSON loader, the starter set | core |
 | `crates/bots` (`rules-bots`) | The `Agent` trait and computer players, see [BOTS.md](BOTS.md) | core |
 | `crates/formats` (`rules-formats`) | Decks, deck lists and the `Format` trait | core |
-| `crates/session` (`rules-session`) | One game for several seats: JSON messages, records | core, formats |
+| `crates/session` (`rules-session`) | One game or a match for several seats: JSON messages, sideboarding, records | core, formats |
 | `crates/storage` (`rules-storage`) | Keeps saves, replays and decks: the `Storage` trait, memory, files | serde |
 | `crates/wasm` (`rules-wasm`) | JavaScript bindings for the session | core, cards, bots, formats, session |
 | `crates/cli` (`rules-cli`) | Command line program | core, cards, bots, formats |

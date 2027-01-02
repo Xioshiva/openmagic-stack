@@ -167,6 +167,9 @@ pub struct PlayerSummary {
     pub mana_leaves: ManaPool,
     pub hand_size: usize,
     pub library_size: usize,
+    /// How many cards they have outside the game. Everybody may count them.
+    #[serde(default, skip_serializing_if = "no_cards")]
+    pub sideboard_size: usize,
     /// How many cards are left in the Attraction deck.
     #[serde(default, skip_serializing_if = "no_cards")]
     pub attractions_left: usize,
@@ -488,6 +491,7 @@ impl Game {
                     mana_leaves: self.mana_leaves(p.id),
                     hand_size: p.hand.len(),
                     library_size: p.library.len(),
+                    sideboard_size: p.outside.len(),
                     attractions_left: p.attractions.len(),
                     stickers: self.stickers_left(p.id),
                     graveyard: cards(&p.graveyard),

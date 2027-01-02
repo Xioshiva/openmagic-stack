@@ -13,13 +13,15 @@ mod deck;
 mod import;
 mod pools;
 mod search;
+mod sideboarding;
 pub use commanders::Leaders;
 pub use deck::Deck;
 pub use import::{import, Import};
 pub use pools::Pools;
 pub use search::{CardIndex, CardSearch, ColorMatch, FoundCard, FoundCards};
 
-pub trait Format {
+/// Shared between threads, for a match keeps its format.
+pub trait Format: Send + Sync {
     /// Short and stable, for saves and settings.
     fn id(&self) -> &str;
     /// For people.
@@ -28,6 +30,23 @@ pub trait Format {
     fn config(&self) -> GameConfig;
     /// Everything wrong with the deck. Empty means it is allowed.
     fn check(&self, deck: &Deck, db: &CardDb) -> Vec<Problem>;
+
+    /// Whether there are matches of several games, with sideboarding between them.
+    fn has_matches(&self) -> bool {
+        true
+    }
+    /// Cards of which players can take as many as they like when they sideboard.
+    fn free_cards(&self) -> &[String] {
+        &[]
+    }
+    /// Everything wrong with the deck that somebody wants to play in the next game of a
+    /// match. Main deck and sideboard together stay the same cards as in the
+    /// `registered` deck, and the new deck has to be allowed as well.
+    fn check_sideboarding(&self, registered: &Deck, changed: &Deck, db: &CardDb) -> Vec<Problem> {
+        let mut out = sideboarding::exchanged(registered, changed, self.free_cards(), db);
+        out.extend(self.check(changed, db));
+        out
+    }
 }
 
 /// One reason why a deck is not allowed.
@@ -98,6 +117,10 @@ pub struct DeckRules {
     pub min_stickers: usize,
     #[serde(default)]
     pub max_stickers: Option<usize>,
+    /// Of these, players can take as many as they like when they sideboard between the
+    /// games of a match, as basic lands in Limited.
+    #[serde(default)]
+    pub free_cards: Vec<String>,
 }
 fn two() -> usize {
     2
@@ -151,6 +174,9 @@ impl DeckRules {
             min_main: 40,
             min_attractions: 3,
             max_stickers: Some(3),
+            free_cards: ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                .map(String::from)
+                .into(),
             ..Self::open()
         }
     }
@@ -179,6 +205,7 @@ impl DeckRules {
             min_attractions: 0,
             min_stickers: 0,
             max_stickers: None,
+            free_cards: vec![],
         }
     }
 }
@@ -298,6 +325,14 @@ impl Format for DeckRules {
             min_deck: self.min_main,
             ..self.config.clone()
         }
+    }
+    /// Commander and its variants have no sideboards (rule 903.5f), so they are played
+    /// one game at a time.
+    fn has_matches(&self) -> bool {
+        !self.commander
+    }
+    fn free_cards(&self) -> &[String] {
+        &self.free_cards
     }
 
     fn check(&self, deck: &Deck, db: &CardDb) -> Vec<Problem> {

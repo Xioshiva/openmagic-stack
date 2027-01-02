@@ -29,6 +29,21 @@ pub enum Request {
         #[serde(default)]
         seen: usize,
     },
+    /// Between two games of a [`Match`]: I play the next game with this deck. Without
+    /// the lists I keep the one I have.
+    Sideboard {
+        #[serde(default)]
+        main: Option<Vec<(String, u32)>>,
+        #[serde(default)]
+        sideboard: Option<Vec<(String, u32)>>,
+        #[serde(default)]
+        seen: usize,
+    },
+    /// I give up the whole [`Match`].
+    ConcedeMatch {
+        #[serde(default)]
+        seen: usize,
+    },
     /// Which option these [`Prefs`] stand for now. Changes nothing.
     Automatic { prefs: Prefs },
 }
@@ -63,6 +78,42 @@ pub struct Update {
     /// Only there when this seat has to decide.
     pub decision: Option<DecisionView>,
     pub can_take_back: bool,
+    /// Only there in a [`Match`] of several games.
+    #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
+    pub of_match: Option<MatchView>,
+}
+
+/// Where a [`Match`] stands.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MatchView {
+    pub best_of: u32,
+    /// The number of the game that the rest of the update is about, from 1 on.
+    pub game: usize,
+    /// How many games each seat has won.
+    pub wins: Vec<u32>,
+    /// How each game ended so far.
+    pub results: Vec<GameResult>,
+    /// Who won the match, once it is over.
+    pub result: Option<GameResult>,
+    /// Only there between two games, when everybody can change their deck. The rest of
+    /// the update is about the game before then.
+    pub next: Option<NextGame>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NextGame {
+    /// Which seats have said with which deck they play. Once all have, the game begins.
+    pub ready: Vec<bool>,
+    /// Who decides at the start of the game who takes the first turn.
+    pub chooser: PlayerId,
+    /// The deck of this seat: what it has just said, or else the one of the last game.
+    /// Others never see it, and neither do they learn that it changed.
+    pub deck: Option<Deck>,
+    /// The deck of this seat at the start of the match.
+    pub original: Option<Deck>,
+    /// Cards of which everybody can take as many as they like, such as basic lands in
+    /// Limited. All others have to be in `original`.
+    pub free_cards: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -132,60 +183,119 @@ impl std::fmt::Display for Refusal {
 }
 impl std::error::Error for Refusal {}
 
+/// What answers requests and plays records again: one game or a match.
+pub(crate) trait Table {
+    /// How many there are.
+    fn seats(&self) -> usize;
+    fn revision(&self) -> usize;
+    /// Who has to decide something in the game.
+    fn waiting_for(&self) -> Option<PlayerId>;
+    fn act(&mut self, seat: PlayerId, action: Action) -> Result<(), Refusal>;
+    fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize>;
+    fn update(&self, seat: PlayerId, seen: usize) -> Update;
+    fn summary(&self) -> Summary;
+}
+
+pub(crate) fn answer(table: &mut impl Table, seat: PlayerId, request: Request) -> Response {
+    try_answer(table, seat, request).unwrap_or_else(Response::Error)
+}
+
+pub(crate) fn answer_json(table: &mut impl Table, seat: PlayerId, request: &str) -> String {
+    let response = match serde_json::from_str(request) {
+        Ok(r) => answer(table, seat, r),
+        Err(e) => Response::Error(Refusal::new(ErrorCode::BadRequest, e.to_string())),
+    };
+    serde_json::to_string(&response).expect("responses are plain data")
+}
+
+fn try_answer(table: &mut impl Table, seat: PlayerId, request: Request) -> Result<Response, Refusal> {
+    let watches = seat == SPECTATOR && matches!(request, Request::Look { .. });
+    if seat.0 as usize >= table.seats() && !watches {
+        return Err(Refusal::new(ErrorCode::UnknownSeat, format!("there is no {seat}")));
+    }
+    let (action, seen) = match request {
+        Request::Look { seen } => return Ok(Response::Update(Box::new(table.update(seat, seen)))),
+        Request::Automatic { prefs } => {
+            return Ok(Response::Automatic {
+                revision: table.revision(),
+                option: table.automatic(seat, &prefs),
+            });
+        }
+        Request::Choose { revision, option, seen } => {
+            must_be_current(table, revision)?;
+            // There are never that many options.
+            (Action::Choose(option.try_into().unwrap_or(u32::MAX)), seen)
+        }
+        Request::TakeBack { revision, seen } => {
+            must_be_current(table, revision)?;
+            (Action::TakeBack, seen)
+        }
+        Request::Concede { seen } => (Action::Concede(seat), seen),
+        Request::ConcedeMatch { seen } => (Action::ConcedeMatch(seat), seen),
+        Request::Sideboard { main, sideboard, seen } => {
+            let lists = match (main, sideboard) {
+                (None, None) => None,
+                (Some(main), Some(sideboard)) => Some(DeckLists { main, sideboard }),
+                _ => {
+                    let message = "a new deck needs both lists, main and sideboard";
+                    return Err(Refusal::new(ErrorCode::BadRequest, message));
+                }
+            };
+            (Action::Sideboard { seat, lists }, seen)
+        }
+    };
+    table.act(seat, action)?;
+    Ok(Response::Update(Box::new(table.update(seat, seen))))
+}
+
+fn must_be_current(table: &impl Table, revision: usize) -> Result<(), Refusal> {
+    let now = table.revision();
+    if revision == now {
+        return Ok(());
+    }
+    let message = format!("this answers revision {revision}, the game is at {now}");
+    Err(Refusal::new(ErrorCode::Stale, message))
+}
+
+impl Table for Session {
+    fn seats(&self) -> usize {
+        self.setup.seats.len()
+    }
+    fn revision(&self) -> usize {
+        self.revision()
+    }
+    fn waiting_for(&self) -> Option<PlayerId> {
+        self.waiting_for()
+    }
+    fn act(&mut self, seat: PlayerId, action: Action) -> Result<(), Refusal> {
+        match action {
+            Action::Choose(option) => self.choose(seat, option as usize),
+            Action::TakeBack => self.take_back(seat),
+            Action::Concede(p) => self.concede(p),
+            Action::ConcedeMatch(_) | Action::Sideboard { .. } => {
+                Err(Refusal::illegal("this is a single game and not a match".into()))
+            }
+        }
+    }
+    fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize> {
+        self.automatic(seat, prefs)
+    }
+    fn update(&self, seat: PlayerId, seen: usize) -> Update {
+        self.update(seat, seen)
+    }
+    fn summary(&self) -> Summary {
+        self.summary()
+    }
+}
+
 impl Session {
     pub fn handle(&mut self, seat: PlayerId, request: Request) -> Response {
-        match self.try_handle(seat, request) {
-            Ok(r) => r,
-            Err(e) => Response::Error(e),
-        }
+        answer(self, seat, request)
     }
 
     /// Like [`Session::handle`] for JSON text. Always answers with JSON.
     pub fn handle_json(&mut self, seat: PlayerId, request: &str) -> String {
-        let response = match serde_json::from_str(request) {
-            Ok(r) => self.handle(seat, r),
-            Err(e) => Response::Error(Refusal::new(ErrorCode::BadRequest, e.to_string())),
-        };
-        serde_json::to_string(&response).expect("responses are plain data")
-    }
-
-    fn try_handle(&mut self, seat: PlayerId, request: Request) -> Result<Response, Refusal> {
-        let watches = seat == SPECTATOR && matches!(request, Request::Look { .. });
-        if seat.0 as usize >= self.setup.seats.len() && !watches {
-            return Err(Refusal::new(ErrorCode::UnknownSeat, format!("there is no {seat}")));
-        }
-        let seen = match request {
-            Request::Look { seen } => seen,
-            Request::Choose { revision, option, seen } => {
-                self.must_be_current(revision)?;
-                self.choose(seat, option)?;
-                seen
-            }
-            Request::TakeBack { revision, seen } => {
-                self.must_be_current(revision)?;
-                self.take_back(seat)?;
-                seen
-            }
-            Request::Concede { seen } => {
-                self.concede(seat)?;
-                seen
-            }
-            Request::Automatic { prefs } => {
-                return Ok(Response::Automatic {
-                    revision: self.revision(),
-                    option: self.automatic(seat, &prefs),
-                });
-            }
-        };
-        Ok(Response::Update(Box::new(self.update(seat, seen))))
-    }
-
-    fn must_be_current(&self, revision: usize) -> Result<(), Refusal> {
-        if revision == self.revision() {
-            return Ok(());
-        }
-        let message = format!("this answers revision {revision}, the game is at {}", self.revision());
-        Err(Refusal::new(ErrorCode::Stale, message))
+        answer_json(self, seat, request)
     }
 
     /// The game for one seat, with the events after the first `seen`. The seat
@@ -224,6 +334,7 @@ impl Session {
             view,
             decision,
             can_take_back: self.can_take_back(seat),
+            of_match: None,
         }
     }
 }

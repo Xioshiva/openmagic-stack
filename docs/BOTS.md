@@ -33,6 +33,8 @@ Cards are kept for when they count. Damage is for creatures until the opponent h
 life left. Tricks and regeneration save one of its own creatures that is about to die, decide a
 fight, or win the game. A creature that it has for one turn attacks.
 
+It always takes the first turn if it may choose, and keeps its deck between the games of a match.
+
 It does not plan ahead beyond the opponent's next attack, guess what the opponent
 holds, or play around tricks. An effect that `value.rs` does not list counts as slightly good.
 
