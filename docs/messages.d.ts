@@ -879,6 +879,8 @@ export type Summary = {
   players: PlayerCounts[]
   /** How many games each of them has won, in a `Match` of several games. The rest is about the last one. */
   wins?: number[]
+  /** A number for which cards are where, and what they are like. Records have had it since January 2027. */
+  sign?: string
 }
 
 /** When a player with priority is asked. */

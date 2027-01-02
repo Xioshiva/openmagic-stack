@@ -116,6 +116,10 @@ pub struct Summary {
     /// about the last one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wins: Vec<u32>,
+    /// A number for which cards are where, and what they are like. Records have had it since
+    /// January 2027.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,6 +153,7 @@ impl Session {
                 })
                 .collect(),
             wins: vec![],
+            sign: Some(sign(g)),
         }
     }
 
@@ -163,8 +168,8 @@ impl Session {
         }
     }
 
-    /// Plays a record again and stops where it ends. Needs the same cards and
-    /// the same engine version.
+    /// Plays a record again and stops where it ends. Needs the same engine version. If some
+    /// of its cards have changed since, that must have made no difference so far.
     pub fn from_record(db: Arc<CardDb>, record: &Record) -> Result<Session, String> {
         check_version(record)?;
         let mut s = Self::from_setup(db, record.setup.clone())?;
@@ -172,6 +177,28 @@ impl Session {
         replay(&mut s, cards, record)?;
         Ok(s)
     }
+}
+
+/// The cards in all zones, by name and in order.
+fn sign(g: &Game) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    let shared = [g.battlefield(), g.exile()];
+    let own = |p: &Player| [&p.library, &p.hand, &p.graveyard, &p.command].map(|z| z.clone());
+    for zone in shared
+        .map(|z| z.to_vec())
+        .into_iter()
+        .chain(g.players().iter().flat_map(own))
+    {
+        for o in zone.iter().filter_map(|id| g.object(*id)) {
+            let _ = write!(out, "{} {} {} {:?},", g.name(o.id), o.tapped, o.damage, o.counters);
+        }
+        out.push(';');
+    }
+    let _ = write!(out, "{}", g.stack().len());
+    // FNV-1a, which is the same everywhere.
+    let add = |h: u64, b: u8| (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
+    format!("{:016x}", out.bytes().fold(0xcbf2_9ce4_8422_2325, add))
 }
 
 pub(crate) fn check_version(record: &Record) -> Result<(), String> {
@@ -189,8 +216,15 @@ pub(crate) fn check_version(record: &Record) -> Result<(), String> {
 
 /// Does everything again in a game that has just begun with the same setup.
 pub(crate) fn replay(table: &mut impl Table, cards: u64, record: &Record) -> Result<(), String> {
-    if record.cards != cards {
-        return Err("this game was played with other definitions of its cards".into());
+    // With other cards it has to lead to the same place all the same, such as if only a
+    // description is new.
+    let changed = record.cards != cards;
+    let or = |e: String| match changed {
+        true => "this game was played with other definitions of its cards".into(),
+        false => e,
+    };
+    if changed && record.summary.is_none() {
+        return Err(or(String::new()));
     }
     for (i, a) in record.actions.iter().enumerate() {
         let seat = match a {
@@ -202,10 +236,18 @@ pub(crate) fn replay(table: &mut impl Table, cards: u64, record: &Record) -> Res
             Some(p) => Err(Refusal::new(ErrorCode::UnknownSeat, format!("there is no {p}"))),
             None => Err(Refusal::new(ErrorCode::GameOver, "the game is already over")),
         };
-        done.map_err(|e| format!("action {}: {e}", i + 1))?;
+        done.map_err(|e| or(format!("action {}: {e}", i + 1)))?;
     }
-    if record.summary.as_ref().is_some_and(|x| *x != table.summary()) {
-        return Err("playing this record leads to a different game; the engine must have changed".into());
+    if let Some(then) = &record.summary {
+        let mut now = table.summary();
+        if then.sign.is_none() {
+            now.sign = None;
+        }
+        if *then != now {
+            return Err(or(
+                "playing this record leads to a different game; the engine must have changed".into(),
+            ));
+        }
     }
     Ok(())
 }

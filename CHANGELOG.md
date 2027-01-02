@@ -7,8 +7,8 @@ There are three numbers to look at:
   written for the old messages could stop working. New fields, requests and kinds of decisions, options or events don't change
   it, so ignore what you don't know. `{"type": "hello"}` ([HOST.md](docs/HOST.md)), `version()` in JavaScript and
   `rules_session::MESSAGES` in Rust tell it.
-- **Saved games** open in the same version of the engine, and only if the definitions of their cards are the same. Otherwise they
-  are refused and never played differently.
+- **Saved games** open in the same version of the engine. They are played again from the start, and if a card that has changed
+  since makes a difference, they are refused and never played differently.
 
 ## Not released yet
 
@@ -37,6 +37,8 @@ For those who used the engine before the first version, this changed last:
   combat.
 - New requests that change nothing in the game: `payment` tells what automatic payment would tap, `foresee_fight` how a
   fight would end, and after the game `next_card` and `show_hand` show cards that were never played (`after` in updates).
+- Saved games also open if some of their cards have changed, as long as that made no difference. To be sure of it, the `summary`
+  of a record has a `sign`, a number for which cards are where.
 - A new kind of decision, `instead_of_graveyard`: two or more effects put the same thing somewhere other than a graveyard, and
   its controller or owner chooses one, with `replacement` or `word`. Before, the engine took the first one. Bots answer it.
 - Bots count what ward costs before they aim at something. They use lands that search for others, count all the mana of lands
