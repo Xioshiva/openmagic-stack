@@ -473,8 +473,7 @@ fn play(pool: &Pool, seed: u64, more: fn(&Game, u64), log: &Mutex<Vec<String>>) 
                 _ => None,
             };
         }
-        let ahead =
-            (announces || d.options[i] == Choice::AutoPay).then(|| g.payment_ahead(Some(i).filter(|_| announces)));
+        let ahead = (announces || d.options[i] == Choice::AutoPay).then(|| g.payment_ahead(announces.then_some(i)));
         let events = g.choose(i).unwrap();
         if let Some(Some(said)) = ahead.filter(|_| d.options[i] == Choice::AutoPay) {
             paid_with(&events, &said, ability_of);
