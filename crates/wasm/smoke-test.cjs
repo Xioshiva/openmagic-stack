@@ -1,6 +1,6 @@
 // Plays a whole game through the bindings: crates/wasm/build.sh nodejs && node crates/wasm/smoke-test.cjs
 const assert = require('node:assert')
-const { GameSession, version, cards, formats, bots, parseDeck, importDeck, checkDeck, useCards, useFormats, withLeaders, readyDecks, cardNames, card, searchCards, prepareSearch, isBuiltIn } = require('./pkg/rules_wasm.js')
+const { GameSession, DraftSession, draftBots, version, cards, formats, bots, parseDeck, importDeck, checkDeck, useCards, useFormats, withLeaders, readyDecks, cardNames, card, searchCards, prepareSearch, isBuiltIn } = require('./pkg/rules_wasm.js')
 
 const deck = JSON.parse(parseDeck('24 Forest\n4 Timber Bear\n4 Trampling Boar\n4 Grove Mystic\n24 Mountain'))
 assert.deepEqual(JSON.parse(checkDeck('sixty_card', JSON.stringify(deck))), [])
@@ -111,4 +111,31 @@ assert.equal(commander.waitingFor(), undefined)
 assert.throws(() => useFormats('[{"id": "a", "name": "A", "pool": "none"}]'), /none/)
 useFormats()
 assert.equal(JSON.parse(formats())[0].id, 'sixty_card')
+useCards()
+
+// A draft against three bots, and the games with its decks.
+useCards(data('tokens.jsonl') + data('cards.jsonl'))
+useFormats(data('formats.json'), data('pools.txt'))
+const set = JSON.parse(data('sets/fdn.json'))
+const people = [{ name: 'Ann' }, ...[1, 2, 3].map(i => ({ name: `Bot ${i}`, bot: JSON.parse(draftBots())[0] }))]
+let draft = new DraftSession(JSON.stringify({ sets: [set, set, set], seed: 5, seats: people }))
+const say = request => JSON.parse(draft.handle(0, JSON.stringify(request)))
+let table = say({ type: 'look' })
+while (table.pack) {
+  assert.equal(table.pool.length, table.revision)
+  const { card } = say({ type: 'ask_bot' })
+  table = say({ type: 'pick', revision: table.revision, card })
+  if (table.revision === 20) draft = DraftSession.fromRecord(JSON.stringify(JSON.parse(draft.record())))
+}
+assert.equal(table.stage, 'building')
+assert.equal(draft.deck(0), undefined)
+assert.equal(say({ type: 'deck', main: [['Forest', 39]] }).type, 'error')
+table = say({ type: 'deck', main: say({ type: 'ask_bot' }).deck.main })
+assert.equal(table.stage, 'done')
+const drafted = people.slice(0, 2).map((p, i) => ({ name: p.name, deck: JSON.parse(draft.deck(i)), bot: 'rules' }))
+const limited = new GameSession(JSON.stringify({ format: 'limited', seed: 5, best_of: 3, seats: drafted }))
+limited.runBots(100000)
+assert.equal(limited.waitingFor(), undefined)
+assert.throws(() => new DraftSession(JSON.stringify({ sets: [set], seed: 5, seats: people.slice(0, 1) })), /2 to 8/)
+useFormats()
 useCards()

@@ -1,6 +1,9 @@
 //! The engine for JavaScript. Everything goes in and out as JSON text; see
 //! `docs/SESSION.md` for the messages.
 
+mod draft;
+
+pub use draft::{draft_bots, DraftSession};
 use rules_bots::Agent;
 use rules_cards::{CardPack, JsonCards};
 use rules_core::*;
