@@ -19,6 +19,8 @@ Messages: version 1.
 - Games for two to six players, Commander, Brawl, Oathbreaker, and matches with sideboards.
 - The engine from any language: `rules-cli serve`, a C library, and files for Python, C#, C and JavaScript.
 - A list of everything that the messages contain, `docs/messages.d.ts`.
+- The view says with `attacked` whether anything attacked in this combat. The automatic choice asks at every priority in
+  combat.
 - `rules-cli replay` tells what happened in a saved game.
 - One command that leads through adding a new set, `tools/cards.py`.
 - The package for browsers is 2.6 MB to download instead of 4.6 MB. It no longer holds the names of the functions inside.

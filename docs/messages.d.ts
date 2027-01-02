@@ -802,8 +802,9 @@ export type Summary = {
 /** When a player with priority is asked. */
 export type Stops =
   /**
-   * When something can be done, and at the moments when that is usual: in the main phases and after blocks,
-   * in the turns of others when they attack, after blocks and at the end, and when they do something.
+   * When something can be done, and at the moments when that is usual: in their own main phases, at the end
+   * of the turns of others, whenever somebody else does something, and in every turn from the beginning of
+   * combat to its end. If nobody attacks, only the beginning counts.
    */
   | "useful"
   /** Whenever they can do anything other than tap for mana. */
@@ -871,6 +872,8 @@ export type PlayerView = {
   announcing: Announcement | null
   /** All attackers, until the combat is over. */
   combat: AttackView[]
+  /** Whether anything attacked in this combat, even if it is gone now. */
+  attacked?: boolean
   /**
    * Cards the viewer may play from unusual places, and whether that is free. It may still be the wrong
    * moment for it.
