@@ -180,7 +180,7 @@ fn tokens_that_come_later_have_no_number() {
     );
     let mut t = game(vec![
         with(creature("Caller", 2, 2), json!({"abilities": [call]})),
-        token(creature("Imp", 1, 1)),
+        with(creature("Imp", 1, 1), json!({"token": true})),
         creature("Giant", 5, 5),
     ])
     .field(A, &["Caller"])
