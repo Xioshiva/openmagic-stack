@@ -691,6 +691,9 @@ impl RuleBot {
 
     /// What it is worth to pick this one when these effects come next.
     fn pick_value(&self, e: &Eval, o: ObjectId, then: &[Effect]) -> f32 {
+        if matches!(then.first(), Some(Effect::ChangeDamage { .. })) {
+            return hurts(e, o);
+        }
         let Some(c) = e.view.card(o) else { return 0.0 };
         if !matches!(c.zone, Zone::Hand | Zone::Library) {
             return e.picked(vec![Target::Object(o)], vec![]).effects(then);
@@ -748,6 +751,21 @@ impl RuleBot {
         let late = mana_value(d).saturating_sub((on_table + in_hand).max(2) as u32 + 1);
         e.card(d) - late as f32
     }
+}
+
+/// How much damage this may be about to deal to this player.
+fn hurts(e: &Eval, o: ObjectId) -> f32 {
+    let you = Target::Player(e.you);
+    let on_stack = e.view.stack.iter().filter(|i| i.source == o && i.controller != e.you);
+    let aimed = on_stack.map(|i| if i.targets.contains(&you) { 20.0 } else { 5.0 });
+    let attacks = e
+        .view
+        .combat
+        .iter()
+        .any(|a| a.attacker == o && a.defender == you && !a.blocked);
+    let power = e.view.card(o).filter(|c| c.now.controller != e.you);
+    let power = power.map_or(0.0, |c| c.now.power.unwrap_or(0) as f32);
+    aimed.sum::<f32>() + if attacks { power } else { 0.1 * power }
 }
 
 impl Agent for RuleBot {

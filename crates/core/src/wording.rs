@@ -87,7 +87,7 @@ const NOT_WORDS: [&str; 6] = ["named", "name", "token", "spent_of", "change_mana
 /// Lists that stand for another word, such as "multicolored".
 const LISTS: [&str; 5] = ["any_of", "all", "each_of", "gives", "set_colors"];
 
-const OUTLAWS: [&str; 5] = ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"];
+pub(crate) const OUTLAWS: [&str; 5] = ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"];
 
 /// What the text calls "multicolored", "a land of each basic land type" or "an
 /// outlaw" is a list of words here, which are not in the text itself.

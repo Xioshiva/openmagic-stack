@@ -785,6 +785,63 @@ s
 |   graveyard: Shock
 |   39 of 40 basic lands untapped
 
+== Peace Talks: two turns, and targets
+players 3
+Ah: Peace Talks; Shock
+A: Hill Giant; Prodigal Sorcerer; Man-o'-War
+Bh: Shock; Wrath of God
+B: Grizzly Bears
+c Peace Talks
+r
+not c Shock
+not a Prodigal Sorcerer
+t 1 attackers
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Peace Talks
+|   38 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard]
+|   Man-o'-War 2/2 [U Creature Jellyfish]
+| Player 2: 20 life, 30 cards in library
+|   hand: Shock, Wrath of God
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear]
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 2
+not c Shock
+c Wrath of God
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Peace Talks, Hill Giant, Prodigal Sorcerer, Man-o'-War
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Grizzly Bears, Wrath of God
+|   36 of 40 basic lands untapped
+| Player 3: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+t 3
+s
+| turn 3, PrecombatMain, Player 3
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock
+|   graveyard: Peace Talks, Hill Giant, Prodigal Sorcerer, Man-o'-War
+|   38 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Grizzly Bears, Wrath of God
+|   36 of 40 basic lands untapped
+| Player 3: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Peer Pressure
 A: Goblin Piker; Goblin Piker; Hill Giant
 B: Goblin Piker; Hill Giant
@@ -820,6 +877,63 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Hill Giant 3/3 [R Creature Giant]
+
+== Pendrell Flux: a creature without a mana cost
+A: Dryad Arbor; Hill Giant; Ornithopter
+Ah: Pendrell Flux; Pendrell Flux; Pendrell Flux
+c Pendrell Flux : Dryad Arbor
+r
+c Pendrell Flux : Ornithopter
+r
+c Pendrell Flux : Hill Giant
+r
+t 3 upkeep
+r1
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Dryad Arbor 1/1 [G Creature Land Dryad Forest]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Pendrell Flux [U Enchantment Aura], on Dryad Arbor
+|   Pendrell Flux [U Enchantment Aura], on Ornithopter
+|   Pendrell Flux [U Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| stack: ability of Dryad Arbor, ability of Hill Giant
+x Yes
+r1
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Dryad Arbor 1/1 [G Creature Land Dryad Forest]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Pendrell Flux [U Enchantment Aura], on Dryad Arbor
+|   Pendrell Flux [U Enchantment Aura], on Ornithopter
+|   Pendrell Flux [U Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+| stack: ability of Dryad Arbor
+r
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Dryad Arbor, Pendrell Flux
+|   36 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Pendrell Flux [U Enchantment Aura], on Ornithopter
+|   Pendrell Flux [U Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
 
 == The Peregrine Dynamo
 A: The Peregrine Dynamo; Arcanis the Omnipotent
@@ -1008,6 +1122,39 @@ s
 |   Perplexing Chimera 3/3 [U Creature Enchantment Chimera], owned by Player 1
 | Player 3: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Personal Incarnation: under another player's control
+A: Personal Incarnation
+Bh: Control Magic; Murder
+Ah: Lightning Bolt
+t 2
+c Control Magic : Personal Incarnation
+r
+c Lightning Bolt : Personal Incarnation
+a Personal Incarnation
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 19 life, 30 cards in library
+|   graveyard: Lightning Bolt
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Murder, Wastes
+|   36 of 40 basic lands untapped
+|   Personal Incarnation 6/6 [W Creature Avatar Incarnation], owned by Player 1
+|   Control Magic [U Enchantment Aura], on Personal Incarnation
+c Murder : Personal Incarnation
+r
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 9 life, 30 cards in library
+|   graveyard: Lightning Bolt, Personal Incarnation
+|   39 of 40 basic lands untapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Murder, Control Magic
+|   33 of 40 basic lands untapped
 
 == Pestilent Haze
 A: Ajani Steadfast
@@ -1230,6 +1377,22 @@ s
 |   35 of 40 basic lands untapped
 |   Darksteel Relic [Artifact] indestructible
 | Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Phyrexian Gremlins: an artifact of its own player
+A: Phyrexian Gremlins; Sol Ring
+a Phyrexian Gremlins : Sol Ring
+r
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Phyrexian Gremlins 1/1 [B Creature Gremlin Phyrexian], tapped
+|   Sol Ring [Artifact], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
 |   40 of 40 basic lands untapped
 
 == Phyrexian Infiltrator blocks the exchange
@@ -2383,6 +2546,42 @@ s
 |   40 of 40 basic lands untapped
 | exile: Shock
 
+== Powder Keg: exactly
+A: Powder Keg; Ornithopter; Grizzly Bears; Sol Ring; Hill Giant
+t 3 upkeep
+r1
+x Yes
+t 5 upkeep
+r1
+x Yes
+s
+| turn 5, Upkeep, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Powder Keg [Artifact], 2 fuse
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Sol Ring [Artifact]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+a Powder Keg
+r
+s
+| turn 5, Upkeep, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Powder Keg, Grizzly Bears
+|   40 of 40 basic lands untapped
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Sol Ring [Artifact]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
+|   40 of 40 basic lands untapped
+
 == Power Artifact: not below one
 A: Power Artifact; Basalt Monolith; Staff of Domination
 Ah: Power Artifact
@@ -3052,6 +3251,33 @@ s
 | Player 2: 8 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Prismatic Circle: of the chosen colour
+Ah: Prismatic Circle; Crimson Wisps
+B: Grizzly Bears; Hill Giant; Llanowar Elves
+c Prismatic Circle
+r1
+x Green
+r
+t 2 attackers
+atk Grizzly Bears; Hill Giant; Llanowar Elves
+p
+a Prismatic Circle
+r1
+x Grizzly Bears
+t 2 postcombat
+s
+| turn 2, PostcombatMain, Player 2
+| Player 1: 16 life, 30 cards in library
+|   hand: Crimson Wisps
+|   36 of 40 basic lands untapped
+|   Prismatic Circle [W Enchantment] cumulative_upkeep
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Llanowar Elves 1/1 [G Creature Druid Elf], tapped
+
 == Prismatic Ending
 B: Hill Giant; Sol Ring; Craw Wurm; Grizzly Bears
 Ah: Prismatic Ending
@@ -3290,6 +3516,37 @@ s
 |   40 of 40 basic lands untapped
 | exile: Hill Giant, Craw Wurm
 
+== Protective Sphere: one of the colours that paid
+bare
+A: Protective Sphere; Mountain
+B: Hill Giant; Grizzly Bears
+t 2 attackers
+atk Hill Giant; Grizzly Bears
+p
+a Protective Sphere
+r1
+s
+| turn 2, DeclareAttackers, Player 2
+| Player 1: 19 life, 30 cards in library
+|   0 of 1 basic lands untapped
+|   Protective Sphere [W Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 0 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+t 2 postcombat
+s
+| turn 2, PostcombatMain, Player 2
+| Player 1: 17 life, 30 cards in library
+|   0 of 1 basic lands untapped
+|   Protective Sphere [W Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   0 of 0 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+
 == Prowl, Stoic Strategist
 A: Prowl, Stoic Strategist
 B: Hill Giant; Serra Angel
@@ -3478,6 +3735,23 @@ s
 |   29 of 40 basic lands untapped
 | Player 2: 18 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Psychic Transfer: a negative life total
+A: Platinum Angel
+An: -2
+Bn: 3
+Ah: Psychic Transfer
+c Psychic Transfer : B
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 3 life, 30 cards in library
+|   graveyard: Psychic Transfer
+|   35 of 40 basic lands untapped
+|   Platinum Angel 4/4 [Artifact Creature Angel] flying
+| Player 2: -2 life, 30 cards in library
+|   40 of 40 basic lands untapped
+| over: Won(PlayerId(0))
 
 == Puca's Mischief
 A: Puca's Mischief; Hill Giant
@@ -4459,6 +4733,33 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 |   Rainbow Vale [Land], tapped, owned by Player 1
+
+== Raise the Alarm: Grave Peril, two one after the other
+A: Grave Peril
+Ah: Memnite; Ornithopter; Raise the Alarm
+c Ornithopter
+r1
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Memnite, Raise the Alarm
+|   graveyard: Grave Peril, Ornithopter
+|   40 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Raise the Alarm
+r
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Memnite
+|   graveyard: Grave Peril, Ornithopter, Raise the Alarm
+|   38 of 40 basic lands untapped
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == Raiyuu, Storm's Edge
 A: Raiyuu, Storm's Edge; Hill Giant; Akki Battle Squad
@@ -8168,6 +8469,23 @@ s
 | Player 2: 20 life, 30 cards in library
 |   graveyard: Forest, Grizzly Bears, Sol Ring, Mox Opal
 |   3 of 3 basic lands untapped
+
+== River Heralds' Boon: the same Merfolk twice
+A: Merfolk of the Pearl Trident; Grizzly Bears
+Ah: River Heralds' Boon; River Heralds' Boon
+c River Heralds' Boon : Merfolk | Merfolk
+r
+c River Heralds' Boon : Grizzly | Merfolk
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: 2 River Heralds' Boon
+|   36 of 40 basic lands untapped
+|   Merfolk of the Pearl Trident 4/4 [U Creature Merfolk], 3 +1/+1
+|   Grizzly Bears 3/3 [G Creature Bear], 1 +1/+1
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
 
 == River Song
 A: River Song

@@ -3487,6 +3487,10 @@ impl Game {
                         for f in &mut self.floating {
                             f.objects.iter_mut().filter(|x| **x == m.id).for_each(|x| *x = id);
                         }
+                        // So does what changes its damage (rule 400.7c).
+                        for s in &mut self.shields {
+                            s.how.from.follow(m.id, id);
+                        }
                         // What was exiled to pay for it is exiled with it.
                         for o in self.objects.values_mut().filter(|o| o.exiled_by == Some(m.id)) {
                             o.exiled_by = Some(id);

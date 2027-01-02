@@ -1,5 +1,6 @@
 //! Dealing damage (rule 120).
 
+use crate::builtin;
 use crate::card::*;
 use crate::chars::*;
 use crate::decision::*;
@@ -127,6 +128,25 @@ impl Look<'_> {
             && how.condition.as_ref().is_none_or(|c| self.condition(c, ctx))
     }
 
+    /// Everything that can be chosen as a source of damage (rule 609.7a).
+    pub(crate) fn damage_sources(&self) -> Vec<ObjectId> {
+        let g = self.g;
+        let known = |id: &ObjectId| {
+            let zone = self.object(*id).map(|o| o.zone);
+            zone.is_some_and(|z| !matches!(z, Zone::Hand | Zone::Library | Zone::Outside))
+        };
+        let on_stack = g.stack.iter().map(|i| &i.ctx);
+        let waiting = on_stack.chain(g.delayed.iter().map(|d| &d.waiting.ctx));
+        let about = waiting.flat_map(|c| [Some(c.source), c.that.filter(known)]).flatten();
+        let command = g.players.iter().flat_map(|p| &p.command).copied();
+        let command = command.filter(|id| g.objects[id].card != builtin::EFFECT && g.objects[id].face_down.is_none());
+        let mut all: Vec<ObjectId> = self.map.keys().copied().chain(about).chain(command).collect();
+        all.retain(|id| self.object(*id).is_some());
+        all.sort();
+        all.dedup();
+        all
+    }
+
     /// The same change for an effect that begins, which knows what it is about
     /// from then on: "those creatures", "the source of your choice".
     pub(crate) fn settled_damage(&self, mut how: DamageChange, ctx: &EffectCtx) -> DamageChange {
@@ -136,6 +156,23 @@ impl Look<'_> {
             to.permanents = to.permanents.as_ref().map(|f| self.settled_filter(f, ctx.pov()));
         }
         how
+    }
+}
+
+impl Filter {
+    /// What is about this spell is about the permanent from now on.
+    pub(crate) fn follow(&mut self, spell: ObjectId, permanent: ObjectId) {
+        match self {
+            Filter::Is(s) => {
+                if let Sel::These(all) = &mut **s {
+                    let it = all.iter_mut().filter(|t| **t == Target::Object(spell));
+                    it.for_each(|t| *t = Target::Object(permanent));
+                }
+            }
+            Filter::All(all) | Filter::AnyOf(all) => all.iter_mut().for_each(|f| f.follow(spell, permanent)),
+            Filter::Not(f) => f.follow(spell, permanent),
+            _ => {}
+        }
     }
 }
 

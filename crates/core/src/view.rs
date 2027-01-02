@@ -1107,6 +1107,32 @@ impl std::fmt::Display for Costs {
 
 impl std::fmt::Display for Cost {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Cost::Mana(_) | Cost::Generic(_) | Cost::ManaXTimes(_) | Cost::ItsMana { .. } => self.write(f),
+            Cost::OneOf(all) => {
+                let all: Vec<String> = all.iter().map(|c| c.to_string()).collect();
+                write!(f, "{}", all.join(" or "))
+            }
+            c => write!(f, "{}", crate::saying::to_pay(c)),
+        }
+    }
+}
+
+/// For costs that have no longer words.
+struct Plain<'a>(&'a Cost);
+
+impl std::fmt::Display for Plain<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        self.0.write(f)
+    }
+}
+
+impl Cost {
+    pub(crate) fn plain(&self) -> String {
+        Plain(self).to_string()
+    }
+
+    fn write(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let n = |v: &Value| match v {
             Value::N(n) => n.to_string(),
             Value::X => "X".into(),
@@ -1124,36 +1150,14 @@ impl std::fmt::Display for Cost {
                 write!(f, "sacrifice creatures with total power {}", n(p))
             }
             Cost::Sacrifice { count, .. } => write!(f, "sacrifice {}", n(count)),
-            Cost::Discard { count, random, .. } => {
-                write!(f, "discard {}{}", n(count), if *random { " at random" } else { "" })
-            }
             Cost::DiscardHand => write!(f, "discard your hand"),
             Cost::RevealHand => write!(f, "reveal your hand"),
             Cost::ThisToBottom => write!(f, "put it on the bottom of your library"),
-            Cost::Behold { count, exile, .. } => {
-                write!(f, "behold {}{}", n(count), if *exile { " and exile it" } else { "" })
-            }
-            Cost::Put {
-                count,
-                from,
-                to,
-                bottom,
-                ..
-            } => {
-                let place = if *bottom {
-                    "the bottom of the library"
-                } else {
-                    &format!("{to:?}")
-                };
-                write!(f, "put {} from {from:?} into {place}", n(count))
-            }
             Cost::RevealThis => write!(f, "reveal it"),
-            Cost::PromiseOpponent => write!(f, "promise it to an opponent"),
             Cost::Do(effects) => match &effects[..] {
                 [Effect::Note(word)] => write!(f, "{word}"),
                 _ => Ok(()),
             },
-            Cost::Reveal { count, .. } => write!(f, "reveal {}", n(count)),
             Cost::Exile {
                 mana_value,
                 until,
@@ -1169,22 +1173,11 @@ impl std::fmt::Display for Cost {
                 }?;
                 or_from.map_or(Ok(()), |z| write!(f, " or {z:?}"))
             }
-            Cost::UntapOthers { count, .. } => write!(f, "untap {}", n(count)),
-            Cost::Unattach { count, .. } => write!(f, "unattach {}", n(count)),
-            Cost::Return { count, .. } => write!(f, "return {} to hand", n(count)),
             Cost::TapOthers { power: Some(p), .. } => write!(f, "tap creatures with total power {}", n(p)),
             Cost::TapOthers { count, .. } => write!(f, "tap {}", n(count)),
             Cost::Mill(v) => write!(f, "mill {}", n(v)),
-            Cost::ExileTop(v) => write!(f, "exile the top {} of your library", n(v)),
             Cost::PayLife(v) => write!(f, "pay {} life", n(v)),
-            Cost::RemoveCounters { kind, count, .. } => {
-                write!(f, "remove {} {}", n(count), kind.as_deref().unwrap_or("counters"))
-            }
             Cost::PayCounters { kind, count } => write!(f, "pay {} {kind}", n(count)),
-            Cost::AddCounters {
-                kind, count, on: None, ..
-            } => write!(f, "put {} {kind} on it", n(count)),
-            Cost::AddCounters { kind, count, .. } => write!(f, "put {} {kind} on a permanent", n(count)),
             Cost::ExertThis => write!(f, "exert it"),
             Cost::Named(word) => write!(f, "{word}"),
             Cost::Waterbend(m) => write!(f, "waterbend {m}"),
@@ -1214,10 +1207,19 @@ impl std::fmt::Display for Cost {
             }
             Cost::Loyalty(n) => write!(f, "{n:+}"),
             Cost::LoyaltyMinusX => write!(f, "-X"),
-            Cost::OneOf(all) => {
-                let all: Vec<String> = all.iter().map(|c| c.to_string()).collect();
-                write!(f, "{}", all.join(" or "))
-            }
+            // `to_pay` has words for these.
+            Cost::Discard { .. }
+            | Cost::Behold { .. }
+            | Cost::Put { .. }
+            | Cost::PromiseOpponent
+            | Cost::Reveal { .. }
+            | Cost::UntapOthers { .. }
+            | Cost::Unattach { .. }
+            | Cost::Return { .. }
+            | Cost::ExileTop(_)
+            | Cost::RemoveCounters { .. }
+            | Cost::AddCounters { .. }
+            | Cost::OneOf(_) => Ok(()),
         }
     }
 }

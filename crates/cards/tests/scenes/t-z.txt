@@ -104,6 +104,31 @@ s
 | Player 2: 15 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Tahngarth's Rage: time stamps
+A: Hill Giant
+Ah: Tahngarth's Rage; Sorceress Queen
+c Tahngarth's Rage : Hill Giant
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Sorceress Queen
+|   39 of 40 basic lands untapped
+|   Hill Giant 1/2 [R Creature Giant]
+|   Tahngarth's Rage [R Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+atk Hill Giant
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Sorceress Queen
+|   39 of 40 basic lands untapped
+|   Hill Giant 6/3 [R Creature Giant], tapped
+|   Tahngarth's Rage [R Enchantment Aura], on Hill Giant
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Tahngarth, First Mate
 players 3
 A: Tahngarth, First Mate
@@ -2900,6 +2925,25 @@ s
 |   graveyard: Counterspell
 |   38 of 40 basic lands untapped
 
+== Thran Lens: colour added later
+A: Thran Lens; Grizzly Bears
+Ah: Crimson Wisps; Celestial Purge
+B: Hill Giant
+c Crimson Wisps : Grizzly
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Celestial Purge, Wastes
+|   graveyard: Crimson Wisps
+|   39 of 40 basic lands untapped
+|   Thran Lens [Artifact]
+|   Grizzly Bears 2/2 [R Creature Bear] haste
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Hill Giant 3/3 [Creature Giant]
+not c Celestial Purge : Hill Giant
+
 == Thrashing Frontliner
 A: Thrashing Frontliner; War Historian
 Ah: Invasion of Gobakhan
@@ -3545,6 +3589,28 @@ s
 | Player 2: 16 life, 29 cards in library
 |   hand: Wastes
 |   40 of 40 basic lands untapped
+
+== Tidal Flats: the attacker's controller pays
+B: Tidal Flats; Wall of Stone; Llanowar Elves; Island; Island
+A: Hill Giant; Grizzly Bears
+atk Hill Giant; Grizzly Bears
+blk Wall of Stone > Hill Giant; Llanowar Elves > Grizzly Bears
+p
+a Tidal Flats
+r
+x Yes
+x No
+s
+| turn 1, DeclareBlockers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   39 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 42 basic lands untapped
+|   Tidal Flats [U Enchantment]
+|   Wall of Stone 0/8 [R Creature Wall] defender
+|   Llanowar Elves 1/1 [G Creature Druid Elf] first_strike
 
 == Tide of War: blocked creatures
 A: Tide of War; Hill Giant; Serra Angel
@@ -4774,6 +4840,36 @@ s
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm], tapped
 |   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
+== Torrent of Lava: creatures tap to prevent
+A: Hill Giant; Grizzly Bears
+B: Serra Angel; Craw Wurm
+Ah: Torrent of Lava
+c Torrent of Lava : 3
+a Hill Giant
+a Grizzly Bears
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Craw Wurm 6/4 [G Creature Wurm]
+| stack: Torrent of Lava, ability of Hill Giant, ability of Grizzly Bears
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Torrent of Lava, Grizzly Bears
+|   35 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+|   Craw Wurm 6/4 [G Creature Wurm]
 
 == Torture Pit and the devils
 A: Grizzly Bears
@@ -7131,6 +7227,33 @@ s
 |   39 of 40 basic lands untapped
 | exile: Woodland Changeling
 
+== Uncle Istvan: Prodigal Sorcerer and a spell
+A: Uncle Istvan; Prodigal Sorcerer
+Ah: Shock; Pestilence
+a Prodigal Sorcerer : Uncle Istvan
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Shock, Pestilence
+|   40 of 40 basic lands untapped
+|   Uncle Istvan 1/3 [B Creature Human]
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Shock : Uncle Istvan
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Pestilence
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Uncle Istvan 1/3 [B Creature Human]
+|   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Undead Alchemist mills the player who is hit
 A: Undead Alchemist
 atk Undead Alchemist
@@ -7667,6 +7790,50 @@ s
 |   Unstable Hulk 2/2 [R Creature Goblin Mutant] morph
 | Player 2: 12 life, 27 cards in library
 |   hand: 3 Wastes
+|   40 of 40 basic lands untapped
+
+== Unstable Shapeshifter: choices, and power that is counted
+A: Unstable Shapeshifter; Forest; Forest
+Ah: Runed Stalactite; Adaptive Automaton; Maro; Voice of All
+c Adaptive Automaton
+r
+x Goblin
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Runed Stalactite, Maro, Voice of All
+|   39 of 42 basic lands untapped
+|   Adaptive Automaton 2/2 [Artifact Creature Construct]
+|   Adaptive Automaton 2/2 [Artifact Creature Construct Goblin]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Voice of All
+r
+x Red
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Runed Stalactite, Maro
+|   35 of 42 basic lands untapped
+|   Voice of All 2/2 [W Creature Angel] flying
+|   Adaptive Automaton 2/2 [Artifact Creature Construct Goblin]
+|   Voice of All 2/2 [W Creature Angel] flying, protection
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+c Maro
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Runed Stalactite
+|   31 of 42 basic lands untapped
+|   Maro 1/1 [G Creature Elemental]
+|   Adaptive Automaton 2/2 [Artifact Creature Construct Goblin]
+|   Voice of All 2/2 [W Creature Angel] flying, protection
+|   Maro 1/1 [G Creature Elemental]
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Untimely Malfunction: divided damage
@@ -9509,6 +9676,27 @@ s
 |   graveyard: Shock
 |   40 of 40 basic lands untapped
 
+== Village Survivors: life paid to attack
+An: 6
+A: Village Survivors; Hill Giant; Grizzly Bears
+B: Norn's Decree
+Bh: Shock
+atk Hill Giant; Grizzly Bears
+p
+c Shock : A
+r
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 4 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Village Survivors 4/5 [G Creature Human] vigilance
+|   Hill Giant 3/3 [R Creature Giant] vigilance, tapped
+|   Grizzly Bears 2/2 [G Creature Bear] vigilance, tapped
+| Player 2: 20 life, 30 cards in library
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Norn's Decree [W Enchantment]
+
 == Vincent's Limit Break: blown away by exile
 A: Serra Angel
 Ah: Vincent's Limit Break; Swords to Plowshares
@@ -10008,6 +10196,35 @@ s
 |   hand: Wastes
 |   graveyard: Hill Giant
 |   36 of 40 basic lands untapped
+
+== Volcanic Eruption: zero and an indestructible one
+A: Mountain; Mountain; Darksteel Ingot
+B: Hill Giant; Mountain
+Ah: Volcanic Eruption; Volcanic Eruption; Darksteel Plate
+c Volcanic Eruption : 0
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Volcanic Eruption, Darksteel Plate
+|   graveyard: Volcanic Eruption
+|   39 of 42 basic lands untapped
+|   Darksteel Ingot [Artifact] indestructible
+| Player 2: 20 life, 30 cards in library
+|   41 of 41 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+c Volcanic Eruption : 2 | Mountain | Mountain
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 18 life, 30 cards in library
+|   hand: Darksteel Plate
+|   graveyard: Volcanic Eruption, 2 Mountain, Volcanic Eruption
+|   32 of 40 basic lands untapped
+|   Darksteel Ingot [Artifact] indestructible
+| Player 2: 18 life, 30 cards in library
+|   41 of 41 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
 
 == Volcanic Salvo: negative power
 bare
@@ -11161,6 +11378,18 @@ s
 |   40 of 40 basic lands untapped
 | exile: Hill Giant
 
+== Warden of the Chained: one of two
+A: Warden of the Chained; Warden of the Chained
+atk Warden of the Chained
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Warden of the Chained 4/4 [R G Creature Minotaur Warrior] trample, tapped
+|   Warden of the Chained 4/4 [R G Creature Minotaur Warrior] trample
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
 == Warhorn Blast: Kaya's Onslaught, Mammoth Growth
 Ah: Warhorn Blast; Kaya's Onslaught; Mammoth Growth
 A: Grizzly Bears; Hill Giant
@@ -11374,6 +11603,47 @@ s
 |   graveyard: Murder, Wave of Rats, Murder
 |   34 of 40 basic lands untapped
 | Player 2: 16 life, 30 cards in library
+|   40 of 40 basic lands untapped
+
+== Wave of Terror: a token with no cost
+A: Wave of Terror; Ornithopter; Llanowar Elves; Grizzly Bears; Hill Giant
+Ah: Raise the Alarm
+t 3 upkeep
+r1
+x Yes
+r
+t 3 draw
+r
+s
+| turn 3, Draw, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Raise the Alarm, Wastes
+|   graveyard: Llanowar Elves
+|   39 of 40 basic lands untapped
+|   Wave of Terror [B Enchantment] cumulative_upkeep, 1 age
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Grizzly Bears 2/2 [G Creature Bear]
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+t 5 upkeep
+r1
+x Yes
+r
+t 5 draw
+r
+s
+| turn 5, Draw, Player 1
+| Player 1: 20 life, 28 cards in library
+|   hand: Raise the Alarm, 2 Wastes
+|   graveyard: Llanowar Elves, Grizzly Bears
+|   38 of 40 basic lands untapped
+|   Wave of Terror [B Enchantment] cumulative_upkeep, 2 age
+|   Ornithopter 0/2 [Artifact Creature Thopter] flying
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 28 cards in library
+|   hand: 2 Wastes
 |   40 of 40 basic lands untapped
 
 == Waves of Aggression
@@ -12864,6 +13134,37 @@ s
 |   Air Elemental 5/5 [U Creature Elemental] flying
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
+
+== Withdraw: one pays
+A: Hill Giant
+B: Grizzly Bears; Craw Wurm
+Ah: Withdraw; Withdraw
+c Withdraw : Grizzly Bears | Craw Wurm
+r
+x Yes
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Withdraw
+|   graveyard: Withdraw
+|   38 of 40 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 30 cards in library
+|   hand: Grizzly Bears
+|   39 of 40 basic lands untapped
+|   Craw Wurm 6/4 [G Creature Wurm]
+c Withdraw : Craw Wurm | Hill Giant
+r
+x No
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Hill Giant
+|   graveyard: 2 Withdraw
+|   36 of 40 basic lands untapped
+| Player 2: 20 life, 30 cards in library
+|   hand: Grizzly Bears, Craw Wurm
+|   39 of 40 basic lands untapped
 
 == Witherbloom Command: one target gone
 A: Hill Giant

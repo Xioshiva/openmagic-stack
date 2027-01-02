@@ -125,6 +125,28 @@ s
 |   Sol Ring [Artifact]
 |   Glorious Anthem [W Enchantment]
 
+== Gaea's Liege: as an attacker
+A: Gaea's Liege; Forest; Forest; Forest
+B: Forest; Hill Giant
+atk Gaea's Liege
+s
+| turn 1, DeclareAttackers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   43 of 43 basic lands untapped
+|   Gaea's Liege 9/9 [G Creature Avatar], tapped
+| Player 2: 20 life, 30 cards in library
+|   41 of 41 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+t 1 postcombat
+s
+| turn 1, PostcombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   43 of 43 basic lands untapped
+|   Gaea's Liege 11/11 [G Creature Avatar], tapped
+| Player 2: 11 life, 30 cards in library
+|   41 of 41 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+
 == Gaea's Will
 Ah: Gaea's Will; Lotus Petal
 Ag: Shock; Forest; Grizzly Bears
@@ -1017,6 +1039,29 @@ s
 |   Craw Wurm 6/4 [G Creature Wurm]
 |   Grizzly Bears 2/2 [G Creature Bear]
 
+== General Jarkeld: swaps blockers
+A: General Jarkeld; Hill Giant; Grizzly Bears
+B: Wall of Stone; Llanowar Elves
+t 3
+atk Hill Giant; Grizzly Bears
+blk Wall of Stone > Grizzly Bears; Llanowar Elves > Hill Giant
+a General Jarkeld : Hill Giant | Grizzly
+r
+t 3 postcombat
+s
+| turn 3, PostcombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   General Jarkeld 1/2 [W Creature Human Soldier], tapped
+|   Hill Giant 3/3 [R Creature Giant], tapped
+|   Grizzly Bears 2/2 [G Creature Bear], tapped
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Llanowar Elves
+|   40 of 40 basic lands untapped
+|   Wall of Stone 0/8 [R Creature Wall] defender
+
 == Generator Servant: haste on a creature with morph
 A: Generator Servant
 Ah: Craw Wurm; Exalted Angel
@@ -1189,6 +1234,26 @@ s
 |   40 of 40 basic lands untapped
 |   Craw Wurm 6/4 [G Creature Wurm]
 
+== Ghostly Flame: the circle against red does nothing
+A: Ghostly Flame; Circle of Protection: Red
+Bh: Shock
+t 2
+c Shock : A
+a Circle of Protection: Red
+r1
+x Shock
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 18 life, 30 cards in library
+|   39 of 40 basic lands untapped
+|   Ghostly Flame [B R Enchantment]
+|   Circle of Protection: Red [W Enchantment]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+
 == Ghostly Keybearer unlocks a door
 A: Ghostly Keybearer
 Ah: Bottomless Pool // Locker Room
@@ -1224,6 +1289,26 @@ s
 |   Furnace of Rath [R Enchantment]
 | Player 2: 17 life, 30 cards in library
 |   40 of 40 basic lands untapped
+
+== Ghosts of the Innocent: three of them
+A: Ghosts of the Innocent; Ghosts of the Innocent; Ghosts of the Innocent
+Ah: Fireblast
+Bh: Lava Axe
+t 2
+c Lava Axe : A
+r
+s
+| turn 2, PrecombatMain, Player 2
+| Player 1: 20 life, 30 cards in library
+|   hand: Fireblast
+|   40 of 40 basic lands untapped
+|   Ghosts of the Innocent 4/5 [W Creature Spirit]
+|   Ghosts of the Innocent 4/5 [W Creature Spirit]
+|   Ghosts of the Innocent 4/5 [W Creature Spirit]
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Lava Axe
+|   35 of 40 basic lands untapped
 
 == The Ghoul, Gunslinger
 A: The Ghoul, Gunslinger; Severed Legion; Severed Legion
@@ -1295,6 +1380,24 @@ s
 |   Wall of Stone 0/8 [R Creature Wall] defender
 |   Hill Giant 3/3 [R Creature Giant], tapped
 |   Prodigal Sorcerer 1/1 [U Creature Human Sorcerer Wizard], tapped
+
+== Giant Shark: damaged later
+A: Giant Shark
+B: Wall of Stone; Island
+Ah: Shock
+atk Giant Shark
+blk Wall of Stone > Giant Shark
+c Shock : Wall of Stone
+r
+s
+| turn 1, DeclareBlockers, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Shock
+|   39 of 40 basic lands untapped
+|   Giant Shark 4/4 [U Creature Shark], tapped
+| Player 2: 20 life, 30 cards in library
+|   41 of 41 basic lands untapped
+|   Wall of Stone 0/8 [R Creature Wall] defender
 
 == Gideon Jura
 A: Gideon Jura
@@ -1804,6 +1907,26 @@ s
 | Player 2: 20 life, 28 cards in library
 |   hand: 2 Wastes
 |   0 of 0 basic lands untapped
+
+== Global Ruin: dual lands
+bare
+A: Plains; Plains; Plains; Plains; Plains; Tundra; Underground Sea; Island
+B: Badlands; Badlands; Tropical Island; Forest
+Ah: Global Ruin
+c Global Ruin
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   1 of 6 basic lands untapped
+|   Tundra [Land Island Plains]
+|   Underground Sea [Land Island Swamp]
+| Player 2: 20 life, 30 cards in library
+|   1 of 1 basic lands untapped
+|   Badlands [Land Mountain Swamp]
+|   Badlands [Land Mountain Swamp]
+|   Tropical Island [Land Forest Island]
+| stack: Global Ruin
 
 == Glorfindel, Dauntless Rescuer
 A: Glorfindel, Dauntless Rescuer
@@ -3204,6 +3327,23 @@ s
 |   Grizzly Bears 3/3 [B G Creature Bear Zombie], 1 +1/+1, owned by Player 2
 | Player 2: 20 life, 30 cards in library
 |   graveyard: Elvish Mystic
+|   40 of 40 basic lands untapped
+
+== Grave Peril: two at once
+A: Grave Peril; Hill Giant
+Ah: Raise the Alarm
+c Raise the Alarm
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Raise the Alarm
+|   38 of 40 basic lands untapped
+|   Grave Peril [B Enchantment]
+|   Hill Giant 3/3 [R Creature Giant]
+|   Soldier 1/1 [W Creature Soldier], token
+|   Soldier 1/1 [W Creature Soldier], token
+| Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
 == Grave Scrabbler by madness
@@ -5692,6 +5832,63 @@ s
 | Player 2: 20 life, 30 cards in library
 |   40 of 40 basic lands untapped
 
+== Hazezon Tamar: leaves before the upkeep
+Ah: Hazezon Tamar; Murder
+c Hazezon Tamar
+r
+c Murder : Hazezon
+r
+t 3
+s
+| turn 3, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Wastes
+|   graveyard: Hazezon Tamar, Murder
+|   40 of 40 basic lands untapped
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+|   Sand Warrior 1/1 [W R G Creature Sand Warrior], token
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+
 == Headliner Scarlett
 Ah: Headliner Scarlett
 B: Grizzly Bears
@@ -8051,6 +8248,26 @@ s
 |   graveyard: Jace Beleren
 |   40 of 40 basic lands untapped
 
+== Hunting Drake: changes its colour
+B: Grizzly Bears; Serra Angel
+Ah: Hunting Drake; Crimson Wisps; Blue Ward
+c Hunting Drake
+r1
+x Grizzly Bears
+c Crimson Wisps : Grizzly
+r1
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 29 cards in library
+|   hand: Blue Ward, Wastes
+|   graveyard: Crimson Wisps
+|   34 of 40 basic lands untapped
+|   Hunting Drake 2/2 [U Creature Drake] flying
+| Player 2: 20 life, 31 cards in library
+|   40 of 40 basic lands untapped
+|   Serra Angel 4/4 [W Creature Angel] flying, vigilance
+
 == Hunting Wilds: kicked, two Forests
 Ah: Hunting Wilds
 Al: Forest; Forest; Shock
@@ -9344,6 +9561,26 @@ s
 | Player 3: 20 life, 29 cards in library
 |   hand: Wastes
 |   0 of 0 basic lands untapped
+
+== Infernal Denizen: gone in response
+bare
+A: Infernal Denizen; Hill Giant; Swamp
+Bh: Shock; Terminate
+B: Swamp; Mountain
+t 3 upkeep
+p
+c Terminate : Infernal Denizen
+r
+s
+| turn 3, Upkeep, Player 1
+| Player 1: 20 life, 30 cards in library
+|   graveyard: Infernal Denizen
+|   1 of 1 basic lands untapped
+|   Hill Giant 3/3 [R Creature Giant]
+| Player 2: 20 life, 29 cards in library
+|   hand: Shock, Wastes
+|   graveyard: Terminate
+|   0 of 2 basic lands untapped
 
 == Infesting Radroach
 players 3
@@ -11938,6 +12175,32 @@ s
 |   40 of 40 basic lands untapped
 |   Grizzly Bears 2/2 [G Creature Bear], tapped
 |   Benalish Cavalry 2/2 [W Creature Human Knight] flanking
+
+== Ivory Guardians: a token
+A: Ivory Guardians; Ivory Guardians
+B: Goblin Rabblemaster
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Ivory Guardians 5/5 [W Creature Cleric Giant] protection
+|   Ivory Guardians 5/5 [W Creature Cleric Giant] protection
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Goblin Rabblemaster 2/2 [R Creature Goblin Warrior]
+t 2 combat
+r
+s
+| turn 2, BeginCombat, Player 2
+| Player 1: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Ivory Guardians 5/5 [W Creature Cleric Giant] protection
+|   Ivory Guardians 5/5 [W Creature Cleric Giant] protection
+| Player 2: 20 life, 29 cards in library
+|   hand: Wastes
+|   40 of 40 basic lands untapped
+|   Goblin Rabblemaster 2/2 [R Creature Goblin Warrior]
+|   Goblin 1/1 [R Creature Goblin] haste, token
 
 == Ixhel, Scion of Atraxa
 A: Ixhel, Scion of Atraxa; Blightsteel Colossus

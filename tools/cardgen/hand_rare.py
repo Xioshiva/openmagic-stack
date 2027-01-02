@@ -792,7 +792,7 @@ CARDS = {
         "764352": [rules({"cant_enter": {"what": LAND}}, who="each_player")],
         "4e28aa": [when(EACH_UPKEEP, *any_player([{"one_of": [[{"sacrifice": {"what": LAND, "count": 2}}], [{"do": [{"damage": {"amount": 5, "to": "that_player"}}]}]]}], {"destroy": "this"}))]},
     "Rhystic Circle": {"e95941": [activated([{"mana": "{1}"}], *any_player([{"mana": "{1}"}], otherwise=[
-        {"pick": {"from": {"together": [{"each": "any"}, cards("stack", who="each_player")]}}},
+        {"pick": {"from": "damage_sources"}},
         {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much"}, "next": True}}]))]},
     "Glittering Lion": {"2eb8dd": [activated([{"mana": "{3}"}], modify("this", {"lose_ability": {"change_damage": {"to": {"permanents": "this"}, "prevent": "that_much"}}}), by="each_player")]},
     "Glittering Lynx": {"39569c": [activated([{"mana": "{2}"}], modify("this", {"lose_ability": {"change_damage": {"to": {"permanents": "this"}, "prevent": "that_much"}}}), by="each_player")]},
@@ -2223,8 +2223,8 @@ CARDS = {
         permanent({"any_of": [ARTIFACT, CREATURE, LAND]}, YOURS), permanent(THEIRS, {"any_of": [every(k, {"where": {"matches": [FIRST, k]}}) for k in (ARTIFACT, CREATURE, LAND)]})])]},
     "No Quarter": {"4b9d54": [when({"blocked_by": {"who": CREATURE, "by": CREATURE}}, {"destroy": "that"}, **{"while": {"at_least": [{"power_of": "aimed"}, {"plus": [{"power_of": "that"}, 1]}]}})],
                    "21496c": [when({"blocks_one": {"who": CREATURE, "what": CREATURE}}, {"destroy": "that"}, **{"while": {"at_least": [{"power_of": "aimed"}, {"plus": [{"power_of": "that"}, 1]}]}})]},
-    "Protective Sphere": {"7d74af": [activated([{"mana": "{1}"}, {"pay_life": 1}], {"pick": {"from": {"together": [{"each": "any"}, cards("stack", "any", "each_player")]}, "what": as_colors(lambda c: every({"color": c}, {"where": spent(c)}))}},
-        {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much"}}})]},
+    "Protective Sphere": {"7d74af": [activated([{"mana": "{1}"}, {"pay_life": 1}], {"pick": {"from": "damage_sources", "what": as_colors(lambda c: every({"color": c}, {"where": spent(c)}))}},
+        {"change_damage": {"how": {"from": every({"is": "picked"}, as_colors(lambda c: every({"color": c}, {"where": spent(c)}))), "to": "you", "prevent": "that_much"}}})]},
     "Soul Echo": {"40e9be": [when(UPKEEP, {"if": {"is": {"matches": ["this", {"has_counter": "echo"}]}, "then": [{"may": {"who": FIRST, "do": [
         {"change_damage": {"how": {"from": "any", "to": "you", "becomes": 0, "then": [{"remove_counters": {"from": "this", "kind": "echo", "count": "that_much"}}]}, "until": "your_next_upkeep"}}]}}],
         "else": [{"sacrifice_objects": "this"}]}}, targets=[AN_OPPONENT])]},
@@ -2425,7 +2425,7 @@ CARDS = {
                               permanent(ARTIFACT), permanent(ARTIFACT, min={"times_paid": "red"}, max={"times_paid": "red"}, another=True), permanent(ARTIFACT, min={"times_paid": "green"}, max={"times_paid": "green"}, another=True)])},
     "Quarum Trench Gnomes": {"de0eab": [activated(["tap"], modify(FIRST, {"add_ability": {"change_mana": {"who": "any", "what": "this", "of": ["W"], "into": ["C"]}}}, until="forever"), targets=[permanent({"subtype": "Plains"})])]},
     "Doc Aurlock, Grizzled Genius": {"d4577b": [{"change_cost": {"spells": {"owner": "you"}, "from": ["graveyard"], "by": -2}}, {"change_cost": {"spells": "any", "from": ["exile"], "by": -2}}]},
-    "Samite Ministration": {"4706e2": body({"pick": {"from": {"together": [{"each": "any"}, {"cards_in": {"zone": "stack", "who": "each_player"}}]}}}, {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much", "then": [
+    "Samite Ministration": {"4706e2": body({"pick": {"from": "damage_sources"}}, {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much", "then": [
         {"if": {"is": {"all": [{"at_least": ["that_much", 1]}, {"matches": ["that", {"any_of": [{"color": "B"}, {"color": "R"}]}]}]}, "then": [{"when_you_do": body({"gain_life": {"amount": "that_much"}})}]}}]}}})},
     "Ogre Enforcer": {"f7520c": [static("this", {"rule": "survives_shared_damage"})]},
     "Cunning Giant": {"f6db3c": [static("this", {"rule": "may_hit_creature"})]},

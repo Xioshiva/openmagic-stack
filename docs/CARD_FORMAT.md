@@ -1328,7 +1328,7 @@ money, friends, or secrets", each of them once.
 - **Selectors** choose what an effect applies to: `"this"`, `{"target": 0}`, `"that"` (what the trigger
   is about), `"that_player"`, `"last"` (result of the previous effect), `"host"`, `{"each": FILTER}`,
   `"you"`, `"each_opponent"`, `"each_player"`, `{"controller_of": SELECTOR}`, `{"owner_of": SELECTOR}` (each player once), `{"targets_of": SELECTOR}` (what a spell targets),
-  `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`, `{"top_cards": {"count": 2}}`, `{"bottom_cards": {"count": 1}}`, `{"top_of_graveyard": {"count": 1, "what": FILTER}}` (the matching cards that were put there last), `{"on_stack": KIND}` (everything on the stack that a target of this kind could be, except what resolves right now: `{"counter": {"on_stack": {"spell": "any"}}}`),
+  `{"cards_in": {"zone": "graveyard", "who": "you", "filter": FILTER}}`, `{"top_cards": {"count": 2}}`, `{"bottom_cards": {"count": 1}}`, `{"top_of_graveyard": {"count": 1, "what": FILTER}}` (the matching cards that were put there last), `{"on_stack": KIND}` (everything on the stack that a target of this kind could be, except what resolves right now: `{"counter": {"on_stack": {"spell": "any"}}}`), `"damage_sources"` (everything that can be chosen as a source of damage: permanents, spells, what the abilities on the stack are from even if it is gone, and what is face up in the command zone),
   `{"objects_of": TRIGGER}` (everything that such an event was about this turn) and `{"last_of": TRIGGER}` (the last one: `{"last_of": {"draws": "you"}}`),
   `{"spliced_onto": SELECTOR}` (cards that were spliced onto these spells).
   The filter `{"was": SELECTOR}` also finds the spell or permanent that one of these became.

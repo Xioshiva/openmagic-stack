@@ -425,6 +425,154 @@ fn a_source_of_your_choice() {
     assert_eq!(t.life(A), 17);
 }
 
+/// A circle against red sources.
+fn circle() -> Json {
+    let red = json!({"color": "R"});
+    instant(
+        "Circle",
+        &[],
+        json!([
+            {"pick": {"from": "damage_sources", "what": red}},
+            {"change_damage": {
+                "how": {"from": {"all": [{"is": "picked"}, red]}, "to": "you", "prevent": "that_much"},
+                "next": true
+            }}
+        ]),
+    )
+}
+
+/// What an ability on the stack is from can be chosen although it is gone
+/// (rule 609.7a).
+#[test]
+fn a_source_that_is_gone() {
+    let fanatic = json!([{"activated": {
+        "cost": ["sacrifice_this"],
+        "do": {"targets": [{"what": "any_target"}], "effects": [{"damage": {"amount": 1, "to": {"target": 0}}}]}
+    }}]);
+    let red = |card: Json| with(card, json!({"colors": ["R"]}));
+    let mut t = game(vec![
+        circle(),
+        red(with(creature("Fanatic", 1, 1), json!({"abilities": fanatic}))),
+        red(creature("Imp", 2, 2)),
+        creature("Bear", 2, 2),
+    ])
+    .field(B, &["Fanatic", "Imp", "Bear"])
+    .hand(A, &["Circle"])
+    .start();
+    t.activate(B, "Fanatic", &[me()]);
+    t.cast(A, "Circle", &[]);
+    t.resolve();
+    assert_eq!(names(&t), ["Fanatic", "Imp"]);
+    choose(&mut t, "Fanatic");
+    t.resolve_all();
+    assert_eq!(t.life(A), 20);
+}
+
+/// A permanent spell can be chosen, and then it is about the permanent, too, but
+/// not about what the card is later (rules 400.7c, 609.7a).
+#[test]
+fn a_source_that_resolves() {
+    let burns = json!([{"triggered": {
+        "when": {"enters": "this"},
+        "do": {"effects": [{"damage": {"amount": 3, "to": "each_opponent"}}]}
+    }}]);
+    let giant = with(creature("Giant", 3, 3), json!({"colors": ["R"], "abilities": burns}));
+    let wall = instant(
+        "Wall",
+        &[],
+        json!([
+            {"pick": {"from": "damage_sources"}},
+            {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much"}}}
+        ]),
+    );
+    let bounce = instant(
+        "Bounce",
+        &[json!({"permanent": {"type": "creature"}})],
+        json!([{"return_to_hand": {"target": 0}}]),
+    );
+    let mut t = game(vec![giant, wall, bounce])
+        .hand(A, &["Giant"])
+        .hand(B, &["Wall", "Bounce"])
+        .start();
+    t.cast(A, "Giant", &[]);
+    t.cast(B, "Wall", &[]);
+    t.resolve();
+    choose(&mut t, "Giant");
+    t.resolve_all();
+    assert_eq!(t.life(B), 20);
+    let giant = t.target("Giant");
+    t.cast_and_resolve(B, "Bounce", &[giant]);
+    t.cast(A, "Giant", &[]);
+    t.resolve_all();
+    assert_eq!(t.life(B), 17);
+}
+
+/// So can an emblem, but no card in a graveyard (rule 609.7a).
+#[test]
+fn an_emblem_as_the_source() {
+    let burns = json!({"triggered": {
+        "when": {"step_begins": {"step": "upkeep"}},
+        "do": {"effects": [{"damage": {"amount": 1, "to": "each_opponent"}}]}
+    }});
+    let mut t = game(vec![
+        instant("Oath", &[], json!([{"emblem": {"abilities": [burns]}}])),
+        instant(
+            "Shield",
+            &[],
+            json!([
+                {"pick": {"from": "damage_sources"}},
+                {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much"}}}
+            ]),
+        ),
+        creature("Bear", 2, 2),
+    ])
+    .field(B, &["Bear"])
+    .hand(A, &["Shield"])
+    .hand(B, &["Oath"])
+    .start();
+    t.cast_and_resolve(B, "Oath", &[]);
+    t.cast_and_resolve(A, "Shield", &[]);
+    assert_eq!(names(&t), ["Bear", "Emblem", "Shield"]);
+    let asked = t.game.question(t.game.decision().unwrap());
+    assert_eq!(asked, "Choose a source of damage for Shield: prevent damage from it.");
+    choose(&mut t, "Emblem");
+}
+
+/// The shield looks at the source again as it would deal damage. If it is no
+/// red one any more, the damage is dealt and the shield stays (rule 609.7b).
+#[test]
+fn a_source_that_has_changed() {
+    let paint = |name: &str, to: &str| {
+        instant(
+            name,
+            &[json!({"permanent": {"type": "creature"}})],
+            json!([{"modify": {"what": {"target": 0}, "gives": [{"set_colors": [to]}], "until": "end_of_turn"}}]),
+        )
+    };
+    let ping = json!([{"activated": {
+        "cost": [{"mana": "{0}"}],
+        "do": {"targets": [{"what": "any_target"}], "effects": [{"damage": {"amount": 1, "to": {"target": 0}}}]}
+    }}]);
+    let imp = with(creature("Imp", 2, 2), json!({"colors": ["R"], "abilities": ping}));
+    let mut t = game(vec![circle(), paint("Green", "G"), paint("Red", "R"), imp])
+        .field(B, &["Imp"])
+        .hand(A, &["Circle", "Green", "Red"])
+        .start();
+    t.cast_and_resolve(A, "Circle", &[]);
+    let imp = t.target("Imp");
+    t.cast_and_resolve(A, "Green", &[imp]);
+    t.activate(B, "Imp", &[me()]);
+    t.resolve();
+    assert_eq!(t.life(A), 19);
+    t.cast_and_resolve(A, "Red", &[imp]);
+    t.activate(B, "Imp", &[me()]);
+    t.resolve();
+    assert_eq!(t.life(A), 19);
+    t.activate(B, "Imp", &[me()]);
+    t.resolve();
+    assert_eq!(t.life(A), 18);
+}
+
 /// "Prevent all damage that would be dealt to those creatures this turn": the
 /// ones that there are now.
 #[test]

@@ -64,6 +64,8 @@ const EXTRA: &str = r#"[
     "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}},
   {"name": "Double Doom", "cost": "{R}", "types": ["sorcery"], "spell": {
     "targets": [{"what": {"permanent": {"type": "creature"}}, "min": 0, "max": 2}], "effects": [{"destroy": {"target": 0}}]}},
+  {"name": "Ward Off", "cost": "{W}", "types": ["instant"], "spell": {"effects": [{"pick": {"from": "damage_sources"}},
+    {"change_damage": {"how": {"from": {"is": "picked"}, "to": "you", "prevent": "that_much"}, "next": true}}]}},
   {"name": "Cannon", "cost": "{R}", "types": ["artifact"], "abilities": [{"activated": {"cost": ["tap", {"mana": "{1}"}], "do": {
     "targets": [{"what": {"permanent": {"type": "creature"}}}], "effects": [{"destroy": {"target": 0}}]}}}]},
   {"name": "Assassin", "cost": "{R}", "types": ["creature"], "power": 1, "toughness": 1, "abilities": [{"triggered": {"when": {"enters": "this"}, "do": {
@@ -514,6 +516,27 @@ fn counts_ward_for_everything_that_aims() {
     assert!(bolt(2).contains("Player 1 wins"));
 }
 
+/// Casts what it can while somebody attacks, and leaves the rest to the bot.
+struct Warded(Box<dyn Agent>);
+impl Agent for Warded {
+    fn choose(&mut self, view: &PlayerView, d: &Decision) -> usize {
+        let cast = d.options.iter().position(|c| matches!(c, Choice::Cast { .. }));
+        cast.filter(|_| !view.combat.is_empty())
+            .unwrap_or_else(|| self.0.choose(view, d))
+    }
+}
+
+/// The greatest danger, not the first in the list.
+#[test]
+fn chooses_a_source_of_damage() {
+    let attackers = ["Timber Bear", "Stone Giant", "Old Champion"];
+    let log = first_turn(
+        [side(20, &[], &attackers), side(20, &["Ward Off"], &["Plains"])],
+        [Box::new(AllOut), Box::new(Warded(bot()))],
+    );
+    assert!(log.contains("5 damage to Player 2 is prevented"), "{log}");
+}
+
 #[test]
 fn counters_what_matters() {
     let log = turn(
@@ -607,11 +630,12 @@ fn loops_that_a_player_may_end_do_end() {
 #[test]
 fn plays_any_cards_to_the_end() {
     let db = db();
-    // A random player can keep using a free ability for ages, so leave that out.
+    // A random player can keep using a free ability for ages, so leave those out.
+    let endless = ["Free Pump", "Mirror Maker"];
     let cards: Vec<&Arc<CardDef>> = db
         .iter()
         .map(|c| c.1)
-        .filter(|c| !c.token && c.name != "Free Pump")
+        .filter(|c| !c.token && !endless.contains(&c.name.as_str()))
         .collect();
     let basics = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
     let mut beaten = 0;
