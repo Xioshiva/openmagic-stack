@@ -21,6 +21,10 @@ Messages: version 1.
 - A list of everything that the messages contain, `docs/messages.d.ts`.
 - The view says with `attacked` whether anything attacked in this combat. The automatic choice asks at every priority in
   combat.
+- New requests that change nothing in the game: `payment` tells what automatic payment would tap, `foresee_fight` how a
+  fight would end, and after the game `next_card` and `show_hand` show cards that were never played (`after` in updates).
+- Bots count what ward costs before they aim at something.
+- In Rust, `Game::hurry` makes playing out a copy faster.
 - `rules-cli replay` tells what happened in a saved game.
 - One command that leads through adding a new set, `tools/cards.py`.
 - The package for browsers is 2.6 MB to download instead of 4.6 MB. It no longer holds the names of the functions inside.

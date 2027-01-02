@@ -952,6 +952,9 @@ pub struct Game {
     /// See [`Game::hurry`].
     #[serde(skip)]
     hurry: Option<Idle>,
+    /// Nothing triggers in this copy, see [`Game::foresee_fight`].
+    #[serde(skip)]
+    pub(crate) quiet: bool,
 }
 fn yes() -> bool {
     true
@@ -1356,6 +1359,7 @@ impl Game {
             copying: false,
             dirty: true,
             hurry: None,
+            quiet: false,
             config,
             subgame: None,
         }
@@ -2696,6 +2700,9 @@ impl Game {
         };
         self.resolving = None;
         self.check_states();
+        if self.quiet {
+            self.waiting.clear();
+        }
         if self.waiting.is_empty() {
             return acted;
         }

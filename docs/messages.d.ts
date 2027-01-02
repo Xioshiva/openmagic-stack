@@ -68,6 +68,15 @@ export type Request =
     /** Without it, for what is being announced. */
     option?: number
   }
+  /**
+   * How the fight ends if nobody does anything else, as it stands or with these attackers or blocks. Changes
+   * nothing.
+   */
+  | {
+    type: "foresee_fight"
+    revision: number
+    plan?: Fight[]
+  }
 
 export type Response =
   | { type: "update" } & Update
@@ -85,6 +94,24 @@ export type Response =
     type: "payment"
     revision: number
     payment: AutoPayment | null
+  }
+  /** The answer to `Request.ForeseeFight`. */
+  | {
+    type: "fight_foreseen"
+    revision: number
+    /** Permanents that leave the battlefield, mostly creatures that die. */
+    gone: ObjectId[]
+    /** Creatures that die or not, as somebody divides damage. */
+    may_go: ObjectId[]
+    /** Attackers that a single creature could block and kill. Only known until blocks are declared. */
+    at_risk: ObjectId[]
+    /** Everybody who is different after it. */
+    players: ForeseenPlayer[]
+    /**
+     * Somebody would have to choose something, or it takes luck or a card that the player doesn't know. Then
+     * this is the fight without any triggered abilities.
+     */
+    unsure: boolean
   }
   /** Nothing changed. */
   | { type: "error" } & Refusal
@@ -588,6 +615,12 @@ export type Prefs = {
   triggers: Habit[]
 }
 
+/** Who attacks or blocks whom, as somebody has it in mind. */
+export type Fight = {
+  creature: ObjectId
+  against: Target
+}
+
 /** Everything a client needs to draw the game for one seat. */
 export type Update = {
   seat: PlayerId
@@ -622,6 +655,23 @@ export type AutoPayment = {
   life: number
 }
 
+/**
+ * An object (card, token, spell or ability). An object that changes zones becomes a new object with a new
+ * id (rule 400.7).
+ */
+export type ObjectId = number
+
+/** How a player is after the fight. */
+export type ForeseenPlayer = {
+  player: PlayerId
+  /** The combat damage that they are dealt. */
+  damage: number
+  life: number
+  poison: number
+  /** They lose the game. */
+  lost: boolean
+}
+
 export type Refusal = {
   code: ErrorCode
   message: string
@@ -645,12 +695,6 @@ export type Step =
   | "postcombat_main"
   | "end"
   | "cleanup"
-
-/**
- * An object (card, token, spell or ability). An object that changes zones becomes a new object with a new
- * id (rule 400.7).
- */
-export type ObjectId = number
 
 /**
  * A card definition inside a `CardDb`, and which of its sides: the front has the position of the card as
@@ -1659,14 +1703,14 @@ export type Deck = {
 /** One mana with something special about it. Its amount is in the `ManaPool` of the player as well. */
 export type Mana = {
   kind: ManaType
-    snow?: boolean
-    treasure?: boolean
-    creature?: boolean
-    artifact?: boolean
-    desert?: boolean
-    cave?: boolean
-    /** Only noted if something in the game minds it. */
-    basic_land?: boolean
+  snow?: boolean
+  treasure?: boolean
+  creature?: boolean
+  artifact?: boolean
+  desert?: boolean
+  cave?: boolean
+  /** Only noted if something in the game minds it. */
+  basic_land?: boolean
   rule?: CardPart
 }
 

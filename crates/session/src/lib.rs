@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 mod after;
 mod auto;
+mod foresee;
 mod matches;
 mod message;
 mod payment;
@@ -24,6 +25,7 @@ mod record;
 use after::After;
 pub use after::AfterView;
 pub use auto::*;
+pub use foresee::*;
 pub use matches::*;
 pub use message::*;
 pub use record::*;

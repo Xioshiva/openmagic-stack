@@ -438,6 +438,9 @@ impl Table for Match {
     fn payment(&self, seat: PlayerId, option: Option<usize>) -> Option<AutoPayment> {
         self.payment(seat, option)
     }
+    fn foresee_fight(&self, seat: PlayerId, plan: &[Fight]) -> Result<Foreseen, Refusal> {
+        self.session.foresee_fight(seat, plan)
+    }
     fn update(&self, seat: PlayerId, seen: usize) -> Update {
         self.update(seat, seen)
     }
