@@ -27,6 +27,7 @@ anything, so after an action, call `update` for the other seats and send it to t
 | `{"type": "take_back", "revision": 12}` | Undo the spell or ability I am announcing, or my latest early tap for mana |
 | `{"type": "concede"}` | I give up, at any time. With more than two players the others go on |
 | `{"type": "sideboard"}`, `{"type": "concede_match"}` | Only in [matches](#matches) |
+| `{"type": "next_card"}`, `{"type": "show_hand"}` | Only [after the game](#after-the-game) |
 
 `revision` is the one from the update you are answering. `seen` is the number of
 events you already have, and 0 if left out.
@@ -89,6 +90,25 @@ An update, for requests that worked:
   configuration).
 - `view.may_play` lists cards that may be played from exile and other unusual places, and whether that is free.
 
+## After the game
+
+Once `view.result` is set, players can see what would have come next. `next_card` turns up the next card of the
+seat's own library, as if it drew it, as often as there are cards. Only that seat sees them, until it sends
+`show_hand`: from then on everybody sees its hand and all cards that it turns up. Before the end both are `illegal`.
+They change neither the game nor its record, and somebody who left the game early can use them too. Updates then have
+one more field, with an entry for each seat:
+
+```json
+"after": [
+  {"hand": [12, 40], "next": [7], "left": 51, "shown": false},
+  {"left": 49, "shown": false}
+]
+```
+
+`hand` and `next` are numbers of cards like `card`. They are missing for seats that have not shown them. `left` is how
+many cards are still in the library after those, and `shown` whether everybody sees them. A bot can be asked at once:
+send `show_hand` for its seat.
+
 ## Matches
 
 A `Match` runs games between two players until one of them has won most of them, with sideboarding between
@@ -147,6 +167,7 @@ Main deck and sideboard together have to be the same cards as in `original`, apa
 everybody can have as many as they like (basic lands in Limited). The format checks the deck again: the main deck can
 get larger, but not too small. What is wrong comes back as the error `illegal`, with a message for the player.
 It can be sent again until the other player is ready. Then the next game begins at once.
+Until then `next_card` and `show_hand` still work for the last one.
 
 `{"type": "concede_match"}` gives up the whole match at any time, and `concede` only the game.
 

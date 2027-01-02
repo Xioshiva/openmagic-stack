@@ -119,6 +119,14 @@ impl GameConfig {
     }
 }
 
+/// The cards that a player has in hand and library, the one that they would draw
+/// next first. Only for after the game.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unplayed {
+    pub hand: Vec<CardId>,
+    pub library: Vec<CardId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Player {
     pub id: PlayerId,
@@ -210,6 +218,9 @@ pub struct Player {
     /// What doesn't untap in their next untap step, and because of what.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) keeps_tapped: Vec<KeepsTapped>,
+    /// What they still had as they left a game that went on without them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) left_with: Option<Unplayed>,
     /// The monarch, dungeons, the Ring and so on.
     #[serde(default, skip_serializing_if = "is_ordinary")]
     pub status: Status,
@@ -1024,6 +1035,7 @@ impl Player {
             has_cast: vec![],
             has_cycled: vec![],
             resolved: vec![],
+            left_with: None,
             status: Status::default(),
         }
     }
@@ -1765,6 +1777,7 @@ impl Game {
         }));
         let eyes = self.eyes(viewer);
         for p in 0..g.players.len() {
+            g.players[p].left_with = None;
             let pl = &g.players[p];
             let mut ids = pl.library.clone();
             if !eyes.contains(&pl.id) {
@@ -1819,6 +1832,16 @@ impl Game {
     }
     pub fn players(&self) -> &[Player] {
         &self.players
+    }
+    /// What the player has in hand and library, or had as they left the game.
+    /// Hidden from the others, and from the player as well.
+    pub fn unplayed(&self, p: PlayerId) -> Unplayed {
+        let p = self.player(p);
+        let cards = |ids: &mut dyn Iterator<Item = &ObjectId>| ids.map(|id| self.objects[id].card.front()).collect();
+        p.left_with.clone().unwrap_or_else(|| Unplayed {
+            hand: cards(&mut p.hand.iter()),
+            library: cards(&mut p.library.iter().rev()),
+        })
     }
     pub fn player(&self, p: PlayerId) -> &Player {
         &self.players[p.0 as usize]

@@ -240,6 +240,16 @@ impl Match {
         Ok(())
     }
 
+    /// Once this game is over, also between two games: see [`Session::next_card`].
+    pub fn next_card(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        self.session.next_card(seat)
+    }
+
+    /// Once this game is over, also between two games: see [`Session::show_hand`].
+    pub fn show_hand(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        self.session.show_hand(seat)
+    }
+
     fn changed_deck(&self, seat: usize, lists: &DeckLists) -> Result<Deck, String> {
         let registered = &self.setup.seats[seat].deck;
         let there = |list: &[(String, u32)]| list.iter().filter(|c| c.1 > 0).cloned().collect();
@@ -415,6 +425,12 @@ impl Table for Match {
             Action::ConcedeMatch(p) => self.concede_match(p),
             Action::Sideboard { seat, lists } => self.sideboard(seat, lists),
         }
+    }
+    fn next_card(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        self.next_card(seat)
+    }
+    fn show_hand(&mut self, seat: PlayerId) -> Result<(), Refusal> {
+        self.show_hand(seat)
     }
     fn automatic(&self, seat: PlayerId, prefs: &Prefs) -> Option<usize> {
         self.automatic(seat, prefs)
