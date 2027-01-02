@@ -5899,6 +5899,41 @@ s
 |   40 of 40 basic lands untapped
 |   Authority of the Consuls [W Enchantment]
 
+== Authority of the Consuls, a land that is a creature
+A: Living Plane
+B: Authority of the Consuls; Soul Warden
+Ah: Mind Stone; Forest
+c Forest
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Mind Stone
+|   40 of 41 basic lands untapped
+|   Living Plane [G Enchantment]
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Authority of the Consuls [W Enchantment]
+|   Soul Warden 1/1 [W Creature Cleric Human]
+
+== Authority of the Consuls, an artifact that is a creature
+A: March of the Machines
+B: Authority of the Consuls; Soul Warden
+Ah: Mind Stone; Forest
+c Mind Stone
+r
+s
+| turn 1, PrecombatMain, Player 1
+| Player 1: 20 life, 30 cards in library
+|   hand: Forest
+|   38 of 40 basic lands untapped
+|   March of the Machines [U Enchantment]
+|   Mind Stone 2/2 [Artifact Creature], tapped
+| Player 2: 20 life, 30 cards in library
+|   40 of 40 basic lands untapped
+|   Authority of the Consuls [W Enchantment]
+|   Soul Warden 1/1 [W Creature Cleric Human]
+
 == Avalanche mine
 A: Avalanche of Sector 7; Jayemdae Tome
 ar Jayemdae Tome
